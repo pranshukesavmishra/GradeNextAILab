@@ -97,6 +97,9 @@
       const im = x.getImageData(0, 0, w, h), d = im.data, t = new Float32Array(w * h * 3), blur = (rad, hor) => { const n = hor ? w : h, m = hor ? h : w, line = new Float32Array(n); for (let c = 0; c < 3; c++) for (let j = 0; j < m; j++) { const ix = i => (hor ? j * w + i : i * w + j) * 3 + c, gi = i => hor ? (i + n) % n : clamp(i, 0, n - 1); let s = 0; for (let i = -rad; i <= rad; i++) s += t[ix(gi(i))]; for (let i = 0; i < n; i++) { line[i] = s / (2 * rad + 1); s += t[ix(gi(i + rad + 1))] - t[ix(gi(i - rad))]; } for (let i = 0; i < n; i++) t[ix(i)] = line[i]; } };
       for (let i = 0; i < w * h; i++) for (let c = 0; c < 3; c++) t[i * 3 + c] = d[i * 4 + c]; for (let k = 0; k < 3; k++) { blur(4, true); blur(4, false); } for (let i = 0; i < w * h; i++) for (let c = 0; c < 3; c++) d[i * 4 + c] = t[i * 3 + c]; x.putImageData(im, 0, 0);
     }),
+    /* skin: blotches of warmer and paler colour, and the fine lines that cross it */
+    skin: () => canvasTex('skin', 512, 512, (x, w, h, r) => { x.fillStyle = '#FFFFFF'; x.fillRect(0, 0, w, h); for (let i = 0; i < 260; i++) { const u = r() * w, v = r() * h, k = 14 + r() * 46, g = x.createRadialGradient(u, v, 0, u, v, k), c = r() < 0.55 ? '214,120,104' : '255,236,214'; g.addColorStop(0, `rgba(${c},.16)`); g.addColorStop(1, `rgba(${c},0)`); x.fillStyle = g; x.fillRect(u - k, v - k, 2 * k, 2 * k); } speckle(x, w, h, r, 2600, ['#E3A893', '#C98672'], 0.16, 1.6); }),
+    skinBump: () => canvasTex('skinBump', 512, 512, (x, w, h, r) => { x.fillStyle = '#8A8A8A'; x.fillRect(0, 0, w, h); for (let i = 0; i < 2600; i++) { const u = r() * w, v = r() * h, a = (r() < 0.5 ? 0.6 : -0.6) + (r() - 0.5) * 0.5, l = 5 + r() * 12; x.strokeStyle = r() < 0.6 ? 'rgba(60,60,60,.30)' : 'rgba(190,190,190,.22)'; x.lineWidth = 0.7 + r() * 0.8; x.beginPath(); x.moveTo(u, v); x.lineTo(u + Math.cos(a) * l, v + Math.sin(a) * l); x.stroke(); } }, { srgb: false }),
     laminate: () => canvasTex('laminate', 512, 512, (x, w, h, r) => { x.fillStyle = '#C3C8CA'; x.fillRect(0, 0, w, h); speckle(x, w, h, r, 6000, ['#D3D7D8', '#AEB4B7', '#B9BFC1'], 0.35, 1.8); }),
     puff: () => canvasTex('puff', 64, 64, (x) => { const g = x.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, 'rgba(255,255,255,.9)'); g.addColorStop(0.45, 'rgba(255,255,255,.35)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); })
   };
@@ -144,7 +147,7 @@
     soil: () => ({ color: '#FFFFFF', map: TEX.soil(), roughness: 1, bumpMap: TEX.soil(), bumpScale: 2 }),
     stone: () => ({ color: '#FFFFFF', map: TEX.stone(), roughness: 0.92, bumpMap: TEX.stone(), bumpScale: 1.5 }),
     wax: () => ({ color: '#F2D9A0', roughness: 0.35, clearcoat: 0.5, sheen: 0.4 }),
-    skin: () => ({ color: '#D9A184', roughness: 0.55, sheen: 0.5, sheenRoughness: 0.5, sheenColor: new T.Color('#FF9C86') }),
+    skin: () => ({ color: '#D9A184', map: TEX.skin(), bumpMap: TEX.skinBump(), bumpScale: 0.9, roughness: 0.66, sheen: 0.5, sheenRoughness: 0.5, sheenColor: new T.Color('#FF9C86') }),
     tissue: () => ({ color: '#C8564E', roughness: 0.38, clearcoat: 0.6, clearcoatRoughness: 0.25 }),
     leaf: () => ({ color: '#4F9A3C', roughness: 0.5, side: T.DoubleSide, sheen: 0.4, sheenColor: new T.Color('#C4F08A') })
   };
@@ -452,9 +455,10 @@
     else R.render(sc.scene, C);
     ctx.drawImage(cv, 0, cv.height - ph, pw, ph, r.x, r.y, r.w, r.h);
     sc.held = []; if (o.ir) {                                     // the camera's colour scale, which the labels then keep off
-      const h = Math.min(170, r.h * 0.38), x = r.x + r.w - 26, y = r.y + ((window.KITMS && window.KITMS.HDR) || 52) + 20; ctx.save(); ctx.fillStyle = 'rgba(9,13,23,.8)'; ctx.beginPath(); ctx.roundRect(x - 60, y - 13, 78, h + 26, 8); ctx.fill();
-      for (let i = 0; i < h; i++) { ctx.fillStyle = '#' + irColour(1 - i / h).getHexString(); ctx.fillRect(x, y + i, 11, 1.5); }
-      ctx.fillStyle = '#E7EDFB'; ctx.font = '600 11.5px "IBM Plex Sans",sans-serif'; ctx.textAlign = 'right'; ctx.textBaseline = 'middle'; [0, 0.5, 1].forEach(u => ctx.fillText((o.ir.hi + (o.ir.lo - o.ir.hi) * u).toFixed(0) + ' °C', x - 6, y + u * h)); ctx.restore(); sc.held.push({ x: x - 60, y: y - 13, w: 78, h: h + 26 });
+      // a thin strip under the header, on every size of stage: it must never cover the apparatus
+      const w = Math.min(270, r.w - 24), x = r.x + r.w - w - 12, y = r.y + ((window.KITMS && window.KITMS.HDR) || 52) + 6; ctx.save(); ctx.fillStyle = 'rgba(9,13,23,.82)'; ctx.beginPath(); ctx.roundRect(x, y, w, 30, 7); ctx.fill();
+      for (let i = 0; i < w - 20; i++) { ctx.fillStyle = '#' + irColour(i / (w - 20)).getHexString(); ctx.fillRect(x + 10 + i, y + 6, 1.5, 7); }
+      ctx.fillStyle = '#E7EDFB'; ctx.font = '600 11px "IBM Plex Sans",sans-serif'; ctx.textBaseline = 'middle'; [['left', 0], ['center', 0.5], ['right', 1]].forEach(([al, u]) => { ctx.textAlign = al; ctx.fillText((o.ir.lo + (o.ir.hi - o.ir.lo) * u).toFixed(0) + ' °C', x + 10 + (w - 20) * u, y + 21.5); }); ctx.restore(); sc.held.push({ x, y, w, h: 30 });
     }
   }
   /* a world point on the stage, after draw(): { x, y, s (pixels per metre), ok } */
