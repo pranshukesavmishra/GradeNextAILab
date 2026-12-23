@@ -232,7 +232,8 @@ window.InsightLab = (function () {
       const tw = Math.max(...lines.map(wide)), left = a => a === 'right' ? px - 5 - tw : a === 'center' ? px - tw / 2 : px + 5, fits = a => left(a) >= lo && left(a) + tw <= hi;
       let x0 = left(al); if (px >= lo - 4 && px <= hi + 4 && !fits(al)) { const o = al === 'right' ? 'left' : 'right'; x0 = al !== 'center' && fits(o) ? left(o) : Math.max(lo, Math.min(hi - tw, x0)); }
       ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(5,8,15,.8)'; ctx.fillStyle = color;
-      lines.forEach((t, i) => { const tx = al === 'right' ? x0 + tw - wide(t) : al === 'center' ? x0 + (tw - wide(t)) / 2 : x0, ty = P.Y(y) + (dy || 0) + i * 12; if (!/^#0/.test(color)) ctx.strokeText(t, tx, ty); ctx.fillText(t, tx, ty); });
+      const c6 = /^#([0-9a-f]{6})/i.exec(ctx.fillStyle), v6 = c6 ? parseInt(c6[1], 16) : 0xFFFFFF, light = (v6 >> 16) * .3 + (v6 >> 8 & 255) * .59 + (v6 & 255) * .11 > 140;      // only light words need the rim
+      lines.forEach((t, i) => { const tx = al === 'right' ? x0 + tw - wide(t) : al === 'center' ? x0 + (tw - wide(t)) / 2 : x0, ty = P.Y(y) + (dy || 0) + i * 12; if (light) ctx.strokeText(t, tx, ty); ctx.fillText(t, tx, ty); });
       ctx.restore();
     };
     return P;
