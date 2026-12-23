@@ -246,7 +246,7 @@ describe("7F-2 Forecasting and Early Warning", () => {
     warn: (o: P) => W; noWarningKm: (s: number) => number; HELENS: { erupts: number; quakes: number[] };
     rainChance: (mm: number) => number; rainMm: (p: number) => number; heightFor: (p: number, b?: number) => number; topInWinters: (m: number, n: number, f: boolean) => number; play: (m: number, o: P) => { over: number[] }; winters: () => { m: number }[];
   };
-  const M = engine.InsightLab.models["g7f-forecast"] as unknown as { FC: FC; PREDICT: Record<string, Pred>; SAY: Record<string, Any>; warnOf: (p: P) => W; wallOf: (p: P) => { over: number[]; chance: number }; mapOf: (p: P) => { hits: number[][] }; litAt: (p: P, y: number) => number; countOf: (a: number, b: number) => { n: Record<number, number> }; equation: Any; sayClose: Any; worstOf: (p: P) => { m: number }; hundred: (p: P) => { n: number }; leastWall: (f: boolean) => number; rateAt: (x: number, y: number) => number; realOf: (p: P) => { name: string; n: number }[]; realAnswer: Any; HAZ20: number[][]; faultLines: () => number[][][]; nearShare: (p: P) => number[]; quiet06: () => number; preset: (o: P) => P };
+  const M = engine.InsightLab.models["g7f-forecast"] as unknown as { FC: FC; PREDICT: Record<string, Pred>; SAY: Record<string, Any>; warnOf: (p: P) => W; wallOf: (p: P) => { over: number[]; chance: number }; mapOf: (p: P) => { hits: number[][] }; litAt: (p: P, y: number) => number; countOf: (a: number, b: number) => { n: Record<number, number> }; equation: Any; sayClose: Any; worstOf: (p: P) => { m: number }; hundred: (p: P) => { n: number }; leastWall: (f: boolean) => number; rateAt: (x: number, y: number) => number; realOf: (p: P) => { name: string; n: number }[]; realAnswer: Any; HAZ20: number[][]; faultLines: () => number[][][]; nearShare: (p: P) => number[]; quiet06: (a?: number, b?: number) => number; preset: (o: P) => P };
   const F = M.FC, def = defs.find((d) => d.id === "g7f-forecast")! as unknown as { params: P; setup: (S: P) => void; step: (S: P, dt: number) => void; readouts: (S: P) => { label: string; value: string }[] };
   const words = /NaN|undefined|null|Infinity|\s[-−]\d/, seen = { n: 0, bad: [] as string[] };
   /* one full run: every sentence at every moment is read, and the run must end within 30 s */
@@ -295,7 +295,7 @@ describe("7F-2 Forecasting and Early Warning", () => {
   });
   /* the share of beads near a fault (9 in 10, thrown blindly 4 in 10) needs the land's outline, which this test machine cannot unpack; it is checked where the lab is built */
   it("the 1906 break is quiet north of San Francisco: a handful of earthquakes since 1932", () => {
-    expect(M.quiet06()).toBeLessThan(10); expect(M.quiet06()).toBeGreaterThan(2);
+    expect(M.quiet06()).toBe(5); expect(M.quiet06(1957, 2027)).toBe(3); expect(play({ old: true }).end).toContain("3 earthquakes in 70 years");
   });
   it("the official numbers of the towns are the ones asked at the towns, and the coloured sheet passes through them", () => {
     const n = (ta: string) => M.realOf(M.preset({ setup: "maps", land: "real", ta }))[0].n; near(n("sanbernardino"), 45.6, 0.01); near(n("sacramento"), 2.6, 0.02); near(n("mammoth"), 25.3, 0.01); near(n("losangeles"), 26.6, 0.01);
@@ -356,7 +356,7 @@ describe("7F-3 The Shake-Table Engineering Studio", () => {
   });
   it("a lost school gets a reason of its own, no percentage and no gain", () => {
     const S = (o: P): P => { const q: P = { p: M.preset({ setup: "rounds", rcd: 3, ...M.OPEN, ...o }), t: 0 }; def.setup(q); return q; }, Q = M.PREDICT.rounds, a = S({ hallB: true }), b = S({ upB: true });
-    expect(Q.answer(a)).toBe("lost"); expect(Q.why(a)).toMatch(/gave way after 3\.7 s: too little to compare/); expect(Q.why(a)).not.toMatch(/upstairs/); expect(M.gainsOf(M.roundOf(M.OPEN, a.p as P)).gain).toEqual(["lean"]); expect(Q.why(b)).toMatch(/has gained nothing/); expect(M.gainsOf(M.roundOf(M.OPEN, b.p as P)).gain).toEqual([]);
+    expect(Q.answer(a)).toBe("lost"); expect(Q.why(a)).toMatch(/gave way after 3\.7 s: too little to compare/); expect(Q.why(a)).not.toMatch(/upstairs/); expect(M.gainsOf(M.roundOf(M.OPEN, a.p as P)).gain).toEqual(["lean"]); expect(Q.why(b)).toMatch(/has gained nothing/); expect(M.gainsOf(M.roundOf(M.OPEN, b.p as P)).gain).toEqual([]); const g = M.gainsOf(M.roundOf({ ...M.OPEN, hallB: true }, S({}).p as P)); expect(g.pay).toContain("lean"); expect(g.gain).toEqual(["price"]);
   });
   it("the rounds open on a task that can be won, and the lab knows where it cannot", () => { const m = (rg: string, rcd: number) => M.mixes(M.preset({ setup: "rounds", rg, rcd })); expect(m("mud", 1)).toMatchObject({ any: true, asBuilt: false }); expect(m("rock", 1).asBuilt).toBe(true); expect(m("rock", 3).any).toBe(false); });
   it("a peg is the student's word: refused while an old swing dies away and for a tower that does not dance", () => {
