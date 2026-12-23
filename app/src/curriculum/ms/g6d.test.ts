@@ -2,35 +2,40 @@ import { describe, expect, it } from "vitest";
 import { engine } from "./engine";
 
 type P = Record<string, unknown>;
-type Fn = (...a: never[]) => unknown;
 
 describe("6D-1 The Water Cycle Machine — the models", () => {
-  const M = engine.InsightLab.models["g6d-water-cycle"] as unknown as Record<string, Fn> & {
+  type Ch = { t: number; Tw: number; Ta: number; drip: number; fog: number; film: number; wall: number; evap: number; salt: number; dishM: number; mv: number; Aw: number };
+  type Tr = { t: number; run: number; rain: number; F: number; deep: number; h: number; I: number };
+  type Lk = { t: number; V: number; C: number; salt: number; inn: number; out: number; ev: number };
+  type Pot = { x: number; t: number; rh: number; cond: number; up: number; L: { E: number; Tl: number } };
+  const M = engine.InsightLab.models["g6d-water-cycle"] as unknown as {
     es: (T: number) => number; rhoSat: (T: number) => number; dewOf: (e: number) => number;
     bottle: (p: P) => { mL: Record<string, number>; freshPct: number; rise: number };
+    stopsOf: (p: P) => { k: string; mL: number }[];
     residence: (k: string) => number;
-    chamberRun: (p: P, s: number) => { Tw: number; drip: number; fog: number; evap: number; salt: number; dishM: number; mv: number };
+    chamberStart: (p: P) => Ch; chamberRun: (p: P, s: number) => Ch; chamberWater: (c: Ch) => number; dishNet: (c: Ch, p: P) => number; rhOf: (c: Ch) => number;
     ponding: (p: P, i: number) => { tp: number; Fp: number };
-    trayRun: (p: P, mins: number) => { run: number; rain: number; F: number };
+    trayRun: (p: P, mins: number) => Tr; trayWater: (t: Tr) => number; frontOf: (t: Tr, p: P) => number; SOILS: Record<string, unknown>;
     dropV: (D: number) => number;
-    leafOf: (p: P) => { E: number; open: number };
-    worldStart: () => Record<string, number>;
+    leafOf: (p: P) => { E: number; open: number; Tl: number }; raceRun: (p: P) => { a: Pot; b: Pot }; bubbleSpeed: (p: P) => number;
+    worldStart: () => Record<string, number>; worldWater: (W: Record<string, number>) => number;
     worldStep: (W: Record<string, number>, o: P, y: number) => Record<string, number>;
     worldRates: (W: Record<string, number>, o: P) => Record<string, number>;
-    lakeOf: (p: P) => { tauDye: number; tauWater: number };
+    lakeOf: (p: P) => { tauDye: number; tauWater: number }; lakeStart: (p: P) => Lk; lakeStep: (L: Lk, p: P, y: number) => Lk; LAKES: Record<string, { V: number; tau: number }>;
     W0: Record<string, number>;
   };
-  const base = { power: 40, dish: 15, room: 20, roomRH: 50, lid: "ice", lidT: 0, fan: 0, salt: 0 };
-  const rain = { soil: "loam", cover: "bare", wet: 30, rate: 40, dur: 30, slope: 5, rough: 8 };
-  const leaf = { plant: "sunflower", vas: "none", lamp: true, lampD: 30, airT: 25, rh: 50, wind: 0.3, area: 150, bore: 0.75, bag: false };
+  const base = { power: 40, dish: 15, room: 20, roomRH: 50, lid: "ice", lidT: 0, fan: 0, salt: 35 };
+  const rain = { soil: "loam", cover: "bare", wet: 30, rate: 40, dur: 30, slope: 5 };
+  const leaf = { plant: "sunflower", vas: "none", lamp: true, lampD: 20, airT: 25, rh: 50, wind: 0.3, area: 150, bore: 0.75, bag: false };
 
   it("puts Gleick's inventory in a litre: 965 mL of ocean, 25.3 mL fresh, 9.7 days in the air", () => {
-    const B = M.bottle({ bottleL: 1, view: "all", melt: 0 });
+    const B = M.bottle({ view: "all" });
     expect(B.mL.ocean).toBeCloseTo(965.4, 1);
     expect(B.freshPct).toBeCloseTo(2.53, 2);
     expect(M.residence("air") * 365.25).toBeCloseTo(9.7, 1);
     expect(M.residence("ocean")).toBeGreaterThan(3200);
-    expect(M.bottle({ bottleL: 1, view: "all", melt: 100 }).rise).toBeCloseTo(65.64, 2);
+    for (const view of ["all", "fresh"]) expect(M.stopsOf({ view }).reduce((s, q) => s + q.mL, 0)).toBeCloseTo(1000, 6);   // the stops pour the whole litre
+    expect((B.mL.lakeFresh + B.mL.river) / 0.05).toBeCloseTo(1.34, 1);                 // lakes and rivers: a drop or two
   });
 
   it("gets the vapour physics right: 2.34 kPa and 17.3 g/m³ at 20 °C, 101.3 kPa at 100 °C, dew point 9.3 °C at 50 %", () => {
@@ -40,62 +45,124 @@ describe("6D-1 The Water Cycle Machine — the models", () => {
     expect(M.dewOf(0.5 * M.es(20))).toBeCloseTo(9.3, 1);
   });
 
-  it("makes rain in a box only when the lid is below the dew point, and distils salt water", () => {
-    const cold = M.chamberRun(base, 3600), warm = M.chamberRun({ ...base, lidT: 22 }, 3600);
-    expect(cold.drip).toBeGreaterThan(5);
-    expect(warm.drip).toBe(0);
-    expect(cold.fog).toBeGreaterThan(0);
-    const sea = M.chamberRun({ ...base, salt: 35 }, 3600);
-    expect(sea.salt / sea.dishM * 1000).toBeGreaterThan(35);            // the dish gets saltier; what drips is fresh
-    const off = M.chamberRun({ ...base, power: 0, lid: "open" }, 7200);
-    expect(off.Tw).toBeLessThan(20);                                     // evaporation cools the water below the room
+  it("keeps every gram of the tank's water and every joule of its dish, at both ends of every control", () => {
+    const ends: P[] = [{}, { power: 0 }, { power: 80 }, { dish: 8 }, { dish: 20 }, { salt: 0 }, { salt: 200 }, { lidT: 20 }, { fan: 3 }, { room: 10 }, { room: 35, roomRH: 90 }, { roomRH: 10 }, { lid: "glass" }, { lid: "open" }, { power: 80, dish: 20, fan: 3 }];
+    for (const o of ends) {
+      const p = { ...base, ...o }, a = M.chamberStart(p), w0 = M.chamberWater(a), C = M.chamberRun(p, 7200);
+      expect(Math.abs(M.chamberWater(C) - w0)).toBeLessThan(0.01);
+      if (p.power > 0 && a.Tw < 99.9) expect(Math.abs(M.dishNet(a, p))).toBeLessThan(0.05);           // it starts where heat in = heat out
+      expect(C.Tw).toBeGreaterThan(0); expect(C.Tw).toBeLessThanOrEqual(100);
+      expect(M.rhOf(C)).toBeGreaterThan(0); expect(M.rhOf(C)).toBeLessThanOrEqual(100.01);
+      for (const v of [C.mv, C.fog, C.film, C.wall, C.dishM]) expect(v).toBeGreaterThanOrEqual(0);
+    }
+  });
+
+  it("makes rain in a box faster under a colder lid, distils salt water, and cools a dish that is not heated", () => {
+    const cold = M.chamberRun(base, 5400), cool = M.chamberRun({ ...base, lidT: 12 }, 5400), plain = M.chamberRun({ ...base, lid: "glass" }, 5400), open = M.chamberRun({ ...base, lid: "open" }, 5400);
+    expect(cold.drip).toBeGreaterThan(cool.drip); expect(cool.drip).toBeGreaterThan(plain.drip);
+    expect(cold.drip).toBeGreaterThan(5); expect(plain.drip).toBeLessThan(2); expect(open.drip).toBe(0);
+    expect(cold.fog).toBeGreaterThan(0); expect(open.fog).toBe(0);
+    expect(cold.salt / cold.dishM * 1000).toBeGreaterThan(38);           // the dish gets saltier; what drips is fresh
+    expect(M.chamberRun({ ...base, power: 0, lid: "open" }, 7200).Tw).toBeLessThan(20);
   });
 
   it("reproduces Chow, Maidment & Mays Example 4.4.1: silty clay ponds after 0.39 h at 1 cm/h and 0.042 h at 3 cm/h", () => {
-    const p = { soil: "siltyClay", cover: "bare", wet: 40, slope: 5, rough: 8 };
+    const p = { soil: "siltyClay", cover: "bare", wet: 40, slope: 5 };
     expect(M.ponding(p, 10).tp / 60).toBeCloseTo(0.39, 2);
     expect(M.ponding(p, 10).Fp).toBeCloseTo(3.9, 1);
     expect(M.ponding(p, 30).tp / 60).toBeCloseTo(0.042, 3);
   });
 
-  it("orders runoff sand < loam < clay < pavement, and grass and dry soil take more in", () => {
-    const run = (o: P) => M.trayRun({ ...rain, ...o }, 60).run;
+  it("accounts for every millimetre of rain on every soil at both ends of every control, inside a 16 cm tray", () => {
+    for (const soil of Object.keys(M.SOILS)) for (const o of [{}, { rate: 5 }, { rate: 100, dur: 60 }, { wet: 0 }, { wet: 95 }, { slope: 1 }, { slope: 20 }, { cover: "grass" }, { cover: "mulch" }] as P[]) {
+      const p = { ...rain, soil, ...o }, T = M.trayRun(p, (p.dur as number) + 15);
+      expect(Math.abs(M.trayWater(T) - T.rain)).toBeLessThan(1e-6);
+      expect(M.frontOf(T, p)).toBeLessThanOrEqual(160 + 1e-9);
+      expect(T.run).toBeLessThanOrEqual(T.rain); expect(T.run).toBeGreaterThanOrEqual(0);
+    }
+    expect(M.trayRun({ ...rain, soil: "sand", rate: 100, dur: 60 }, 75).deep).toBeGreaterThan(40);   // a full sand tray drains through
+  });
+
+  it("orders runoff sand < loam < clay < pavement; grass, dry soil and a gentle slope take more in", () => {
+    const run = (o: P) => M.trayRun({ ...rain, ...o }, 45).run;
     expect(run({ soil: "sand" })).toBe(0);
     expect(run({ soil: "loam" })).toBeLessThan(run({ soil: "clay" }));
     expect(run({ soil: "clay" })).toBeLessThan(run({ soil: "paved" }));
     expect(run({ soil: "paved" })).toBeGreaterThan(19.5);
-    expect(run({ cover: "grass" })).toBeLessThan(run({}));
+    expect(run({ cover: "grass" })).toBeLessThan(0.5 * run({}));
     expect(run({ wet: 0 })).toBeLessThan(run({ wet: 90 }));
+    expect(run({ slope: 1 })).toBeLessThan(run({ slope: 20 }));
     expect(M.dropV(2)).toBeCloseTo(6.55, 1);                             // Atlas: a 2 mm drop falls at 6.5 m/s
   });
 
-  it("closes stomata in the dark and in jelly, more for a bean's underside than its top", () => {
-    const E = (o: P) => M.leafOf({ ...leaf, ...o }).E;
+  it("runs a fair race: like shoots tie, jelly slows the side with the pores, and a dark leaf is no warmer than the air", () => {
+    const tie = M.raceRun({ ...leaf }), low = M.raceRun({ ...leaf, vas: "lower" }), up = M.raceRun({ ...leaf, vas: "upper" }), bag = M.raceRun({ ...leaf, bag: true });
+    expect(tie.b.x).toBeCloseTo(tie.a.x, 9);
+    expect(low.b.x).toBeLessThan(up.b.x); expect(up.b.x).toBeLessThan(up.a.x); expect(bag.b.x).toBeLessThan(0.7 * bag.a.x);
+    expect(bag.b.rh).toBeLessThanOrEqual(100); expect(bag.b.cond).toBeGreaterThan(0);
+    const E = (o: P) => M.leafOf({ ...leaf, ...o }).E, oakTop = M.raceRun({ ...leaf, plant: "oak", vas: "upper" });
+    expect(oakTop.b.x).toBeCloseTo(oakTop.a.x, 9);                        // an oak leaf has no pores on top
     expect(E({ lamp: false })).toBeLessThan(0.3 * E({}));
-    expect(E({ plant: "bean", vas: "lower" })).toBeLessThan(E({ plant: "bean", vas: "upper" }));
-    expect(E({ rh: 90 })).toBeLessThan(E({ rh: 20 }));
-    expect(E({}) * 1000).toBeGreaterThan(1);
-    expect(E({}) * 1000).toBeLessThan(8);                                // a leaf transpires a few mmol/m²/s
+    expect(M.leafOf({ ...leaf, lamp: false }).Tl).toBeLessThan(25);
+    expect(E({ rh: 90 })).toBeLessThan(E({ rh: 20 })); expect(E({ wind: 4 })).toBeGreaterThan(E({ wind: 0 })); expect(E({ lampD: 10 })).toBeGreaterThan(E({ lampD: 45 }));
+    expect(E({}) * 1000).toBeGreaterThan(1); expect(E({}) * 1000).toBeLessThan(8);     // a leaf transpires a few mmol/m²/s
   });
 
-  it("balances the world's water on Trenberth's fluxes, and stops it with either driver off", () => {
-    const W = M.worldStart(), o = { sun: 1, grav: 1, plants: 1 };
-    M.worldStep(W, o, 50);
-    expect(W.air).toBeCloseTo(12.9, 1);
-    expect(W.soil).toBeCloseTo(16.5, 1);
-    expect(M.worldRates(M.W0, o).energy).toBeCloseTo(74.4, 0);
-    const dark = M.worldStart(); M.worldStep(dark, { sun: 0, grav: 1, plants: 1 }, 1);
-    expect(dark.air).toBeLessThan(0.01);
-    expect(M.worldRates(dark, { sun: 0, grav: 1, plants: 1 }).river).toBeGreaterThan(30);   // rivers still run a year later
-    const floating = M.worldStart(); M.worldStep(floating, { sun: 1, grav: 0, plants: 1 }, 1);
-    expect(floating.air).toBeGreaterThan(400);
+  it("keeps the world's water, stands still on Trenberth's fluxes, and stops with either driver off", () => {
+    for (const o of [{ sun: 1, grav: 1, plants: 1 }, { sun: 0, grav: 1, plants: 1 }, { sun: 1.4, grav: 1.5, plants: 0 }, { sun: 1, grav: 0, plants: 1 }]) {
+      const W = M.worldStart(), w0 = M.worldWater(W); M.worldStep(W, o, 20); expect(Math.abs(M.worldWater(W) - w0) / w0).toBeLessThan(1e-9);
+      for (const k of ["air", "soil", "surf", "gw", "ice"]) expect(W[k]).toBeGreaterThanOrEqual(0);
+    }
+    const W = M.worldStart(), o = { sun: 1, grav: 1, plants: 1 }; M.worldStep(W, o, 50);
+    expect(W.air).toBeCloseTo(12.9, 2); expect(W.soil).toBeCloseTo(16.5, 2); expect(W.surf).toBeCloseTo(104.6, 1);
+    expect(M.worldRates(M.W0, o).energy).toBeCloseTo(74.4, 0); expect(M.worldRates(M.W0, o).river).toBeCloseTo(37.5, 6);
+    const off = { sun: 0, grav: 1, plants: 1 }, dark = M.worldStart(); M.worldStep(dark, off, 1 / 12);
+    expect(M.worldRates(dark, off).P).toBeLessThan(0.05 * 486);           // the rain has all but stopped in a month
+    M.worldStep(dark, off, 1); const r = M.worldRates(dark, off).river; expect(r).toBeGreaterThan(10); expect(r).toBeLessThan(28);     // the rivers have fallen, not dried
+    const none = { sun: 1, grav: 0, plants: 1 }, fl = M.worldStart(); M.worldStep(fl, none, 1); const q = M.worldRates(fl, none);
+    expect(q.P).toBe(0); expect(q.river).toBe(0); expect(fl.air).toBeLessThan(2.01 * 12.9); expect(q.Eo).toBeLessThan(2);   // the air fills, and then nothing can rise
   });
 
-  it("flushes dye from a lake in its published retention time: Erie 2.6 yr, Superior 191 yr", () => {
-    expect(M.lakeOf({ lake: "erie", inflow: 100, closed: false }).tauDye).toBeCloseTo(2.6, 6);
-    expect(M.lakeOf({ lake: "superior", inflow: 100, closed: false }).tauDye).toBeCloseTo(191, 6);
-    expect(M.lakeOf({ lake: "superior", inflow: 100, closed: false }).tauWater).toBeLessThan(191);
-    expect(M.lakeOf({ lake: "erie", inflow: 100, closed: true }).tauDye).toBe(Infinity);
+  it("never shows a flow rising when its driver is switched off, from the first hour on", () => {
+    const F = (M as unknown as { flowsNow: (s: unknown) => Record<string, number> }).flowsNow;
+    for (const p of [{ sun: 0, grav: 1, plants: 100 }, { sun: 100, grav: 0, plants: 100 }]) {
+      const o = { sun: p.sun / 100, grav: p.grav, plants: 1 }, w = M.worldStart(); let up = 486, down = 486;
+      for (let h = 0; h < 60 * 24; h += 6) {
+        const R = F({ p, w }); if (p.sun === 0) { expect(R.Eo + R.ET).toBeLessThanOrEqual(up + 1e-9); up = R.Eo + R.ET; } else { expect(R.P).toBeLessThanOrEqual(down + 1e-9); down = R.P; expect(w.air).toBeGreaterThanOrEqual(12.9 - 1e-9); }
+        M.worldStep(w, o, 6 / 8766);
+      }
+      expect(p.sun === 0 ? up : down).toBe(0);
+    }
+  });
+
+  it("flushes dye by the river out only, at the published rates; Mono Lake keeps it and grows salty", () => {
+    expect(M.lakeOf({ lake: "erie", inflow: 100 }).tauDye).toBeCloseTo(2.6, 6);
+    expect(M.lakeOf({ lake: "superior", inflow: 100 }).tauDye).toBeCloseTo(191, 6);
+    expect(M.lakeStep(M.lakeStart({ lake: "erie" }), { lake: "erie", inflow: 100 }, 5.2).C).toBeCloseTo(13.5, 0);
+    for (const lake of Object.keys(M.LAKES)) for (const inflow of [0, 50, 100, 200]) {
+      const p = { lake, inflow }, L = M.lakeStep(M.lakeStart(p), p, 40);
+      expect(Math.abs(L.inn - L.ev - L.out - (L.V - M.LAKES[lake].V)) / M.LAKES[lake].V).toBeLessThan(1e-6);
+      expect(L.V).toBeGreaterThan(0); expect(L.salt).toBeLessThanOrEqual(320);
+    }
+    const mono = { lake: "mono", inflow: 100, fill: "new" }, L = M.lakeStep(M.lakeStart(mono), mono, 10600);
+    expect(L.C).toBeCloseTo(100, 3); expect(L.salt).toBeGreaterThan(60); expect(L.salt).toBeLessThan(100);     // today about 80 g/L
+    expect(M.lakeStart({ lake: "mono", inflow: 100, fill: "today" }).salt).toBe(80);
+    const half = { lake: "mono", inflow: 50 }, H = M.lakeStep(M.lakeStart(half), half, 40);
+    expect(H.V / 3.2).toBeGreaterThan(0.3); expect(H.V / 3.2).toBeLessThan(0.55);      // Los Angeles took the streams in 1941: by 1982 half the lake was gone
+  });
+
+  it("answers its predictions from the state: equal, extreme and nothing-happens settings", () => {
+    type S = Record<string, unknown>; const def = engine.InsightLab as unknown as { models: Record<string, { PREDICT: Record<string, { answer: (s: S) => string; done: (s: S) => boolean }> }> };
+    const Q = def.models["g6d-water-cycle"].PREDICT, d = { ...rain, soilB: "clay", coverB: "bare", wetB: 30 };
+    expect(Q.rain.answer({ p: d })).toBe("B"); expect(Q.rain.answer({ p: { ...d, soilB: "loam" } })).toBe("same");
+    expect(Q.rain.answer({ p: { ...d, soil: "sand", soilB: "sandyLoam", rate: 5 } })).toBe("same");
+    expect(Q.transpire.answer({ p: { ...leaf, vas: "lower" } })).toBe("A"); expect(Q.transpire.answer({ p: leaf })).toBe("same"); expect(Q.transpire.answer({ p: { ...leaf, vas: "lower", lamp: false } })).toBe("same");
+    expect(Q.evaporate.answer({ p: base })).toBe("fresh"); expect(Q.evaporate.answer({ p: { ...base, lid: "open" } })).toBe("none"); expect(Q.evaporate.answer({ p: { ...base, lid: "glass" } })).toBe("none"); expect(Q.evaporate.answer({ p: { ...base, power: 0 } })).toBe("none");
+    const lake = (o: P) => ({ p: { lake: "erie", inflow: 100, fill: "today", ...o }, lk: M.lakeStart({ lake: "erie", ...o }), half: null, ta: 8 });
+    expect(Q.residence.answer(lake({}))).toBe("yr"); expect(Q.residence.answer(lake({ inflow: 200 }))).toBe("mo"); expect(Q.residence.answer(lake({ inflow: 0 }))).toBe("never"); expect(Q.residence.done(lake({ inflow: 0 }))).toBe(true); expect(Q.residence.answer(lake({ lake: "mono" }))).toBe("never"); expect(Q.residence.answer(lake({ lake: "tahoe" }))).toBe("life");
+    const world = (p: P, o: P, y: number) => { const w = M.worldStart(); M.worldStep(w, o, y); return { p, w }; };
+    expect(Q.drivers.answer(world({ test: "sun", sun: 0, grav: 1, plants: 100 }, { sun: 0, grav: 1, plants: 1 }, 0.25))).toBe("rain");
+    expect(Q.drivers.answer(world({ test: "grav", sun: 100, grav: 0, plants: 100 }, { sun: 1, grav: 0, plants: 1 }, 0.12))).toBe("up");
   });
 });
 

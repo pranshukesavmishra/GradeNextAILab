@@ -129,7 +129,9 @@ pass: the design is wrong — return to stage 1.
 the lab's lines in `docs/labs/<unit>.md`: critic scores, bugs found, what is left.
 
 **8 · Integrate.** The lead merges the lanes, runs the whole gate, looks at a contact sheet of
-every lab touched, and only then asks the founder about release.
+every lab touched. The founder has said: publish what passes. `smartlab/held.json` lists the labs the
+critic has not passed; `smartlab/release.mjs` makes the live tree without them. A lab under rework goes into
+that list, and leaves it with 9 or more on every line.
 
 ## 4. The critic's prompt (copy it, fill in the blanks)
 
@@ -181,3 +183,10 @@ cd app && (npx tsc -b --noEmit & npx vitest run & wait) && npm run build && cd .
 - One lab at a time, to the end of stage 7, nearest-to-done first. Pushed work survives anything.
 - At most one critic agent at a time per lane; no other sub-agents. Read with `grep` and ranges.
 - Report at the end: labs passed with critic scores, labs left, engine wishes.
+
+Lessons of 23 December (lead):
+- Test a size slider by moving the real slider on a freshly opened page, at 390 px. A picture made by setting the values
+  and starting afresh also refits the camera, and hides a frame that is too small. (`refit: true`, GL3 guide.)
+- Two units must never share a global name: each has `window.A3_<unit>`. The merged tree goes through the whole gate
+  again, because a lab that is clean in its own lane can be broken by another lane's file.
+- Line colours in a graph are chosen to be told apart, not to look like the thing: white paint and polished metal are both white.

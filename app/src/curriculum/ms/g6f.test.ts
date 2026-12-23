@@ -5,6 +5,144 @@ type P = Record<string, unknown>;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Fn = (...a: any[]) => any;
 
+
+describe("6F-2 Reading the Climate Record — the models", () => {
+  const M = engine.InsightLab.models["g6f-climate-record"] as unknown as Record<string, Fn>;
+  const all = { w_air: true, w_ocean: true, w_sea: true, w_ice: true, w_glacier: true, w_blossom: true };
+
+  it("reads the ice as published: about 190 ppm in the last ice age, 275–287 in the last warm period, never above 300", () => {
+    expect(M.iceRead({ core: "domec", depth: 620, n: 12 }).true).toBeCloseTo(189, -1);
+    const warm = M.iceRead({ core: "domec", depth: 1700, n: 12 });
+    expect(warm.iceKa).toBeCloseTo(125, 0);
+    expect(warm.iceKa - warm.ka).toBeGreaterThan(2);
+    expect(warm.iceKa - warm.ka).toBeLessThan(3);
+    expect(warm.true).toBeGreaterThan(272);
+    for (let d = 100; d <= 3190; d += 10) expect(M.iceRead({ core: "domec", depth: d, n: 1 }).true).toBeLessThan(301);
+    expect(M.iceRead({ core: "lawdome", depth: 200, n: 1 }).true).toBeCloseTo(278, -0.5);
+  });
+
+  it("finds Caillon's lag at Termination III: CO₂ 800 ± 200 years after Antarctica", () => {
+    const lag = M.lagOf(228, 252).lag;
+    expect(lag).toBeGreaterThan(600);
+    expect(lag).toBeLessThan(1000);
+  });
+
+  it("gives the published trends: 0.20 °C a decade, −0.78 million km² of September ice, 2.4 ppm a year", () => {
+    expect(M.chart({ series: "temp", a: 1975, b: 2024 }).dec).toBeCloseTo(0.2, 2);
+    expect(M.chart({ series: "ice", a: 1979, b: 2024 }).dec).toBeCloseTo(-0.78, 2);
+    expect(M.growth(2018)).toBeCloseTo(2.44, 1);
+    expect(M.chart({ series: "temp", a: 1998, b: 2008 }).sure).toBe(false);
+    expect(M.gtAt(2024)).toBe(1.28);
+  });
+
+  it("reproduces NOAA's tide gauges: San Francisco ≈ +2, Galveston ≈ +6.5, Juneau ≈ −13.3 mm a year", () => {
+    expect(Math.abs(M.gaugeRun("sf", "year").f.b * 1000 - 2)).toBeLessThan(0.3);
+    expect(Math.abs(M.gaugeRun("galveston", "year").f.b * 1000 - 6.5)).toBeLessThan(0.4);
+    expect(Math.abs(M.gaugeRun("juneau", "year").f.b * 1000 + 13.3)).toBeLessThan(0.4);
+    expect(M.gaugeRun("sf", "one").f.se).toBeGreaterThan(5 * M.gaugeRun("sf", "year").f.se);
+  });
+
+  it("melts floating ice without raising fresh water, and land ice by its own volume (Archimedes)", () => {
+    const o = { mice: 1000, T0: 4, salt: 0 };
+    expect(Math.abs(M.tankLevel(o, "sea", 0, 4) - M.tankLevel(o, "sea", 1, 4)) * 1000).toBeLessThan(0.02);
+    expect((M.tankLevel(o, "land", 0, 4) - M.tankLevel(o, "land", 1, 4)) * 1000).toBeCloseTo(19.4, 0);
+    expect(M.rhoW(15, 35)).toBeCloseTo(1026, -0.5);
+  });
+
+  it("keeps the tank real: even the strongest lamp leaves the water well below boiling, and melts all the ice", () => {
+    const o = { mice: 1200, T0: 8, salt: 35, lamp: 250, dist: 0.08 }, K = M.tankStart(o);
+    M.tankStep(K, o, 36000);
+    expect(K.ice).toBe(0);
+    expect(K.T).toBeLessThan(35);
+  });
+
+  it("has the right breath: about 6–7 ppm at Mauna Loa, 15–18 at Barrow, 1–2 at the South Pole", () => {
+    expect(M.seasonSpan("maunaloa")).toBeGreaterThan(5.5);
+    expect(M.seasonSpan("maunaloa")).toBeLessThan(7.2);
+    expect(M.seasonSpan("barrow")).toBeGreaterThan(14.5);
+    expect(M.seasonSpan("southpole")).toBeLessThan(2);
+  });
+
+  it("tells the Sun from greenhouse gases, and a spread network from a crowded one", () => {
+    expect(M.verdict({ ghg: 1, ozone: 1, sun: 0, dust: 0 }).ok).toBe(10);
+    expect(M.verdict({ ghg: 0, ozone: 0, sun: 0.4, dust: 0 }).ok).toBeLessThan(7);
+    expect(M.rival("stamp").f.r).toBeGreaterThan(0.9);
+    expect(Math.abs(M.rival("sun").f.r)).toBeLessThan(0.3);
+    expect(M.network({ where: "even", n: 60 }).rms).toBeLessThan(0.05);
+    expect(M.network({ where: "one", n: 60 }).rms).toBeGreaterThan(0.3);
+  }, 30000);
+
+  it("keeps the case when one instrument breaks, and judges the claims by number", () => {
+    expect(M.agree({ a: 1980, len: 44, bad: "none", ...all }).luck).toBeCloseTo(1 / 64, 6);
+    const b = M.agree({ a: 1980, len: 44, bad: "air", ...all });
+    expect(b.warm).toBe(5);
+    expect(["pause", "fair", "boil", "recover", "drown", "small"].map((k) => M.judge(k).kind)).toEqual(["contradicted", "supported", "overstated", "contradicted", "overstated", "understated"]);
+  });
+});
+
+describe("6F-2 — every prediction answered from its settings, at both ends of the controls", () => {
+  const D = engine.InsightLab.models["g6f-climate-record"] as unknown as Record<string, Fn> & { ASK: Record<string, { answer: unknown; o: unknown; q: unknown; why: unknown }> };
+  const base: P = { core: "domec", archive: "tree", site: "cold", trees: 1, nst: 60, port: "sf", mice: 1000, T0: 8, salt: 35, claim: "pause", series: "temp", bad: "none", aa: 1980, len: 44, w_air: true, w_ocean: true, w_sea: true, w_ice: true, w_glacier: true, w_blossom: true };
+  const val = (f: unknown, S: { p: P }) => (typeof f === "function" ? (f as Fn)(S) : f);
+  const ans = (k: string, p: P = {}) => {
+    const S = { p: { ...base, ...p } }, a = val(D.ASK[k].answer, S) as string, o = (val(D.ASK[k].o, S) as string[][]).map((x) => x[0]);
+    expect(o).toContain(a);
+    expect(String(val(D.ASK[k].q, S)) + String(val(D.ASK[k].why, S))).not.toMatch(/undefined|NaN|Infinity/);
+    return a;
+  };
+
+  it("finds no old air above today's in either core, and a thin ring for 1816 only where trees feel the cold", () => {
+    expect(ans("icecore")).toBe("less");
+    expect(ans("icecore", { core: "lawdome", dl: 200 })).toBe("less");
+    [1, 10, 30].forEach((trees) => expect(ans("rings", { trees })).toBe("thin"));
+    expect(ans("rings", { trees: 30, site: "dry" })).toBe("same");
+    expect(ans("rings", { archive: "coral" })).toBe("warm");
+  });
+
+  it("prefers spread-out stations once there are enough of them, and never throws at one or four hundred", () => {
+    [20, 60, 200, 400].forEach((nst) => expect(ans("thermo", { nst })).toBe("even"));
+    [1, 2, 5].forEach((nst) => ans("thermo", { nst }));
+  }, 30000);
+
+  it("reads each port's own sea against its own land", () => {
+    expect(["sf", "galveston", "stockholm", "juneau"].map((port) => ans("sealevel", { port }))).toEqual(["up", "up", "down", "down"]);
+  });
+
+  it("raises the water only for ice on the rock, for the least and most ice, fresh or salty, cold or warm", () => {
+    [200, 1200].forEach((mice) => [0, 40].forEach((salt) => [1, 25].forEach((T0) => expect(ans("melt", { mice, salt, T0 })).toBe("land"))));
+  });
+
+  it("never lets a brighter Sun cool the high air, and judges each claim against the long record", () => {
+    expect(ans("cause")).toBe("warm");
+    expect(["pause", "fair", "boil", "recover", "small", "drown"].map((claim) => ans("graphs", { claim }))).toEqual(["contradicted", "supported", "overstated", "contradicted", "understated", "overstated"]);
+    expect(["temp", "co2", "ice", "sea"].map((series) => ans("graphs", { claim: "none", series }))).toEqual(["up", "up", "down", "up"]);
+    expect(ans("agree")).toBe("64");
+    ["air", "ocean", "sea", "ice", "glacier", "blossom"].forEach((bad) => expect(ans("agree", { bad })).toBe("stands"));
+    expect(ans("agree", { bad: "air", aa: 1880, len: 20 })).toBe("falls");
+    expect(ans("keeling")).toBe("plants");
+  });
+
+  it("draws the trend at its true slope and on the paper, for every record, window and stretch", () => {
+    for (const [series, y0] of [["temp", 1880], ["co2", 1959], ["ice", 1979], ["sea", 1900]] as [string, number][]) for (const zoom of [1, 1.5, 2, 4, 8]) for (const [a, b] of [[y0, 2024], [1998, 2008], [1985, 2024], [2020, 2024]]) {
+      const p = { series, zoom, a, b }, g = D.rulerSeg(p), c = D.chart(p);
+      expect(g).not.toBeNull();
+      expect((g.vb - g.va) / (g.b - g.a) / c.f.b).toBeCloseTo(1, 6);
+      [g.va, g.vb].forEach((v: number) => { expect(v).toBeGreaterThanOrEqual(g.ax[0] - 1e-6); expect(v).toBeLessThanOrEqual(g.ax[1] + 1e-6); });
+    }
+  });
+
+  it("keeps the melting tank inside nature at both ends of every slider: no lost ice, no boiling, no frozen sea", () => {
+    for (const mice of [200, 1200]) for (const lamp of [0, 250]) for (const dist of [0.08, 0.24]) for (const T0 of [1, 25]) {
+      const o = { mice, lamp, dist, T0, salt: 35 }, K = D.tankStart(o) as { ice: number; T: number; t: number };
+      let last = K.ice;
+      for (let i = 0; i < 120; i++) { D.tankStep(K, o, 300); expect(K.ice).toBeLessThanOrEqual(last + 1e-12); last = K.ice; expect(K.T).toBeGreaterThan(-0.5); expect(K.T).toBeLessThan(60); }
+      expect(K.ice).toBeGreaterThanOrEqual(0);
+    }
+  });
+});
+
+
+
 describe("6F-1 Earth's Energy Balance — the models", () => {
   const M = engine.InsightLab.models["g6f-energy-balance"] as unknown as Record<string, Fn> & { EG0: () => number };
   const today: P = { S0: 1361, cloud: 0.67, ice: 0.06, land: "today", co2: 280, air: "today", wv: true, mix: 70 };
