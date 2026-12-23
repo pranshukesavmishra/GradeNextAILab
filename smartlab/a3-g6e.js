@@ -68,6 +68,8 @@
   };
   /* n plants of a kind as one swarm: .at(i, x, y, z, height) then .done(k); tint() varies them */
   A3.plants = (K, kind, n, o) => { const T = K.T, sw = K.swarm(n, A3.plantGeo(T, kind), 'matt', Object.assign({ m: Object.assign({}, A3.VC, ['tuft', 'reed', 'palm', 'broadleaf', 'jungle', 'acacia'].indexOf(kind) >= 0 ? { side: T.DoubleSide } : {}) }, o)), q = new T.Quaternion(), up = new T.Vector3(0, 0, 1), QS = []; for (let i = 0; i < n; i++) QS.push(new T.Quaternion().setFromAxisAngle(up, hash(i, 1, 60) * TAU)); void q; sw.put = (i, x, y, z, h, fat) => { const f = (fat || 1) * h * (.88 + .24 * hash(i, 3, 61)); sw.at(i, x, y, z, [f, f, h * (.85 + .3 * hash(i, 2, 60))], QS[i]); }; return sw; };
+  /* a wood in the distance: [x, y, z, height, 1 leafy | 0 conifer], every tree with its own turn, size and green */
+  A3.grove = (K, list, o) => { const L = [list.filter(e => e[4]), list.filter(e => !e[4])]; return L.map((l, q) => { if (!l.length) return null; const s = A3.plants(K, q ? 'conifer' : 'broadleaf', l.length, o); l.forEach((e, i) => { s.put(i, e[0], e[1], e[2], e[3]); const v = hash(i, 7, 33), w = hash(i, 8, 33); s.tint(i, q ? A3.css([190 + 60 * v, 200 + 50 * w, 185 + 60 * v]) : A3.css([200 + 55 * v, 205 + 50 * w, 170 + 60 * v])); }); s.done(); return s; }); };
 
   /* ================= weather ================= */
   /* a city on a lake in winter, far off: towers with lit windows, a few of them known by their shape */
