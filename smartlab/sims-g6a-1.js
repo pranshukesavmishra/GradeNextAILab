@@ -1016,7 +1016,7 @@
         if (S.ta >= S.oNext) { S.oHist.push({ t: S.ta, phi: S.order.phi, group: S.order.group }); S.oNext = S.ta + 0.25; if (S.oHist.length > 400) S.oHist.shift(); }
         orderStep(S, 3);
       }
-      if (p.setup === 'boundary') { const t = S.fish.find(q => q.tag) || S.fish[0], b = [[-0.15, 0.13], [-0.095, 0.02], [0.120, surfaceZ(S) - 0.06]]; if (t) t.p.forEach((v, i) => { const w = clamp(v, b[i][0], b[i][1]); if (w !== v) { t.p[i] += (w - v) * Math.min(1, dt * 3); t.v[i] += (w - v) * dt * 4; } }); }
+      if (p.setup === 'boundary') { const t = S.fish.find(q => q.tag) || S.fish[0], b = [[-0.15, 0.13], [-0.095, 0.02], [0.120, surfaceZ(S) - 0.06]]; if (t) { const want = (t.v[0] < 0 ? -1 : 1) * 0.045, k = Math.min(1, dt * 4); t.v[0] += (want - t.v[0]) * k; t.v[1] -= t.v[1] * k; t.v[2] -= t.v[2] * k * 0.6; } if (t) t.p.forEach((v, i) => { const w = clamp(v, b[i][0], b[i][1]); if (w !== v) { t.p[i] += (w - v) * Math.min(1, dt * 3); t.v[i] += (w - v) * dt * 4; } }); }
       if (p.setup === 'boundary') clearRound(S);
       if (p.setup === 'trace') traceAnimate(S, dt);
       if (p.setup === 'sealed') shrimpStep(S, Math.min(dt, 0.05));
@@ -1239,7 +1239,7 @@
   }
   function historyPlot(S, g) {
     const H = S.hist, th = g.theme, p = S.p;
-    if (H.length < 2) { g.Plot({ xmin: 0, xmax: 1, ymin: 0, ymax: 1 }).frame(); return; }
+    if (!H.length) return;
     // the axis is the tank's calendar: an established tank shows the three days it lived before this run
     const t0h = S.t0h != null ? S.t0h : p.start;
     const last = H[H.length - 1].t, tEnd = Math.max(last, t0h + (p.setup === 'unplug' ? 27 : 12)), span = Math.min(24 * 14, tEnd - t0h);
