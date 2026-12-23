@@ -591,7 +591,7 @@
      ============================================================ */
   const mono = (s, w) => (w || 500) + ' ' + s + 'px "IBM Plex Mono",monospace';
   const fmtN = v => String(Math.round(v)).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-  const fmtT = s => s < 3600 ? (s / 60).toFixed(s < 600 ? 1 : 0) + ' min' : (s / 3600).toFixed(2) + ' h';
+  const fmtT = s => s > 0 && s < 60 ? s.toFixed(0) + ' s' : s < 3600 ? (s / 60).toFixed(s < 600 ? 1 : 0) + ' min' : (s / 3600).toFixed(2) + ' h';
   const fmtUm = v => v >= 1000 ? (v / 1000).toFixed(v >= 10000 ? 0 : 2) + ' mm' : v >= 10 ? v.toFixed(0) + ' µm' : v >= 1 ? v.toFixed(1) + ' µm' : (v * 1000).toFixed(0) + ' nm';
   const g3 = () => window.A3_6B ? window.A3_6B.GL() : null, a3 = () => window.A3_6B, nrm = n => { const l = Math.hypot(...n); return n.map(x => x / l); };
 
