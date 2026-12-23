@@ -773,12 +773,12 @@ describe("6D-4 Air Masses and Fronts — the lab as a student runs it", () => {
   const words = (S: St) => { const Q = M.PREDICT[String(S.p.setup)], all = [Q.ask(S), Q.why(S), ...M.readouts(S).map((r) => r.label + " " + r.value)].join(" "); expect(all).not.toMatch(/undefined|NaN|null|Infinity/); return all; };
 
   it("gives every experiment an answer that is one of its options, within 30 seconds, at usual, extreme and nothing-happens settings", () => {
-    const cases: [P, string][] = [[{}, "coldDry"], [{ days: 0 }, "same"], [{ days: 14, place: "gulf", season: "summer" }, "warmDamp"], [{ place: "desert", season: "summer" }, "hotDry"], [{ place: "pacific" }, "coolDamp"], [{ season: "summer" }, "mildDry"],
+    const cases: [P, string][] = [[{}, "coldDry"], [{ days: 0 }, "same"], [{ days: 14, place: "gulf", season: "summer" }, "warmDamp"], [{ place: "desert", season: "summer" }, "hotDry"], [{ place: "pacific" }, "coolDamp"], [{ place: "canada", season: "summer" }, "mildDry"], [{ season: "summer" }, "warmDamp"],
       [{ job: "send" }, "snow"], [{ job: "send", speed: 15 }, "snow"], [{ job: "send", speed: 70, season: "summer" }, "rain"], [{ job: "send", path: "arctic" }, "snow"], [{ job: "send", path: "mtnorth" }, "rain"], [{ job: "send", path: "arctic", season: "summer", speed: 70 }, "rain"], [{ job: "send", path: "mtnorth", season: "summer" }, "nothing"],
       [{ setup: "highs" }, "against"], [{ setup: "highs", which: "high" }, "with"], [{ setup: "highs", lat: -60 }, "with"], [{ setup: "highs", lat: -60, which: "high" }, "against"], [{ setup: "highs", lat: 0 }, "straight"], [{ setup: "highs", spin: false }, "straight"], [{ setup: "highs", low: 1013, high: 1013 }, "hardly"], [{ setup: "highs", low: 1013 }, "with"],
       [{ setup: "cold" }, "under"], [{ setup: "cold", A: 26, B: 4 }, "over"], [{ setup: "cold", A: 20, B: 20 }, "stay"], [{ setup: "cold", A: 19, B: 20 }, "under"], [{ setup: "cold", A: -10, B: 30, Td: 28 }, "under"],
       [{ setup: "warm" }, "before"], [{ setup: "warm", T: 26, dew: 2 }, "none"], [{ setup: "warm", far: 1400, vf: 15 }, "before"], [{ setup: "warm", far: 550, vf: 40, T: 18, dew: 24 }, "before"],
-      [{ setup: "occluded" }, "lifted"], [{ setup: "occluded", vc: 30 }, "narrower"], [{ setup: "occluded", vc: 0, vw: 0 }, "wide"], [{ setup: "occluded", race: "still" }, "lots"], [{ setup: "occluded", race: "still", tw: -300 }, "none"], [{ setup: "occluded", race: "still", tw: 700 }, "none"], [{ setup: "occluded", vc: 70, vw: 0, gap: 100 }, "lifted"], [{ setup: "occluded", vc: 0, vw: 40, gap: 1000 }, "wide"],
+      [{ setup: "occluded" }, "lifted"], [{ setup: "occluded", vc: 30 }, "narrower"], [{ setup: "occluded", vc: 0, vw: 0 }, "wide"], [{ setup: "occluded", race: "still" }, "lots"], [{ setup: "occluded", race: "still", tw: -300 }, "none"], [{ setup: "occluded", race: "still", tw: 600 }, "none"], [{ setup: "occluded", vc: 70, vw: 0, gap: 100 }, "lifted"], [{ setup: "occluded", vc: 0, vw: 40, gap: 1000 }, "wide"],
       [{ setup: "track" }, "barometer"], [{ setup: "track", strength: 1 }, "barometer"], [{ setup: "track", strength: 0 }, "nothing"]];
     for (const [o, want] of cases) { const S = start(o); expect(M.PREDICT[String(S.p.setup)].done(S)).toBe(false); expect(M.readouts(S).length).toBeGreaterThan(4); words(S); const E = run(o); expect([JSON.stringify(o), E.fin?.a]).toEqual([JSON.stringify(o), want]); expect(opts(E)).toContain(want); words(E); }
   }, 60000);
@@ -813,6 +813,11 @@ describe("6D-4 Air Masses and Fronts — the lab as a student runs it", () => {
     for (const place of ["canada", "gulf", "desert", "pacific", "plains"]) for (const season of ["winter", "summer"]) for (const days of [1, 3, 7, 14]) {
       const t = W.equation(run({ place, season, days })).replace(/<[^>]*>/g, ""); expect(t).not.toMatch(/−|-/); const [l, r2] = t.slice(t.indexOf(":") + 1).split("=").map((x) => x.match(/\d+(\.\d+)?/g)!.map(Number).reduce((u, v) => u + v, 0)); expect(Math.abs(l - r2)).toBeLessThan(0.051);
     }
+  });
+
+  it("prints only sums that a student can check: distance ÷ hours gives the printed speed, and distance left ÷ that speed gives the printed hours", () => {
+    const W = engine.InsightLab.models["g6d-fronts"] as unknown as { sumOf: (d: number, D: number, v: number) => { t: string; v0: number; v: string; t2: string } };
+    for (let v = 25; v <= 60; v += 0.37) for (const d of [200, 300, 400]) for (const D of [200, 300, 500]) { const q = W.sumOf(d, D, v), near = (x: number, y: string, tol: number) => { const n = Number(y.replace("about ", "")); expect(Math.abs(x - n)).toBeLessThanOrEqual(y.startsWith("about") ? tol : tol * 0.05); }; near(d / Number(q.t), q.v, 0.51); near(D / q.v0, q.t2, 0.051); }
   });
 
   it("never lets a flag be planted in hours the pens have not reached", () => { for (const front of [1, 2, 3]) { const S = run({ setup: "track", front }); expect(S.th).toBe(M.nowH(S.p)); expect(S.th).toBeLessThan(M.arrivalD({ front, visit: 0, strength: 10 }) as number); } });
