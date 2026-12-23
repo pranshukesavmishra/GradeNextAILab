@@ -552,6 +552,7 @@ describe("6C-5 The Thermal Design Studio — the models", () => {
     const S = state({ setup: "define", dv: "order" }), T = G.define.tray({ kind: "needle", places: [-15, -5, 2, 8, 25, 45], days: 14 }); S.log.ord.sort = Object.fromEntries(M.LINES.map((l: { k: string; c: string }) => [l.k, l.c]));
     expect(M.limitCheck(S).ok).toBe(false); (S.log.trays as unknown[]).push({ kind: "needle", days: 14, b: T.bottles });
     M.checkOrder(S); expect(S.log.ord.ok).toBe(false); expect(S.log.ord.say).toMatch(/−5 °C froze/); S.log.ord.lo = 0; S.log.ord.hi = 30; M.checkOrder(S); expect(S.log.ord.ok).toBe(true);
+    S.log.ord.lo = 11; M.checkOrder(S); expect(S.log.ord.say).toMatch(/2 °C was good/); S.log.ord.lo = 0;
     S.log.ord.sort.kg = "crit"; M.checkOrder(S); expect(S.log.ord.say).toBe("One line in the wrong place");
   });
 
