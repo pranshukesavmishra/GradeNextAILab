@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import vm from "node:vm";
 import { defs, engine } from "./engine";
+
+// labs 2 to 6 ask their questions through the unit's own helper, as on the page
+vm.runInContext(readFileSync(fileURLToPath(new URL("../../../../smartlab/a3-g6b.js", import.meta.url)), "utf8"), engine as unknown as vm.Context);
 
 describe("6B-1 The Microscope — the models", () => {
   type P = Record<string, unknown>;
@@ -703,5 +709,37 @@ describe("6B-1 — slides, and what they do left alone", () => {
     s.p.guess = 40; s.p.check = true; run(s, 0.1); expect(done()).toBe(false);
     s.p.guess = 60; run(s, 0.1); expect(s.p.check).toBe(false);
     s.p.check = true; run(s, 0.1); expect(done()).toBe(true);
+  });
+});
+
+describe("6B-1, 6B-2, 6B-3, 6B-4, 6B-5, 6B-6 together — nothing on the screen answers the question beside it", () => {
+  type R = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+  const labs = (defs as unknown as R[]).filter((x) => x.id.startsWith("g6b-"));
+  const open = (d: R, params: R, sec: number) => { const s: R = { p: { ...d.params, ...params }, t: 0, cam: null }; d.setup(s); for (let i = 0; i < sec * 20; i++) { d.step(s, 0.05); s.t += 0.05; } return s; };
+  const said = (d: R, s: R) => { const H = (engine.InsightLab.models[d.id] as unknown as R).headline; return [...(H ? H(s) : []), ...d.readouts(s).flatMap((q: R) => [`${q.value} ${q.unit ?? ""}`, q.hint ?? ""])].join(" | "); };
+
+  for (const d of labs) it(`${d.id}: no worked problem opens on its own answer`, () => {
+    for (const pr of d.problems) {
+      if (/^(Cell width|Just-noticeable|Dull pain)/.test(pr.predict.label)) continue; // the same figure, for something else (a cell 2.6 µm thick; tries "of 20"; a road 1.45 m long)
+      const seen = said(d, open(d, pr.params, 0)).replace(/,(?=\d{3})/g, "");
+      for (const m of pr.working.matchAll(/<b>([^<]*)<\/b>/g)) for (const n of m[1].replace(/[,\u202f ](?=\d{3})/g, "").match(/\d+(\.\d+)?/g) ?? []) {
+        if (n.replace(".", "").length < 2) continue;
+        expect(new RegExp(`(^|[^\\d.])${n.replace(".", "\\.")}([^\\d.]|$)`).test(seen), `${pr.predict.label}: ${n} in ${seen}`).toBe(false);
+      }
+    }
+  }, 30_000);
+
+  it("g6b-inside-cell: no idea button opens with its question answered", () => {
+    const d = labs.find((x) => x.id === "g6b-inside-cell")!, M2 = engine.InsightLab.models[d.id] as unknown as R;
+    for (const pr of d.presets) {
+      const s = open(d, pr.params, 0.1), Q = M2.asked(s); expect(Q, pr.name).toBeTruthy(); expect(s._done, pr.name).toBeFalsy();
+      const right = String(Q.o[Q.a]).toLowerCase(); if (right.length > 6) expect((pr.name + " | " + said(d, s)).toLowerCase(), pr.name).not.toContain(right);
+    }
+  });
+
+  it("the starch test and the spot of light are done by the student, not by waiting", () => {
+    const d = labs.find((x) => x.id === "g6b-inside-cell")!;
+    const leaf = open(d, { setup: "chloro", cexp: "leaf", pre: 1 }, 20); expect(leaf._done).toBeFalsy(); leaf.iod = 0.01; for (let i = 0; i < 60; i++) d.step(leaf, 0.05); d.readouts(leaf); expect(leaf._done).toBe(true);
+    const spot = open(d, { setup: "chloro", cexp: "engelmann", light: "spot", pre: 1 }, 20); d.readouts(spot); expect(spot._done).toBeFalsy();
   });
 });
