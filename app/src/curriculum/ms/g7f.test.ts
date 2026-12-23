@@ -170,6 +170,11 @@ describe("7F-1 Hazards and Their Reach — the models", () => {
     expect(M.RE.quake.w / 2).toBeGreaterThan(300); expect(Math.abs(M.RE.quake.w / 2 / 3.3 - 100)).toBeLessThan(8);
   }, 60000);
 
+  it("the board's line never asks for a photograph that already hangs", () => {
+    const X = M as unknown as { sayBoard: (S: P) => string }, all = Object.keys(M.RE);
+    for (const haz of all) { const p = { ...def.params, setup: "reach", haz, lw: Math.log10(M.RE[haz].w * 1.5), lt: Math.log10(M.RE[haz].d * 0.99) }; expect(X.sayBoard({ p, shots: {} })).toContain("press the shutter"); expect(X.sayBoard({ p, shots: { [haz]: {} } })).toMatch(/choose the next event . 1 of 6/); expect(X.sayBoard({ p, shots: Object.fromEntries(all.map((h) => [h, {}])) })).toContain("all six are on the board"); expect(X.sayBoard({ p: { ...p, lt: 0 }, shots: {} })).not.toMatch(/^0 /); }
+  });
+
   it("the line under the photo board says what the shutter will do", () => {
     const X = M as unknown as { sayShot: (h: string, w: number, t: number) => string };
     for (const h of Object.keys(M.RE)) for (let l = 0; l <= 7.5; l += 0.1) for (const w of [0.3, 3, 40, 700, 9000, 25000]) expect(/press the shutter/.test(X.sayShot(h, w, 10 ** l)), h + l + "/" + w).toBe(M.judge(h, w, 10 ** l) === "good");
