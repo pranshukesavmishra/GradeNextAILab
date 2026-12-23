@@ -254,7 +254,7 @@
       K.box([1.03, 0.034, 0.008], 'plastic', { at: [0, SY + 0.002, 0.004], m: { color: '#3B4654' }, bevel: 0.002 }); Object.keys(FX).forEach(d => { K.cyl(0.0062, 0.003, 'brass', { at: [FX[d], SY, 0.008], seg: 24 }); K.cable([[FX[d] + 0.05, SY + 0.012, 0.009], [FX[d] + 0.066, SY + 0.05, 0.004], [FX[d] + 0.05, FY - 0.04, 0.008]], '#2A2F38', { r: 0.0016 }); });
       // the six machines, each with its name in front
       const led = A.led(K, { at: [FX.lamp, FY, 0] }), bz = A.buzzer(K, { at: [FX.buzzer, FY, 0] }), fan = A.fan(K, { at: [FX.fan, FY, 0] }), li = A.hoist(K, { at: [FX.lift, FY + 0.02, 0], h: 0.190, kg: LIFT_M, scale: LS }), cell = A.cell(K, { at: [FX.cell, FY, 0] }), pl = A.plate(K, { at: [FX.plate, FY, 0] }); [led, bz, fan, li, cell, pl].forEach(q => q.scale.setScalar(BIG));
-      const names = Object.keys(FX).map(d => [d, A.card(K, 0.142, 0.034, [' '], { at: [FX[d], 0.030, 0] })]);
+      const names = Object.keys(FX).map(d => [d, A.card(K, 0.142, 0.034, [' '], { at: [FX[d], 0.050, 0] })]);
       const m = A.meter(K, 'WORK DONE', { at: [-0.295, -0.270, 0], rot: [0, 0, 0.14], w: 0.20, h: 0.106 }), mb = A.meter(K, 'GIVEN BACK', { at: [0.295, -0.270, 0], rot: [0, 0, -0.14], w: 0.20, h: 0.106 });
       [[HELP, '#2E86D8'], [BACK, '#2F9E5B']].forEach(([a, c]) => { K.cyl(0.024, 0.010, 'plastic', { at: [a[0], a[1], 0], m: { color: '#2B3444' } }); K.cyl(0.017, 0.010, 'gloss', { at: [a[0], a[1], 0.009], m: { color: c } }); });
       const plug = K.group(); K.lathe([[0, 0], [0.004, 0], [0.0042, 0.012], [0.0085, 0.014], [0.0085, 0.032], [0.005, 0.037], [0, 0.037]], 'plastic', { in: plug, m: { color: '#C8412F' }, seg: 24 }); let lead = null, lk = '';
