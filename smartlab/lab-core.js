@@ -575,6 +575,9 @@ window.InsightLab = (function () {
     if (VIEW.level === 'ms') return gs.some(g => g <= 8);
     return true;
   }
+  /* a plain link straight to a lab (no ?grade, no ?level) is that lab's grade: a Grade 6 student is not met by a list that
+     begins with Class 11 physics. The list offers the way back to every grade */
+  function viewOf(def) { const g = gradesOf(def); VIEW.grade = g.every(x => x <= 8) ? g[0] : null; VIEW.level = VIEW.grade ? null : 'hs'; VIEW.auto = true; }
   // Never an empty rail: a filter that matches nothing falls back to every lab.
   function visibleSims() { const v = sims.filter(inView); return v.length ? v : sims; }
   /* The address is #<labId> or #<labId>/<setup>: a middle-school lab is a bench
@@ -661,7 +664,7 @@ window.InsightLab = (function () {
       list.forEach(s => {
         const b = el('button', 'navbtn');
         b.style.setProperty('--nav', 'var(--' + sub.color + ')');
-        b.innerHTML = '<strong>' + s.name + '</strong>' + (s.weight ? '<em>' + s.weight + '</em>' : '');
+        b.innerHTML = '<strong>' + s.name + '</strong>';      // `weight` is a planner's word ("unit anchor", "core model"): nothing to a student
         b.addEventListener('click', () => mount(s.id));
         b.dataset.sim = s.id;
         cg.appendChild(b);
@@ -776,7 +779,16 @@ window.InsightLab = (function () {
 
   /* ---------------- rail: subject → chapter → experiment ---------------- */
   function buildRail() {
-    if (buildRailMS()) return;   // GradeNext: a middle-school view runs in teaching order
+    if (!buildRailMS()) buildRailSubjects();   // GradeNext: a middle-school view runs in teaching order
+    const rail = document.getElementById('rail'), sub = document.getElementById('brandSub'); if (sub) sub.textContent = viewLabel();
+    if (VIEW.auto) rail.insertBefore(miniBtn('← All grades', () => { VIEW.grade = VIEW.level = null; VIEW.auto = false; buildRail(); showInRail(); }, 'rail-all'), rail.firstChild);
+  }
+  // the open lab is marked in the list, and the list is scrolled to it
+  function showInRail() {
+    const rail = document.getElementById('rail'); let on = null; document.querySelectorAll('.navbtn').forEach(b => { const is = !!R.def && b.dataset.sim === R.def.id; b.setAttribute('aria-current', String(is)); if (is) on = b; });
+    if (on && rail.scrollHeight > rail.clientHeight + 4) { const a = on.getBoundingClientRect(), c = rail.getBoundingClientRect(); if (a.top < c.top + 8 || a.bottom > c.bottom - 8) rail.scrollTop += a.top - c.top - 60; }
+  }
+  function buildRailSubjects() {
     const rail = document.getElementById('rail');
     rail.innerHTML = '';
     const shown = visibleSims();
@@ -1283,8 +1295,8 @@ window.InsightLab = (function () {
 
     document.documentElement.setAttribute('data-subject', def.subject);
     readTheme();
-    document.querySelectorAll('.navbtn').forEach(b =>
-      b.setAttribute('aria-current', String(b.dataset.sim === def.id)));
+    if (VIEW.auto && !inView(def)) { viewOf(def); buildRail(); }
+    showInRail();
 
     const tags = document.getElementById('examTags');
     tags.innerHTML = '';
@@ -1780,11 +1792,11 @@ window.InsightLab = (function () {
   /* ---------------- boot ---------------- */
   function boot() {
     readTheme();
-    const sub = document.getElementById('brandSub');
-    if (sub) sub.textContent = viewLabel();
+    const at = idFromHash(); if (at && !VIEW.grade && !VIEW.level) viewOf(sims.find(s => s.id === at));
     if (VIEW.embed) document.documentElement.classList.add('is-embed');
     buildRail();
-    mount(idFromHash() || visibleSims()[0].id);
+    mount(at || visibleSims()[0].id);
+    const rb = document.getElementById('railBtn'); if (rb) rb.addEventListener('click', () => requestAnimationFrame(showInRail));      // on a phone the list opens at the open lab
     // A framing page switches labs (or set-ups) by changing only the hash; follow it.
     window.addEventListener('hashchange', followHash);
     document.addEventListener('keydown', keys);
