@@ -414,8 +414,8 @@
           P.clip(() => {
             groups.forEach((list, i) => {
               P.bar(i, list.length, 0.3, 0, g.alpha(cols[types[i]], .9));
-              P.tag(i, list.length, String(list.length), g.theme.text, 'left', -9);
-              list.forEach((ph, k) => P.tag(i, list.length - 0.5 - k * 0.55, ph.name, g.theme['text-3'], 'left', 0));
+              P.tag(i, list.length, String(list.length), g.theme.text, 'center', -9);
+              list.forEach((ph, k) => P.tag(i, list.length - 0.5 - k * 0.55, ph.name, '#E8EEF8', 'center', 0));
             });
           });
         },
@@ -837,7 +837,7 @@
             vals.forEach((v, i) => {
               const on = CANAL[i].id === S.p.type;
               P.bar(i, lg(v), 0.3, 0, g.alpha('#E8A33D', on ? .95 : .35));
-              P.tag(i, lg(v), fmt(v, 3), on ? g.theme.text : g.theme['text-3'], 'left', -9);
+              P.tag(i, lg(v), fmt(v, 3), on ? g.theme.text : g.theme['text-3'], 'center', -9);
             });
           });
           P.tag(0, 0.2, 'more chambers ⇒ more choanocytes ⇒ more water moved',

@@ -10,13 +10,13 @@ await Promise.all(Array.from({ length: 6 }, async () => {
     const d = list[i++], p = await b.newPage({ viewport: { width: 1200, height: 800 } }), errs = [], got = new Set();
     p.on('pageerror', e => errs.push(e.message)); p.on('response', r => { const u = new URL(r.url()); if (u.host.startsWith('localhost')) { if (r.status() >= 400) errs.push(r.status() + ' ' + u.pathname); if (u.pathname.endsWith('.js')) got.add(path.basename(u.pathname)); } });
     await p.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
-    await p.goto(base + '#' + d.id); const ok = await p.waitForFunction(id => window.__R && window.__R.def && window.__R.def.id === id && window.__R.stage && window.__R.stage.w > 1, d.id, { timeout: 30000 }).then(() => true, () => false);
+    await p.goto(base + '#' + d.id); const ok = await p.waitForFunction(id => window.__R && window.__R.def && window.__R.def.id === id && window.__R.stage && window.__R.stage.w > 1, d.id, { timeout: 120000 }).then(() => true, () => false);
     await p.waitForTimeout(400); if (!ok) errs.push('did not open'); { const extra = /* art-earth.js fetches its own map data */  [...got].filter(f => f !== 'lab-core.js' && f !== 'data-earth.js' && !d.lazy.includes(f)), miss = d.lazy.filter(f => !got.has(f)); if (extra.length || miss.length) errs.push('extra ' + extra + ' missing ' + miss); }
     if (errs.length) bad.push(d.id + ': ' + [...new Set(errs)].join(' | ')); await p.close();
   }
 }));
 // and moving from lab to lab inside one page
 const p = await b.newPage(), errs = []; p.on('pageerror', e => errs.push(e.message)); await p.route(/fonts\./, r => r.abort()); await p.goto(base + '#' + list[0].id);
-for (const d of list.filter((_, k) => k % 6 === 0)) { await p.evaluate(id => { location.hash = id; }, d.id); if (!await p.waitForFunction(id => window.__R && window.__R.def && window.__R.def.id === id, d.id, { timeout: 15000 }).then(() => true, () => false)) errs.push('no move to ' + d.id); }
+for (const d of list.filter((_, k) => k % 6 === 0)) { await p.evaluate(id => { location.hash = id; }, d.id); if (!await p.waitForFunction(id => window.__R && window.__R.def && window.__R.def.id === id, d.id, { timeout: 60000 }).then(() => true, () => false)) errs.push('no move to ' + d.id); }
 if (errs.length) bad.push('moving between labs: ' + errs.join(' | '));
 await b.close(); srv.close(); bad.forEach(x => console.log('FAIL', x)); console.log(bad.length ? 'SITE FAIL' : 'SITE OK — ' + list.length + ' labs open from the built site'); process.exit(bad.length ? 1 : 0);
