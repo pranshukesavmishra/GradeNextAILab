@@ -18,4 +18,15 @@ export const LABS_8C: MsLab[] = [
       { value: "lightning", label: "Ride the bolt: lightning", teaches: ["C2.5"] },
     ],
   },
+  {
+    id: "g8c-magnets", grade: 8, unit: "C", topics: ["C3"], subject: "physics",
+    name: "Magnets and Electromagnets",
+    setups: [
+      { value: "poles", label: "Hunt for a single pole: saw a magnet", teaches: ["C3.1"] },
+      { value: "materials", label: "The crowd inside a nail: what is magnetic?", teaches: ["C3.2"] },
+      { value: "current", label: "Bend the wire: current makes a field", teaches: ["C3.3"] },
+      { value: "build", label: "Wind an electromagnet, then lift a car", teaches: ["C3.4"] },
+      { value: "earth", label: "The magnet you stand on: Earth’s field", teaches: ["C3.5"] },
+    ],
+  },
 ];
