@@ -1310,7 +1310,7 @@
     modelStep(S, dt);
     if (S.done && !S.logged) { S.logged = true; if (S.p.setup === 'geo') { const v = geoVerdict(S.p); S.geoLog = S.geoLog.filter(q => q.land !== v.land || q.core !== coreKey(S.p)).concat([{ land: v.land, P: v.tP, S: v.tS, core: coreKey(S.p) }]).slice(-24); } else if (S.p.setup === 'hydro') { S.hyLog[S.p.liftA] = S.hyLog[S.p.liftB] = true; } }
     if (S.p.setup === 'hydro' && S.done) S.after = (S.after || 0) + dt;
-    if (S.p.setup === 'geo') { if (S.done) { S.op = Math.min(1, (S.op || 0) + dt / 1.4); if (S.op >= 1) { const E1 = quakeEnd(S.p, S.p.station); S.tr = (S.tr || 0) + dt * E1 / 12; if (S.tr > E1 * 1.12) S.tr = 0;   // the opened Earth plays the same quake again and again } } }
+    if (S.p.setup === 'geo') { if (S.done) { S.op = Math.min(1, (S.op || 0) + dt / 1.4); if (S.op >= 1) { const E1 = quakeEnd(S.p, S.p.station); S.tr = (S.tr || 0) + dt * E1 / 12; if (S.tr > E1 * 1.12) S.tr = 0; } } }
   }
   function onDrag(S, e) {
     const p = S.p, tiny = !!S._tiny, up = e.phase === 'end', G = window.GL3, along = (a, b) => { const q = G.at(S, a), r = G.at(S, b), dx = r.x - q.x, dy = r.y - q.y; return ((e.x - q.x) * dx + (e.y - q.y) * dy) / (dx * dx + dy * dy || 1); };
