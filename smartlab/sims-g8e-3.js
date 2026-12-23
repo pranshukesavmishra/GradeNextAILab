@@ -635,7 +635,7 @@ gate.rotation.z = GATE.dir; const hoop = D.hoop(K, gw, { in: gate });
   const pinAt = p => [p.R, 0, p.z], ride = S => S.p.R === 26700 && S.p.z === 0 && !S.pinMoved;      // You live beside the Sun, and ride with it, until you carry the pin away
   /* one button that leads on: clock → black hole out → all gravity off → back */
   const PLUG = (p, S) => S.fly ? { t: 'ON THE WAY', n: 'ON THE WAY', c: { col: '#59606E', dark: '#3A404C' } } : p.z > 1e5 ? { t: 'FLY HOME', n: 'FLY HOME', c: { col: '#3F6FC0', dark: '#274A86' } } : !p.spin && S.wasOff && !S.flew ? { t: 'FLY TO ANDROMEDA', n: 'ANDROMEDA', c: {} } : !p.spin ? { t: 'START THE CLOCK', n: 'START CLOCK', c: {} } : p.bh && p.grav ? { t: 'PULL OUT THE BLACK HOLE', n: 'NO BLACK HOLE', c: {} } : p.grav ? { t: 'SWITCH ALL GRAVITY OFF', n: 'GRAVITY OFF', c: {} } : { t: 'PUT IT ALL BACK', n: 'ALL BACK', c: { col: '#3F6FC0', dark: '#274A86' } };
-  function plug(S) { const p = S.p; if (S.fly) return; if (p.z > 1e5) { S.fly = -1; L.set(S, 'z', 0); return; } if (!p.spin && S.wasOff && !S.flew) { S.flew = true; S.fly = 1; return; } if (!p.spin) L.set(S, 'spin', true); else if (p.bh && p.grav) L.set(S, 'bh', false); else if (p.grav) L.set(S, 'grav', false); else { Object.assign(p, { bh: true, grav: true, spin: false }); setup(S); S.wasOff = true; } }
+  function plug(S) { const p = S.p; if (S.fly) return; if (p.z > 1e5) { S.fly = -1; L.set(S, 'z', 0); S.backQ = true; return; } if (!p.spin && S.wasOff && !S.flew) { S.flew = true; S.fly = 1; return; } if (!p.spin) L.set(S, 'spin', true); else if (p.bh && p.grav) L.set(S, 'bh', false); else if (p.grav) L.set(S, 'grav', false); else { Object.assign(p, { bh: true, grav: true, spin: false }); setup(S); S.wasOff = true; S.backQ = true; } }
   function drawGalaxy(S, g) {
     const p = S.p, G = G3(), K0 = kit(), u = U(), D = A9(), nar = phone(g), pn = pinAt(p), far = p.z > 1e5, home = Math.abs(p.R - 26700) < 700 && Math.abs(p.z) < 300, a5 = S._pin5 = far ? [0, 0, 100] : ride(S) ? [S.gal.stars[3].x * K5, S.gal.stars[3].y * K5, S.gal.stars[3].z * K5] : pn.map(v => v * K5), w0 = M.galInit({ stars: [{ R: 26700 }] }).stars[0].kms * C.KMS / 26700, sn = S.gal.stars[3], off = !p.grav && S.cut >= 0;
     /* where the Sun would be with nothing changed, and a thread to where it is */
@@ -661,8 +661,8 @@ gate.rotation.z = GATE.dir; const hoop = D.hoop(K, gw, { in: gate });
      HANDS ON THE STAGE
      ============================================================ */
   const DRAW = { station: drawStation, holding: drawHold, falling: drawCannon, sunmass: drawSun, small: drawSmall, galaxy: drawGalaxy };
-  /* a question that the student has already seen answered is not asked again when the stage comes back to it */
-  const knownQ = S => { if (S.p.setup !== 'galaxy') return; const a = askOf(S), k = a && askKey(a); if (!a) return; S.knowG = S.knowG || {}; if (a.state === 'told') S.knowG[k] = true; else if (S.knowG[k] && open(S)) { skipAsk(S); S.look = 1; } };
+  /* a question that the student has already seen answered is not asked again when the red button leads back to it (opening the tab again or moving the pin still asks) */
+  const knownQ = S => { if (S.p.setup !== 'galaxy') return; const a = askOf(S), k = a && askKey(a); if (!a) return; S.knowG = S.knowG || {}; if (a.state === 'told') S.knowG[k] = true; else if (S.backQ && open(S)) { S.backQ = false; if (S.knowG[k]) { skipAsk(S); S.look = 1; } } };
   function drawStage(S, g) { whole(S); S._btn = []; askBack(S); knownQ(S); if (S.p.setup === 'small' && !S.let && JSON.stringify(startSmall(S.p)) !== S.smk) newSmall(S); DRAW[S.p.setup](S, g); }
   function onDrag(S, e) {
     const p = whole(S), u = U(), cam = S.cam;
