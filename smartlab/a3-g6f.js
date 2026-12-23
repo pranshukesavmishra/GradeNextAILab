@@ -81,7 +81,7 @@
     K.box([w, .05, h], 'plastic', { in: b, at: [0, .02, 0], m: { color: o.body || '#D8DCD6', roughness: .55 }, bevel: .006 }); K.box([w * .92, .004, h * .74], 'plastic', { in: b, at: [0, -.006, .010], m: { color: '#2A3038' }, bevel: .001 });
     const s = K.screen(w * .86, h * .66, { in: b, at: [0, -.0084, .014], rot: [Math.PI / 2, 0, 0], px: 768, lit: false, rough: .9 });
     [-1, 1].forEach(q => K.cyl(.0032, w * .90, 'chrome', { in: b, at: [-w * .45, -.0095, .010 + q * h * .345], dir: [1, 0, 0] }));
-    const t = K.screen(w * .84, h * .185, { in: b, at: [-w * .035, -.0056, -h * .395], rot: [Math.PI / 2, 0, 0], px: 900, lit: false, clear: true }); t.paint('t', (x, W, H) => { x.fillStyle = '#20262E'; x.textBaseline = 'middle'; x.textAlign = 'left'; let fs = H * .86; do { x.font = '700 ' + fs + 'px ' + SANS; fs *= .96; } while (x.measureText(o.title || '').width > W - 12); x.fillText(o.title || '', 4, H * .52, W - 8); });
+    const t = K.screen(w * .84, h * (o.big ? .25 : .185), { in: b, at: [-w * .035, -.0056, -h * (o.big ? .365 : .395)], rot: [Math.PI / 2, 0, 0], px: 900, lit: false, clear: true }); t.paint('t', (x, W, H) => { x.fillStyle = '#20262E'; x.textBaseline = 'middle'; x.textAlign = 'left'; let fs = H * .86; do { x.font = '700 ' + fs + 'px ' + SANS; fs *= .96; } while (x.measureText(o.title || '').width > W - 12); x.fillText(o.title || '', 4, H * .52, W - 8); });
     const L = K.sphere(.0048, 'gloss', { in: b, at: [w * .40, -.007, -h * .40], seg: 16, m: { color: '#444', emissive: '#000000' } }), pen = K.group({ in: b, at: [0, -.0115, 0] }); K.rod([w * .43, 0, 0], [w * .455, 0, 0], .003, 'chrome', { in: pen }); const nib = K.cyl(.0022, .008, 'gloss', { in: pen, at: [w * .425, .001, 0], dir: [-1, .15, 0], m: { color: '#C8323C' } });
     g.paint = s.paint; g.pen = u => { pen.position.z = .010 + (u - .5) * h * .62; }; g.lamp = c => { L.material.color.set(c); L.material.emissive.set(c); L.material.emissiveIntensity = c === '#3A4048' ? 0 : 1.1; }; K.contact(w * .6, { in: g }); K.keep(b, w, .05, h); return g;
   };
@@ -196,7 +196,10 @@
   };
   /* inside a lab stage: meters and monitors show "?" while the question is open. Their second line is left out: it is too small to read, and the readouts carry it. */
   function veilKit(K) {
-    const m0 = K.meter; K.meter = (t, o) => { const m = m0(t, o), show = m.show; let free = !!(o && o.open); m.show = (v, u, c) => VEIL && !free ? show('?', '', '#8FA0C0') : show(v, u, c); return m; };
+    const m0 = K.meter; K.meter = (t, o) => { const m = m0(' ', o), H0 = (o && o.h) || .062, W0 = (o && o.w) || .10, nar = window.innerWidth < 640;
+      /* the plate under a meter, larger than the kit's: left empty on a phone when its words would be too small to read */
+      if (!nar || t.length < 11) { const cg = K.group({ in: m, at: [0, 0, H0 * .5 + .004] }); cg.rotation.x = -((o && o.tilt) || .38); K.screen(W0 * .90, H0 * .20, { in: cg, at: [0, -H0 * .62 * .275 - H0 * .006, -H0 * .375], rot: [Math.PI / 2, 0, 0], px: 640, lit: false, clear: true }).paint(t, (x, W, H) => { x.fillStyle = '#2B3440'; let fs = H * .92; do { x.font = '700 ' + fs + 'px ' + SANS; fs *= .96; } while (x.measureText(t).width > W * .98); x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(t, W / 2, H * .54); }); }
+      const show = m.show; let free = !!(o && o.open); m.show = (v, u, c) => VEIL && !free ? show('?', '', '#8FA0C0') : show(v, u, c); return m; };
     K.veiled = () => VEIL;
   }
 
