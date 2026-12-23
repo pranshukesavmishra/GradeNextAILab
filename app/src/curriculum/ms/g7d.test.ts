@@ -149,6 +149,11 @@ describe("7D-2 Food Webs and Energy Flow — the models", () => {
     const n = (o: Any) => M.PREDICT.ten.answer({ p: p({ setup: "ten", ...o }) });
     expect([n({ brood: "one", nestDays: 1 }), n({ nestDays: 2 }), n({}), n({ brood: "ten" })]).toEqual(["a", "b", "c", "d"]);
   });
+  it("the right answer to 'about how much' is within an eighth of the true number at every setting", () => {
+    const near = (o: Any, truth: number) => { const S = { p: p(o) }, q = M.PREDICT[S.p.setup], hit = q.options(S).find((x: Any) => x.v === q.answer(S)); expect(Math.abs(Number(hit.label.replace(/[^\d.]/g, "")) / truth - 1)).toBeLessThan(0.125); };
+    ["one", "five", "ten"].forEach((brood) => { for (let d = 1; d <= 16; d++) near({ setup: "ten", brood, nestDays: d }, M.nestNeed({ brood }, d)); });
+    for (let d = 5; d <= 365; d += 5) { near({ setup: "pyramid", days: d }, 0.45 * d); near({ setup: "pyramid", place: "springs", days: d }, 5 * d); }
+  });
   it("each of the four answers about the two domes is right in one of the four settings of light and food", () => {
     const q = (light: number, food: boolean) => M.PREDICT.roles.answer({ p: p({ light, food }) });
     expect([q(1, true), q(1, false), q(0, true), q(0, false)]).toEqual(["both", "L", "R", "none"]);
