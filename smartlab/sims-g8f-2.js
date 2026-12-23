@@ -897,8 +897,8 @@
      ============================================================ */
   const LK = { w: .60, d: .30, mud: .095, water: .22, bench: 0, by: -.34 };
   function drawFormation(S, g) {
-    const p = S.p, K0 = kit(), G = window.GL3, A = window.A3_8F, nar = S._nar = g.w < K0.NARROW, Gt = gates(p);
-    const sc = G.scene(S, 'lake' + p.part + nar, K => {
+    const p = S.p, K0 = kit(), G = window.GL3, A = window.A3_8F, nar = S._nar = g.w < K0.NARROW, tall = S._tall = g.h > g.w * .85, Gt = gates(p);
+    const sc = G.scene(S, 'lake' + p.part + nar + (tall ? 'T' : 'W'), K => {
       const T = K.T; K.fluid('#2C5F74', '#0C1A22');
       const rockM = { color: '#8A7F6C', roughness: .96, map: K.tex.stone(), bumpMap: K.tex.stone(), bumpScale: 2 };
       K.box([LK.w, LK.d, .11], 'matt', { at: [0, LK.d * .2, -.055 - .002], m: rockM, bevel: .004 });
@@ -912,7 +912,8 @@
       const slab = [0, 1].map(() => { const h = K.group(); K.box([.30, .19, .028], 'matt', { in: h, at: [LK.bench, LK.by, bz + .014], m: { color: '#9C907A', roughness: .95, map: K.tex.stone(), bumpMap: K.tex.stone(), bumpScale: 2.4 }, bevel: .003 }); return h; });
       const inRock = A.knightia(K, { in: slab[1], len: .10, at: [LK.bench, LK.by, bz + .030], flat: 1, m: { color: '#4E4330', roughness: .9 }, boneColour: '#2A2218' });
       const ham = A.hammer(K, { at: [LK.bench + .26, LK.by - .06, bz + .02], rot: [1.25, 0, .9], len: .22 });
-      const clock = K.meter('YEARS SINCE IT DIED', { at: [-.33, -.30, .002], w: .20, h: .105, tilt: .30 }), dep = K.meter('MUD OVER THE FISH', { at: [.40, -.30, .002], w: .20, h: .105, tilt: .30 });
+      const MP = tall ? [[-.115, .33, .002], [.115, .33, .002]] : [[-.33, -.30, .002], [.40, -.30, .002]];
+      const clock = K.meter('', { at: MP[0], w: .20, h: .105, tilt: .30 }), dep = K.meter('', { at: MP[1], w: .20, h: .105, tilt: .30 });
       return s => {
         const p2 = s.p, G2 = gates(p2), yr = Math.pow(10, p2.years) * clamp(sm(RUN[2], RUN[3], s.ta), 0, 1), m2 = Math.min(LK.mud, mudOver(p2, yr));
         const h = Math.max(.004, m2); mud.scale.z = h; mud.position.z = -h / 2; lam.scale.y = h; lam.position.z = -h / 2;
@@ -926,15 +927,17 @@
         clock.show(yr >= 1000 ? (yr / 1000).toFixed(yr < 1e4 ? 1 : 0) + 'k' : yr.toFixed(0), '', '#FFD9A0', 'of ' + Math.pow(10, p2.years).toLocaleString('en'));
         dep.show((m2 * 100).toFixed(1), 'cm', '#9FD8E8', M2.laminaePairs(m2, VARVE).toLocaleString('en') + ' layers');
       };
-    }, { radius: .6, focus: [.02, -.14, .04], light: [-.4, -.8, 1], frame: [[-.52, -.46, -.08], [.56, .18, .24]], view: { theta: -1.55, phi: .50 } });
+    }, { radius: .6, focus: [.02, tall ? -.10 : -.14, .04], light: [-.4, -.8, 1], frame: tall ? [[-.33, -.50, -.08], [.33, .40, .24]] : [[-.52, -.46, -.08], [.56, .18, .24]], view: { theta: -1.55, phi: .50 } });
     G.draw(g, S, sc, { bg: '#16242E' });
     const L2 = [];
     if (S.ta < RUN[3] - .5) L2.push({ at: [-.03, 0, .016], text: p.part === 'jelly' ? 'a jellyfish, 10 cm' : p.part === 'shell' ? 'a shell, 4 cm' : 'Knightia, 10 cm', sub: nar ? null : 'a real fish of Fossil Lake, Wyoming', side: 't' });
     if (!nar) L2.push({ at: [.10, -LK.d * .3, -.03], text: 'the mud, layer by layer', sub: VARVE + ' mm a year, counted between two ash beds', side: 'b' });
     if (S.ta > RUN[3] - .4) L2.push({ at: [LK.bench, LK.by, .035], text: Gt.all ? 'the fish, in the rock' : Gt.covered ? 'the slab broke across it' : 'the slab: nothing in it', sub: Gt.all ? 'bone for bone, 52 million years after it died' : null, side: 'b', tells: true });
     G.labels(g, S, L2); G.handle(g, S, [-.03, 0, S.ta < 1 ? p.drop / 20 * LK.water + .02 : .035], 'drop');
-    K0.header(g, S.ta < RUN[1] ? 'A dead ' + (p.part === 'jelly' ? 'jellyfish' : p.part === 'shell' ? 'shell' : 'fish') + ' settles to the floor of the lake' : !Gt.down ? 'Gas from decay has floated it back to the surface, where the waves and the birds take it to pieces' : S.ta < RUN[3] ? 'On the airless bottom it lies still while the mud stacks a hair a year' : Gt.all ? 'The hammer opens the slab along a layer: the fish is in the rock, bone for bone' : Gt.covered ? 'The rock is too coarse to split along a layer: the slab breaks across the fish' : 'The hammer opens the slab: nothing but mud',
-      '1 second = about ' + Math.round(Math.pow(10, p.years) / (RUN[3] - RUN[2])).toLocaleString('en') + ' years · the water is drawn broken; nothing else is exaggerated · how many of 1,000 reach a hammer is an estimate');
+    const PART = p.part === 'jelly' ? 'jellyfish' : p.part === 'shell' ? 'shell' : 'fish', SPY = Math.round(Math.pow(10, p.years) / (RUN[3] - RUN[2])).toLocaleString('en');
+    K0.header(g, S.ta < RUN[1] ? (nar ? 'A dead ' + PART + ' settles to the lake floor' : 'A dead ' + PART + ' settles to the floor of the lake') : !Gt.down ? (nar ? 'It floats back up and is taken to pieces' : 'Gas from decay has floated it back to the surface, where the waves and the birds take it to pieces') : S.ta < RUN[3] ? (nar ? 'On the airless bottom the mud buries it' : 'On the airless bottom it lies still while the mud stacks a hair a year') : Gt.all ? (nar ? 'The slab opens: the ' + PART + ' is in the rock' : 'The hammer opens the slab along a layer: the fish is in the rock, bone for bone') : Gt.covered ? (nar ? 'The slab breaks across the ' + PART : 'The rock is too coarse to split along a layer: the slab breaks across the fish') : 'The hammer opens the slab: nothing but mud',
+      nar ? 'left meter: years since it died · right: mud over it · 1 s = about ' + SPY + ' years'
+      : 'the meters read years since it died and the mud over it · 1 second = about ' + SPY + ' years · the water is drawn broken; nothing else is exaggerated');
   }
 
   /* ============================================================
@@ -1000,40 +1003,47 @@
     if (!nar) L2.push({ at: [-CL.w * .51 + (i + .5) * TW, BY + .048, .012], text: 'this layer’s tray', sub: 'the eighteen trays stay in rock order, oldest at the left', side: 't', key: 6 });
     L2.push({ at: [-.30, BY - .300, .012], text: 'what this dig brought out', sub: nar ? null : 'one of each kind the hammer found, at a size you can count', side: 'l', tells: true });
     G.labels(g, S, L2); G.handle(g, S, [-CL.w * .28, i * CL.step - CL.d / 2 - .004, zOf(i) + hOf(b) + .012], 'layer');
-    K0.header(g, S.ta < 1.2 ? 'The hammer goes to the ' + b.name + ', ' + ageSay(b) + ' million years old' : ks.length ? p.hours + ' hours in the ' + b.name + ': ' + ks.slice(0, 4).map(k => nOf(R.byGroup[k], 'find of ' + GN[k], 'finds of ' + GN[k])).join(', ') : p.hours + ' hours in the ' + b.name + ' and the tray is empty — nothing found is not the same as nothing there',
-      NU + ' rock units in their real order · thicknesses drawn to a scale that keeps thin beds visible · ' + (p.sieve === 'big' ? 'big bones only' : 'everything down to teeth') + ' · a find is one database record, not one bone');
+    K0.header(g, S.ta < 1.2 ? (nar ? b.name + ': ' + ageSay(b) + ' million years old' : 'The hammer goes to the ' + b.name + ', ' + ageSay(b) + ' million years old') : ks.length ? p.hours + (nar ? ' h in the ' : ' hours in the ') + b.name + ': ' + ks.slice(0, nar ? 2 : 4).map(k => nOf(R.byGroup[k], 'find of ' + GN[k], 'finds of ' + GN[k])).join(', ') : nar ? p.hours + ' h in the ' + b.name + ': the tray is empty' : p.hours + ' hours in the ' + b.name + ' and the tray is empty — nothing found is not the same as nothing there',
+      nar ? 'a find is one database record · ' + NU + ' units in their real order'
+      : NU + ' rock units in their real order · thicknesses drawn to a scale that keeps thin beds visible · ' + (p.sieve === 'big' ? 'big bones only' : 'everything down to teeth') + ' · a find is one database record, not one bone');
   }
 
   /* ============================================================
      3 · TRANSITIONAL — three real fins on a black bench, and the search that found the middle one
      ============================================================ */
-  const FX = [-.33, .01, .35], MAP = { w: 1.12, d: .62, z: .006 };
+  const FX = [-.33, .01, .35], FY = [.30, 0, -.30], MAP = { w: 1.12, d: .62, z: .006 };   // in a row on a wide stage, in a column on a tall one
   const finOf = k => M2.fin(k) || FINS[1];
   const ROCKS = [{ v: 'river/delta', c: '#B98A52', n: 'river and delta' }, { v: 'shallow', c: '#79A89C', n: 'shallow sea' }, { v: 'deep', c: '#41617E', n: 'deep sea floor' }, { v: 'dune', c: '#D9BE86', n: 'desert dune' }];
   function drawTrans(S, g) {
-    const p = S.p, K0 = kit(), G = window.GL3, A = window.A3_8F, nar = S._nar = g.w < K0.NARROW, big = p.target === 'search';
-    const sc = big ? searchScene(S, G, A, nar) : benchScene(S, G, A, nar);
+    const p = S.p, K0 = kit(), G = window.GL3, A = window.A3_8F, nar = S._nar = g.w < K0.NARROW, tall = S._tall = g.h > g.w * .85, big = p.target === 'search';
+    const sc = big ? searchScene(S, G, A, nar) : benchScene(S, G, A, nar, tall);
     G.draw(g, S, sc, { bg: big ? '#0E1620' : '#0B1018' });
     if (big) { const E = M2.expedition('dig:' + p.seed, { ageMa: p.age, rock: p.rock, exposure: p.expose, seasons: p.seasons });
       G.labels(g, S, [{ at: [0, -MAP.d * .42, .10], text: p.age + ' million-year rock', sub: (ROCKS.find(q => q.v === p.rock) || ROCKS[0]).n + ' · ' + (p.expose === 'exposed' ? 'bare at the surface' : p.expose === 'ice' ? 'under ice' : 'buried') + ' · ' + nOf(p.seasons, 'field season', 'field seasons'), side: 'b', tells: true }]
         .concat(nar || !E.found ? [] : [{ at: [.22, .04, .055], text: 'a skull in the cliff face', sub: 'found in season ' + E.foundInSeason, side: 't' }]));
-      K0.header(g, S.ta < 2 ? 'Choose the ground: how old, what kind of rock, and whether it is bare' : E.found ? 'Season ' + E.foundInSeason + ': a skull with a flat head weathering out of the cliff' : 'Nothing, after ' + nOf(p.seasons, 'season', 'seasons') + ' — ' + E.why,
-        'the real search worked the Fram Formation on Ellesmere Island in 1999, 2000, 2002 and 2004, and found Tiktaalik in the fifth season · the chance per season here is an estimate from that one sequence');
+      K0.header(g, S.ta < 2 ? (nar ? 'Choose the ground, then dig' : 'Choose the ground: how old, what kind of rock, and whether it is bare') : E.found ? (nar ? 'Season ' + E.foundInSeason + ': a flat-headed skull' : 'Season ' + E.foundInSeason + ': a skull with a flat head weathering out of the cliff') : nar ? 'Nothing, after ' + nOf(p.seasons, 'season', 'seasons') : 'Nothing, after ' + nOf(p.seasons, 'season', 'seasons') + ' — ' + E.why,
+        nar ? 'the chance a season brings one is an estimate'
+        : 'the real search worked the Fram Formation on Ellesmere Island in 1999, 2000, 2002 and 2004, and found Tiktaalik in the fifth season · the chance per season here is an estimate from that one sequence');
       return; }
     const f = finOf(p.fin), U = M2.pushUp(p.fin, { elbow: p.elbow, wrist: p.wrist });
-    const L2 = FINS.map((q, k) => ({ at: [FX[k] + .02, -.07, .012], text: q.name + ' · ' + q.ageMa + ' Ma', sub: q.key === p.fin && !nar ? q.says : null, side: 'b', key: 9 - k }));
-    G.labels(g, S, L2); G.handle(g, S, [FX[FINS.indexOf(f)] + .055, 0, .022], 'elbow');
-    K0.header(g, S.ta < 2 ? 'Three fins, 20 million years apart, at the size they really were' : p.prop ? (U.holds ? f.name + ' holds the push-up: ' + U.says : f.name + ' cannot: ' + U.says) : 'The same three bones at the shoulder end of all three: one upper bone, then two below it',
-      'the bones are the published list; the lengths and the joint ranges are estimates, and none of the three is the ancestor of the next — they are cousins near the line');
+    const L2 = FINS.map((q, k) => tall ? ({ at: [.13, FY[k], .012], text: q.name + ' · ' + q.ageMa + ' Ma', sub: null, side: 'r', key: 9 - k })
+      : ({ at: [FX[k] + .02, -.07, .012], text: q.name + ' · ' + q.ageMa + ' Ma', sub: q.key === p.fin && !nar ? q.says : null, side: 'b', key: 9 - k }));
+    if (tall) L2.push({ at: [-.13, FY[2] - .22, .012], text: 'footprints with digits, ' + M2.TRACKS.ageMa + ' Ma', sub: 'older than all three', side: 'b', colour: '#F6C64A', key: 2 });
+    const kf = FINS.indexOf(f); G.labels(g, S, L2); G.handle(g, S, tall ? [-.055, FY[kf], .022] : [FX[kf] + .055, 0, .022], 'elbow');
+    K0.header(g, S.ta < 2 ? (nar ? 'Three fins, 20 million years apart' : 'Three fins, 20 million years apart, at the size they really were') : p.prop ? (nar ? (U.holds ? f.name + ' holds the push-up' : f.name + ' cannot hold it') : (U.holds ? f.name + ' holds the push-up: ' + U.says : f.name + ' cannot: ' + U.says)) : nar ? 'The same three bones in all three' : 'The same three bones at the shoulder end of all three: one upper bone, then two below it',
+      nar ? 'the lengths are estimates · cousins near the line, not one the ancestor of the next'
+      : 'cousins near the line: none of the three is the ancestor of the next · the bones are the published list · the lengths and the joint ranges are estimates');
   }
-  function benchScene(S, G, A, nar) {
-    return G.scene(S, 'fins' + nar, K => {
-      const T = K.T; K.lab({ w: 1.10, d: .56, top: 'slate', room: .30 });
+  function benchScene(S, G, A, nar, tall) {
+    const PX = k => tall ? -.11 : FX[k] - .11, PY = k => tall ? FY[k] : 0;
+    return G.scene(S, 'fins' + nar + (tall ? 'T' : 'W'), K => {
+      const T = K.T; K.lab({ w: tall ? .62 : 1.10, d: tall ? 1.00 : .56, top: 'slate', room: .30 });
       const LOF = f => .075 + f.bodyLengthM * .095;
-      const limbs = FINS.map((f, k) => A.finLimb(K, { at: [FX[k] - .11, 0, .014 + LOF(f) * .50], L: LOF(f), wrist: f.wrist, digits: f.digits, rays: f.digits ? 0 : 1 }));
-      const ghost = FINS.map((f, k) => K.box([f.bodyLengthM * .085, .052, .024], 'matt', { at: [FX[k] - .17, 0, .014 + LOF(f) * .50], m: { color: '#35424F', roughness: .9, transparent: true, opacity: .70 }, bevel: .007 }));
-      const mud = K.box([1.04, .26, .005], 'matt', { at: [0, 0, .0045], m: { color: '#42392A', roughness: 1 }, bevel: .001 });
-      const bar = K.screen(1.00, .068, { at: [0, .122, .062], rot: [Math.PI / 2, 0, 0], px: 2048, lit: false, clear: true });
+      const limbs = FINS.map((f, k) => A.finLimb(K, { at: [PX(k), PY(k), .014 + LOF(f) * .50], L: LOF(f), wrist: f.wrist, digits: f.digits, rays: f.digits ? 0 : 1 }));
+      const ghost = FINS.map((f, k) => K.box([f.bodyLengthM * .085, .052, .024], 'matt', { at: [PX(k) - .06, PY(k), .014 + LOF(f) * .50], m: { color: '#35424F', roughness: .9, transparent: true, opacity: .70 }, bevel: .007 }));
+      const mud = K.box(tall ? [.46, .86, .005] : [1.04, .26, .005], 'matt', { at: [tall ? -.06 : 0, 0, .0045], m: { color: '#42392A', roughness: 1 }, bevel: .001 });
+      const bar = tall ? null : K.screen(1.00, .068, { at: [0, .132, .103], rot: [Math.PI / 2, 0, 0], px: 2048, lit: false, clear: true });
+      if (bar)
       bar.paint('ages', (x, W, H) => { x.fillStyle = '#6B7E9C'; x.fillRect(W * .05, H * .56, W * .90, 4); x.textAlign = 'center'; x.textBaseline = 'middle';
         const UX = ma => W * (.05 + .90 * (398 - ma) / 36);
         FINS.forEach(f => { const u = UX(f.ageMa); x.fillStyle = '#DCE8FA'; x.fillRect(u - 2.5, H * .42, 5, H * .28); x.font = '700 ' + H * .30 + 'px ' + A.SANS; x.fillText(f.ageMa + ' Ma', u, H * .88); });
@@ -1043,7 +1053,7 @@
           lb.pose(mine ? p.shoulder : J.shoulder[1] * .5, mine ? p.elbow : J.elbow[1] * .5, mine ? p.wrist : J.wrist[1] * .5);
           ghost[j].position.z = z0 + up2; lb.position.z = z0 + up2; });
         mud.visible = !!s.p.prop; };
-    }, { radius: .7, focus: [0, -.01, .045], light: [-.4, -.8, .9], env: .40, frame: [[-.52, -.16, 0], [.52, .14, .105]], view: { theta: -1.53, phi: .22 } });
+    }, { radius: .7, focus: [tall ? -.04 : 0, -.01, .045], light: [-.4, -.8, .9], env: .40, frame: tall ? [[-.26, -.46, 0], [.26, .46, .105]] : [[-.52, -.16, 0], [.52, .14, .145]], view: { theta: -1.53, phi: tall ? .40 : .22 } });
   }
   function searchScene(S, G, A, nar) {
     return G.scene(S, 'map' + nar, K => {
@@ -1134,8 +1144,9 @@
         { at: [WX(WALK.metres), WK.y - WK.w / 2, .008], text: WALK.metres + ' m', sub: 'the oldest hard-shelled animals', side: 'b', key: 3 },
         { at: [0, WK.y + .255 + .075, .008], text: 'the lens', sub: 'ten metres of the walk, stretched across the whole bench', side: 't', key: 5 }]));
     G.handle(g, S, [WX(p.flag), WK.y, .030], 'flag');
-    K0.header(g, S.ta < 2.2 ? 'You are holding ' + item.name + '. Walk out and plant its flag.' : 'Your flag: ' + p.flag.toFixed(1) + ' m · ' + item.name + ' is found from ' + err.band.fromM.toFixed(1) + ' m to ' + err.band.toM.toFixed(1) + ' m · ' + (err.inside ? 'your flag is inside that band' : 'you were out by ' + err.errorMa.toFixed(1) + ' million years'),
-      '1 metre for every million years, drawn here at 1 : 450 · the band is where this kind is found in rock, and it can move as more is dug · the Earth is ' + WALK.earthMa.toLocaleString('en') + ' Ma, so the walk would run another 4.0 km');
+    K0.header(g, S.ta < 2.2 ? (nar ? 'Walk out and plant the flag for ' + item.name : 'You are holding ' + item.name + '. Walk out and plant its flag.') : nar ? (err.inside ? 'Your flag is inside the band for ' + item.name : 'Out by ' + err.errorMa.toFixed(1) + ' million years') : 'Your flag: ' + p.flag.toFixed(1) + ' m · ' + item.name + ' is found from ' + err.band.fromM.toFixed(1) + ' m to ' + err.band.toM.toFixed(1) + ' m · ' + (err.inside ? 'your flag is inside that band' : 'you were out by ' + err.errorMa.toFixed(1) + ' million years'),
+      nar ? 'the band can move as more is dug · 1 m = 1 million years'
+      : '1 metre for every million years, drawn here at 1 : 450 · the band is where this kind is found in rock, and it can move as more is dug · the Earth is ' + WALK.earthMa.toLocaleString('en') + ' Ma, so the walk would run another 4.0 km');
   }
 
   /* ============================================================
@@ -1178,8 +1189,9 @@
     G.labels(g, S, [{ at: [XD(k), CB.y - CB.d * .5 - .29, .012], text: d.name, sub: S.ta > 1.4 ? d.present + ' kinds in the drawer · ' + d.ending + ' turned face down: no drawer above holds them' : 'pull the drawer and count', side: 'b', tells: true }]
       .concat(nar ? [] : [{ at: [CB.x0, CB.y + CB.d * .5 + .06, .01], text: 'oldest', side: 'l', key: 3 }, { at: [CB.x1, CB.y + CB.d * .5 + .06, .01], text: 'today', side: 'r', key: 3 }]));
     G.handle(g, S, [XD(k), CB.y - CB.d * .5 - .012, .052], 'drawer');
-    K0.header(g, S.ta < 1.4 ? 'One drawer for every slice of time, oldest at the left: pull the one you want to count' : d.percent >= 40 ? 'The ' + d.name + ' drawer: ' + d.ending + ' of its ' + d.present + ' kinds are never seen again — ' + d.percent + ' %' : 'The ' + d.name + ' drawer: ' + d.ending + ' of ' + d.present + ' kinds end here, ' + d.percent + ' %' + (NB && NB.timesNeighbours ? ', against ' + NB.neighbourMean.toFixed(1) + ' % next door' : ''),
-      M2.GROUP_SAYS[p.group] + ' · a kind counts as gone when no drawer above holds it · counted from one copy of the Paleobiology Database, frozen on ' + M2.pulledOn + ' · at least ' + p.minFinds + ' ' + (p.minFinds === 1 ? 'find' : 'finds') + ' a kind');
+    K0.header(g, S.ta < 1.4 ? (nar ? 'One drawer a slice of time: pull one' : 'One drawer for every slice of time, oldest at the left: pull the one you want to count') : nar ? d.name + ': ' + d.ending + ' of ' + d.present + ' kinds end here' : d.percent >= 40 ? 'The ' + d.name + ' drawer: ' + d.ending + ' of its ' + d.present + ' kinds are never seen again — ' + d.percent + ' %' : 'The ' + d.name + ' drawer: ' + d.ending + ' of ' + d.present + ' kinds end here, ' + d.percent + ' %' + (NB && NB.timesNeighbours ? ', against ' + NB.neighbourMean.toFixed(1) + ' % next door' : ''),
+      nar ? 'gone = no drawer above holds it · ' + d.percent + ' % of this drawer'
+      : M2.GROUP_SAYS[p.group] + ' · a kind counts as gone when no drawer above holds it · counted from one copy of the Paleobiology Database, frozen on ' + M2.pulledOn + ' · at least ' + p.minFinds + ' ' + (p.minFinds === 1 ? 'find' : 'finds') + ' a kind');
   }
 
   function drawStage(S, g) { ({ formation: drawFormation, order: drawOrder, transitional: drawTrans, timescale: drawTime, analyze: drawAnalyze })[S.p.setup](S, g); }
@@ -1201,7 +1213,8 @@
       if (k !== p.layer) { p.layer = k; setup(S); } }
     /* the elbow of the fin being held */
     if (p.setup === 'transitional' && e.id === 'elbow') { const J = M2.JOINTS[finOf(p.fin).key], k = FINS.findIndex(q => q.key === p.fin);
-      const u = along(S, [FX[k] - .02, 0, .012], [FX[k] + .13, 0, .012], e), v = Math.round(lerp(J.elbow[0], J.elbow[1], u));
+      const a0 = S._tall ? [-.13, FY[k], .012] : [FX[k] - .02, 0, .012], a1 = S._tall ? [.02, FY[k], .012] : [FX[k] + .13, 0, .012];
+      const u = along(S, a0, a1, e), v = Math.round(lerp(J.elbow[0], J.elbow[1], u));
       p.elbow = v; }                                     // the joint moves without restarting the push-up
     /* the flag, anywhere along 538.8 m of walk */
     if (p.setup === 'timescale' && e.id === 'flag') { const u = along(S, [WK.x1, WK.y, .006], [WK.x0, WK.y, .006], e), v = Math.round(u * WALK.metres * 10) / 10;
