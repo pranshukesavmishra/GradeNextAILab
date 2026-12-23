@@ -1220,7 +1220,7 @@
   const DX = .13, RS = .80, S3 = 3 * DX, ZD = -1.13, HP = .158, ZR = -1.66, BEAD = .084;
   /* wide: the builder stands left and its chain spreads to the right; phone: the builder in the middle, the chain above it */
   const LAY = { wide: { XB: -1.45, RL: 2.9, x0: -.36, x1: 2.72, z0: 1.50, dz: -.19, zf: .92, XN: .50, XG: 2.05, sc: .122 }, slim: { XB: 0, RL: 1.36, x0: -1.24, x1: 1.24, z0: 1.70, dz: .185, zf: 2.16, XN: -.62, XG: .62, sc: .088 } };
-  const lay = S => LAY[S._nar ? 'slim' : 'wide'];
+  const lay = S => LAY[S._tall ? 'slim' : 'wide'];
   const COMP = { A: 'T', T: 'A', G: 'C', C: 'G' };
   let PATH = null;
   /* the way the chain takes: up the tunnel, then to and fro in rows above the builder */
@@ -1235,8 +1235,8 @@
   function tangle(n, seed) { const r = window.A3_8F.rng(seed), P = []; let p = [0, 0, 0], d = [1, 0, 0]; for (let i = 0; i < n; i++) { P.push(p); const l = Math.hypot(...p); d = [0, 1, 2].map(k => d[k] * .72 + (r() - .5) * 1.5 - p[k] * .16 * l); const m = Math.hypot(...d); d = d.map(v => v / m); p = [0, 1, 2].map(k => p[k] + d[k]); } return P; }
   const FOLDS = E => E.cls === 'same' || E.cls === 'one' || E.cls === 'short' || (E.cls === 'long' && E.n < 170 && E.first >= 140);
   function drawChange(S, g) {
-    const p = S.p, K0 = kit(), G = window.GL3, A = window.A3_8F, E = edit(p), nar = S._nar = g.w < K0.NARROW, Y = lay(S), XB = Y.XB, RL = Y.RL;
-    const sc = G.scene(S, 'change' + nar, K => {
+    const p = S.p, K0 = kit(), G = window.GL3, A = window.A3_8F, E = edit(p), nar = S._nar = g.w < K0.NARROW, tall = S._tall = g.h > g.w * 1.15, Y = lay(S), XB = Y.XB, RL = Y.RL;
+    const sc = G.scene(S, 'change' + (tall ? 't' : 'w'), K => {
       const T = K.T; K.fluid('#2E5A78', '#0C1826'); const rb = A.ribosome(K, { step: S3 / RS, at: [XB, 0, 0] }); rb.scale.setScalar(RS); PATH = chainPath(z => rb.tunnel(z), Y); const pl = new T.Plane(new T.Vector3(-1, 0, 0), 0);
       const st = A.strand(K, { dx: DX, cap: 120 }), mk = K.swarm(24, new T.BoxGeometry(1, .012, 1), new T.MeshBasicMaterial({ color: NEW, transparent: true, opacity: .55, toneMapped: false, depthWrite: false }), { cast: false, receive: false, order: 1 });
       const tr = [0, 1, 2, 3].map(() => A.trna(K, { h: .58 })), tb = K.swarm(4, .042, 'gloss', { m: { color: '#FFFFFF', roughness: .3 } });
@@ -1268,7 +1268,7 @@
         haem.forEach((h, k) => { const on = fo > .6 && (k ? ng > 0 : ok && n > 0); h.visible = on; if (!on) return; v.set(hc[0] * sc2, hc[1] * sc2, hc[2] * sc2).applyQuaternion(qy); h.position.set(v.x + (k ? XG : XN), v.y, v.z + Y.zf); nv.set(...hn); q.setFromUnitVectors(nz, nv); h.quaternion.copy(qy).multiply(q); h.scale.setScalar(sm(.6, 1, fo) * 1.9 * sc2 / .088 + .01); });
         pin.position.x = ((p.pos - .5) / 444 - .5) * 2 * RL; s.hd = hd;
       };
-    }, { radius: 3.2, focus: [0, 0, .5], light: [-.45, -.8, .9], frame: nar ? [[-1.42, -.3, ZR - .30], [1.42, .3, 2.60]] : [[-2.95, -.3, ZR - .22], [2.95, .3, 1.72]], view: { theta: -1.53, phi: .12 } });
+    }, { radius: 3.2, focus: [0, 0, .5], light: [-.45, -.8, .9], frame: tall ? [[-1.42, -.3, ZR - .30], [1.42, .3, 2.60]] : [[-2.95, -.3, ZR - .22], [2.95, .3, 1.72]], view: { theta: -1.53, phi: .12 } });
     G.draw(g, S, sc, { bg: '#0C1826' }); changeWords(S, g, E, nar);
   }
   function changeWords(S, g, E, nar) {
@@ -1453,7 +1453,7 @@
      so every millimetre of ribbon is exactly half a million letters. The folds carry no letters. */
   const GENW = { rows: 6, Lx: 1.01833, dy: .118, y0: .295, z: .012 };            // on a wide stage: six long rows
   const GENN = { rows: 14, Lx: .436429, dy: .056, y0: .364, z: .012 };           // on a phone: fourteen short ones, the same 6.11 m
-  const GENL = nar => nar ? GENN : GENW, GEN_TOT = 6.10998;                      // 6.11 m of straight run: 3.055e9 letters / 6,110 mm = 500,000 a millimetre
+  const GENL = tall => tall ? GENN : GENW, GEN_TOT = 6.10998;                      // 6.11 m of straight run: 3.055e9 letters / 6,110 mm = 500,000 a millimetre
   const GPOS = (u, g0) => { g0 = g0 || GENW; const s = clamp(+u || 0, 0, 1) * GEN_TOT, r = clamp(Math.floor(s / g0.Lx), 0, g0.rows - 1), f = (s - r * g0.Lx) / g0.Lx;
     return { r, f, x: r % 2 === 0 ? -g0.Lx / 2 + f * g0.Lx : g0.Lx / 2 - f * g0.Lx, y: g0.y0 - r * g0.dy }; };
   const CHSH = [8.0, 7.8, 6.4, 6.1, 5.8, 5.5, 5.1, 4.7, 4.5, 4.3, 4.3, 4.3, 3.7, 3.5, 3.3, 2.9, 2.7, 2.6, 2.1, 2.1, 1.5, 1.6, 5.0];
@@ -1471,17 +1471,17 @@
   const newN = p => baby(p).n;
   const pins = p => baby(p).hits.map(h => ({ u: h.pos / M8.GENOME.bases, gene: h.region === 'gene-coding', hits: h.changesProtein }));
   function drawNeutral(S, g) {
-    const p = S.p, K0 = kit(), G = window.GL3, A = window.A3_8F, nar = S._nar = g.w < K0.NARROW, big = p.target === 'genome';
+    const p = S.p, K0 = kit(), G = window.GL3, A = window.A3_8F, nar = S._nar = g.w < K0.NARROW, tall = S._tall = g.h > g.w * 1.15, big = p.target === 'genome';
     const sc = big ? genomeScene(S, G, A, nar) : modelScene(S, G, A, nar);
     G.draw(g, S, sc, { bg: big ? '#070B14' : '#121A26' });
     if (big) { const P = pins(p), inG = P.filter(q => q.gene).length, hit = P.filter(q => q.hits).length;
-      const gw = GENL(nar), GL = GPOS(GOLD_U, gw);
+      const gw = GENL(tall), GL = GPOS(GOLD_U, gw);
       G.labels(g, S, [{ at: [-gw.Lx / 2 - gw.dy / 2, gw.y0, .055], text: newN(p) + ' new letters, one pin each', sub: nar ? 'one pin a letter' : 'letters this baby has that neither parent has', side: nar ? 't' : 'l', tells: true },
         { at: [GL.x, GL.y, .016], text: 'one gene', sub: nar ? '1,300 letters' : 'about 1,300 letters: three thousandths of a millimetre here', side: 'b', key: 4 },
         (q => ({ at: [q.x, q.y, .070], text: 'the reader: ' + (p.mark * 3.055).toFixed(2) + ' billion letters', sub: 'chromosome ' + CHAT(p.mark), side: 't', colour: '#F6C64A' }))(GPOS(p.mark, gw))]);
       G.handle(g, S, (q => [q.x, q.y, .066])(GPOS(p.mark, gw)), 'mark');
       K0.header(g, S.ta < 3 ? 'One baby’s own new letters, dropped on the whole genome' : hit ? 'Of ' + newN(p) + ' new letters, ' + inG + ' landed in a gene and ' + hit + ' changed a protein' : 'Of ' + newN(p) + ' new letters, not one changed a protein',
-        nar ? '6.11 m of ribbon · half a million letters a millimetre · gold is the 1.2 % that spells protein, drawn wider than life' : 'a father of ' + p.dad + ' · 6.11 m of ribbon in ' + GENL(nar).rows + ' rows · half a million letters a millimetre · gold = the 1.2 % that spells protein, drawn wider');
+        nar ? '6.11 m of ribbon · half a million letters a millimetre · gold is the 1.2 % that spells protein, drawn wider than life' : 'a father of ' + p.dad + ' · 6.11 m of ribbon in ' + GENL(tall).rows + ' rows · half a million letters a millimetre · gold = the 1.2 % that spells protein, drawn wider');
       return; }
     const b = p.bead, aa = REF[b - 1], L2 = [];
     L2.push({ at: beadAt(b), text: NAME[aa] + ', bead ' + b, sub: nar ? null : SITE_SAY(b), side: 'r' });
@@ -1522,8 +1522,8 @@
   const SITE_SAY = b => { const q = SITEOF(b); return q.hem < 4.5 ? 'touches the iron-holding ring' : q.nb >= 18 ? 'packed inside the fold' : q.nb >= 13 ? 'half buried' : 'faces the water on the outside'; };
   const NBof = b => M8.STRUCT.nb[clamp(b - 2, 0, 145)];
   function genomeScene(S, G, A, nar) {
-    const g0 = GENL(nar);
-    return G.scene(S, 'gen' + nar + S.p.dad + S.p.seed, K => {
+    const g0 = GENL(S._tall);
+    return G.scene(S, 'gen' + (S._tall ? 't' : 'w') + S.p.dad + S.p.seed, K => {
       const T = K.T, TOT = GEN_TOT, GAP = .006;
       K.lab({ w: 1.55, d: 1.05, top: 'slate', room: .40 });
       /* the 23 pieces, in their real shares of the genome, laid end to end along the folded ribbon */
@@ -1663,7 +1663,7 @@
         const v = ((Math.round((a - S._turn0) / 15) * 15) % 360 + 360) % 360; if (v !== p.turn) { p.turn = v; setup(S); } } }
     if (p.setup !== 'source' || e.id !== 'velvet') S._turn0 = null;
     if (p.setup === 'trace' && e.id === 'site') { const RL = S._nar ? .70 : .80, NL = S._nar ? NLET_N : NLET_W, CL = S._nar ? COLS_N : COLS_W, cx = j => (S._nar ? .06 : .02) - RL / 2 + (CL[j] + .5) * RL / NL, v = Math.round(along(S, [cx(0), .26, .014], [cx(7), .26, .014], e) * 7); if (v !== p.site) { p.site = v; setup(S); } }
-    if (p.setup === 'neutral' && e.id === 'mark') { const G = window.GL3, g0 = GENL(S._nar); let best = p.mark, d = 1e9;
+    if (p.setup === 'neutral' && e.id === 'mark') { const G = window.GL3, g0 = GENL(S._tall); let best = p.mark, d = 1e9;
       for (let i = 0; i <= 400; i++) { const u = i / 400, P = GPOS(u, g0), q = G.at(S, [P.x, P.y, g0.z + .03]); if (!q.ok) continue;
         const r2 = (q.x - e.x) * (q.x - e.x) + (q.y - e.y) * (q.y - e.y); if (r2 < d) { d = r2; best = u; } }
       p.mark = Math.round(best * 400) / 400; }                       // the reader slides without restarting the run
