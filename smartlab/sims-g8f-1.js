@@ -1210,7 +1210,7 @@
       else for (let i = 0, k = 0; k < nsh && i < nsh * 4; i++) { const b = 2 + Math.floor(hsh(i, p.seed, 71) * 146), c = 'ACDEFGHIKLMNPQRSTVWY'[Math.floor(hsh(i, p.seed, 73) * 20)]; if (c !== REF[b - 1]) { fire(S, b, c); k++; } }
     }
     if (p.setup === 'source') S.stack = clamp(S.stack + ((p.stack && S.ta > 13.0 ? 1 : 0) - S.stack > 0 ? dt * .8 : -dt * 1.6), 0, 1);
-    if (p.setup === 'outcomes') { const go = S.ta > 3; if (go) S.o2 += clamp(p.o2 - S.o2, -3 * dt, 3 * dt); if (p.test === 'malaria') S.day = Math.min(4, S.day + dt / 3.75); S.bl.forEach(B => bloodStep(B, S.o2, dt, p.test === 'malaria')); }
+    if (p.setup === 'outcomes') { const go = S.ta > 3, back = p.back && S.ta > 9, aim = back ? 13 : p.o2; if (go) S.o2 += clamp(aim - S.o2, -3 * dt, 3 * dt); if (p.test === 'malaria') S.day = Math.min(4, S.day + dt / 3.75); S.bl.forEach(B => bloodStep(B, S.o2, dt, p.test === 'malaria')); }
     if (p.setup === 'change') {
       const E = edit(p), end = Math.max(0, E.n - 1), we = Math.floor((p.pos - 1) / 3); S.tc += dt; if (S.tc < COPY) return;
       if (E.lost) { S.c = Math.min(12, S.c + dt * 2); if (S.c >= 12) S.tf += dt; return; }
@@ -1241,10 +1241,10 @@
   function drawChange(S, g) {
     const p = S.p, K0 = kit(), G = window.GL3, A = window.A3_8F, E = edit(p), nar = S._nar = g.w < K0.NARROW, tall = S._tall = g.h > g.w * .85, Y = lay(S), XB = Y.XB, RL = Y.RL;
     const sc = G.scene(S, 'change' + (tall ? 't' : 'w'), K => {
-      const T = K.T; K.fluid('#2E5A78', '#0C1826'); const rb = A.ribosome(K, { step: S3 / RS, at: [XB, 0, 0] }); rb.scale.setScalar(RS); PATH = chainPath(z => rb.tunnel(z), Y); const pl = new T.Plane(new T.Vector3(-1, 0, 0), 0);
+      const T = K.T; K.fluid('#2E5A78', '#0C1826'); const rb = A.ribosome(K, { step: S3 / RS, at: [XB, 0, 0] }); rb.scale.setScalar(RS); rb.userData.rs = RS; PATH = chainPath(z => rb.tunnel(z), Y); const pl = new T.Plane(new T.Vector3(-1, 0, 0), 0);
       const st = A.strand(K, { dx: DX, cap: 120 }), mk = K.swarm(24, new T.BoxGeometry(1, .012, 1), new T.MeshBasicMaterial({ color: NEW, transparent: true, opacity: .55, toneMapped: false, depthWrite: false }), { cast: false, receive: false, order: 1 });
       const tr = [0, 1, 2, 3].map(() => A.trna(K, { h: .58 })), tb = K.swarm(4, .042, 'gloss', { m: { color: '#FFFFFF', roughness: .3 } });
-      const ch = A.chain(K, { cap: 200, r: .040 }), gh = A.chain(K, { cap: 160, r: .024 });
+      const ch = A.chain(K, { cap: 200, r: .040 }), gh = A.chain(K, { cap: 160, r: .040 });   // one bead size for both folds: the comparison is fair only if they are drawn alike
       // the whole gene as an engraved rail, 444 letters end to end
       K.box([RL * 2 + .12, .05, .085], 'iron', { at: [0, -.1, ZR], m: { color: '#2A3442', roughness: .5 }, bevel: .012 }); const eng = K.screen(RL * 2, .075, { at: [0, -.1262, ZR], rot: [Math.PI / 2, 0, 0], px: 2048, lit: false, clear: true }); eng.paint('r', (x, W, H) => { for (let i = 1; i <= 444; i++) { x.fillStyle = A.LET[CDS[i - 1]]; x.fillRect((i - 1) / 444 * W, H * .06, W / 444 * .8, H * .36); } x.fillStyle = '#E8EEF8'; x.textBaseline = 'alphabetic'; x.font = '600 ' + H * .50 + 'px ' + A.SANS; [1, 50, 100, 150, 200, 250, 300, 350, 400, 444].forEach(v => { x.textAlign = v === 1 ? 'left' : v === 444 ? 'right' : 'center'; x.fillText(String(v), (v - .5) / 444 * W, H * .95); }); });
       const pin = K.group(); K.box([.018, .07, .13], 'chrome', { in: pin, at: [0, -.1, ZR], bevel: .004 });
@@ -1269,9 +1269,10 @@
         ch.set(Pn, j => E.diff(j) ? NEW : USUAL, j => (E.diff(j) && E.cls === 'one' ? lerp(1.45, 2.2, fo) : 1) * (1 - .75 * brk) * lerp(1, ok ? sc2 / .088 : 1, fo));
         s._diffAt = E.cls === 'one' && fo > .55 && Pn[E.first] ? Pn[E.first] : null;   // where the one different bead ended up, for its label
         const ng = p.ghost && live ? (fo > 0 ? 147 : Math.min(147, i + 1)) : 0, gz = .075; for (let j = 0; j < ng; j++) { const q0 = onPath((cc - j) * BEAD); q0.length = 3; const w = [q0[0], q0[1] - .01, q0[2] - gz]; if (fo > 0) { const q1 = place(j ? F[Math.min(145, j - 1)] : [F[0][0] - .6, F[0][1] - .6, F[0][2] - .6], XG, sc2); Pg.push([0, 1, 2].map(k => lerp(w[k], q1[k], fo))); } else if ((cc - j) * BEAD > .86) Pg.push(w); }
-        gh.set(Pg, j => E.cls === 'one' && j === E.first ? GMARK : GHOST, j => (E.cls === 'one' && j === E.first ? lerp(1, 2.2, fo) : 1) * lerp(1, 1.7 * sc2 / .088, fo));
+        gh.set(Pg, j => E.cls === 'one' && j === E.first ? GMARK : GHOST, j => (E.cls === 'one' && j === E.first ? lerp(1, 2.2, fo) : 1) * lerp(1, sc2 / .088, fo));
         haem.forEach((h, k) => { const on = fo > .6 && (k ? ng > 0 : ok && n > 0); h.visible = on; if (!on) return; v.set(hc[0] * sc2, hc[1] * sc2, hc[2] * sc2).applyQuaternion(qy); h.position.set(v.x + (k ? XG : XN), v.y, v.z + Y.zf); nv.set(...hn); q.setFromUnitVectors(nz, nv); h.quaternion.copy(qy).multiply(q); h.scale.setScalar(sm(.6, 1, fo) * 1.9 * sc2 / .088 + .01); });
         pin.position.x = ((p.pos - .5) / 444 - .5) * 2 * RL; s.hd = hd;
+        rb.scale.setScalar(rb.userData.rs * lerp(1, .74, sm(3.0, 5.0, s.tf)));
       };
     }, { radius: 3.2, focus: [0, 0, .5], light: [-.45, -.8, .9], frame: tall ? [[-1.42, -.3, ZR - .30], [1.42, .3, 2.60]] : [[-2.95, -.3, ZR - .22], [2.95, .3, 1.72]], view: { theta: -1.53, phi: .12 } });
     G.draw(g, S, sc, { bg: '#0C1826' }); changeWords(S, g, E, nar);
@@ -1289,7 +1290,7 @@
       L2.push({ at: onPath(1.6 * BEAD), text: 'chain: ' + (i + 1) + ' beads', sub: nar || !last3.length ? null : 'newest first: ' + last3.join(' ← '), side: 't', colour: '#9BD7FF' });
       if (!nar && S.c > 14) L2.push({ at: onPath(S.c * BEAD), text: 'bead 1', sub: 'the first one made', side: 'r', key: 2 }); }
     if (S.tf > 3.2) { const ok = FOLDS(E); L2.push({ at: [Y.XN, 0, Y.zf - Y.sc * 4.7], text: E.cls === 'same' ? 'your chain: no different' : ok ? 'your chain' : 'your chain cannot fold', sub: E.n + ' beads', side: 'b', colour: '#5FB2EA' }); if (p.ghost) L2.push({ at: [Y.XG, 0, Y.zf - Y.sc * 4.7], text: 'the usual chain', sub: '147 beads' + (S._diffAt && !nar ? ' · the white bead is that same place' : ''), side: 'b' });
-      if (S._diffAt && !nar) L2.push({ at: [S._diffAt[0], S._diffAt[1], S._diffAt[2] + .09], text: 'bead ' + (E.first + 1) + ' is the different one', sub: null, side: 'b', colour: '#FFB6E2', tells: true });
+      if (S._diffAt && !nar) L2.push({ at: [S._diffAt[0], S._diffAt[1], S._diffAt[2] - .06], text: 'bead ' + (E.first + 1) + ' is the different one', sub: null, side: 'b', colour: '#FFB6E2', tells: true });
       if (S._diffAt && nar) L2.push({ at: [S._diffAt[0], S._diffAt[1], S._diffAt[2] + .09], text: 'bead ' + (E.first + 1) + ': the pink one', sub: null, side: S._tall ? 't' : 'r', colour: '#FFB6E2', tells: true }); }
     G.labels(g, S, L2); G.handle(g, S, [px, -.13, ZR + .02], 'pos');
     const read3 = live && !E.lost && Math.abs(i - we) < 2 && !end, w = E.w[we], o = CDS.substr(we * 3, 3), U = x => x.replace(/T/g, 'U');
@@ -1336,7 +1337,7 @@
   const oxX = (S, o) => { const w = S._nar ? 11.5 : 0; return S._nar ? lerp(-w, w, oxAt(o)) : lerp(OX.x0, OX.x1, oxAt(o)); };
   function drawOutcomes(S, g) {
     const p = S.p, K0 = kit(), G = window.GL3, A = window.A3_8F, nar = S._nar = g.w < K0.NARROW, mal = p.test === 'malaria', Z = [8.6, -3.4], PZ = -13.2, PZS = nar ? PZ - 5.6 : PZ, X = nar ? 14 : CH.X;
-    const sc = G.scene(S, 'blood' + nar + p.test, K => {
+    const sc = G.scene(S, 'blood' + nar + p.test + (p.back ? 'B' : '') + p.o2, K => {   // the rail is painted at build, so what it draws belongs in the key
       const T = K.T; K.fluid('#F1E9D8', '#B8A78A'); const cl = [0, 1].map(k => A.cells(K, CH.N, { at: [0, 0, Z[k]] })), q = new T.Quaternion(), e = new T.Euler(), XL = CH.X + 1;
       Z.forEach((z, k) => { [1, -1].forEach(s => { K.box([XL * 2, 3.4, .8], 'glass', { at: [0, 0, z + s * (CH.H + .4)], bevel: .1, order: 4, m: { color: '#BFE0E6', opacity: .55, userData: { rim: .5 } } }); }); K.box([XL * 2, .3, CH.H * 2], 'matt', { at: [0, 2.3, z], bevel: 0, m: { color: '#F7EFDD', roughness: .9 } });
         // the narrow place: glass posts with three gaps
@@ -1354,10 +1355,14 @@
       const ring = K.swarm(CH.N * 2 * 4, new T.TorusGeometry(.26, .085, 8, 18), 'gloss', { m: { color: '#FFFFFF', roughness: .4 } }), col = new T.Color(), cc = new T.Color(), cBent = new T.Color('#5E1430'), cA = new T.Color('#D3252B'), cB = new T.Color('#6E1423'), sp = new T.Vector3(), rq = new T.Quaternion();
       // the front panel: the gas slide, the two meters, the two windows into a cell
       const w = nar ? 27 : 60, cx = nar ? 0 : 5.2, pd = nar ? 16.4 : 9.0, pcz = nar ? PZ - 3.4 : PZ; K.box([w, 1.2, pd], 'aluminium', { at: [cx, 1.2, pcz], bevel: .3, m: { color: '#4A5563', roughness: .5 } }); [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([a, b]) => K.cyl(.38, .3, 'steel', { at: [cx + a * (w / 2 - .9), .6, pcz + b * (pd / 2 - .8)], dir: [0, -1, 0] }));
-      const OX2 = p.o2, x0 = oxX({ _nar: nar }, 0), x1 = oxX({ _nar: nar }, 21), L = x1 - x0, sl = K.screen(L + 3, nar ? 5.6 : 9.2, { at: [(x0 + x1) / 2, .55, PZS - .2 - (nar ? 0 : 1.5)], rot: [Math.PI / 2, 0, 0], px: 2048, lit: false, clear: true }); sl.paint('ox' + OX2 + nar, (x, W, H) => { const u = v => (1.5 + v * L) / (L + 3) * W, gr = x.createLinearGradient(u(0), 0, u(1), 0); gr.addColorStop(0, '#5A1A2C'); gr.addColorStop(.45, '#B5343A'); gr.addColorStop(1, '#F2545B'); const BY = nar ? .40 : .270, BH = nar ? .12 : .081;
+      const OX2 = p.o2, x0 = oxX({ _nar: nar }, 0), x1 = oxX({ _nar: nar }, 21), L = x1 - x0, sl = K.screen(L + 3, nar ? 5.6 : 9.2, { at: [(x0 + x1) / 2, .55, PZS - .2 - (nar ? 0 : 1.5)], rot: [Math.PI / 2, 0, 0], px: 2048, lit: false, clear: true }); sl.paint('ox' + OX2 + nar + (p.back ? 'B' : ''), (x, W, H) => { const u = v => (1.5 + v * L) / (L + 3) * W, gr = x.createLinearGradient(u(0), 0, u(1), 0); gr.addColorStop(0, '#5A1A2C'); gr.addColorStop(.45, '#B5343A'); gr.addColorStop(1, '#F2545B'); const BY = nar ? .40 : .270, BH = nar ? .12 : .081;
         x.fillStyle = 'rgba(255,255,255,.14)'; x.beginPath(); x.roundRect(u(0), H * BY, u(1) - u(0), H * BH, H * BH / 2); x.fill();
         x.save(); x.beginPath(); x.rect(u(0) - 2, 0, Math.max(2, u(oxAt(OX2)) - u(0) + 2), H); x.clip(); x.fillStyle = gr; x.beginPath(); x.roundRect(u(0), H * BY, u(1) - u(0), H * BH, H * BH / 2); x.fill(); x.restore(); x.fillStyle = '#F4F1E8'; x.textAlign = 'center'; x.textBaseline = 'middle';
         /* every notch word at one readable size; two baselines only because at one they would run together */
+        if (p.back) { const a2 = u(oxAt(OX2)), b2 = u(oxAt(13)), yy = H * (nar ? .66 : .44);
+          x.strokeStyle = '#7CF0B0'; x.lineWidth = Math.max(2, H * .022); x.beginPath(); x.moveTo(a2, yy); x.lineTo(b2 - H * .05, yy); x.stroke();
+          x.fillStyle = '#7CF0B0'; x.beginPath(); x.moveTo(b2, yy); x.lineTo(b2 - H * .07, yy - H * .045); x.lineTo(b2 - H * .07, yy + H * .045); x.closePath(); x.fill();
+          x.font = '700 ' + H * (nar ? .17 : .12) + 'px ' + A.SANS; x.textAlign = 'center'; x.fillText('then back', (a2 + b2) / 2, yy - H * (nar ? .12 : .09)); x.fillStyle = '#F4F1E8'; }
         NOTCH.forEach(([o, t], i) => { const X = u(oxAt(o)); x.fillRect(X - 3, H * (nar ? .34 : .229), 6, H * (nar ? .24 : .162)); x.font = '700 ' + H * (nar ? .17 : .134) + 'px ' + A.SANS; if (o > 0 || nar) x.fillText(o + ' %', X, H * (nar ? .15 : .105)); if (!nar && t !== 'none') { x.font = '700 ' + H * .147 + 'px ' + A.SANS; x.fillText(t, X, H * (i % 2 ? .625 : .765)); } }); 
         if (nar) { const near = NOTCH.filter(q => q[1] !== 'none').reduce((a2, b2) => Math.abs(oxAt(b2[0]) - oxAt(OX2)) < Math.abs(oxAt(a2[0]) - oxAt(OX2)) ? b2 : a2);
           if (Math.abs(oxAt(near[0]) - oxAt(OX2)) < .085) { x.font = '700 ' + H * .20 + 'px ' + A.SANS; const ux0 = u(oxAt(near[0])); x.fillText(near[1], clamp(ux0 < W / 2 ? ux0 + W * .19 : ux0 - W * .19, W * .19, W * .81), H * .80); } } });
@@ -1375,6 +1380,7 @@
     const fl = S.bl.map(b => Math.min(100, Math.round(b.flow * 100))), bent = S.bl.map(b => bentShare(b.t, S.o2)), nm = S.bl.map(b => TUBES[b.t]);
     const jam = fl.map(v => v < 50), inf = mal ? S.bl.map(b => infected(b.t, p.o2, p.seed, S.day)) : null;
     K0.header(g, mal ? (S.day < .2 ? 'Malaria parasites go into both bloods: ' + p.seed + ' infected cells in every 1,000' : 'After ' + S.day.toFixed(1) + ' days: ' + inf.map((v, k) => (v >= 10 ? v.toFixed(0) : v.toFixed(1)) + ' infected in 1,000 in the ' + nm[k] + ' blood').join(', '))
+      : p.back && S.ta > 9.4 ? 'The oxygen is back at ' + S.o2.toFixed(0) + ' %: ' + (bent[0] < .08 ? 'the cells have let go and straightened' : 'the cells are straightening as the oxygen returns') + ' — ' + fl[0] + ' % and ' + fl[1] + ' % of the flow'
       : S.ta < 3.4 ? 'Two bloods under one microscope: ' + nm[0] + ' and ' + nm[1] + ', with the oxygen still at ' + S.o2.toFixed(0) + ' %'
       : jam[0] === jam[1] ? (jam[0] ? 'At ' + S.o2.toFixed(1) + ' % oxygen both bloods have jammed the narrow place: ' + fl[0] + ' % and ' + fl[1] + ' % of the flow left' : 'At ' + S.o2.toFixed(1) + ' % oxygen both bloods still stream through: ' + fl[0] + ' % and ' + fl[1] + ' % of the flow')
       : nar ? 'At ' + S.o2.toFixed(1) + ' % oxygen: ' + nm[jam[0] ? 0 : 1] + ' jammed at ' + fl[jam[0] ? 0 : 1] + ' %, ' + nm[jam[0] ? 1 : 0] + ' at ' + fl[jam[0] ? 1 : 0] + ' %'
@@ -1391,7 +1397,8 @@
      3 · SOURCE — the Lederbergs' velvet stamp, 1952. 1 unit = 1 cm of bench
      ============================================================ */
   const PL = { r: .0435, gap: .098, z: 0 };            // a 9 cm plate, in metres
-  const PLTINT = ['#D83A14', '#E07A10', '#A98A12'];     // one shade a plate, far enough apart to tell on the jelly
+  const PLTINT = ['#D83A14', '#E07A10', '#A98A12'];
+  const RINGT = ['#FF5F4A', '#59B6FF', '#5FE08A', '#F6C64A'], RINGW = ['red', 'blue', 'green', 'gold'];     // one shade a plate, far enough apart to tell on the jelly
   /* the whole experiment, run by the model: the culture, the lawn, the velvet, every printed plate */
   const TUBE_SAY = v => TUBES[v] + (v === 'CC' ? ' · the Makassar letter' : v === 'SS' ? ' · two sickle letters' : v === 'AS' ? ' · one sickle letter' : ' · the usual letters');
   const PLATED = {};
@@ -1451,7 +1458,7 @@
           const lawn2 = p.drug === 'none' && grow > 0 ? L.concat(Array.from({ length: 380 }, (_, i) => { const a = hsh(i, k, 41) * TAU, d = Math.sqrt(hsh(i, k, 42)) * PL.r * .92; return [Math.cos(a) * d, Math.sin(a) * d, PL.r * .035 * grow, '#F2EAD2']; })) : L;
           /* stacked: every plate's colonies become open rings in that plate's own shade, so one place with a colony
              on all three plates reads as three rings over each other, and a place with one reads as a single ring */
-          if (stk2) { pl.dots([]); pl.rings(L); } else { pl.dots(lawn2); pl.rings([]); } });
+          if (stk2) { pl.dots([]); pl.rings(L.map(q => [q[0], q[1], q[2] * (1 + k * .42), RINGT[k % 4]])); } else { pl.dots(lawn2); pl.rings([]); } });
       };
     }, { radius: p.stack ? .12 : .30, focus: p.stack ? [LBX, LBY, .024] : [0, .02, .02], light: [-.4, -.75, 1], env: .5, refit: true,
       frame: p.stack ? [[LBX - PL.r * 1.12, LBY - PL.r * 1.12, 0], [LBX + PL.r * 1.12, LBY + PL.r * 1.12, .055]]
@@ -1463,7 +1470,7 @@
     if (p.tooth && !stk) { const hitF = F.some(q => Math.hypot(q.x - p.tx, q.y - p.ty) < 3.2);
       LB2.push({ at: [TPX[0], TPX[1], .016], text: (S.tt || 0) < 9 ? 'the toothpick plate' : hitF ? 'it grew' : 'nothing grew', sub: (S.tt || 0) < 9 ? 'one spot of the lawn, streaked here — it has never met the drug' : hitF ? 'that spot of the lawn already held a resistant family — before any drug' : 'that spot held no resistant family', side: 't', key: 6 }); }
     if (!stk && !p.tooth) LB2.push({ at: [tall ? 0 : X(np) + PL.r * 2.15, tall ? -(GR - 1) / 2 * PL.gap - PL.gap * 1.62 : 0, tall ? .062 : .150], text: 'the velvet', sub: nar ? null : 'only part of a small family comes with it', side: 't', key: 3, at2: 1 });
-    if (stk && !nar) LB2.push({ at: [LBX, LBY + PL.r * .95, .020], text: 'the ' + np + ' plates, one on another', sub: 'the box lights them from below · rings over rings = a colony in the same place on every plate · one ring alone = one plate only', side: 't' });
+    if (stk && !nar) LB2.push({ at: [LBX, LBY + PL.r * .95, .020], text: 'the ' + np + ' plates, one on another', sub: RINGW.slice(0, np).map((w, k) => 'plate ' + (k + 1) + ' ' + w).join(' · ') + ' · rings over rings = the same place on every plate', side: 't' });
     /* the thread: for every family that printed on all of them, a dotted line through the same
        place on each plate, so the matching pattern is seen and not argued for */
     if (!stk && !tall && np > 1 && p.drug !== 'none' && (ph === 'read' || ph === 'night')) {
@@ -1478,7 +1485,7 @@
       G.handle(g, S, [home ? (tall ? 0 : X(np) + PL.r * 2.15) : X(vk2), home ? (tall ? -(GR - 1) / 2 * PL.gap - PL.gap * 1.62 : 0) : Y0(vk2), .072], 'velvet'); }
     if (!p.stack && p.tooth) G.handle(g, S, [XM + clamp(p.tx, -36, 36) / 38 * PL.r * .92, YM + clamp(p.ty, -36, 36) / 38 * PL.r * .92, .062], 'tooth');
     K0.header(g, stkOn && ph === 'read' ? (spots ? (nar ? 'Almost every colony falls on a colony below' : 'The ' + np + ' plates lie one on another: almost every colony falls on a colony of the plate below') : 'The plates lie one on another: not one colony grew on any of them') : ph === 'grow' ? 'Bacteria grow into a lawn on the first plate: about ' + fmtBig(p.cells * 16) + ' cells, none of them yet met any drug' : ph === 'press' ? 'The velvet is pressed on the lawn: it picks up cells from every point of the plate' : ph === 'print' ? 'Printing plate ' + clamp(Math.floor((S.ta - 4.6) / 2.8 * np) + 1, 1, np) + ' of ' + np + ': the same pattern of cells, stamped again' : ph === 'night' ? 'Overnight on the drug: nearly every cell stops' : p.drug === 'none' ? 'With no drug in the jelly every print grows a full lawn' : spots ? (p.turn ? (nar ? 'The colonies turned ' + p.turn + '°, exactly as the velvet did' : 'Each drug plate grew colonies — turned ' + p.turn + '° from the rings, exactly as the velvet was turned') : (q => nar ? q + ' of the ' + spots + ' places have a colony on every plate' : q >= spots * .55 ? 'Each drug plate grew colonies — and ' + q + ' of the ' + spots + ' places have a colony on every plate' : 'Each drug plate grew colonies, but only ' + q + ' of the ' + spots + ' places have one on every plate: the velvet lifts only part of a small family')(plated(p).spotsOnEveryPlate)) : 'No colony grew on any drug plate',
-      stkOn && nar ? 'rings over rings = the same place on every plate' : nar ? ((ph === 'read' || ph === 'night') && p.drug !== 'none' ? 'green rings: the resistant families, there before any drug · the velvet lifts only part of a small one' : 'the velvet lifts only part of a small family · ' + fmtBig(p.cells * 16) + ' cells') : (p.rate === 'none' ? 'no copying mistakes' : p.rate === 'x10' ? 'a strain that makes about four times the usual copying mistakes' : 'the usual rate of copying mistakes') + ' · ' + fmtBig(p.cells * 16) + ' cells · ' + (ph === 'read' || ph === 'night' ? hrs + ' h of growth' : 'plates 9 cm across'));
+      stkOn && nar ? RINGW.slice(0, np).map((w, k) => (k + 1) + ' ' + w).join(' · ') + ' · rings over rings = the same place' : nar ? ((ph === 'read' || ph === 'night') && p.drug !== 'none' ? 'green rings: the resistant families, there before any drug · the velvet lifts only part of a small one' : 'the velvet lifts only part of a small family · ' + fmtBig(p.cells * 16) + ' cells') : (p.rate === 'none' ? 'no copying mistakes' : p.rate === 'x10' ? 'a strain that makes about four times the usual copying mistakes' : 'the usual rate of copying mistakes') + ' · ' + fmtBig(p.cells * 16) + ' cells · ' + (ph === 'read' || ph === 'night' ? hrs + ' h of growth' : 'plates 9 cm across'));
   }
   const fmtBig = v => v >= 1e12 ? (v / 1e12).toFixed(v < 1e13 ? 1 : 0).replace('.0', '') + ' trillion' : v >= 1e9 ? (v / 1e9).toFixed(v < 1e10 ? 1 : 0).replace('.0', '') + ' billion' : v >= 1e6 ? (v / 1e6).toFixed(v < 1e7 ? 1 : 0).replace('.0', '') + ' million' : String(v);
 
@@ -1529,8 +1536,9 @@
     if (p.shots > 1 && S.pins.length) L2.push({ at: [MOD.at[0], .10, MOD.at[2] + .20], text: 'all ' + S.pins.length + ' landed on a bead', sub: 'in a whole genome only about one letter in a hundred ever does', side: 't', key: 8, tells: true });
     L2.push({ at: [MOD.at[0] - .195, -.190, .006], text: 'the 444 letters of the gene', sub: nar ? null : S.pins.length === 1 ? 'the gold mark is the word you fired at' : 'three letters to a bead', side: 'b', key: 3 });
     G.labels(g, S, L2); G.handle(g, S, beadAt(b), 'bead');
-    K0.header(g, !n ? 'A model of real haemoglobin, four chains and four iron rings: pick a bead and swap it' : S.ta - S.tFire < 4 && n ? 'Bead ' + S.pins[n - 1].bead + ' swapped for ' + NAME[S.pins[n - 1].to] + ': ' + (last.basis === 'documented' ? 'a change people really carry — it ' + String(last.verdict).split(/\s[—-]\s|;\s/)[0] : 'the protein carries ' + Math.round(S.pins[n - 1].w * 100) + ' % of the oxygen it did') : (n === 1 ? 'One shot: ' : n + ' shots: ') + same + ' made little difference, ' + bad + ' wrecked it' + (n - same - bad ? ', ' + (n - same - bad) + ' weakened it' : ''),
-      nar ? 'the meter reads oxygen carried, % of usual'
+    K0.header(g, !n ? 'A model of real haemoglobin, four chains and four iron rings: pick a bead and swap it' : S.ta - S.tFire < 4 && n ? 'Bead ' + S.pins[n - 1].bead + ' swapped for ' + NAME[S.pins[n - 1].to] + ': ' + (last.basis === 'documented' ? 'a change people really carry — it ' + String(last.verdict).split(/\s[—-]\s|;\s/)[0] : 'the protein carries ' + Math.round(S.pins[n - 1].w * 100) + ' % of the oxygen it did') : n === 1 ? 'One shot: ' + (same ? 'little difference' : bad ? 'it wrecked the protein' : 'it weakened the protein') : n + ' beads changed at random: ' + same + ' made little difference, ' + bad + ' wrecked it',
+      p.shots > 1 && S.pins.length ? 'every one of these landed on a bead; in a whole genome only about one letter in a hundred does' + (nar ? '' : ' · the meter reads oxygen carried, % of usual')
+      : nar ? 'the meter reads oxygen carried, % of usual'
       : 'the meter reads oxygen carried, % of usual · four chains, 574 beads, each with its iron-holding ring');
   }
   let BEADS = null;
@@ -1751,7 +1759,7 @@
   }
 
 
-  const DEF = { setup: 'change', kind: 'swap', pos: 20, base: 'T', nOut: 1, speed: 'true', ghost: true, tube1: 'SS', tube2: 'AS', o2: 2, test: 'flow', seed: 5, cells: 3.2e9, rate: 'usual', drug: 'full', plates: 3, turn: 0, stack: false, tooth: false, tx: 8, ty: -12, target: 'protein', bead: 7, to: 'V', shots: 1, show: 'all', spin: false, dad: 30, mark: .35, site: 2, people: 12, drink: 'milk' }, preset = o => Object.assign({}, DEF, o), is = v => S => S.p.setup === v;
+  const DEF = { setup: 'change', kind: 'swap', pos: 20, base: 'T', nOut: 1, speed: 'true', ghost: true, tube1: 'SS', tube2: 'AS', o2: 2, back: false, test: 'flow', seed: 5, cells: 3.2e9, rate: 'usual', drug: 'full', plates: 3, turn: 0, stack: false, tooth: false, tx: 8, ty: -12, target: 'protein', bead: 7, to: 'V', shots: 1, show: 'all', spin: false, dad: 30, mark: .35, site: 2, people: 12, drink: 'milk' }, preset = o => Object.assign({}, DEF, o), is = v => S => S.p.setup === v;
   /* ============================================================
      THE PAGE — predict first, plain words, readouts, graphs, problems, steps, quiz
      ============================================================ */
@@ -2053,9 +2061,10 @@
       { group: 'The blood', when: is('outcomes'), items: [
         { key: 'tube1', type: 'select', label: 'Channel 1', restructure: true, options: ['SS', 'AS', 'AA', 'CC'].map(v => ({ value: v, label: TUBE_SAY(v) })) },
         { key: 'tube2', type: 'select', label: 'Channel 2', restructure: true, options: ['AS', 'SS', 'AA', 'CC'].map(v => ({ value: v, label: TUBE_SAY(v) })) },
+        { key: 'back', type: 'toggle', label: 'Put the oxygen back after' },
         { key: 'o2', label: 'Oxygen it will fall to', min: 0, max: 21, step: .5, unit: '%', restructure: true, fmt: v => v.toFixed(1) + (v <= 0 ? ' · none at all' : v <= 2.5 ? ' · a working muscle' : v <= 5.5 ? ' · resting tissue' : v <= 14 ? ' · the lungs' : ' · the air') },
         { key: 'test', type: 'select', label: 'The test', restructure: true, options: [{ value: 'flow', label: 'flow through the narrow place' }, { value: 'malaria', label: 'four days with malaria parasites' }] },
-        { key: 'seed', label: 'Parasites at the start', min: 1, max: 10, step: 1, unit: 'in 1,000 cells', restructure: true, when: S => S.p.test === 'malaria' }] },
+        { key: 'seed', label: 'Parasites at the start', min: 0, max: 10, step: 1, unit: 'in 1,000 cells', restructure: true, when: S => S.p.test === 'malaria' }] },
       { group: 'The plates', when: is('source'), items: [{ key: 'cells', type: 'select', label: 'Size of the lawn', restructure: true, options: [{ value: 2e8, label: '3 billion cells' }, { value: 3.2e9, label: '50 billion cells' }, { value: 6.4e9, label: '100 billion cells' }] }, { key: 'rate', type: 'select', label: 'Copying mistakes', restructure: true, options: [{ value: 'none', label: 'none' }, { value: 'usual', label: 'the usual rate' }, { value: 'x10', label: 'four times the usual' }] }, { key: 'drug', type: 'select', label: 'In the printed plates', restructure: true, options: [{ value: 'full', label: 'the drug' }, { value: 'none', label: 'no drug' }] }, { key: 'plates', label: 'Plates printed', min: 1, max: 4, step: 1, unit: '', restructure: true, fmt: v => v.toFixed(0) }, { key: 'turn', label: 'Velvet turned', min: 0, max: 90, step: 15, unit: '°' }, { key: 'stack', type: 'toggle', label: 'Lay the plates one on another' }, { key: 'tooth', type: 'toggle', label: 'Take a toothpick to one spot', restructure: true }] },
       { group: 'Your change', when: is('change'), items: [{ key: 'pos', label: 'Letter', min: 1, max: 444, step: 1, unit: 'of 444', restructure: true }, { key: 'kind', type: 'select', label: 'Edit', restructure: true, options: [{ value: 'swap', label: 'swap it' }, { value: 'out', label: 'take out' }, { value: 'in', label: 'put one in' }] }, { key: 'base', type: 'select', label: 'New letter', restructure: true, when: S => S.p.kind !== 'out', options: BASES.map(b => ({ value: b, label: b })) }, { key: 'nOut', label: 'How many out', min: 1, max: 3, step: 1, unit: 'letters', restructure: true, when: S => S.p.kind === 'out' }] },
       { group: 'The builder', when: is('change'), items: [{ key: 'speed', type: 'select', label: 'Speed', options: [{ value: 'true', label: 'as in life' }, { value: 'x3', label: '3 times faster' }, { value: 'slow', label: 'one bead a second' }] }, { key: 'ghost', type: 'toggle', label: 'Usual chain beside it' }] }],
