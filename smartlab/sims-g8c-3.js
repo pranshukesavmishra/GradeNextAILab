@@ -449,7 +449,7 @@
     S.tb = p.drop || p.see6 === 'ride' ? [0, 1] : [0.0001, p.r6]; if (p.r6 !== 1 && !p.drop) S.tb = [p.r6 * Math.sin(0.62), p.r6 * Math.cos(0.62)]; if (p.r6 === 0) S.tb = [0.0001, 0.0001]; S.sr6 = p.r6; S.run6 = 0; S.w6 = 0; S.fl6 = M.fallStart({ uniform: p.same }); S.fallRec = [1]; S.rec6 = []; S.v6 = []; S.plumb = p.twelve ? Array.from({ length: 12 }, (_, i) => [1.0 * Math.sin((i + 0.5) / 12 * TAU), 1.0 * Math.cos((i + 0.5) / 12 * TAU)]) : [];
     S.sea = M.seaStart(p.sea7, p.thing7 === 'mystery' ? undefined : p.thing7); S.drone = [-700, -700]; S.pins7 = []; S.way = planOf(S); S.flag = null; S.drain = 0; S.sens = p.sensor;
     S.gh = M.ghostStart(p.seed8); if (p.cause8 !== 'mystery') S.gh.cause = p.cause8; S.queue = [{ feet: false, air: 'in', cover: 'none', twin: false }]; if (!plainNight(set8(p))) S.queue.push(set8(p)); S.sig8 = sig8(p); S.run8 = 1; S.gap8 = 0.6; S.live8 = false; S.reveal = 0; S.a8 = 0; S.solved = null;
-    S.fsig = [p.aim, p.held].join(); fly0(S); S.runs9 = S.runs9 || []; S.t09 = null;
+    S.fsig = [p.aim, p.held].join(); S.far9 = null; fly0(S); S.runs9 = S.runs9 || []; S.t09 = null;
     S.off10 = { g: 0, e: 0, m: 0 }; S.orb10 = 0; S.chart10 = S.chart10 || {}; S.w10 = p.scale10;
     const vk = p.setup + (is1('apply') ? p.where5 : is1('field') ? p.see6 : ''); if (!S.cam || S.camFor !== vk) { S.cam = Camera({ theta: -HP, phi: 0.3, dist: 1, target: [0, 0, 0.1], fov: 0.72 }); S.cam.minDist = 0.10; S.cam.maxDist = 60; S.camFor = vk; }
   }
