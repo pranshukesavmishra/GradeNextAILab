@@ -13,4 +13,15 @@ export const LABS_7D: MsLab[] = [
       { value: "competition", label: "Two kinds, one food", teaches: ["D1.5"] },
     ],
   },
+  {
+    id: "g7d-food-webs", grade: 7, unit: "D", topics: ["D2"], subject: "biology",
+    name: "Food Webs and Energy Flow",
+    setups: [
+      { value: "roles", label: "It looks like a flower", teaches: ["D2.1"] },
+      { value: "web", label: "Who holds up the forest?", teaches: ["D2.2"] },
+      { value: "levels", label: "What level is your dinner?", teaches: ["D2.3"] },
+      { value: "ten", label: "Where 100 units go", teaches: ["D2.4"] },
+      { value: "pyramid", label: "How 4 grams feed 21", teaches: ["D2.5"] },
+    ],
+  },
 ];

@@ -78,3 +78,60 @@ describe("7D-1 Populations and Limits — the models", () => {
     sets.forEach((o) => { const S = { p: p(o) }, q = M.PREDICT[S.p.setup], ids = val(q.options, S).map((x: Any) => x.v); expect(ids).toContain(q.answer(S)); expect(val(q.ask, S)).not.toMatch(/undefined|NaN|null/); expect(q.why(S)).not.toMatch(/undefined|NaN|null/); });
   });
 });
+
+describe("7D-2 Food Webs and Energy Flow — the models", () => {
+  const M = engine.InsightLab.models["g7d-food-webs"] as Any;
+  const p = (o: Any) => M.preset(o);
+
+  it("producers live on light, consumers must eat, decomposers clear up; the books balance", () => {
+    const run = (o: Any) => M.rolesMassAt({ light: 1, food: false, bacteria: true, ...o }, 30);
+    expect(run({ kind: "seaweed" })).toBeCloseTo(65, 0);
+    expect(run({ kind: "seaweed", light: 0 })).toBeLessThan(50);
+    expect(run({ kind: "anemone" })).toBeCloseTo(45, 0);
+    expect(run({ kind: "anemone", food: true })).toBeGreaterThan(50);
+    expect(run({ kind: "dead" })).toBeLessThan(10); // crumbs of kelp: half gone in 10 days (Stuart, Lucas & Newell 1981)
+    expect(run({ kind: "dead", bacteria: false })).toBeGreaterThan(47);
+    const q = { kind: "urchin", light: 0.5, food: true, bacteria: true }, s = M.rolesNew(q);
+    for (let i = 0; i < 300; i++) M.rolesStep(s, q, 0.1);
+    expect(Math.abs(M.rolesBooks(s))).toBeLessThan(1e-9);
+  });
+  it("the reef: over 90 % of the kelp is lost only when both urchin-eaters are gone (Rogers-Bennett & Catton 2019)", () => {
+    const bay = (stars: boolean, otters: boolean, urchins = true) => M.webAfter({ stars, otters, urchins, kelp: true }, 3);
+    const none = bay(false, false);
+    expect(none.kelp / none.kelp0).toBeLessThan(0.1);
+    expect(none.perM2).toBeGreaterThan(9.2);
+    expect(none.perM2).toBeLessThan(24.1);
+    expect(bay(false, true).kelp).toBeGreaterThan(15);
+    expect(bay(true, false).kelp).toBeGreaterThan(40);
+    expect(bay(true, true, false).kelp).toBeGreaterThan(bay(true, true).kelp);
+    expect(M.webLinks({}).length).toBe(8);
+  });
+  it("levels: one more than the food's, whatever the size (Pauly 1998: whale 3.2, otter 3.4)", () => {
+    expect(M.lvOf("whale", 0)).toBe(3);
+    expect(M.lvOf("otter", 0)).toBe(3);
+    expect(M.lvOf("salmon", 0)).toBe(4);
+    expect(M.lvOf("you", 0)).toBe(2);
+    expect(M.lvOf("you", 3)).toBe(5);
+  });
+  it("a caterpillar's 100 units: 50 + 33 + 17, and too little leaf makes it shrink; a brood eats 6,000 to 9,000", () => {
+    const g = M.tenGrains({ animal: "caterpillar", leaf: 100 });
+    expect([g.droppings, g.warmth, g.growth]).toEqual([50, 33, 17]);
+    for (let l = 5; l <= 200; l += 5) { const q = M.tenGrains({ animal: "chickadee", leaf: l }); expect(q.droppings + q.warmth + q.growth).toBe(100); }
+    expect(M.tenRates({ animal: "caterpillar", leaf: 20 }).growth).toBeLessThan(0);
+    expect(M.nestEaten(16)).toBeGreaterThan(6000);
+    expect(M.nestEaten(16)).toBeLessThan(9120);
+  });
+  it("Silver Springs (Odum 1957): 16, 11 and 5 in 100 pass on; the Channel's pile turns over after about two months", () => {
+    const f = M.pyrPassedOn().map((x: number) => Math.round(x * 100));
+    expect(f).toEqual([16, 11, 5]);
+    expect(M.pyrCrossDay("channel")).toBeGreaterThan(55);
+    expect(M.pyrCrossDay("channel")).toBeLessThan(80);
+    expect(M.pyramidAnswer({ place: "channel", show: "grams", days: 10 })).toBe("animals");
+    expect(M.pyramidAnswer({ place: "channel", show: "grams", days: 365 })).toBe("algae");
+  });
+  it("every prediction has its answer among the options, at the ends of the controls", () => {
+    const val = (f: Any, S: Any) => (typeof f === "function" ? f(S) : f);
+    const sets: Any[] = [{}, { kind: "dead", bacteria: false }, { kind: "kelp", light: 0 }, { setup: "web" }, { setup: "web", stars: true, otters: true, years: 6 }, { setup: "web", urchins: false }, { setup: "levels" }, { setup: "levels", m_whale: 1, m_otter: 2 }, { setup: "ten", leaf: 0 }, { setup: "ten", leaf: 200 }, { setup: "ten", animal: "chickadee" }, { setup: "ten", view: "nest" }, { setup: "pyramid", days: 65 }, { setup: "pyramid", place: "springs", show: "energy" }];
+    sets.forEach((o) => { const S = { p: p(o) }, q = M.PREDICT[S.p.setup], ids = val(q.options, S).map((x: Any) => x.v); expect(ids).toContain(q.answer(S)); expect(val(q.ask, S)).not.toMatch(/undefined|NaN|null/); expect(q.why(S)).not.toMatch(/undefined|NaN|null/); });
+  });
+});
