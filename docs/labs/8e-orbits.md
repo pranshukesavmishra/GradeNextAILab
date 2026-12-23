@@ -37,6 +37,10 @@ ball falls beside the drop of the round ground; the first question of `sunmass` 
 | 2 | 36b8749 | 7 | 7 | 6 | 7 | 7 | 7 | 7 |
 | 3 | 03d5c8e | 8 | 7 | 7 | 7 | 7 | 8 | 8 |
 | 4 | 9981857 | 8 | 7 | 8 | 8 | 8 | 8 | 8 |
+| 5 | 6834781 | 8 | 8 | 8 | 9 | 8 | 8 | 8 |
+
+Fifth look, the worst: the station's graph drew two readings for the same second; the galaxy asked its first question three times; the flight to Andromeda began at its end. Mended: one clock for the
+graph; an answered question is not asked again; a flight of five seconds in which the Milky Way shrinks to a dot before Andromeda rises, with the question on arrival; a yellow middle and a dust ring.
 
 Fourth look, the worst: at 80 % of the pull the headline said that the Moon left, though it comes back; on a phone two windows covered the cannon and You; a second glow hung in the day sky;
 Andromeda's arms were ours. Mended: true words for 50 to 100 %; the phone's one-second window sits in the lower left corner and the galaxy keeps the whole stage while its clock runs; one sun;
