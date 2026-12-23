@@ -1008,7 +1008,7 @@
       { source: 'CAST pattern · scale', params: preset({ setup: 'flower' }),
         q: 'A grain of lily pollen is about 0.1 mm across, and its tube must grow about 100 mm. How many times its own width is that?',
         predict: { label: 'Times its width', unit: 'times', tol: 0.02 }, measure: () => 100 / 0.1,
-        working: '100 ÷ 0.1 = <b>1000</b>. A tennis ball would have to grow a tube 65 m long.' },
+        working: '100 ÷ 0.1 = <b>1,000</b>. A tennis ball would have to grow a tube 65 m long.' },
       { source: 'NGSS MS-LS1-4 · comparing groups', params: preset({ setup: 'pollinate' }),
         q: 'Under a net each flower set 6 seeds. In the open each set 24. How many times as many is that?',
         predict: { label: 'Times as many', unit: 'times', tol: 0.02 }, measure: () => 24 / 6,
@@ -1016,7 +1016,7 @@
       { source: 'CAST pattern · time and distance', params: preset({ setup: 'seeds' }),
         q: 'A maple seed falls 1 m each second from 15 m up. The wind blows at 4 m each second. How far from the tree does it land?',
         predict: { label: 'Distance', unit: 'm', tol: 0.02 }, measure: () => 15 / 1 * 4,
-        working: 'It falls for 15 ÷ 1 = 15 s, and 15 × 4 = <b>60 m</b>. Without a wing it falls six times faster and lands about 10 m away.' }
+        working: 'It falls for 15 ÷ 1 = 15 s, and 15 × 4 = <b>60 m</b>. Without its wing it falls about twelve times as fast and lands only about 5 m away.' }
     ],
 
     walkthrough: [
