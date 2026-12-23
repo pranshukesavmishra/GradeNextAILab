@@ -70,10 +70,16 @@ describe("8F-1 The Mutation Lab — the model", () => {
     expect(r.spotsPerPlate.every((v: number) => v > 0)).toBe(true);
     expect(M.replicaPlate("plate:5", { cultureCells: 3.2e9, plates: 3, rate: 0 }).spotsPerPlate)
       .toEqual([0, 0, 0]);
+    /* One run of twenty cultures is itself a draw from a very wide distribution — a single
+       seed can land anywhere from 1.8 to 102 — so the claim is tested on the median of 25 runs. */
+    const median = (mode: "chance" | "induced") =>
+      Array.from({ length: 25 }, (_, k) => M.luriaDelbruck("ld:" + (k + 1), { mode }).ratio as number)
+        .sort((a2, b2) => a2 - b2)[12];
+    const chanceRatio = median("chance"), inducedRatio = median("induced");
+    expect(chanceRatio).toBeGreaterThan(5);                                    // mutations by chance: a few cultures hold jackpots
+    expect(inducedRatio).toBeLessThan(2);                                      // caused by the drug: variance ≈ mean
+    expect(chanceRatio).toBeGreaterThan(inducedRatio * 4);
     const chance = M.luriaDelbruck("ld:3", { mode: "chance" });
-    const induced = M.luriaDelbruck("ld:3", { mode: "induced" });
-    expect(chance.ratio).toBeGreaterThan(5);                                   // mutations by chance: a few cultures hold jackpots
-    expect(induced.ratio).toBeLessThan(3);                                     // caused by the drug: variance ≈ mean
     expect(chance.rateFromP0).toBeGreaterThan(1e-10);
     expect(chance.rateFromP0).toBeLessThan(1e-8);
   });
@@ -135,7 +141,7 @@ describe("8F-2 The Fossil Record — the model", () => {
     const s = M.spanOf("t") as unknown as Record<string, string | number>;
     expect(s.firstUnit).toBe("Bright Angel");
     expect(s.lastUnit).toBe("Kaibab");
-    expect(Math.round(s.spanMa as number)).toBe(263);                           // 515.3 - 251.902
+    expect(Math.round(s.spanMa as number)).toBe(238);                           // 507 - 269, the units’ published ages
     for (let i = 9; i < 18; i++) {
       const d = M.dig("t:" + i, { unit: i, hours: 500, sieve: "fine", hunting: "t" });
       expect(d.kinds).toBe(0);
