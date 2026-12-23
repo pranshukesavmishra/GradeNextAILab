@@ -3,7 +3,7 @@
    7F-3  The Shake-Table Engineering Studio
    (F3.1-F3.5, F4.1-F4.5, F5.1-F5.5; MS-ETS1-1 to 1-4)
 
-   IN WORK: the audited model only; not yet in index.html.
+   IN WORK: the audited model only. It lives here, not in smartlab/, because every script there is shipped to students.
    ============================================================ */
 (function (L) {
   'use strict';

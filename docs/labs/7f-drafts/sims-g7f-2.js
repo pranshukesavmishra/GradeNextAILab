@@ -4,7 +4,7 @@
    (F2.1 past events; F2.2 probability, not certainty; F2.3 hazard maps;
     F2.4 early warning; F2.5 using data to inform mitigation)
 
-   IN WORK: the audited model and its data only; not yet in index.html.
+   IN WORK: the audited model and its data only. It lives here, not in smartlab/, because every script there is shipped to students.
    ============================================================ */
 (function (L) {
   'use strict';

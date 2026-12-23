@@ -150,6 +150,31 @@ describe("7F-1 Hazards and Their Reach — the models", () => {
     for (const h of Object.keys(M.RE)) { let run = 0, best = 0, last = -1; for (let i = 0; i <= 250; i++) { const l = X.clockAt(h, i * px); expect(l, h).toBeGreaterThanOrEqual(last - 0.021); last = l; expect(Math.abs(l - i * px), h).toBeLessThan(0.2); if (M.judge(h, M.RE[h].w * 1.5, 10 ** l) === "good") { run++; best = Math.max(best, run); } else run = 0; } expect(best, h).toBeGreaterThanOrEqual(6); }
   });
 
+  it("every sum in Go deeper works out from the numbers it prints, for all towns, storms, ships and widths", () => {
+    const X = M as unknown as { equation: (S: P) => string; caOf: (t: string) => { quake: number[]; F: { under?: number } } }, plain = (h: string) => h.replace(/<small>.*?<\/small>/g, " ").replace(/<[^>]+>/g, " ").replace(/&[a-z]+;/g, " ").replace(/\u2212/g, "-").replace(/,(?=\d{3})/g, "").replace(/\s+/g, " ");
+    const nums = (h: string) => (plain(h).match(/\d+(\.\d+)?/g) || []).map(Number), at = (p: P, secs = 40) => { const S = run(p, 0); for (let k = 0; k < secs * 20; k++) def.step(S, 0.05); return X.equation(S); }, ok = (q: string, got: number, shown: number, tag: string) => { expect(Math.abs(got - shown), tag + " " + plain(q)).toBeLessThan(/\u2248/.test(q) ? 0.03 * shown + 0.06 : 0.5001 * 10 ** -(String(shown).split(".")[1] || "").length); };   // "=" only where the printed result is the rounded sum
+    for (const town of Object.keys(M.CA.towns)) { const q = at({ setup: "california", town, wake: "quake" }, 8), c = X.caOf(town); if (c.F.under) { expect(q).toContain("slopes down under"); expect(q).not.toMatch(/\d/); } else { const [km, v, t] = nums(q); expect(km, town).toBe(Math.round(c.quake[0])); expect(v).toBe(3.5); ok(q, km / v, t, town); } }
+    for (const m of [4.5, 6, 6.9, 8]) for (const xb of [12, 32, 60]) { const q = at({ setup: "geologic", M: m, xb }), [r, k, b] = nums(q); ok(q, r * k, b, m + "/" + xb); }
+    for (const sx of [3, 14, 28, 38]) for (const mm of [10, 60, 150]) for (const soil of ["dry", "wet"]) { const q = at({ setup: "weather", sx, mm, soil }), [f, i, o] = nums(q); expect(Math.abs(f - i - o), plain(q)).toBeLessThan(0.0501); }
+    for (const ship of [-190, -150, -105, -60, -30]) { const q = at({ setup: "tsunami", ship }, 32), n = nums(q); ok(q, Math.sqrt(9.8 * n[1]), n[2], "ship " + ship); ok(q, n[2] * 3.6, n[3], "ship " + ship); }
+  }, 120000);
+
+  it("every number in the guided steps is the model's", () => {
+    const W = (def as unknown as { walkthrough: { title: string; ask: string; reveal: string; params: P }[] }).walkthrough, step = (t: string) => W.find((q) => q.title === t)!, X = M as unknown as { rainAt: (p: P) => { km: number }; quietAt: (R: Float64Array) => number }, s0 = M.seaOf();
+    const near60 = step("How far must the mud town move?"); expect(near60.reveal).toContain("near 60 km"); const eq = (x: number) => M.PREDICT.geologic.answer(run({ ...near60.params, xb: x }, 0.1)); expect(eq(60)).toBe("same"); expect(eq(50)).toBe("B"); expect(eq(46)).toBe("B");
+    const w = step("How long does the water take?"), wp = { ...def.params, ...w.params }; expect(w.ask).toContain("stands " + X.rainAt(wp).km + " km up"); expect(w.ask).toContain("lasts " + wp.hrs + " hours"); expect(w.reveal).toContain("three and a half"); expect(Math.abs(M.valley(wp).R.tAfterRainH - 3.5)).toBeLessThan(0.35);
+    const f = M.valley({ ...def.params, ...step("After the fire").params }), g = M.valley({ ...def.params, setup: "weather" }); expect(H.runoffMm(60, 90) / 60).toBeGreaterThan(0.5); expect(f.R.peakH).toBeGreaterThan(g.R.peakH); expect(f.R.tAfterRainH).toBeLessThan(g.R.tAfterRainH);
+    const ship = run({ ...def.params, ...step("Where is a ship safest?").params }, 0); for (let k = 0; k < 640; k++) def.step(ship, 0.05); const up = M.readAt(ship.W2 as Wave, -160, "pk"); expect(up).toBeGreaterThan(0.8); expect(up).toBeLessThan(2.3); expect(M.readAt(ship.W2 as Wave, M.xOf(s0.harb), "pk")).toBeGreaterThan(2 * up);
+    const side = step("Sideways"); expect(side.ask).toContain((side.params.side as number) + " m sideways");
+    expect(M.CA.towns.crescent.c).toMatchObject({ quake: 3, tsunami: 3 }); expect(M.CA.towns.crescent.c.flood).toBeLessThan(M.CA.towns.sacramento.c.flood); expect(M.topOf("sacramento")).toBe("flood");
+    expect(M.RE.quake.w / 2).toBeGreaterThan(300); expect(Math.abs(M.RE.quake.w / 2 / 3.3 - 100)).toBeLessThan(8);
+  }, 60000);
+
+  it("the line under the photo board says what the shutter will do", () => {
+    const X = M as unknown as { sayShot: (h: string, w: number, t: number) => string };
+    for (const h of Object.keys(M.RE)) for (let l = 0; l <= 7.5; l += 0.1) for (const w of [0.3, 3, 40, 700, 9000, 25000]) expect(/press the shutter/.test(X.sayShot(h, w, 10 ** l)), h + l + "/" + w).toBe(M.judge(h, w, 10 ** l) === "good");
+  });
+
   it("a photograph is good only at the event's full width, and each event leaves at least four steps of the slider to catch it", () => {
     for (const h of Object.keys(M.RE)) { let good = 0; for (let l = 0; l <= 7.5; l += 0.02) { const t = 10 ** l, j = M.judge(h, M.RE[h].w * 1.5, t); if (j === "good") { good++; expect(M.spanAt(h, t), h).toBeGreaterThanOrEqual(0.95 * M.RE[h].w); } if (M.spanAt(h, t) < 0.9 * M.RE[h].w && t < M.RE[h].d) expect(j, h).toBe("early"); } expect(good, h).toBeGreaterThanOrEqual(4); }
   });
