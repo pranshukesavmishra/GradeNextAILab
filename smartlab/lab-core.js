@@ -106,7 +106,7 @@ window.InsightLab = (function () {
       const cy = vx * c.u[0] + vy * c.u[1] + vz * c.u[2];
       return { ok: true, x: c._w / 2 + cx / cz * c._k, y: c._h / 2 - cy / cz * c._k, z: cz, s: c._k / cz };
     };
-    c.reset = function () { c.theta = c.home.theta; c.phi = c.home.phi; c.dist = c.home.dist; };
+    c.reset = function () { c.theta = c.home.theta; c.phi = c.home.phi; c.dist = c.home.dist; c._fit = null; };          // a GL3 stage then fits its frame again, centre and all
     return c;
   }
 
