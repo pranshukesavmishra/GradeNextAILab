@@ -19,6 +19,7 @@ describe("7D-1 Populations and Limits — the models", () => {
     expect(lake(0, 0, 0).A).toBeLessThan(5);
     expect(M.LAKE_REAL.sacksPerWeek.n).toBeCloseTo(5, 0);
     expect(M.LAKE_REAL.sacksPerWeek.p).toBeCloseTo(1, 0);
+    expect(["CA", "NA", "PA", "CB", "NB", "PB"].map((k) => p({})[k])).toEqual([10, 5, 0, 10, 5, 1]); // the first set-up is the real one
   });
   it("the scarcest thing rules: 20 sacks of nitrogen do nothing without phosphorus, and the books balance", () => {
     expect(lake(10, 20, 0).A / lake(0, 0, 0).A).toBeCloseTo(1, 2);
@@ -39,7 +40,9 @@ describe("7D-1 Populations and Limits — the models", () => {
     const a = smp(tube(["large"], [2], { bacteria: 1 })), b = smp(tube(["large"], [200], { bacteria: 1 }));
     expect(Math.abs(a - b) / a).toBeLessThan(0.03);
     expect(smp(tube(["large"], [2], { bacteria: 2 })) / a).toBeCloseTo(2, 1);
-    expect(smp(tube(["large"], [2], { bacteria: 1 }, 40, 10)) / a).toBeCloseTo(1, 1); // the same number of animals in the tube
+    const big = tube(["large"], [2], { bacteria: 1 }, 40, 10);
+    expect(M.parLast(big).kind[0].n / (a * 10)).toBeCloseTo(1.05, 1); // the same food keeps about as many alive in the tube
+    expect(smp(big) / a).toBeCloseTo(0.52, 1); // so half a millilitre of twice the water holds half as many
     const d = M.parLast(tube(["large"], [2], { bacteria: 1 }, 40)).kind[0];
     expect(d.births).toBeCloseTo(d.deaths + d.removed, 0);
   });
@@ -60,6 +63,8 @@ describe("7D-1 Populations and Limits — the models", () => {
     expect(M.dataAnswer(p({ y0: 2012, y1: 2014 }))).toBe("half");
     expect(M.dataAnswer(p({ y0: 1987, y1: 1992 }))).toBe("up");
     expect(M.dataAnswer(p({ y0: 2009, y1: 2010 }))).toBe("none");
+    [2002, 2003].forEach((y) => expect(Math.abs(M.rainAt(y))).toBeLessThan(10)); // the lab calls these years usual
+    expect(M.PREDICT.data.why({ p: p({ y0: 2002, y1: 2003 }) })).toMatch(/not the only reason/);
   });
   it("St Matthew Island (Klein 1968): 29, 1,350, 6,000 and 42", () => {
     expect(Math.abs(herd({ landed: 29 }, 1957) - 1350)).toBeLessThan(70);
@@ -69,6 +74,10 @@ describe("7D-1 Populations and Limits — the models", () => {
   it("a low hunting rule keeps a herd for fifty years; a high one only delays the crash", () => {
     expect(M.scarAnswer(p({ from: 1944, rule: 300 }))).toBe("steady");
     expect(M.scarAnswer(p({ from: 1944, rule: 2000 }))).toBe("crash");
+    expect(M.scarAnswer(p({ from: 1944, rule: 500 }))).toBe("run"); // a level herd that is eating next year's food
+    expect(M.scarAnswer(p({ from: 1963, rule: 100 }))).toBe("cut"); // shot, not starved
+    expect(M.PREDICT.scarcity.why({ p: p({ from: 1963, rule: 100 }) })).not.toMatch(/ate the lichen faster/);
+    expect(M.scarAnswer(p({ from: 1963, rule: 600 }))).toBe("crash");
     expect(M.scarAnswer(p({ from: 1944, rule: 0, land: 5 }))).toBe("crash");
     expect(M.scarAnswer(p({ from: 1963, rule: 0, hard: true }))).toBe("few");
   });
