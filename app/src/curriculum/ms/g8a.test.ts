@@ -263,3 +263,159 @@ describe("8A-1 The Motion Track — the models", () => {
     expect(100 / 9.58).toBeCloseTo(10.4, 1);
   });
 });
+
+describe.skipIf(!engine.InsightLab.models["g8a-newton-bench"])("8A-2 Newton's Laws Bench — the models", () => {
+  type Stone = { t: number; x: number; v: number; a: number; F: number; tile: number; stop: boolean; tl: number | null };
+  type Piano = { t: number; z: number; v: number; a: number; T: number; phase: string; snap: number | null; hit: number | null; g: { z: number; v: number; on: boolean; gap: number; out: string | null } };
+  type Glass = { t: number; x: number; v: number; F: number; y: number; on: string; out: string | null; tOut: number; xOut: number; vOut: number; tiltMax: number };
+  type Pods = { t: number; a: { x: number; v: number; t1: number | null }; b: { x: number; v: number; t1: number | null } };
+  type Sleds = { t: number; stop: boolean; lanes: { x: number; v: number; F: number; m: number }[] };
+  type Lane = { F: number; m: number; a: number; plan: number; runs: number[]; log: string[]; mid: number; good: number | null; fair: number };
+  type Row = { F: number; want: number; got: number; guess: number; gap: number; stuck: boolean };
+  type Gap = { t: number; stop: boolean; flag: number; real: { x: number; v: number; net: number; back: number }; glass: { x: number } };
+  type Rob = { start: boolean; robot: number[]; yours: number[]; worst: number; shape: string; claimOk: boolean; lanes: { over: boolean; F: number; m: number }[] };
+  const M = engine.InsightLab.models["g8a-newton-bench"] as unknown as {
+    SUM: Record<string, (...a: number[]) => number>; PIANO: Record<string, number>; CARD: string[];
+    rinkStart: (p: P) => Stone; rinkStep: (R: Stone, p: P, dt: number) => Stone; rinkEnd: (p: P) => { stops: boolean; x: number; v: number; seams: number[] };
+    pianoPull: (a: number) => number; pianoDraw: (p: P) => { right: boolean; a: number; empty: boolean }; pianoStart: (p: P) => Piano; pianoStep: (K: Piano, p: P, dt: number) => Piano; pianoSnaps: (p: P) => boolean; pianoGentlest: (v: number) => number;
+    clothStart: (p: P) => Glass; clothStep: (C: Glass, p: P, dt: number) => Glass; clothEnd: (p: P) => Glass; clothSlowest: (p: P) => number;
+    podsStart: (p: P) => Pods; podsStep: (S: Pods, p: P, dt: number) => Pods; podsEnd: (p: P) => { a: { t: number; a: number }; b: { t: number; a: number } };
+    sledsStart: (p: P, run?: number) => Sleds; sledsStep: (S: Sleds, p: P, dt: number) => Sleds; sledsEnd: (p: P) => Lane[]; sledsFair: (p: P) => boolean; shapeOf: (d: number[]) => string;
+    gapHidden: (p: P) => number; gapTable: (p: P) => Row[]; gapMatch: (p: P) => boolean; gapStart: (p: P) => Gap; gapStep: (S: Gap, p: P, dt: number) => Gap;
+    robotEnd: (p: P) => Rob; robotStart: (p: P) => { t: number; robot: number[] }; robotStep: (S: { t: number; robot: number[] }, p: P, dt: number) => { t: number; robot: number[] };
+    ANSWER: (p: P, which: string) => string;
+  };
+  const floor = (...t: string[]) => Object.fromEntries(t.map((k, i) => ["t" + (i + 1), k]));
+  const rink = { ...floor("ice", "ice", "air", "air", "air", "air"), rv: 2, rm: 20 };
+  const piano = { pv: 2, ps: 2, dw: 4709, dt: 4709, df: 0 };
+  const cloth = { cv: 3, cm: "cotton", cg: "tumbler", cfull: false, ce: 0.4 };
+  const pods = { fa: 100, ma: 100, fb: 200, mb: 200 };
+  const sleds = { vary: "force", src: "rack", n1: 1, n2: 2, n3: 3, n4: 4, n5: 5, m1: 400, m2: 600, m3: 800, m4: 1200, m5: 1600, stop: 4, rep: 1, door: 0 };
+  const gap = { gf: 300, gm: 400, gw: "soft", hid: 0 };
+  const card = { r_mass: true, r_same: true, r_force: true, r_unit: true, r_stop: true, r_surf: true, r_runs: true, claim: 2 };
+  const near = (a: number[], b: number[], e: number) => a.length === b.length && a.every((x, i) => Math.abs(x - b[i]) <= e);
+  const clean = (o: unknown): boolean => typeof o === "number" ? !Number.isNaN(o) : o && typeof o === "object" ? Object.values(o).every(clean) : true;
+
+  it("lets the stone coast for ever on air, stops it after 20.4 m of ice and 0.3 m of concrete, whatever its mass", () => {
+    const ice = { ...rink, ...floor("ice", "ice", "ice", "ice", "ice", "ice") }, hard = { ...rink, t1: "concrete" };
+    expect(M.rinkEnd(ice).x).toBeCloseTo(20.4, 1); expect(M.rinkEnd(hard).x).toBeCloseTo(0.31, 2); expect(M.rinkEnd({ ...ice, rm: 40 }).x).toBe(M.rinkEnd(ice).x);
+    const e = M.rinkEnd(rink); expect(e.stops).toBe(false); expect(e.seams.slice(2).every((v) => v === e.v)).toBe(true);
+    for (const p of [rink, ice, hard, { ...rink, rv: 0 }, { ...rink, rv: 4, rm: 40 }, { ...rink, ...floor("wood", "air", "wood", "ice", "air", "concrete"), rv: 4 }, { ...rink, rv: 0.1 }]) {
+      const R = M.rinkStart(p), Q = M.rinkStep(M.rinkStart(p), p, 60), E = M.rinkEnd(p); let ok = true, last = p.rv;
+      for (let i = 0; i < 600; i++) { M.rinkStep(R, p, 0.1); ok = ok && R.F <= 0 && R.v <= last + 1e-9 && R.v >= 0; last = R.v; }      // no push ever points forward, and it never gains speed
+      expect(ok && clean(R)).toBe(true); expect(R.x).toBeCloseTo(Q.x, 6); expect(R.v).toBeCloseTo(E.v, 6); expect(R.stop).toBe(E.stops);
+      if (E.stops) expect(R.x).toBeCloseTo(E.x, 6);
+    }
+    expect(M.rinkStart(rink).F).toBeCloseTo(-0.01 * 20 * 9.81, 9); expect(M.rinkStart({ ...rink, rm: 40 }).F).toBeCloseTo(-3.92, 2);
+  });
+
+  it("reads 4,709 N on the rope hanging or rising steadily, 5,189 N at +1 m/s², 4,229 N at −1, and snaps at 7,600", () => {
+    expect(M.pianoPull(0)).toBeCloseTo(4709, 0); expect(M.pianoPull(1)).toBeCloseTo(5189, 0); expect(M.pianoPull(-1)).toBeCloseTo(4229, 0); expect(M.pianoPull(6)).toBeCloseTo(7589, 0);
+    const K = M.pianoStart(piano), seen: Record<string, number> = {};
+    for (let i = 0; i < 400; i++) { M.pianoStep(K, piano, 0.05); seen[K.phase] = K.T; }
+    expect(seen.hang).toBeCloseTo(4709, 0); expect(seen.steady).toBeCloseTo(4709, 0); expect(Math.abs(seen.slow - 4229)).toBeLessThan(15); expect(K.z).toBeCloseTo(20, 2); expect(K.g.gap).toBe(0);
+    const s = { ...piano, pv: 3, ps: 0.5 }, S = M.pianoStep(M.pianoStart(s), s, 10);
+    expect(S.phase).toBe("mats"); expect(S.T).toBe(0); expect(S.hit).toBeCloseTo(Math.sqrt(2 * 9.81 * 15), 1); expect(M.pianoSnaps(s)).toBe(true); expect(M.pianoSnaps({ ...s, pv: -3 })).toBe(false);
+    const g = M.pianoGentlest(3); expect(M.pianoSnaps({ ...s, ps: g * 1.01 })).toBe(false); expect(M.pianoSnaps({ ...s, ps: g * 0.99 })).toBe(true); expect(g).toBeCloseTo(1.12, 2);
+    for (const pv of [-3, -1, 0, 3]) for (const ps of [1.2, 5]) {
+      const p = { ...piano, pv, ps }, a = M.pianoStart(p), b = M.pianoStart(p); for (let i = 0; i < 80; i++) M.pianoStep(a, p, 0.25); for (let i = 0; i < 1250; i++) M.pianoStep(b, p, 0.016);
+      expect(Math.abs(a.z - b.z)).toBeLessThan(0.02); expect(clean(a)).toBe(true); expect(a.z).toBeLessThanOrEqual(20.001); expect(a.z).toBeGreaterThanOrEqual(-13.001); expect(a.v).toBe(pv === -1 ? a.v : 0);
+    }
+  });
+
+  it("obeys the drawing: the right one stays level, a 'force of motion' of 480 N runs away, gaining 1 m/s every second", () => {
+    const at = (o: P, t: number) => { const p = { ...piano, ...o }; return M.pianoStep(M.pianoStart(p), p, t); };
+    expect(M.pianoDraw(piano).right).toBe(true); expect(at({}, 8).g.gap).toBeCloseTo(0, 6);
+    expect(at({ df: 480 }, 6).g.gap).toBeCloseTo(0.5 * 1 * 3 ** 2, 1);                // released at 3 s, one metre per second gained each second
+    expect(at({ df: -480 }, 6).g.gap).toBeLessThan(-4); expect(at({ dt: 0 }, 8).g.out).toBe("down"); expect(M.pianoDraw({ ...piano, df: 480 }).right).toBe(false);
+    expect(at({ dw: 0, dt: 0 }, 8).g.gap).toBeCloseTo(0, 6); expect(M.pianoDraw({ ...piano, dw: 0, dt: 0 })).toMatchObject({ right: false, empty: true });      // no forces at all also keeps a steady speed
+  });
+
+  it("pulls the cloth out in 0.143 s: 3 cm with it and 3 cm more, full or empty; 17 cm at 2 m/s; never out below 1.53", () => {
+    const e = M.clothEnd(cloth);
+    expect(e.out).toBe("stand"); expect(e.tOut).toBeCloseTo(0.143, 3); expect(e.xOut).toBeCloseTo(0.0303, 3); expect(e.x).toBeCloseTo(0.0606, 3); expect(e.vOut).toBeCloseTo(0.42, 2);
+    expect(M.clothEnd({ ...cloth, cfull: true }).x).toBe(e.x); expect(M.clothEnd({ ...cloth, cv: 2 }).x).toBeCloseTo(0.175, 2); expect(M.clothSlowest(cloth)).toBeCloseTo(1.534, 3);
+    expect(M.clothEnd({ ...cloth, cv: 1.5 }).out).toBe("leave"); expect(M.clothEnd({ ...cloth, cv: 1.6 }).out).toBe("off");
+    const lin = { ...cloth, cm: "linen", cg: "wine", cfull: true };                  // rough linen: a slow pull tips the full wine glass, a fast one only rocks it
+    expect(M.clothEnd({ ...lin, cv: 2.2 }).out).toBe("fall"); expect(M.clothEnd({ ...lin, cv: 3 }).out).toBe("stand"); expect(M.clothEnd({ ...lin, cv: 3 }).tiltMax).toBeGreaterThan(5);
+    expect(M.clothEnd({ ...lin, cg: "tumbler", cv: 2.4 }).tiltMax).toBe(0);
+    let ok = true;
+    for (const cm of ["silk", "cotton", "linen"]) for (const cg of ["wine", "candle"]) for (const ce of [0.1, 0.5]) { let last = 9; for (const cv of [0.5, 2, 4, 6]) { const q = M.clothEnd({ ...cloth, cm, cg, ce, cv }); ok = ok && clean(q) && !!q.out && q.x > 0; if (q.out === "stand") { ok = ok && q.x < last; last = q.x; } } }
+    expect(ok).toBe(true);
+    const a = M.clothStart(cloth), b = M.clothStart(cloth); for (let i = 0; i < 4; i++) M.clothStep(a, cloth, 0.25); for (let i = 0; i < 3000; i++) M.clothStep(b, cloth, 1 / 3000);
+    expect(a.x).toBeCloseTo(b.x, 4); expect(a.out).toBe("stand");
+  });
+
+  it("shares a push among the kilograms: equal newtons on each, equal times to the dock", () => {
+    expect(M.podsEnd(pods).a.t).toBeCloseTo(Math.sqrt(40), 9); expect(M.podsEnd(pods).b.t).toBe(M.podsEnd(pods).a.t);
+    expect(M.podsEnd({ ...pods, ma: 200 }).a.a).toBe(0.5); expect(M.podsEnd({ ...pods, ma: 200 }).a.t / M.podsEnd(pods).a.t).toBeCloseTo(Math.SQRT2, 9);
+    for (const o of [{}, { fa: 0 }, { fa: 400, ma: 50 }, { fb: 10, mb: 800 }, { fa: 0, fb: 0 }]) {
+      const p = { ...pods, ...o }, S = M.podsStart(p), E = M.podsEnd(p); for (let i = 0; i < 480; i++) M.podsStep(S, p, 0.25);
+      for (const k of ["a", "b"] as const) if (E[k].t < 119) { expect(S[k].t1).toBeCloseTo(E[k].t, 6); expect(S[k].x).toBe(20); } else expect(S[k]).toMatchObject({ x: 0, v: 0, t1: null });
+    }
+    expect(M.SUM.accel(300, 150)).toBe(2); expect(M.SUM.massFrom(150, 0.5)).toBe(300);
+  });
+
+  it("makes the five noses the graph: straight when the mass is kept, bent from the rack, falling when the mass is changed", () => {
+    const plan = (o: P) => M.sledsEnd({ ...sleds, ...o }).map((l) => l.plan);
+    expect(near(plan({ src: "aboard" }), [2, 4, 6, 8, 10], 1e-9)).toBe(true); expect(near(plan({}), [4, 6.4, 8, 9.14, 10], 0.01)).toBe(true); expect(near(plan({ vary: "mass" }), [8, 5.33, 4, 2.67, 2], 0.01)).toBe(true);
+    const L = M.sledsEnd(sleds); expect(L.map((l) => l.m)).toEqual([200, 250, 300, 350, 400]); expect(L[4].plan).toBe(L[4].fair); expect(L[0].plan).toBe(2 * L[0].fair);
+    expect(M.sledsFair(sleds)).toBe(false); expect(M.sledsFair({ ...sleds, src: "aboard" })).toBe(true);
+    for (const o of [{ src: "aboard" }, {}, { vary: "mass", stop: 2 }, { vary: "mass", stop: 5 }]) for (const l of M.sledsEnd({ ...sleds, ...o, rep: 5 })) {
+      expect(l.runs.length).toBe(5); expect(Math.max(...l.runs.map((x) => Math.abs(x - l.plan)))).toBeLessThan(0.015 + 0.005 * l.plan + 1e-9); expect(new Set(l.runs).size).toBe(5);
+    }
+  });
+
+  it("writes 'door open' beside the gusted run only, and the middle of three good runs hides it", () => {
+    const one = M.sledsEnd({ ...sleds, src: "aboard", door: 3 }), three = M.sledsEnd({ ...sleds, src: "aboard", door: 3, rep: 3 });
+    expect(one[2].mid).toBeLessThan(5.4); expect(one[2].log).toEqual(["door open"]); expect(one[2].good).toBeNull(); expect(one[1].log).toEqual([""]);
+    expect(Math.abs(three[2].mid - 6)).toBeLessThan(0.06); expect(three[2].log).toEqual(["door open", "", ""]); expect(Math.abs((three[2].good as number) - 6)).toBeLessThan(0.05);
+    const p = { ...sleds, door: 1 }, a = M.sledsStart(p), b = M.sledsStart(p); let back = false;
+    for (let i = 0; i < 400; i++) { const x = a.lanes[0].x; M.sledsStep(a, p, 0.0123); back = back || a.lanes[0].x < x - 0.01; } M.sledsStep(b, p, 4);
+    expect(near(a.lanes.map((l) => l.x), b.lanes.map((l) => l.x), 1e-9)).toBe(true); expect(a.stop).toBe(true); expect(a.t).toBe(4); expect(back).toBe(false);
+  });
+
+  it("keeps the gap at 1.57 m for every push and mass on soft wheels: one hidden force of 78 N", () => {
+    expect(M.gapHidden(gap)).toBeCloseTo(78.5, 1);
+    for (const gm of [200, 400]) for (const r of M.gapTable({ ...gap, gm })) expect(r.gap).toBeCloseTo(1.57, 2);
+    expect(M.gapTable({ ...gap, gm: 800 })[0]).toMatchObject({ stuck: true, got: 0 });         // 800 kg on soft wheels holds back 157 N: 100 N cannot start it
+    expect(M.gapTable({ ...gap, gw: "hover" }).every((r) => r.gap === 0)).toBe(true);
+    expect(M.gapMatch({ ...gap, hid: 78 })).toBe(true); expect(M.gapMatch({ ...gap, hid: 80 })).toBe(true); expect(M.gapMatch({ ...gap, hid: 90 })).toBe(false); expect(M.gapMatch(gap)).toBe(false);
+    for (const o of [{}, { gw: "flat", gf: 100 }, { gw: "flat", gm: 200, gf: 500 }, { hid: 400, gf: 100 }]) {
+      const p = { ...gap, ...o }, S = M.gapStart(p); for (let i = 0; i < 300; i++) M.gapStep(S, p, 0.017);
+      const r = M.gapTable(p).find((q) => q.F === p.gf) as Row; expect(S.real.x).toBeCloseTo(r.got, 6); expect(S.glass.x).toBeCloseTo(r.guess, 6); expect(S.real.net).toBeGreaterThanOrEqual(0); expect(S.t).toBe(4);
+    }
+    expect(300 - 80).toBe(220); expect(M.SUM.accel(220, 400)).toBeCloseTo(0.55, 9);
+  });
+
+  it("builds what the card says: each missing line has its own error", () => {
+    const run = (o: P) => M.robotEnd({ ...card, ...o });
+    expect(run({}).worst).toBeLessThan(0.1); expect(near(run({}).robot, [2, 4, 6, 8, 10], 0.1)).toBe(true);
+    expect(near(run({ r_mass: false }).robot, [1, 2, 3, 4, 5], 0.1)).toBe(true); expect(near(run({ r_same: false }).robot, [4, 6.4, 8, 9.14, 10], 0.1)).toBe(true);
+    expect(near(run({ r_surf: false }).robot, [0.43, 2.43, 4.43, 6.43, 8.43], 0.1)).toBe(true); expect(near(run({ r_stop: false }).robot, [1.125, 2.25, 3.375, 4.5, 5.625], 0.1)).toBe(true);
+    const lb = run({ r_unit: false }); lb.robot.forEach((d, i) => expect(d / (2 * (i + 1))).toBeCloseTo(4.45, 1)); expect(lb.lanes.map((l) => l.over)).toEqual([false, false, true, true, true]);
+    expect(run({ r_force: false }).shape).toBe("level"); expect(run({ r_runs: false }).robot[2]).toBeLessThan(5.3);
+    for (let k = 0; k < 128; k++) { const p = { ...card, ...Object.fromEntries(M.CARD.map((c, i) => [c, !!(k >> i & 1)])) }, e = M.robotEnd(p); if (!clean(e) || e.robot.some((d) => d < 0) || e.start !== k > 0) throw new Error("card " + k); }
+    const S = M.robotStart(card); for (let i = 0; i < 100; i++) M.robotStep(S, card, 0.05); expect(near(S.robot, run({}).robot, 1e-9)).toBe(true);
+    expect([1, 2, 3, 4].map((claim) => run({ claim }).claimOk)).toEqual([false, true, false, false]);
+  });
+
+  it("answers every prediction from the state, not from the preset", () => {
+    const ask = (which: string, base: P, table: [P, string][]) => { for (const [o, a] of table) expect(M.ANSWER({ ...base, ...o }, which), which + JSON.stringify(o)).toBe(a); };
+    ask("rink", rink, [[{}, "keep"], [{ rv: 0 }, "stop"], [{ t1: "concrete" }, "stop"], [{ t6: "ice" }, "slow"], [floor("ice", "ice", "ice", "ice", "ice", "ice"), "slow"], [{ rm: 40 }, "keep"], [floor("wood", "wood", "wood", "wood", "wood", "wood"), "stop"]]);
+    ask("piano", piano, [[{}, "same"], [{ pv: 0 }, "same"], [{ pv: -3, ps: 0.5 }, "same"], [{ pv: 3, ps: 0.5 }, "none"], [{ df: 2000 }, "same"]]);
+    ask("cloth", cloth, [[{}, "stand"], [{ cv: 1 }, "leave"], [{ cv: 1.6 }, "leave"], [{ cm: "linen", cg: "wine", cfull: true, cv: 2.2 }, "fall"], [{ cm: "silk", cv: 6 }, "stand"], [{ cfull: true }, "stand"]]);
+    ask("pods", pods, [[{}, "tie"], [{ fa: 200 }, "A"], [{ ma: 200 }, "B"], [{ fa: 0 }, "B"], [{ fa: 0, fb: 0 }, "none"], [{ fa: 400, ma: 800, mb: 400 }, "tie"]]);
+    ask("sleds", sleds, [[{}, "bend"], [{ src: "aboard" }, "line"], [{ vary: "mass" }, "fall"], [{ n1: 3, n2: 3, n4: 3, n5: 3 }, "level"], [{ src: "aboard", n1: 5, n2: 4, n4: 2, n5: 1 }, "fall"], [{ stop: 2 }, "bend"], [{ vary: "mass", m1: 400, m2: 400, m3: 400, m4: 400, m5: 400 }, "level"], [{ n1: 5, n2: 1 }, "mixed"], [{ src: "aboard", door: 3 }, "line"]]);
+    ask("gap", gap, [[{}, "short"], [{ gw: "hover" }, "at"], [{ gw: "hard" }, "short"], [{ gw: "flat", gf: 100 }, "still"], [{ gm: 800, gf: 100 }, "still"]]);
+    const none = Object.fromEntries(M.CARD.map((c) => [c, false]));
+    ask("robot", card, [[{}, "same"], [{ r_mass: false }, "line"], [{ r_same: false }, "bend"], [{ r_unit: false }, "line"], [{ r_stop: false }, "line"], [{ r_surf: false }, "line"], [{ r_force: false }, "line"], [{ r_runs: false }, "bend"], [none, "none"]]);
+  });
+
+  it("holds the sheet's problems to the numbers", () => {
+    expect(M.SUM.stopTime(2, 0.1)).toBeCloseTo(20, 9); expect(M.SUM.stopTime(2, 0)).toBe(Infinity); expect(17 * 60).toBeGreaterThan(1000);     // Voyager 1: about 17 km/s (NASA)
+    expect(M.SUM.weight(480)).toBeCloseTo(4709, 0); expect((5180 - 4700) / 480).toBe(1); expect(0.14 * 3).toBeCloseTo(0.42, 9);
+    expect(M.SUM.from(M.SUM.accel(400, 400), 4) / M.SUM.from(M.SUM.accel(200, 400), 4)).toBe(2);
+    expect(0.45359237 * 9.80665).toBeCloseTo(4.448, 3);                                       // one pound of force, the 4.45 of Mars Climate Orbiter
+  });
+});
