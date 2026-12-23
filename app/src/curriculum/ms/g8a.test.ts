@@ -19,7 +19,7 @@ describe("8A-1 The Motion Track — the models", () => {
     MPH: number; PEGS: P; LIFT: { top: number }; POP: Record<string, number>; BRAKE: { light: Record<string, number> };
     marsZ: (x: number, y: number) => number; marsSlope: (x: number, y: number) => number; roadA: (p: P) => Road; roadB: () => Road;
     roverStart: (p: P) => { t: number; a: Rv; b: Rv }; roverStep: (R: { t: number; a: Rv; b: Rv }, p: P, dt: number) => { t: number; a: Rv; b: Rv }; roverEnd: (p: P) => { a: End; b: End };
-    liftStart: (p: P) => Lift; liftStep: (L: Lift, p: P, dt: number) => Lift; legEnd: (p: P, k: number) => number; legTrue: (p: P, k: number) => number; slopes: (p: P) => number[];
+    liftStart: (p: P) => Lift; liftStep: (L: Lift, p: P, dt: number) => Lift; legEnd: (p: P, k: number) => number; legTrue: (p: P, k: number) => number; slopes: (p: P) => number[]; legMark: (H: number[][], k: number) => { t0: number; t1: number; z0: number; z1: number; v: number; held: boolean; stop: string };
     areaV: (p: P, t: number) => number; areaZ: (p: P, t: number) => number; areaStart: (p: P) => Lift; areaStep: (L: Lift, p: P, dt: number) => Lift;
     areaEnd: (p: P) => { z: number; v: number; max: number; bump: number; lost: number; over: boolean; moving: boolean; ok: boolean }; blocks: (p: P) => Block[];
     popStart: (p: P) => Ball; popStep: (B: Ball, p: P, dt: number) => Ball; popEnd: (p: P) => { out: string; t: number; x: number; X: number; top: number };
@@ -91,6 +91,13 @@ describe("8A-1 The Motion Track — the models", () => {
 
   it("passes the two points that problem 3 names: 28 m at 9 s and 76 m at 21 s", () => {
     for (const [t, z] of [[9, 28], [21, 76]]) expect(M.liftStep(M.liftStart(prog), { ...prog, v1: 4, v2: 0, v3: -3 }, t).z).toBeCloseTo(z, 0);
+  });
+
+  it("writes on each leg the slope of the line where it is measured, and on a level leg that it stands still", () => {
+    const run = (v1: number, v2: number, v3: number) => { const p = { mode: "prog", v1, v2, v3 }, L = M.liftStart(p), H = [[0, 0, 0]]; for (let i = 1; i <= 620; i++) { M.liftStep(L, p, 0.15); H.push([L.t, (L as unknown as { z: number }).z, (L as unknown as { v: number }).v]); } return H; };
+    for (const plan of [[4, 1.5, -5], [5, 0, -3], [4, 0, -4], [4, 0, -3], [3, -5, 2], [2, 0, 0], [0.5, 0, 0], [0, 0, 0], [5, 1, -5]]) { const H = run(plan[0], plan[1], plan[2]); [0, 1, 2].forEach((k) => { const m = M.legMark(H, k); expect(m.v, `${plan} leg ${k + 1}`).toBeCloseTo(plan[k], 1); if (m.stop) return; expect(m.v, `${plan} leg ${k + 1}`).toBeCloseTo(plan[k], 2); expect(m.t1 - m.t0).toBeCloseTo(12, 6); expect(m.held).toBe(plan[k] === 0); }); }
+    const top = M.legMark(run(5, 5, 5), 2); expect(top.v).toBeCloseTo(5, 1); expect(top.stop).toBe("top"); expect(top.t1 - top.t0).toBeLessThan(8); expect(top.z1).toBeLessThan(326);
+    const pit = M.legMark(run(0, -3, 2), 1); expect(pit.v).toBe(0); expect(pit.held).toBe(true); expect(pit.stop).toBe("pit");
   });
 
   it("runs the lift's three legs at their own slopes; the gentle start moves the end by less than 13 m", () => {
