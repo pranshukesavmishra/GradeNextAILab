@@ -26,7 +26,7 @@
     for (let i = 0; i < n; i++) { const d = i * Math.round(p.every), j = A.jd(s[0], s[1], s[2] + d, Math.round(p.hour) - g.tz), q = A.sky(j, g.lat, g.lon), m = q.moon, near = q.phase.sep < NEAR; out.push({ i, d, j, el: m.alt, az: m.az, sel: q.sun.alt, saz: q.sun.az, lit: q.phase.lit, elong: q.phase.elong, name: SHAPE[q.phase.name], grow: q.phase.waxing, up: m.alt >= LOW, near, seen: m.alt >= LOW && !near }); }
     const ks = Object.keys(PH); if (ks.length > 60) delete PH[ks[0]]; return (PH[k] = out);
   }
-  const rateOf = p => Math.max(1, photos(p).length / 30), shotsOf = S => Math.min(photos(S.p).length, Math.floor(S.ta * rateOf(S.p) + 1e-9)), seenOf = (P, n) => P.slice(0, n).filter(q => q.seen).length;
+  const rateOf = p => Math.max(1.2, photos(p).length / 27), shotsOf = S => Math.min(photos(S.p).length, Math.floor(S.ta * rateOf(S.p) + 1e-9)), seenOf = (P, n) => P.slice(0, n).filter(q => q.seen).length;
   /* the camera carries on after the run: which day brings the first clear Moon back? (One that is high enough to be photographed again a cycle later) */
   const backTo = p => { const a = firstOf(p).d; return Math.min(50, Math.max(a + 24, Math.min(photos(p).length * Math.round(p.every), a + 27))); };
   const LONG = p => photos(Object.assign({}, p, { days: 60, every: 1 })), firstOf = p => { const P = LONG(p); return P.find(q => q.seen && q.lit > .07 && [29, 30].some(d => P[q.d + d] && P[q.d + d].seen)) || P.find(q => q.seen) || P[0]; }, backOf = (p, d) => { const a = firstOf(p), b = LONG(p)[clamp(d, 0, 59)], r = wrap(b.elong - a.elong); return { a, b, days: b.d - a.d, off: r, same: b.seen && b.d > a.d && (Math.abs(b.d - a.d - 29.5) < .9) }; };
@@ -133,7 +133,7 @@
   /* a new year of Moons, or a new tip to try: every shadow is fired again. The question keeps the tip it was asked with */
   function newYear(S) { const p = S.p; S.stamp = {}; S.fire = 0; S.wave = 0; S.rest = false; p.month = p.all ? 1 : clamp(Math.round(p.month), 1, yearOf(p).length); S.mo = p.month; S.q4 = { year: p.year, who: p.who, tip: p.tip }; }
   /* minutes of eclipse time for each second of watching: quick while nothing happens, slow while the pin is in the full shadow */
-  function rateNow(S) { const p = S.p, v = local(p), E = event(p), m = (E.t - v.at) * 1440 + S.clk, on = E.sun && (v.full > 0 || v.ring > 0), half = on ? (v.full || v.ring) / 120 : 0, d = Math.max(0, Math.abs(m) - half); return on ? lerp(Math.max(.12, half * 2 / 7), 9, clamp((d - .2) / 14, 0, 1)) : 9; }
+  function rateNow(S) { const p = S.p, v = local(p), E = event(p), m = (E.t - v.at) * 1440 + S.clk, on = E.sun && (v.full > 0 || v.ring > 0), half = on ? (v.full || v.ring) / 120 : 0, d = Math.max(0, Math.abs(m) - half), top = m > half + 6 ? 20 : 11; return on ? lerp(Math.max(.14, half * 2 / 6), top, clamp((d - .2) / 11, 0, 1)) : E.sun ? top : 11; }
   function step(S, dt) {
     const p = whole(S); S.ta += dt;
     if (p.setup === 'cycle') { const P = photos(p); if (shotsOf(S) >= P.length && S.ta * rateOf(p) > P.length + .6) S.pull = Math.min(1, S.pull + dt / 3.2); if (S.xt != null) { const a = firstOf(p).d; S.xt += dt / 1.1; if (S.xt >= Math.min(59.9, a + 36)) S.xt = backTo(p); } }
