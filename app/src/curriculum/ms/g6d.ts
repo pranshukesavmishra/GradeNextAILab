@@ -43,7 +43,7 @@ export const LABS_6D: MsLab[] = [
     setups: [
       { value: "masses", label: "What will this air turn into?", teaches: ["D4.1"] },
       { value: "highs", label: "Let go of fifty balloons", teaches: ["D4.2"] },
-      { value: "cold", label: "What if two airs meet?", teaches: ["D4.3"] },
+      { value: "cold", label: "What if warm air meets cold air?", teaches: ["D4.3"] },
       { value: "warm", label: "What will the sky do first?", teaches: ["D4.4"] },
       { value: "occluded", label: "What if one front catches another?", teaches: ["D4.5"] },
       { value: "track", label: "Can you warn the town?", teaches: ["D4.6"] },

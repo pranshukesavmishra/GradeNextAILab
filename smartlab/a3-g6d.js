@@ -103,7 +103,7 @@
   /* ---------------- cloud ----------------
      size [x, y, z]; `at` = middle of the BOTTOM. shape: GLSL body of float shape(vec3 p) with p.xy centred and p.z from
      the bottom, in scene units, giving 0 (clear) … 1 (solid cloud); u: extra uniforms { name: value }. ns: size of
-     the lumps. land: stop at a land() block (so hills hide the cloud behind them). */
+     the lumps. base: 0…1, how dark the underside is. land: stop at a land() block (so hills hide the cloud behind them). */
   A3.cloud = (K, o) => {
     o = Object.assign({ size: [1, 1, 0.3], ns: 0.6, dens: 40, steps: 30, lit: '#FFFFFF', shade: '#8D9BB0', soft: 0.30 }, o); const T = K.T, [a, b, c] = o.size, U = { tx: { value: cloudNoise(T) }, sz: { value: new T.Vector3(a, b, c) }, sun: { value: new T.Vector3(-0.4, -0.5, 0.75).normalize() }, lit: { value: new T.Color(o.lit).convertLinearToSRGB() }, shd: { value: new T.Color(o.shade).convertLinearToSRGB() }, off: { value: new T.Vector3() }, ns: { value: o.ns }, dens: { value: o.dens }, soft: { value: o.soft }, alpha: { value: 1 } };
     let decl = ''; Object.keys(o.u || {}).forEach(k => { const v = o.u[k]; U[k] = { value: v }; decl += 'uniform ' + (v && v.isTexture ? 'sampler2D' : typeof v === 'number' ? 'float' : v.isVector4 ? 'vec4' : v.isVector3 ? 'vec3' : 'vec2') + ' ' + k + ';\n'; });
@@ -119,7 +119,7 @@
           float dt = (t1 - t0) / float(STEPS), j = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))), t = t0 + dt * j, tr = 1.0, ls = ns * 0.10; vec3 col = vec3(0.0);
           for (int i = 0; i < STEPS; i++) { vec3 p = vO + rd * t; t += dt;
             ${o.land ? 'if (p.z < gnd(p.xy)) break;' : ''}
-            float k = den(p, true); if (k > 0.004) { float sh = den(p + sun * ls, false) * ls + den(p + sun * ls * 2.6, false) * ls * 1.8 + den(p + sun * ls * 5.5, false) * ls * 2.6; float li = exp(-sh * dens * 0.55) ; li = li * 0.80 + 0.20 * clamp(p.z / sz.z, 0.0, 1.0); float al = 1.0 - exp(-k * dens * dt); col += tr * al * mix(shd, lit, li); tr *= 1.0 - al; if (tr < 0.02) break; } }
+            float k = den(p, true); if (k > 0.004) { float sh = den(p + sun * ls, false) * ls + den(p + sun * ls * 2.6, false) * ls * 1.8 + den(p + sun * ls * 5.5, false) * ls * 2.6; float li = exp(-sh * dens * 0.55) ; li = li * 0.80 + 0.20 * clamp(p.z / sz.z, 0.0, 1.0); ${o.base ? 'li *= mix(' + (+o.base).toFixed(3) + ', 1.0, smoothstep(0.02, 0.42, p.z / sz.z));' : ''} float al = 1.0 - exp(-k * dens * dt); col += tr * al * mix(shd, lit, li); tr *= 1.0 - al; if (tr < 0.02) break; } }
           float A = (1.0 - tr) * alpha; if (A < 0.003) discard; gl_FragColor = vec4(col * alpha, A); }` });
     const geo = new T.BoxGeometry(a, b, c).translate(0, 0, c / 2), q = K.mesh(geo, m, { in: o.in, at: o.at, order: o.order == null ? 5 : o.order, cast: false, receive: false }); q.u = {}; Object.keys(U).forEach(k => Object.defineProperty(q.u, k, { get: () => U[k].value, set: v => { U[k].value = v; } }));
     q.drift = (x, y, z) => { U.off.value.set(x, y, z || 0); }; q.sunTo = v => { U.sun.value.copy(v).normalize(); }; return q;

@@ -778,7 +778,7 @@ describe("6D-4 Air Masses and Fronts — the lab as a student runs it", () => {
       [{ setup: "highs" }, "against"], [{ setup: "highs", which: "high" }, "with"], [{ setup: "highs", lat: -60 }, "with"], [{ setup: "highs", lat: -60, which: "high" }, "against"], [{ setup: "highs", lat: 0 }, "straight"], [{ setup: "highs", spin: false }, "straight"], [{ setup: "highs", low: 1013, high: 1013 }, "hardly"], [{ setup: "highs", low: 1013 }, "with"],
       [{ setup: "cold" }, "under"], [{ setup: "cold", A: 26, B: 4 }, "over"], [{ setup: "cold", A: 20, B: 20 }, "stay"], [{ setup: "cold", A: 19, B: 20 }, "under"], [{ setup: "cold", A: -10, B: 30, Td: 28 }, "under"],
       [{ setup: "warm" }, "before"], [{ setup: "warm", T: 26, dew: 2 }, "none"], [{ setup: "warm", far: 1400, vf: 15 }, "before"], [{ setup: "warm", far: 550, vf: 40, T: 18, dew: 24 }, "before"],
-      [{ setup: "occluded" }, "lifted"], [{ setup: "occluded", vc: 30 }, "narrower"], [{ setup: "occluded", vc: 0, vw: 0 }, "wide"], [{ setup: "occluded", vc: 70, vw: 0, gap: 100 }, "lifted"], [{ setup: "occluded", vc: 0, vw: 40, gap: 1000 }, "wide"],
+      [{ setup: "occluded" }, "lifted"], [{ setup: "occluded", vc: 30 }, "narrower"], [{ setup: "occluded", vc: 0, vw: 0 }, "wide"], [{ setup: "occluded", race: "still" }, "lots"], [{ setup: "occluded", race: "still", tw: -300 }, "none"], [{ setup: "occluded", race: "still", tw: 700 }, "none"], [{ setup: "occluded", vc: 70, vw: 0, gap: 100 }, "lifted"], [{ setup: "occluded", vc: 0, vw: 40, gap: 1000 }, "wide"],
       [{ setup: "track" }, "barometer"], [{ setup: "track", strength: 1 }, "barometer"], [{ setup: "track", strength: 0 }, "nothing"]];
     for (const [o, want] of cases) { const S = start(o); expect(M.PREDICT[String(S.p.setup)].done(S)).toBe(false); expect(M.readouts(S).length).toBeGreaterThan(4); words(S); const E = run(o); expect([JSON.stringify(o), E.fin?.a]).toEqual([JSON.stringify(o), want]); expect(opts(E)).toContain(want); words(E); }
   }, 60000);
@@ -802,6 +802,20 @@ describe("6D-4 Air Masses and Fronts — the lab as a student runs it", () => {
   });
 
   it("keeps the nose of the cold air short of the town until the student pulls it, for every pair of airs", () => { for (let A = -10; A <= 30; A += 5) for (let B = -10; B <= 30; B += 5) if (A !== B) expect(M.gateReach({ A, B })).toBeLessThan(760); });
+
+  it("lifts air only as high as the front's own speed can: 1 °C apart makes no storm, 22 °C does, and a wider difference never lifts less", () => {
+    const W = engine.InsightLab.models["g6d-fronts"] as unknown as { liftOf: (p: P) => number; stormOf: (p: P) => { storm: boolean; cloud: boolean } };
+    expect(W.stormOf({ A: 25, B: 26, Td: 20, push: 45 }).cloud).toBe(false); expect(W.stormOf({ A: 4, B: 26, Td: 20, push: 45 }).storm).toBe(true); let was = 0; for (let A = 25; A >= -10; A--) { const h = W.liftOf({ A, B: 26 }); expect(h).toBeGreaterThanOrEqual(was); expect(h).toBeLessThanOrEqual(3000); was = h; }
+  });
+
+  it("adds up on the page to a tenth of a millimetre: the water a block had is the water left, fallen and settled as frost", () => {
+    const W = engine.InsightLab.models["g6d-fronts"] as unknown as { equation: (S: St) => string };
+    for (const place of ["canada", "gulf", "desert", "pacific", "plains"]) for (const season of ["winter", "summer"]) for (const days of [1, 3, 7, 14]) {
+      const t = W.equation(run({ place, season, days })).replace(/<[^>]*>/g, ""); expect(t).not.toMatch(/−|-/); const [l, r2] = t.slice(t.indexOf(":") + 1).split("=").map((x) => x.match(/\d+(\.\d+)?/g)!.map(Number).reduce((u, v) => u + v, 0)); expect(Math.abs(l - r2)).toBeLessThan(0.051);
+    }
+  });
+
+  it("never lets a flag be planted in hours the pens have not reached", () => { for (const front of [1, 2, 3]) { const S = run({ setup: "track", front }); expect(S.th).toBe(M.nowH(S.p)); expect(S.th).toBeLessThan(M.arrivalD({ front, visit: 0, strength: 10 }) as number); } });
 });
 
 describe("6D-5 Unequal Heating — the models", () => {
@@ -927,10 +941,5 @@ describe("6D-6 California's Weather Machine — the models", () => {
     const d = { dmonth: 6, sink: 0, zi: 4, surface: "gravel", dwind: 2 };
     expect(M.valleyAir(d, M.DV.floor, 15) - M.valleyAir(d, M.DV.telescope, 15)).toBeCloseTo(33.8, 1);
     expect(M.stationDay("sac", 6, 15)).toBeGreaterThan(M.stationDay("sf", 6, 15) + 12);
-  });
-
-  it("lifts air only as high as the front's own speed can: 1 °C apart makes no storm, 22 °C does, and a wider difference never lifts less", () => {
-    const W = engine.InsightLab.models["g6d-fronts"] as unknown as { liftOf: (p: P) => number; stormOf: (p: P) => { storm: boolean; cloud: boolean } };
-    expect(W.stormOf({ A: 25, B: 26, Td: 20, push: 45 }).cloud).toBe(false); expect(W.stormOf({ A: 4, B: 26, Td: 20, push: 45 }).storm).toBe(true); let was = 0; for (let A = 25; A >= -10; A--) { const h = W.liftOf({ A, B: 26 }); expect(h).toBeGreaterThanOrEqual(was); expect(h).toBeLessThanOrEqual(3000); was = h; }
   });
 });
