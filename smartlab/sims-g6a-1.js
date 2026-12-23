@@ -118,7 +118,7 @@
         DC = 9, DN = 10, V1 = 11, V2 = 12, ALK = 13, HO2 = 14, HC = 15, NF = 16, SC = 17, NS = 18;
   /* The gravel of an established tank holds organic mulm that rots for months: a slow,
      steady source of CO₂ and ammonia and a steady O₂ demand, day and night. */
-  const MULM = { k: 0.0003, nc: 0.10 };      // h⁻¹ at 25 °C (a ~140-day life), and its N:C
+  const MULM = { k: 0.00008, nc: 0.10 };     // h⁻¹ at 25 °C (0.002 a day, within the 0.001–0.005 measured for old sediment), and its N:C
 
   /* ---------------- one vessel: the tank, or the sealed sphere ----------------
      cfg: vol (L), area (m²), open (air above) or closed (headspace air, L),
@@ -295,8 +295,8 @@
     dy[FC] = growF - dieC;
     dy[NF] = -mort * nAlive;
     dy[SC] = -mulC;
-    dy[DC] = uneatenC + egC + turnP + lossA + dieC - decC;
-    dy[DN] = uneatenN + egN + turnP * PLANT.nc + lossA * ALGA.nc + dieC * FISH.nc - decN;
+    dy[DC] = uneatenC + egC + turnP + lossA + dieC - (decC - mulC);      // the mulm pays for its own decay (SC, below)
+    dy[DN] = uneatenN + egN + turnP * PLANT.nc + lossA * ALGA.nc + dieC * FISH.nc - (decN - mulC * MULM.nc);
     dy[V1] = Math.max(0, y[V1]) * (BACT.mu1 * s1 - BACT.b1);
     dy[V2] = Math.max(0, y[V2]) * (BACT.mu2 * s2 - BACT.b2);
     // alkalinity, eq per mol N: ammonia released +1 (NH₃ takes up H⁺), nitrified −2,
@@ -750,7 +750,7 @@
     setup: 'unplug', clock: 1, start: 8, lamp: true, lampW: 20, photo: 8, plants: 20, fish: 20, food: 0.08,
     filter: true, pump: true, media: 'mature', heater: true, setT: 25, roomT: 22, kh: 4, change: 20,
     align: 1.0, cohere: 1.0, sepCm: 3.2, noise: 0.6, leader: false, removeTag: false, predator: false,
-    bound: 'water', question: 'dawn', window: 180, shrimp: 3, tracer: 'carbon', tracers: 12, level: 'tank',
+    bound: 'fish', question: 'dawn', window: 180, shrimp: 3, tracer: 'carbon', tracers: 12, level: 'tank',
     graph: 'o2', web: true, cutFilter: false
   };
   function preset(o) { return Object.assign({}, BASE, o); }
@@ -768,6 +768,34 @@
   const tankRun = S => S.p.setup !== 'zoom' && S.p.setup !== 'shoal';
   const among = (...v) => S => v.includes(S.p.setup);
 
+  /* ---------------- predict first, then words (GL3_GUIDE §7) ---------------- */
+  const lowHour = S => { const H = S.hist.filter(h => h.t >= S.t0h); let m = H[0] || { o2: 0, t: 0 }; H.forEach(h => { if (h.o2 < m.o2) m = h; }); return ((m.t % 24) + 24) % 24; };
+  const backAgain = S => (S.tr || []).filter(t => t.stays.some((q, i) => t.stays.some((r, j) => j > i && r.pool === q.pool) || q.pool === t.pool)).length;
+  const goneOut = S => (S.tr || []).filter(t => ['air', 'out', 'room'].includes(t.pool)).length;
+  const PREDICT = {
+    unplug: { ask: 'Watch this tank for a day and a night. When will the oxygen in its water be lowest?', options: [{ v: 'day', label: 'In the middle of the day' }, { v: 'eve', label: 'In the evening' }, { v: 'dawn', label: 'At the end of the night' }],
+      answer: S => { const h = lowHour(S); return h >= 10 && h < 17 ? 'day' : h >= 17 && h < 23 ? 'eve' : 'dawn'; }, done: S => S.hours - S.t0h >= 27,
+      now: 'Watch the oxygen meter through the night. Pull any plug you like.', why: S => 'The lowest reading came at ' + clockStr(lowHour(S)).text.slice(-5) + '. ' + (S.p.plants > 0 ? 'In the dark the plants stop making oxygen and only use it, like the fish.' : 'Every living part uses oxygen all night, and only the air brings more.') },
+    zoom: { ask: S => 'One fish takes in ' + o2Say(S.tank.flux.Rf / Math.max(1, S.tank.flux.alive)) + ' of oxygen. It has 8 gill arches. How much passes through one of them?', options: [{ v: 'same', label: 'The same amount' }, { v: 'eighth', label: 'One eighth of it' }, { v: 'more', label: 'More than that' }],
+      answer: 'eighth', done: S => ['gill', 'cell', 'mito'].includes(S.p.level), now: 'Tap the gold ring to dive into the fish, then into its gills.', why: 'Each part does its share of the same job. Keep diving: the numbers shrink, the job stays the same.' },
+    shoal: { ask: 'One fish is tagged. If you take it out with the net, what will the others do?', options: [{ v: 'lost', label: 'Scatter: they lost their leader' }, { v: 'on', label: 'Swim on together' }], answer: S => (S.order || { phi: 0 }).phi > 0.55 ? 'on' : 'lost', done: S => S.p.removeTag && S.ta - (S.tagOut || 0) > 6,
+      now: 'Drag the net through the school until you catch the tagged fish, or use the switch.', why: S => S.p.leader ? 'These fish were told to follow one leader, so without it they had nothing to follow.' : 'Each fish only watches the fish next to it. The school comes from all of them, so no single fish can be missed.' },
+    boundary: { ask: S => 'You want to know: ' + ({ dawn: 'why do the fish gasp at dawn?', ammonia: 'where does the ammonia go?', level: 'why does the water level drop?', food: 'what does one fish use?', warm: 'why is the room warmer?' })[S.p.question] + ' Where should you draw the boundary?', options: [{ v: 'fish', label: 'Round one fish' }, { v: 'filter', label: 'Round the filter' }, { v: 'water', label: 'Round all the water' }, { v: 'room', label: 'Round the room' }],
+      answer: S => ['fish', 'filter', 'water', 'room'].find(b => FIT[S.p.question].good.includes(b)), done: S => fitOf(S.p) === 'good' && !S.dragOn, now: 'Drag the gold ring outward or inward until the boundary answers the question.', why: S => FIT[S.p.question].say.good },
+    sealed: { ask: 'Two of these globes are melted shut. After ten days, which one will hold less carbon than it started with?', options: [{ v: 'win', label: 'The one in the window' }, { v: 'dark', label: 'The one in the cupboard' }, { v: 'none', label: 'Neither of them' }],
+      answer: S => Math.abs(MODEL.carbon(S.sphere) - S.c0.win) > 0.01 ? 'win' : Math.abs(MODEL.carbon(S.dark) - S.c0.dark) > 0.01 ? 'dark' : 'none', done: S => S.hours - S.t0h >= 240, now: 'Watch the three carbon meters. You can work the blind.', why: S => 'No atom can pass through sealed glass. Only the open globe changed, by ' + (MODEL.carbon(S.openJar) - S.c0.open).toFixed(1) + ' mg. Light and heat do pass, and life needs that.' },
+    trace: { ask: S => S.p.tracer === 'carbon' ? 'These carbon atoms start in a pinch of fish food. Will any of them come back to a place they have already left?' : 'These joules of light enter the tank from the lamp. Will any that leave as heat come back?', options: [{ v: 'yes', label: 'Yes, round again' }, { v: 'no', label: 'No, one way only' }],
+      answer: S => S.p.tracer === 'carbon' && backAgain(S) > 0 ? 'yes' : 'no', done: S => S.p.tracer === 'carbon' ? backAgain(S) > 0 || S.ta > 40 : goneOut(S) >= 0.75 * (S.tr || []).length && S.ta > 6, now: 'Follow the glowing dots.', why: S => S.p.tracer === 'carbon' ? 'Fish breathe carbon out, plants take it in, and it goes round again. Matter cycles.' : 'Every joule ends as heat in the room. The lamp must keep sending more. Energy flows through.' }
+  };
+  const PLAIN = {
+    unplug: S => 'oxygen gained each hour = what plants and algae make + what the air gives − what every living part uses. Now: <b>' + S.tank.flux.o2make.toFixed(0) + '</b> ' + (S.tank.flux.exO2 >= 0 ? '+ ' : '− ') + '<b>' + Math.abs(S.tank.flux.exO2).toFixed(0) + '</b> − <b>' + S.tank.flux.o2use.toFixed(0) + '</b> mg.',
+    zoom: 'Every level is made of the parts one level down, and does what those parts do together: oxygen in, carbon dioxide out.',
+    shoal: 'Each fish follows three small rules: keep your distance, turn the way your neighbours turn, stay near them. The school is what those rules add up to.',
+    boundary: 'what builds up inside = what comes in − what goes out + what is made inside. The boundary is a line you choose. Draw it where it helps your question.',
+    sealed: 'A sealed globe is closed to matter: every atom stays. It is open to energy: light comes in and heat goes out. An open globe trades both with the room.',
+    trace: S => S.p.tracer === 'carbon' ? 'Atoms are used again and again. They move from food to fish to water to plant, and round again.' : 'Energy passes through once: light, then sugar or warmth, then heat in the room.'
+  };
+
   L.register({
     id: 'g6a-living-tank',
     grade: 6, unit: '6A', topics: ['A1', 'A2'],
@@ -779,7 +807,7 @@
     is3D: true,
     autoplay: true,
     bloom: false,
-    stageHint: 'Drag to turn · scroll to zoom · every number is live',
+    stageHint: S => 'Drag to turn · scroll to zoom' + ({ unplug: ' · pull a plug by its gold ring', zoom: ' · tap the ring to dive in', shoal: ' · drag the net', boundary: ' · drag the ring', sealed: ' · pull the blind', trace: ' · pull the ring down' }[S.p.setup] || ''),
     lede: 'A planted 54-litre aquarium, <b>integrated as the system it is</b>: plants and algae make oxygen ' +
       'in the light and burn it in the dark, twenty neon tetras breathe and excrete ammonia, two bacterial ' +
       'populations on the filter media turn that ammonia into nitrite and nitrate, the surface trades ' +
@@ -797,7 +825,7 @@
       heater: true, setT: 25, roomT: 22,
       kh: 4, change: 20,
       align: 1.0, cohere: 1.0, sepCm: 3.2, noise: 0.6, leader: false, removeTag: false, predator: false,
-      bound: 'water', question: 'dawn',
+      bound: 'fish', question: 'dawn',
       window: 180, shrimp: 3,
       tracer: 'carbon', tracers: 12,
       level: 'tank',
@@ -884,7 +912,7 @@
       const p = S.p;
       // each set-up has its own home view; the camera keeps the student's orbit until the set-up changes
       if (!S.cam || S.camFor !== p.setup) { S.cam = Camera({ theta: -1.5708, phi: 0.2, dist: 1.4, target: [0, 0, 0.2], fov: 0.40 }); S.cam.minDist = 0.12; S.cam.maxDist = 8; S.camFor = p.setup; }
-      S.net = null; S.pull = null; S.drop = { x: -0.02, z: 0.385 }; S.dragOn = false; S.dragAcc = 0; S.gl = null; S.bvAt = null; S.bv = p.bound; S.zIn = null; S.zWas = null; S.railY = null;
+      S.net = null; S.tagOut = null; S.pull = null; S.drop = { x: -0.02, z: 0.385 }; S.dragOn = false; S.dragAcc = 0; S.gl = null; S.bvAt = null; S.bv = p.bound; S.zIn = null; S.zWas = null; S.railY = null;
       S.seed = 20260925;
       S.hist = []; S.vref = [MEDIA.mature, MEDIA.mature];
       S.tank = MODEL.vessel(tankCfg(p));
@@ -929,6 +957,7 @@
       tick(S, dt);
       const p = S.p;
       if (p.setup === 'unplug') landStep(S, 4);
+      if (p.removeTag && S.tagOut == null) S.tagOut = S.ta; else if (!p.removeTag) S.tagOut = null;
       if (p.setup === 'shoal') {
         S.order = shoalOrder(S);
         const F = S.fish.filter(f => !(p.removeTag && f.tag));
@@ -954,6 +983,8 @@
         hover(S, x) { return S.p.setup === 'unplug' ? landHover(S, x) : null; } }
     ],
 
+    predict: PREDICT,
+    plain: S => { const q = PLAIN[S.p.setup]; return typeof q === 'function' ? q(S) : q; },
     readouts(S) { return readoutsAll(S); },
     equation(S) { return equationAll(S); },
 
@@ -967,7 +998,7 @@
         working: 'At 31 °C water holds only 7.4 mg/L. With the surface still, the air returns O₂ very slowly, while the plants, ' +
           'fish, bacteria and decay all keep breathing through the night — more than 20 mg of O₂ an hour, from 54 L. ' +
           'The level falls by roughly 0.5 mg/L an hour, and by dawn the fish are gasping at the surface. The plants that ' +
-          'made O₂ all afternoon are now the biggest users of it. By 07:00 only <b>1.5 mg/L</b> is left.' },
+          'made O₂ all afternoon are now the biggest users of it. By 07:00 only <b>1.4 mg/L</b> is left.' },
       { source: 'NGSS · interactions in a system',
         q: 'The filter media of a healthy tank are rinsed under the tap. The filter keeps running. About how many hours ' +
            'until a test kit reads 0.5 mg/L of ammonia — the level at which fish start to suffer?',
@@ -1848,7 +1879,7 @@
     G.draw(g, S, sc, { bg: BG });
     const q = S.net.p; G.handle(g, S, [q[0], q[1], q[2]], 'net');
     const L = []; if (tag && !p.removeTag) L.push({ at: tag.p, text: p.leader ? 'the leader' : 'the tagged fish', r: 12, colour: '#FFD36B', side: 'b' }); if (p.predator) L.push({ at: S.pred.p, text: 'angelfish, hunting', sub: S.caught + ' caught · confused ' + S.confused + '×', r: 14, side: 't', colour: '#FFB3A0' }); if (!nar) L.push({ at: [q[0] + 0.004, q[1] - 0.012, q[2] + 0.13], text: 'hand net', side: 'l' }); G.labels(g, S, L);
-    K0.header(g, p.leader ? (p.removeTag ? 'The leader is gone, and the school falls apart: Φ ' + o.phi.toFixed(2) : 'Everyone follows the tagged fish: Φ ' + o.phi.toFixed(2)) : p.removeTag ? 'The tagged fish is netted out, and the school swims on: Φ ' + o.phi.toFixed(2) : o.phi > 0.6 ? 'The school swims as one (Φ ' + o.phi.toFixed(2) + ') and no fish is in charge' : 'The school has broken up: Φ is only ' + o.phi.toFixed(2),
+    K0.header(g, p.leader ? (p.removeTag ? 'The leader is gone, and the school falls apart: Φ ' + o.phi.toFixed(2) : 'Everyone follows the tagged fish: Φ ' + o.phi.toFixed(2)) : p.removeTag ? 'The tagged fish is netted out, and the school swims on: Φ ' + o.phi.toFixed(2) : o.phi > 0.6 ? 'The school swims as one: order Φ is ' + o.phi.toFixed(2) : 'The school has broken up: Φ is only ' + o.phi.toFixed(2),
       'Φ is 1 when every fish points the same way · drag the net through the school, or catch the tagged fish with it');
   }
 

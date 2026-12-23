@@ -188,7 +188,7 @@
     return S.tm;
   }
   const clockOf = tH => { const m = Math.round((18 + tH) * 60) % 1440; return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); };
-  const TW_RATE = 0.1;                                       // hours of the town's evening per real second
+  const TW_RATE = 0.35;                                      // hours of the town's evening per real second
 
   /* ---------------- set-ups ---------------- */
   const SETUPS = [
@@ -281,7 +281,7 @@
   function setup(S) {
     const p = S.p;
     if (!S.cam || S.camFor !== p.setup) { S.cam = Camera({ theta: -1.44, phi: 0.17, dist: 2, target: [0, 0, 0.4], fov: 0.42 }); S.cam.minDist = 0.3; S.cam.maxDist = 12; S.camFor = p.setup; }
-    S.pull = null; S.dg = null; S.cam2 = null;
+    S.tried = {}; S.pull = null; S.dg = null; S.cam2 = null;
     S.seed = 20260925; S.ta = 0;
     S.col = vessel(1, p.dmm, (p.setup === 'scale' ? 50 : p.h0) / 100);
     S.mini = p.setup === 'scale' ? vessel(p.model, p.dmm, 0.5 / p.model) : null;
@@ -309,14 +309,12 @@
       return;
     }
     const fl = valves(p), q = qinOf(p);
-    advance(S.col, dt, ALL, fl, q);
-    if (S.mini) advance(S.mini, dt, ALL, fl, 0);
-    while (S.nextRead <= S.col.t) {
-      S.data.push({ t: S.nextRead, h: reading(S, S.col.h) });
-      if (S.mini) S.miniData.push({ t: S.nextRead, h: S.mini.h });
-      S.nextRead += SAMPLE;
-      if (S.data.length > 4000) S.data.shift();
+    // step from one sensor reading to the next, so each reading is taken at its own moment
+    for (let left = dt * FASTER; left > 1e-9;) {
+      const h1 = Math.min(left, Math.max(1e-6, S.nextRead - S.col.t)); advance(S.col, h1, ALL, fl, q); if (S.mini) advance(S.mini, h1, ALL, fl, 0); left -= h1;
+      if (S.col.t >= S.nextRead - 1e-6) { if (S.col.stall == null) S.data.push({ t: S.nextRead, h: reading(S, S.col.h) }); /* no more readings once the jet stops: the run is over */ if (S.mini) S.miniData.push({ t: S.nextRead, h: S.mini.h }); S.nextRead += SAMPLE; if (S.data.length > 4000) S.data.shift(); }
     }
+    if (p.setup === 'leaves') TILES.forEach(t => { if (!p[t[0]]) S.tried[t[1]] = true; });
     // the flows, for the diagram's second graph
     const FH = S.flowHist;
     if (!FH.length || S.col.t - FH[FH.length - 1].t >= 0.25) FH.push({ t: S.col.t, qin: S.col.q.qin, dr: S.col.q.dr.Q, lk: S.col.q.lk.Q });
@@ -411,17 +409,17 @@
       K.lab({ w: 2.3, d: 1.0, at: [0, -0.05, 0] }); const c = A.drainColumn(K, { at: [CX, CY, 0], d: p.dmm, collar: true }), b = A.board(K, 0.88, 0.50, { at: [0.47, 0.235, 0], z: 0.275, monitor: true, tilt: -0.06 });
       const TL = TILES.map((t, i) => { const u = K.group({ at: [TX(i), TY, 0] }); K.box([0.220, 0.080, 0.040], 'wood', { in: u, at: [0, 0, 0.020], bevel: 0.005 }); const s = K.screen(0.166, 0.030, { in: u, at: [0.022, -0.0404, 0.020], rot: [Math.PI / 2, 0, 0], px: 800, lit: false }); s.paint(t[2], (x, w, h) => { x.fillStyle = '#F8F4E8'; x.fillRect(0, 0, w, h); let z = 104; do { x.font = '700 ' + z + 'px ' + SANS; } while (x.measureText(t[2]).width > w * 0.94 && (z -= 4) > 40); text(x, t[2], w / 2, h * 0.55, '700 ' + z + 'px ' + SANS, '#1D2733', 'center'); }); K.cyl(0.011, 0.012, 'brass', { in: u, at: [-0.086, -0.040, 0.020], dir: [0, -1, 0] }); K.cyl(0.021, 0.005, 'aluminium', { in: u, at: [0, 0.004, 0.040] }); K.lathe([[0.0155, 0], [0.0170, 0], [0.0170, 0.125], [0.0155, 0.125], [0.0155, 0]], 'glass', { in: u, at: [0, 0.004, 0.044], order: 5 }); const bar = K.cyl(0.0148, 1, 'gloss', { in: u, at: [0, 0.004, 0.045], bevel: 0, m: { color: '#2FBF71', emissive: '#1B8F50', emissiveIntensity: 0.25 } }); K.keep(K.group({ in: u, at: [0, 0, 0.02] }), 0.22, 0.07, 0.04); return [u, bar]; }), k = TILES.map(t => S.p[t[0]] ? 0 : 1);
       return s => { const W = s.col, L = leavesModel(s), E2 = effects(s), mx = Math.max(...E2.rows.map(r => Math.abs(r.dt)), 1e-9), i0 = Math.min(L.pts.length - 1, Math.round(W.t / 0.5)); c.show(shown(s, W, { ghost: L.pts[i0][1] }));
-        TILES.forEach((t, i) => { const want = s.pull && s.pull.k === t[0] ? s.pull.v : s.p[t[0]] ? 0 : 1; k[i] += (want - k[i]) * 0.4; TL[i][0].position.set(TX(i), TY - 0.085 * k[i], 0); TL[i][0].rotation.set(0, 0, 0.16 * k[i]); const r = E2.rows.find(q => q.k === t[1]); TL[i][1].scale.z = Math.max(0.0012, Math.abs(r.dt) / mx * 0.118); TL[i][1].material.color.set(k[i] > 0.5 ? '#9AA3AD' : '#2FBF71'); TL[i][1].material.emissiveIntensity = k[i] > 0.5 ? 0 : 0.25; });
+        TILES.forEach((t, i) => { const want = s.pull && s.pull.k === t[0] ? s.pull.v : s.p[t[0]] ? 0 : 1; k[i] += (want - k[i]) * 0.4; TL[i][0].position.set(TX(i), TY - 0.085 * k[i], 0); TL[i][0].rotation.set(0, 0, 0.16 * k[i]); const r = E2.rows.find(q => q.k === t[1]); TL[i][1].scale.z = s.tried[t[1]] ? Math.max(0.0012, Math.abs(r.dt) / mx * 0.118) : 0.0012; TL[i][1].material.color.set(k[i] > 0.5 ? '#9AA3AD' : '#2FBF71'); TL[i][1].material.emissiveIntensity = k[i] > 0.5 ? 0 : 0.25; });
         b.paint([Math.floor(W.t * 2), L.key].join(), (x, w, h) => { x.fillStyle = '#0B1420'; x.fillRect(0, 0, w, h); const x0 = 130, y0 = h - 110, x1 = w - 50, y1 = 110, tm = Math.max(E2.t0, L.stall || 0) * 1.08, X2 = t => x0 + t / tm * (x1 - x0), Y2 = q => y0 - q / 0.6 * (y0 - y1); text(x, 'LEVEL AGAINST TIME', x0, 52, '700 46px ' + SANS, '#9FC3E6'); x.strokeStyle = '#2C445C'; x.lineWidth = 3; x.fillStyle = '#9FB4CC'; for (let q = 0; q <= 60; q += 20) { x.beginPath(); x.moveTo(x0, Y2(q / 100)); x.lineTo(x1, Y2(q / 100)); x.stroke(); text(x, String(q), x0 - 18, Y2(q / 100), '600 42px ' + SANS, '#9FB4CC', 'right'); } text(x, 'cm', x0 - 18, y1 - 48, '600 38px ' + SANS, '#9FB4CC', 'right'); const st = [20, 50, 100, 200, 400].find(q => tm / q < 6) || 500; for (let q = 0; q < tm * 0.94; q += st) text(x, String(q), X2(q), y0 + 42, '600 42px ' + SANS, '#9FB4CC', 'center'); text(x, 's', x1, y0 + 42, '600 42px ' + SANS, '#9FB4CC', 'right');
           x.strokeStyle = '#39E4FF'; x.lineWidth = 9; x.beginPath(); L.pts.forEach((q, j) => j ? x.lineTo(X2(q[0]), Y2(q[1])) : x.moveTo(X2(q[0]), Y2(q[1]))); x.stroke(); x.fillStyle = '#FFD36B'; const D = s.data, sk = Math.max(1, Math.ceil(D.length / 90)); D.forEach((q, j) => { if (j % sk) return; x.beginPath(); x.arc(X2(q.t), Y2(q.h), 8, 0, TAU); x.fill(); }); text(x, 'model', x1 - 330, 52, '700 44px ' + SANS, '#39E4FF'); text(x, 'sensor', x1 - 150, 52, '700 44px ' + SANS, '#FFD36B'); }); };
     }, { focus: [0.2, 0, 0.3], radius: 1.1, frame: [[-0.47, -0.27, 0], [0.94, 0.05, 0.84]], view: { theta: -1.53, phi: 0.19 } });
     phone(sc, nar, [[-0.44, -0.27, 0], [0.90, 0.05, 0.83]], 0.19); G3.draw(g, S, sc, { bg: BG });
     TILES.forEach((t, i) => { const v = S.pull && S.pull.k === t[0] ? S.pull.v : p[t[0]] ? 0 : 1; G3.handle(g, S, [TX(i) - 0.086, TY - 0.085 * v - 0.05, 0.020], 'tile:' + t[0], { r: nar ? 8 : 11 }); }); G3.handle(g, S, [CX - 0.05, CY - 0.045, PLAT + V.h0], 'h0', { r: nar ? 9 : 12 });
     const pc = d => Math.abs(d) < 0.001 ? '< 0.001 %' : (d >= 0 ? '+' : '−') + (Math.abs(d) >= 1 ? Math.abs(d).toFixed(1) : Math.abs(d).toPrecision(2)) + ' %', mh = mAt(V.t);
-    G3.labels(g, S, TILES.map((t, i) => { const r = X.rows.find(q => q.k === t[1]); return { at: [TX(i), TY - 0.085 * (p[t[0]] ? 0 : 1), 0.166], text: pc(r.dt), side: 't', colour: p[t[0]] ? '#8DF0AE' : '#C3CBD6' }; }).concat(nar ? [] : [{ at: [CX - 0.052, CY - 0.03, PLAT + mh], text: 'model says ' + (mh * 100).toFixed(1) + ' cm', side: 'l', colour: '#6FEBFF' }, { at: [CX + 0.054, CY - 0.02, PLAT + V.h], text: 'water ' + (V.h * 100).toFixed(1) + ' cm', side: 'r', colour: '#A9DAFF' }]));
+    G3.labels(g, S, TILES.map((t, i) => { const r = X.rows.find(q => q.k === t[1]); return { at: [TX(i), TY - 0.085 * (p[t[0]] ? 0 : 1), 0.166], text: S.tried[t[1]] ? pc(r.dt) : '?', side: 't', colour: p[t[0]] ? '#8DF0AE' : '#C3CBD6' }; }).concat(nar ? [] : [{ at: [CX - 0.052, CY - 0.03, PLAT + mh], text: 'model says ' + (mh * 100).toFixed(1) + ' cm', side: 'l', colour: '#6FEBFF' }, { at: [CX + 0.054, CY - 0.02, PLAT + V.h], text: 'water ' + (V.h * 100).toFixed(1) + ' cm', side: 'r', colour: '#A9DAFF' }]));
     const e = lm.stall != null ? (lm.stall - X.t0) / X.t0 * 100 : 0, out = TILES.filter(t => !p[t[0]]).map(t => t[2].toLowerCase()), n = 4 - out.length;
     K0.header(g, n === 4 ? 'With all four effects the model says ' + lm.stall.toFixed(0) + ' s, just like the column. Which can you leave out?' : 'Without ' + (out.length > 2 ? out.length + ' effects' : out.join(' and ')) + ' the model is ' + (Math.abs(e) < 0.05 ? 'still right to 0.1 %' : Math.abs(e).toFixed(1) + ' % ' + (e < 0 ? 'too fast' : 'too slow')) + ': ' + (Math.abs(e) < 2 ? 'a good thing to leave out' : 'that one matters'),
-      'pull a block out by its ring to drop that effect from the model · each bar shows how much the emptying time changes without it · cyan ring = the model’s level now');
+      'pull a block out by its ring to drop that effect from the model · its tube then shows how much the emptying time changes · cyan ring = the model’s level now');
   }
 
   /* ---------------- revise: fit, look at what is left over, revise, test ---------------- */
@@ -460,6 +458,27 @@
     if (e.id.startsWith('tile:') && S.pull) { const k = S.pull.k; if (up) { p[k] = D.moved < 5 ? !p[k] : S.pull.v < 0.5; S.pull = null; return; } S.pull.v = clamp(S.pull.v0 + (e.y - D.y0) / 55, 0, 1.1); return; }
     if (e.id === 'size') { if (up) { const o = [2, 4, 10], i = o.indexOf(p.model), d = D.y0 - e.y; const j = D.moved < 5 ? (i + 1) % 3 : d > 18 ? Math.max(0, i - (d > 90 ? 2 : 1)) : d < -18 ? Math.min(2, i + (d < -60 ? 2 : 1)) : i; if (j !== i) { p.model = o[j]; setup(S); } } }
   }
+
+  /* ---------------- predict first, then words (GL3_GUIDE §7) ---------------- */
+  const FASTER = 3;                                          // the bench runs are played three times faster than life
+  const PREDICT = {
+    why: { ask: S => 'The pump that fills the tower has failed at 18:00. ' + S.p.pop.toLocaleString('en') + ' people keep using water. When will the taps run dry?', options: [{ v: 0, label: 'Before 22:00' }, { v: 1, label: '22:00 to 02:00' }, { v: 2, label: '02:00 to 06:00' }, { v: 3, label: 'Later than that' }], answer: S => S.tw.dry == null ? 3 : S.tw.dry < 4 ? 0 : S.tw.dry < 8 ? 1 : S.tw.dry < 12 ? 2 : 3, done: S => S.tw.dry != null || S.tw.t >= 15.9,
+      now: 'Set the gold hand to your exact time, then compare it with the model and the town.', why: S => { const m = modelOf(S).dry; return (S.tw.dry != null ? 'It ran dry at ' + clockOf(S.tw.dry) + '. ' : '') + (m != null ? 'The model said ' + clockOf(m) + ' at the start, before anyone had to go thirsty. That is why we build models.' : ''); } },
+    diagram: { ask: 'The tap runs in and the hole runs out. If you leave them both alone, what will the water level do?', options: [{ v: 'empty', label: 'Empty completely' }, { v: 'settle', label: 'Settle and stay' }, { v: 'over', label: 'Rise to the brim' }], answer: S => S.col.h > COL.H - 0.002 ? 'over' : S.col.h < COL.zo + 0.006 ? 'empty' : 'settle', done: S => S.col.t > 5 && (Math.abs(S.col.q.dhdt) < 6e-5 || S.col.h > COL.H - 0.002),
+      now: 'Watch the two arrows on the board. Open or shut any valve you like.', why: S => 'The level stops where the flow in equals the flow out: ' + (S.col.h * 100).toFixed(0) + ' cm here. Less depth pushes the water out more slowly, so the two flows meet.' },
+    scale: { ask: S => 'The copy is ' + S.p.model + ' times smaller in every way. Both start together. How much sooner will the copy be half empty?', options: S => [{ v: 'M', label: S.p.model + ' times sooner' }, { v: 'R', label: 'Sooner, but not ' + S.p.model + ' times' }, { v: 'N', label: 'It will never get there' }], answer: S => S.mini.half == null ? 'N' : S.col.half / S.mini.half > 0.85 * S.p.model ? 'M' : 'R', done: S => S.mini && ((S.col.half != null && S.mini.half != null) || (S.mini.stall != null && S.mini.half == null && S.col.half != null)),
+      why: S => S.mini.half == null ? 'Water clings to a tiny hole. That pull does not shrink with the copy, so the copy stopped.' : 'It was only ' + (S.col.half / S.mini.half).toFixed(1) + ' times sooner. The copy is less deep, so its jet is slower too. Time does not shrink like length.' },
+    leaves: { ask: 'The model holds four real effects. Which one will spoil the model most if you leave it out?', options: [{ v: 'vena', label: 'The jet narrows' }, { v: 'visc', label: 'The water is a little sticky' }, { v: 'tension', label: 'The surface pulls' }, { v: 'evap', label: 'Water dries up' }], answer: S => effects(S).rows.reduce((a, b) => Math.abs(b.dt) > Math.abs(a.dt) ? b : a).k, done: S => Object.keys(S.tried || {}).length >= 4,
+      now: 'Pull out each block in turn. Its tube fills to show how much the answer changes.', why: S => 'Leaving out the narrowing jet changes the emptying time by ' + Math.abs(effects(S).rows[0].dt).toFixed(0) + ' %. The others hardly matter, so a good model can leave them out on purpose.' },
+    revise: { ask: 'Three models want to describe this falling level. Which will leave only random noise when you compare it with the sensor?', options: [{ v: 'const', label: 'It falls steadily' }, { v: 'prop', label: 'It fades away' }, { v: 'sqrt', label: 'It follows the square root' }], answer: 'sqrt', done: S => S.col.stall != null && S.p.fam === 'sqrt' && !S.p.validate, now: 'Press each key while the column drains and look at what is left over.', why: 'A bend in what is left over means the shape is wrong. Only the square-root model leaves no pattern. Now lift the tap and test it on a new run.' }
+  };
+  const PLAIN = {
+    why: 'water left = full tower − everything the town has used so far. The model adds up the town’s use one minute at a time.',
+    diagram: S => 'change in the stock each second = flow in − all the flows out. Now: <b>' + (S.col.q.qin * 1e6).toFixed(1) + '</b> − <b>' + ((S.col.q.dr.Q + S.col.q.lk.Q + S.col.q.ev) * 1e6).toFixed(1) + '</b> mL.',
+    scale: 'The deeper the water, the faster it is pushed out. A copy is less deep, so its water leaves more slowly, and time shrinks less than length does.',
+    leaves: 'A model is simpler than the real thing on purpose. Leave something out if your answer hardly changes. Keep it if the answer does.',
+    revise: 'left over = what the sensor read − what the model said. If that looks random, the model has the right shape. If it bends, change the model.'
+  };
 
   /* ============================================================
      PLOTS
@@ -724,7 +743,7 @@
     is3D: true,
     autoplay: true,
     bloom: false,
-    stageHint: 'Drag to turn · scroll to zoom · every number is live',
+    stageHint: S => 'Drag to turn · scroll to zoom' + (S.p.setup === 'why' ? ' · 21 minutes pass each second' : ' · played ' + FASTER + ' times faster than life'),
     lede: 'A clear column of water drains through a sharp-edged hole into a tray, watched by an ultrasonic sensor. ' +
       '<b>The apparatus obeys the real physics</b> — Torricelli’s law, the jet narrowing to 61 % of the hole, a ' +
       'coefficient that drifts with speed, surface tension holding the last of the water. <b>Your models are simpler</b>, ' +
@@ -793,6 +812,8 @@
     ],
 
     readouts,
+    predict: PREDICT,
+    plain: S => { const q = PLAIN[S.p.setup]; return typeof q === 'function' ? q(S) : q; },
     equation,
     eqNote: S => EQ_NOTE[S.p.setup],
 

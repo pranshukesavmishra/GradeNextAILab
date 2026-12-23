@@ -65,6 +65,52 @@ describe("6A-1 The Living Tank — the model", () => {
   });
 });
 
+/* the audit (docs/PIPELINE.md stage 2): balances, slider ends, effect sizes, words against numbers */
+describe("6A-1 The Living Tank — the audit", () => {
+  type V = { y: ArrayLike<number>; cfg: Record<string, number>; flux: Record<string, number> };
+  type S1 = { p: Record<string, unknown>; tank: V; hours: number; openJar: V; sphere: V; hist: { t: number; o2: number }[] };
+  const M = engine.InsightLab.models["g6a-living-tank"] as unknown as {
+    advance: (v: V, dt: number, t: number, h?: number) => void; carbon: (v: V) => number; blindOrder: (p: Record<string, unknown>, n: number) => number; BASE: () => Record<string, unknown>;
+  };
+  const def = defs.find((d) => d.id === "g6a-living-tank")! as unknown as { params: Record<string, unknown>; setup: (S: unknown) => void; controls: { items: { key: string; min?: number; max?: number }[] }[] };
+  const start = (o: Record<string, unknown>) => { const S = { p: Object.assign({}, def.params, o), t: 0 } as unknown as S1; def.setup(S); return S; };
+  const hours = (S: S1, h: number, each?: (v: V) => void) => { for (let i = 0; i < h * 10; i++) { M.advance(S.tank, 0.1, S.hours, 0.05); S.hours += 0.1; if (each) each(S.tank); } return S.tank; };
+
+  it("balances the open tank's carbon: food in, carbon dioxide across the surface, the rest stored", { timeout: 40000 }, () => {
+    const S = start({ change: 0 }), c0 = M.carbon(S.tank); let inn = 0, through = 0;
+    hours(S, 48, (v) => { inn += (v.flux.foodC + v.flux.exC) * 0.1; through += (v.flux.foodC + Math.abs(v.flux.exC)) * 0.1; });
+    expect(Math.abs(M.carbon(S.tank) - c0 - inn)).toBeLessThan(0.02 * through);
+  });
+
+  it("stays possible at both ends of every slider", { timeout: 60000 }, () => {
+    const ends = def.controls.flatMap((g) => g.items).filter((i) => i.min != null && ["lampW", "photo", "plants", "fish", "food", "setT", "roomT", "kh", "change"].includes(i.key));
+    expect(ends.length).toBeGreaterThanOrEqual(9);
+    for (const i of ends) for (const v of [i.min!, i.max!]) {
+      const S = start({ [i.key]: v }), T = hours(S, 36, (q) => { for (let k = 0; k < q.y.length; k++) expect(q.y[k]).toBeGreaterThanOrEqual(-1e-9); });
+      expect(T.y[0]).toBeLessThan(25); expect(T.flux.alive).toBeLessThanOrEqual((S.p.fish as number) + 1e-9);
+      expect(T.flux.pH).toBeGreaterThan(5.5); expect(T.flux.pH).toBeLessThan(10.5);
+      expect(T.y[5]).toBeGreaterThan(9); expect(T.y[5]).toBeLessThan(38);
+    }
+  });
+
+  it("puts the day's lowest oxygen at the end of the night, as the prediction card says", { timeout: 40000 }, () => {
+    const S = start({}); let lo = 99, at = 0; hours(S, 27, (v) => { if (v.y[0] < lo) { lo = v.y[0]; at = S.hours % 24; } });
+    expect(at > 5 && at < 9.3).toBe(true);
+  });
+
+  it("makes a warmer fish breathe faster by about the published Q10 of 2", () => {
+    const at = (T: number) => { const S = start({ setT: T, roomT: T }); const v = hours(S, 1); return v.flux.Rf / v.flux.alive; };
+    expect(at(30) / at(20)).toBeGreaterThan(1.7); expect(at(30) / at(20)).toBeLessThan(2.5);
+  });
+
+  it("lets only the open globe change its carbon", { timeout: 40000 }, () => {
+    const S = start({ setup: "sealed" }), c = [S.openJar, S.sphere].map((v) => M.carbon(v)); let t = S.hours;
+    for (let i = 0; i < 480; i++) { [S.openJar, S.sphere].forEach((v) => M.advance(v, 0.5, t, 0.1)); t += 0.5; }
+    expect(Math.abs(M.carbon(S.sphere) - c[1])).toBeLessThan(1e-6);
+    expect(Math.abs(M.carbon(S.openJar) - c[0])).toBeGreaterThan(0.5);
+  });
+});
+
 /* ------------------------------------------------------------------ *
  * 6A-2 The Draining Tank: the apparatus obeys Torricelli, and the lab's claims hold
  * ------------------------------------------------------------------ */
@@ -130,6 +176,43 @@ describe("6A-2 The Draining Tank — the model", () => {
     };
     expect(run("sqrt")).toBe("noise");
     expect(run("const")).toBe("a pattern");
+  });
+});
+
+describe("6A-2 The Draining Tank — the audit", () => {
+  type Q = { qin: number; dr: { Q: number; v: number }; lk: { Q: number }; ev: number; dhdt: number };
+  type C = { A: number; h: number; h0: number; t: number; caught: number; leaked: number; stall: number | null; q: Q };
+  const M = engine.InsightLab.models["g6a-draining-tank"] as unknown as {
+    vessel: (s: number, d: number, h: number) => C; advance: (V: C, dt: number, fx: unknown, fl: unknown, q: number) => C; ALL: Record<string, boolean>; drainTime: (d: number, h: number, fx: unknown, s?: number) => number;
+    halfTime: (d: number, h: number, fx: unknown, s?: number) => number | null; steadyLevel: (d: number, q: number, fx: unknown) => number; towerModel: (p: Record<string, unknown>) => { dry: number | null }; BASE: () => Record<string, unknown>;
+  };
+  const FL = { tap: true, drain: true, leak: true, evap: true };
+
+  it("loses no water: in − out = stored, with every valve open", () => {
+    for (const d of [3, 10]) {
+      const V = M.vessel(1, d, 0.5), q = 3e-5; let ev = 0; for (let i = 0; i < 3000; i++) { M.advance(V, 0.1, M.ALL, FL, q); ev += V.q.ev * 0.1; }
+      if (V.h > 0.599) continue;
+      const stored = (V.h - V.h0) * V.A; expect(Math.abs(q * V.t - V.caught - V.leaked - ev - stored)).toBeLessThan(0.002 * (q * V.t));
+    }
+  });
+
+  it("stays in its tube at both ends of every slider", () => {
+    for (const d of [3, 10]) for (const h of [0.1, 0.58]) for (const q of [0, 5e-5]) { const V = M.vessel(1, d, h); for (let i = 0; i < 2000; i++) { M.advance(V, 0.2, M.ALL, FL, q); expect(V.h).toBeGreaterThanOrEqual(0); expect(V.h).toBeLessThanOrEqual(0.6 + 1e-9); expect(V.q.dr.v).toBeLessThan(Math.sqrt(2 * 9.81 * 0.6)); } }
+  });
+
+  it("drains four times faster through a hole twice as wide, and √2 slower from twice the depth", () => {
+    expect(M.drainTime(4, 0.5, M.ALL) / M.drainTime(8, 0.5, M.ALL)).toBeCloseTo(4, 0);
+    expect(M.halfTime(6, 0.42, M.ALL)! / M.halfTime(6, 0.215, M.ALL)!).toBeCloseTo(Math.SQRT2, 1);
+  });
+
+  it("really does stop the 1:10 copy, and settles with tap and hole open, as the cards say", () => {
+    const V = M.vessel(1, 6, 0.5); for (let i = 0; i < 9000; i++) M.advance(V, 0.1, M.ALL, { tap: true, drain: true, leak: false, evap: true }, 1 / 60000);
+    expect(V.h).toBeCloseTo(M.steadyLevel(6, 1 / 60000, M.ALL), 2);
+    const cd = M.halfTime(6, 0.05, M.ALL, 10), full = M.halfTime(6, 0.5, M.ALL)!; expect(cd == null || full / cd < 4).toBe(true);
+  });
+
+  it("empties the tower sooner for a bigger town, and never before the water is used", () => {
+    const dry = (pop: number) => M.towerModel(Object.assign(M.BASE(), { pop })).dry; expect(dry(40000)!).toBeLessThan(dry(20000)!); expect(dry(5000)).toBeNull(); expect(dry(40000)!).toBeGreaterThan(1131 / (40000 * 0.15 / 24 * 1.8));
   });
 });
 
