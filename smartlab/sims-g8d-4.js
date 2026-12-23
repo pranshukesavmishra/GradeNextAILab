@@ -356,8 +356,10 @@
     c.fillStyle = '#FFE9C2'; c.beginPath(); c.arc(cx, cy, R, 0, 7); c.fill(); c.restore(); c.fillStyle = '#E7EDFB'; c.font = FN(700, 12.5); c.textBaseline = 'middle'; c.textAlign = 'left'; c.fillText('Why: a moth and the waves, both at one size', x + 10, y + 12, w - 20); c.font = FN(600, 12); c.fillStyle = small ? '#9CD0FF' : '#FFC46B'; c.fillText(small ? 'long waves close up behind the moth: no echo' : 'short waves are thrown back: an echo', x + 10, y + h - 12, w - 20); c.restore();
   }
 
-  function drawStage(S, g) { ({ medium: drawMedium, pitchloud: drawPitch, speed: drawPipe, ear: drawEar, echo: drawEcho })[S.p.setup](S, g); }
-  const onLine = (S, e, a, b) => { const p = window.GL3.at(S, a), q = window.GL3.at(S, b), dx = q.x - p.x, dy = q.y - p.y; return ((e.x - p.x) * dx + (e.y - p.y) * dy) / (dx * dx + dy * dy || 1); };
+  /* when a guided step's answer is revealed, what the stage was keeping back may be shown */
+  const unquiet = S => { const R = window.__R, now = !!(R && R.wtShown); if (S.quiet && now && S.wtWas === false) S.quiet = false; S.wtWas = now; };
+  function drawStage(S, g) { unquiet(S); ({ medium: drawMedium, pitchloud: drawPitch, speed: drawPipe, ear: drawEar, echo: drawEcho })[S.p.setup](S, g); }
+  const onLine = (S, e, a, b) => { const at = u => window.GL3.at(S, [0, 1, 2].map(k => a[k] + (b[k] - a[k]) * u)); let u = 0.5; for (let n = 0; n < 16; n++) { const q = at(u), r = at(u + 1e-3), dx = (r.x - q.x) * 1e3, dy = (r.y - q.y) * 1e3, d2 = dx * dx + dy * dy; if (!q.ok || !r.ok || d2 < 1e-6) break; u += clamp(((e.x - q.x) * dx + (e.y - q.y) * dy) / d2, -0.3, 0.3); } return u; };
   function onDrag(S, e) {
     const p = S.p, move = e.phase === 'move';
     if (e.id === 'pump') { if (!S.done) return; if (e.phase === 'start') { S.pump = true; S.quiet = false; S.back = false; } if (move) { const d = -(e.dy || 0) / 70, u = clamp(S.lift + d, 0, 1), up = Math.max(0, u - S.lift); S.lift = u; const c = Math.floor(S.n + 1e-6), top = Math.min(9, c + 1); if (S.n < 9) S.n = Math.min(top, S.n + up); } if (e.phase === 'end') { S.pump = false; S.n = Math.min(9, Math.round(S.n)); } }

@@ -487,10 +487,12 @@
     path(xL + wL * 0.16, PAINT.ground); path(cx - H * 0.04, PAINT.charcoal); const ls = [[y0 + hC * coats / 2, (coats === 1 ? '1 coat' : coats + ' coats') + ' of paint'], [yG + hG / 2, 'white ground, charcoal'], [yG + hG + H * 0.05, 'canvas']]; x.fillStyle = '#1D222A'; x.font = FN(600, H * 0.068); ls.forEach(([y, s]) => x.fillText(s, W * 0.69, y, W * 0.29)); x.font = FN(700, H * 0.075); x.fillText(Q.reach.toFixed(Q.reach < 1 ? 1 : 0) + ' of 100 reach the drawing', xL, H * 0.90, W * 0.62); x.fillStyle = '#7A2A1C'; x.fillText(Q.shows ? 'the drawing shows' : 'the drawing stays hidden', W * 0.69, H * 0.90, W * 0.29);
   }
 
-  function drawStage(S, g) { quat(); ({ outcomes: drawOutcomes, model: drawModel, colour: drawColour, refraction: drawRefraction, evidence: drawEvidence })[S.p.setup](S, g); }
+  /* when a guided step's answer is revealed, what the stage was keeping back may be shown */
+  const unquiet = S => { const R = window.__R, now = !!(R && R.wtShown); if (S.quiet && now && S.wtWas === false) S.quiet = false; S.wtWas = now; };
+  function drawStage(S, g) { unquiet(S); quat(); ({ outcomes: drawOutcomes, model: drawModel, colour: drawColour, refraction: drawRefraction, evidence: drawEvidence })[S.p.setup](S, g); }
 
   function onPlane(S, e, o, u, v) { let a = 0, b = 0; const at = (i, j) => window.GL3.at(S, [0, 1, 2].map(k => o[k] + u[k] * i + v[k] * j)); for (let n = 0; n < 6; n++) { const q = at(a, b), h = 1e-3, qa = at(a + h, b), qb = at(a, b + h); if (!q.ok || !qa.ok || !qb.ok) break; const m = [(qa.x - q.x) / h, (qb.x - q.x) / h, (qa.y - q.y) / h, (qb.y - q.y) / h], D = m[0] * m[3] - m[1] * m[2]; if (Math.abs(D) < 1e-6) break; const rx = e.x - q.x, ry = e.y - q.y; a += clamp((m[3] * rx - m[1] * ry) / D, -1, 1); b += clamp((m[0] * ry - m[2] * rx) / D, -1, 1); } return [a, b]; }
-  const onLine = (S, e, a, b) => { const p = window.GL3.at(S, a), q = window.GL3.at(S, b), dx = q.x - p.x, dy = q.y - p.y; return ((e.x - p.x) * dx + (e.y - p.y) * dy) / (dx * dx + dy * dy || 1); };
+  const onLine = (S, e, a, b) => { const at = u => window.GL3.at(S, [0, 1, 2].map(k => a[k] + (b[k] - a[k]) * u)); let u = 0.5; for (let n = 0; n < 16; n++) { const q = at(u), r = at(u + 1e-3), dx = (r.x - q.x) * 1e3, dy = (r.y - q.y) * 1e3, d2 = dx * dx + dy * dy; if (!q.ok || !r.ok || d2 < 1e-6) break; u += clamp(((e.x - q.x) * dx + (e.y - q.y) * dy) / d2, -0.3, 0.3); } return u; };
   function onDrag(S, e) {
     const p = S.p, move = e.phase === 'move', steps = (key, d, size, lo, hi, step, redo) => { if (e.phase === 'start') S.acc = 0; if (!move) return; S.acc += d; const n = Math.trunc(S.acc / size); if (n) { S.acc -= n * size; const v = clamp(p[key] + n * step, lo, hi); if (v !== p[key]) { p[key] = v; if (redo) redo(); } } };
     if (e.id === 'meter' && move) { const q = onPlane(S, e, [0, 0, 0.03], [1, 0, 0], [0, 1, 0]); S.own = true; S.phi = ((Math.atan2(q[1], -q[0]) / RAD) + 360) % 360; if (S.on > 0.9) markHere(S); }

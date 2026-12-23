@@ -495,9 +495,11 @@
     x.fillStyle = C; x.font = FN(700, H * 0.052); x.fillText(gr.held ? 'one packet lifts it to the shelf' : 'one packet lifts it, and it drops', W * 0.04, H * 0.135, W * 0.92); x.fillStyle = '#C9D5EA'; x.font = FN(600, H * 0.046); x.fillText(q.power >= 60 ? 'many packets' : q.power >= 12 ? 'fewer packets' : 'very few packets', W * 0.04, H * 0.200);
   }
 
-  function drawStage(S, g) { ({ visible: drawVisible, order: drawOrder, uses: drawUses, speed: drawSpeed, energy: drawEnergy })[S.p.setup](S, g); }
+  /* when a guided step's answer is revealed, what the stage was keeping back may be shown */
+  const unquiet = S => { const R = window.__R, now = !!(R && R.wtShown); if (S.quiet && now && S.wtWas === false) S.quiet = false; S.wtWas = now; };
+  function drawStage(S, g) { unquiet(S); ({ visible: drawVisible, order: drawOrder, uses: drawUses, speed: drawSpeed, energy: drawEnergy })[S.p.setup](S, g); }
   function onPlane(S, e, o, u, v) { let a = 0, b = 0; const at = (i, j) => window.GL3.at(S, [0, 1, 2].map(k => o[k] + u[k] * i + v[k] * j)); for (let n = 0; n < 6; n++) { const q = at(a, b), h = 1e-3, qa = at(a + h, b), qb = at(a, b + h); if (!q.ok || !qa.ok || !qb.ok) break; const m = [(qa.x - q.x) / h, (qb.x - q.x) / h, (qa.y - q.y) / h, (qb.y - q.y) / h], D = m[0] * m[3] - m[1] * m[2]; if (Math.abs(D) < 1e-6) break; const rx = e.x - q.x, ry = e.y - q.y; a += clamp((m[3] * rx - m[1] * ry) / D, -2, 2); b += clamp((m[0] * ry - m[2] * rx) / D, -2, 2); } return [a, b]; }
-  const onLine = (S, e, a, b) => { const p = window.GL3.at(S, a), q = window.GL3.at(S, b), dx = q.x - p.x, dy = q.y - p.y; return ((e.x - p.x) * dx + (e.y - p.y) * dy) / (dx * dx + dy * dy || 1); };
+  const onLine = (S, e, a, b) => { const at = u => window.GL3.at(S, [0, 1, 2].map(k => a[k] + (b[k] - a[k]) * u)); let u = 0.5; for (let n = 0; n < 16; n++) { const q = at(u), r = at(u + 1e-3), dx = (r.x - q.x) * 1e3, dy = (r.y - q.y) * 1e3, d2 = dx * dx + dy * dy; if (!q.ok || !r.ok || d2 < 1e-6) break; u += clamp(((e.x - q.x) * dx + (e.y - q.y) * dy) / d2, -0.3, 0.3); } return u; };
   function onDrag(S, e) {
     const p = S.p, move = e.phase === 'move'; if (e.id === 'key' && move) { p.key = Math.round(clamp(onLine(S, e, [-KL / 2, KY, KZ], [KL / 2, KY, KZ]) * 600, 0, 599)); S.own = true; S.quiet = false; }
     if (e.id === 'lift' && move && S.gauge) { let d = clamp(onLine(S, e, [S.gauge[0], S.gauge[1], S.g0], [S.gauge[0], S.gauge[1], S.g1]), 0, 1); const want = liftDepth(SENDERS[S.at || p.sa].lambda); if (Math.abs(d - want) < 0.012) d = want; p.lift = d * 1000; S.L = d; S.quiet = false; }
