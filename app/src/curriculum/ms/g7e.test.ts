@@ -12,7 +12,7 @@ describe("7E-1 The Rock Cycle Machine — the models", () => {
   const M = engine.InsightLab.models["g7e-rock-cycle"] as unknown as {
     ig: { start: (p: P) => Batch; step: (b: Batch, h: P, s: number) => Batch; run: (p: P) => Batch; clock: (t: number) => { t: number } };
     sed: { start: (c: string[]) => Core; step: (c: Core, h: P, t: number) => Core; run: (c: string[], h: P, t: number) => Core; target: (k: string, z: number) => number };
-    met: { run: (p: P) => Block; split: (q: Block) => { kind: string; way: string | null; angle: number | null } };
+    met: { run: (p: P) => Block; split: (q: Block) => { kind: string; way: string | null; angle: number | null }; strike: (q: Block, tap: number) => { opens: boolean } };
     idn: { ROCKS: { name: string; made: string; density: number }[]; best: (c: string) => number; count: (t: P) => number };
     wld: { start: (p: P) => World; step: (w: World, k: P, t: number) => World; facts: { ratio: number } };
     bestPlan: (c: string) => P;
@@ -85,6 +85,31 @@ describe("7E-1 The Rock Cycle Machine — the models", () => {
     expect(now.passport.some((q) => q.home === "melted")).toBe(true);
     const near = run(430, 100, 100, 60); expect(near.passport.some((q) => q.home === "melted")).toBe(false); expect(near.passport.some((q) => q.home === "scraped on to land")).toBe(true);
     expect(say("energy", { cut: "heat" })).toBe("low"); expect(say("energy", { cut: "sun" })).toBe("up"); expect(say("energy", { cut: "none", px: 530 })).toBe("melts");
+  }, 30000);
+
+  it("lets time decide crystal size for one melt, wherever and however thick; a batch that breaks out half set has two sizes", () => {
+    for (const melt of ["pale", "dark"]) {
+      const all = [1, 5, 20, 100, 1000].flatMap((th) => [0, 3, 6, 10].map((d) => M.igEnd({ ...M.BASE, melt, dA: d, tA: th }, "A"))).sort((a, b) => a.t - b.t);
+      const wrong = all.flatMap((a, i) => all.slice(i + 1).filter((b) => b.t > a.t * 1.05 && b.size < a.size * 0.97)); expect(wrong).toEqual([]);
+    }
+    const fast = M.igEnd({ ...M.BASE, lift: 50 }, "B"), slow = M.igEnd(M.BASE, "B"); expect(fast.t).toBeLessThan(slow.t / 2);
+  }, 30000);
+
+  it("opens a block only when the chisel stands along its sheets", () => {
+    for (const aim of [0, 30, 60, 90]) {
+      const Q = M.met.run({ rock: "mudstone", depth: 12, extra: 0, squeeze: "strong", angle: aim, t: 10 }), lie = ((Q.lie % 180) + 180) % 180;
+      expect(M.met.strike(Q, lie).opens).toBe(true); expect(M.met.strike(Q, lie + 45).opens).toBe(false); expect(M.met.strike(Q, lie + 90).opens).toBe(false);
+    }
+    expect(M.met.strike(M.met.run({ rock: "limestone", depth: 18, extra: 0, squeeze: "strong", angle: 0, t: 10 }), 90).opens).toBe(false);
+  });
+
+  it("lets two crystals 100 km apart live two stories, and credits the Sun with nothing once it is off", () => {
+    const tale = (x: number, sun: number, t: number) => { const W = M.wld.start({ x, z: 0 }); for (let k = 0; k < t; k++) M.wld.step(W, { heat: 100, sun: k < 3 ? 100 : sun }, 1); return W.passport; };
+    expect(tale(530, 100, 40).some((q) => q.home === "melted")).toBe(true); expect(tale(430, 100, 40).some((q) => q.home === "melted")).toBe(false);
+    expect(say("energy", { cut: "none", pair: "two", px: 530, px2: 430 })).toBe("red");
+    expect(tale(100, 0, 60).filter((q) => q.t > 3.05 && q.paidBy === "sun")).toEqual([]);
+    const orders = new Map<string, number>(); for (let x = 100; x < 590; x += 25) { const k = tale(x, 100, 60).map((q) => q.home).join(">"); orders.set(k, (orders.get(k) || 0) + 1); }
+    expect(Math.max(...orders.values())).toBeLessThanOrEqual(8); expect(orders.size).toBeGreaterThan(6);
   }, 30000);
 
   it("answers the first prediction from the state: larger, equal, or none", () => {
