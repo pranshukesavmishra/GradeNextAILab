@@ -514,7 +514,7 @@ describe("6C-5 The Thermal Design Studio — the models", () => {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const M = engine.InsightLab.models["g6c-design-studio"] as any, G = M.G6C5;
   const box = (o: Partial<Box> = {}): Box => ({ stuff: "foam", wall: 0.04, np: 12, basket: 0.1, seam: "taped", lid: "white", ...o });
-  const state = (o: P) => ({ p: { ...M.BASE(), ...o }, log: { own: [], hot: {}, coats: [], trays: [], walks: [], roads: [], fixes: [], races: [], put: [0, 2, 3, 5, 8, 11] }, ts: 0, tg: 0, go: false, done: false });
+  const state = (o: P) => ({ p: { ...M.BASE(), ...o }, log: { own: [], hot: {}, coats: [], trays: [], walks: [], roads: [], fixes: [], races: [], put: [0, 2, 3, 5, 8, 11], ord: { lo: -10, hi: 35, sort: {} as P, seen: false, ok: false, say: "" } }, ts: 0, tg: 0, go: false, done: false, shk: 0, rep: null, bin: {} });
   const answer = (o: P) => (M.PREDICT[state(o).p.setup] as Pred).answer(state(o));
 
   it("accounts for all the energy that enters a box, and stays within 20 % of the real box of 40 h", () => {
@@ -534,13 +534,39 @@ describe("6C-5 The Thermal Design Studio — the models", () => {
     for (const stuff of ["foam", "wool", "card", "plastic", "panel"]) for (const fit of [2, 4, 8, 18]) expect(["w2", "w4", "w6", "w8", "same"]).toContain(answer({ setup: "build", stuff, fit }));
   });
 
-  it("lets quite different boxes pass the order, and fails each stuff somewhere", () => {
-    const pass = [box({ wall: 0.06, np: 4 }), box({ stuff: "wool", wall: 0.04, np: 6 }), box({ stuff: "card", wall: 0.07, np: 4 })];
-    pass.forEach((b) => expect(M.passes(b)).toBe(true));
-    const coins = M.weight(pass[2]).coins.all;
-    pass.slice(0, 2).forEach((b) => expect(M.weight(b).coins.all).toBeGreaterThan(coins));
-    ["foam", "wool", "card", "plastic", "panel"].forEach((stuff) => expect(M.passes(box({ stuff, wall: 0.08, np: 0 }))).toBe(false));
-    expect(M.passes(box())).toBe(false);            // 42.7 h, but 41 coins
+  it("asks for a real choice: thin and full or thick and light for the far village, only cardboard for the near one, and the starting box fails both", () => {
+    const thin = box({ wall: 0.03, np: 12 }), thick = box({ wall: 0.06, np: 6 }), card = box({ stuff: "card", wall: 0.07, np: 4 });
+    expect(M.passes(thin, "far")).toBe(true); expect(M.passes(thick, "far")).toBe(true); expect(M.weight(thin).kg.all).toBeGreaterThan(M.weight(thick).kg.all + 2);
+    expect(M.passes(card, "near")).toBe(true); expect(M.passes(card, "far")).toBe(false);
+    for (let w = 1; w <= 8; w++) for (let np = 0; np <= G.packing.most(w / 100, { basket: 0.1 }); np++) expect(M.passes(box({ wall: w / 100, np }), "near")).toBe(false);
+    for (const o of ["near", "far"]) { expect(M.passes(box({ wall: 0.03, np: 4 }), o)).toBe(false); expect(M.passes(box({ wall: 0.08, np: 0 }), o)).toBe(false); }
+    expect(M.passes(box(), "far")).toBe(false);            // 42.7 h, but 41 coins
+  });
+
+  it("runs every box until its bottles are warm: the empty panel lasts days, and no result is cut off", () => {
+    const h = [0.02, 0.04, 0.06].map((wall) => M.hotHours(box({ stuff: "panel", wall, np: G.packing.most(wall, { basket: 0.1 }) })));
+    h.forEach((x) => { expect(x).toBeGreaterThan(90); expect(x).toBeLessThan(200); }); expect(answer({ setup: "build", stuff: "panel" })).toBe("w4");
+  });
+
+  it("holds the order to the student's own bottles, and sorts criteria from constraints", () => {
+    const S = state({ setup: "define", dv: "order" }), T = G.define.tray({ kind: "needle", places: [-15, -5, 2, 8, 25, 45], days: 14 }); S.log.ord.sort = Object.fromEntries(M.LINES.map((l: { k: string; c: string }) => [l.k, l.c]));
+    expect(M.limitCheck(S).ok).toBe(false); (S.log.trays as unknown[]).push({ kind: "needle", days: 14, b: T.bottles });
+    M.checkOrder(S); expect(S.log.ord.ok).toBe(false); expect(S.log.ord.say).toMatch(/−5 °C froze/); S.log.ord.lo = 0; S.log.ord.hi = 30; M.checkOrder(S); expect(S.log.ord.ok).toBe(true);
+    S.log.ord.sort.kg = "crit"; M.checkOrder(S); expect(S.log.ord.say).toBe("One line in the wrong place");
+  });
+
+  it("uses one rule for the heat sticker: a hot day in the box hardly darkens it", () => {
+    const r = M.walkOf(M.LENT[0], state({ setup: "test", on: "tub", rest: 30 }).p).run; expect(r.bottles.lid.max).toBeGreaterThan(20); expect(M.sticker(r.rows, "lid", 12)).toBeLessThan(0.02);
+  });
+
+  it("names the true cause when a bottle gets warm: ice still there and the lid was open, or loose seams, or no ice at all", () => {
+    const why = (id: number, o: P) => M.warmWords(M.LENT[id], state({ setup: "test", ...o }).p) as string;
+    expect(why(0, { rest: 15, open: 3 })).toMatch(/still ice.*open lid/); expect(why(1, { rest: 15 })).toMatch(/still ice.*(seams|dark lid)/); expect(why(0, { on: "tub", rest: 30 })).toMatch(/all their ice was gone/); expect(why(0, { pk: "cool" })).toMatch(/Water at 5/);
+    expect(M.packSays(state({ on: "tub", rest: 30 }).p)).toBe("all water now"); expect(M.packSays(state({ rest: 0 }).p)).toBe("solid");
+  });
+
+  it("hides the frost from a thermometer in the middle that writes every four hours, which is how the lab begins", () => {
+    const p = state({ setup: "test" }).p, W = M.walkOf(M.LENT[0], p); expect(W.answer).toBe("frost"); [0, 4, 8, 12].forEach((h) => { const r = W.run.rows.reduce((a: Row, b: Row) => (Math.abs(b.h - h) < Math.abs(a.h - h) ? b : a)); expect(r.middle).toBeGreaterThan(0); expect(r.middle).toBeLessThan(10); });
   });
 
   it("saves ice with foam, wool and card, hardly with painted metal, and best with an empty panel", () => {
@@ -581,12 +607,13 @@ describe("6C-5 The Thermal Design Studio — the models", () => {
     expect(gain(B, "seams", true)).toBeGreaterThan(gain(B, "wall", true) + 1); expect(gain(T, "wall", true)).toBeGreaterThan(gain(B, "wall", true) + 1);
     expect(gain(B, "white", true)).toBeGreaterThan(0.5); expect(Math.abs(gain(B, "white", false))).toBeLessThan(0.5);
     expect(M.fits(B, "packs")).toBe(false); expect(gain(B, "none", true)).toBe(0);
+    expect(M.fixCost(B, "wall")).toBeGreaterThan(M.fixCost(B, "seams")); expect(gain(B, "seams", false) / M.fixCost(B, "seams")).toBeGreaterThan(gain(B, "wall", false) / M.fixCost(B, "wall"));
     expect([answer({ setup: "redesign", fix: "none" }), answer({ setup: "redesign", fix: "wall" }), answer({ setup: "redesign", fix: "seams" })]).toEqual(["none", "some", "lots"]);
   });
 
   it("offers every answer it can give, in words, at both ends of every slider, also when a tab is opened by its link", () => {
     const val = (x: unknown, S: unknown) => (typeof x === "function" ? (x as (s: unknown) => unknown)(S) : x);
-    const cases: P[] = [{ thick: 0.01 }, { thick: 0.04, squash: 3 }, { coat: "foil" }, { coat: "panel", prick: true }, { setup: "define", days: 60, kind: "polio" }, { setup: "build", fit: 2 }, { setup: "build", mw: "mine", wall: 0.01, np: 18 }, { setup: "build", mw: "mine", wall: 0.08, np: 0 }, { setup: "test", rest: 0 }, { setup: "test", rest: 30, open: 3 }, { setup: "test", box: "B", pk: "cool" }, { setup: "compare", b1: "A", b2: "B", road: "pass" }, { setup: "redesign", rbox: "D", fix: "packs" }, { setup: "redesign", rbox: "C", fix: "white", lamps: false }];
+    const cases: P[] = [{ thick: 0.01 }, { thick: 0.04, squash: 3 }, { coat: "foil" }, { coat: "panel", prick: true }, { setup: "define", days: 60, kind: "polio" }, { setup: "build", fit: 2 }, { setup: "build", mw: "mine", wall: 0.01, np: 18 }, { setup: "build", mw: "mine", wall: 0.08, np: 0 }, { setup: "test", rest: 5 }, { setup: "test", box: "C", rest: 15, open: 3 }, { setup: "test", rest: 0 }, { setup: "test", rest: 30, open: 3 }, { setup: "test", box: "B", pk: "cool" }, { setup: "compare", b1: "A", b2: "B", road: "pass" }, { setup: "redesign", rbox: "D", fix: "packs" }, { setup: "redesign", rbox: "C", fix: "white", lamps: false }];
     for (const o of cases) { const S = state(o), Q = M.PREDICT[S.p.setup as string] as Pred, ids = (val(Q.options, S) as { v: string }[]).map((x) => x.v); expect(ids).toContain(Q.answer(S)); expect(String(val(Q.ask, S))).not.toMatch(/undefined|NaN/); expect(String(val(Q.why, S))).not.toMatch(/undefined|NaN/); }
     for (const s of M.SETUPS as { value: string }[]) { const S = { p: { ...M.BASE(), setup: s.value } }; expect(lab.plain(S).length).toBeGreaterThan(20); expect(lab.eqNote(S).length).toBeGreaterThan(20); expect(lab.stageHint(S)).not.toMatch(/undefined/); }
   });
