@@ -393,7 +393,7 @@
     }, { focus: [-0.15, 0, 0.3], radius: 1.15, id: 'scale' + M.s, frame: [[M.s === 2 ? -1.03 : -0.92, -0.22, 0], [0.56, 0.05, 0.85]], view: { theta: -1.5, phi: 0.17 } });
     phone(sc, nar, [[M.s === 2 ? -1.0 : -0.90, -0.2, 0.0], [0.42, 0.05, 0.84]], 0.17); G3.draw(g, S, sc, { bg: BG });
     // a close-up of a small copy, through a second camera
-    if (M.s > 2 && sc) { const r = nar ? { x: 8, y: 62, w: 130, h: 130 } : { x: 16, y: 70, w: Math.min(250, g.w * 0.26), h: Math.min(200, g.h * 0.36) }, c2 = S.cam2 || (S.cam2 = Camera({ theta: -1.3, phi: 0.14, dist: 1, target: [0, 0, 0], fov: 0.40 })), z = M.s === 4 ? 3 : 8; c2.theta = S.cam.theta + 0.1; c2.phi = Math.max(0.05, S.cam.phi); c2.target = [at[0] + 0.045 / M.s * 4, at[1], at[2] + 0.36 / M.s]; c2.dist = 2.15 / M.s; const ctx = g.ctx; ctx.save(); ctx.beginPath(); ctx.roundRect(r.x, r.y, r.w, r.h, 12); ctx.clip(); const k = sc.keep; G3.draw(g, S, sc, { bg: BG, cam: c2, rect: r }); sc.keep = k; ctx.restore(); ctx.save(); ctx.strokeStyle = '#FFD36B'; ctx.lineWidth = 2; ctx.beginPath(); ctx.roundRect(r.x, r.y, r.w, r.h, 12); ctx.stroke(); const q = G3.at(S, [at[0], at[1], Tz]); ctx.setLineDash([4, 4]); ctx.lineWidth = 1.4; ctx.beginPath(); ctx.moveTo(r.x + r.w * 0.5, r.y + r.h); ctx.lineTo(q.x, q.y - 14); ctx.stroke(); ctx.setLineDash([]); ctx.fillStyle = 'rgba(9,13,23,.86)'; ctx.fillRect(r.x + 1, r.y + r.h - 23, r.w - 2, 22); text(ctx, nar ? 'the copy, close up' : 'the 1:' + M.s + ' copy, seen from close up', r.x + 9, r.y + r.h - 11.5, '600 ' + (nar ? 11 : 12) + 'px ' + SANS, '#FFE3A6'); ctx.restore(); S._inset = r; void z; } else S._inset = null;
+    if (M.s > 2 && sc) { const r = nar ? { x: 8, y: 62, w: 130, h: 130 } : { x: 16, y: 70, w: Math.min(250, g.w * 0.26), h: Math.min(200, g.h * 0.36) }, c2 = S.cam2 || (S.cam2 = Camera({ theta: -1.3, phi: 0.14, dist: 1, target: [0, 0, 0], fov: 0.40 })), z = M.s === 4 ? 3 : 8; c2.theta = S.cam.theta + 0.1; c2.phi = Math.max(0.05, S.cam.phi); c2.target = [at[0] + 0.045 / M.s * 4, at[1], at[2] + 0.36 / M.s]; c2.dist = 2.15 / M.s; const ctx = g.ctx; ctx.save(); ctx.beginPath(); ctx.roundRect(r.x, r.y, r.w, r.h, 12); ctx.clip(); const k = sc.keep; G3.draw(g, S, sc, { bg: BG, cam: c2, rect: r }); sc.keep = k; ctx.restore(); ctx.save(); ctx.strokeStyle = '#BFD4F2'; ctx.lineWidth = 2; ctx.beginPath(); ctx.roundRect(r.x, r.y, r.w, r.h, 12); ctx.stroke(); const q = G3.at(S, [at[0], at[1], Tz]); ctx.setLineDash([4, 4]); ctx.lineWidth = 1.4; ctx.beginPath(); ctx.moveTo(r.x + r.w * 0.5, r.y + r.h); ctx.lineTo(q.x, q.y - 14); ctx.stroke(); ctx.setLineDash([]); ctx.fillStyle = 'rgba(9,13,23,.86)'; ctx.fillRect(r.x + 1, r.y + r.h - 23, r.w - 2, 22); text(ctx, nar ? 'the copy, close up' : 'the 1:' + M.s + ' copy, seen from close up', r.x + 9, r.y + r.h - 11.5, '600 ' + (nar ? 11 : 12) + 'px ' + SANS, '#E7EDFB'); ctx.restore(); S._inset = r; void z; } else S._inset = null;
     const hp = [at[0], at[1] - 0.05 / M.s, Tz]; G3.handle(g, S, hp, 'size');
     G3.labels(g, S, [{ at: hp, r: 12, text: 'copy 1:' + M.s, sub: nar ? null : (60 / M.s).toFixed(0) + ' cm tall · pull to resize', side: 'r', colour: '#FFD36B' }, { at: [CX + 0.055, CY - 0.01, PLAT + 0.42], text: 'full size', sub: nar ? null : 'level ' + (V.h * 100).toFixed(1) + ' cm', side: 'r' }, { at: [CX + 0.05, CY - 0.03, PLAT + COL.zo + V.head0 / 2], text: 'half way', side: 'r', colour: '#FF9D92' }], { avoid: S._inset ? [S._inset] : [] });
     const both = V.half != null && M.half != null, dead = M.stall != null && M.half == null;
@@ -462,15 +462,15 @@
   /* ---------------- predict first, then words (GL3_GUIDE §7) ---------------- */
   const FASTER = 3;                                          // the bench runs are played three times faster than life
   const PREDICT = {
-    why: { ask: S => 'The pump that fills the tower has failed at 18:00. ' + S.p.pop.toLocaleString('en') + ' people keep using water. When will the taps run dry?', options: [{ v: 0, label: 'Before 22:00' }, { v: 1, label: '22:00 to 02:00' }, { v: 2, label: '02:00 to 06:00' }, { v: 3, label: 'Later than that' }], answer: S => S.tw.dry == null ? 3 : S.tw.dry < 4 ? 0 : S.tw.dry < 8 ? 1 : S.tw.dry < 12 ? 2 : 3, done: S => S.tw.dry != null || S.tw.t >= 15.9,
+    why: { about: S => S.p.pop + '|' + S.p.saving, ask: S => 'The pump that fills the tower has failed at 18:00. ' + S.p.pop.toLocaleString('en') + ' people keep using water. When will the taps run dry?', options: [{ v: 0, label: 'Before 22:00' }, { v: 1, label: '22:00 to 02:00' }, { v: 2, label: '02:00 to 06:00' }, { v: 3, label: 'Later than that' }], answer: S => S.tw.dry == null ? 3 : S.tw.dry < 4 ? 0 : S.tw.dry < 8 ? 1 : S.tw.dry < 12 ? 2 : 3, done: S => S.tw.dry != null || S.tw.t >= 15.9,
       now: 'Set the gold hand to your exact time, then compare it with the model and the town.', why: S => { const m = modelOf(S).dry; return (S.tw.dry != null ? 'It ran dry at ' + clockOf(S.tw.dry) + '. ' : '') + (m != null ? 'The model said ' + clockOf(m) + ' at the start, before anyone had to go thirsty. That is why we build models.' : ''); } },
     diagram: { ask: 'The tap runs in and the hole runs out. If you leave them both alone, what will the water level do?', options: [{ v: 'empty', label: 'Empty completely' }, { v: 'settle', label: 'Settle and stay' }, { v: 'over', label: 'Rise to the brim' }], answer: S => S.col.h > COL.H - 0.002 ? 'over' : S.col.h < COL.zo + 0.006 ? 'empty' : 'settle', done: S => S.col.t > 5 && (Math.abs(S.col.q.dhdt) < 6e-5 || S.col.h > COL.H - 0.002),
       now: 'Watch the two arrows on the board. Open or shut any valve you like.', why: S => 'The level stops where the flow in equals the flow out: ' + (S.col.h * 100).toFixed(0) + ' cm here. Less depth pushes the water out more slowly, so the two flows meet.' },
-    scale: { ask: S => 'The copy is ' + S.p.model + ' times smaller in every way. Both start together. How much sooner will the copy be half empty?', options: S => [{ v: 'M', label: S.p.model + ' times sooner' }, { v: 'R', label: 'Sooner, but not ' + S.p.model + ' times' }, { v: 'N', label: 'It will never get there' }], answer: S => S.mini.half == null ? 'N' : S.col.half / S.mini.half > 0.85 * S.p.model ? 'M' : 'R', done: S => S.mini && ((S.col.half != null && S.mini.half != null) || (S.mini.stall != null && S.mini.half == null && S.col.half != null)),
+    scale: { about: S => S.p.model, ask: S => 'The copy is ' + S.p.model + ' times smaller in every way. Both start together. How much sooner will the copy be half empty?', options: S => [{ v: 'M', label: S.p.model + ' times sooner' }, { v: 'R', label: 'Sooner, but not ' + S.p.model + ' times' }, { v: 'S', label: 'Both at the same time' }, { v: 'N', label: 'It will never get there' }], answer: S => S.mini.half == null ? 'N' : S.col.half / S.mini.half > 0.85 * S.p.model ? 'M' : S.col.half / S.mini.half < 1.08 ? 'S' : 'R', done: S => S.mini && ((S.col.half != null && S.mini.half != null) || (S.mini.stall != null && S.mini.half == null && S.col.half != null)),
       why: S => S.mini.half == null ? 'Water clings to a tiny hole. That pull does not shrink with the copy, so the copy stopped.' : 'It was only ' + (S.col.half / S.mini.half).toFixed(1) + ' times sooner. The copy is less deep, so its jet is slower too. Time does not shrink like length.' },
     leaves: { ask: 'The model holds four real effects. Which one will spoil the model most if you leave it out?', options: [{ v: 'vena', label: 'The jet narrows' }, { v: 'visc', label: 'The water is a little sticky' }, { v: 'tension', label: 'The surface pulls' }, { v: 'evap', label: 'Water dries up' }], answer: S => effects(S).rows.reduce((a, b) => Math.abs(b.dt) > Math.abs(a.dt) ? b : a).k, done: S => Object.keys(S.tried || {}).length >= 4,
       now: 'Pull out each block in turn. Its tube fills to show how much the answer changes.', why: S => 'Leaving out the narrowing jet changes the emptying time by ' + Math.abs(effects(S).rows[0].dt).toFixed(0) + ' %. The others hardly matter, so a good model can leave them out on purpose.' },
-    revise: { ask: 'Three models want to describe this falling level. Which will leave only random noise when you compare it with the sensor?', options: [{ v: 'const', label: 'It falls steadily' }, { v: 'prop', label: 'It fades away' }, { v: 'sqrt', label: 'It follows the square root' }], answer: 'sqrt', done: S => S.col.stall != null && S.p.fam === 'sqrt' && !S.p.validate, now: 'Press each key while the column drains and look at what is left over.', why: 'A bend in what is left over means the shape is wrong. Only the square-root model leaves no pattern. Now lift the tap and test it on a new run.' }
+    revise: { ask: 'Three models want to describe this falling level. Which will leave only random noise when you compare it with the sensor?', options: [{ v: 'const', label: 'It falls steadily' }, { v: 'prop', label: 'It fades away' }, { v: 'sqrt', label: 'It follows the square root' }, { v: 'all', label: 'All three will' }], answer: 'sqrt', done: S => S.col.stall != null && S.p.fam === 'sqrt' && !S.p.validate, now: 'Press each key while the column drains and look at what is left over.', why: 'A bend in what is left over means the shape is wrong. Only the square-root model leaves no pattern. Now lift the tap and test it on a new run.' }
   };
   const PLAIN = {
     why: 'water left = full tower − everything the town has used so far. The model adds up the town’s use one minute at a time.',
@@ -831,32 +831,29 @@
         params: preset({ setup: 'diagram', qin: 1.5, h0: 30 }),
         predict: { label: 'level', unit: 'cm', tol: 0.15 },
         measure: S => steadyLevel(S.p.dmm, S.p.qin / 60000, ALL) * 100,
-        working: 'In the diagram the level stops moving when the arrow in equals the arrows out: 25 mL/s = Cd·a·√(2gh). With Cd = 0.61 and a 6 mm hole ' +
-          '(0.283 cm²), the jet must leave at 1.45 m/s, which needs about 11 cm of water over the hole — so the level settles near <b>12 cm</b> on the scale.' },
+        working: 'Read the two arrows on the board. The tap always brings in 25 mL each second. The hole lets out less as the water gets shallower: ' +
+          '40 mL a second at 29 cm, 25 mL a second near 12 cm. There in = out, so the level stops at about <b>12 cm</b>.' },
       { source: 'NGSS · physical and digital models',
         q: 'The full column’s head falls to half in about 42 s. How long does the 1:4 copy take?',
         params: preset({ setup: 'scale', model: 4 }),
         predict: { label: 'half-time', unit: 's', tol: 0.12 },
         measure: S => halfTime(S.p.dmm, 0.5 / 4, ALL, 4),
-        working: 'Not 42 ÷ 4. Water leaves at a speed set by √(depth), and the copy is a quarter as deep, so its jet is half as fast while its ' +
-          'column is a quarter as tall: time goes as √(size), and √4 = 2. About <b>21 s</b> — slightly more, because the tiny hole feels ' +
-          'viscosity and surface tension that do not shrink with it.' },
+        working: 'Read the two meters when both reach their red rings. It is not 42 ÷ 4: the copy is less deep, so its water is pushed out more slowly. ' +
+          'The copy takes about <b>21 s</b>, only half the time, although it is four times smaller.' },
       { source: 'NGSS · what a model leaves out',
-        q: 'Leave the vena contracta out of the model (the jet as wide as the hole, Cd = 1). By how many percent does the predicted drain time change?',
+        q: 'A real jet is narrower than its hole. Pull that block out, so the model’s jet is as wide as the hole. By how many percent does the model’s emptying time change?',
         params: preset({ setup: 'leaves', vena: false }),
         predict: { label: 'change', unit: '%', tol: 0.12 },
         measure: S => { const t0 = drainTime(S.p.dmm, S.p.h0 / 100, ALL), t1 = drainTime(S.p.dmm, S.p.h0 / 100, Object.assign({}, ALL, { vena: false })); return (t1 - t0) / t0 * 100; },
-        working: 'About <b>−39 %</b>. A real jet narrows to 61 % of the hole just outside it, so only 0.61 as much water gets through as a naive model thinks; ' +
-          'leave that out and the model drains the column in 0.61 of the time. Evaporation, by contrast, changes the answer by a thousandth of a percent — ' +
-          'leaving it out costs nothing.' },
+        working: 'About <b>−39 %</b>: from 141 s down to 86 s. A real jet is only 61 % as wide in area as its hole, so less water gets through than you ' +
+          'would think. Leave that out and the model empties far too soon. Evaporation changes the answer by almost nothing, so it can stay out.' },
       { source: 'NGSS · build, test and revise',
-        q: 'Fit the square-root model to the run from 50 cm, then open the tap at 2 L/min. At what level on the scale does the column settle?',
+        q: 'The square-root model has learned from a run with the tap shut. Now the tap runs at 2 L/min. At what level on the scale does the column settle?',
         params: preset({ setup: 'revise', fam: 'sqrt', validate: true, qv: 2 }),
         predict: { label: 'level', unit: 'cm', tol: 0.1 },
         measure: S => steadyLevel(S.p.dmm, S.p.qv / 60000, ALL) * 100,
-        working: 'The square-root model, fitted with the tap off, already knows how fast the hole drains at every depth; add the tap and it ' +
-          'balances where 33 mL/s leaves through the hole — about <b>20 cm</b> on the scale. The straight-line model cannot balance at all and the ' +
-          'proportional one settles in the wrong place: a better fit on the first run did not prove them, the new run did.' }
+        working: 'The model settles at about 21 cm and the real column at about <b>20 cm</b>. The model was never shown a run with the tap on, so this is a fair ' +
+          'test. Press the other keys: the straight-line model never settles, and the fading model settles in the wrong place.' }
     ],
 
     walkthrough: [

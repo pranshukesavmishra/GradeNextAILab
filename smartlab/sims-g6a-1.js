@@ -773,18 +773,18 @@
   const backAgain = S => (S.tr || []).filter(t => t.stays.some((q, i) => t.stays.some((r, j) => j > i && r.pool === q.pool) || q.pool === t.pool)).length;
   const goneOut = S => (S.tr || []).filter(t => ['air', 'out', 'room'].includes(t.pool)).length;
   const PREDICT = {
-    unplug: { ask: 'Watch this tank for a day and a night. When will the oxygen in its water be lowest?', options: [{ v: 'day', label: 'In the middle of the day' }, { v: 'eve', label: 'In the evening' }, { v: 'dawn', label: 'At the end of the night' }],
-      answer: S => { const h = lowHour(S); return h >= 10 && h < 17 ? 'day' : h >= 17 && h < 23 ? 'eve' : 'dawn'; }, done: S => S.hours - S.t0h >= 27,
-      now: 'Watch the oxygen meter through the night. Pull any plug you like.', why: S => 'The lowest reading came at ' + clockStr(lowHour(S)).text.slice(-5) + '. ' + (S.p.plants > 0 ? 'In the dark the plants stop making oxygen and only use it, like the fish.' : 'Every living part uses oxygen all night, and only the air brings more.') },
+    unplug: { ask: 'Watch this tank for a day and a night. When will the oxygen in its water be lowest?', options: [{ v: 'day', label: 'In the middle of the day' }, { v: 'eve', label: 'In the evening' }, { v: 'dawn', label: 'At the end of the night' }, { v: 'same', label: 'It stays the same' }],
+      answer: S => { const H = S.hist.filter(q => q.t >= S.t0h).map(q => q.o2); if (Math.max(...H) - Math.min(...H) < 0.25) return 'same'; const h = lowHour(S); return h >= 10 && h < 17 ? 'day' : h >= 17 && h < 23 ? 'eve' : 'dawn'; }, done: S => S.hours - S.t0h >= 27,
+      now: 'Watch the oxygen meter through the night. Pull any plug you like.', why: S => PREDICT.unplug.answer(S) === 'same' ? 'With this setting the water stayed almost as full of oxygen as it can be, day and night.' : 'The lowest reading came at ' + clockStr(lowHour(S)).text.slice(-5) + '. ' + (S.p.plants > 0 ? 'In the dark the plants stop making oxygen and only use it, like the fish.' : 'Every living part uses oxygen all night, and only the air brings more.') },
     zoom: { ask: S => 'One fish takes in ' + o2Say(S.tank.flux.Rf / Math.max(1, S.tank.flux.alive)) + ' of oxygen. It has 8 gill arches. How much passes through one of them?', options: [{ v: 'same', label: 'The same amount' }, { v: 'eighth', label: 'One eighth of it' }, { v: 'more', label: 'More than that' }],
       answer: 'eighth', done: S => ['gill', 'cell', 'mito'].includes(S.p.level), now: 'Tap the gold ring to dive into the fish, then into its gills.', why: 'Each part does its share of the same job. Keep diving: the numbers shrink, the job stays the same.' },
     shoal: { ask: 'One fish is tagged. If you take it out with the net, what will the others do?', options: [{ v: 'lost', label: 'Scatter: they lost their leader' }, { v: 'on', label: 'Swim on together' }], answer: S => (S.order || { phi: 0 }).phi > 0.55 ? 'on' : 'lost', done: S => S.p.removeTag && S.ta - (S.tagOut || 0) > 6,
       now: 'Drag the net through the school until you catch the tagged fish, or use the switch.', why: S => S.p.leader ? 'These fish were told to follow one leader, so without it they had nothing to follow.' : 'Each fish only watches the fish next to it. The school comes from all of them, so no single fish can be missed.' },
-    boundary: { ask: S => 'You want to know: ' + ({ dawn: 'why do the fish gasp at dawn?', ammonia: 'where does the ammonia go?', level: 'why does the water level drop?', food: 'what does one fish use?', warm: 'why is the room warmer?' })[S.p.question] + ' Where should you draw the boundary?', options: [{ v: 'fish', label: 'Round one fish' }, { v: 'filter', label: 'Round the filter' }, { v: 'water', label: 'Round all the water' }, { v: 'room', label: 'Round the room' }],
+    boundary: { about: S => S.p.question, ask: S => 'You want to know: ' + ({ dawn: 'why do the fish gasp at dawn?', ammonia: 'where does the ammonia go?', level: 'why does the water level drop?', food: 'what does one fish use?', warm: 'why is the room warmer?' })[S.p.question] + ' Where should you draw the boundary?', options: [{ v: 'fish', label: 'Round one fish' }, { v: 'filter', label: 'Round the filter' }, { v: 'water', label: 'Round all the water' }, { v: 'room', label: 'Round the room' }],
       answer: S => ['fish', 'filter', 'water', 'room'].find(b => FIT[S.p.question].good.includes(b)), done: S => fitOf(S.p) === 'good' && !S.dragOn, now: 'Drag the gold ring outward or inward until the boundary answers the question.', why: S => FIT[S.p.question].say.good },
     sealed: { ask: 'Two of these globes are melted shut. After two months, which one will hold less carbon than it started with?', options: [{ v: 'win', label: 'The one in the window' }, { v: 'dark', label: 'The one in the cupboard' }, { v: 'none', label: 'Neither of them' }],
       answer: S => Math.abs(MODEL.carbon(S.sphere) - S.c0.win) > 0.01 ? 'win' : Math.abs(MODEL.carbon(S.dark) - S.c0.dark) > 0.01 ? 'dark' : 'none', done: S => S.hours - S.t0h >= 1460, now: 'Three days pass each second. Watch the carbon, and watch the shrimp.', why: S => (Math.round(S.dark.y[NF]) < Math.round(S.sphere.y[NF]) ? 'The dark globe kept every atom and still its shrimp died: it had no light. ' : '') + 'No atom can pass through sealed glass. Only the open globe changed, by ' + (MODEL.carbon(S.openJar) - S.c0.open).toFixed(1) + ' mg. Light and heat do pass, and life needs that.' },
-    trace: { ask: S => S.p.tracer === 'carbon' ? 'These carbon atoms start in a pinch of fish food. Will any of them come back to a place they have already left?' : 'These joules of light enter the tank from the lamp. Will any that leave as heat come back?', options: [{ v: 'yes', label: 'Yes, round again' }, { v: 'no', label: 'No, one way only' }],
+    trace: { about: S => S.p.tracer, ask: S => S.p.tracer === 'carbon' ? 'These carbon atoms start in a pinch of fish food. Will any of them come back to a place they have already left?' : 'These joules of light enter the tank from the lamp. Will any that leave as heat come back?', options: [{ v: 'yes', label: 'Yes, round again' }, { v: 'no', label: 'No, one way only' }],
       answer: S => S.p.tracer === 'carbon' && backAgain(S) > 0 ? 'yes' : 'no', done: S => S.p.tracer === 'carbon' ? backAgain(S) > 0 || S.ta > 40 : goneOut(S) >= 0.75 * (S.tr || []).length && S.ta > 6, now: 'Follow the glowing dots.', why: S => S.p.tracer === 'carbon' ? 'Fish breathe carbon out, plants take it in, and it goes round again. Matter cycles.' : 'Every joule ends as heat in the room. The lamp must keep sending more. Energy flows through.' }
   };
   const PLAIN = {
@@ -1024,13 +1024,13 @@
         working: 'A small tropical fish uses about 0.45 mg of O₂ per gram of body each hour at 25 °C; a neon weighs 0.4 g, so ' +
           '0.45 × 0.4 ≈ 0.18 mg/h. Warm the water and it rises (roughly doubling per 10 °C) — the boundary is the same, the flow is not. At this moment the fish uses <b>0.18 mg/h</b>.' },
       { source: 'NGSS · emergent properties',
-        q: 'With the shoal rules at their starting values, the order Φ is close to 1. Raise the random turning to 3.0. What will Φ be?',
+        q: 'With the shoal rules at their starting values, the school’s order is close to 1. Raise the random turning to 3.0. What will the order be?',
         params: preset({ setup: 'shoal', noise: 3.0 }),
-        predict: { label: 'Φ', unit: '', tol: 0.25 },
+        predict: { label: 'order', unit: '', tol: 0.25 },
         measure: S => blindOrder(S.p, 3.0, S.stems),
         working: 'Order falls as each fish’s own random turning grows against the pull of its neighbours — but not steadily. It holds ' +
           'near 0.9 up to a noise of about 2, then collapses: at 3.0 the school is only loosely aligned, and a little more breaks it up. ' +
-          'No fish measures Φ or aims for it, and no fish has a tipping point — both belong to the group, which is what emergent means. The blind runs average <b>0.59</b>.' }
+          'No fish measures the order or aims for it, and no fish has a tipping point — both belong to the group, which is what emergent means. The blind runs average <b>0.59</b>.' }
     ],
 
     walkthrough: [
@@ -1353,7 +1353,7 @@
     const K = plotKey(g, [{ c: th.accent, label: S.p.leader ? 'blind runs, rule: follow the tagged fish' : 'blind runs, rules: align · cohere · keep apart' },
                           { c: '#FFD36B', edge: '#FFFFFF', dot: true, label: 'this shoal, now' }],
                       O && O.next < jobs ? 'averaging ' + Math.min(ORDER_SEEDS.length, Math.floor(O.next / NOISES.length) + 1) + ' / ' + ORDER_SEEDS.length + ' starts' : 'mean of ' + ORDER_SEEDS.length + ' starts');
-    const P = g.Plot({ xmin: 0, xmax: 4, ymin: 0, ymax: 1, xlabel: 'random turning (noise)', ylabel: 'order Φ', pad: { t: K.t },
+    const P = g.Plot({ xmin: 0, xmax: 4, ymin: 0, ymax: 1, xlabel: 'random turning (noise)', ylabel: 'order', pad: { t: K.t },
                        xfmt: v => v.toFixed(1), yfmt: v => v.toFixed(1) }).frame();
     K.draw(P);
     P.clip(() => {
@@ -1368,8 +1368,8 @@
   function orderHistPlot(S, g) {
     const th = g.theme, H = S.oHist || [];
     const tEnd = S.ta, span = 60;
-    const K = plotKey(g, [{ c: th.accent, label: 'polarisation Φ' }, { c: '#7BE08A', label: 'share in the largest group', dash: [4, 3], w: 2 }]);
-    const P = g.Plot({ xmin: -span, xmax: 0, ymin: 0, ymax: 1, xlabel: 'seconds ago', ylabel: 'Φ', pad: { t: K.t },
+    const K = plotKey(g, [{ c: th.accent, label: 'order of the school' }, { c: '#7BE08A', label: 'share in the largest group', dash: [4, 3], w: 2 }]);
+    const P = g.Plot({ xmin: -span, xmax: 0, ymin: 0, ymax: 1, xlabel: 'seconds ago', ylabel: 'order', pad: { t: K.t },
                        xfmt: v => v.toFixed(0), yfmt: v => v.toFixed(1) }).frame();
     K.draw(P);
     P.clip(() => {
@@ -1868,7 +1868,7 @@
       const mg = new T.PlaneGeometry(hw * 2, hh * 2, 14, 12), P = mg.attributes.position, cv = document.createElement('canvas'); cv.width = cv.height = 256; { const x = cv.getContext('2d'); x.clearRect(0, 0, 256, 256); x.strokeStyle = '#FFE2C2'; x.lineWidth = 2.4; for (let i = 0; i <= 32; i++) { x.beginPath(); x.moveTo(i * 8, 0); x.lineTo(i * 8, 256); x.moveTo(0, i * 8); x.lineTo(256, i * 8); x.stroke(); } } const mt = new T.CanvasTexture(cv); K.sc.trash.push(mt);
       for (let i = 0; i < P.count; i++) { const u = P.getX(i) / hw, v = P.getY(i) / hh; P.setZ(i, -0.030 * (1 - u * u) * (1 - v * v)); } mg.computeVertexNormals(); const bag = K.mesh(mg, new T.MeshPhysicalMaterial({ color: '#FF9A4A', map: mt, transparent: true, side: T.DoubleSide, roughness: 0.6, depthWrite: false }), { in: nt, order: 4, cast: false }); bag.rotation.x = Math.PI / 2;
       // the tagged fish carries a bead of yellow dye by its back fin
-      const bead = K.sphere(0.0021, 'gloss', { m: { color: '#FFD400', emissive: '#FFB800', emissiveIntensity: 0.7 }, seg: 16 }), hoop = K.mesh(new T.TorusGeometry(0.021, 0.0008, 8, 48), 'glow', { m: { color: '#FFD36B' }, cast: false });
+      const bead = K.sphere(0.0021, 'gloss', { m: { color: '#FFD400', emissive: '#FFB800', emissiveIntensity: 0.7 }, seg: 16 }), hoop = K.mesh(new T.TorusGeometry(0.021, 0.0008, 8, 48), 'glow', { m: { color: '#FFFFFF' }, cast: false });
       // the tracking tablet: the fish seen from above, as the camera over the tank sees them
       const tb = K.group({ at: [0.375, -0.215, 0], rot: [0, 0, -0.16] }), bd = K.group({ in: tb, at: [0, 0, 0.135], rot: [-0.20, 0, 0] }); K.box([0.205, 0.008, 0.140], 'plastic', { in: bd, m: { color: '#1A1E24' }, bevel: 0.0035 }); const scn = K.screen(0.192, 0.127, { in: bd, at: [0, -0.0044, 0], rot: [Math.PI / 2, 0, 0], px: 1024 }); K.box([0.11, 0.08, 0.006], 'aluminium', { in: tb, at: [0, 0.028, 0.003] }); K.rod([0, 0.045, 0.004], [0, 0.012, 0.13], 0.006, 'aluminium', { in: tb }); K.contact(0.11, { in: tb }); K.keep(bd, 0.205, 0.01, 0.14);
       return s => { up(s); const n = s.net || { p: NET0 }; nt.position.set(n.p[0], n.p[1], n.p[2]); nt.rotation.z = clamp((n.v || 0) * 3, -1.2, 1.2); const tg = s.fish.find(f => f.tag); bead.visible = hoop.visible = !!tg && !s.p.removeTag; if (tg) { bead.position.set(tg.p[0], tg.p[1], tg.p[2] + 0.0042); hoop.position.set(tg.p[0], tg.p[1], tg.p[2]); hoop.rotation.set(Math.PI / 2, 0, 0); }
@@ -2034,6 +2034,7 @@
     if (S.zNext && nx && !S.zIn) { const v = S.zNext, c = G.at(S, v); if (c.ok) { G.handle(g, S, v, 'dive', { r: 15 }); if (lv === 'planet' || lv === 'tank') L.push({ at: v, r: 14, text: 'dive into ' + NX[nx], colour: '#FFD36B', side: 't' }); } }
     if (!S.zIn && lv !== 'tank') (S.zIO || []).forEach(q => L.push({ at: q[0], text: q[1], colour: q[2] }));
     if (!S.zIn) { (S.zLab || []).forEach((q, i) => { if (R.nar && i > 2) return; const nxt = S.zNext && q[0] === S.zNext; L.push({ at: q[0], text: q[1], sub: nxt && !R.nar ? 'tap the ring to go in' : R.nar ? null : q[2], side: q[3], r: nxt ? 14 : 0, colour: nxt ? '#FFD36B' : '#E7EDFB' }); }); G.labels(g, S, L, { rect }); }
+    if (lv === 'cell' || lv === 'mito') { ctx.save(); ctx.font = '600 11.5px "IBM Plex Sans",sans-serif'; const t = lv === 'cell' ? 'O₂ and CO₂ dots drawn far too big' : 'molecules drawn far too big', w = ctx.measureText(t).width + 16, x = rect.w - w - 8, y = rect.h - 30; ctx.fillStyle = 'rgba(9,13,23,.80)'; ctx.beginPath(); ctx.roundRect(x, y, w, 22, 6); ctx.fill(); ctx.fillStyle = '#E7EDFB'; ctx.textBaseline = 'middle'; ctx.fillText(t, x + 8, y + 11.5); ctx.restore(); }
     // the scale rail: every step is a factor of ten, so the distances between the stops are true
     ctx.save(); const n = LEVELS.length; ctx.font = '600 12px "IBM Plex Sans",sans-serif'; ctx.lineCap = 'round';
     const at = q => R.nar ? [R.x0 + (R.x1 - R.x0) * LEVELS.indexOf(q) / (n - 1), R.y] : [R.x, R.y0 + (R.y1 - R.y0) * railU(q)], a0 = at('planet'), a1 = at('mito'); if (!R.nar) { ctx.fillStyle = '#0E1624'; ctx.fillRect(g.w - 150, 0, 150, g.h); ctx.strokeStyle = 'rgba(150,170,210,.45)'; ctx.lineWidth = 1; for (let e = 7; e >= -6; e--) { const y = R.y0 + (R.y1 - R.y0) * (Math.log10(SIZE.planet) - e) / (Math.log10(SIZE.planet) + 6); ctx.beginPath(); ctx.moveTo(R.x - 5, y); ctx.lineTo(R.x + 5, y); ctx.stroke(); } }
