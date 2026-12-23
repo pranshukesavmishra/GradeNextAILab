@@ -19,6 +19,8 @@ function drawRods(S, g) {
        view: { theta: -1.4, phi: .4 } });              // home angle: −π/2 is straight on
   G.draw(g, S, sc, { bg: '#141A24' });
   G.handle(g, S, [x, y, z], 'rod');                    // gold ring → def.onDrag(S, { id, x, y })
+  // a ring on a straight rail from a to b, in onDrag: S.u = clamp(GL3.along(S, e, a, b), 0, 1). Never share out the screen line
+  // evenly: in perspective the ring then runs away from the finger
   G.labels(g, S, [{ at: [.5, 0, .1], text: 'copper', sub: '8.9 cm', side: 'r' }]);
   K0.header(g, 'The finding, with its number', 'the conditions');
 }
