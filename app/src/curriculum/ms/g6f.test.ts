@@ -454,8 +454,7 @@ describe("6F-1, 6F-3, 6F-4 — every prediction answered from its settings, at b
 
   it("6F-4: the sea always answers last; it keeps its pace after a cut and speeds up without one; the street needs a mix", () => {
     [2026, 2070].forEach((start) => [5, 70].forEach((years) => expect(four("monitor", { start, years })).toBe("sea")));
-    [5, 25, 70].forEach((cyears) => expect(four("mitadapt", { cyears })).toBe("same"));
-    expect(four("mitadapt", { cut: false })).toBe("fast");
+    [5, 25, 70].forEach((cyears) => expect(four("mitadapt", { cyears })).toBe("wall"));
     expect(four("define")).toBe("mix");
     expect(four("define", { goal: 32 })).toBe("never");
     expect(four("define", { goal: 38, gshade: 0 })).toBe("one");

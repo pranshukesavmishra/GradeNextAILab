@@ -980,7 +980,7 @@
     causes: 'Many things push on the climate at once. A model lets you switch each one off and see what would have happened. The match with the measurements tells you which ones mattered.',
     timescales: 'Some pushes are short: volcanic haze falls out in two years. Some are long: CO₂ stays in the air for centuries. The longer a push lasts, the deeper its warmth gets into the ocean.'
   };
-  const held = S => asks().held(S), hush = (S, list) => asks().hush(S, list), idea = S => ['ask', 'run'].includes(asks().state(S)) ? 'First predict and test. The idea appears here with your result.' : PLAIN[S.p.setup];      // the numbers appear with the prediction, the explanation with the result
+  const held = S => asks().held(S), hush = (S, list) => asks().hush(S, list), idea = S => held(S) || ['ask', 'run'].includes(asks().state(S)) ? 'First predict and test. The idea appears here with your result.' : PLAIN[S.p.setup];      // the numbers appear with the prediction, the explanation with the result
   const R_ = true, PACE = (opts) => ({ key: 'pace', type: 'select', label: 'Time-lapse', restructure: false, options: opts });
   L.register({
     id: 'g6f-energy-balance',
