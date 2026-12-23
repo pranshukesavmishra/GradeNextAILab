@@ -113,7 +113,8 @@ describe("6A-1 The Living Tank — the audit", () => {
 
 describe("6A-1 The Living Tank — every prediction, worked as a student would", () => {
   type T1 = { p: Record<string, unknown>; ta: number; hours: number; t0h: number; tank: { flux: Record<string, number>; y: ArrayLike<number> }; tr: unknown[]; roomUp: number };
-  type Ask = { options: { v: string }[]; answer: string | ((S: T1) => string); done: (S: T1) => boolean; why: string | ((S: T1) => string) };
+  type Opt = { v: string }[];
+  type Ask = { options: Opt | ((S: T1) => Opt); answer: string | ((S: T1) => string); done: (S: T1) => boolean; why: string | ((S: T1) => string) };
   const def = defs.find((d) => d.id === "g6a-living-tank")! as unknown as { params: Record<string, unknown>; setup: (S: unknown) => void; step: (S: unknown, dt: number) => void; predict: Record<string, Ask> };
   const M = engine.InsightLab.models["g6a-living-tank"] as unknown as { ledger: (S: T1) => { q: string; inn: number; out: number }[]; flows: (S: T1) => Record<string, { v: number }>; fitOf: (p: Record<string, unknown>) => string };
   const begin = (o: Record<string, unknown>) => { const S = { p: Object.assign({}, def.params, o), t: 0 } as unknown as T1; def.setup(S); return S; };
@@ -123,7 +124,7 @@ describe("6A-1 The Living Tank — every prediction, worked as a student would",
     const A = def.predict[S.p.setup as string];
     while (!A.done(S) && S.ta < max) def.step(S, 1 / fps);
     const v = say(A.answer, S);
-    expect(A.options.map((o) => o.v)).toContain(v);
+    expect(say<Opt>(A.options, S).map((o) => o.v)).toContain(v);
     return { told: A.done(S), v, why: say(A.why, S), s: S.ta };
   };
 
@@ -138,22 +139,35 @@ describe("6A-1 The Living Tank — every prediction, worked as a student would",
     expect(joules.told && joules.v === "no").toBe(true);
   });
 
-  it("calls the oxygen dip by its true hour, and says so when it never comes back", { timeout: 60000 }, () => {
-    expect(verdict(begin({ setup: "unplug", clock: 1 }), 40).v).toBe("dawn");
-    const cut = verdict(begin({ setup: "unplug", start: 20, roomT: 31, setT: 26, filter: false, pump: false, heater: false, lamp: false }), 40);
-    expect(cut.v).toBe("fall"); expect(cut.why).toMatch(/fish died/);
+  it("tests one plug against an untouched twin tank, and names what really changed most", { timeout: 90000 }, () => {
+    const pull = (k: string, o: Record<string, unknown> = {}) => { const S = begin(Object.assign({ setup: "unplug", test: k }, o)); def.step(S, 0.05); expect(def.predict.unplug.done(S)).toBe(false); S.p[k] = false; return verdict(S, 30); };
+    const filter = pull("filter"); expect(filter.v).toBe("nh3"); expect(filter.why).toMatch(/twin tank has 0\.0/); expect(filter.s).toBeGreaterThan(20);
+    expect(pull("pump").v).toBe("o2"); const lamp = pull("lamp"); expect(lamp.v).toBe("o2"); expect(lamp.why).toMatch(/less light/); expect(pull("heater").v).toBe("cold"); expect(pull("heater", { roomT: 25, setT: 25 }).v).toBe("none");
+    const two = begin({ setup: "unplug", test: "filter", filter: false, pump: false }); for (let i = 0; i < 560; i++) def.step(two, 0.05); expect(def.predict.unplug.done(two)).toBe(false);
   });
 
-  it("does not blame a missing leader for a school that was already scattered", { timeout: 60000 }, () => {
-    const net = (o: Record<string, unknown>) => { const S = begin(Object.assign({ setup: "shoal" }, o)); for (let i = 0; i < 240; i++) def.step(S, 0.05); S.p.removeTag = true; return verdict(S, 60); };
-    expect(net({}).v).toBe("on"); expect(net({ noise: 4 }).v).toBe("was");
-    expect(verdict(Object.assign(begin({ setup: "shoal", fish: 2, removeTag: true })), 10).told).toBe(false);
+  it("never changes the question under a student who has touched nothing", { timeout: 60000 }, () => {
+    for (const setup of ["unplug", "zoom", "shoal", "boundary", "sealed", "trace"]) { const S = begin({ setup, clock: setup === "sealed" ? 72 : setup === "trace" ? 24 : 1 }), A = def.predict[setup] as unknown as { ask: string | ((S: T1) => string); about?: (S: T1) => string }, q = () => say(A.ask, S) + (A.about ? A.about(S) : ""), q0 = q(); for (let i = 0; i < 400; i++) { def.step(S, 0.05); if (i % 20 === 0) expect(q()).toBe(q0); } }
+  });
+
+  it("keeps the shrimp alive where there is light, and says why they die where there is not", { timeout: 60000 }, () => {
+    const go = (o: Record<string, unknown>) => verdict(begin(Object.assign({ setup: "sealed", clock: 72 }, o)), 25);
+    const day = go({}); expect(day.v).toBe("light"); expect(day.why).toMatch(/needs light/); const shut = go({ window: 0 }); expect(shut.v).toBe("none"); expect(shut.why).toMatch(/blind/); expect(go({ shrimp: 0 }).v).toBe("open");
+  });
+
+  it("breaks a school that needs its leader and keeps one that does not, for two minutes on end", { timeout: 90000 }, () => {
+    const net = (o: Record<string, unknown>) => { const S = begin(Object.assign({ setup: "shoal" }, o)); for (let i = 0; i < 100; i++) def.step(S, 0.05); S.p.removeTag = true; return { r: verdict(S, 60), S }; };
+    const phi = (S: T1) => (S as unknown as { order: { phi: number } }).order.phi, share = (S: T1, ok: (v: number) => boolean) => { let n = 0; for (let i = 0; i < 2000; i++) { def.step(S, 0.05); if (ok(phi(S))) n++; } return n / 2000; };
+    const free = net({}); expect(free.r.v).toBe("on"); expect(share(free.S, (v) => v > 0.6)).toBeGreaterThan(0.9);
+    const led = net({ leader: true }); expect(led.r.v).toBe("lost"); expect(led.r.why).toMatch(/follow one leader/); expect(share(led.S, (v) => v <= 0.6)).toBeGreaterThan(0.95);
+    expect(net({ noise: 4 }).r.v).toBe("was");
+    expect(verdict(begin({ setup: "shoal", fish: 2, removeTag: true }), 15).told).toBe(false);
   });
 
   it("counts what crosses before it gives a boundary's verdict, and gives each question one right place", { timeout: 60000 }, () => {
     const right: Record<string, [string, RegExp]> = { ammonia: ["filter", /ammonia went into the filter and .* nitrate came out/], level: ["whole", /vapour/], food: ["fish", /one fish ate/], warm: ["room", /watt-hours/] };
     for (const q of Object.keys(right)) {
-      const S = begin({ setup: "boundary", question: q, bound: "plants" }), A = def.predict.boundary; def.step(S, 0.05);
+      const S = begin({ setup: "boundary", question: q, bound: q === "ammonia" ? "fish" : "filter" }), A = def.predict.boundary; def.step(S, 0.05);
       expect(A.done(S)).toBe(false); S.p.bound = right[q][0] === "whole" ? "tank" : right[q][0]; def.step(S, 0.05);
       expect(M.fitOf(S.p)).toBe("good"); expect(A.done(S)).toBe(false);
       const r = verdict(S, 12); expect(r.told && r.v === right[q][0]).toBe(true); expect(r.s).toBeGreaterThan(5); expect(r.why).toMatch(right[q][1]); expect(r.why).not.toMatch(/NaN|undefined| 0\.00 /);
@@ -167,7 +181,7 @@ describe("6A-1 The Living Tank — every prediction, worked as a student would",
 
   it("never says ammonia crosses a filter that is unplugged, or heat a room with no power", () => {
     for (const o of [{ question: "ammonia", filter: false }, { question: "warm", filter: false, pump: false, heater: false, lamp: false }]) {
-      const S = begin(Object.assign({ setup: "boundary", bound: "plants" }, o)); def.step(S, 0.05); S.p.bound = o.question === "warm" ? "room" : "filter";
+      const S = begin(Object.assign({ setup: "boundary", bound: "fish" }, o)); def.step(S, 0.05); S.p.bound = o.question === "warm" ? "room" : "filter";
       for (let i = 0; i < 400; i++) def.step(S, 0.05);
       expect(def.predict.boundary.done(S)).toBe(false);
     }
