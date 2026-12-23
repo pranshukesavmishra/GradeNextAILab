@@ -79,6 +79,7 @@ the walker stands until WALK is pressed and passes the first four planets in 15 
 |---|---|---|---|---|---|---|---|---|
 | 1 | 927c94f | 6 | 5 | 5 | 7 | 7 | 5 | 6 |
 | 2 | 7c5b84a | 7 | 6 | 6 | 8 | 7 | 7 | 7 |
+| 3 | c71b0d2 | 7 | 7 | 7 | 8 | 7 | 8 | 8 |
 
 First look, the worst: the ball could not be found in the magnifier; each reading needed eight new jumps; flags were planted behind the walker's back; the chart had tiny figures. Mended at 7c5b84a:
 a second, stronger glass; one landing records all five readings; flags drop in front of the walker and a table compares you with the truth; one rod seen close up as 1 AU; a poster, a gym and a town.
@@ -87,3 +88,8 @@ Second look, the worst: a flag was recorded 5 m ahead of the walker, so a right 
 labels; four of the five readings were only bars. Mended: you walk behind a figure of yourself and its own metres count; the wreck lies on the slope and the numbers get a decimal; the finished chart
 fills the stage with names printed on it; every reading has its own sight (thermometer, the Sun crossing the sky, a turning model, two balls on rails) and the reading before stands above it;
 the first rod is laid alone; Voyager's line crosses the whole stage; the poster fills the stage while its question is open.
+
+Third look, the worst: the bridge's headline told the student when to plant; guided step 3 locked the ring that it asked for; the year model and the poster's Sun were out of scale without a word; labels
+still collided on the finished chart; the sights on Neptune and Jupiter were careless. Mended: a neutral headline with the planet's distance in AU, so that the student works it out; step 3 is open to the
+hand; "times to scale, rings not", and the Sun's true edge on the poster; the walker has a stride; night falls on every sky; "1.2 s there + 1.2 s back = 2.4 s: twice as long"; the map comes close for the
+first rod and draws back for the rest; the wreck is shown close up.
