@@ -24,4 +24,15 @@ export const LABS_7E: MsLab[] = [
       { value: "soil", label: "Dig on both sides of the fence", teaches: ["E2.5"] },
     ],
   },
+  {
+    id: "g7e-fast-slow", grade: 7, unit: "E", topics: ["E3"], subject: "earth",
+    name: "Fast and Slow Earth",
+    setups: [
+      { value: "fast", label: "Aim a rock from space", teaches: ["E3.1"] },
+      { value: "slow", label: "Lift the sea floor", teaches: ["E3.2"] },
+      { value: "layers", label: "Copy a cliff", teaches: ["E3.3"] },
+      { value: "combine", label: "One shower, two worlds", teaches: ["E3.4"] },
+      { value: "scale", label: "Six holes in Michigan", teaches: ["E3.5"] },
+    ],
+  },
 ];
