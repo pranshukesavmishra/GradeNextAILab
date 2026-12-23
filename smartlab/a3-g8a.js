@@ -91,4 +91,71 @@
     g.brake = on => g.tail.forEach(l => { l.material.emissiveIntensity = on ? 3.2 : 0.15; });
     g.body = body; return g;
   };
+
+  /* ---------------- noise ---------------- */
+  const h3 = (i, j, k) => { let h = Math.imul(i, 374761393) + Math.imul(j, 668265263) + Math.imul(k, 1440662683) | 0; h = Math.imul(h ^ h >>> 13, 1274126177); return ((h ^ h >>> 16) >>> 0) / 4294967296; };
+  const n3 = (x, y, z) => { const i = Math.floor(x), j = Math.floor(y), k = Math.floor(z), f = t => t * t * (3 - 2 * t), u = f(x - i), v = f(y - j), w = f(z - k); const L = (a, b, t) => a + (b - a) * t, p = (a, b, c) => h3(i + a, j + b, k + c); return L(L(L(p(0, 0, 0), p(1, 0, 0), u), L(p(0, 1, 0), p(1, 1, 0), u), v), L(L(p(0, 0, 1), p(1, 0, 1), u), L(p(0, 1, 1), p(1, 1, 1), u), v), w); };
+  const fbm = (x, y, z, o) => { let a = 0.5, t = 0, n = 0; for (let k = 0; k < (o || 4); k++) { t += a * n3(x, y, z); n += a; a *= 0.5; x = x * 2.03 + 7.1; y = y * 2.03 - 3.7; z = z * 2.03 + 1.9; } return t / n; };
+  const mix3 = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t], hex3 = h => { const v = parseInt(h.slice(1), 16); return [v >> 16, v >> 8 & 255, v & 255]; };
+  Object.assign(A, { n3, fbm, mix3, hex3 });
+  /* colours on a sheet: col(i, j) → [r, g, b] 0…255 */
+  const tint = (K, g, m, n, col) => { const c = new K.T.Color(), C = new Float32Array((m + 1) * (n + 1) * 3); let q = 0; for (let i = 0; i <= m; i++) for (let j = 0; j <= n; j++, q++) { const v = col(i, j); c.setRGB(clamp(v[0] / 255, 0, 1), clamp(v[1] / 255, 0, 1), clamp(v[2] / 255, 0, 1), K.T.SRGBColorSpace); C[q * 3] = c.r; C[q * 3 + 1] = c.g; C[q * 3 + 2] = c.b; } g.setAttribute('color', new K.T.BufferAttribute(C, 3)); return g; };
+  A.tint = tint;
+
+  /* ---------------- a sandstone pillar ----------------
+     beds of rock standing one on another, split by upright joints, bushes on the ledges. r across, h high, at its foot */
+  A.pillar = (K, o) => {
+    o = Object.assign({ r: 0.4, h: 3, seed: 1, m: 84, n: 90, sx: 1, sy: 1, warm: 0.5 }, o); const { r, h, seed: sd, m, n } = o, bed = []; { const q = rng(sd * 77 + 3); let z = 0; while (z < h) { const t = h * (0.018 + 0.05 * q()); bed.push([z, 0.93 + 0.12 * q(), q(), 5 + Math.floor(9 * q()), q() * TAU]); z += t; } bed.top = z; bed.push([h + 1, 1, 0.5, 7, 0]); }
+    const bedAt = z => { let a = 0, b = bed.length - 1; while (b - a > 1) { const c = a + b >> 1; bed[c][0] <= z ? a = c : b = c; } return bed[a]; };
+    const block = (a, z) => { const q = bedAt(z), k = Math.floor(((a + q[4]) / TAU % 1 + 1) % 1 * q[3] * 2.4), v = h3(k, Math.round(q[4] * 1000), sd), u = Math.floor(z / h * 60), w = h3(k * 3 + Math.floor(a * 9), u, sd + 5); return [0.13 * (v - 0.5) + 0.05 * (w - 0.5), v * 0.6 + w * 0.4]; };
+    const rad = (a, z) => { const c = Math.cos(a), s = Math.sin(a), u = z / h, big = 0.72 + 0.56 * fbm(c * 1.3 + sd, s * 1.3, u * 1.6 + sd, 3), joint = Math.pow(1 - Math.abs(2 * n3(c * 3.1 + sd * 3, s * 3.1, u * 0.7) - 1), 7), q = bedAt(z + 0.02 * h * (fbm(c * 2, s * 2, sd, 2) - 0.5)); return r * (big * q[1] + block(a, z)[0] - 0.26 * joint - 0.10 * u + 0.20 * Math.pow(1 - u, 4)) * (1 - 0.55 * Math.pow(clamp((u - 0.965) / 0.035, 0, 1), 2)); };
+    const at = (i, j) => { const a = i / m * TAU, z = j === n ? h : h * Math.min(1, j / (n - 1)), k = j === n ? 0 : rad(a, z); return [k * Math.cos(a) * o.sx, k * Math.sin(a) * o.sy, z + (j >= n - 1 ? 0.012 * h * fbm(a * 2, sd, 0, 2) : 0)]; };
+    const g = sheet(K, m, n, at), A0 = hex3('#9A7B60'), A1 = hex3('#C4A583'), A2 = hex3('#6E5A4C'), A3 = hex3('#3B3632'), GR = hex3('#34482A');
+    tint(K, g, m, n, (i, j) => { const a = i / m * TAU, z = h * Math.min(1, j / (n - 1)), c = Math.cos(a), s = Math.sin(a), q = bedAt(z), k = fbm(c * 4 + sd, s * 4, z * 6 / h * 3, 4); const bk = block(a, z)[1]; let v = mix3(mix3(A2, A0, clamp(k * 1.7 - 0.2, 0, 1)), A1, clamp(q[2] * 0.6 + bk * 0.5 - 0.15, 0, 1)); const joint = Math.pow(1 - Math.abs(2 * n3(c * 3.1 + sd * 3, s * 3.1, z / h * 0.7) - 1), 9); v = mix3(v, A3, joint * 0.8); const streak = fbm(c * 9 + 3, s * 9, z / h * 1.2, 3); v = mix3(v, A3, clamp((streak - 0.50) * 4, 0, 0.8)); const ledge = rad(a, z) - rad(a, Math.min(h, z + h * 0.012)); const gr = clamp(ledge / r * 22 - 0.2 + (fbm(c * 5, s * 5 + sd, z / h * 14, 3) - 0.50) * 7, 0, 1) * (z / h > 0.06 ? 0.85 : 1); return mix3(v, GR, Math.max(gr, z / h > 0.985 ? 1 : 0, clamp(1 - z / h * 12, 0, 1))); });
+    g.computeVertexNormals(); 
+    const me = K.mesh(g, 'matt', Object.assign({}, o, { m: { color: '#FFFFFF', vertexColors: true, roughness: 0.97, flatShading: true, envMapIntensity: 0.7 } })); me.rad = rad; me.top = (a, k) => [Math.cos(a) * rad(a, h * 0.985) * k * o.sx, Math.sin(a) * rad(a, h * 0.985) * k * o.sy, h]; return me;
+  };
+  /* ---------------- trees ---------------- list: [x, y, z, height]; one draw for all of them */
+  A.trees = (K, list, o) => {
+    o = o || {}; const T = K.T, V = [], C = [], c = new T.Color(), r = rng(o.seed || 3), cone = (z0, z1, w, n) => { for (let i = 0; i < n; i++) { const a = i / n * TAU, b = (i + 1) / n * TAU, k0 = 0.8 + 0.4 * ((i * 7) % 5) / 5, k1 = 0.8 + 0.4 * (((i + 1) % n * 7) % 5) / 5; V.push(Math.cos(a) * w * k0, Math.sin(a) * w * k0, z0 - w * 0.25 * (k0 - 0.8), Math.cos(b) * w * k1, Math.sin(b) * w * k1, z0 - w * 0.25 * (k1 - 0.8), 0, 0, z1); const s = 0.55 + 0.45 * z0; for (let q = 0; q < 3; q++) { const e = q < 2 ? s * 1.15 : s * 0.75; C.push(e, e, e); } } };
+    if (o.round) { for (let k = 0; k < 6; k++) { const a = k * 1.1, d = k ? 0.17 : 0, R = 0.23 - 0.02 * k, zz = 0.62 + 0.10 * Math.sin(k * 2.3); const g0 = new T.IcosahedronGeometry(R, 1), P = g0.attributes.position; for (let i = 0; i < P.count; i++) { V.push(P.getX(i) + Math.cos(a) * d, P.getY(i) + Math.sin(a) * d, P.getZ(i) * 0.9 + zz); const e = 0.65 + 0.6 * (P.getZ(i) / R * 0.5 + 0.5); C.push(e, e, e); } } for (let i = 0; i < 5; i++) { const a = i / 5 * TAU, b = (i + 1) / 5 * TAU; V.push(Math.cos(a) * 0.03, Math.sin(a) * 0.03, 0, Math.cos(b) * 0.03, Math.sin(b) * 0.03, 0, 0, 0, 0.6); for (let q = 0; q < 3; q++) C.push(0.5, 0.36, 0.25); } }
+    else { cone(0.10, 0.52, 0.23, 9); cone(0.32, 0.74, 0.18, 9); cone(0.54, 1.0, 0.125, 8); }
+    const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(new Float32Array(V), 3)); g.setAttribute('color', new T.BufferAttribute(new Float32Array(C), 3)); g.computeVertexNormals();
+    const sw = K.swarm(list.length, g, 'matt', { m: { color: '#FFFFFF', vertexColors: true, roughness: 1, side: T.DoubleSide }, in: o.in, cast: o.cast }), q = new T.Quaternion(), up = new T.Vector3(0, 0, 1), cols = o.colours || ['#3F5A33', '#4C6A38', '#35502F', '#56713F'];
+    list.forEach((t, i) => { q.setFromAxisAngle(up, r() * TAU); const w = 0.8 + 0.5 * r(); sw.at(i, t[0], t[1], t[2], [t[3] * w, t[3] * w, t[3]], q.clone()); sw.tint(i, cols[Math.floor(r() * cols.length)]); }); sw.done(); return sw;
+  };
+  /* layers of mist: soft sheets that drift. boxes: [x, y, z, width, height, alpha] */
+  A.mist = (K, list, o) => { o = o || {}; const t = pic(K, 'mist', 512, 256, (x, w, h) => { const im = x.createImageData(w, h); for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const u = i / w * 2 - 1, v = j / h * 2 - 1, e = Math.pow(clamp(1 - u * u, 0, 1), 1.4) * Math.pow(clamp(1 - v * v, 0, 1), 1.8), f = fbm(i / w * 5, j / h * 3.2, 4, 5), q = (j * w + i) * 4; im.data[q] = im.data[q + 1] = im.data[q + 2] = 255; im.data[q + 3] = 255 * clamp(e * (f * 1.9 - 0.32), 0, 1); } x.putImageData(im, 0, 0); });
+    const S = list.map(b => { const s = new K.T.Sprite(new K.T.SpriteMaterial({ map: t, color: o.colour || '#E9DDD6', transparent: true, depthWrite: false, opacity: b[5] })); s.position.set(b[0], b[1], b[2]); s.scale.set(b[3], b[4], 1); s.renderOrder = 1; (o.in || K.root).add(s); return s; }); return { step: t2 => S.forEach((s, i) => { s.position.x = list[i][0] + 0.12 * Math.sin(t2 * 0.05 + i * 1.7); }), set: a => S.forEach((s, i) => { s.material.opacity = list[i][5] * a; }) }; };
+
+  /* ---------------- the lift on the cliff ---------------- 1 unit = 100 m. The shaft stands on (0, 0); the graph reaches out to −X */
+  A.CLIFF = { H: 3.26, U: 0.01 };
+  A.cliff = (K, o) => {
+    o = o || {}; const T = K.T, H = 3.26, g = K.group(o);
+    const list = [[1.05, 0.62, 0.92, 3.42, 11, 1.25, 0.75], [2.25, 0.9, 0.75, 3.05, 5, 1, 1], [0.25, 1.75, 0.55, 3.0, 7, 1, 1]];
+    const far = [[-1.5, 3.2, 0.42, 2.7, 21], [-2.6, 4.3, 0.5, 2.35, 22], [-3.5, 3.3, 0.36, 2.0, 23], [-4.7, 4.6, 0.6, 2.55, 24], [-6.0, 3.9, 0.45, 1.9, 25], [-0.5, 4.6, 0.5, 3.1, 26], [1.2, 4.2, 0.6, 3.3, 27], [3.2, 3.2, 0.7, 2.7, 28], [-7.4, 5.4, 0.7, 2.6, 29], [-5.4, 6.4, 0.6, 3.0, 30], [-2.0, 6.2, 0.6, 3.1, 31], [4.6, 5.0, 0.8, 3.0, 32], [-8.8, 4.6, 0.5, 2.0, 33]];
+    const T1 = [], pil = (x, y, r, h, seed, sx, sy, fine) => { const p = A.pillar(K, { in: g, at: [x, y, -0.35], r, h: h + 0.35, seed, sx: sx || 1, sy: sy || 1, m: fine ? 190 : 90, n: fine ? 230 : 110, cast: fine, receive: fine }), q = rng(seed * 31); for (let i = 0; i < (fine ? 46 : 16); i++) { const a = q() * TAU, k = Math.sqrt(q()) * 0.93, t = p.top(a, k); T1.push([x + t[0], y + t[1], h - 0.02, (fine ? 0.10 : 0.12) * (0.6 + 0.8 * q())]); } for (let i = 0; i < (fine ? 900 : 170); i++) { const a = q() * TAU, z = q() * (h - 0.1), rr = p.rad(a, z + 0.35); T1.push([x + Math.cos(a) * rr * (sx || 1) * 0.985, y + Math.sin(a) * rr * (sy || 1) * 0.985, z, (fine ? 0.03 : 0.05) + 0.05 * q()]); } };
+    list.forEach(p => pil(p[0], p[1], p[2], p[3], p[4], p[5], p[6], true)); far.forEach(p => pil(p[0], p[1], p[2], p[3], p[4], 1, 1, false));
+    // the valley floor: forest falling away to the left
+    const gz = (x, y) => -0.30 + 0.16 * fbm(x * 0.8 + 3, y * 0.8, 1, 3) - 0.05 + 0.24 * sm(-0.2, 1.4, x) * sm(-2.2, -0.2, y), m = 70, n = 44, gx = i => -10 + 17 * i / m, gy = j => -2.6 + 11 * j / n;
+    const gr = sheet(K, m, n, (i, j) => [gx(i), gy(j), gz(gx(i), gy(j))]); tint(K, gr, m, n, (i, j) => mix3(hex3('#2E4226'), hex3('#59683C'), fbm(gx(i) * 3, gy(j) * 3, 2, 4))); K.mesh(gr, 'matt', { in: g, m: { color: '#FFFFFF', vertexColors: true, roughness: 1, side: T.DoubleSide } });
+    { const q = rng(9); for (let i = 0; i < 5200; i++) { const x = -9.6 + 15 * q(), y = -2.3 + 8.5 * q() * q(); if (Math.abs(x) < 0.32 && y < 0.3) continue; T1.push([x, y, gz(x, y) - 0.005, 0.10 + 0.10 * q()]); } }
+    A.trees(K, T1, { in: g, seed: 5, colours: ['#2F4628', '#3C5A30', '#28401F', '#4A6636', '#5C6F3A'] });
+    // the tower: four legs, rails and cross-bracing, tied to the rock at every eighth of its height
+    const W = 0.17, D = 0.17, L = []; const steel = { color: '#8E9AA6', roughness: 0.45 };
+    for (const a of [-1, 1]) for (const b of [-1, 1]) K.rod([a * W, b * D, -0.05], [a * W, b * D, H + 0.06], 0.011, 'steel', { in: g, m: steel });
+    const br = []; for (let k = 0; k < 26; k++) { const z0 = k * H / 26, z1 = (k + 1) * H / 26; for (const b of [-1, 1]) { br.push([[-W, b * D, z0], [W, b * D, z0]]); br.push([[-W * b, b * D, z0], [W * b, b * D, z1]]); br.push([[b * W, -D, z0], [b * W, D, z0]]); if (b > 0) br.push([[b * W, -D, z0], [b * W, D, z1]]); } }
+    const bar = K.swarm(br.length, new T.CylinderGeometry(1, 1, 1, 6).rotateX(Math.PI / 2), 'steel', { in: g, m: steel }), qq = new T.Quaternion(), Z = new T.Vector3(0, 0, 1); br.forEach(([p, q], i) => { const d = new T.Vector3(q[0] - p[0], q[1] - p[1], q[2] - p[2]), l = d.length(); qq.setFromUnitVectors(Z, d.normalize()); bar.at(i, (p[0] + q[0]) / 2, (p[1] + q[1]) / 2, (p[2] + q[2]) / 2, [0.0045, 0.0045, l], qq.clone()); }); bar.done();
+    for (let k = 1; k <= 7; k++) K.rod([W, D, k * H / 8], [0.55, 0.5, k * H / 8 + 0.01], 0.009, 'steel', { in: g, m: steel });
+    // stations
+    K.box([0.62, 0.50, 0.03], 'matt', { in: g, at: [0.10, 0.08, -0.03], m: { color: '#8A857C' } }); const top = K.group({ in: g, at: [0.30, 0.16, H] }); K.box([0.36, 0.42, 0.02], 'matt', { in: top, at: [0.06, 0, -0.005], m: { color: '#8A857C' } }); K.box([0.30, 0.34, 0.10], 'glass', { in: top, at: [0.10, 0, 0.06], bevel: 0, m: { opacity: 0.18, color: '#FFE9BE' } }); K.box([0.42, 0.46, 0.022], 'gloss', { in: top, at: [0.08, 0, 0.125], m: { color: '#7A2F2A' } }); K.lamp('#FFD9A0', 0.35, { in: top, at: [0.08, 0, 0.09], range: 1.2 });
+    g.mist = A.mist(K, [[-1.2, 2.2, 0.35, 4.2, 1.1, 0.55], [-4.4, 2.6, 0.3, 5.5, 1.3, 0.62], [-3.0, 3.8, 0.9, 6.5, 1.4, 0.5], [1.9, 2.6, 0.7, 3.6, 1.2, 0.5], [-6.5, 3.4, 0.7, 5, 1.6, 0.6], [-1.0, 5.4, 1.4, 8, 1.6, 0.5], [2.8, -0.2, 0.05, 2.4, 0.5, 0.35]], { in: g, colour: o.mist || '#E7D3CB' });
+    return g;
+  };
+  /* the lift: a glass car with a lamp, drawn about 8 times too big so that it can be seen. z = 0 is its floor */
+  A.liftCar = (K, o) => {
+    o = o || {}; const g = K.group(o), w = 0.27, d = 0.27, h = 0.25; K.box([w, d, 0.018], 'steel', { in: g, at: [0, 0, 0.009] }); K.box([w, d, 0.022], 'gloss', { in: g, at: [0, 0, h], m: { color: '#C23B2E' } });
+    for (const a of [-1, 1]) for (const b of [-1, 1]) K.box([0.012, 0.012, h], 'steel', { in: g, at: [a * (w / 2 - 0.006), b * (d / 2 - 0.006), h / 2] });
+    K.box([w * 0.95, d * 0.95, h * 0.9], 'glass', { in: g, at: [0, 0, h / 2], bevel: 0, m: { opacity: 0.16, color: '#FFF0CF', side: K.T.FrontSide } }); K.box([w * 0.8, d * 0.8, 0.006], 'glow', { in: g, at: [0, 0, h - 0.016], m: { color: '#FFE7B0' } }); K.lamp('#FFDCA0', 0.5, { in: g, at: [0, -0.05, h * 0.6], range: 1.6 }); for (const s of [-1, 1]) K.rod([s * w * 0.3, 0, h], [s * w * 0.3, 0, h + 0.03], 0.008, 'steel', { in: g }); K.box([0.02, d * 0.8, 0.05], 'steel', { in: g, at: [0, 0, h + 0.035] }); return g;
+  };
 })();
