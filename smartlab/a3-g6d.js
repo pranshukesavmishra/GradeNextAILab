@@ -259,4 +259,7 @@
     m.set = s => { U.cv.value = clamp(s.cover, 0, 1); U.dk.value = clamp(s.dark || 0, 0, 1); U.rn.value = clamp(s.rain || 0, 0, 1); U.off.value.set(s.e || 0, s.n || 0); if (s.day != null) U.day.value = clamp(s.day, 0, 1); const L = K.sc.sun; if (L._k0 == null) L._k0 = L.intensity; L.intensity = L._k0 * (1 - 0.88 * sm(0.45, 0.95, U.cv.value)) * (s.day == null ? 1 : 0.04 + 0.96 * U.day.value); return m; };
     return m;
   };
+
+  /* snow that lies on whatever faces up in a group, and leaves trunks and undersides as they are. Returns set(0…1) */
+  A3.snowOn = (g) => { const U = { value: 0 }, seen = new Set(); g.traverse(o => { const m = o.material; if (!m || seen.has(m) || !m.isMeshStandardMaterial) return; seen.add(m); m.onBeforeCompile = sh => { sh.uniforms.sno = U; sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vSn;').replace('#include <defaultnormal_vertex>', '#include <defaultnormal_vertex>\n{ vec3 wn = objectNormal;\n#ifdef USE_INSTANCING\nwn = mat3(instanceMatrix) * wn;\n#endif\nvSn = normalize(mat3(modelMatrix) * wn).z; }'); sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vSn; uniform float sno;').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.94, 0.96, 0.99), sno * smoothstep(0.35, 0.72, gl_FrontFacing ? vSn : -vSn));'); }; m.customProgramCacheKey = () => 'snowOn'; m.needsUpdate = true; }); return v => { U.value = clamp(v, 0, 1); }; };
 })();

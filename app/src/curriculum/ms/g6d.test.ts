@@ -518,7 +518,7 @@ describe("6D-3 The Weather Station — the lab as a student runs it", () => {
       [{ setup: "barometer" }, "dip"], [{ setup: "barometer", d: 1200 }, "still"], [{ setup: "barometer", Pc: 1015 }, "still"], [{ setup: "barometer", Pc: 1032 }, "bump"], [{ setup: "barometer", Pc: 960, d: 0 }, "dip"], [{ setup: "barometer", job: "hill" }, "stay"], [{ setup: "barometer", job: "hill", H: 10 }, "still"], [{ setup: "barometer", job: "hill", H: 500 }, "stay"],
       [{ setup: "humidity" }, "many"], [{ setup: "humidity", rh: 90, cubes: 3 }, "once"], [{ setup: "humidity", rh: 100, cubes: 1 }, "once"], [{ setup: "humidity", rh: 10, cubes: 16 }, "never"], [{ setup: "humidity", tool: "whirl" }, "stop"], [{ setup: "humidity", tool: "whirl", rh: 100 }, "same"],
       [{ setup: "precipitation" }, "same"], [{ setup: "precipitation", w: 5 }, "same"], [{ setup: "precipitation", shape: "funnel", h: 0.7 }, "deeper"], [{ setup: "precipitation", shape: "funnel", h: 0.7, fall: 305 }, "deeper"], [{ setup: "precipitation", snow: true, gust: 5, h: 1.5 }, "less"], [{ setup: "precipitation", snow: true }, "same"],
-      [{ setup: "wind" }, "away"], [{ setup: "wind", u: 0 }, "nowhere"], [{ setup: "wind", u: 1, from: 337.5 }, "away"], [{ setup: "wind", u: 15, from: 90 }, "away"], [{ setup: "station" }, "coming"], [{ setup: "station", day: "B" }, "fine"]];
+      [{ setup: "wind" }, "away"], [{ setup: "wind", u: 0 }, "nowhere"], [{ setup: "wind", u: 1, from: 337.5 }, "away"], [{ setup: "wind", u: 15, from: 90 }, "away"], [{ setup: "station" }, "pour"], [{ setup: "station", day: "A", visit: 3 }, "coming"], [{ setup: "station", day: "A", visit: 6 }, "cleared"], [{ setup: "station", day: "B", visit: 4 }, "fine"]];
     for (const [o, want] of cases) {
       const S = run(o), Q = M.PREDICT[String(S.p.setup)]; expect([JSON.stringify(o), S.fin?.a]).toEqual([JSON.stringify(o), want]);
       expect((typeof Q.options === "function" ? Q.options(S) : Q.options).map((q) => q.v)).toContain(want); words(S);
@@ -542,8 +542,14 @@ describe("6D-3 The Weather Station — the lab as a student runs it", () => {
     for (const [d, f, before] of [["A", 39, 2], ["C", 41, 1.5], ["D", 31, 2.4]] as const) { const a = W.weatherDay(d, f - before), top = W.wetBulb(a.T, a.Td, 101325, 6.62e-4); for (let h = f - before; h < f + 8; h += 0.1) expect(W.weatherDay(d, h).Td).toBeLessThan(top + 0.1); expect(W.weatherDay(d, f + 5).Td).toBeLessThan(a.Td - 5); }
   });
 
-  it("counts the cup wheel for ten seconds: one turn there is one metre a second, and the drawn cups have turned as often", () => {
-    for (const u of [0, 1, 5, 15]) { const S = start({ setup: "wind", u }); for (let t = 0; t < 6; t += 0.05) M.step(S, 0.05); expect(S.turns as number).toBeCloseTo(u, 1); expect((S.spin as number) / 2 / Math.PI).toBeCloseTo(u * 6 * 2.5 / 10, 0); }
+  it("times the cup wheel for ten seconds at its own pace, one turn for each metre a second, and tells the wind only when the student has given a count", () => {
+    const W = engine.InsightLab.models["g6d-weather-station"] as unknown as { onDrag: (S: St, e: P) => void; measured: (S: St) => boolean };
+    for (const u of [0, 1, 5, 15]) {
+      const S = start({ setup: "wind", u }), go = (t0: number) => { for (let t = 0; t < t0 - 1e-9; t += 0.05) M.step(S, 0.05); }; go(3); expect(S.clock).toBe(0);
+      const a = S.spin as number; W.onDrag(S, { id: "watch", phase: "start", x: 0, y: 0, dx: 0, dy: 0 }); go(10.1); expect(S.clock).toBe(10); expect(S.turns as number).toBeCloseTo(u, 1); expect(((S.spin as number) - a) / 2 / Math.PI).toBeCloseTo(u * 1.01, 1);
+      expect(W.measured(S)).toBe(u === 0); S.p.mine = Math.max(1, u); expect(W.measured(S)).toBe(true);
+      W.onDrag(S, { id: "watch", phase: "start", x: 0, y: 0, dx: 0, dy: 0 }); expect(S.clock).toBe(0); expect(S.p.mine).toBe(0);                    // count again
+    }
   });
 
   it("scores a launch only when the balloon has flown, and wins only from the wind's side", () => {
