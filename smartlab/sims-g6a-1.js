@@ -1935,10 +1935,11 @@ function putBack(S) {
     K.cyl(0.0085, 0.020, 'stone', { at: [STONE_AT[0], STONE_AT[1], STONE_AT[2] - 0.004], m: { color: '#7FA0B8' } });
     const strip = mode === 'shoal' ? null : A.powerStrip(K, ['LAMP', 'FILTER', 'AIR', 'HEATER'], { at: [-0.195, -0.265, 0], pitch: 0.074 });
     const leads = strip ? PLUGS.map((k, i) => A.lead(K, ['#23272D', '#2B3138', '#3A6EA5', '#23272D'][i], 0.0021)) : [];
-    const nf = 80, fish = A.fishSwarm(K, nf, 'neon', FISH_L * 1.35, { ns: 30, na: 22 }), dead = A.fishSwarm(K, 24, 'neon', FISH_L, { ns: 24, na: 18 }), ang = mode === 'shoal' ? A.fishSwarm(K, 1, 'angel', 0.062, { ns: 60, na: 40 }) : null;
+    const nf = 80, fish = A.fishSwarm(K, nf, 'neon', FISH_L * 1.35, { ns: 24, na: 16 }), dead = A.fishSwarm(K, 24, 'neon', FISH_L, { ns: 24, na: 18 }), ang = mode === 'shoal' ? A.fishSwarm(K, 1, 'angel', 0.062, { ns: 60, na: 40 }) : null;
     const nb = 90, bub = K.swarm(nb, 0.0021, 'glass', { m: { opacity: 0.35, color: '#F2FDFF' }, seg: 12, order: 3 }), prl = K.swarm(90, 0.0011, 'glass', { m: { opacity: 0.6, color: '#FFFFFF' }, seg: 8, order: 3 }), HB = i => { const v = Math.sin(i * 91.7) * 43758.5; return v - Math.floor(v); };
-    const plugK = PLUGS.map(k => S.p[k] ? 0 : 1);
+    const plugK = PLUGS.map(k => S.p[k] ? 0 : 1); let shared = false;
     return s => {
+      if (!shared) { shared = true; A.shareClear(sc.scene); }
       const p = s.p, y = s.tank.y, f = s.tank.flux, zw = surfaceZ(s), lit = fastOf(s) > 0.5 ? (p.lamp && p.photo > 0 ? 0.8 * clamp(0.35 + 0.65 * p.lampW / 20, 0, 1.5) : 0) : f.lampW > 0 ? clamp(0.35 + 0.65 * f.lampW / 20, 0, 1.5) : 0, day = dayOf(s), stir = (p.filter ? 0.4 : 0) + (p.pump ? 0.6 : 0);
       bench.wall.material.color.setScalar(0.05 + 0.90 * day); sc.scene.environmentIntensity = 0.22 + 0.38 * day; sc.sun.intensity = 0.55 + 1.85 * day; sc.sun.color.set(day > 0.4 ? '#FFF3E2' : '#9DB8FF');
       tk.set(zw, algaeOf(s), lit, day, stir, s.ta); fl.run(p.filter, y[V1] / Math.max(1e-6, (s.vref || [6])[0]), clamp(y[DC] / 4000, 0, 1), s.ta); fl.open(!!p.cutFilter); ht.heat(p.heater && s.tank.heatOn ? 1 : 0); pm.run(p.pump, s.ta);
