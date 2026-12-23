@@ -174,6 +174,7 @@
      SETTING UP AND RUNNING
      ============================================================ */
   function setup(S) {
+    S._places = null;                                   // a fresh start: the labels find their places again
     const p = S.p, fresh = p.pre; if (S._lastSetup !== undefined && S._lastSetup !== p.setup && !p.pre) p.say = ''; p.pre = 0; S._lastSetup = p.setup;
     if (p.setup === 'together') p.dist = clamp(p.dist, 3, 20);
     S.ts = 0; S.touch = null; S.choice = null; S.list = null; S.forget = null;
@@ -627,7 +628,7 @@
     readouts,
     equation,
     eqNote: EQ_NOTE,
-    plain: S => Q(S) && !S._done && !S._free ? 'You will find the idea here once you have seen what happens.' : ({ receptors: 'two touches feel like two only if they land on different receptors; the nearer the receptors, the finer the touch', pathway: 'time = length of the road ÷ speed of the fibre; wrapped fibres are fast, bare ones slow', processing: 'time to answer = time for the nerves + time to choose; more choices, more choosing', reflex: 'a reflex turns round in the spinal cord, so it is over before the brain hears of it', memory: 'a memory is stored, fades, and is built again each time; going over it makes it last', together: 'you catch it if seeing + deciding + moving takes less time than the ball' })[S.p.setup],
+    plain: S => !ready(S) || Q(S) && !S._done && !S._free ? 'You will find the idea here once you have seen what happens.' : ({ receptors: 'two touches feel like two only if they land on different receptors; the nearer the receptors, the finer the touch', pathway: 'time = length of the road ÷ speed of the fibre; wrapped fibres are fast, bare ones slow', processing: 'time to answer = time for the nerves + time to choose; more choices, more choosing', reflex: 'a reflex turns round in the spinal cord, so it is over before the brain hears of it', memory: 'a memory is stored, fades, and is built again each time; going over it makes it last', together: 'you catch it if seeing + deciding + moving takes less time than the ball' })[S.p.setup],
 
     problems: [
       { source: 'CAST pattern · analysing data', params: preset({ tmode: 'weight', base: 400, added: 10 }),

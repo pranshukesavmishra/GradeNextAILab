@@ -328,6 +328,7 @@
      SETTING UP AND RUNNING
      ============================================================ */
   function setup(S) {
+    S._places = null;                                   // a fresh start: the labels find their places again
     const p = S.p, first = S._lastSetup === undefined, fresh = p.pre;
     if (first ? p.setup !== BASE.setup : (!p.pre && S._lastSetup !== p.setup)) Object.assign(p, SETUP_DEFAULTS[p.setup] || {}, { say: '' });
     p.pre = 0; S._lastSetup = p.setup; const newSetup = S._lastS !== p.setup; S._lastS = p.setup; if (window.A3) window.A3.quiz.sync(S, askKey(p), fresh || newSetup); S.race = 0; S.snap = false;     // a new question: a new prediction
@@ -370,7 +371,7 @@
   const g3 = () => window.A3 ? window.A3.GL() : null, a3 = () => window.A3, uni = (a, b, u) => a.map((x, i) => x + (b[i] - x) * u);
 
   /* ---------- the question of each set-up, and what counts as its evidence (A3.quiz) ---------- */
-  const Q = S => a3() ? a3().quiz.get(S, question, evidence) : null, said = S => S.p.say === '' || S.p.say == null ? -1 : +S.p.say, wait = S => { const A = Q(S); return !!A && said(S) < 0; };
+  const Q = S => a3() && S._lastS === S.p.setup ? a3().quiz.get(S, question, evidence) : null, said = S => S.p.say === '' || S.p.say == null ? -1 : +S.p.say, wait = S => { const A = Q(S); return !!A && said(S) < 0; };
   const levelNow = p => { const Z = zoomAt(p.path, p.zoom); return Z.t > 0.5 && Z.b ? Z.i + 1 : Z.i; };
   const failBand = t => t == null ? 4 : t < 90 ? 0 : t < 5400 ? 1 : t < 172800 ? 2 : 3;
   function question(S) {
@@ -811,7 +812,7 @@
     readouts,
     equation,
     eqNote: EQ_NOTE,
-    plain: S => Q(S) && !S._done && !S._free ? 'You will find the idea here once you have seen what happens.' : ({ hierarchy: 'molecules build organelles, organelles build cells, then tissues, organs, systems and a whole living thing', special: 'a cell’s shape fits its job: a disc folds through, a long nerve has no gaps to cross, hairs add surface', tissues: 'many cells of one kind working together do what one cell cannot', organs: 'an organ needs all its tissues: slime protects, glands make acid, muscle grinds, blood supplies', systems: 'the first organ to matter is the one the body has the least store of: oxygen, then heat, then water, then food' })[S.p.setup],
+    plain: S => S._lastS !== S.p.setup || Q(S) && !S._done && !S._free ? 'You will find the idea here once you have seen what happens.' : ({ hierarchy: 'molecules build organelles, organelles build cells, then tissues, organs, systems and a whole living thing', special: 'a cell’s shape fits its job: a disc folds through, a long nerve has no gaps to cross, hairs add surface', tissues: 'many cells of one kind working together do what one cell cannot', organs: 'an organ needs all its tissues: slime protects, glands make acid, muscle grinds, blood supplies', systems: 'the first organ to matter is the one the body has the least store of: oxygen, then heat, then water, then food' })[S.p.setup],
 
     problems: [
       { source: 'CAST pattern · scale and proportion', params: preset({ setup: 'hierarchy', path: 'human', animal: 'mouse' }),

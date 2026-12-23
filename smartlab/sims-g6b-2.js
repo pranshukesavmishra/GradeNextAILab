@@ -387,6 +387,7 @@
      SETTING UP AND RUNNING
      ============================================================ */
   function setup(S) {
+    S._places = null;                                   // a fresh start: the labels find their places again
     const p = S.p, first = S._lastSetup === undefined;
     // a new set-up chosen from the list, the tabs or a link opens with its own pace; a preset brings its own
     if (first ? p.setup !== BASE.setup : (!p.pre && S._lastSetup !== p.setup)) Object.assign(p, SETUP_DEFAULTS[p.setup] || {}, { say: '' });
@@ -597,7 +598,7 @@
   /* ---------- the student predicts first: a question for every set-up, its answers, and which the model gives ---------- */
   /* the flow of every experiment: a question; the apparatus waits at time zero until the student answers; it runs;
      and the answer is judged only when the evidence is in (A3.quiz keeps the question as it was asked) */
-  const Q = S => a3() ? a3().quiz.get(S, question, evidence) : null, wait = S => { const A = Q(S); return !!A && said(S) < 0; };
+  const Q = S => a3() && S._lastS === S.p.setup ? a3().quiz.get(S, question, evidence) : null, wait = S => { const A = Q(S); return !!A && said(S) < 0; };
   function evidence(S, A) {
     const p = S.p;
     if (p.setup === 'membrane') return p.fill === 'starch' && p.bath === 'iodine' ? S.ts >= 600 && boundOf(S.bag) > 0.3 : S.ts >= 1800;
@@ -1213,7 +1214,7 @@
     readouts,
     equation,
     eqNote: EQ_NOTE,
-    plain: S => Q(S) && !S._done && !S._free ? 'You will find the idea here once you have seen what happens.' : ({ membrane: 'small things pass through the pores and big ones cannot; water moves toward the side with more dissolved in it', wall: 'water moves toward the saltier side; a wall pushes back, a bare membrane tears', nucleus: 'the nucleus sends the instructions; when the old ones are used up, only new ones can build', mito: 'food + oxygen → carbon dioxide + water + energy, in every living cell, day and night', chloro: 'light + water + carbon dioxide → sugar + oxygen, only where there are chloroplasts', size: 'twice as wide = 4 times the surface but 8 times the inside, so big cells feed slowly' })[S.p.setup],
+    plain: S => S._lastS !== S.p.setup || Q(S) && !S._done && !S._free ? 'You will find the idea here once you have seen what happens.' : ({ membrane: 'small things pass through the pores and big ones cannot; water moves toward the side with more dissolved in it', wall: 'water moves toward the saltier side; a wall pushes back, a bare membrane tears', nucleus: 'the nucleus sends the instructions; when the old ones are used up, only new ones can build', mito: 'food + oxygen → carbon dioxide + water + energy, in every living cell, day and night', chloro: 'light + water + carbon dioxide → sugar + oxygen, only where there are chloroplasts', size: 'twice as wide = 4 times the surface but 8 times the inside, so big cells feed slowly' })[S.p.setup],
 
     problems: [
       { source: 'CAST pattern · osmosis in a model cell', params: preset({ fill: 'sucrose', cIn: 0.6, bath: 'water' }),

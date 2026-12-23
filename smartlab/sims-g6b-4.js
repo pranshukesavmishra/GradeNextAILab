@@ -170,6 +170,7 @@
      SETTING UP AND RUNNING
      ============================================================ */
   function setup(S) {
+    S._places = null;                                   // a fresh start: the labels find their places again
     const p = S.p, first = S._lastSetup === undefined, fresh = p.pre;
     if (first ? p.setup !== BASE.setup : (!p.pre && S._lastSetup !== p.setup)) Object.assign(p, SETUP_DEFAULTS[p.setup] || {}, { say: '' });
     p.pre = 0; S._lastSetup = p.setup; const newSetup = S._lastS !== p.setup; S._lastS = p.setup; if (window.A3) window.A3.quiz.sync(S, askKey(p), fresh || newSetup); S.run = 0; S.beatN = 0; S.cutN = 0; S.mine = []; S.me = { st: 'ready', w: 1.9, tf: 0 }; S._mr = rng(77 + p.seed * 31);     // a new question: a new prediction
@@ -206,7 +207,7 @@
   const g3 = () => window.A3 ? window.A3.GL() : null, a3 = () => window.A3;
 
   /* ---------- the question of each bench, and what counts as its evidence (A3.quiz) ---------- */
-  const Q = S => a3() ? a3().quiz.get(S, question, evidence) : null, said = S => S.p.say === '' || S.p.say == null ? -1 : +S.p.say, wait = S => { const A = Q(S); return !!A && said(S) < 0; };
+  const Q = S => a3() && S._lastS === S.p.setup ? a3().quiz.get(S, question, evidence) : null, said = S => S.p.say === '' || S.p.say == null ? -1 : +S.p.say, wait = S => { const A = Q(S); return !!A && said(S) < 0; };
   const extraOf = p => { const a = kidneyRun(p).at(240).urine, b = kidneyRun(Object.assign({}, p, { kind: 'none' })).at(240).urine; return { a, b, share: p.kind === 'none' ? 0 : (a - b) / (p.drink * 1000) }; };
   function question(S) {
     const p = S.p;
@@ -548,7 +549,7 @@
     readouts,
     equation,
     eqNote: EQ_NOTE,
-    plain: S => Q(S) && !S._done && !S._free ? 'You will find the idea here once you have seen what happens.' : ({ digestive: 'speed of digestion = how warm × how well the enzyme keeps its shape', excretory: 'too much water → less ADH → fewer water doors → more urine, until the body is back to normal', circulatory: 'blood pumped each minute = beats each minute × blood in each beat', respiratory: 'more room in the chest → lower pressure → outside air pushes in', muscular: 'pull × its distance from the elbow = weight × its distance from the elbow', nervous: 'time to react = signal in + deciding + signal out; the longer it takes, the further the ruler falls' })[S.p.setup],
+    plain: S => S._lastS !== S.p.setup || Q(S) && !S._done && !S._free ? 'You will find the idea here once you have seen what happens.' : ({ digestive: 'speed of digestion = how warm × how well the enzyme keeps its shape', excretory: 'too much water → less ADH → fewer water doors → more urine, until the body is back to normal', circulatory: 'blood pumped each minute = beats each minute × blood in each beat', respiratory: 'more room in the chest → lower pressure → outside air pushes in', muscular: 'pull × its distance from the elbow = weight × its distance from the elbow', nervous: 'time to react = signal in + deciding + signal out; the longer it takes, the further the ruler falls' })[S.p.setup],
 
     problems: [
       { source: 'CAST pattern · analysing data', params: preset({ setup: 'digestive', temp: 27 }),

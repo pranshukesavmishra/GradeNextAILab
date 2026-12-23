@@ -201,6 +201,7 @@
      SETTING UP AND RUNNING
      ============================================================ */
   function setup(S) {
+    S._places = null;                                   // a fresh start: the labels find their places again
     const p = S.p, first = S._lastSetup === undefined, fresh = p.pre;
     if (first ? p.setup !== BASE.setup : (!p.pre && S._lastSetup !== p.setup)) Object.assign(p, SETUP_DEFAULTS[p.setup] || {}, { say: '' });
     p.pre = 0; S._lastSetup = p.setup; const newSetup = S._lastS !== p.setup; S._lastS = p.setup; if (window.A3) window.A3.quiz.sync(S, askKey(p), fresh || newSetup); S.beatN = 0; S.beat = 0; S.br = 0; S.brN = 0; S.flow = 0; S.door = 0;     // a new question: a new prediction
@@ -552,7 +553,7 @@
     readouts,
     equation,
     eqNote: EQ_NOTE,
-    plain: S => Q(S) && !S._done && !S._free ? 'You will find the idea here once you have seen what happens.' : ({ meal: 'blood sugar = what comes in from gut and liver − what the muscles and brain take out', oxygen: 'more CO₂ in the blood → the brain orders more breathing', move: 'force = how many fibres are called up × how fresh they are', balance: 'water in the body = what you drink − sweat − urine', exercise: 'oxygen delivered = beats × blood in each beat × oxygen in the blood', break: 'when one part does less, another must do more, until it reaches its own limit' })[S.p.setup],
+    plain: S => !ready(S) || Q(S) && !S._done && !S._free ? 'You will find the idea here once you have seen what happens.' : ({ meal: 'blood sugar = what comes in from gut and liver − what the muscles and brain take out', oxygen: 'more CO₂ in the blood → the brain orders more breathing', move: 'force = how many fibres are called up × how fresh they are', balance: 'water in the body = what you drink − sweat − urine', exercise: 'oxygen delivered = beats × blood in each beat × oxygen in the blood', break: 'when one part does less, another must do more, until it reaches its own limit' })[S.p.setup],
 
     problems: [
       { source: 'CAST pattern · systems and system models', params: preset({ setup: 'exercise', power: 120, fit: 'untrained', age: 15, mass: 60, ride: 6 }),
