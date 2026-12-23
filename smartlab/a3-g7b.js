@@ -99,7 +99,7 @@
   A.card = (K, w, h, lines, o) => {                          // a folded name card
     const g = K.group(o), b = K.group({ in: g }); b.rotation.x = -0.38; K.box([w, 0.0008, h], 'paper', { in: b, at: [0, 0, h / 2], bevel: 0 }); const c = K.group({ in: g, at: [0, h * 0.74, 0] }); c.rotation.x = 0.38; K.box([w, 0.0008, h], 'paper', { in: c, at: [0, 0, h / 2], bevel: 0 });
     const s = K.screen(w, h, { in: b, at: [0, -0.0006, h / 2], rot: [Math.PI / 2, 0, 0], px: 512, lit: false, clear: true, rough: 0.9 });
-    g.write = L => { s.paint(L.join('|'), (x, W1, H) => { x.fillStyle = INK; x.textAlign = 'center'; x.textBaseline = 'middle'; const n = L.length, fs = H / (n + 0.55); L.forEach((t, i) => { x.font = (i ? '500 ' : '700 ') + fs * (i ? 0.72 : 0.86) + 'px ' + F; x.fillText(t, W1 / 2, H * (i + 0.72) / (n + 0.45), W1 * 0.94); }); }); return g; }; g.write(lines); K.keep(b, w, 0.01, h); return g;
+    g.write = L => { s.paint(L.join('|'), (x, W1, H) => { x.fillStyle = INK; x.textAlign = 'center'; x.textBaseline = 'middle'; const n = L.length, fs = H / (n + 0.55); L.forEach((t, i) => { x.font = (i && !(o && o.even) ? '500 ' : '700 ') + fs * (i && !(o && o.even) ? 0.72 : 0.86) + 'px ' + F; x.fillText(t, W1 / 2, H * (i + 0.72) / (n + 0.45), W1 * 0.94); }); }); return g; }; g.write(lines); K.keep(b, w, 0.01, h); return g;
   };
 
   /* ---------- the bench of a careful chemist ---------- */
@@ -396,6 +396,8 @@
   };
   /* what lies under a panel cannot be grasped through it */
   A.cover = (x, y, w, h) => { const R = typeof window !== 'undefined' && window.__R; if (R && R.handles) R.handles = R.handles.filter(q => q.x < x - 4 || q.x > x + w + 4 || q.y < y - 4 || q.y > y + h + 4); };
+  /* a tag in a fixed place: its top edge hangs dy px under a point of the bench, and it never moves aside. t: words, or [words, small words] */
+  A.tag = (g, S, at, t, dy) => { const q = window.GL3.at(S, at), c = g.ctx, L = Array.isArray(t) ? t : [t], fs = g.w < 640 ? 10.5 : 12.5; c.save(); c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = '700 ' + fs + 'px ' + F; let w = c.measureText(L[0]).width; c.font = '500 ' + (fs - 1.5) + 'px ' + F; if (L[1]) w = Math.max(w, c.measureText(L[1]).width); w += 14; const h = fs + 9 + (L[1] ? fs + 1 : 0), x = clamp(q.x, w / 2 + 4, g.w - w / 2 - 4), y = q.y + (dy || 0); c.fillStyle = 'rgba(9,13,23,.90)'; c.strokeStyle = 'rgba(190,205,235,.45)'; c.lineWidth = 1; c.beginPath(); c.roundRect(x - w / 2, y, w, h, 5); c.fill(); c.stroke(); c.fillStyle = '#F2F6FF'; c.font = '700 ' + fs + 'px ' + F; c.fillText(L[0], x, y + 4.5 + fs / 2); if (L[1]) { c.fillStyle = '#B9C6E2'; c.font = '500 ' + (fs - 1.5) + 'px ' + F; c.fillText(L[1], x, y + 5.5 + fs * 1.5); } c.restore(); };
   /* one small button on the stage, centred at x, y */
   A.chip = (g, S, x, y, w, h, t, key, v, on, gold) => { const c = g.ctx; c.save(); c.fillStyle = gold ? 'rgba(60,44,10,.92)' : 'rgba(20,28,46,.92)'; c.strokeStyle = gold ? '#FFD36B' : 'rgba(190,205,240,.8)'; c.lineWidth = gold ? 1.8 : 1.2; c.beginPath(); c.roundRect(x - w / 2, y - h / 2, w, h, 6); c.fill(); c.stroke(); c.fillStyle = gold ? '#FFE3A0' : '#F2F6FF'; c.font = '700 ' + (h < 24 ? 12 : 14) + 'px ' + F; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(t, x, y + 0.5, w - 4); c.restore(); (S._chips = S._chips || []).push([x - w / 2 - 1, y - h / 2 - 1, w + 2, h + 2, key, v, on]); };
   /* room for a strip: the camera draws back a little so that the bench moves up. want 0 or 1; dy: how much bench is added at the front. Call it before G.draw */
