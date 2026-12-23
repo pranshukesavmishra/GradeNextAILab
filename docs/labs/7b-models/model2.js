@@ -174,7 +174,7 @@
     scoop(s, j, ids) {
       const f = REACT[s.rx].outs[j].f, need = count(f), under = s.atoms.filter(a => a.in === null && (!ids || ids.includes(a.id))), take = [], extra = [], left = Object.assign({}, need);
       under.forEach(a => { if (left[a.el] > 0) { left[a.el]--; take.push(a); } else extra.push(a); }); const gaps = {}; for (const e in left) if (left[e] > 0) gaps[e] = left[e];
-      const closed_ = Object.keys(gaps).length === 0; if (closed_) { const mol = f + '#' + (s.made.length + 1); take.forEach(a => { a.in = mol; }); s.made.push({ f, mol, ids: take.map(a => a.id) }); }
+      const closed_ = Object.keys(gaps).length === 0; if (closed_) { s.mk = (s.mk || 0) + 1; const mol = f + '#' + s.mk; take.forEach(a => { a.in = mol; }); s.made.push({ f, mol, ids: take.map(a => a.id) }); }
       return { closed: closed_, gaps, taken: take.map(a => a.id), tooMany: ids ? extra.map(a => a.id) : [] };
     },
     unmake(s, mol) { const k = s.made.findIndex(q => q.mol === mol); if (k < 0) return false; s.made.splice(k, 1); s.atoms.forEach(a => { if (a.in === mol) a.in = null; }); return true; },
