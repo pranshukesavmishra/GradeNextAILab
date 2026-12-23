@@ -28,4 +28,17 @@ export const LABS_8A: MsLab[] = [
       { value: "robot", label: "The robot that reads only your report", teaches: ["A4.5"] },
     ],
   },
+  {
+    id: "g8a-collisions", grade: 8, unit: "A", topics: ["A5", "A6"], subject: "physics",
+    name: "Collisions and the Third Law",
+    setups: [
+      { value: "throw", label: "What does a rocket push against?", teaches: ["A5.1", "A5.2"] },
+      { value: "couple", label: "If the wagon pulls back as hard, how does a train start?", teaches: ["A5.2"] },
+      { value: "ram", label: "Heavy meets light: who feels the bigger push?", teaches: ["A5.3"] },
+      { value: "crumple", label: "Is a stronger front a safer front?", teaches: ["A6.2", "A5.4"] },
+      { value: "build", label: "The workshop: limits, aims and a front of your own", teaches: ["A6.1", "A6.3", "A5.4"] },
+      { value: "trial", label: "Three designs, one wall", teaches: ["A5.5", "A6.4"] },
+      { value: "promise", label: "Sign for it: the best design and its price", teaches: ["A6.5", "A5.5"] },
+    ],
+  },
 ];
