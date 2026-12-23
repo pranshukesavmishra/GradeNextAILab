@@ -181,7 +181,7 @@
   const is = v => S => S.p.setup === v;
   const isAny = (...v) => S => v.includes(S.p.setup);
   const BASE = {
-    setup: 'exercise',
+    setup: 'meal',
     carbs: 75, food: 'drink', diab: 'none', insulin: false, walkW: 0, walkAt: 30, walkMin: 30,
     gas: 'co2', power: 120, fit: 'untrained', age: 15, mass: 60, airT: 20, rh: 50, drink: 0, ride: 6, fault: 'anaemia',
     mus: 'hand', force: 30, fatigue: true, loss: 0, reinn: false, seed: 1,
@@ -552,6 +552,7 @@
     readouts,
     equation,
     eqNote: EQ_NOTE,
+    plain: S => Q(S) && !S._done && !S._free ? 'You will find the idea here once you have seen what happens.' : ({ meal: 'blood sugar = what comes in from gut and liver − what the muscles and brain take out', oxygen: 'more CO₂ in the blood → the brain orders more breathing', move: 'force = how many fibres are called up × how fresh they are', balance: 'water in the body = what you drink − sweat − urine', exercise: 'oxygen delivered = beats × blood in each beat × oxygen in the blood', break: 'when one part does less, another must do more, until it reaches its own limit' })[S.p.setup],
 
     problems: [
       { source: 'CAST pattern · systems and system models', params: preset({ setup: 'exercise', power: 120, fit: 'untrained', age: 15, mass: 60, ride: 6 }),
@@ -582,9 +583,9 @@
     ],
 
     walkthrough: [
+      { title: 'From gut to muscle', ask: 'Drink 75 g of glucose. Where does it go?', reveal: '<b>Gut → portal vein → liver → heart → every cell.</b> Insulin from the pancreas lets muscles take it in; glucose peaks near 8 mmol/L and is back under 7.8 by 2 h.', params: preset({ setup: 'meal' }) },
       { title: 'Why do we breathe harder?', ask: 'Breathe 5 % CO₂ with plenty of oxygen. Will your breathing change?', reveal: '<b>It nearly quadruples.</b> The brain watches CO₂ closely: each mmHg extra adds 2 L/min. Exercise makes more CO₂ — that, not a shortage of O₂, is what drives the breathing.', params: preset({ setup: 'oxygen', gas: 'co2' }) },
       { title: 'And thin air?', ask: 'Breathe 12 % O₂, as on a high mountain. Breathing must shoot up?', reveal: '<b>Only a little.</b> O₂ falls to ~40 mmHg and SpO₂ to ~75 %, yet breathing rises a few L/min: blowing off CO₂ brakes it again.', params: preset({ setup: 'oxygen', gas: 'hypox' }) },
-      { title: 'From gut to muscle', ask: 'Drink 75 g of glucose. Where does it go?', reveal: '<b>Gut → portal vein → liver → heart → every cell.</b> Insulin from the pancreas lets muscles take it in; glucose peaks near 8 mmol/L and is back under 7.8 by 2 h.', params: preset({ setup: 'meal' }) },
       { title: 'Small units first', ask: 'Hold 50 % of your best. What does the brain’s signal do while you hold?', reveal: '<b>It keeps rising.</b> Tired units pull less, so the brain recruits more to keep the force. After about a minute none are left: the force falls.', params: preset({ setup: 'move', force: 50 }) },
       { title: 'One limit at a time', ask: 'Ride at 100 W, then break the blood with anaemia. Which system works harder?', reveal: '<b>The heart.</b> Each litre carries 40 % less oxygen, so the heart pumps faster to deliver the same — and once it is at its maximum, lactate climbs.', params: preset({ setup: 'break', fault: 'anaemia' }) },
       { title: 'Water and the heat', ask: 'Two hours at 32 °C without drinking: what happens to the heart rate?', reveal: '<b>It drifts up</b> as water lost from the plasma leaves less blood for each beat, while the kidneys make almost no urine to save water.', params: preset({ setup: 'balance', airT: 32, drink: 0 }) }

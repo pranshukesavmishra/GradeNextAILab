@@ -548,6 +548,7 @@
     readouts,
     equation,
     eqNote: EQ_NOTE,
+    plain: S => Q(S) && !S._done && !S._free ? 'You will find the idea here once you have seen what happens.' : ({ digestive: 'speed of digestion = how warm × how well the enzyme keeps its shape', excretory: 'too much water → less ADH → fewer water doors → more urine, until the body is back to normal', circulatory: 'blood pumped each minute = beats each minute × blood in each beat', respiratory: 'more room in the chest → lower pressure → outside air pushes in', muscular: 'pull × its distance from the elbow = weight × its distance from the elbow', nervous: 'time to react = signal in + deciding + signal out; the longer it takes, the further the ruler falls' })[S.p.setup],
 
     problems: [
       { source: 'CAST pattern · analysing data', params: preset({ setup: 'digestive', temp: 27 }),

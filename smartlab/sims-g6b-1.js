@@ -1429,6 +1429,7 @@
     readouts,
     equation,
     eqNote: EQ_NOTE,
+    plain: S => ({ hooke: 'what you see = how much the lens magnifies × how small a thing it can tell apart', theory: 'living things are made of cells, and every cell comes from a cell that was there before', living: 'alive = it feeds, grows, reacts and makes more of itself, all at once; moving alone is not enough', unicellular: 'one cell does every job itself: weaker salt outside → more water leaks in → the pump works faster', multicellular: 'many cells can share the work: each kind does one job well, and cannot live alone', scale: 'the smallest thing you can see depends on the light and the width of its cone, not on magnification' })[S.p.setup],
 
     problems: [
       { source: 'CAST pattern · Hooke’s arithmetic', params: preset({ instr: 'hooke', hspec: 'cork' }),

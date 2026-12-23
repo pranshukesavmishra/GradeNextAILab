@@ -1213,6 +1213,7 @@
     readouts,
     equation,
     eqNote: EQ_NOTE,
+    plain: S => Q(S) && !S._done && !S._free ? 'You will find the idea here once you have seen what happens.' : ({ membrane: 'small things pass through the pores and big ones cannot; water moves toward the side with more dissolved in it', wall: 'water moves toward the saltier side; a wall pushes back, a bare membrane tears', nucleus: 'the nucleus sends the instructions; when the old ones are used up, only new ones can build', mito: 'food + oxygen → carbon dioxide + water + energy, in every living cell, day and night', chloro: 'light + water + carbon dioxide → sugar + oxygen, only where there are chloroplasts', size: 'twice as wide = 4 times the surface but 8 times the inside, so big cells feed slowly' })[S.p.setup],
 
     problems: [
       { source: 'CAST pattern · osmosis in a model cell', params: preset({ fill: 'sucrose', cIn: 0.6, bath: 'water' }),
