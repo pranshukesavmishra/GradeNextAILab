@@ -1,0 +1,24 @@
+# 8E-3 and 8E-4 · build notes (lane 8A)
+
+Branch `claude/lane-8a`. Labs: `smartlab/sims-g8e-3.js` (`g8e-orbits`), `smartlab/sims-g8e-4.js`. New apparatus: `smartlab/a3-g8e-3.js` (`window.A3_8E3`).
+The physics and the numbers come from lane 8E's sheets and scientist (`docs/labs/8e.md`). This file holds what was changed and why.
+
+# 8E-3 · Orbits, from a Cannon to the Galaxy · design, version 2
+**Why a new version.** In the first draft each tab was a small dark box beside a column of number panels, and things ran by themselves.
+Now the thing itself fills the stage, the student's hand starts every event, and the numbers sit on the thing they belong to.
+
+**One idea, seen six times.** A glass ghost flies on as if nothing pulled it. The real body leaves from the same place at the same speed.
+At equal ticks a white thread joins the two: that thread is how far gravity has pulled it. Red arrow: the pull. Green arrow: the way it moves.
+
+| Tab | Code | The hand | The moment of "wait, what?" |
+|---|---|---|---|
+| 1 `falling` · Newton's cannon | E3.2 | load the powder rod, aim, fire; every shot stays | each shot lands farther, until one never lands and comes back *behind* the cannon. The threads never stop growing: it fell all the way round |
+| 2 `station` · Fall with the Space Station | E3.2 | let go of an apple; take away a tower 400 km high; give the cabin a sideways speed | on the tower the scales still read 9/10 of your weight, so gravity *is* there. Take the tower away and they read 0, with the same gravity |
+| 3 `holding` · Switch gravity off | E3.1 | the switch, at a moment of your choice, to send the Moon through a gate | the Moon does not fly outward and does not drop: it goes straight on, sideways |
+| 4 `sunmass` · Who pulls whom? | E3.3 | pour mass into Jupiter; weigh the Sun with sets of planets | the two pulls are always equal. Past about 80 Jupiters the planet lights up as a star; at 1,047 there are two suns, and no boss |
+| 5 `small` · Throw a comet | E3.4 | place a lump of ice or rock, flick it, let go | on the way out the comet flies tail first |
+| 6 `galaxy` · Find yourself in the Milky Way | E3.5 | carry a pin called You; pull out the black hole; pull all gravity | take away the giant black hole and the Sun's path hardly changes |
+
+**Rules.** Nothing starts before the student has guessed and then acted (fire, cut, let go). No picture, meter or headline tells the answer first.
+Question limits stay as in the sheet: asked only where a nudge of 3 % in speed or 2° in aim leaves the answer the same.
+Every stretched size is stated on the picture. The full view comes first; the second view is a window in a corner, never half of the stage.
