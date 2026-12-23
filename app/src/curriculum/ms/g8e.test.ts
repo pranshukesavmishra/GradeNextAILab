@@ -81,6 +81,38 @@ describe("8E-1 The Earth–Moon–Sun Orrery — the models", () => {
     expect(def.predict.phases.done(S)).toBe(true);
   });
 
+  it("keeps a finished month: the shadow question shows its shadow, coming back brings a new question, and only Reset clears it", () => {
+    const def = engine.__REG.find(d => d.id === "g8e-orrery") as Any, S: Any = { p: { ...def.params, setup: "phases", photo: "half", place: 90 } };
+    const play = (s: number) => { for (let t = 0; t < s; t += 0.05) def.step(S, 0.05); }, hung = () => ["half", "cres", "gib", "full", "last"].filter(k => S.hung[k]).length;
+    def.setup(S);
+    for (const place of [90, 47, 128, 180, 270]) { S.p.place = place; play(3); }
+    expect(hung()).toBe(5);
+    Object.assign(S.p, { place: 176, height: 0, photo: "half", pre: 1 });
+    def.setup(S);
+    play(10);
+    expect([S.shq, S.p.place, def.predict.phases.answer(S)]).toEqual([true, 176, "bite"]);   // the Moon stays in the shadow
+    expect(M.made(S.p).dark).toBeGreaterThan(0.1);
+    S.p.setup = "tides";
+    def.setup(S);
+    S.p.setup = "phases";
+    def.setup(S);
+    play(0.3);
+    def.setup(S);                                            // the page sets up a second time when it asks
+    expect([hung(), S.wheelQ, def.predict.phases.answer(S)]).toEqual([5, true, "left"]);
+    expect(M.made(S.p).right).toBe(false);                    // lit on the left, as the answer says
+    play(3);
+    expect(def.predict.phases.done(S)).toBe(true);
+    def.setup(S);
+    expect(hung()).toBe(0);
+  });
+
+  it("counts a fall that began before midnight: 1.98 m to -0.32 m at San Francisco on 12 August 2026", () => {
+    const D = M.dayOf({ ...base, port: "sanfrancisco", moonOn: true, sunOn: true, date: 12 }), b = M.bigFall(D), v = D.rows.filter((r: Any) => r[0] <= 6).map((r: Any) => r[1]);
+    near(b.m, 2.3, 0.05);
+    near(b.m, v[0] - Math.min(...v), 0.02);
+    for (let date = 1; date <= 31; date++) { const Q = M.dayOf({ ...base, port: "sanfrancisco", moonOn: true, sunOn: true, date }), all = Q.rows.map((r: Any) => r[1]); expect(M.bigFall(Q).m).toBeLessThanOrEqual(Math.max(...all) - Math.min(...all) + 0.02); }
+  });
+
   it("fires a shadow only for the months a student taps, then the rest on request; more months hit as the path is flattened", () => {
     const def = engine.__REG.find(d => d.id === "g8e-orrery") as Any, S: Any = { p: { ...def.params, setup: "notmonthly" } };
     const play = (s: number) => { for (let t = 0; t < s; t += 0.05) def.step(S, 0.05); };
