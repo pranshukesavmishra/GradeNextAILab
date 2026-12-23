@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import { engine } from "./engine";
 
 type P = Record<string, unknown>;
-type Fn = (...a: never[]) => unknown;
 
 describe("6D-1 The Water Cycle Machine — the models", () => {
   type Ch = { t: number; Tw: number; Ta: number; drip: number; fog: number; film: number; wall: number; evap: number; salt: number; dishM: number; mv: number; Aw: number };
