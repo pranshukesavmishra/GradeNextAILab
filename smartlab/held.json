@@ -8,5 +8,7 @@
   "8B-2": { "id": "g8b-energy-goes", "file": "sims-g8b-2.js" },
   "8B-3": { "id": "g8b-trebuchet", "file": "sims-g8b-3.js" },
   "8A-2": { "id": "g8a-newton-bench", "file": "sims-g8a-2.js" },
-  "8A-3": { "id": "g8a-collisions", "file": "sims-g8a-3.js" }
+  "8A-3": { "id": "g8a-collisions", "file": "sims-g8a-3.js" },
+  "7E-2": { "id": "g7e-stream-table", "file": "sims-g7e-2.js" },
+  "7E-3": { "id": "g7e-fast-slow", "file": "sims-g7e-3.js" }
 }
