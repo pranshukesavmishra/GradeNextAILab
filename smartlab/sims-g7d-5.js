@@ -531,7 +531,7 @@ function timKindsAnswer(p) { return timAfter(p).kinds >= 0.9 * TIM.counts.before
   function onDrag(S, e) {
     const p = S.p, id = e.id, set = (k, v) => { if (p[k] !== v) { p[k] = v; setup(S); } }, tap = e.phase === 'end'; if (e.phase === 'start') { S.pull = 0; S.v0 = Object.assign({}, p); }
     if (id === 'torch') { if (tap && !A().choose('fire', p.fire === false)) set('fire', p.fire === false); return; } if (/^d(sea|wind|birds)$/.test(id)) { if (tap) { const k = id.slice(1) === 'wind' ? 'wind2' : id.slice(1); set(k, !p[k]); } return; }
-    if (/^f/.test(id) && id !== 'frame') { if (tap) { S.ts = 0; argStep(S.M, { next: id.slice(1) }); S.v = view(S); } return; } if (/^c/.test(id)) { if (tap) { p.claim = p.claim === id.slice(1) ? 'none' : id.slice(1); S.v = view(S); } return; }
+    if (/^f/.test(id) && id !== 'frame') { if (tap && S.ta) { S.ts = 0; argStep(S.M, { next: id.slice(1) }); S.v = view(S); } return; } if (/^c/.test(id)) { if (tap) { p.claim = p.claim === id.slice(1) ? 'none' : id.slice(1); S.v = view(S); } return; }
     if (e.phase !== 'move') return; S.pull -= e.dy;
     if (id === 'wood') set('wood', clamp(Math.round((S.v0.wood + S.pull * .008) * 20) / 20, 0, 1)); if (id === 'wind') set('wind', clamp(Math.round((S.v0.wind + S.pull * .25) / 2) * 2, 0, 40));
     if (id === 'search') set('search', Math.round(along(S, [-1.65, GUA.pier, .14], [1.35, GUA.pier, .14], e) * 10) / 10); if (id === 'act') set('act', 1945 + Math.round(along(S, [GUA.bar[0], GUA.bar[1], 0], [GUA.bar[2], GUA.bar[1], 0], e) * 15) * 5);
@@ -591,7 +591,7 @@ function timKindsAnswer(p) { return timAfter(p).kinds >= 0.9 * TIM.counts.before
   L.register({
     id: 'g7d-disruption', grade: 7, unit: '7D', topics: ['D5'], subject: 'biology', chapter: 'Matter and Energy in Ecosystems',
     name: 'Disruption and Succession', exams: ['NGSS MS-LS2-4', 'NGSS MS-LS2-C', 'CAST'], weight: 'Core model', is3D: true, bloom: false, autoplay: true,
-    stageHint: S => ({ physical: 'Gold rings: dead wood, wind, torch', biological: 'Drag along the dock to search crates' + (S.p.tool === 'none' ? '' : ' · drag the year'), argue: 'Tap a finding · tap a post to sign it', succession: 'Tap a door to close it · drag the square frame', timescales: 'Drag the date when you look' })[S.p.setup] + ' · drag to turn',
+    stageHint: S => ({ physical: 'Gold rings: dead wood, wind, torch', biological: 'Drag along the dock to search crates' + (S.p.tool === 'none' ? '' : ', drag the year'), argue: 'Tap a finding, tap a post to sign it', succession: 'Tap a door to close it, drag the square frame', timescales: 'Drag the date when you look' })[S.p.setup] + ' · drag to turn',
     lede: 'What happens after something goes wrong? Light a <b>fire under giant sequoias</b> and see what stands there next summer. Let one <b>snake</b> ashore on Guam and listen to the forest go silent. Find out <b>why the island foxes are vanishing</b>, and prove it. Watch life arrive on an <b>island born from the sea</b>. Then break a dam, and turn over the same stone again and again.',
     predict: PREDICT, plain: S => PLAIN[S.p.setup], params: preset({}),
     presets: [

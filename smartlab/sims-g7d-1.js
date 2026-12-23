@@ -800,7 +800,7 @@ function reinVerdict(R) {
         const lo = q.here, sx = s.p.sx, sy = s.p.sy; for (let i = 0; i < nb; i++) { const f = clamp(lo * 1.35 - (i % 9) * .04 * (1 - lo), 0, 1), e = .050 + .016 * Math.sin(i * 7), hh = q.depthMax * .0125 * f; if (lo * nb * 1.6 < i) { bl.at(i, 0, 0, -9, 0); continue; } bl.at(i, bp[i][0], bp[i][1], .150 + hh * (.25 + .5 * ((i * .618) % 1)), [e, e, Math.max(.004, e * .7 * f)]); bl.tint(i, ['#E6E6CE', '#D6DCC2', '#EFEBD8', '#C9D1B2'][i % 4]); } bl.done(); sn.visible = q.snowCm > .5; sn.scale.z = Math.max(.001, q.snowCm * .0025); sn.position.z = .150 + q.snowCm * .00125;
         pin.position.set(sx, sy, H(sx, sy)); pc.scale.z = Math.max(.001, ph * clamp(q.n / 7200, 0, 1)); pm.visible = s.p.rule > 0; pm.position.z = .02 + ph * s.p.rule / 7200;
       };
-    }, { radius: 2.4, focus: [0, 0, 0], frame: [[-1.50, -1.42, 0], [1.50, .80, .22]], frameN: [[-1.74, g.w > 480 ? -1.95 : -1.42, 0], [1.66, .80, .25]], view: { theta: -1.57, phi: nar(g) ? .92 : .60 } });
+    }, { radius: 2.4, focus: [0, 0, 0], frame: [[-1.50, -1.42, 0], [1.50, .80, .22]], frameN: [[-1.74, g.w > 480 ? -1.95 : -1.66, 0], [1.66, .80, .25]], view: { theta: -1.57, phi: nar(g) ? .92 : .60 } });
     G.draw(g, S, sc, { bg: '#AFC3D3' });
     const N = nar(g), L = []; G.handle(g, S, [p.sx, p.sy, .29], 'shovel', { r: N ? 12 : 14 }); G.handle(g, S, [ISL.px, ISL.py - .02, .02 + .62 * p.rule / 7200], 'rule', { r: N ? 11 : 13 });
     L.push({ at: [-.92, -1.50, .22], text: 'lichen here: ' + fmt(v.hereCm, 1) + ' of 10 cm', sub: N ? '' : 'ground under the shovel, enlarged · red mark: 1944' + (v.snowCm > .5 ? ' · snow on top' : ''), side: 'r', r: N ? 0 : 22 });

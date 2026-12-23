@@ -589,7 +589,7 @@ function popAnswer(p) { const c = popCrash(popSquare(p)), a = POP.hares[popSquar
   L.register({
     id: 'g7d-interactions', grade: 7, unit: '7D', topics: ['D4'], subject: 'biology', chapter: 'Matter and Energy in Ecosystems',
     name: 'Interactions Among Organisms', exams: ['NGSS MS-LS2-2', 'NGSS MS-LS2-A', 'CAST'], weight: 'Core model', is3D: true, bloom: false, autoplay: true,
-    stageHint: S => ({ compete: 'Drag the white square up the shore · tap to scrape or shade', symbiosis: 'Tap a guest: it comes off the left tree', pattern: 'Drag each tag to what it fits, on either side', shift: 'Drag the seedlings into the open · drag the year to cut', populations: 'Drag the ring to choose a square' })[S.p.setup] + ' · drag to turn',
+    stageHint: S => ({ compete: 'Drag the white square up the shore, tap to scrape or shade', symbiosis: 'Tap a guest: it comes off the left tree', pattern: 'Drag each tag to what it fits, on either side', shift: 'Drag the seedlings into the open, drag the year to cut', populations: 'Drag the ring to choose a square' })[S.p.setup] + ' · drag to turn',
     lede: 'Living things push, feed, shelter and hunt each other. Scrape the big barnacles off a <b>tidal rock</b> and see who moves in. Lift a guest off a <b>pine tree</b>: friend, thief, or neither? Find the same deal in a <b>thorn tree and a coral</b>. Watch a <b>cactus and its tree</b> for 120 years. Then fence out the <b>lynx</b> and count the hares.',
     predict: PREDICT, plain: S => PLAIN[S.p.setup], params: preset({}),
     presets: [

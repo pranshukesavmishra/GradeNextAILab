@@ -597,7 +597,7 @@ function ricAnswer(p) {
   L.register({
     id: 'g7d-biodiversity', grade: 7, unit: '7D', topics: ['D6'], subject: 'biology', chapter: 'Matter and Energy in Ecosystems',
     name: 'Biodiversity and Ecosystem Services', exams: ['NGSS MS-LS2-5', 'NGSS MS-LS4-D', 'NGSS MS-ETS1-B', 'CAST'], weight: 'Unit capstone', is3D: true, bloom: false, autoplay: true,
-    stageHint: S => ({ services: 'Tap a helper to lift it out · pull up for workers', threats: 'Drag to cut Plan B · tap strips and cats', solutions: 'Drag a tool onto the line of years', evaluate: 'Tap a plan · pull the newcomer ring', real: 'Gold rings: boards, fields, fill and drain' })[S.p.setup] + ' · drag to turn',
+    stageHint: S => ({ services: 'Tap a helper to lift it out, pull up for workers', threats: 'Drag to cut Plan B, tap strips and cats', solutions: 'Drag a tool onto the line of years', evaluate: 'Tap a plan, pull the newcomer ring', real: 'Gold rings: boards, fields, fill and drain' })[S.p.setup] + ' · drag to turn',
     lede: 'What does nature do for us, and what do we do for it? Take the <b>bees out of an orchard</b> and do their job by hand. Cut up a San Diego canyon <b>two ways</b> and listen to the birds. Choose from six tools to save <b>fifty-five foxes</b>. Compare a bridge, a tunnel and a truck for the <b>lions of Los Angeles</b>. Then run a <b>rice farm that is also a wetland</b>.',
     predict: PREDICT, plain: S => PLAIN[S.p.setup], params: preset({}),
     presets: [

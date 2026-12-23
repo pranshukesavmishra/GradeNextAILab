@@ -652,7 +652,7 @@ function togAnswer(p, months) { const r = togAfter(p, months == null ? 16 : mont
   L.register({
     id: 'g7d-cycles', grade: 7, unit: '7D', topics: ['D3'], subject: 'biology', chapter: 'Matter and Energy in Ecosystems',
     name: 'Decomposers and Nutrient Cycles', exams: ['NGSS MS-LS2-3', 'NGSS MS-LS2-B', 'CAST'], weight: 'Core model', is3D: true, bloom: false, autoplay: true,
-    stageHint: S => ({ cycling: 'Tap the cork · pull the blind', decomposers: 'Drag the glass hood to another bag', carbon: 'Pull the water gate up or down', nitrogen: 'Gold rings: open the wall, move the tree', together: 'Gold rings: compost in the soil, cloud in the sky' })[S.p.setup] + ' · drag to turn',
+    stageHint: S => ({ cycling: 'Tap the cork, pull the blind', decomposers: 'Drag the glass hood to another bag', carbon: 'Pull the water gate up or down', nitrogen: 'Gold rings: open the wall, move the tree', together: 'Gold rings: compost in the soil, cloud in the sky' })[S.p.setup] + ' · drag to turn',
     lede: 'Where does a dead leaf go? Pack a <b>bottle garden</b>, cork it, and weigh it for ten years. Lay leaves on a <b>redwood forest floor</b> and find out who eats them. Drain a marsh in California and see <b>what happens to the ground</b>. Follow nitrogen from the sea into a tree, by way of <b>a salmon and a bear</b>. Then shut eight people in a <b>glass world</b> and watch the oxygen.',
     predict: PREDICT, plain: S => PLAIN[S.p.setup], params: preset({}),
     presets: [
