@@ -672,6 +672,8 @@
      REGISTRATION
      ============================================================ */
   const is = v => S => S.p.setup === v, R1 = true, KINDS = Object.keys(FLOOR).map(value => ({ value, label: FLOOR[value] }));
+  /* the right answers are written first and then spread over the four places */
+  const spread = Q => Q.map((q, i) => { const k = [1, 3, 0, 2, 3, 0, 2, 1][i % 8], o = q.options.slice(), a = o.shift(); o.splice(k, 0, a); return Object.assign({}, q, { options: o, answer: k }); });
   const SETUPS = [
     { value: 'rink', label: 'A floor that never stops you', teaches: ['A3.1', 'A3.4'] },
     { value: 'piano', label: 'A grand piano on a rope: draw its forces', teaches: ['A3.2', 'A3.3'] },
@@ -769,7 +771,7 @@
       { title: 'Is the sum wrong?', ask: 'The real sled stops short of your flag. Is “push ÷ mass” wrong?', reveal: 'No. It works when you use the <b>net</b> force. Run all five pushes: the gap is 1.6 m every time. A gap that never changes has a cause, and here it is the wheels.', params: preset({ setup: 'gap' }) },
       { title: 'What did you forget?', ask: 'The card says 100, 200, 300, 400, 500, but not of what. What will the robot do?', reveal: 'It reads pounds. A pound of force is 4.45 newtons, so its sleds shoot far past yours. A number without its unit is not a fact.', params: preset({ setup: 'robot', r_mass: true, r_unit: false }) }
     ],
-    quiz: [
+    quiz: spread([
       { q: 'A puck glides on perfect ice at 3 m/s. The force needed to keep it at 3 m/s is', options: ['none', 'a small steady one', 'its weight', 'more the longer it glides'], answer: 0, why: 'With no friction nothing changes its motion. A force is needed only to change velocity.' },
       { q: 'A parachutist falls at a steady 5 m/s. The forces are', options: ['balanced', 'bigger downward', 'bigger upward', 'all zero'], answer: 0, why: 'Steady velocity means no net force: air pushes up as hard as Earth pulls down.' },
       { q: 'Which arrow does not belong on the free-body diagram of a rolling ball?', options: ['the force of its motion', 'its weight', 'the push of the floor', 'friction'], answer: 0, why: 'Every force on a diagram is the push or pull of some other thing. Motion is not a thing that pushes.' },
@@ -778,7 +780,7 @@
       { q: 'You want to test how mass changes the motion. What must stay the same?', options: ['the push', 'the mass', 'the result', 'nothing'], answer: 0, why: 'Change one thing at a time, or you cannot tell which one made the difference.' },
       { q: 'Every measured distance is 1.6 m shorter than predicted. The best reading is', options: ['a steady force was left out of the sum', 'bad luck', 'the law is wrong', 'the ruler should be changed to fit'], answer: 0, why: 'Chance scatters both ways. A steady gap has a cause you can look for.' },
       { q: 'Which is a claim that others can check?', options: ['With 400 kg, each extra 100 N adds 0.25 m/s every second', 'Bigger motors are better', 'It worked', 'The third sled was fast'], answer: 0, why: 'It gives the numbers, the units and what was kept the same.' }
-    ],
+    ]),
     notes: '<p><b>The First Law.</b> A thing at rest stays at rest, and a moving thing keeps its velocity, unless a net force acts on it. Things around us stop because friction pushes back on them.</p><p><b>Balanced forces</b> add up to nothing. They go with standing still <i>and</i> with moving at a steady velocity.</p><p><b>Force, mass and motion.</b> The velocity gained each second is the net force shared among the kilograms: more push, more change; more mass, less change.</p><p><b>A fair test</b> changes one thing, measures one thing and keeps the rest the same. Repeat it, reject a run only for a reason you can name, and write down everything a stranger would need, units too.</p>' +
       '<div class="pyq"><em>Misconception to catch</em> “A moving thing needs a force to keep it moving.” It needs one only to <b>change</b> its motion. On the diagram of something moving steadily there is no arrow for “the force of its motion”, because no thing is pushing it.</div>'
   });
