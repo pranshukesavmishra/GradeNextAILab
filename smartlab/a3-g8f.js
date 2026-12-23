@@ -311,4 +311,49 @@
   A3.flagPin = (K, o) => { const g = K.group(o), h = o.h || .09, c = o.colour || '#F25CB8';
     K.cyl(h * .022, h, 'steel', { in: g, at: [0, 0, h / 2], m: { color: '#C8D2E0' } });
     K.box([h * .40, .0012, h * .26], 'matt', { in: g, at: [h * .20, 0, h * .86], m: { color: c, roughness: .6, side: K.T.DoubleSide } }); return g; };
+
+  /* ---------------- a front limb, any front limb ----------------
+     One rig, re-proportioned every frame: one upper bone, two bones below it, a block of wrist bones and up to five
+     digits of up to five bones each. It lies in the x–y plane with the shoulder at the origin and the hand toward +x,
+     so a bench seen from above shows the whole plan. Lengths are metres; the model supplies them.
+     .set(plan) · plan = { upper:{len,r}, fore:{len,r,spread}, wrist:{len,r,n}, digits:[{bones:[len,…],r,angle}] }
+     .skin(0…1, colour) draws the flesh or membrane over whatever is there now · .tips  the digit ends, after .set */
+  A3.limb = (K, o) => {
+    const T = K.T, g = K.group(o), mat = A3.boneMat(K, o && o.m), MAXD = 5, MAXP = 5;
+    const unit = (n, r0) => K.swarm(n, boneGeo(T, 1, { r: r0, h: 1.9, f: 1.7, k: .45, n: 26, m: 14 }), mat, { in: g });
+    const up = unit(1, 1), fo = unit(2, 1), wr = unit(10, 1), dg = unit(MAXD * MAXP, 1);
+    const q = new T.Quaternion(), zz = new T.Vector3(0, 0, 1), vv = new T.Vector3();
+    const put = (sw, i, a, b, r) => { vv.set(b[0] - a[0], b[1] - a[1], 0); const L = vv.length() || 1e-6; q.setFromUnitVectors(zz, vv.clone().divideScalar(L)); sw.at(i, a[0], a[1], 0, [r, r, L], q); };
+    /* the flesh: a sheet through the shoulder, the leading edge, every digit tip and back along the trailing edge */
+    const SK = 64, skG = new T.BufferGeometry(); skG.setAttribute('position', new T.BufferAttribute(new Float32Array(SK * 9), 3));
+    const skM = K.mat('matt', { color: '#C98C74', roughness: .72, transparent: true, opacity: .0, side: T.DoubleSide, sheen: .5 });
+    const skin = K.put(new T.Mesh(skG, skM), { in: g }); skin.frustumCulled = false;
+    g.tips = [];
+    g.set = plan => {
+      const U = plan.upper, F = plan.fore, W = plan.wrist, D = plan.digits || [];
+      put(up, 0, [0, 0], [U.len, 0], U.r); up.done(1);
+      const sp = F.spread === undefined ? F.r * 1.6 : F.spread;
+      put(fo, 0, [U.len, 0], [U.len + F.len, sp], F.r); put(fo, 1, [U.len, 0], [U.len + F.len, -sp], F.r); fo.done(2);
+      const wn = Math.max(1, Math.min(10, W.n || 4)), wl = W.len / Math.ceil(wn / 2);
+      for (let i = 0; i < wn; i++) { const row = i % 2 ? 1 : -1, c = Math.floor(i / 2), x0 = U.len + F.len + c * wl;
+        put(wr, i, [x0, row * W.r * 1.2], [x0 + wl * .92, row * W.r * 1.0], W.r); }
+      wr.done(wn);
+      const x1 = U.len + F.len + W.len; let m = 0; g.tips = [];
+      for (let d = 0; d < Math.min(MAXD, D.length); d++) { const Q = D[d], a = Q.angle || 0; let x = x1, y = (d - (D.length - 1) / 2) * W.r * 1.5;
+        for (let j = 0; j < Math.min(MAXP, Q.bones.length); j++) { const L = Q.bones[j], nx = x + Math.cos(a) * L, ny = y + Math.sin(a) * L;
+          if (m < MAXD * MAXP) put(dg, m++, [x, y], [nx, ny], Q.r * (1 - j * .10)); x = nx; y = ny; }
+        g.tips.push([x, y]); }
+      dg.done(m);
+      g.plan = plan; return g;
+    };
+    g.skin = (amount, colour) => { skM.opacity = .92 * clamp(amount || 0, 0, 1); if (colour) skM.color.set(colour);
+      if (!g.plan || !amount) return; const P = g.plan, root = [P.upper.len * .1, 0], pts = [root];
+      g.tips.forEach(t => pts.push(t)); pts.push([P.upper.len + P.fore.len + P.wrist.len, -(P.wrist.r * 2.2)]);
+      const pos = skG.attributes.position.array; let k = 0;
+      for (let i = 1; i < pts.length - 1 && k < SK * 9 - 9; i++) { const a = pts[i], b = pts[i + 1];
+        pos[k++] = root[0]; pos[k++] = root[1]; pos[k++] = .0006; pos[k++] = a[0]; pos[k++] = a[1]; pos[k++] = .0006; pos[k++] = b[0]; pos[k++] = b[1]; pos[k++] = .0006; }
+      for (let i = k; i < SK * 9; i++) pos[i] = 0;
+      skG.attributes.position.needsUpdate = true; skG.computeVertexNormals(); skG.setDrawRange(0, SK * 3); };
+    return g;
+  };
 })();
