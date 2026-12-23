@@ -20,6 +20,13 @@ describe("8B-1 The Energy Launcher — the models", () => {
     expect(M.launcher(25, 0.08).ok).toBe(true);
   });
 
+  it("repeats 's Gravesande's own result: equal-sized balls dropped from heights in inverse ratio to their masses dig equally deep", () => {
+    // 's Gravesande's clay experiments, 1722: 1, 2 and 3 parts of mass from 6, 3 and 2 parts of height leave the same hole
+    const deep = [[1, 6], [2, 3], [3, 2]].map(([m, h]) => M.clayShot({ m: 0.01 * m, v: Math.sqrt(2 * 9.81 * h) }).depth);
+    near(deep[1], deep[0], 1e-9);
+    near(deep[2], deep[0], 1e-9);
+  });
+
   it("stops the cart that is twice as fast in twice the time and four times the distance", () => {
     const r = M.brakePair({ v1: 2, v2: 4, F: 4 });
     near(r.one.tStop, 0.5, 1e-9); near(r.two.tStop, 1, 1e-9); near(r.one.d, 0.5, 1e-9); near(r.two.d, 2, 1e-9);
