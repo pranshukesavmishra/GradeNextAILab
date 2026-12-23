@@ -424,10 +424,10 @@
     { value: 'particles', label: 'Take an atom apart', teaches: ['A2.1'] },
     { value: 'number', label: 'Mercury into gold', teaches: ['A2.2'] },
     { value: 'isotopes', label: 'The atom scale', teaches: ['A2.3'] },
-    { value: 'early', label: 'The bullet that came back', teaches: ['A2.4'] },
-    { value: 'lamp', label: 'The barcode of light', teaches: ['A2.5'] },
+    { value: 'early', label: 'Bullets at gold foil', teaches: ['A2.4'] },
+    { value: 'lamp', label: 'Light through a prism', teaches: ['A2.5'] },
     { value: 'cloud', label: 'Catch the electron', teaches: ['A2.5'] },
-    { value: 'changing', label: 'Which atom survives?', teaches: ['A2.6'] }
+    { value: 'changing', label: 'Break the model', teaches: ['A2.6'] }
   ];
   const ATOMS = { H: [1, 0], He: [2, 2], Li: [3, 4], C: [6, 6] };
   const OPEN = {
@@ -439,27 +439,32 @@
     cloud: { catom: 'hydrogen', step: '1s', catches: 0, nx: 0.12, nz: 0.02, nw: 0.03, cut: false },
     changing: { mod: 'planets', test: 'light', slow: 1 }
   };
-  const BASE = Object.assign({ setup: 'particles', pre: 0 }, ...SETUPS.map(s => OPEN[s.value]));
+  const BASE = Object.assign({ setup: 'particles', pre: 0, live: 0 }, ...SETUPS.map(s => OPEN[s.value]));
   const preset = o => Object.assign({}, BASE, o, { pre: 1 });
   const is = (...v) => S => v.indexOf(S.p.setup) >= 0;
   /* what the hands have done; Reset puts it back */
   const REST = { oe: 0, op: 0, on: 0, dp: 0, dn: 0, lp: 0, ln: 0, de: 0, beam: 'off', gun: 'off', lamp: 'off', eye: 700, catches: 0 }, handOf = p => Object.keys(REST).map(k => p[k]).join();
+  const viewOf = p => p.setup + (p.setup === 'early' ? p.look : ''), camFit = S => { const v = viewOf(S.p); if (!S.cam || S.camFor !== v) { S.cam = Camera({ theta: -1.5, phi: 0.2, dist: 0.9, target: [0, 0, 0.1], fov: 0.62 }); S.cam.minDist = 0.05; S.cam.maxDist = 6; S.camFor = v; } };
+  /* what a run is made with: change any of it by hand and the run starts again from nothing done, so it can be predicted first */
+  const MAKE = { particles: ['atom'], number: ['shelf'], isotopes: ['el', 'only'], early: ['look', 'metal', 'um', 'model'], lamp: ['tube'], cloud: ['catom', 'step'], changing: [] }, makeOf = p => p.setup + MAKE[p.setup].map(k => p[k]).join();
   function setup(S) {
     const p = S.p;
-    if (!p.pre && S._su !== undefined && S._su !== p.setup) Object.assign(p, OPEN[p.setup]);
+    if (!p.pre && S.cam && S._su !== undefined && S._su !== p.setup) Object.assign(p, OPEN[p.setup]);
     else if (!p.pre && !S.t && S._su === p.setup && S._hand === handOf(p)) Object.assign(p, REST);
-    p.pre = 0; S._su = p.setup; S._hand = handOf(p); S.log = S.log || { iso: {}, early: {}, stamps: {} }; S.ts = 0; S.ta = 0; S.hist = [];
+    else if (!p.pre && S.cam && S._su === p.setup && S._make !== makeOf(p)) Object.assign(p, REST);
+    S.live = !!p.live; p.live = 0; p.pre = 0; S._su = p.setup; S._make = makeOf(p); S._hand = handOf(p); S.log = S.log || { iso: {}, early: {}, stamps: {}, seen: {} }; S.ts = 0; S.ta = 0; S.hist = [];
     ({ particles: setParticles, number: setNumber, isotopes: setIsotopes, early: setEarly, lamp: setLamp, cloud: setCloud, changing: setChanging })[p.setup](S);
-    const view = p.setup + (p.setup === 'early' ? p.look : ''); if (!S.cam || S.camFor !== view) { S.cam = Camera({ theta: -1.5, phi: 0.2, dist: 0.9, target: [0, 0, 0.1], fov: 0.62 }); S.cam.minDist = 0.05; S.cam.maxDist = 6; S.camFor = view; }
+    camFit(S);
   }
   const stepper = { particles: stepParticles, number: stepNumber, isotopes: stepIsotopes, early: stepEarly, lamp: stepLamp, cloud: stepCloud, changing: stepChanging };
-  function step(S, dt) { S.ta += dt; stepper[S.p.setup](S, dt); S._hand = handOf(S.p); }
+  function step(S, dt) { S.ta += dt; stepper[S.p.setup](S, dt); S._hand = handOf(S.p); const k = viewOf(S.p); if (!S.log.seen[k] && ASK[S.p.setup](S).done(S)) S.log.seen[k] = 1; }
+  const seen = S => !!S.log && !!S.log.seen[viewOf(S.p)];              // has the student watched this one to its end?
 
   /* ---------- 1. particles ---------- */
   const EKG = { e: 1, p: 2, n: 3 };
   function setParticles(S) {
     const p = S.p, [Z, N] = ATOMS[p.atom]; p.oe = clamp(Math.round(p.oe), 0, Z); p.op = clamp(Math.round(p.op), 0, Z); p.on = clamp(Math.round(p.on), 0, N);
-    S.at = { Z: Z - p.op, N: N - p.on, e: Z - p.oe }; S.gone = { e: p.oe, p: p.op, n: p.on }; S.fly = null; S.plate = null; S.dive = S.at.e ? 0 : 1; S.cloud = S.at.e ? 1 : 0; S.settled = p.oe + p.op + p.on ? 2 : 0; S.seen = {}; if (p.oe) S.seen.e = M.pullOff(Z, N, Z, 'e'); if (p.op) S.seen.p = M.pullOff(Z, N, Z, 'p'); if (p.on) S.seen.n = M.pullOff(Z, N, Z, 'n'); S.last = p.on ? 'n' : p.op ? 'p' : p.oe ? 'e' : null; weighNow(S); S.shown = S.mass;
+    const q0 = S.live ? { oe: 0, op: 0, on: 0 } : p; S.at = { Z: Z - q0.op, N: N - q0.on, e: Z - q0.oe }; S.gone = { e: q0.oe, p: q0.op, n: q0.on }; S.fly = null; S.plate = null; S.dive = S.at.e ? 0 : 1; S.cloud = S.at.e ? 1 : 0; S.settled = q0.oe + q0.op + q0.on ? 2 : 0; S.seen = {}; if (q0.oe) S.seen.e = M.pullOff(Z, N, Z, 'e'); if (q0.op) S.seen.p = M.pullOff(Z, N, Z, 'p'); if (q0.on) S.seen.n = M.pullOff(Z, N, Z, 'n'); S.last = q0.on ? 'n' : q0.op ? 'p' : q0.oe ? 'e' : null; weighNow(S); S.shown = S.mass;
   }
   /* what is left on the balance, mass units: the real atom where the nucleus is known, the sum of its pieces where it is not */
   function weighNow(S) { const a = S.at, q = a.Z + a.N > 0 ? M.atomOf(a.Z, a.N, a.e) : null; S.mass = a.Z + a.N === 0 ? a.e * M.MU.e : q && isFinite(q.mass_u) ? q.mass_u : a.Z * M.MU.p + a.N * M.MU.n + a.e * M.MU.e; }
@@ -477,7 +482,7 @@
 
   /* ---------- 2. number ---------- */
   const startOf = p => M.START[p.shelf], nowOf = p => { const s = startOf(p), h = p.shelf === 'heavy', Z = clamp(s[0] + Math.round(h ? p.dp : p.lp), h ? 74 : 1, h ? 82 : 20), N = Math.max(0, s[1] + Math.round(h ? p.dn : p.ln)); return M.numberOf(Z, N, Math.max(0, Z + Math.round(p.de))); };
-  function setNumber(S) { const p = S.p; S.now = nowOf(p); S.old = S.now; S.flash = 0; S.move = null; S.since = 0; S.did = handMoves(p) ? handMoves(p) : null; S.drift = 0; }
+  function setNumber(S) { const p = S.live ? Object.assign({}, S.p, { dp: 0, dn: 0, lp: 0, ln: 0, de: 0 }) : S.p; S.now = nowOf(p); S.old = S.now; S.flash = 0; S.move = null; S.since = 0; S.did = handMoves(p) ? handMoves(p) : null; S.drift = 0; }
   const handMoves = p => { const h = p.shelf === 'heavy', a = h ? p.dp : p.lp, b = h ? p.dn : p.ln; return a ? 'p' : b ? 'n' : p.de ? 'e' : null; };
   function stepNumber(S, dt) {
     const w = nowOf(S.p), n = S.now; S.ts += dt; S.since += dt; S.flash = Math.max(0, S.flash - dt / 0.9); S.drift = Math.max(0, S.drift - dt / 1.6);
@@ -700,8 +705,8 @@
     G.draw(g, S, sc, { bg: '#070B11' });
     if (!S.shot) G.handle(g, S, [-0.232, -0.01, AZ + p.aim * AR], 'aim');
     const last = S.shots[S.shots.length - 1], deg = last ? Math.abs(last.angle) * 180 / Math.PI : 0, big = S.shots.filter(o => Math.abs(o.angle) > 0.17).length, size = Rf / z10;
-    G.labels(g, S, [{ at: [-0.250, 0, AZ + p.aim * AR + 0.012], text: 'aim, then let go to fire', side: 't' }, { at: [0, 0, AZ], text: pud ? 'pudding: + charge everywhere' : 'nucleus', sub: pud ? null : z10 < 300 ? 'a spark marks it: it is far too small to see' : 'true size', side: -0.7, r: 8 }, { at: [0.185, 0, 0.045], text: 'window ' + (size > 5000 ? Math.round(2 * size / 1000 / 10) * 10 + ' thousandths of a nanometre' : words(2 * size) + ' millionths of a nanometre') + ' across', side: 'b' }]);
-    K0.header(g, S.shot ? 'Away it goes' : !last ? (pud ? 'A pretend atom: the + charge is spread through all of it. Fire at it' : 'One ' + p.metal + ' atom, ' + words(M.sizeOf({ gold: 'Au', silver: 'Ag', aluminium: 'Al' }[p.metal]).ratio) + ' times wider than its nucleus. Try to hit it') : deg > 90 ? 'It came back! Turned by ' + deg.toFixed(0) + '°' : deg > 10 ? 'Turned aside by ' + deg.toFixed(0) + '°' : 'Straight through' + (deg > 0.1 ? ', turned by ' + deg.toFixed(1) + '°' : '') + '. ' + (S.shots.length > 1 ? S.shots.length + ' shots, ' + (big ? big + ' turned aside' : 'not one turned aside') : ''),
+    G.labels(g, S, [{ at: [-0.250, 0, AZ + p.aim * AR + 0.012], text: 'aim, then let go to fire', side: 't' }, { at: [0, 0, AZ], text: pud ? 'pudding: + charge everywhere' : S.shots.length || p.zoom > 0 ? 'nucleus' : null, sub: pud ? null : z10 < 300 ? 'a spark marks it: it is far too small to see' : 'true size', side: -0.7, r: 8 }, { at: [0.185, 0, 0.045], text: 'window ' + (size > 5000 ? Math.round(2 * size / 1000 / 10) * 10 + ' thousandths of a nanometre' : words(2 * size) + ' millionths of a nanometre') + ' across', side: 'b' }]);
+    K0.header(g, S.shot ? 'Away it goes' : !last ? (pud ? 'A pretend atom: the + charge is spread through all of it. Fire at it' : 'One ' + p.metal + ' atom, as nature makes it. Aim anywhere you like, and fire') : deg > 90 ? 'It came back! Turned by ' + deg.toFixed(0) + '°' : deg > 10 ? 'Turned aside by ' + deg.toFixed(0) + '°' : 'Straight through' + (deg > 0.1 ? ', turned by ' + deg.toFixed(1) + '°' : '') + '. ' + (S.shots.length > 1 ? S.shots.length + ' shots, ' + (big ? big + ' turned aside' : 'not one turned aside') : ''),
       pud ? 'nothing here is small and heavy enough to throw a bullet back' : z10 < 30 ? 'move in towards the centre with “zoom” and aim again' : '+ pushes + away: the closer the aim, the harder the push');
   }
   /* the camera sits on the bullet. Three atoms at true emptiness, then the one that hits */
@@ -846,7 +851,7 @@
   }
 
 
-  function drawStage(S, g) { ({ particles: drawParticles, number: drawNumber, isotopes: drawIsotopes, early: drawEarly, lamp: drawLamp, cloud: drawCloud, changing: drawChanging })[S.p.setup](S, g); }
+  function drawStage(S, g) { S.nar = nar(g); camFit(S); ({ particles: drawParticles, number: drawNumber, isotopes: drawIsotopes, early: drawEarly, lamp: drawLamp, cloud: drawCloud, changing: drawChanging })[S.p.setup](S, g); }
 
   /* the gold rings */
   function onDrag(S, e) {
@@ -872,7 +877,7 @@
     const p = S.p, K = kit(), T = g.theme;
     if (p.setup === 'particles') { const [Z, N] = ATOMS[p.atom], a = S.at, V = [[0, a.Z * M.MU.p, '#E2553D'], [1, a.N * M.MU.n, '#8FA0B8'], [2, a.e * M.MU.e, '#6FD0FF']], ym = Math.max(1, Math.max(Z, N) * 1.25), P = g.Plot({ xmin: -0.5, xmax: 2.5, ymin: 0, ymax: ym, pad: { t: 14 }, xlabel: 'what is left', ylabel: 'mass (units)', xticks: [0, 1, 2], xfmt: v => ['protons', 'neutrons', 'electrons'][Math.round(v)] || '', yfmt: v => v.toFixed(ym < 3 ? 1 : 0) }).frame(); bars(P, g, V); V.forEach(v => P.tag(v[0], v[1] + ym * 0.05, v[0] === 2 ? (a.e ? (a.e * M.MU.e).toFixed(4) : '0') : v[1].toFixed(1), T['text-2'], 'center')); return; }
     if (p.setup === 'number') { const w = S.now, P = g.Plot({ xmin: -0.5, xmax: 2.5, ymin: 0, ymax: Math.max(10, Math.max(w.N, w.Z) * 1.2), pad: { t: 14 }, xlabel: 'pieces in the atom', ylabel: 'how many', xticks: [0, 1, 2], xfmt: v => ['protons', 'neutrons', 'electrons'][Math.round(v)] || '', yfmt: v => v.toFixed(0) }).frame(); bars(P, g, [[0, w.Z, '#E2553D'], [1, w.N, '#8FA0B8'], [2, w.e, '#6FD0FF']]); [w.Z, w.N, w.e].forEach((v, i) => P.tag(i, v + P.cfg.ymax * 0.04, String(v), T['text-2'], 'center')); return; }
-    if (p.setup === 'isotopes') { const Z = ELS[p.el], ks = (S.B.only != null ? [M.nuclide(Z, S.B.only)] : S.B.kinds).filter(k => k.known), lo = Math.min(...ks.map(k => k.A)) - 1.5, hi = Math.max(...ks.map(k => k.A)) + 1.5, mx = Math.max(10, ...ks.map(k => S.B.count[k.N] || 0)) * 1.15, P = g.Plot({ xmin: lo, xmax: hi, ymin: 0, ymax: mx, pad: { t: 14 }, xlabel: 'protons + neutrons', ylabel: 'atoms on the plate', xticks: Array.from({ length: Math.round(hi - lo) }, (_, i) => Math.ceil(lo) + i), xfmt: v => v.toFixed(0), yfmt: v => v.toFixed(0) }).frame(); P.clip(() => ks.forEach(k => { const v = S.B.count[k.N] || 0; P.area([[k.A - 0.3, v], [k.A + 0.3, v]], 0, g.alpha(CA, 0.85)); })); if (!S.B.total) P.tag((lo + hi) / 2, mx / 2, 'a bar for every kind that lands', T['text-3'], 'center'); return; }
+    if (p.setup === 'isotopes') { const Z = ELS[p.el], av = Math.round(M.averageMass(ELS[p.el])), ks = (S.B.only != null ? [M.nuclide(Z, S.B.only)] : S.B.kinds).filter(k => k.known), lo = Math.min(av - 4, ...ks.map(k => k.A)) - 0.6, hi = Math.max(av + 4, ...ks.map(k => k.A)) + 0.6, mx = Math.max(10, ...ks.map(k => S.B.count[k.N] || 0)) * 1.15, P = g.Plot({ xmin: lo, xmax: hi, ymin: 0, ymax: mx, pad: { t: 14 }, xlabel: 'protons + neutrons', ylabel: 'atoms on the plate', xticks: Array.from({ length: Math.round(hi - lo) }, (_, i) => Math.ceil(lo) + i), xfmt: v => v.toFixed(0), yfmt: v => v.toFixed(0) }).frame(); P.clip(() => ks.forEach(k => { const v = S.B.count[k.N] || 0; P.area([[k.A - 0.3, v], [k.A + 0.3, v]], 0, g.alpha(CA, 0.85)); })); if (!S.B.total) P.tag((lo + hi) / 2, mx / 2, 'a bar for every kind that lands', T['text-3'], 'center'); return; }
     if (p.setup === 'early') { const H = S.G.hist, pts = []; for (let d = 0; d < 180; d += 10) { let s = 0; for (let i = d; i < d + 10; i++) s += H[i]; if (s > 0) pts.push([d + 5, Math.log10(s)]); } const P = g.Plot({ xmin: 0, xmax: 180, ymin: 0, ymax: 5.5, pad: { t: 14, l: 62 }, xlabel: 'turned by (degrees)', ylabel: '', yticks: [0, 1, 2, 3, 4, 5], xfmt: v => v.toFixed(0), yfmt: v => ['1', '10', '100', '1,000', '10,000', '100,000'][Math.round(v)] || '' }).frame(); P.clip(() => pts.forEach(q => P.dot(q[0], q[1], 4.5, CA, '#05080F'))); P.tag(178, 5.15, 'bullets, all round the foil', T['text-3'], 'right'); if (!pts.length) P.tag(90, 2.6, 'open the gun', T['text-3'], 'center'); return; }
     if (p.setup === 'lamp') { const f = Object.values(S.fell || {}), P = g.Plot({ xmin: 0.4, xmax: 6.6, ymin: 0, ymax: 15, pad: { t: 14 }, xlabel: 'step', ylabel: 'kick needed', xticks: [1, 2, 3, 4, 5, 6], xfmt: v => v.toFixed(0), yfmt: v => v.toFixed(0) }).frame(); P.clip(() => { P.hline(M.EION, '#FF7A5A', [4, 3]); for (let k = 1; k <= 6; k++) P.line([[k - 0.35, M.level_eV(k)], [k + 0.35, M.level_eV(k)]], CB, 3); f.forEach((q, i) => P.line([[q.from - 0.1 + i * 0.03, M.level_eV(q.from)], [q.to + 0.1, M.level_eV(q.to)]], q.seen ? 'rgb(' + M.rgbOf(q.nm).map(v => Math.round(v * 255)).join() + ')' : '#7E8AA3', 2)); }); P.tag(0.5, M.EION + 0.7, 'free', T['text-3'], 'left'); return; }
     if (p.setup === 'cloud') { const k = cloudR(p), n = 12, H = new Array(n).fill(0); S.dots.forEach(d => { const i = Math.floor(Math.hypot(...d) / k * n); if (i < n) H[i]++; }); const pts = H.map((v, i) => { const a = i / n * k, b = (i + 1) / n * k; return [(a + b) / 2, v / (b * b * b - a * a * a)]; }), mx = Math.max(1e-9, pts[0][1], pts[1][1]), P = g.Plot({ xmin: 0, xmax: k, ymin: 0, ymax: 1.1, pad: { t: 14 }, xlabel: 'distance from the nucleus (nm)', ylabel: 'how crowded the dots are', xfmt: v => v.toFixed(2), yfmt: () => '' }).frame(); P.clip(() => pts.forEach(q => P.area([[q[0] - k / n * 0.42, q[1] / mx], [q[0] + k / n * 0.42, q[1] / mx]], 0, g.alpha(CB, 0.8)))); if (S.dots.length < 30) P.tag(k / 2, 0.55, 'needs more catches', T['text-3'], 'center'); return; }
@@ -896,10 +901,10 @@
   function readouts(S) {
     const p = S.p;
     if (p.setup === 'particles') { const a = S.at, m0 = M.atomOf(...ATOMS[p.atom], ATOMS[p.atom][0]).mass_u, w = a.e ? M.atomOf(Math.max(1, a.Z), a.N, a.e).width_pm / M.atomOf(...ATOMS[p.atom], ATOMS[p.atom][0]).width_pm : 0; return [{ label: 'Left in the atom', value: a.Z + ' · ' + a.N + ' · ' + a.e, flag: 'accent', hint: 'protons · neutrons · electrons' }, { label: 'Balance', value: S.mass.toFixed(1), unit: 'units' }, { label: 'Mass left', value: (S.mass / m0 * 100).toFixed(S.mass / m0 > 0.99 && a.e < ATOMS[p.atom][0] ? 2 : 0), unit: '%' }, { label: 'Charge', value: (a.Z - a.e > 0 ? '+' : a.Z - a.e < 0 ? '−' : '') + Math.abs(a.Z - a.e), hint: 'protons minus electrons' }, { label: 'Width left', value: a.Z + a.N + a.e === 0 ? '–' : a.e ? 'about ' + Math.min(100, Math.round(w * 100)) : 'less than 0.01', unit: a.Z + a.N + a.e ? '%' : '', hint: a.e ? '' : 'only the nucleus is left' }]; }
-    if (p.setup === 'number') { const w = S.now; return [{ label: 'Element', value: w.name, flag: 'accent' }, { label: 'Atomic number = protons', value: String(w.Z) }, { label: 'Neutrons', value: String(w.N) }, { label: 'Electrons', value: String(w.e), hint: w.e === w.Z ? 'as many as protons' : 'the atom is charged' }, { label: 'Does the nucleus last?', value: !w.nucleus.known ? 'no' : w.nucleus.lasts === 'stable' ? 'for ever' : w.nucleus.clock, hint: w.nucleus.known && !w.nucleus.stable ? 'until half have fallen apart' : '' }]; }
+    if (p.setup === 'number') { const w = S.now; return [{ label: 'Element', value: w.name, flag: 'accent' }, { label: seen(S) ? 'Protons = atomic number' : 'Protons', value: String(w.Z) }, { label: 'Neutrons', value: String(w.N) }, { label: 'Electrons', value: String(w.e), hint: w.e === w.Z ? 'as many as protons' : 'the atom is charged' }, { label: 'Does the nucleus last?', value: !w.nucleus.known ? 'no' : w.nucleus.lasts === 'stable' ? 'for ever' : w.nucleus.clock, hint: w.nucleus.known && !w.nucleus.stable ? 'until half have fallen apart' : '' }]; }
     if (p.setup === 'isotopes') return [{ label: 'Atoms on the plate', value: String(S.B.total), flag: 'accent' }, { label: 'In the cup', value: String(S.inCup), hint: S.inCup > 5 ? 'mass ' + (ELS[p.el] + S.cupKind) : 'steer a beam into it' }, { label: 'Protons in every atom', value: String(ELS[p.el]) }, { label: 'Neutrons in the cup’s atoms', value: S.inCup > 5 ? String(S.cupKind) : '–', hint: 'mass − protons' }, { label: 'Average mass so far', value: S.B.total > 30 ? M.beamMean(S.B).toFixed(2) : '–', unit: S.B.total > 30 ? 'units' : '' }];
     if (p.setup === 'early' && p.look === 'room') return [{ label: 'Fired', value: S.G.fired.toLocaleString('en-US'), flag: 'accent' }, { label: 'Came back', value: String(S.G.back), hint: 'turned by more than 90°' }, { label: 'One in', value: S.G.back ? (Math.round(S.G.fired / S.G.back / 100) * 100).toLocaleString('en-US') : '–' }, { label: 'Flashes at the lens', value: Math.round(S.count).toLocaleString('en-US'), hint: 'at ' + Math.round(p.arm) + '°, since you moved it' }, { label: 'Foil', value: (Math.round(M.layers(p.metal, p.um) / 100) * 100).toLocaleString('en-US'), unit: 'atoms deep' }];
-    if (p.setup === 'early') { const l = S.shots[S.shots.length - 1]; return p.look === 'atom' ? [{ label: 'Shots', value: String(S.shots.length), flag: 'accent' }, { label: 'Last one turned by', value: l ? (Math.abs(l.angle) * 180 / Math.PI).toFixed(Math.abs(l.angle) < 0.17 ? 2 : 0) : '–', unit: '°' }, { label: 'Atom ÷ nucleus', value: (Math.round(M.sizeOf({ gold: 'Au', silver: 'Ag', aluminium: 'Al' }[p.metal]).ratio / 100) * 100).toLocaleString('en-US'), hint: 'times wider' }, { label: 'To come back, aim within', value: '1/' + (Math.round(M.FOIL[p.metal].R_pm * 1e3 / M.aimFor(p.metal, 90) / 100) * 100).toLocaleString('en-US'), hint: 'of the way from centre to edge' }] : [{ label: 'You are on', value: 'a bullet', flag: 'accent', hint: 'an alpha particle: the nucleus of a helium atom' }, { label: 'Atoms in this foil', value: (Math.round(M.layers(p.metal, p.um) / 100) * 100).toLocaleString('en-US'), hint: 'one behind another' }]; }
+    if (p.setup === 'early') { const l = S.shots[S.shots.length - 1]; return p.look === 'atom' ? [{ label: 'Shots', value: String(S.shots.length), flag: 'accent' }, { label: 'Last one turned by', value: l ? (Math.abs(l.angle) * 180 / Math.PI).toFixed(Math.abs(l.angle) < 0.17 ? 2 : 0) : '–', unit: '°' }].concat(!seen(S) ? [] : [{ label: 'Atom ÷ nucleus', value: (Math.round(M.sizeOf({ gold: 'Au', silver: 'Ag', aluminium: 'Al' }[p.metal]).ratio / 100) * 100).toLocaleString('en-US'), hint: 'times wider' }, { label: 'To come back, aim within', value: '1/' + (Math.round(M.FOIL[p.metal].R_pm * 1e3 / M.aimFor(p.metal, 90) / 100) * 100).toLocaleString('en-US'), hint: 'of the way from centre to edge' }]) : [{ label: 'You are on', value: 'a bullet', flag: 'accent', hint: 'an alpha particle: the nucleus of a helium atom' }, { label: 'Atoms in this foil', value: (Math.round(M.layers(p.metal, p.um) / 100) * 100).toLocaleString('en-US'), hint: 'one behind another' }]; }
     if (p.setup === 'lamp') { const n = Object.keys(S.found).length, k = M.kick(p.kick); return [{ label: 'Lines found', value: S.sp.kind === 'full' ? 'every colour' : String(n), flag: 'accent' }, { label: 'Telescope at', value: nameOf(p.eye) }, { label: 'Kick', value: p.kick.toFixed(1), hint: k.out ? 'enough to free the electron' : k.top === 1 ? 'less than the first step, 10.2' : 'enough for step ' + k.top }, { label: 'Kicks so far', value: String(S.lad.kicks || 0) }]; }
     if (p.setup === 'cloud') { const N = S.dots.length, R = p.catom === 'helium' ? 0.05 : p.step === '1s' ? 0.1 : 0.3, i = S.dots.filter(d => Math.hypot(...d) < R).length; return [{ label: 'Catches', value: N.toLocaleString('en-US'), flag: 'accent' }, { label: 'Electrons in the atom', value: p.catom === 'helium' ? '2' : '1' }, { label: 'Dots within ' + R + ' nm', value: N ? Math.round(i / N * 100) + '' : '–', unit: N ? '%' : '' }, { label: 'Net: clicks / tries', value: S.tries ? S.clicks + ' / ' + S.tries : '–' }]; }
     const L = S.log.stamps, done = Object.values(L); return [{ label: 'Model', value: M.MODELS.find(m => m.key === p.mod).name, flag: 'accent' }, { label: 'Stamps on the chart', value: String(done.length) }, { label: 'To look at again', value: String(done.filter(q => !q.ok).length) }, { label: 'Planet atom lasts', value: p.mod === 'planets' && p.test === 'light' && S.pt.gone ? '16' : '–', unit: p.mod === 'planets' && p.test === 'light' && S.pt.gone ? 'million-millionths of a second' : '' }];
@@ -959,33 +964,33 @@
     exams: ['NGSS MS-PS1-1', 'CAST'],
     weight: 'Core model',
     is3D: true, autoplay: true, bloom: false,
-    stageHint: S => (S.p.setup === 'early' && S.p.look === 'ride' ? 'You are on the bullet: just look ahead' : 'Drag to turn the view · scroll to zoom · ' + ({ particles: 'tap a gold ring to pull that piece out', number: 'tap a gold ring to move one piece', isotopes: 'drag the wheel’s ring to change the magnet', early: S.p.look === 'room' ? 'drag the ring to swing the lens round' : 'drag the ring to aim, let go to fire', lamp: 'drag the telescope’s ring · tap the ring by the stairs to kick', cloud: 'drag the net, tap the trigger', changing: 'tap a small model to test it' })[S.p.setup]),
+    stageHint: S => (S.p.setup === 'early' && S.p.look === 'ride' ? 'You are on the bullet: just look ahead' : 'Drag to turn the view · scroll to zoom · ' + ({ particles: 'tap a gold ring to pull that piece out', number: 'tap a gold ring to move one piece', isotopes: 'drag the wheel’s ring to change the magnet', early: S.p.look === 'room' ? (S.p.gun === 'on' ? 'drag the ring to swing the lens round' : 'tap the ring to open the gun') : 'drag the ring to aim, let go to fire', lamp: S.p.lamp === 'on' ? 'drag the telescope’s ring · tap the ring by the stairs to kick' : 'tap the ring to switch the lamp on', cloud: S.p.catches ? 'slide “catches” for more' : 'drag the net, tap the trigger', changing: 'tap a small model to test it' })[S.p.setup]),
     predict: PREDICT,
     plain: S => PLAIN[S.p.setup],
     lede: 'Nobody can look into an atom. So pull one apart on <b>a balance</b>, turn <b>mercury into gold</b>, weigh atoms with <b>a magnet</b>, fire at gold foil and <b>ride the bullet</b>, read the barcode in a lamp’s light, and try to <b>catch an electron</b>. Then decide which picture of the atom survives.',
     params: Object.assign({}, BASE),
     presets: [
       { name: 'Both electrons out of helium', params: preset({ setup: 'particles', oe: 2 }) },
-      { name: 'True scale: where is the nucleus?', params: preset({ setup: 'particles', truth: true }) },
+      { name: 'The nucleus at its true size', params: preset({ setup: 'particles', truth: true }) },
       { name: 'Carbon, six of each', params: preset({ setup: 'particles', atom: 'C' }) },
       { name: 'One proton out of mercury', params: preset({ setup: 'number', dp: -1 }) },
       { name: 'One neutron out of mercury', params: preset({ setup: 'number', dn: -1 }) },
       { name: 'The light shelf: from carbon to neon', params: preset({ setup: 'number', shelf: 'light', lp: 4, ln: 4 }) },
-      { name: 'Neon, sorted', params: preset({ setup: 'isotopes', beam: 'on' }) },
-      { name: 'Chlorine: three to one', params: preset({ setup: 'isotopes', el: 'Cl', mag: 131.3, beam: 'on' }) },
-      { name: 'Aluminium: one kind only', params: preset({ setup: 'isotopes', el: 'Al', mag: 115.4, beam: 'on' }) },
-      { name: 'Build a neon atom that does not last', params: preset({ setup: 'isotopes', only: '9', beam: 'on' }) },
+      { name: 'Neon', params: preset({ setup: 'isotopes', beam: 'on' }) },
+      { name: 'Chlorine', params: preset({ setup: 'isotopes', el: 'Cl', mag: 131.3, beam: 'on' }) },
+      { name: 'Aluminium', params: preset({ setup: 'isotopes', el: 'Al', mag: 115.4, beam: 'on' }) },
+      { name: 'Build a neon atom: 10 p + 9 n', params: preset({ setup: 'isotopes', only: '9', beam: 'on' }) },
       { name: 'Gold foil, gun open', params: preset({ setup: 'early', gun: 'on', arm: 60 }) },
       { name: 'The same foil, if atoms were puddings', params: preset({ setup: 'early', gun: 'on', model: 'pudding', arm: 60 }) },
       { name: 'Aim at one gold atom', params: preset({ setup: 'early', look: 'atom' }) },
       { name: 'Aim close to the centre, magnified 3,000 times', params: preset({ setup: 'early', look: 'atom', zoom: 3.5, aim: 0.3 }) },
       { name: 'Ride the bullet', params: preset({ setup: 'early', look: 'ride' }) },
-      { name: 'Hydrogen’s four lines', params: preset({ setup: 'lamp', lamp: 'on' }) },
+      { name: 'Hydrogen, lamp on', params: preset({ setup: 'lamp', lamp: 'on' }) },
       { name: 'A white bulb', params: preset({ setup: 'lamp', tube: 'bulb', lamp: 'on' }) },
       { name: 'What is in unknown B?', params: preset({ setup: 'lamp', tube: 'unknownB', lamp: 'on' }) },
       { name: 'Ten catches', params: preset({ setup: 'cloud', catches: 10 }) },
       { name: 'Five thousand catches', params: preset({ setup: 'cloud', catches: 5000 }) },
-      { name: 'The dumb-bell on step 2', params: preset({ setup: 'cloud', step: '2p', catches: 5000 }) },
+      { name: 'Step 2, the second shape', params: preset({ setup: 'cloud', step: '2p', catches: 5000 }) },
       { name: 'Leave the planet atom alone', params: preset({ setup: 'changing' }) },
       { name: 'Pudding against gold foil', params: preset({ setup: 'changing', mod: 'pudding', test: 'foil' }) },
       { name: 'The cloud against the net', params: preset({ setup: 'changing', mod: 'cloud', test: 'net' }) }
@@ -1021,7 +1026,7 @@
         { key: 'kick', label: 'Kick for the electron', min: 1, max: 15, step: 0.1, fmt: v => v.toFixed(1) }] },
       { group: 'The electron', when: is('cloud'), items: [
         { key: 'catom', type: 'select', label: 'Atom', restructure: true, rebuild: true, onChange: S => { if (S.p.catom === 'helium') S.p.step = '1s'; S.p.nw = S.p.catom === 'helium' ? 0.02 : 0.03; S.p.nx = Math.min(0.12, S.p.nx); }, options: [{ value: 'hydrogen', label: 'Hydrogen' }, { value: 'helium', label: 'Helium' }] },
-        { key: 'step', type: 'select', label: 'Standing on', restructure: true, when: S => S.p.catom === 'hydrogen', options: [{ value: '1s', label: 'Step 1' }, { value: '2s', label: 'Step 2, round' }, { value: '2p', label: 'Step 2, dumb-bell' }] },
+        { key: 'step', type: 'select', label: 'Standing on', restructure: true, when: S => S.p.catom === 'hydrogen', options: [{ value: '1s', label: 'Step 1' }, { value: '2s', label: 'Step 2, first shape' }, { value: '2p', label: 'Step 2, second shape' }] },
         { key: 'catches', label: 'Catches, net wide open', min: 0, max: MANY, step: 10, fmt: pc }, { key: 'nw', label: 'Size of the small net', min: 0.01, max: 0.06, step: 0.005, unit: 'nm', fmt: v => v.toFixed(3), when: S => S.p.catches === 0 },
         { key: 'cut', type: 'toggle', label: 'Cut the cloud in half', display: true, when: S => S.p.catches > 0 }] },
       { group: 'The test bench', when: is('changing'), items: [
@@ -1032,8 +1037,8 @@
     setup, step, drawStage, onDrag,
     onPointer(S, x, y, down, type) { if (type === 'pointerdown' && window.KITMS) window.KITMS.chipHit(S, x, y); },
     plots: [
-      { title: S => ({ particles: 'Where the mass is', number: 'The pieces in this atom', isotopes: 'How many of each kind', early: 'How far the bullets were turned', lamp: 'The steps, and the falls you have seen', cloud: 'Crowded near the nucleus, thin far out', changing: 'Tests each model has passed' })[S.p.setup], draw(S, g) { plot1(S, g); } },
-      { title: S => ({ particles: 'How hard each piece holds on', number: 'Which atoms last', isotopes: 'The average settles down', early: 'Thicker foil, more come back', lamp: 'Your lines', cloud: 'Your tries with the net', changing: 'The end of a planet atom' })[S.p.setup], draw(S, g) { plot2(S, g); } }
+      { title: S => ({ particles: 'Where the mass is', number: 'The pieces in this atom', isotopes: 'Atoms on the plate, by mass', early: 'How far the bullets were turned', lamp: 'Kicks and falls of the electron', cloud: 'Your catches, by distance from the nucleus', changing: 'Tests each model has passed' })[S.p.setup], draw(S, g) { plot1(S, g); } },
+      { title: S => ({ particles: 'How hard each piece holds on', number: 'Which atoms last', isotopes: 'Average mass, as you count', early: 'Your foils', lamp: 'Your lines', cloud: 'Your tries with the net', changing: 'A planet atom, watched' })[S.p.setup], draw(S, g) { plot2(S, g); } }
     ],
     readouts, equation, eqNote: S => EQ_NOTE[S.p.setup],
     problems: [
@@ -1049,8 +1054,8 @@
       { source: 'NGSS MS-PS1-1 · CAST pattern: comparing models', q: 'Look at the wall chart: heat a metal, gold foil, its light, the net. How many of these four tests does the planet model pass?', params: preset({ setup: 'changing', test: 'foil' }), predict: { label: 'tests passed', unit: '', tol: 0.01 }, measure: S => ['metal', 'foil', 'light', 'net'].filter(t => M.fits(S.p.mod, t)).length, working: 'It gives the − bits and it throws back a few bullets, but it falls in, and it puts the electron on a path. It passes <b>2</b> of the 4.' }
     ],
     walkthrough: [
-      { title: 'What rubs off?', ask: 'Rub a balloon on wool and both get a charge. Which pieces of the atoms have moved?', reveal: '<b>Electrons.</b> They are outside and come off easily. A proton in the nucleus holds on about 800,000 times harder, so rubbing never moves one.', params: preset({ setup: 'particles', oe: 1 }) },
-      { title: 'Between carbon and nitrogen', ask: 'Carbon has 6 protons and nitrogen has 7. Could there be an unknown element between them?', reveal: '<b>No.</b> There is no such thing as half a proton. That is why scientists could be sure that no element was missing there.', params: preset({ setup: 'number', shelf: 'light', lp: 1, ln: 1 }) },
+      { title: 'What rubs off?', ask: 'Rub a balloon on wool and both get a charge. Which pieces of the atoms have moved?', reveal: '<b>Electrons.</b> They are outside and come off easily. A proton in the nucleus holds on about 800,000 times harder, so rubbing never moves one.', params: preset({ setup: 'particles', oe: 1, live: 1 }) },
+      { title: 'Between carbon and nitrogen', ask: 'Carbon has 6 protons and nitrogen has 7. Could there be an unknown element between them?', reveal: '<b>No.</b> There is no such thing as half a proton. That is why scientists could be sure that no element was missing there.', params: preset({ setup: 'number', shelf: 'light', lp: 1, ln: 1, live: 1 }) },
       { title: 'Turn the magnet up', ask: 'You make the magnet stronger. Will the beam curl into a tighter half circle, or a wider one?', reveal: '<b>Tighter.</b> A stronger pull bends the beam more, so the spots move toward the slit. That is how each kind can be steered into the cup, one after another.', params: preset({ setup: 'isotopes', beam: 'on', mag: 112 }) },
       { title: 'What “straight through” tells you', ask: 'Most bullets go straight through thousands of layers of atoms. What does that alone tell you?', reveal: '<b>Atoms are mostly empty.</b> The rare ones that come back tell you the rest: something in the middle is tiny, heavy and +.', params: preset({ setup: 'early', gun: 'on', arm: 0 }) },
       { title: 'Found in the Sun first', ask: 'Helium was found in the Sun 27 years before anyone found it on Earth. How could that be?', reveal: '<b>By its light.</b> In 1868 a yellow line was seen in sunlight that fitted no known gas. The gas was named after the Sun, helios. It was found on Earth in 1895.', params: preset({ setup: 'lamp', tube: 'helium', lamp: 'on' }) },
@@ -1058,6 +1063,7 @@
       { title: 'What would change the cloud?', ask: 'The cloud model passes every test on the chart. What would make scientists change it?', reveal: '<b>A test that it fails.</b> That is a strength of science: a model must be open to being broken. What works in it would be kept.', params: preset({ setup: 'changing', mod: 'cloud', test: 'net' }) }
     ],
     quiz: [
+      { q: 'Nobody can look inside an atom. How can scientists find out what is in it?', options: ['They cannot, so they guess', 'They test it, and keep only the picture that fits every test', 'They wait for a stronger magnifying glass', 'They ask who had the idea first'], answer: 1, why: 'Weigh it, shoot at it, read its light. A picture that fails a test is mended or dropped.' },
       { q: 'You take both electrons out of a helium atom. What have you lost?', options: ['Most of its mass', 'Nearly all of its size, and almost none of its mass', 'Half of its mass', 'Nothing at all'], answer: 1, why: 'The nucleus holds more than 99.9 % of the mass. The electrons fill nearly all the space.' },
       { q: 'What makes an atom gold and not mercury?', options: ['Its colour', 'Its mass', 'Having 79 protons', 'Having fewer electrons'], answer: 2, why: 'The number of protons decides the element. Neutrons change the mass, electrons the charge.' },
       { q: 'Neon-20 and neon-22 are both neon because they have…', options: ['the same number of protons', 'the same number of neutrons', 'the same mass', 'no electrons'], answer: 0, why: 'Both have 10 protons. One has 10 neutrons, the other 12.' },

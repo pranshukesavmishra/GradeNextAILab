@@ -100,3 +100,65 @@ describe("7A-1 The Particle Detective — the models", () => {
     }
   });
 });
+
+describe("7A-2 Inside the Atom — the models", () => {
+  const m: M = engine.InsightLab.models["g7a-inside-atom"];
+  const deg = Math.PI / 180;
+
+  it("particles: helium without its electrons keeps 99.97 % of its mass; its proton holds on 800,000 times harder than its electron", () => {
+    near(m.atomOf(2, 2, 0).mass_u / m.atomOf(2, 2, 2).mass_u, 0.99973, 2e-5);
+    near(m.pullOff(2, 2, 2, "e"), 24.587, 1e-3); near(m.pullOff(2, 2, 0, "p") / m.pullOff(2, 2, 2, "e"), 8e5, 0.01);
+    near(m.sizeOf("Au").ratio, 20500, 0.02); near(m.MU.p / m.MU.e, 1836.15, 1e-4);
+  });
+
+  it("number: one proton out of mercury is gold and lasts; a neutron or an electron changes nothing but mass or charge", () => {
+    const hg = m.numberOf(...m.START.heavy), au = m.change(hg, { p: -1 });
+    expect(hg.name).toBe("mercury"); expect(au.name).toBe("gold"); expect(au.nucleus.stable).toBe(true);
+    expect(m.change(hg, { n: -1 }).name).toBe("mercury"); expect(m.change(hg, { e: -1 }).name).toBe("mercury");
+    expect(m.numberOf(16, 18, 18).name).toBe("sulfur");
+  });
+
+  it("isotopes: neon lands at 40.7 and 42.7 cm, in the measured shares, with an average of 20.18", () => {
+    near(m.landing_cm(m.nuclide(10, 10).mass_u, 1000, 0.1), 40.7, 0.001); near(m.landing_cm(m.nuclide(10, 12).mass_u, 1000, 0.1), 42.7, 0.001);
+    near(m.averageMass(10), 20.18, 0.0003); near(m.averageMass(17), 35.45, 0.0005);
+    const B = m.beamNew({ Z: 10, seed: 7 }); for (let k = 0; k < 200; k++) m.beamFire(B, 100, 1000, 0.1);
+    near(B.count[10] / B.total, 0.905, 0.01); near(m.beamMean(B), 20.18, 0.001);
+  });
+
+  it("early: the solved path agrees with Rutherford's formula; about 1 bullet in 12,000 comes back from 1 µm of gold, none from puddings", () => {
+    for (const b of [2, 20.7, 60, 200]) near(m.shoot({ b_fm: b }).angle / deg, m.angleFor("gold", b) / deg, 0.03);
+    near(1 / m.shareBeyond("gold", 1, 90), 12000, 0.1);
+    const S = m.streamNew({ seed: 11 }); for (let k = 0; k < 200; k++) m.streamFire(S, 2500);
+    near(S.back / S.fired, m.shareBeyond("gold", 1, 90), 0.35);
+    const P = m.streamNew({ seed: 11, model: "pudding" }); for (let k = 0; k < 40; k++) m.streamFire(P, 2500);
+    expect(P.back).toBe(0);
+  });
+
+  it("lamp: hydrogen's four lines, the first step at 10.2, and unknown B is hydrogen with helium", () => {
+    for (const [n, nm] of [[3, 656.28], [4, 486.13], [5, 434.05], [6, 410.17]]) near(m.fall_nm(n, 2), nm, 1e-4);
+    near(m.level_eV(2), 10.2, 1e-3); expect(m.kick(10.1).top).toBe(1); expect(m.kick(13.7).out).toBe(true);
+    expect(m.identify(m.spectrum("unknownB").lines.map((l: M) => l.nm)).join()).toBe("hydrogen,helium");
+  });
+
+  it("cloud: 73 % of hydrogen's catches lie within 0.1 nm; the net clicks most often at the centre", () => {
+    const r = m.rng(5); let k = 0; for (let i = 0; i < 20000; i++) if (Math.hypot(...(m.catchOne(r, "hydrogen", "1s") as number[])) < 0.1) k++;
+    near(k / 20000, 0.73, 0.02); near(m.within("hydrogen", "1s", 0.1), 0.73, 0.005);
+    expect(m.netChance("hydrogen", "1s", 0, 0, 0, 0.02)).toBeGreaterThan(m.netChance("hydrogen", "1s", 0.03, 0, 0, 0.02));
+  });
+
+  it("changing: a planet atom falls in after 16 million-millionths of a second; the models pass 0, 1, 2, 3 and 4 of the four tests", () => {
+    near(m.lifeOf(m.A0), 1.6e-11, 0.03);
+    expect(m.MODELS.map((q: M) => m.TESTS.slice(1).filter((t: string) => m.fits(q.key, t)).length)).toEqual([0, 1, 2, 3, 4]);
+  });
+
+  it("the run: every room steps from both ends of its controls; a changed setting puts the hands back", () => {
+    const { setup, step } = m.defs;
+    const make = (o: M) => { const S: M = { p: { ...m.BASE(), ...o, pre: 1 }, t: 0, cam: { minDist: 0 } }; setup(S); return S; };
+    for (const r of [{ setup: "particles", atom: "C", oe: 6, op: 6, on: 6 }, { setup: "particles", atom: "H", oe: 1 }, { setup: "number", dp: -6, dn: -8, de: -3 }, { setup: "number", shelf: "light", lp: 14, ln: 16 }, { setup: "isotopes", beam: "on", mag: 60, volts: 2000 }, { setup: "isotopes", only: "9", beam: "on" }, { setup: "early", gun: "on", um: 4 }, { setup: "early", look: "atom", zoom: 4 }, { setup: "early", look: "ride" }, { setup: "lamp", lamp: "on", tube: "sunlight" }, { setup: "cloud", step: "2p", catches: 6000 }, { setup: "changing", slow: 0.5 }]) {
+      const S = make(r); for (let k = 0; k < 200; k++) { step(S, 0.05); S.t += 0.05; }
+      for (const v of [S.ts, S.ta, S.mass ?? 0, S.B?.total ?? 0, S.G?.fired ?? 0, S.pt?.r ?? 0]) { expect(Number.isFinite(v)).toBe(true); expect(v).toBeGreaterThanOrEqual(0); }
+    }
+    const a = make({ setup: "early", gun: "on" }); for (let k = 0; k < 40; k++) { step(a, 0.05); a.t += 0.05; } a.p.um = 2; setup(a); expect(a.p.gun).toBe("off");
+    const b = make({ setup: "particles", oe: 1, live: 1 }); expect(b.at.e).toBe(2);
+  });
+});

@@ -14,4 +14,17 @@ export const LABS_7A: MsLab[] = [
       { value: "cut", label: "Cut it in half, again", teaches: ["A1.5"] },
     ],
   },
+  {
+    id: "g7a-inside-atom", grade: 7, unit: "A", topics: ["A2"], subject: "chemistry",
+    name: "Inside the Atom — How We Found Out What Nobody Can See",
+    setups: [
+      { value: "particles", label: "Take an atom apart", teaches: ["A2.1"] },
+      { value: "number", label: "Mercury into gold", teaches: ["A2.2"] },
+      { value: "isotopes", label: "The atom scale", teaches: ["A2.3"] },
+      { value: "early", label: "Bullets at gold foil", teaches: ["A2.4"] },
+      { value: "lamp", label: "Light through a prism", teaches: ["A2.5"] },
+      { value: "cloud", label: "Catch the electron", teaches: ["A2.5"] },
+      { value: "changing", label: "Break the model", teaches: ["A2.6"] },
+    ],
+  },
 ];
