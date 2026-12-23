@@ -1073,6 +1073,8 @@ window.InsightLab = (function () {
         body.appendChild(miniBtn('Reveal answer', () => { if (!R.wtBegun && (!st.live || R.ask && R.ask.state === 'ask')) goStep(i); R.wtBegun = true; R.wtShown = true; if (R.wtHeld) { R.wtHeld = false; showPlaying(true); } renderWalkthrough(); }, 'wide'));
       }
     }
+    /* where the deck stands under the stage, a step sends the student up to look, and a small pill brings them back */
+    if (R.wtBegun && R.nodes.stagePanel) body.appendChild(miniBtn('See it on the stage ↑', () => seeStage(i), 'wide wt-see'));
     host.appendChild(body);
     const nav = el('div', 'wt-nav');
     const prev = miniBtn('← Back', () => goStep(i - 1));
@@ -1082,6 +1084,15 @@ window.InsightLab = (function () {
       () => goStep(i === steps.length - 1 ? 0 : i + 1), 'primary'));
     nav.appendChild(el('span', 'wt-count', (i + 1) + ' / ' + steps.length));
     host.appendChild(nav);
+  }
+  function seeStage(i) {
+    const panel = R.nodes.stagePanel, host = R.nodes.wt, soft = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+    document.querySelectorAll('.wt-back').forEach(b => b.remove());
+    panel.scrollIntoView({ block: 'start', behavior: soft });
+    const back = miniBtn('Back to step ' + (i + 1) + ' ↓', () => { back.remove(); host.scrollIntoView({ block: 'center', behavior: soft }); }, 'primary wt-back');
+    document.body.appendChild(back);
+    // it goes away by itself once the step is on the screen again, or the lab is left
+    let away = false; const eye = new IntersectionObserver(e => { const on = e[e.length - 1].isIntersecting; if (!on) away = true; if (on && away || !host.isConnected) { back.remove(); eye.disconnect(); } }); eye.observe(host);
   }
   function goStep(i) {
     const def = R.def, S = R.S, steps = def.walkthrough || [];
@@ -1364,6 +1375,7 @@ window.InsightLab = (function () {
 
     /* stage */
     const sp = el('div', 'panel stagepanel');
+    R.nodes.stagePanel = sp; document.querySelectorAll('.wt-back').forEach(b => b.remove());
     sp.dataset.d3 = def.is3D ? '1' : '0';
     const stageBox = el('div', 'stage');
     R.ask = null; R.nodes.ask = null;
@@ -1372,7 +1384,7 @@ window.InsightLab = (function () {
     R.nodes.key = el('div', 'stage-key'); R.nodes.key.hidden = true; sp.appendChild(R.nodes.key); R.keyText = '';
     if (def.stageHint) {
       /* on a phone only the hint's last part, the one about this experiment: it must not hide the bench */
-      const live = typeof def.stageHint === 'function', say = S => { const t = live ? def.stageHint(S) : def.stageHint, q = t.split(' · '); return window.innerWidth < 640 && q.length > 2 ? q[q.length - 1][0].toUpperCase() + q[q.length - 1].slice(1) : t; }, hint = el('div', 'stage-hint', say(R.S)); stageBox.appendChild(hint);
+      const live = typeof def.stageHint === 'function', say = S => { const t = live ? def.stageHint(S) || '' : def.stageHint, q = t.split(' · '); return window.innerWidth < 640 && q.length > 2 ? q[q.length - 1][0].toUpperCase() + q[q.length - 1].slice(1) : t; }, hint = el('div', 'stage-hint', say(R.S)); stageBox.appendChild(hint);
       if (live) R.liveTitles.push({ node: hint, fn: say });
       // it has done its job once the student takes hold of the stage
       stageBox.addEventListener('pointerdown', () => hint.classList.add('done'), { once: true });
