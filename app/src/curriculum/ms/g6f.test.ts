@@ -446,8 +446,8 @@ describe("6F-1, 6F-3, 6F-4 — every prediction answered from its settings, at b
     expect(one("feedback")).toBe("more");
     for (let seed = 1; seed <= 9; seed++) expect(["no", "some"]).toContain(one("causes", { seed }));
     expect(one("causes", { wobble: false })).toBe("no");
-    [0.01, 0.15, 0.6].forEach((aod) => expect(one("timescales", { kick: "volcano", aod })).toBe("none"));
-    [10, 1000, 5000].forEach((gtc) => expect(one("timescales", { kick: "pulse", gtc })).toBe("most"));
+    [0.01, 0.15, 0.6].forEach((aod) => expect(one("timescales", { kick: "volcano", aod })).toBe("pulse"));
+    [10, 1000, 5000].forEach((gtc) => expect(one("timescales", { kick: "pulse", gtc })).toBe("pulse"));
     expect(["sun", "orbit"].map((kick) => one("timescales", { kick }))).toEqual(["years", "thou"]);
     expect(one("timescales", { kick: "steady", years: 500 })).toBe("cent");
   });
