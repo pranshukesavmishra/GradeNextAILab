@@ -1260,10 +1260,10 @@
       why: S => { const G = gates(S.p); return G.all ? 'All four gates passed: there were hard parts, it stayed down, the mud covered it in ' + G.coverYears.toFixed(0) + ' years while it held together for about ' + G.holdsYears.toFixed(0) + ', and mud this slow makes a rock that splits along a layer.' : G.failed === 'hard' ? 'There was nothing hard to keep: gate one.' : G.failed === 'down' ? 'Above about 16 °C the gas of decay lifts the body back to the surface, and nothing floating is buried (Elder & Smith 1988).' : G.failed === 'covered' ? 'The mud took ' + (isFinite(G.coverYears) ? G.coverYears.toFixed(0) + ' years' : 'for ever') + ' to cover it and it only held together for about ' + G.holdsYears.toFixed(0) + '.' : 'It was buried, but mud laid down that fast makes a rock that breaks across the fish, not along a layer.'; },
       about: 'Being common matters far less than where you die.' },
     order: { ask: S => { const i = clamp(Math.round(S.p.layer), 0, NU - 1); return 'You are about to dig the ' + UNITS[i].name + ', ' + ageSay(UNITS[i]) + ' million years old. How many trilobite finds does this layer hold?'; },
-      options: [{ v: 'more', label: 'more than any layer below it' }, { v: 'good', label: 'a good number: ten or more' }, { v: 'few', label: 'one or two' }, { v: 'none', label: 'none at all' }],
+      options: [{ v: 'more', label: 'more than in any layer below it' }, { v: 'good', label: 'ten or more, but fewer than in a layer below' }, { v: 'none', label: 'none at all' }],
       answer: S => { const i = clamp(Math.round(S.p.layer), 0, NU - 1), t = UNITS[i].byGroup.t || 0; if (!t) return 'none';
         let below = 0; for (let k = 0; k < i; k++) below = Math.max(below, UNITS[k].byGroup.t || 0);
-        return t > below ? 'more' : t >= 10 ? 'good' : 'few'; },
+        return t > below ? 'more' : 'good'; },
       done: S => S.ta > 10, now: 'The tray fills as the hours of work go by.',
       why: S => { const i = clamp(Math.round(S.p.layer), 0, NU - 1), t = UNITS[i].byGroup.t || 0, sp = M2.spanOf('t');
         return t ? 'The frozen data lists ' + t + ' trilobite finds here. In this cliff trilobites run from the ' + sp.firstUnit + ' up to the ' + sp.lastUnit + ' and no further.' : 'Not one. The last trilobite finds in this cliff are the ' + sp.lastUnit + '\u2019s ' + (UNITS[sp.unitsTo].byGroup.t) + ', and once a kind\u2019s last appearance is passed no amount of digging brings it back \u2014 which is what extinct means.'; },
