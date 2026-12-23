@@ -1,9 +1,5 @@
 {
-  "6F-1": { "id": "g6f-energy-balance", "file": "sims-g6f-1.js", "also": ["art-g6f.js"] },
-  "8D-3": { "id": "g8d-em-spectrum", "file": "sims-g8d-3.js", "also": ["a3-g8d-3.js"] },
-  "8D-4": { "id": "g8d-sound", "file": "sims-g8d-4.js", "also": ["a3-g8d-4.js"] },
   "8D-5": { "id": "g8d-signals", "file": "sims-g8d-5.js", "also": ["a3-g8d-5.js"] },
-  "8B-2": { "id": "g8b-energy-goes", "file": "sims-g8b-2.js" },
   "8B-3": { "id": "g8b-trebuchet", "file": "sims-g8b-3.js" },
   "7E-2": { "id": "g7e-stream-table", "file": "sims-g7e-2.js" },
   "7E-3": { "id": "g7e-fast-slow", "file": "sims-g7e-3.js" },
@@ -13,10 +9,20 @@
   "6E-3": { "id": "g6e-generation", "file": "sims-g6e-3.js", "also": ["art-g6e.js", "art-g6e-life.js"] },
   "6E-4": { "id": "g6e-nurture", "file": "sims-g6e-4.js", "also": ["art-g6e.js", "art-g6e-life.js"] },
   "6E-5": { "id": "g6e-heredity", "file": "sims-g6e-5.js", "also": ["art-g6e-gene.js"] },
-  "8C-3": { "id": "g8c-gravity-fields", "file": "sims-g8c-3.js", "also": ["sims-g8c-13.js"] },
   "7D-2": { "id": "g7d-food-webs", "file": "sims-g7d-2.js" },
   "7D-3": { "id": "g7d-cycles", "file": "sims-g7d-3.js" },
   "7D-4": { "id": "g7d-interactions", "file": "sims-g7d-4.js" },
   "7D-5": { "id": "g7d-disruption", "file": "sims-g7d-5.js" },
-  "7D-6": { "id": "g7d-biodiversity", "file": "sims-g7d-6.js" }
+  "7D-6": { "id": "g7d-biodiversity", "file": "sims-g7d-6.js" },
+  "8F-2": { "id": "g8f-fossils", "file": "sims-g8f-2.js" },
+  "8F-1": { "id": "g8f-mutations", "file": "sims-g8f-1.js", "also": ["a3-g8f.js"] },
+  "7B-3": { "id": "g7b-heating-curves", "file": "sims-g7b-3.js" },
+  "7B-4": { "id": "g7b-materials-refinery", "file": "sims-g7b-4.js" },
+  "7B-5": { "id": "g7b-pack-design", "file": "sims-g7b-5.js" },
+  "8E-2": { "id": "g8e-seasons", "file": "sims-g8e-2.js" },
+  "6B-2": { "id": "g6b-inside-cell", "file": "sims-g6b-2.js" },
+  "6B-3": { "id": "g6b-levels", "file": "sims-g6b-3.js" },
+  "6B-4": { "id": "g6b-systems-bench", "file": "sims-g6b-4.js" },
+  "6B-5": { "id": "g6b-exercise", "file": "sims-g6b-5.js" },
+  "6B-6": { "id": "g6b-senses", "file": "sims-g6b-6.js" }
 }
