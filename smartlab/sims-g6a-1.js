@@ -459,7 +459,7 @@
         k++; cx += g.p[0]; cy += g.p[1]; cz += g.p[2];
         const vl = Math.hypot(g.v[0], g.v[1], g.v[2]) || 1;
         vx += g.v[0] / vl; vy += g.v[1] / vl; vz += g.v[2] / vl;
-        const sep = S.p.setup === 'boundary' && (f.tag || g.tag) ? 0.055 : sep0;   // the fish the boundary is drawn round has room to itself
+        const sep = S.p.setup === 'boundary' && (f.tag || g.tag) ? 0.085 : sep0;   // the fish the boundary is drawn round has room to itself
         if (d < sep) { const w = (sep - d) / sep / d; ax -= dx * w * 3.0; ay -= dy * w * 3.0; az -= dz * w * 3.0; }
       }
       if (leader) {                                       // everyone steers at one fish instead
@@ -480,15 +480,15 @@
       if (f.p[0] < X0 + m) ax += (X0 + m - f.p[0]) * 6; if (f.p[0] > X1 - m) ax -= (f.p[0] - X1 + m) * 6;
       if (f.p[1] < Y0 + m) ay += (Y0 + m - f.p[1]) * 6; if (f.p[1] > Y1 - m) ay -= (f.p[1] - Y1 + m) * 6;
       const zg = gravelZ(f.p[0], f.p[1]);
-      if (f.p[2] < zg + m) az += (zg + m - f.p[2]) * 6; if (f.p[2] > zw - 0.02) az -= (f.p[2] - zw + 0.02) * 8;
+      if (f.p[2] < zg + m) az += (zg + m - f.p[2]) * 6; if (f.p[2] > zw - 0.02 && !(o2 < 3)) az -= (f.p[2] - zw + 0.02) * 8;
       // plants: a light push off each stem
       for (const st of stemsOf(S)) {
         const dx = f.p[0] - st[0], dy = f.p[1] - st[1], d = Math.hypot(dx, dy);
         if (d < 0.018 && f.p[2] < st[2]) { ax += dx / (d + 1e-4) * 0.05; ay += dy / (d + 1e-4) * 0.05; }
       }
       // low oxygen: aquatic surface respiration — gulping the film of water at the surface
-      const gasp = o2 < 2.5;
-      if (gasp) az += (zw - 0.012 - f.p[2]) * 3;
+      const gasp = o2 < 3;
+      if (gasp) { az += (zw - 0.010 - f.p[2]) * 9; ax -= f.v[0] * 1.2; ay -= f.v[1] * 1.2; }
       // neons cruise the open water in front of the planting; at night they settle lower and slow
       if (!gasp) {
         const hy = -0.045 - f.p[1], hx = f.p[0] < -0.12 ? (-0.12 - f.p[0]) : 0;
@@ -510,7 +510,7 @@
       ay -= f.v[1] * 0.45;
       f.a = [ax, ay, az];
     }
-    const v0 = lampLit ? 0.05 : 0.025, vmax = 0.25;
+    const v0 = o2 < 3 && F.some(f => f.p[2] < zw - 0.05) ? 0.09 : lampLit ? 0.05 : 0.025, vmax = 0.25;
     for (const f of F) {
       if (!f.a) continue;
       f.v[0] += f.a[0] * dt; f.v[1] += f.a[1] * dt; f.v[2] += f.a[2] * dt;
@@ -518,7 +518,7 @@
       const want = sp + (v0 - sp) * Math.min(1, dt * 1.5);          // relax toward cruising speed
       const cap = Math.min(vmax, Math.max(0.008, want));
       f.v[0] *= cap / sp; f.v[1] *= cap / sp; f.v[2] *= cap / sp;
-      if (Math.abs(f.v[2]) > cap * 0.34) f.v[2] = Math.sign(f.v[2]) * cap * 0.34;   // fish swim level: pitch under 20°
+      if (!(o2 < 3) && Math.abs(f.v[2]) > cap * 0.34) f.v[2] = Math.sign(f.v[2]) * cap * 0.34;   // fish swim level: pitch under 20°
       f.p[0] += f.v[0] * dt; f.p[1] += f.v[1] * dt; f.p[2] += f.v[2] * dt;
       f.p[0] = clamp(f.p[0], X0 + 0.01, X1 - 0.01); f.p[1] = clamp(f.p[1], Y0 + 0.01, Y1 - 0.01);
       f.p[2] = clamp(f.p[2], gravelZ(f.p[0], f.p[1]) + 0.008, zw - 0.006);
@@ -751,7 +751,7 @@
     filter: true, pump: true, media: 'mature', heater: true, setT: 25, roomT: 22, kh: 4, change: 20,
     align: 1.0, cohere: 1.0, sepCm: 3.2, noise: 0.6, leader: false, removeTag: false, predator: false,
     bound: 'fish', question: 'dawn', window: 180, shrimp: 3, tracer: 'carbon', tracers: 12, level: 'tank',
-    graph: 'o2', web: true, cutFilter: false
+    graph: 'o2', web: false, cutFilter: false
   };
   function preset(o) { return Object.assign({}, BASE, o); }
 
@@ -782,14 +782,14 @@
       now: 'Drag the net through the school until you catch the tagged fish, or use the switch.', why: S => S.p.leader ? 'These fish were told to follow one leader, so without it they had nothing to follow.' : 'Each fish only watches the fish next to it. The school comes from all of them, so no single fish can be missed.' },
     boundary: { ask: S => 'You want to know: ' + ({ dawn: 'why do the fish gasp at dawn?', ammonia: 'where does the ammonia go?', level: 'why does the water level drop?', food: 'what does one fish use?', warm: 'why is the room warmer?' })[S.p.question] + ' Where should you draw the boundary?', options: [{ v: 'fish', label: 'Round one fish' }, { v: 'filter', label: 'Round the filter' }, { v: 'water', label: 'Round all the water' }, { v: 'room', label: 'Round the room' }],
       answer: S => ['fish', 'filter', 'water', 'room'].find(b => FIT[S.p.question].good.includes(b)), done: S => fitOf(S.p) === 'good' && !S.dragOn, now: 'Drag the gold ring outward or inward until the boundary answers the question.', why: S => FIT[S.p.question].say.good },
-    sealed: { ask: 'Two of these globes are melted shut. After ten days, which one will hold less carbon than it started with?', options: [{ v: 'win', label: 'The one in the window' }, { v: 'dark', label: 'The one in the cupboard' }, { v: 'none', label: 'Neither of them' }],
-      answer: S => Math.abs(MODEL.carbon(S.sphere) - S.c0.win) > 0.01 ? 'win' : Math.abs(MODEL.carbon(S.dark) - S.c0.dark) > 0.01 ? 'dark' : 'none', done: S => S.hours - S.t0h >= 240, now: 'Watch the three carbon meters. You can work the blind.', why: S => 'No atom can pass through sealed glass. Only the open globe changed, by ' + (MODEL.carbon(S.openJar) - S.c0.open).toFixed(1) + ' mg. Light and heat do pass, and life needs that.' },
+    sealed: { ask: 'Two of these globes are melted shut. After two months, which one will hold less carbon than it started with?', options: [{ v: 'win', label: 'The one in the window' }, { v: 'dark', label: 'The one in the cupboard' }, { v: 'none', label: 'Neither of them' }],
+      answer: S => Math.abs(MODEL.carbon(S.sphere) - S.c0.win) > 0.01 ? 'win' : Math.abs(MODEL.carbon(S.dark) - S.c0.dark) > 0.01 ? 'dark' : 'none', done: S => S.hours - S.t0h >= 1460, now: 'Three days pass each second. Watch the carbon, and watch the shrimp.', why: S => (Math.round(S.dark.y[NF]) < Math.round(S.sphere.y[NF]) ? 'The dark globe kept every atom and still its shrimp died: it had no light. ' : '') + 'No atom can pass through sealed glass. Only the open globe changed, by ' + (MODEL.carbon(S.openJar) - S.c0.open).toFixed(1) + ' mg. Light and heat do pass, and life needs that.' },
     trace: { ask: S => S.p.tracer === 'carbon' ? 'These carbon atoms start in a pinch of fish food. Will any of them come back to a place they have already left?' : 'These joules of light enter the tank from the lamp. Will any that leave as heat come back?', options: [{ v: 'yes', label: 'Yes, round again' }, { v: 'no', label: 'No, one way only' }],
       answer: S => S.p.tracer === 'carbon' && backAgain(S) > 0 ? 'yes' : 'no', done: S => S.p.tracer === 'carbon' ? backAgain(S) > 0 || S.ta > 40 : goneOut(S) >= 0.75 * (S.tr || []).length && S.ta > 6, now: 'Follow the glowing dots.', why: S => S.p.tracer === 'carbon' ? 'Fish breathe carbon out, plants take it in, and it goes round again. Matter cycles.' : 'Every joule ends as heat in the room. The lamp must keep sending more. Energy flows through.' }
   };
   const PLAIN = {
     unplug: S => 'oxygen gained each hour = what plants and algae make + what the air gives − what every living part uses. Now: <b>' + S.tank.flux.o2make.toFixed(0) + '</b> ' + (S.tank.flux.exO2 >= 0 ? '+ ' : '− ') + '<b>' + Math.abs(S.tank.flux.exO2).toFixed(0) + '</b> − <b>' + S.tank.flux.o2use.toFixed(0) + '</b> mg.',
-    zoom: 'Every level is made of the parts one level down, and does what those parts do together: oxygen in, carbon dioxide out.',
+    zoom: 'Every level is made of the parts one level down, and does what those parts do together. Living parts take in oxygen and give off carbon dioxide. On the whole planet plants turn it round again, so almost no matter leaves; only light comes in and heat goes out.',
     shoal: 'Each fish follows three small rules: keep your distance, turn the way your neighbours turn, stay near them. The school is what those rules add up to.',
     boundary: 'what builds up inside = what comes in − what goes out + what is made inside. The boundary is a line you choose. Draw it where it helps your question.',
     sealed: 'A sealed globe is closed to matter: every atom stays. It is open to energy: light comes in and heat goes out. An open globe trades both with the room.',
@@ -829,7 +829,7 @@
       window: 180, shrimp: 3,
       tracer: 'carbon', tracers: 12,
       level: 'tank',
-      graph: 'o2', web: true, cutFilter: false
+      graph: 'o2', web: false, cutFilter: false
     },
 
     presets: [
@@ -839,13 +839,13 @@
       { name: 'Filter rinsed under the tap', params: preset({ media: 'tap', clock: 6, graph: 'nitrogen' }) },
       { name: 'Green water: bright, long days, no plants', params: preset({ plants: 0, lampW: 40, photo: 14, change: 0, clock: 72 }) },
       { name: 'A school under attack', params: preset({ setup: 'shoal', predator: true }) },
-      { name: 'Two sealed worlds', params: preset({ setup: 'sealed', clock: 24 }) },
+      { name: 'Two sealed worlds', params: preset({ setup: 'sealed', clock: 72 }) },
       { name: 'Follow a carbon atom from the food', params: preset({ setup: 'trace', tracer: 'carbon', clock: 6 }) }
     ],
 
     controls: [
       { group: 'Set-up', items: [
-        { key: 'setup', type: 'select', label: 'Experiment', restructure: true, options: SETUPS, onChange: S => { S.p.clock = { sealed: 24, trace: 6 }[S.p.setup] || 1; } } ] },
+        { key: 'setup', type: 'select', label: 'Experiment', restructure: true, options: SETUPS, onChange: S => { S.p.clock = { sealed: 72, trace: 6 }[S.p.setup] || 1; } } ] },
       { group: 'Clock', items: [
         { key: 'clock', type: 'select', label: 'Simulated time per second', restructure: false, options: [
           { value: 1, label: '1 hour' }, { value: 6, label: '6 hours' }, { value: 24, label: '1 day' }, { value: 72, label: '3 days' }] } ] },
@@ -891,7 +891,7 @@
           { value: 'level', label: 'Why does the water level drop?' }, { value: 'food', label: 'What does one fish use?' },
           { value: 'warm', label: 'Why is the room warmer?' }] } ] },
       { group: 'Sealed sphere', when: is('sealed'), items: [
-        { key: 'window', label: 'Window light at noon', min: 0, max: 400, step: 10, unit: 'µmol/m²/s', fmt: v => v.toFixed(0) },
+        { key: 'window', label: 'Window blind open', min: 0, max: 400, step: 10, unit: '%', fmt: v => (v / 4).toFixed(0) },
         { key: 'shrimp', label: 'Shrimp in each sphere', min: 0, max: 10, step: 1, fmt: v => v.toFixed(0), restructure: true } ] },
       { group: 'Tracer', when: is('trace'), items: [
         { key: 'tracer', type: 'select', label: 'Follow', restructure: false, onChange: S => initTracers(S),
@@ -904,7 +904,7 @@
       { group: 'Display', items: [
         { key: 'graph', type: 'select', label: 'Graph the tank’s', display: true, when: among('unplug', 'boundary', 'zoom'), options: [
           { value: 'o2', label: 'Oxygen' }, { value: 'nitrogen', label: 'Nitrogen' }, { value: 'ph', label: 'pH' }, { value: 'heat', label: 'Temperature' }] },
-        { key: 'web', type: 'toggle', label: 'Show the interaction web', display: true, when: is('unplug') },
+        { key: 'web', type: 'toggle', label: 'Show every flow between the parts', display: true, when: is('unplug') },
         { key: 'cutFilter', type: 'toggle', label: 'Cut the filter open', display: true, when: is('unplug') } ] }
     ],
 
@@ -984,7 +984,7 @@
     ],
 
     predict: PREDICT,
-    plain: S => { const q = PLAIN[S.p.setup]; return typeof q === 'function' ? q(S) : q; },
+    plain: S => { if (!S.tank) return ''; const q = PLAIN[S.p.setup]; return typeof q === 'function' ? q(S) : q; },
     readouts(S) { return readoutsAll(S); },
     equation(S) { return equationAll(S); },
 
@@ -1010,7 +1010,7 @@
           'builds until the population regrows — the pump running all the while. It passes 0.5 mg/L after about <b>37 h</b>.' },
       { source: 'NGSS · open and closed systems',
         q: 'The sealed sphere on the window holds 52.171 mg of carbon when it is sealed. How much carbon is inside after 30 days?',
-        params: preset({ setup: 'sealed', clock: 24 }),
+        params: preset({ setup: 'sealed', clock: 72 }),
         predict: { label: 'carbon', unit: 'mg', tol: 0.001 },
         measure: S => { const v = MODEL.vessel(sphereCfg(S.p, false)); for (let k = 0; k < 720; k++) MODEL.advance(v, 1, 8 + k, 0.1); return MODEL.carbon(v); },
         working: 'Exactly 52.171 mg. Only light and heat cross the glass, so no carbon can enter or leave: it moves between the ' +
@@ -1057,7 +1057,7 @@
       { title: '4 · Systems inside systems',
         body: 'Climb the ladder: the planet, the tank, one fish, one gill arch, one cell, one mitochondrion.',
         ask: 'What stays the same at every level?',
-        reveal: '<b>The exchange itself: O₂ in, CO₂ out.</b> The rate spans more than thirty powers of ten, from tonnes a year to a few ' +
+        reveal: '<b>The job of living parts: take in O₂, give off CO₂.</b> In the tank and on the planet, plants turn it round again in the light. The rate spans more than thirty powers of ten, from tonnes a year to a few ' +
                 'thousand molecules a second, but each level is made of the one below and does what its parts do.',
         params: preset({ setup: 'zoom', level: 'gill' }) },
       { title: '5 · No fish is in charge',
@@ -1074,12 +1074,12 @@
                 'filter — comes out as heat. A boundary round the water misses most of it.',
         params: preset({ setup: 'boundary', bound: 'water', question: 'warm' }) },
       { title: '7 · Sealed in glass',
-        body: 'Two sealed spheres: one in the sun, one in a cupboard. Run a few weeks at a day a second.',
+        body: 'Two sealed spheres: one in the sun, one in a cupboard. Run two months at three days a second.',
         ask: 'Which sphere keeps its carbon?',
         reveal: '<b>Both, exactly.</b> Carbon cannot cross glass. But only the sunny one stays alive: it has an energy input, so the ' +
                 'cycle keeps turning. In the dark the same atoms are still there, but the living system runs down. <b>A closed ' +
                 'system still needs energy to cross its boundary.</b>',
-        params: preset({ setup: 'sealed', clock: 24 }) },
+        params: preset({ setup: 'sealed', clock: 72 }) },
       { title: '8 · Follow an atom, then a joule',
         body: 'Tag the carbon in a pinch of food, and watch where it goes. Then tag light from the lamp instead.',
         ask: 'Does carbon ever come back to where it has been? Does energy?',
@@ -1125,7 +1125,7 @@
     zoom: 'One fish’s oxygen use, shared out level by level: eight gill arches, about 4 × 10⁸ cells, some 300 mitochondria ' +
       'in each cell. <b>The number shrinks at every rung, the process does not</b> — O₂ in, CO₂ out, heat given off — ' +
       'because each level is made of the one below it.',
-    shoal: 'Φ is 1 when every fish points the same way and near 0 when their headings are random. <b>No fish computes it.</b> ' +
+    shoal: 'Order is 1 when every fish points the same way, near 0 when none agree and near 0 when their headings are random. <b>No fish computes it.</b> ' +
       'Each one only turns toward its neighbours’ heading, drifts toward their centre and keeps its distance — the ' +
       'order belongs to the shoal, not to any fish in it.',
     boundary: 'Whatever the boundary, what builds up inside equals what is made or used inside plus what crosses the line. ' +
@@ -1293,7 +1293,7 @@
       { label: 'Dissolved O₂', value: y[O2].toFixed(2), unit: 'mg/L', flag: o2f, hint: (100 * y[O2] / sat).toFixed(0) + ' % of the ' + sat.toFixed(2) + ' mg/L the water can hold' },
       { label: 'O₂ made − O₂ used', value: (f.o2make - f.o2use).toFixed(1), unit: 'mg/h', hint: 'the air adds ' + f.exO2.toFixed(1) + ' mg/h' },
       { label: 'pH · free CO₂', value: f.pH.toFixed(2), hint: f.co2.toFixed(2) + ' mg/L CO₂' },
-      { label: 'Free ammonia NH₃', value: f.fa.toFixed(3), unit: 'mg/L', flag: faF, hint: 'the toxic share of ' + tan.toFixed(2) + ' mg/L total — more at high pH and warmth' },
+      { label: 'Toxic part of the ammonia', value: f.fa.toFixed(3), unit: 'mg/L', flag: faF, hint: 'the toxic share of ' + tan.toFixed(2) + ' mg/L total — more at high pH and warmth' },
       { label: 'Nitrite NO₂⁻', value: n2.toFixed(2), unit: 'mg/L', flag: n2 > 5 ? 'crit' : n2 > 0.5 ? 'warn' : 'ok' },
       { label: 'Nitrate NO₃⁻', value: n3.toFixed(1), unit: 'mg/L', flag: n3 > 80 ? 'warn' : '' },
       { label: 'Water temperature', value: y[TW].toFixed(1), unit: '°C', hint: p.heater ? (S.tank.heatOn ? 'heater on' : 'heater resting') : 'no heater' },
@@ -1397,7 +1397,7 @@
         add('O₂', 'mg/h', f.Rf / n, 0, 'breathed in through the gills');
         add('CO₂', 'mg/h', 0, co2(f.resF) / n, 'breathed out');
         add('food', 'mg/h', f.ingC / FOOD.c / n, 0, 'flakes eaten');
-        add('ammonia', 'mg N/h', 0, f.exN / n, 'excreted through the gills');
+        add('ammonia', 'mg/h', 0, f.exN / n, 'excreted through the gills');
         add('faeces', 'mg/h', 0, f.egC / FOOD.c / n, 'the part of the food not absorbed');
         add('heat', 'mW', 0, f.Rf / n * J_PER_MG_O2 / 3.6, 'from its own metabolism');
         break;
@@ -1405,14 +1405,14 @@
         add('light', 'W', plantLight, 0, 'absorbed by the leaves');
         add('CO₂', 'mg/h', co2(f.fixP), co2(f.resP), 'taken in to build sugar · given out by respiration');
         add('O₂', 'mg/h', f.Rp, f.Pg, 'used by respiration · made by photosynthesis');
-        add('nitrogen', 'mg N/h', f.upN * (f.fixP / Math.max(1e-9, f.fixP + f.fixA)), 0, 'ammonium and nitrate, for protein');
+        add('nitrogen', 'mg/h', f.upN * (f.fixP / Math.max(1e-9, f.fixP + f.fixA)), 0, 'ammonium and nitrate, for protein');
         add('dead leaves', 'mg/h', 0, f.turnP / PLANT.cfrac, 'shed to the gravel');
         add('heat', 'W', 0, Math.max(0, plantLight - f.storeW * f.Pg / Math.max(1e-9, f.Pg + f.Ag)), 'the light not stored as sugar');
         break;
       case 'filter':
         add('water', 'L/h', p.filter ? 200 : 0, p.filter ? 200 : 0, 'pumped through the media');
-        add('ammonia', 'mg N/h', f.r1, 0, 'arrives in the water');
-        add('nitrate', 'mg N/h', 0, f.r2, 'leaves in the water');
+        add('ammonia', 'mg/h', p.filter ? f.r1 : 0, 0, 'arrives in the water, counted as nitrogen');
+        add('nitrate', 'mg/h', 0, p.filter ? f.r2 : 0, 'leaves in the water, counted as nitrogen');
         add('O₂', 'mg/h', 1.5 * MW_O2 / MW_N * f.r1 + 0.5 * MW_O2 / MW_N * f.r2, 0, 'used by the bacteria');
         add('electricity', 'W', filtW, 0, 'the motor');
         add('heat', 'W', 0, filtW, 'all of it, in the end');
@@ -1424,7 +1424,7 @@
         add('O₂', 'mg/h', f.exO2, -f.exO2, 'across the surface — the sign flips with the day');
         add('CO₂', 'mg/h', co2(f.exC), -co2(f.exC), 'across the surface');
         add('water', 'g/h', 0, f.evap * 1000, 'evaporation');
-        add('nitrogen', 'mg N/h', 0, S.tank.cfg.change / 100 / 168 * (y[TAN] + y[NO2] + y[NO3]) * V, 'thrown away in water changes');
+        add('nitrogen', 'mg/h', 0, S.tank.cfg.change / 100 / 168 * (y[TAN] + y[NO2] + y[NO3]) * V, 'thrown away in water changes');
         break;
       case 'tank':
         add('electricity', 'W', f.lampW + (p.heater && S.tank.heatOn ? HEATER_W : 0) + pumpW + filtW, 0, 'lamp, heater, pump, filter');
@@ -1461,7 +1461,7 @@
                    partial: 'Every fish is inside, together with everything else — one fish is lost in the total.',
                    no: 'This boundary does not contain a fish.' } },
     warm: { good: ['tank', 'room'], partial: ['water'],
-            say: { good: 'Electricity goes in and leaves as heat: every watt the plug supplies warms the room.',
+            say: { good: 'Every watt from the plug ends as heat in the room. It warms until heat leaks out as fast as it comes in, about 1 °C for each 50 W.',
                    partial: 'The heater’s heat crosses, but the lamp, pump and filter are outside.',
                    no: 'This boundary misses where the electricity goes.' } }
   };
@@ -1787,19 +1787,19 @@
   }
   /* the tank and everything plugged into it. mode: which extras stand round it. Returns update(s). */
   function buildTank(K, S, mode) {
-    const A = window.A3, T = K.T, sc = K.sc, bench = K.lab({ w: 1.7, d: 0.86, top: 'laminate' }), tk = A.aquarium(K, { stems: planting(S) });
+    const A = window.A3, T = K.T, sc = K.sc, bench = K.lab({ w: 1.7, d: 1.0, at: [0, -0.02, 0], top: 'laminate' }), tk = A.aquarium(K, { stems: planting(S) });
     const fl = A.hangFilter(K), ht = A.heaterTube(K, { at: [HEATER_A[0], HEATER_A[1], 0.105] }), pm = A.airPump(K, { at: [PUMP_AT[0], PUMP_AT[1], 0], rot: [0, 0, 0.15] });
     // the airline: over the rim, down the back corner, to the airstone
     K.cable([[PUMP_AT[0] + 0.057, PUMP_AT[1] + 0.008, 0.040], [-0.345, 0.03, 0.10], [-0.318, 0.06, 0.33], [-0.300, 0.07, 0.372], [-0.285, 0.085, 0.33], [-0.270, 0.128, 0.10], [-0.14, 0.135, 0.078], [STONE_AT[0], STONE_AT[1] + 0.012, STONE_AT[2] + 0.006]], '#DDE6E8', { r: 0.0021 });
     K.cyl(0.0085, 0.020, 'stone', { at: [STONE_AT[0], STONE_AT[1], STONE_AT[2] - 0.004], m: { color: '#7FA0B8' } });
     const strip = mode === 'shoal' ? null : A.powerStrip(K, ['LAMP', 'FILTER', 'AIR', 'HEATER'], { at: [-0.215, -0.265, 0] });
     const leads = strip ? PLUGS.map((k, i) => A.lead(K, ['#23272D', '#2B3138', '#3A6EA5', '#23272D'][i], 0.0021)) : [];
-    const nf = 80, fish = A.fishSwarm(K, nf, 'neon', FISH_L, { ns: 30, na: 22 }), dead = A.fishSwarm(K, 24, 'neon', FISH_L, { ns: 24, na: 18 }), ang = mode === 'shoal' ? A.fishSwarm(K, 1, 'angel', 0.062, { ns: 60, na: 40 }) : null;
+    const nf = 80, fish = A.fishSwarm(K, nf, 'neon', FISH_L * 1.2, { ns: 30, na: 22 }), dead = A.fishSwarm(K, 24, 'neon', FISH_L, { ns: 24, na: 18 }), ang = mode === 'shoal' ? A.fishSwarm(K, 1, 'angel', 0.062, { ns: 60, na: 40 }) : null;
     const nb = 90, bub = K.swarm(nb, 0.0021, 'glass', { m: { opacity: 0.35, color: '#F2FDFF' }, seg: 12, order: 3 }), prl = K.swarm(90, 0.0011, 'glass', { m: { opacity: 0.6, color: '#FFFFFF' }, seg: 8, order: 3 }), HB = i => { const v = Math.sin(i * 91.7) * 43758.5; return v - Math.floor(v); };
     const plugK = PLUGS.map(k => S.p[k] ? 0 : 1);
     return s => {
       const p = s.p, y = s.tank.y, f = s.tank.flux, zw = surfaceZ(s), lit = f.lampW > 0 ? clamp(0.35 + 0.65 * f.lampW / 20, 0, 1.5) : 0, day = dayOf(s), stir = (p.filter ? 0.4 : 0) + (p.pump ? 0.6 : 0);
-      bench.wall.material.color.setScalar(0.05 + 0.90 * day); sc.scene.environmentIntensity = 0.13 + 0.47 * day; sc.sun.intensity = 0.35 + 2.05 * day; sc.sun.color.set(day > 0.4 ? '#FFF3E2' : '#9DB8FF');
+      bench.wall.material.color.setScalar(0.05 + 0.90 * day); sc.scene.environmentIntensity = 0.22 + 0.38 * day; sc.sun.intensity = 0.55 + 1.85 * day; sc.sun.color.set(day > 0.4 ? '#FFF3E2' : '#9DB8FF');
       tk.set(zw, algaeOf(s), lit, day, stir, s.ta); fl.run(p.filter, y[V1] / Math.max(1e-6, (s.vref || [6])[0]), clamp(y[DC] / 4000, 0, 1), s.ta); fl.open(!!p.cutFilter); ht.heat(p.heater && s.tank.heatOn ? 1 : 0); pm.run(p.pump, s.ta);
       if (strip) { PLUGS.forEach((k, i) => { const want = s.pull && s.pull.k === k ? s.pull.v : p[k] ? 0 : 1; plugK[i] += (want - plugK[i]) * 0.45; if (Math.abs(want - plugK[i]) < 0.003) plugK[i] = want; strip.plug(i, plugK[i]); });
         const t = i => strip.top(i), q = [t(0), t(1), t(2), t(3)], bow = (a, h) => [a[0] + 0.004, a[1] + 0.022, a[2] + h];
@@ -1807,7 +1807,7 @@
         leads[1].set([q[1], bow(q[1], 0.02), [q[1][0] + 0.03, -0.215, 0.006], [0.10, -0.196, 0.003], [0.33, -0.19, 0.003], [0.43, -0.13, 0.02], [0.425, 0.01, 0.12], [0.402, 0.02, 0.178]]);
         leads[2].set([q[2], bow(q[2], 0.018), [q[2][0] - 0.05, -0.216, 0.005], [-0.33, -0.205, 0.003], [PUMP_AT[0] + 0.05, -0.11, 0.003], [PUMP_AT[0] - 0.02, PUMP_AT[1] - 0.055, 0.004], [PUMP_AT[0] - 0.03, PUMP_AT[1] - 0.02, 0.016]]);
         leads[3].set([q[3], bow(q[3], 0.022), [q[3][0] - 0.05, -0.206, 0.007], [-0.33, -0.198, 0.004], [-0.352, -0.06, 0.02], [-0.335, 0.10, 0.20], [-0.318, 0.115, 0.37], [-0.262, 0.118, 0.372], [HEATER_A[0], HEATER_A[1], 0.328]]); }
-      const gasp = y[O2] < 2.5; let m = 0; s.fish.forEach(q => { if (m >= nf || (p.setup === 'shoal' && p.removeTag && q.tag)) return; const v = q.v.slice(); if (gasp && q.p[2] > zw - 0.04) v[2] = Math.hypot(v[0], v[1]) * 0.75; fish.at(m++, q.p, v, q.ph, clamp(Math.hypot(...q.v) / 0.05, 0.35, 1.6)); }); fish.done(m);
+      const gasp = y[O2] < 3; let m = 0; s.fish.forEach(q => { if (m >= nf || (p.setup === 'shoal' && p.removeTag && q.tag)) return; const v = q.v.slice(); if (gasp && q.p[2] > zw - 0.04) v[2] = Math.max(0.012, Math.hypot(v[0], v[1])) * 0.9; fish.at(m++, q.p, v, q.ph, clamp(Math.hypot(...q.v) / 0.05, 0.35, 1.6)); }); fish.done(m);
       m = 0; s.dead.forEach(q => { if (m < 24) dead.at(m++, q.p, [q.h[0], q.h[1], 0], 0, 0, Math.PI * 0.86); }); dead.done(m);
       if (ang) { ang.at(0, s.pred.p, s.pred.v, s.pred.ph, 0.6, 0, p.predator ? 1 : 0.0001); ang.done(1); }
       const nB = p.pump ? nb : 0; for (let i = 0; i < nB; i++) { const u = (HB(i) + s.ta * 0.62) % 1, r = 0.004 + 0.020 * u, a = HB(i + 300) * TAU + s.ta * 2; bub.at(i, STONE_AT[0] + Math.cos(a) * r * HB(i + 9), STONE_AT[1] + Math.sin(a) * r * 0.7, STONE_AT[2] + 0.02 + u * (zw - STONE_AT[2] - 0.02), 0.45 + 0.7 * HB(i + 50) + 0.35 * u); } bub.done(nB);
@@ -1815,36 +1815,37 @@
       return { tk, strip, lit, day, zw };
     };
   }
-  const TANK_FRAME = [[-0.45, -0.27, 0], [0.45, 0.10, 0.425]], TANK_VIEW = { theta: -1.5708, phi: 0.20 };
+  const TANK_FRAME = [[-0.45, -0.27, 0.012], [0.44, 0.0, 0.405]], TANK_VIEW = { theta: -1.5708, phi: 0.20 };
   const fishCentre = S => { const F = S.fish.length ? S.fish : [{ p: [0, -0.04, 0.18] }], c = [0, 0, 0]; F.forEach(f => f.p.forEach((v, i) => { c[i] += v / F.length; })); return c; };
   const fluxK = v => { const a = Math.abs(v); return a < 0.004 ? 0 : Math.sign(v) * clamp(0.24 + 0.30 * Math.log10(1 + a * 3), 0.2, 1); };
 
   /* the test kit's own colour charts, mg/L */
   const CHART = { tan: [[0, '#F2E24A'], [0.25, '#D3DE4C'], [0.5, '#B2D24E'], [1, '#86BC4C'], [2, '#5FA648'], [4, '#3E8A44'], [8, '#1F5E3C']], no2: [[0, '#7CC8EC'], [0.25, '#9AA4DA'], [0.5, '#A98BD0'], [1, '#A46FC0'], [2, '#9A54AE'], [5, '#8A2E92']], no3: [[0, '#F4DC4C'], [5, '#F0B83E'], [10, '#EC9A34'], [20, '#E5702C'], [40, '#D8432A'], [80, '#B3242A'], [160, '#7E1522']] };
+  const MAIN = ['o2', 'air', 'nh3'];                          // the flows a plug changes first; the rest on request
   function drawUnplug(S, g) {
     const p = S.p, K0 = kit(), G = window.GL3, f = S.tank.flux, y = S.tank.y, nar = g.w < K0.NARROW, now = {};
     const FL = [['light', '#FFE08A', 0.012, 0], ['o2', '#7BE9FF', 0.03, -0.09], ['co2', '#FFB35C', -0.035, -0.09], ['nh3', '#FF7FA8', 0.03, -0.09], ['no3', '#93E57F', 0.055, -0.07], ['air', '#E6F1FF', 0.02, -0.05], ['heat', '#FF8A4A', 0.02, -0.06]];
     const sc = G.scene(S, ['unplug', p.plants, p.media === 'x'].join(), K => {
-      const up = buildTank(K, S, 'unplug'), A = window.A3, v = A.vials(K, ['NH₃', 'NO₂', 'NO₃'], { at: [0.075, -0.255, 0] });
-      const mO = K.meter('DISSOLVED O₂', { at: [0.215, -0.262, 0], rot: [0, 0, -0.10], w: 0.105, h: 0.064 }), mT = K.meter('WATER', { at: [0.335, -0.245, 0], rot: [0, 0, -0.18], w: 0.092, h: 0.058 }), mC = K.meter('CLOCK', { at: [-0.435, -0.235, 0], rot: [0, 0, 0.16], w: 0.092, h: 0.058 });
+      const up = buildTank(K, S, 'unplug'), A = window.A3, v = A.vials(K, ['AMMONIA', 'NITRITE', 'NITRATE'], { at: [0.060, -0.262, 0] });
+      const mO = K.meter('OXYGEN', { at: [0.205, -0.268, 0], rot: [0, 0, -0.06], w: 0.128, h: 0.080 }), mT = K.meter('WATER', { at: [0.345, -0.252, 0], rot: [0, 0, -0.14], w: 0.118, h: 0.076 }), mC = K.meter('TIME', { at: [-0.425, -0.245, 0], rot: [0, 0, 0.12], w: 0.112, h: 0.076 });
       const tip = [0.235, -0.10, 0.20], e = K.probe(tip, [0.12, -0.10, 1], 0.19); K.cable([e, [e[0] + 0.02, e[1] - 0.02, 0.415], [0.300, -0.175, 0.34], [0.262, -0.190, 0.12], [0.235, -0.215, 0.012], [0.222, -0.245, 0.018]], '#22262D');
       const fw = FL.map(q => A.flow(K, q[1], { over: true, out: q[3] }));
       return s => { up(s); const Y = s.tank.y, F = s.tank.flux, c = clockStr(s.hours), o = Y[O2], tan = Y[TAN] * MW_NH3 / MW_N, n2 = Y[NO2] * 46.006 / MW_N, n3 = Y[NO3] * 62.004 / MW_N;
         mO.show(o.toFixed(2), 'mg/L', o < 2.5 ? '#FF6B6B' : o < 4 ? '#FFC46B' : '#7CF0B0'); mT.show(Y[TW].toFixed(1), '°C', '#FFB27A'); mC.show(c.text.slice(-5), '', '#8FD0FF');
         v.show(0, A.chart(CHART.tan, tan)); v.show(1, A.chart(CHART.no2, n2)); v.show(2, A.chart(CHART.no3, n3));
-        const W = flows(s), t = s.ta; FL.forEach((q, i) => { const w = W[q[0]]; if (!s.p.web) { fw[i].done(0); return; } fw[i].set(w.a, w.b, q[2], fluxK(w.v), t); }); };
+        const W = flows(s), t = s.ta; FL.forEach((q, i) => { const w = W[q[0]]; if (!s.p.web && !MAIN.includes(q[0])) { fw[i].done(0); return; } fw[i].set(w.a, w.b, q[2], fluxK(w.v), t); }); };
     }, { focus: [0, -0.05, 0.15], radius: 0.62, frame: TANK_FRAME, view: TANK_VIEW });
-    phone(sc, nar, -0.36, 0.385, 0.34); G.draw(g, S, sc, { bg: BG });
-    const W = flows(S), L = [], mid = (w, rise, out) => [(w.a[0] + w.b[0]) / 2, (w.a[1] + w.b[1]) / 2 + out / 2, (w.a[2] + w.b[2]) / 2 + rise / 2], say = { o2: ['O₂', 'mg/h'], co2: ['CO₂', 'mg/h'], light: ['light', 'W'], nh3: ['ammonia', 'mg N/h'], no3: ['nitrate', 'mg N/h'], air: [W.air.v >= 0 ? 'O₂ in from the air' : 'O₂ out to the air', 'mg/h'], heat: ['heat', 'W'] };
-    if (p.web) FL.forEach(q => { const w = W[q[0]]; if (Math.abs(w.v) < 0.004 || (nar && !['o2', 'air', 'light'].includes(q[0]))) return; const own = q[0] === 'o2' && w.v < 0; L.push({ at: mid(w, q[2], q[3]), text: (own ? 'O₂ used by plants' : say[q[0]][0]) + ' ' + fmtN(Math.abs(w.v)) + ' ' + say[q[0]][1], colour: q[1] }); });
-    else L.push({ at: [-0.17, -0.02, 0.2], text: 'plants', sub: (f.Pg > 0.5 ? 'make ' + fmtFlux(f.Pg, 'mg O₂/h') : 'use ' + fmtFlux(f.Rp, 'mg O₂/h')), colour: '#93E57F' }, { at: fishCentre(S), text: Math.round(f.alive) + ' neon tetras', sub: 'use ' + fmtFlux(f.Rf, 'mg O₂/h'), side: 'b' });
+    phone(sc, nar, -0.43, 0.40, 0.30); G.draw(g, S, sc, { bg: BG });
+    const show = FL.filter(q => p.web || MAIN.includes(q[0])), W = flows(S), L = [], mid = (w, rise, out) => [(w.a[0] + w.b[0]) / 2, (w.a[1] + w.b[1]) / 2 + out / 2, (w.a[2] + w.b[2]) / 2 + rise / 2], say = { o2: ['O₂', 'mg/h'], co2: ['CO₂', 'mg/h'], light: ['light', 'W'], nh3: ['ammonia', 'mg/h'], no3: ['nitrate', 'mg/h'], air: [W.air.v >= 0 ? 'O₂ in from the air' : 'O₂ out to the air', 'mg/h'], heat: ['heat', 'W'] };
+    show.forEach(q => { const w = W[q[0]]; if (Math.abs(w.v) < 0.004) return; const nm = q[0] === 'o2' ? (w.v < 0 ? 'plants use O₂' : 'spare O₂ from the plants') : q[0] === 'light' ? 'light the plants catch' : say[q[0]][0]; L.push({ at: mid(w, q[2], q[3]), text: nm + ' ' + fmtN(Math.abs(w.v)) + ' ' + say[q[0]][1], colour: q[1] }); });
     if (p.cutFilter) L.push({ at: [0.37, -0.09, 0.24], text: 'bacteria on the rings', sub: Math.min(100, 100 * y[V1] / Math.max(1e-6, S.vref[0])).toFixed(0) + ' % of a mature filter', side: 'r' });
-    if (!nar || !p.web) { const c = S._gl3 && [0.041, 0.075, 0.109]; const val = [y[TAN] * MW_NH3 / MW_N, y[NO2] * 46.006 / MW_N, y[NO3] * 62.004 / MW_N], worst = val[0] > 0.5 ? 0 : val[1] > 0.5 ? 1 : 2; L.push({ at: [c[worst], -0.255, 0.085], text: 'test kit, mg/L', sub: 'NH₃ ' + val[0].toFixed(2) + ' · NO₂ ' + val[1].toFixed(2) + ' · NO₃ ' + val[2].toFixed(1), side: 't', colour: worst < 2 ? '#FFB3A0' : '#E7EDFB' }); }
+    { const val = [y[TAN] * MW_NH3 / MW_N, y[NO2] * 46.006 / MW_N, y[NO3] * 62.004 / MW_N], k = val[0] > 0.25 && val[0] >= val[1] ? 0 : val[1] > 0.5 ? 1 : -1; if (k >= 0) L.push({ at: [[0.031, 0.075, 0.119][k], -0.275, 0.085], text: ['ammonia ', 'nitrite '][k] + val[k].toFixed(2) + ' mg/L, and it is poisonous', side: 't', colour: '#FFB3A0' }); }
+    if (nar) PLUGS.forEach((k, i) => L.push({ at: [-0.215 - 0.1465 + 0.036 + (i + 0.5) * 0.062, -0.30, 0.005], text: PLUG_NAME[k].slice(4) }));
     PLUGS.forEach((k, i) => { const v = S.pull && S.pull.k === k ? S.pull.v : p[k] ? 0 : 1, x = -0.215 - 0.1465 + 0.036 + (i + 0.5) * 0.062; now[k] = 1; G.handle(g, S, [x, -0.265 - 0.004 * v, 0.066 + 0.050 * v], 'plug:' + k, { r: nar ? 9 : 13 }); });
     G.labels(g, S, L);
-    const gasp = y[O2] < 2.5, lampOn = f.lampW > 0, share = f.o2make / Math.max(1e-9, f.o2use), out = PLUGS.filter(k => !p[k]);
-    K0.header(g, gasp ? 'O₂ ' + y[O2].toFixed(1) + ' mg/L: the fish are gasping at the surface' : f.alive < p.fish - 0.5 ? Math.round(p.fish - f.alive) + ' of ' + p.fish + ' fish have died'
-      : lampOn ? (share >= 1 ? 'Lamp on: the ' + (p.plants > 0 ? 'plants make ' : 'algae make ') + f.o2make.toFixed(0) + ' mg of O₂ an hour, the whole tank uses ' + f.o2use.toFixed(0) : 'Lamp on, but the tank uses ' + f.o2use.toFixed(0) + ' mg of O₂ an hour and makes only ' + f.o2make.toFixed(0))
+    const up = S.fish.filter(q => q.p[2] > surfaceZ(S) - 0.05).length, gasp = y[O2] < 3 && up > 0.6 * S.fish.length, lampOn = f.lampW > 0, share = f.o2make / Math.max(1e-9, f.o2use), out = PLUGS.filter(k => !p[k]);
+    K0.header(g, gasp ? 'O₂ ' + y[O2].toFixed(1) + ' mg/L: the fish are gasping at the surface' : y[O2] < 3 && S.fish.length ? 'O₂ ' + y[O2].toFixed(1) + ' mg/L: too little for the fish, so they swim up' : f.alive < p.fish - 0.5 ? Math.round(p.fish - f.alive) + ' of ' + p.fish + ' fish have died'
+      : lampOn ? (share >= 1 ? 'Lamp on: the ' + (p.plants > 0 ? 'plants and algae make ' : 'algae make ') + f.o2make.toFixed(0) + ' mg of O₂ an hour, the whole tank uses ' + f.o2use.toFixed(0) : f.o2make < 0.5 ? 'No plants: nothing in this tank makes O₂. All ' + f.o2use.toFixed(0) + ' mg an hour must come from the air' : 'Lamp on, but the tank uses ' + f.o2use.toFixed(0) + ' mg of O₂ an hour and makes only ' + f.o2make.toFixed(0))
       : share < 0.05 ? 'Dark: every living part uses O₂ and none is made. O₂ is ' + y[O2].toFixed(1) + ' mg/L' : 'Lamp off: the ' + (p.plants > 0 ? 'plants' : 'algae') + ' make only ' + (100 * share).toFixed(0) + ' % of the O₂ the tank uses',
       out.length ? 'unplugged: ' + out.map(k => PLUG_NAME[k].slice(4)).join(', ') + ' · drag a plug back into its socket' : 'pull a plug out of the power strip by its gold ring, then watch which other parts change');
   }
@@ -1852,20 +1853,20 @@
   function flows(S) {
     const f = S.tank.flux, zw = surfaceZ(S), c = fishCentre(S), pl = [-0.175, -0.01, 0.20];
     return { light: { a: [-0.16, -0.03, 0.395], b: [-0.175, -0.01, 0.255], v: f.lightW * (1 - Math.exp(-0.05 * Math.max(0, S.tank.y[PC]) / 400)) }, o2: { a: pl, b: c, v: f.Pg - f.Rp }, co2: { a: [c[0], c[1], c[2] - 0.02], b: [-0.165, -0.01, 0.145], v: f.resF / MW_C * MW_CO2 },
-      nh3: { a: [c[0] + 0.02, c[1], c[2] + 0.01], b: [0.350, -0.09, 0.27], v: f.exN }, no3: { a: [0.350, -0.09, 0.295], b: [-0.15, -0.01, 0.265], v: f.r2 }, air: { a: [0.09, -0.08, 0.425], b: [0.07, -0.05, zw - 0.055], v: f.exO2 }, heat: { a: [HEATER_A[0], 0.10, 0.17], b: [-0.215, -0.04, 0.11], v: f.heat } };
+      nh3: { a: [c[0] + 0.02, c[1], c[2] + 0.01], b: [0.350, -0.09, 0.27], v: S.p.filter ? f.r1 : 0 }, no3: { a: [0.350, -0.09, 0.295], b: [-0.15, -0.01, 0.265], v: S.p.filter ? f.r2 : 0 }, air: { a: [0.09, -0.08, 0.425], b: [0.07, -0.05, zw - 0.055], v: f.exO2 }, heat: { a: [HEATER_A[0], 0.10, 0.17], b: [-0.215, -0.04, 0.11], v: f.heat } };
   }
 
   /* ---------------- no fish in charge ---------------- */
-  const NET0 = [-0.225, -0.06, 0.352];
+  const NET0 = [-0.035, -0.075, 0.345];
   function drawShoal(S, g) {
     const p = S.p, K0 = kit(), G = window.GL3, o = S.order || { phi: 0, nnd: 0, group: 0 }, nar = g.w < K0.NARROW, tag = S.fish.find(f => f.tag);
     if (!S.net) S.net = { p: NET0.slice(), on: false };
     const sc = G.scene(S, 'shoal' + p.plants, K => {
       const up = buildTank(K, S, 'shoal'), T = K.T;
       // the hand net: a wire hoop, fine green mesh that bags out behind it, a long handle
-      const nt = K.group(), hw = 0.036, hh = 0.030; K.tube([[-hw, 0, hh], [-hw, 0, -hh], [hw, 0, -hh], [hw, 0, hh]], 0.0016, 'chrome', { in: nt, closed: true, tension: 0.08, steps: 120 }); K.tube([[0, 0, hh], [0, -0.004, 0.07], [0.004, -0.010, 0.13], [0.012, -0.03, 0.27]], 0.0022, 'chrome', { in: nt }); K.tube([[0.008, -0.020, 0.20], [0.014, -0.037, 0.31]], 0.0052, 'rubber', { in: nt, m: { color: '#1F7A4A' } });
-      const mg = new T.PlaneGeometry(hw * 2, hh * 2, 14, 12), P = mg.attributes.position, cv = document.createElement('canvas'); cv.width = cv.height = 256; { const x = cv.getContext('2d'); x.clearRect(0, 0, 256, 256); x.strokeStyle = '#D9FFE6'; x.lineWidth = 1.6; for (let i = 0; i <= 32; i++) { x.beginPath(); x.moveTo(i * 8, 0); x.lineTo(i * 8, 256); x.moveTo(0, i * 8); x.lineTo(256, i * 8); x.stroke(); } } const mt = new T.CanvasTexture(cv); K.sc.trash.push(mt);
-      for (let i = 0; i < P.count; i++) { const u = P.getX(i) / hw, v = P.getY(i) / hh; P.setZ(i, -0.030 * (1 - u * u) * (1 - v * v)); } mg.computeVertexNormals(); const bag = K.mesh(mg, new T.MeshPhysicalMaterial({ color: '#7FE0A4', map: mt, transparent: true, side: T.DoubleSide, roughness: 0.6, depthWrite: false }), { in: nt, order: 4, cast: false }); bag.rotation.x = Math.PI / 2;
+      const nt = K.group(), hw = 0.036, hh = 0.030; K.tube([[-hw, 0, hh], [-hw, 0, -hh], [hw, 0, -hh], [hw, 0, hh]], 0.0024, 'gloss', { m: { color: '#FF7A1F' }, in: nt, closed: true, tension: 0.08, steps: 120 }); K.tube([[0, 0, hh], [0, -0.012, 0.045], [0.03, -0.05, 0.062], [0.10, -0.13, 0.075]], 0.0022, 'chrome', { in: nt }); K.tube([[0.07, -0.095, 0.070], [0.15, -0.19, 0.086]], 0.0052, 'rubber', { in: nt, m: { color: '#1F7A4A' } });
+      const mg = new T.PlaneGeometry(hw * 2, hh * 2, 14, 12), P = mg.attributes.position, cv = document.createElement('canvas'); cv.width = cv.height = 256; { const x = cv.getContext('2d'); x.clearRect(0, 0, 256, 256); x.strokeStyle = '#FFE2C2'; x.lineWidth = 2.4; for (let i = 0; i <= 32; i++) { x.beginPath(); x.moveTo(i * 8, 0); x.lineTo(i * 8, 256); x.moveTo(0, i * 8); x.lineTo(256, i * 8); x.stroke(); } } const mt = new T.CanvasTexture(cv); K.sc.trash.push(mt);
+      for (let i = 0; i < P.count; i++) { const u = P.getX(i) / hw, v = P.getY(i) / hh; P.setZ(i, -0.030 * (1 - u * u) * (1 - v * v)); } mg.computeVertexNormals(); const bag = K.mesh(mg, new T.MeshPhysicalMaterial({ color: '#FF9A4A', map: mt, transparent: true, side: T.DoubleSide, roughness: 0.6, depthWrite: false }), { in: nt, order: 4, cast: false }); bag.rotation.x = Math.PI / 2;
       // the tagged fish carries a bead of yellow dye by its back fin
       const bead = K.sphere(0.0021, 'gloss', { m: { color: '#FFD400', emissive: '#FFB800', emissiveIntensity: 0.7 }, seg: 16 }), hoop = K.mesh(new T.TorusGeometry(0.021, 0.0008, 8, 48), 'glow', { m: { color: '#FFD36B' }, cast: false });
       // the tracking tablet: the fish seen from above, as the camera over the tank sees them
@@ -1874,13 +1875,13 @@
         const F = s.fish.filter(f => !(s.p.removeTag && f.tag)), od = s.order || { phi: 0 };
         scn.paint(Math.floor(s.ta * 12) + '|' + F.length + s.p.noise, (x, w, h) => { x.fillStyle = '#0B1420'; x.fillRect(0, 0, w, h); const x0 = 40, y0 = 96, W = w - 80, H = W * 0.5, X = q => x0 + (q + 0.3) / 0.6 * W, Y = q => y0 + (0.15 - q) / 0.3 * H; x.strokeStyle = '#33506B'; x.lineWidth = 4; x.strokeRect(x0, y0, W, H); x.font = '600 40px "IBM Plex Sans",sans-serif'; x.fillStyle = '#9FC3E6'; x.textBaseline = 'middle'; x.textAlign = 'left'; x.fillText('SEEN FROM ABOVE', x0, 50);
           let sx = 0, sy = 0; F.forEach(f => { const l = Math.hypot(f.v[0], f.v[1]) || 1, a = f.v[0] / l, b = f.v[1] / l, u = X(f.p[0]), v = Y(f.p[1]); sx += a; sy += b; x.strokeStyle = x.fillStyle = f.tag ? '#FFD36B' : '#46E6FF'; x.lineWidth = 7; x.lineCap = 'round'; x.beginPath(); x.moveTo(u - a * 14, v + b * 14); x.lineTo(u + a * 20, v - b * 20); x.stroke(); x.beginPath(); x.arc(u + a * 20, v - b * 20, 8, 0, TAU); x.fill(); });
-          const by = y0 + H + 58; x.font = '700 78px "IBM Plex Mono",monospace'; x.fillStyle = od.phi > 0.8 ? '#7CF0B0' : od.phi > 0.4 ? '#FFC46B' : '#FF7B7B'; x.fillText('Φ ' + od.phi.toFixed(2), x0, by + 4); const L = Math.hypot(sx, sy) || 1; x.fillStyle = '#1C3146'; x.fillRect(430, by - 20, 540, 40); x.fillStyle = od.phi > 0.8 ? '#7CF0B0' : od.phi > 0.4 ? '#FFC46B' : '#FF7B7B'; x.fillRect(430, by - 20, 540 * clamp(od.phi, 0, 1), 40); void L; }); };
+          const by = y0 + H + 58; x.font = '700 78px "IBM Plex Mono",monospace'; x.fillStyle = od.phi > 0.8 ? '#7CF0B0' : od.phi > 0.4 ? '#FFC46B' : '#FF7B7B'; x.fillText('ORDER ' + od.phi.toFixed(2), x0, by + 4); const L = Math.hypot(sx, sy) || 1; x.fillStyle = '#1C3146'; x.fillRect(610, by - 20, 360, 40); x.fillStyle = od.phi > 0.8 ? '#7CF0B0' : od.phi > 0.4 ? '#FFC46B' : '#FF7B7B'; x.fillRect(610, by - 20, 360 * clamp(od.phi, 0, 1), 40); void L; }); };
     }, { focus: [0, -0.05, 0.15], radius: 0.6, frame: [[-0.31, -0.15, 0.045], [0.46, 0.0, 0.375]], view: { theta: -1.5708, phi: 0.15 } });
     G.draw(g, S, sc, { bg: BG });
     const q = S.net.p; G.handle(g, S, [q[0], q[1], q[2]], 'net');
-    const L = []; if (tag && !p.removeTag) L.push({ at: tag.p, text: p.leader ? 'the leader' : 'the tagged fish', r: 12, colour: '#FFD36B', side: 'b' }); if (p.predator) L.push({ at: S.pred.p, text: 'angelfish, hunting', sub: S.caught + ' caught · confused ' + S.confused + '×', r: 14, side: 't', colour: '#FFB3A0' }); if (!nar) L.push({ at: [q[0] + 0.004, q[1] - 0.012, q[2] + 0.13], text: 'hand net', side: 'l' }); G.labels(g, S, L);
-    K0.header(g, p.leader ? (p.removeTag ? 'The leader is gone, and the school falls apart: Φ ' + o.phi.toFixed(2) : 'Everyone follows the tagged fish: Φ ' + o.phi.toFixed(2)) : p.removeTag ? 'The tagged fish is netted out, and the school swims on: Φ ' + o.phi.toFixed(2) : o.phi > 0.6 ? 'The school swims as one: order Φ is ' + o.phi.toFixed(2) : 'The school has broken up: Φ is only ' + o.phi.toFixed(2),
-      'Φ is 1 when every fish points the same way · drag the net through the school, or catch the tagged fish with it');
+    const L = []; if (tag && !p.removeTag) L.push({ at: tag.p, text: p.leader ? 'the leader' : 'the tagged fish', r: 12, colour: '#FFD36B', side: 'b' }); if (p.predator) L.push({ at: S.pred.p, text: 'angelfish, hunting', sub: S.caught + ' caught · confused ' + S.confused + '×', r: 14, side: 't', colour: '#FFB3A0' }); if (!nar) L.push({ at: [q[0] + 0.10, q[1] - 0.13, q[2] + 0.075], text: 'hand net', side: 'r' }); G.labels(g, S, L);
+    K0.header(g, p.leader ? (p.removeTag ? 'The leader is gone, and the school falls apart: order ' + o.phi.toFixed(2) : 'Everyone follows the tagged fish: order ' + o.phi.toFixed(2)) : p.removeTag ? 'The tagged fish is netted out, and the school swims on: order ' + o.phi.toFixed(2) : o.phi > 0.6 ? 'The school swims as one: order ' + o.phi.toFixed(2) : 'The school has broken up: order ' + o.phi.toFixed(2),
+      'Order is 1 when every fish points the same way, near 0 when none agree · drag the net through the school, or catch the tagged fish with it');
   }
 
   /* ---------------- draw the boundary ---------------- */
@@ -1896,16 +1897,23 @@
     }
   }
   const BVIEW = { fish: 0.075, plants: 0, filter: 0.1, water: 0, tank: 0, room: 0 };
-  function viewBox(S, w) { const [a, b] = boundBox(S, w); if (w === 'fish') return [[a[0] - 0.05, a[1], a[2] - 0.022], [b[0] + 0.05, b[1], b[2] + 0.022]]; if (w === 'filter') return [[a[0] - 0.18, a[1], a[2] - 0.02], [b[0] + 0.18, b[1], b[2] + 0.03]]; if (w === 'room') return [[-1.75, -0.6, -1.2], [1.75, 0.6, 0.95]]; return [[-0.56, -0.24, 0.0], [0.60, 0.10, 0.43]]; }
+  function viewBox(S, w) { const [a, b] = boundBox(S, w); if (w === 'fish') return [[a[0] - 0.05, a[1], a[2] - 0.022], [b[0] + 0.05, b[1], b[2] + 0.022]]; if (w === 'filter') return [[a[0] - 0.18, a[1], a[2] - 0.02], [b[0] + 0.18, b[1], b[2] + 0.03]]; if (w === 'room') return [[-1.42, -0.6, -1.05], [1.42, 0.5, 0.98]]; return [[-0.52, -0.24, 0.02], [0.60, 0.0, 0.41]]; }
+  /* four walls for the largest boundary: a floor, a window with the evening in it, a door, a shelf of books */
+  function realRoom(K) {
+    const g = K.group(), x = 1.15, y = 0.95, z0 = -1.30, z1 = 0.95, w = K.mat('plaster', { color: '#E9E4D6' }), W = K.mat('ceramic', { color: '#F6F4EE' }); K.box([2 * x, 1.8, 0.02], 'wood', { in: g, at: [0, 0.05, z0 - 0.01], bevel: 0, m: { color: '#C9A67E' } }); K.box([2 * x, 0.02, z1 - z0], w, { in: g, at: [0, y + 0.01, (z0 + z1) / 2], bevel: 0 }); [-1, 1].forEach(q => K.box([0.02, 1.8, z1 - z0], w, { in: g, at: [q * (x + 0.01), 0.05, (z0 + z1) / 2], bevel: 0 }));
+    K.box([2 * x, 0.014, 0.09], W, { in: g, at: [0, y - 0.008, z0 + 0.045] }); const s = K.screen(0.62, 0.56, { in: g, at: [-0.72, y - 0.004, 0.36], rot: [Math.PI / 2, 0, 0], px: 512 }); s.paint('w', (c, a, b) => { const q = c.createLinearGradient(0, 0, 0, b); q.addColorStop(0, '#8FC4EE'); q.addColorStop(0.7, '#E4F1F7'); q.addColorStop(0.71, '#86AE74'); q.addColorStop(1, '#5F8E56'); c.fillStyle = q; c.fillRect(0, 0, a, b); }); [[0.70, 0.03, 0, -0.295], [0.70, 0.03, 0, 0.295], [0.03, 0.62, -0.325, 0], [0.03, 0.62, 0.325, 0], [0.022, 0.56, 0, 0]].forEach(([a, b, c, d]) => K.box([a, 0.03, b], W, { in: g, at: [-0.72 + c, y - 0.012, 0.36 + d] }));
+    K.box([0.46, 0.03, 1.55], 'wood', { in: g, at: [0.80, y - 0.012, z0 + 0.775], m: { color: '#A9784A' }, bevel: 0.006 }); [0.42, -0.30].forEach(q => K.box([0.32, 0.012, 0.50], 'wood', { in: g, at: [0.80, y - 0.030, z0 + 0.775 + q], m: { color: '#B98757' }, bevel: 0.004 })); K.sphere(0.020, 'brass', { in: g, at: [0.62, y - 0.055, z0 + 0.74] });
+    [0.12, 0.42].forEach((z, k) => { K.box([0.62, 0.16, 0.018], 'wood', { in: g, at: [0.08, y - 0.08, z] }); const c = ['#B5483A', '#2F6FA8', '#D9A83C', '#4B8A5A', '#7A4E8C', '#E3DCCB']; let u = -0.20; for (let i = 0; i < 11; i++) { const t = 0.026 + 0.014 * ((i * 7) % 3) / 2, h = 0.15 + 0.05 * ((i * 5) % 4) / 3; K.box([t, 0.11, h], 'paper', { in: g, at: [0.08 + u + t / 2, y - 0.08, z + 0.009 + h / 2], m: { color: c[(i + k) % 6] }, bevel: 0.002 }); u += t + 0.003; } }); g.visible = false; return g;
+  }
   function drawBoundary(S, g) {
     const p = S.p, K0 = kit(), G = window.GL3, nar = g.w < K0.NARROW, fit = fitOf(p), col = fit === 'good' ? '#4ADE80' : fit === 'partial' ? '#FBBF24' : '#FF6F85';
     if (!S.bv || !S.dragOn) S.bv = p.bound;
     const sc = G.scene(S, 'bound' + p.plants, K => {
       const T = K.T, up = buildTank(K, S, 'boundary'), un = new T.CylinderGeometry(1, 1, 1, 14).rotateX(Math.PI / 2), em = new T.MeshBasicMaterial({ color: '#4ADE80', toneMapped: false }), ed = K.swarm(12, un, em, { cast: false }), cn = K.swarm(8, new T.SphereGeometry(1, 14, 10), em, { cast: false }), fm = new T.MeshBasicMaterial({ color: '#4ADE80', transparent: true, opacity: 0.055, depthWrite: false, side: T.DoubleSide, toneMapped: false }), bx = K.mesh(new T.BoxGeometry(1, 1, 1), fm, { cast: false, order: 6 });
-      const ai = [...Array(7)].map(() => K.arrow('#5CE58B', 1)), ao = [...Array(7)].map(() => K.arrow('#FFA548', 1)); [...ai, ...ao].forEach(a => a.children.forEach(m => { m.castShadow = false; m.renderOrder = 7; m.material.transparent = true; m.material.depthTest = false; })); const QX = new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), Math.PI / 2), QY = new T.Quaternion().setFromAxisAngle(new T.Vector3(1, 0, 0), Math.PI / 2);
+      const ai = [...Array(7)].map(() => K.arrow('#5CE58B', 1)), ao = [...Array(7)].map(() => K.arrow('#FFA548', 1)); [...ai, ...ao].forEach(a => a.children.forEach(m => { m.castShadow = false; m.renderOrder = 7; m.material.transparent = true; m.material.depthTest = false; })); const rm = realRoom(K), QX = new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), Math.PI / 2), QY = new T.Quaternion().setFromAxisAngle(new T.Vector3(1, 0, 0), Math.PI / 2);
       return s => { up(s); const B = liveBox(s), [a, b] = B, c = a.map((v, i) => (v + b[i]) / 2), d = a.map((v, i) => b[i] - v), sz = Math.max(d[0], d[2]), r = sz * 0.0042, ft = fitOf(s.p), cl = ft === 'good' ? '#4ADE80' : ft === 'partial' ? '#FBBF24' : '#FF6F85'; em.color.set(cl); fm.color.set(cl); bx.position.set(c[0], c[1], c[2]); bx.scale.set(d[0], d[1], d[2]);
         let k = 0; [[1, 2], [0, 2], [0, 1]].forEach(([u, v], ax) => { for (const i of [0, 1]) for (const j of [0, 1]) { const q = c.slice(); q[u] = i ? b[u] : a[u]; q[v] = j ? b[v] : a[v]; ed.at(k++, q[0], q[1], q[2], [r, r, d[ax]].map((z, w) => w === 2 ? z : r), ax === 0 ? QX : ax === 1 ? QY : undefined); } }); ed.done(); for (let i = 0; i < 8; i++) cn.at(i, i & 1 ? b[0] : a[0], i & 2 ? b[1] : a[1], i & 4 ? b[2] : a[2], r * 1.0); cn.done();
-        const R = crossings(s, B), L = R.len; [[R.inn, ai, a[0], -1], [R.out, ao, b[0], 1]].forEach(([l, A, x, sg]) => A.forEach((w, i) => { const e = l[i]; if (!e) { w.set([0, 0, 0], [0, 0, 0]); return; } const pulse = 0.10 * L * ((s.ta * 0.8 + i * 0.3) % 1), th = L * (0.040 + 0.035 * e.k); w.scale.setScalar(1); const p0 = sg < 0 ? [x - L * 0.72 + pulse, e.y, e.z] : [x - L * 0.32 + pulse, e.y, e.z], p1 = sg < 0 ? [x + L * 0.22 + pulse, e.y, e.z] : [x + L * 0.62 + pulse, e.y, e.z]; fatArrow(w, p0, p1, th); })); };
+        rm.visible = s.bv === 'room'; const R = crossings(s, B), L = R.len; [[R.inn, ai, a[0], -1], [R.out, ao, b[0], 1]].forEach(([l, A, x, sg]) => A.forEach((w, i) => { const e = l[i]; if (!e) { w.set([0, 0, 0], [0, 0, 0]); return; } const pulse = 0.10 * L * ((s.ta * 0.8 + i * 0.3) % 1), th = L * (0.040 + 0.035 * e.k); w.scale.setScalar(1); const p0 = sg < 0 ? [x - L * 0.72 + pulse, e.y, e.z] : [x - L * 0.32 + pulse, e.y, e.z], p1 = sg < 0 ? [x + L * 0.22 + pulse, e.y, e.z] : [x + L * 0.62 + pulse, e.y, e.z]; fatArrow(w, p0, p1, th); })); };
     }, { focus: [0, -0.05, 0.15], radius: 0.62, frame: viewBox(S, S.bv), view: { theta: -1.5708, phi: S.bv === 'room' ? 0.24 : 0.16 } });
     const vb = 'b:' + S.bv; if (sc && sc.o.id !== vb) { sc.o.id = vb; sc.o.frame = viewBox(S, S.bv); sc.o.view = { theta: -1.5708, phi: S.bv === 'room' ? 0.24 : S.bv === 'fish' ? 0.10 : 0.16 }; }
     glide(S, g, sc, () => G.draw(g, S, sc, { bg: BG }));
@@ -1955,7 +1963,7 @@
         const sh = A.shrimpSwarm(K, 10, 0.017), bb = K.swarm(24, 0.0012, 'glass', { in: gg, m: { opacity: 0.6 }, seg: 8, order: 3 }); return { wt, al, AP, sh, bb, tips };
       });
       const rays = K.beam('#FFE9A8', 0.055, { add: true }); rays.set([-0.26, 0.21, 0.33], [-0.06, -0.10, 0.03]); const ray2 = K.beam('#FFE9A8', 0.055, { add: true }); ray2.set([-0.06, 0.21, 0.33], [0.09, -0.06, 0.03]);
-      const names = ['OPEN', 'SEALED · WINDOW', 'SEALED · CUPBOARD'], M = GLOBES.map((x, i) => K.meter(names[i], { at: [x, -0.135, 0], w: 0.125, h: 0.066, tilt: 0.55 })), sun = K.lamp('#FFF2D0', 0, { at: [-0.10, 0.17, 0.30], range: 1.2 });
+      const M = GLOBES.map((x, i) => K.meter('CARBON CHANGE', { at: [x, -0.185, 0], w: 0.135, h: 0.072, tilt: 0.75 })), sun = K.lamp('#FFF2D0', 0, { at: [-0.10, 0.17, 0.30], range: 1.2 });
       return s => {
         const day = dayOf(s), k = s.p.window / 400, op = Math.sqrt(clamp(k, 0, 1)), zb = 0.035 + wh * (1 - op) + (op > 0.995 ? 0 : 0), z1 = wh + 0.05; const hB = Math.max(0.02, z1 - (0.035 + wh * op)), zlo = z1 - hB; bl.scale.y = hB; bl.position.z = z1 - hB / 2; bar.position.z = zlo; void zb;
         cord.position.set(wx + 0.15, wy - 0.032, zlo - 0.055); cord.scale.z = 0.055; knob.position.set(wx + 0.15, wy - 0.032, zlo - 0.060);
@@ -1963,16 +1971,17 @@
         const on = day * op; bench.wall.material.color.setScalar(0.10 + 0.85 * day); K.sc.scene.environmentIntensity = 0.16 + 0.42 * day; K.sc.sun.intensity = 0.4 + 1.9 * day; sun.intensity = 0.5 * on; rays.power(0.13 * on); ray2.power(0.13 * on);
         [s.openJar, s.sphere, s.dark].forEach((v, i) => { const G1 = globes[i], a = v.y[AC], u = clamp(a / 40, 0, 1.4), live = Math.round(v.y[NF]), C = MODEL.carbon(v), c0 = [s.c0.open, s.c0.win, s.c0.dark][i], d = C - c0; G1.wt.material.color.set(A.mix('#7CCBD0', '#6FA83A', clamp((a - 12) / 50, 0, 1))); G1.wt.material.opacity = 0.20 + 0.25 * clamp((a - 12) / 60, 0, 1); const na = Math.round(clamp(0.12 + 0.88 * a / 45, 0.02, 1) * G1.AP.length); for (let j = 0; j < na; j++) { const q = G1.AP[j]; G1.al.at(j, q[0][0], q[0][1], q[0][2], q[2] * (0.6 + 0.5 * u), q[1]); } G1.al.done(na);
           const L = s.shr[['open', 'win', 'dark'][i]]; L.forEach((q, j) => { if (j < 10) G1.sh.pose(j, q.p, [q.v[0] || 0.01, q.v[1], q.v[2]], q.dead ? 2.7 : 0); }); G1.sh.done(Math.min(10, L.length)); const nb = v.flux.lightW > 0.02 && v.y[O2] > 7 ? 14 : 0; for (let j = 0; j < nb; j++) { const t0 = G1.tips[(j * 7) % G1.tips.length], w = (j * 0.37 + s.ta * 0.35) % 1; G1.bb.at(j, t0[0], t0[1], t0[2] + w * Math.max(0, SPH_R - SPH_AIR_H - t0[2]), 0.6 + 0.6 * w); } G1.bb.done(nb);
-          M[i].show(C.toFixed(3), 'mg C', i ? '#7CF0B0' : '#FFB27A'); void d; void live; });
+          M[i].show(Math.abs(d) < 0.005 ? '0.00' : (d > 0 ? '+' : '−') + Math.abs(d).toFixed(Math.abs(d) < 10 ? 2 : 1), 'mg', i ? '#7CF0B0' : '#FFB27A'); void live; });
       };
-    }, { focus: [0, 0, 0.1], radius: 0.5, light: [-0.75, -0.55, 1.0], frame: [[-0.335, -0.17, 0], [0.335, 0.05, 0.31]], view: { theta: -1.5708, phi: 0.24 } });
+    }, { focus: [0, 0, 0.1], radius: 0.5, light: [-0.75, -0.55, 1.0], frame: [[-0.335, -0.21, 0], [0.335, 0.0, 0.305]], view: { theta: -1.5708, phi: 0.24 } });
     phone(sc, nar, -0.285, 0.30, 0.30); G.draw(g, S, sc, { bg: BG });
     const z1 = 0.45, op = Math.sqrt(clamp(p.window / 400, 0, 1)), zlo = z1 - Math.max(0.02, z1 - (0.035 + 0.40 * op)), kp = [0.045, 0.203, zlo - 0.06]; G.handle(g, S, kp, 'blind');
     const names = ['open to the air', 'sealed, in the window', 'sealed, in the cupboard'], al = V.map(v => Math.round(v.y[NF]));
-    G.labels(g, S, V.map((v, i) => ({ at: [GLOBES[i] + 0.012, -0.01, GZ + SPH_R * 0.97], text: nar ? names[i].split(',')[0] : names[i], sub: nar ? 'O₂ ' + v.y[O2].toFixed(1) : 'O₂ ' + v.y[O2].toFixed(1) + ' mg/L · ' + al[i] + ' shrimp · carbon ' + (d => Math.abs(d) < 5e-7 ? '±0' : (d > 0 ? '+' : '−') + Math.abs(d).toFixed(2) + ' mg')(MODEL.carbon(v) - [S.c0.open, S.c0.win, S.c0.dark][i]), side: 't', colour: ['#FFC79A', '#FFE08A', '#B9C4DA'][i] })).concat(nar ? [] : [{ at: [0.045, 0.2, zlo - 0.05], r: 10, text: 'blind: ' + p.window.toFixed(0) + ' µmol/m²/s at noon', side: 'r' }]));
+    G.labels(g, S, V.map((v, i) => ({ at: [GLOBES[i] + 0.012, -0.01, GZ + SPH_R * 0.97], text: nar ? names[i].split(',')[0] : names[i], sub: nar ? 'O₂ ' + v.y[O2].toFixed(1) : 'O₂ ' + v.y[O2].toFixed(1) + ' mg/L · ' + al[i] + ' shrimp', side: 't', colour: ['#FFC79A', '#FFE08A', '#B9C4DA'][i] })).concat(nar ? [] : [{ at: [0.045, 0.2, zlo - 0.05], r: 10, text: 'blind ' + (p.window / 4).toFixed(0) + ' % open', side: 'r' }]));
     const dO = MODEL.carbon(S.openJar) - S.c0.open, deadD = p.shrimp > 0 && al[2] < 1;
-    K0.header(g, deadD ? 'In the dark every shrimp has died, yet not one milligram of carbon has left the glass' : 'The sealed globes still hold ' + MODEL.carbon(S.sphere).toFixed(3) + ' mg of carbon; the open one has ' + (dO < 0 ? 'lost ' : 'gained ') + Math.abs(dO).toFixed(3) + ' mg',
-      clockStr(S.hours).text + ' · day ' + ((S.hours - S.t0h) / 24).toFixed(1) + ' since sealing · light and heat cross glass, matter does not · drag the ring to work the blind');
+    const days = (S.hours - S.t0h) / 24, oD = S.dark.y[O2];
+    K0.header(g, deadD ? 'In the dark every shrimp has died, yet not one atom of carbon has left the glass' : days > 5 && oD < S.sphere.y[O2] - 1.5 ? 'With no light, the O₂ in the dark globe has fallen to ' + oD.toFixed(1) + ' mg/L. No carbon has left either sealed globe' : Math.abs(dO) > 0.1 ? 'The open globe has ' + (dO < 0 ? 'lost ' : 'gained ') + Math.abs(dO).toFixed(2) + ' mg of carbon. The sealed globes have lost none' : 'Three globes, each with 52 mg of carbon: one open, two melted shut',
+      'day ' + days.toFixed(0) + ' since sealing · the model counts every carbon atom: water, algae, shrimp, debris and air · drag the ring to work the blind');
   }
   const lerp1 = (a, b, t) => a + (b - a) * t;
 
@@ -1983,16 +1992,16 @@
       const T = K.T, up = buildTank(K, S, 'trace'), n = 40, dots = K.swarm(n, 0.0040, 'glow', { m: { color: '#FFFFFF' }, seg: 16, cast: false, order: 6 }), gl = [...Array(n)].map(() => K.glow('#FFFFFF', 0.034, { at: [0, 0, 0], alpha: 0.8 })), tr = [...Array(n)].map(() => K.track(26, '#FFFFFF', { alpha: 0.6 }));
       // tweezers holding a flake of tagged food; or, for joules, a shutter knob under the lamp
       const tz = K.group(), fk = K.mesh(new T.PlaneGeometry(0.018, 0.014, 6, 6), new T.MeshPhysicalMaterial({ color: '#E08A3A', roughness: 0.8, side: T.DoubleSide, emissive: '#FF8A2A', emissiveIntensity: 0.5 }), { in: tz }); { const P = fk.geometry.attributes.position; for (let i = 0; i < P.count; i++) P.setZ(i, 0.002 * Math.sin(i * 2.3)); fk.geometry.computeVertexNormals(); fk.rotation.x = 1.1; } [-1, 1].forEach(d => K.tube([[0, d * 0.0012, 0.004], [0.002, d * 0.005, 0.045], [0.010, d * 0.0055, 0.085], [0.020, 0, 0.125]], 0.0017, 'chrome', { in: tz }));
-      const kn = K.group(); K.cyl(0.012, 0.012, 'brass', { in: kn, dir: [0, -1, 0] }); K.box([0.004, 0.006, 0.020], 'rubber', { in: kn, at: [0, -0.013, 0] }); const mI = K.meter('STILL IN THE TANK', { at: [0.215, -0.262, 0], rot: [0, 0, -0.10], w: 0.115, h: 0.066 }), mC = K.meter('CLOCK', { at: [-0.435, -0.235, 0], rot: [0, 0, 0.16], w: 0.092, h: 0.058 });
+      const kn = K.group(); K.cyl(0.012, 0.012, 'brass', { in: kn, dir: [0, -1, 0] }); K.box([0.004, 0.006, 0.020], 'rubber', { in: kn, at: [0, -0.013, 0] }); const mI = K.meter('IN THE TANK', { at: [0.225, -0.262, 0], rot: [0, 0, -0.06], w: 0.140, h: 0.082 }), mC = K.meter('TIME', { at: [-0.425, -0.245, 0], rot: [0, 0, 0.12], w: 0.112, h: 0.076 });
       return s => { up(s); const C = s.trKind === 'carbon' ? CP_COL : EP_COL, cy = clockStr(s.hours), out = (s.tr || []).filter(t => ['air', 'out', 'room'].includes(t.pool)).length, d = s.drop || D; mI.show((s.tr || []).length - out + '/' + (s.tr || []).length, '', s.trKind === 'carbon' ? '#7CF0B0' : '#FFE08A'); mC.show(cy.text.slice(-5), '', '#8FD0FF');
         tz.visible = s.p.tracer === 'carbon'; kn.visible = !tz.visible; tz.position.set(d.x, -0.075, d.z); kn.position.set(d.x, -0.045, 0.412 + (d.z - 0.385));
         for (let i = 0; i < n; i++) { const t = (s.tr || [])[i], c = t && C[t.pool]; gl[i].visible = tr[i].visible = !!t; if (!t) { dots.at(i, 0, 0, -5, 0.001); continue; } const pa = t.at; dots.at(i, pa[0], pa[1], pa[2], t.anim < 1 ? 1.25 : 1); dots.tint(i, A3mix(c, '#FFFFFF', 0.45)); gl[i].position.set(pa[0], pa[1], pa[2]); gl[i].material.color.set(c); tr[i].material.color.set(c); tr[i].set(t.trail && t.trail.length > 1 ? t.trail : [pa, pa]); } dots.done(n); };
     }, { focus: [0, -0.05, 0.15], radius: 0.62, frame: TANK_FRAME, view: TANK_VIEW });
-    phone(sc, nar, -0.36, 0.385, 0.34); G.draw(g, S, sc, { bg: BG });
+    phone(sc, nar, -0.43, 0.40, 0.30); G.draw(g, S, sc, { bg: BG });
     const by = {}; (S.tr || []).forEach(t => { (by[t.pool] = by[t.pool] || []).push(t.at); }); G.handle(g, S, kind === 'carbon' ? [D.x, -0.075, D.z] : [D.x, -0.06, 0.412 + (D.z - 0.385)], 'drop');
     G.labels(g, S, Object.keys(by).map(k => { const l = by[k], c = [0, 1, 2].map(i => l.reduce((a, q) => a + q[i], 0) / l.length); let q = l[0], bd = 1e9; l.forEach(r => { const d = Math.hypot(r[0] - c[0], r[1] - c[1], r[2] - c[2]); if (d < bd) { bd = d; q = r; } }); return { at: q, r: 6, text: l.length + ' in ' + ({ food: 'the food', fish: 'fish', water: 'dissolved CO₂', plant: 'plants', algae: 'algae', det: 'debris', air: 'the room’s air', out: 'the waste bucket', light: 'light', chem: 'plant sugar', cdet: 'dead leaves', heat: 'warm water', room: 'the room, as heat' })[k], colour: cols[k] }; }).filter((q, i) => !nar || i < 4).concat(nar ? [] : [{ at: kind === 'carbon' ? [D.x + 0.012, -0.075, D.z + 0.07] : [D.x, -0.06, 0.42], text: kind === 'carbon' ? 'tagged food' : 'flash of light', sub: 'pull down to release', side: 'r', r: 8 }])); void names;
     const T1 = S.tr || [], hops = T1.reduce((a, t) => a + t.hops, 0), back = T1.filter(t => t.stays.filter(q => q.pool === 'water').length > (t.pool === 'water' ? 0 : 1)).length, gone = T1.filter(t => ['air', 'out', 'room'].includes(t.pool)).length;
-    K0.header(g, kind === 'carbon' ? (back ? back + ' of ' + T1.length + ' carbon atoms have already been back to the water for a second time: matter cycles' : gone ? gone + ' of ' + T1.length + ' carbon atoms have left the tank; the rest are still going round' : 'The fish have eaten the food: its ' + T1.length + ' tagged carbon atoms start their journey') : gone ? gone + ' of ' + T1.length + ' joules have already left as heat, and none comes back' : 'Lamp light turns into plant sugar or warmth within a second',
+    K0.header(g, kind === 'carbon' ? (back ? back + ' of ' + T1.length + ' carbon atoms have already been back to the water for a second time: matter cycles' : (() => { const n = {}; T1.forEach(t => { n[t.pool] = (n[t.pool] || 0) + 1; }); const k = Object.keys(n).sort((a, b) => n[b] - n[a])[0]; return n[k] + ' of ' + T1.length + ' carbon atoms from the food are now in ' + ({ food: 'the floating flake', fish: 'the fish', water: 'the water, as CO₂', plant: 'the plants', algae: 'the algae', det: 'the debris on the gravel', air: 'the air', out: 'the waste water' })[k]; })()) : gone ? gone + ' of ' + T1.length + ' joules have already left as heat, and none comes back' : 'Lamp light turns into plant sugar or warmth within a second',
       hops + ' moves so far, each at the rate the model computes · ' + (kind === 'carbon' ? 'pull the tweezers down to drop a new pinch' : 'pull the knob down to send a new flash'));
   }
   const A3mix = (a, b, t) => window.A3.mix(a, b, t);
@@ -2003,13 +2012,13 @@
   function earthMap() { if (EMAP) return EMAP.complete ? EMAP : null; if (!window.EARTH) return null; EARTH.load(); if (!window.EARTHDATA) return null; EMAP = new Image(); EMAP.src = window.EARTHDATA.day; return EMAP.complete ? EMAP : null; }
   /* [builder, frame, view, where the next part is, scene options] for each level */
   function zoomScene(S, lv) {
-    const G = window.GL3, A = window.A3, spd = clamp(S.tank.flux.Rf / Math.max(1, S.tank.flux.alive) / 0.18, 0.2, 3), arrows = (K, a, b, c, d, r) => { const i = K.arrow('#46DDF5', r), o = K.arrow('#FF9A3C', r); return t => { const k = 0.5 + 0.5 * Math.sin(t * 2), s = v => v; void s; i.set(a, b.map((v, j) => v + (a[j] - v) * 0.10 * k)); o.set(c, d.map((v, j) => v + (c[j] - v) * 0.10 * (1 - k))); }; };
-    if (lv === 'planet') { const im = earthMap(); return G.scene(S, 'z-planet' + !!im, K => { K.space(); const e = K.group({ rot: [0.0, 0.41, 0] }), pl = K.planet(0.5, 'earth' + (im ? 1 : 0), (x, w, h) => { if (im) x.drawImage(im, 0, 0, w, h); else { x.fillStyle = '#1D4E79'; x.fillRect(0, 0, w, h); } }, { in: e, px: 2048, atmosphere: '#5AA8FF', air: 0.03, m: { roughness: 0.7 } }), cl = K.mesh(new K.T.SphereGeometry(0.506, 96, 64).rotateX(Math.PI / 2), 'matt', { in: e, cast: false, m: { color: '#FFFFFF', transparent: true, depthWrite: false, alphaMap: cloudTex(K), opacity: 0.85 } }), dt = K.group({ in: e }); const la = 37 * Math.PI / 180, lo = -120 * Math.PI / 180, q = [Math.cos(la) * Math.cos(lo) * 0.505, Math.cos(la) * Math.sin(lo) * 0.505, Math.sin(la) * 0.505]; const pin = K.sphere(0.007, 'glow', { in: dt, at: q, m: { color: '#FFD36B' } }), v = new K.T.Vector3(), ar = arrows(K, [-0.80, -0.35, 0.10], [-0.55, -0.24, 0.07], [0.52, -0.24, -0.08], [0.78, -0.35, -0.12], 0.009);
+    const G = window.GL3, A = window.A3, spd = clamp(S.tank.flux.Rf / Math.max(1, S.tank.flux.alive) / 0.18, 0.2, 3), arrows = (K, a, b, c, d, r, heat) => { const i = K.arrow(heat ? '#FFE27A' : '#46DDF5', r), o = K.arrow(heat ? '#FF5A3C' : '#FF9A3C', r); S.zIO = [[a, heat ? 'sunlight in' : 'O₂ in', heat ? '#FFE27A' : '#7BE9FF'], [d, heat ? 'heat out' : 'CO₂ out', heat ? '#FF9A86' : '#FFC07A']]; return t => { const k = 0.5 + 0.5 * Math.sin(t * 2), s = v => v; void s; i.set(a, b.map((v, j) => v + (a[j] - v) * 0.10 * k)); o.set(c, d.map((v, j) => v + (c[j] - v) * 0.10 * (1 - k))); }; };
+    if (lv === 'planet') { const im = earthMap(); return G.scene(S, 'z-planet' + !!im, K => { K.space(); const e = K.group({ rot: [0.0, 0.41, 0] }), pl = K.planet(0.5, 'earth' + (im ? 1 : 0), (x, w, h) => { if (im) x.drawImage(im, 0, 0, w, h); else { x.fillStyle = '#1D4E79'; x.fillRect(0, 0, w, h); } }, { in: e, px: 2048, atmosphere: '#5AA8FF', air: 0.03, m: { roughness: 0.7 } }), cl = K.mesh(new K.T.SphereGeometry(0.506, 96, 64).rotateX(Math.PI / 2), 'matt', { in: e, cast: false, m: { color: '#FFFFFF', transparent: true, depthWrite: false, alphaMap: cloudTex(K), opacity: 0.85 } }), dt = K.group({ in: e }); const la = 37 * Math.PI / 180, lo = -120 * Math.PI / 180, q = [Math.cos(la) * Math.cos(lo) * 0.505, Math.cos(la) * Math.sin(lo) * 0.505, Math.sin(la) * 0.505]; const pin = K.sphere(0.007, 'glow', { in: dt, at: q, m: { color: '#FFD36B' } }), v = new K.T.Vector3(), ar = arrows(K, [-0.80, -0.35, 0.10], [-0.55, -0.24, 0.07], [0.52, -0.24, -0.08], [0.78, -0.35, -0.12], 0.009, true);
       return s => { const a = s.ta * 0.03 + 0.05; pl.ball.material.color.setScalar(1.9); pl.rotation.z = a; cl.rotation.z = a * 1.12; dt.rotation.z = a; pin.getWorldPosition(v); s.zNext = [v.x, v.y, v.z]; ar(s.ta); }; }, { env: 0.10, key: 5.2, light: [-0.75, -0.75, 0.42], rim: 0.15, focus: [0, 0, 0], radius: 0.7, id: 'z-planet', frame: [[-0.66, -0.1, -0.52], [0.66, 0.1, 0.52]], view: { theta: -1.5708, phi: 0.12 } }); }
     if (lv === 'tank') return G.scene(S, 'z-tank' + S.p.plants, K => { const up = buildTank(K, S, 'zoom'); return s => { up(s); const t = s.fish.find(f => f.tag) || s.fish[0]; s.zNext = t ? t.p.slice() : [0, 0, 0.18]; }; }, { focus: [0, -0.05, 0.15], radius: 0.62, id: 'z-tank', frame: [[-0.36, -0.2, 0], [0.42, 0.10, 0.425]], view: TANK_VIEW });
-    if (lv === 'fish') return G.scene(S, 'z-fish', K => { const L = 0.56, f = A.openFish(K, L), ar = arrows(K, [0.415, -0.03, 0.02], [0.30, -0.01, 0.005], [0.165, -0.06, -0.02], [0.10, -0.16, -0.075], 0.0052); K.fluid('#2E8A94', '#0B2A38'); K.puffs(8, { at: [0, 0.2, -0.1], spread: 0.3, rise: 0.2, size: 0.1, alpha: 0.03 }).step(1); return s => { f.step(s.ta, spd); f.fish.swim.set(s.ta * 5, 0.04); s.zNext = f.gill; s.zLab = [[f.heart, 'heart', 'pumps blood to the gills', 'b'], [f.gill, 'gills', 'O₂ in, CO₂ out', 't'], [f.liver, 'liver', null, 'b'], [f.gut, 'gut', 'takes in food', 'b'], [f.bladder, 'swim bladder', null, 't'], [f.spine, 'backbone and muscle', null, 't']]; ar(s.ta); }; }, { env: 0.6, key: 2.6, focus: [0, 0, 0], radius: 0.4, light: [-0.3, -1, 0.9], id: 'z-fish', frame: [[-0.285, -0.02, -0.125], [0.415, 0.02, 0.135]], view: { theta: -1.45, phi: 0.12 } });
+    if (lv === 'fish') return G.scene(S, 'z-fish', K => { const L = 0.56, f = A.openFish(K, L), ar = arrows(K, [0.385, -0.03, 0.02], [0.295, -0.01, 0.005], [0.150, -0.075, -0.082], [0.075, -0.115, -0.150], 0.0048); K.fluid('#2E8A94', '#0B2A38'); K.puffs(8, { at: [0, 0.2, -0.1], spread: 0.3, rise: 0.2, size: 0.1, alpha: 0.03 }).step(1); return s => { f.step(s.ta, spd); f.fish.swim.set(s.ta * 5, 0.04); s.zNext = f.gill; s.zLab = [[f.heart, 'heart', 'pumps blood to the gills', 'b'], [f.gill, 'gills', 'O₂ in, CO₂ out', 't'], [f.liver, 'liver', null, 'b'], [f.gut, 'gut', 'takes in food', 'b'], [f.bladder, 'swim bladder', null, 't'], [f.spine, 'backbone and muscle', null, 't']]; ar(s.ta); }; }, { env: 0.6, key: 2.6, focus: [0, 0, 0], radius: 0.4, light: [-0.3, -1, 0.9], id: 'z-fish', frame: [[-0.282, -0.02, -0.150], [0.375, 0.02, 0.125]], view: { theta: -1.45, phi: 0.12 } });
     if (lv === 'gill') return G.scene(S, 'z-gill', K => { K.fluid('#2A7F92', '#0A2433'); const f = A.gillArch(K), ar = arrows(K, [-0.36, -0.22, -0.20], [-0.20, -0.08, -0.17], [0.20, 0.03, -0.27], [0.40, -0.10, -0.33], 0.0055); return s => { f.step(s.ta, spd); s.zNext = f.mid; s.zLab = [[f.tip, 'filament', 'a comb of thin red blades', 'b'], [f.arch(0.1), 'gill arch', 'bone and blood vessels', 't'], [f.mid, 'lamellae', 'blood runs one way, water the other', 'l']]; ar(s.ta); }; }, { env: 0.6, key: 2.7, focus: [0, 0, -0.15], radius: 0.42, light: [-0.4, -0.9, 0.9], id: 'z-gill', frame: [[-0.36, -0.06, -0.36], [0.36, 0.06, 0.075]], view: { theta: -1.18, phi: 0.16 } });
-    if (lv === 'cell') return G.scene(S, 'z-cell', K => { K.fluid('#7A3A44', '#1E0A14'); const f = A.muscleCell(K); return s => { f.step(s.ta, spd); s.zNext = f.mito; s.zLab = [[f.cap, 'capillary', 'red cells bring O₂', 't'], [f.mito, 'mitochondria', 'orange, between the fibrils', 'r'], [f.fib, 'striped fibrils', 'the part that pulls', 'r'], [f.nucleus, 'nucleus', null, 'b']]; }; }, { env: 0.6, key: 2.6, focus: [0, 0, 0], radius: 0.42, light: [-0.4, -0.9, 0.9], id: 'z-cell', frame: [[-0.34, -0.16, -0.15], [0.32, 0.05, 0.21]], view: { theta: -1.18, phi: 0.24 } });
+    if (lv === 'cell') return G.scene(S, 'z-cell', K => { K.fluid('#7A3A44', '#1E0A14'); const f = A.muscleCell(K), ar = arrows(K, [-0.37, -0.20, 0.09], [-0.23, -0.15, 0.09], [0.02, -0.20, 0.00], [0.10, -0.26, -0.115], 0.0050); return s => { ar(s.ta); f.step(s.ta, spd); s.zNext = f.mito; s.zLab = [[f.cap, 'capillary', 'red cells bring O₂', 't'], [f.mito, 'mitochondria', 'orange, between the fibrils', 'r'], [f.fib, 'striped fibrils', 'the part that pulls', 'r'], [f.nucleus, 'nucleus', null, 'b']]; }; }, { env: 0.6, key: 2.6, focus: [0, 0, 0], radius: 0.42, light: [-0.4, -0.9, 0.9], id: 'z-cell', frame: [[-0.34, -0.16, -0.15], [0.32, 0.05, 0.21]], view: { theta: -1.18, phi: 0.24 } });
     return G.scene(S, 'z-mito', K => { K.fluid('#7A4030', '#200C12'); const f = A.mitochondrion(K), ar = arrows(K, [-0.36, -0.12, 0.07], [-0.25, -0.05, 0.05], [0.24, -0.05, -0.05], [0.36, -0.12, -0.07], 0.0050); return s => { f.step(s.ta, spd); s.zNext = null; s.zLab = [[f.outer, 'outer membrane', null, 'l'], [f.crista, 'folded inner membrane', 'more folds, more room to work', 't'], [f.knob, 'enzyme knobs', 'make ATP, the cell’s fuel', 'b'], [f.dna, 'its own DNA', null, 't']]; ar(s.ta); }; }, { env: 0.6, key: 2.6, focus: [0, 0, 0], radius: 0.4, light: [-0.4, -1, 0.9], id: 'z-mito', frame: [[-0.385, -0.02, -0.13], [0.385, 0.02, 0.14]], view: { theta: -1.45, phi: 0.18 } });
   }
   function cloudTex(K) { const A = window.A3, w = 512, h = 256, c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'), im = x.createImageData(w, h), n = A.noise3; for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const la = (0.5 - j / h) * Math.PI, lo = i / w * TAU, a = Math.cos(la) * Math.cos(lo), b = Math.cos(la) * Math.sin(lo), d = Math.sin(la) * 2.1, q = n(a * 3 + 9, b * 3 + 5, d * 3) * 0.5 + n(a * 7 + 3, b * 7, d * 7 + 8) * 0.28 + n(a * 16, b * 16 + 7, d * 16) * 0.15 + n(a * 33, b * 33, d * 33) * 0.07, v = clamp((q - 0.52) * 4.2, 0, 1) * 255, k = (j * w + i) * 4; im.data[k] = im.data[k + 1] = im.data[k + 2] = v; im.data[k + 3] = 255; } x.putImageData(im, 0, 0); const t = new K.T.CanvasTexture(c); K.sc.trash.push(t); return t; }
@@ -2017,12 +2026,13 @@
   const railU = lv => (Math.log10(SIZE.planet) - Math.log10(SIZE[lv])) / (Math.log10(SIZE.planet) - Math.log10(SIZE.mito));
   function drawZoom(S, g) {
     const p = S.p, K0 = kit(), G = window.GL3, lv = p.level, I = levelInfo(S, lv), ctx = g.ctx, R = railGeom(g), rect = R.nar ? { x: 0, y: 0, w: g.w, h: g.h - 88 } : { x: 0, y: 0, w: g.w - 150, h: g.h };
-    if (S.zWas && S.zWas !== lv) { S.zIn = { k: 0, dir: LEVELS.indexOf(lv) > LEVELS.indexOf(S.zWas) ? 1 : -1 }; S.zNext = null; S.zLab = null; } S.zWas = lv;
+    if (S.zWas && S.zWas !== lv) { S.zIn = { k: 0, dir: LEVELS.indexOf(lv) > LEVELS.indexOf(S.zWas) ? 1 : -1 }; S.zNext = null; S.zLab = null; S.zIO = null; } S.zWas = lv;
     ctx.save(); ctx.fillStyle = '#0B111B'; ctx.fillRect(0, 0, g.w, g.h); ctx.restore();
     const sc = zoomScene(S, lv); S.zLab = lv === 'planet' || lv === 'tank' ? null : S.zLab; G.draw(g, S, sc, { bg: lv === 'planet' ? '#02040A' : BG, rect });
     if (S.zIn && sc) { S.zIn.k = Math.min(1, S.zIn.k + 0.07); const h = S.cam.home.dist, e = 1 - Math.pow(1 - S.zIn.k, 3); S.cam.dist = h * (S.zIn.dir > 0 ? 3.2 - 2.2 * e : 0.35 + 0.65 * e); if (S.zIn.k >= 1) { S.cam.dist = h; S.zIn = null; } G.draw(g, S, sc, { bg: lv === 'planet' ? '#02040A' : BG, rect }); }
     const nx = LEVELS[LEVELS.indexOf(lv) + 1], co2 = I.o2 * MW_CO2 / MW_O2, L = []; const NX = { tank: 'one tank', fish: 'one fish', gill: 'one gill arch', cell: 'one cell', mito: 'one mitochondrion' };
     if (S.zNext && nx && !S.zIn) { const v = S.zNext, c = G.at(S, v); if (c.ok) { G.handle(g, S, v, 'dive', { r: 15 }); if (lv === 'planet' || lv === 'tank') L.push({ at: v, r: 14, text: 'dive into ' + NX[nx], colour: '#FFD36B', side: 't' }); } }
+    if (!S.zIn && lv !== 'tank') (S.zIO || []).forEach(q => L.push({ at: q[0], text: q[1], colour: q[2] }));
     if (!S.zIn) { (S.zLab || []).forEach((q, i) => { if (R.nar && i > 2) return; const nxt = S.zNext && q[0] === S.zNext; L.push({ at: q[0], text: q[1], sub: nxt && !R.nar ? 'tap the ring to go in' : R.nar ? null : q[2], side: q[3], r: nxt ? 14 : 0, colour: nxt ? '#FFD36B' : '#E7EDFB' }); }); G.labels(g, S, L, { rect }); }
     // the scale rail: every step is a factor of ten, so the distances between the stops are true
     ctx.save(); const n = LEVELS.length; ctx.font = '600 12px "IBM Plex Sans",sans-serif'; ctx.lineCap = 'round';
@@ -2031,7 +2041,7 @@
     LEVELS.forEach(q => { const c = at(q), on = q === lv, J = levelInfo(S, q), nm = { planet: 'planet', tank: 'tank', fish: 'fish', gill: 'gill arch', cell: 'cell', mito: R.nar ? 'mito.' : 'mitochondrion' }[q]; ctx.fillStyle = on ? '#FFD36B' : '#C5D3EE'; ctx.beginPath(); ctx.arc(c[0], c[1], on ? 6 : 4.5, 0, TAU); ctx.fill(); ctx.textBaseline = 'middle'; ctx.fillStyle = on ? '#FFD36B' : '#DCE6FA'; if (R.nar) { ctx.textAlign = 'center'; ctx.font = '600 11px "IBM Plex Sans",sans-serif'; ctx.fillText(nm === 'gill arch' ? 'gill' : nm, c[0], c[1] - 18); } else { ctx.textAlign = 'left'; ctx.font = '600 12px "IBM Plex Sans",sans-serif'; const w = nm + ' '; ctx.fillText(w, c[0] + 15, c[1] - 6); ctx.fillStyle = '#A9B6D3'; ctx.font = '500 11px "IBM Plex Sans",sans-serif'; ctx.fillText(J.size, c[0] + 15, c[1] + 7); } });
     ctx.restore(); if (!S.railY) { const c = at(lv); g.handle(c[0], c[1], 13, 'rail'); ring2(ctx, c[0], c[1]); } else { g.handle(S.railY[0], S.railY[1], 13, 'rail'); ring2(ctx, S.railY[0], S.railY[1]); } S.railAt = LEVELS.map(q => [q, at(q)]); S.railNar = R.nar;
     LEVELS.forEach(q => { if (q !== lv) { const c = at(q); g.handle(c[0], c[1], 6, 'rail:' + q); } });
-    K0.header(g, I.name + ': ' + o2Say(I.o2) + ' of O₂ in, ' + o2Say(co2) + ' of CO₂ out', I.size + ' across · ' + (lv === 'planet' ? 'the whole system' : I.of) + ' · made of ' + I.parts + '');
+    K0.header(g, lv === 'planet' ? 'Life on Earth breathes in ' + o2Say(I.o2) + ' of O₂, and plants make it again' : lv === 'tank' ? 'The living things in this tank breathe in ' + o2Say(I.o2) + ' of O₂ between them' : I.name + ': ' + o2Say(I.o2) + ' of O₂ in, ' + o2Say(co2) + ' of CO₂ out', I.size + ' across · ' + (lv === 'planet' ? 'the whole system' : I.of) + ' · made of ' + I.parts + '');
   }
   const ring2 = (ctx, x, y) => { ctx.save(); ctx.strokeStyle = 'rgba(5,8,15,.55)'; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(x, y, 12, 0, TAU); ctx.stroke(); ctx.strokeStyle = '#FFD36B'; ctx.lineWidth = 2.2; ctx.stroke(); ctx.restore(); };
 
@@ -2096,10 +2106,10 @@
     if (p.setup === 'shoal') {
       const o = S.order || { phi: 0, nnd: 0, group: 0 };
       return [
-        { label: 'Polarisation Φ', value: o.phi.toFixed(2), flag: 'accent', hint: o.phi > 0.8 ? 'swimming as one' : o.phi > 0.4 ? 'loosely aligned' : 'every fish its own way' },
+        { label: 'Order of the school, 0 to 1', value: o.phi.toFixed(2), flag: 'accent', hint: o.phi > 0.8 ? 'swimming as one' : o.phi > 0.4 ? 'loosely aligned' : 'every fish its own way' },
         { label: 'Nearest neighbour', value: o.nnd.toFixed(2), unit: 'body lengths' },
         { label: 'Largest group', value: (100 * o.group).toFixed(0), unit: '%', hint: 'of the fish, chained within 3 body lengths' },
-        { label: 'Swimming speed', value: (S.speedBL || 0).toFixed(2), unit: 'BL/s' },
+        { label: 'Swimming speed', value: (S.speedBL || 0).toFixed(2), unit: 'body lengths a second' },
         { label: 'Random turning', value: p.noise.toFixed(2), hint: 'the noise: what each fish does alone' },
         { label: 'Fish in the shoal', value: String(S.fish.filter(f2 => !(p.removeTag && f2.tag)).length), hint: p.removeTag ? 'the tagged fish netted out' : 'the tagged fish ringed' },
         { label: 'Angelfish catches', value: p.predator ? String(S.caught) : '—', flag: p.predator && S.caught ? 'warn' : '', hint: p.predator ? 'lost its target ' + S.confused + ' times' : 'add the angelfish' }
@@ -2118,14 +2128,13 @@
     if (p.setup === 'sealed') {
       const cw = MODEL.carbon(S.sphere), cd = MODEL.carbon(S.dark);
       return [
-        { label: 'Carbon · window', value: cw.toFixed(3), unit: 'mg', flag: 'accent', hint: 'change ' + (cw - S.c0.win).toExponential(1) + ' mg since sealing' },
-        { label: 'Carbon · cupboard', value: cd.toFixed(3), unit: 'mg', hint: 'change ' + (cd - S.c0.dark).toExponential(1) + ' mg' },
+        { label: 'Carbon · window', value: cw.toFixed(3), unit: 'mg', flag: 'accent', hint: 'no change since sealing' },
+        { label: 'Carbon · cupboard', value: cd.toFixed(3), unit: 'mg', hint: 'no change since sealing' },
         { label: 'Carbon · open globe', value: MODEL.carbon(S.openJar).toFixed(3), unit: 'mg', hint: 'change ' + (MODEL.carbon(S.openJar) - S.c0.open).toFixed(3) + ' mg — CO₂ crosses the open neck' },
         { label: 'O₂ · window', value: S.sphere.y[O2].toFixed(2), unit: 'mg/L', flag: S.sphere.y[O2] < 2.5 ? 'crit' : 'ok' },
         { label: 'O₂ · cupboard', value: S.dark.y[O2].toFixed(2), unit: 'mg/L', flag: S.dark.y[O2] < 2.5 ? 'crit' : S.dark.y[O2] < 5 ? 'warn' : 'ok' },
         { label: 'Shrimp alive', value: Math.round(S.sphere.y[NF]) + ' · ' + Math.round(S.dark.y[NF]), hint: 'window · cupboard, of ' + p.shrimp + ' in each' },
-        { label: 'Light in · window', value: S.sphere.flux.lightW.toFixed(3), unit: 'W', hint: 'the only thing that gets in' },
-        { label: 'Redox balance Ω', value: MODEL.omega(S.sphere).toFixed(4), unit: 'mmol', hint: 'O₂ + 1.5 NO₂ + 2 NO₃ − organic C, also conserved: drift ' + (MODEL.omega(S.sphere) - S.c0.wWin).toExponential(1) }
+        { label: 'Light in · window', value: S.sphere.flux.lightW.toFixed(3), unit: 'W', hint: 'the only thing that gets in' }
       ];
     }
     if (p.setup === 'trace') {
@@ -2139,7 +2148,7 @@
         { label: kind === 'carbon' ? 'Left the tank (air, water change)' : 'Left as heat', value: String(gone) },
         { label: 'Moves made so far', value: String((S.tr || []).reduce((a, t) => a + t.hops, 0)) },
         { label: 'Most are in', value: Object.keys(counts).sort((a, b) => counts[b] - counts[a])[0] ? names[Object.keys(counts).sort((a, b) => counts[b] - counts[a])[0]] : '—' },
-        { label: kind === 'carbon' ? 'Time in dissolved CO₂ · model τ = store ÷ flow' : 'Time as warmth · model τ = store ÷ flow', value: tot > 0 ? (1 / tot).toFixed(1) : '∞', unit: 'h', hint: D && D[1] ? 'tracers measured ' + (D[0] / D[1]).toFixed(1) + ' h over ' + D[1] + ' stays' : 'no completed stays yet' },
+        { label: kind === 'carbon' ? 'How long an atom stays dissolved' : 'How long a joule stays as warmth', value: tot > 0 ? (1 / tot).toFixed(1) : '∞', unit: 'h', hint: D && D[1] ? 'tracers measured ' + (D[0] / D[1]).toFixed(1) + ' h over ' + D[1] + ' stays' : 'no completed stays yet' },
         { label: 'Clock', value: clockStr(S.hours).text }
       ];
     }

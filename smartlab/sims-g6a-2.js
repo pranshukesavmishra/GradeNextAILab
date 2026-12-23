@@ -401,7 +401,7 @@
   }
 
   /* ---------------- leaves: which effects does the model need? ---------------- */
-  const TILES = [['vena', 'vena', 'JET NARROWS'], ['visc', 'visc', 'VISCOSITY'], ['tension', 'tension', 'SURFACE TENSION'], ['mEvap', 'evap', 'EVAPORATION']], TX = i => -0.045 + i * 0.235, TY = -0.225;
+  const TILES = [['vena', 'vena', 'JET NARROWS'], ['visc', 'visc', 'STICKINESS'], ['tension', 'tension', 'SURFACE PULL'], ['mEvap', 'evap', 'EVAPORATION']], TX = i => -0.045 + i * 0.235, TY = -0.225;
   function drawLeaves(S, g) {
     const p = S.p, K0 = kit(), G3 = window.GL3, V = S.col, nar = g.w < K0.NARROW, A = window.A3, X = effects(S), lm = leavesModel(S);
     const mAt = t => { const i = Math.min(lm.pts.length - 1, Math.round(t / 0.5)); return lm.pts[i][1]; };
@@ -417,7 +417,7 @@
     TILES.forEach((t, i) => { const v = S.pull && S.pull.k === t[0] ? S.pull.v : p[t[0]] ? 0 : 1; G3.handle(g, S, [TX(i) - 0.086, TY - 0.085 * v - 0.05, 0.020], 'tile:' + t[0], { r: nar ? 8 : 11 }); }); G3.handle(g, S, [CX - 0.05, CY - 0.045, PLAT + V.h0], 'h0', { r: nar ? 9 : 12 });
     const pc = d => Math.abs(d) < 0.001 ? '< 0.001 %' : (d >= 0 ? '+' : '−') + (Math.abs(d) >= 1 ? Math.abs(d).toFixed(1) : Math.abs(d).toPrecision(2)) + ' %', mh = mAt(V.t);
     G3.labels(g, S, TILES.map((t, i) => { const r = X.rows.find(q => q.k === t[1]); return { at: [TX(i), TY - 0.085 * (p[t[0]] ? 0 : 1), 0.166], text: S.tried[t[1]] ? pc(r.dt) : '?', side: 't', colour: p[t[0]] ? '#8DF0AE' : '#C3CBD6' }; }).concat(nar ? [] : [{ at: [CX - 0.052, CY - 0.03, PLAT + mh], text: 'model says ' + (mh * 100).toFixed(1) + ' cm', side: 'l', colour: '#6FEBFF' }, { at: [CX + 0.054, CY - 0.02, PLAT + V.h], text: 'water ' + (V.h * 100).toFixed(1) + ' cm', side: 'r', colour: '#A9DAFF' }]));
-    const e = lm.stall != null ? (lm.stall - X.t0) / X.t0 * 100 : 0, out = TILES.filter(t => !p[t[0]]).map(t => t[2].toLowerCase()), n = 4 - out.length;
+    const e = lm.stall != null ? (lm.stall - X.t0) / X.t0 * 100 : 0, out = TILES.filter(t => !p[t[0]]).map(t => ({ vena: 'the narrowing jet', visc: 'stickiness', tension: 'surface pull', mEvap: 'evaporation' })[t[0]]), n = 4 - out.length;
     K0.header(g, n === 4 ? 'With all four effects the model says ' + lm.stall.toFixed(0) + ' s, just like the column. Which can you leave out?' : 'Without ' + (out.length > 2 ? out.length + ' effects' : out.join(' and ')) + ' the model is ' + (Math.abs(e) < 0.05 ? 'still right to 0.1 %' : Math.abs(e).toFixed(1) + ' % ' + (e < 0 ? 'too fast' : 'too slow')) + ': ' + (Math.abs(e) < 2 ? 'a good thing to leave out' : 'that one matters'),
       'pull a block out by its ring to drop that effect from the model · its tube then shows how much the emptying time changes · cyan ring = the model’s level now');
   }
@@ -439,7 +439,7 @@
     KEYS.forEach((q, i) => G3.handle(g, S, [KX(i) - 0.105, KY - 0.035, 0.044], 'fam:' + q[0], { r: nar ? 8 : 10 })); G3.handle(g, S, [CX - 0.05, CY - 0.045, PLAT + V.h0], 'h0', { r: nar ? 9 : 12 }); const kq = clamp(V.q.qin / 5e-5, 0, 1) * 1.35, tv = [CX - 0.13 - 0.045 * Math.cos(kq), CY + 0.022, 0.50 + 0.045 * Math.sin(kq)]; G3.handle(g, S, tv, 'tapv', { r: nar ? 9 : 12 });
     if (!nar) G3.labels(g, S, [{ at: tv, r: 11, text: p.validate ? 'tap ' + p.qv.toFixed(1) + ' L/min' : 'tap shut', sub: p.validate ? null : 'lift it to test the model', side: 'l', colour: '#9CCBF7' }, { at: [CX - 0.05, CY - 0.045, PLAT + V.h0], r: 11, text: 'start level ' + p.h0 + ' cm', side: 'l', colour: '#FFB3AC' }]);
     const hs = steadyLevel(p.dmm, p.qv / 60000, ALL), nm = { const: 'straight-line', prop: 'fading', sqrt: 'square-root' }[p.fam], mm = F ? (F.rms * 1000).toFixed(1) : ''; let vq = null; if (p.validate && F && p.fam !== 'const') { const pr = predictWith(F, V.h0 - COL.zo, p.qv / 60000 / V.A, 600); vq = pr[pr.length - 1][1] + COL.zo; }
-    K0.header(g, !F ? 'Collecting readings: the sensor takes two a second' : p.validate ? (vq == null ? 'New test, tap on: the straight-line model never settles, but the real column does, at ' + (hs * 100).toFixed(0) + ' cm' : 'New test, tap on: the ' + nm + ' model says it settles at ' + (vq * 100).toFixed(0) + ' cm; the column settles at ' + (hs > COL.H ? 'the brim' : (hs * 100).toFixed(0) + ' cm')) : F.random && p.fam !== 'sqrt' && V.stall == null ? 'So far the ' + nm + ' model fits to ' + mm + ' mm. Let the run go on before you trust it' : F.random ? 'The ' + nm + ' model misses by only ' + mm + ' mm, and what is left over is just noise' : 'The ' + nm + ' model misses by ' + mm + ' mm, and what is left over makes a pattern: revise it',
+    K0.header(g, !F ? 'Collecting readings: the sensor takes two a second' : p.validate && Math.abs(V.q.dhdt) > 1.2e-4 && V.h < COL.H - 0.002 ? 'New test, tap on: the ' + nm + ' model says ' + (vq == null ? 'the level will never settle' : 'it will settle at ' + (vq * 100).toFixed(0) + ' cm') + '. The column is at ' + (V.h * 100).toFixed(1) + ' cm' : p.validate ? (vq == null ? 'New test, tap on: the straight-line model never settles, but the real column does, at ' + (hs * 100).toFixed(0) + ' cm' : 'New test, tap on: the ' + nm + ' model says it settles at ' + (vq * 100).toFixed(0) + ' cm; the column settles at ' + (hs > COL.H ? 'the brim' : (hs * 100).toFixed(0) + ' cm')) : F.random && p.fam !== 'sqrt' && V.stall == null ? 'So far the ' + nm + ' model fits to ' + mm + ' mm. Let the run go on before you trust it' : F.random ? 'The ' + nm + ' model misses by only ' + mm + ' mm, and what is left over is just noise' : 'The ' + nm + ' model misses by ' + mm + ' mm, and what is left over makes a pattern: revise it',
       p.validate ? 'a model earns trust on data it was not fitted to · press another key to compare' : (F ? S.data.length + ' readings · ' + FAMILY[p.fam].law + ' · ' : '') + 'press a key to choose a model · then lift the tap to test it on a new run');
   }
 
@@ -666,8 +666,8 @@
         { label: 'Copy scale', value: '1:' + M.s, hint: 'hole ' + (p.dmm / M.s).toFixed(2) + ' mm' },
         { label: 'Full half-time', value: V.half != null ? V.half.toFixed(1) : '—', unit: 's' },
         { label: 'Copy half-time', value: M.half != null ? M.half.toFixed(1) : M.stall != null ? 'never' : '—', unit: M.half != null ? 's' : '', flag: M.stall != null && M.half == null ? 'crit' : '' },
-        { label: 'Full ÷ copy', value: V.half != null && M.half != null ? (V.half / M.half).toFixed(2) : '—', flag: 'accent', hint: '√' + M.s + ' = ' + Math.sqrt(M.s).toFixed(2) + ' · ' + M.s + ' would be wrong' },
-        { label: 'Held by tension', value: (hole(1, M.d, ALL).hs * 1000).toFixed(1), unit: 'mm', hint: 'of head, in the copy' }
+        { label: 'Full ÷ copy', value: V.half != null && M.half != null ? (V.half / M.half).toFixed(2) : '—', flag: 'accent', hint: V.half != null && M.half != null ? '√' + M.s + ' = ' + Math.sqrt(M.s).toFixed(2) : 'how many times sooner the copy got there' },
+        { label: 'Held up by surface pull', value: (hole(1, M.d, ALL).hs * 1000).toFixed(1), unit: 'mm', hint: 'of water, in the copy' }
       ]);
     }
     if (p.setup === 'leaves') {
@@ -676,17 +676,17 @@
         { label: 'Model: empty at', value: lm.stall != null ? lm.stall.toFixed(2) : '—', unit: 's', flag: 'accent' },
         { label: 'Apparatus', value: X.t0.toFixed(2), unit: 's', hint: 'measured, every effect' },
         { label: 'Model error', value: lm.stall != null ? ((lm.stall - X.t0) / X.t0 * 100).toFixed(2) : '—', unit: '%', flag: lm.stall != null && Math.abs(lm.stall - X.t0) / X.t0 > 0.05 ? 'warn' : 'ok' },
-        { label: 'Cd now', value: (q.dr.Cd || 0).toFixed(3), hint: 'Re ' + Math.round(q.dr.Re || 0) },
+        { label: 'The jet is as wide as', value: (100 * (q.dr.Cd || 0)).toFixed(0), unit: '% of the hole', hint: 'it narrows just outside the edge' },
         { label: 'Jet speed', value: q.dr.v.toFixed(2), unit: 'm/s', hint: 'range ' + (q.dr.v * Math.sqrt(2 * (PLAT + COL.zo) / G) * 100).toFixed(0) + ' cm' }
       ]);
     }
     const F = fittedNow(S);
     return base.concat([
       { label: 'Model', value: FAMILY[p.fam].name.replace('Outflow ', ''), hint: FAMILY[p.fam].law },
-      { label: 'Misses by', value: F ? (F.rms * 1000).toFixed(1) : '—', unit: 'mm', flag: F ? (F.random ? 'ok' : 'warn') : '', hint: 'rms of the residuals' },
-      { label: 'Residuals', value: F ? (F.random ? 'noise' : 'a pattern') : '—', flag: F ? (F.random ? 'ok' : 'warn') : '', hint: F ? F.runs + ' sign changes in ' + F.n : '' },
+      { label: 'Misses by', value: F ? (F.rms * 1000).toFixed(1) : '—', unit: 'mm', flag: F ? (F.random ? 'ok' : 'warn') : '', hint: 'a typical miss, reading by reading' },
+      { label: 'What is left over', value: F ? (F.random ? 'noise' : 'a pattern') : '—', flag: F ? (F.random ? 'ok' : 'warn') : '', hint: F ? F.runs + ' sign changes in ' + F.n : '' },
       { label: 'Predicts empty at', value: F ? (F.empty < Infinity ? F.empty.toFixed(0) : 'never') : '—', unit: F && F.empty < Infinity ? 's' : '', hint: p.validate ? 'fitted to the tap-off run' : 'fitted to this run' },
-      { label: 'Tap (validation)', value: p.validate ? p.qv.toFixed(1) : 'off', unit: p.validate ? 'L/min' : '', hint: p.validate ? 'the column settles at ' + cm(steadyLevel(p.dmm, p.qv / 60000, ALL)) + ' cm' : 'switch it on to test the model' }
+      { label: 'Tap (validation)', value: p.validate ? p.qv.toFixed(1) : 'off', unit: p.validate ? 'L/min' : '', hint: p.validate ? Math.abs(V.q.dhdt) < 1.2e-4 ? 'the column has settled at ' + cm(V.h) + ' cm' : 'the column is still moving' : 'switch it on to test the model' }
     ]);
   }
   function equation(S) {
@@ -759,7 +759,7 @@
       { name: 'A leak halfway up', params: preset({ setup: 'diagram', tap: false, leak: true, h0: 55 }) },
       { name: 'The 1:4 copy', params: preset({ setup: 'scale', model: 4 }) },
       { name: 'Too small: the 1:10 copy', params: preset({ setup: 'scale', model: 10 }) },
-      { name: 'Leave out the vena contracta', params: preset({ setup: 'leaves', vena: false }) },
+      { name: 'Leave out the narrowing jet', params: preset({ setup: 'leaves', vena: false }) },
       { name: 'Fit a straight line and test it', params: preset({ setup: 'revise', fam: 'const' }) },
       { name: 'The square-root law, tested with the tap on', params: preset({ setup: 'revise', fam: 'sqrt', validate: true, qv: 2 }) }
     ],
@@ -786,9 +786,9 @@
         { key: 'leak', type: 'toggle', label: 'Leak at 30 cm open' },
         { key: 'evap', type: 'toggle', label: 'Surface open to the air' } ] },
       { group: 'What the model includes', when: is('leaves'), items: [
-        { key: 'vena', type: 'toggle', label: 'The jet narrows (vena contracta)' },
-        { key: 'visc', type: 'toggle', label: 'Viscosity changes Cd', when: S => S.p.vena },
-        { key: 'tension', type: 'toggle', label: 'Surface tension' },
+        { key: 'vena', type: 'toggle', label: 'The jet narrows after the hole' },
+        { key: 'visc', type: 'toggle', label: 'Water is a little sticky (viscosity)', when: S => S.p.vena },
+        { key: 'tension', type: 'toggle', label: 'Surface pull (surface tension)' },
         { key: 'mEvap', type: 'toggle', label: 'Evaporation' } ] },
       { group: 'The model to fit', when: is('revise'), items: [
         { key: 'fam', type: 'select', label: 'Model', restructure: false, options: [
@@ -813,7 +813,7 @@
 
     readouts,
     predict: PREDICT,
-    plain: S => { const q = PLAIN[S.p.setup]; return typeof q === 'function' ? q(S) : q; },
+    plain: S => { if (!S.col) return ''; const q = PLAIN[S.p.setup]; return typeof q === 'function' ? q(S) : q; },
     equation,
     eqNote: S => EQ_NOTE[S.p.setup],
 
@@ -909,7 +909,7 @@
         answer: 2, why: 'Evaporation moves the drain time by about a thousandth of a percent. The narrowing jet changes it by 39 %.' },
       { q: 'A model fits the data closely but its residuals form one long curve. What should you do?',
         options: ['Keep it: it fits well', 'Revise its shape and test the new model on new data', 'Collect less data', 'Delete the points that do not fit'],
-        answer: 1, why: 'Residuals from a right model look like noise. A long curve means the shape is wrong — revise, then test on a run the model was not fitted to.' }
+        answer: 1, why: 'What a right model leaves over looks like noise. A long curve means the shape is wrong — revise, then test on a run the model was not fitted to.' }
     ],
 
     notes: '<b>Where this shows up.</b><ul>' +
@@ -932,8 +932,8 @@
       'rule); viscosity and surface tension do not scale at all, which is why a copy that is too small stops working like the original.',
     leaves: 'The apparatus always has all four effects. The model has the ones you leave in. <b>A model is simpler than the thing ' +
       'on purpose</b> — the skill is knowing which simplifications change the answer to your question and which do not.',
-    revise: 'Fit a model, then look at what it misses. Residuals that scatter like the sensor’s own noise mean the shape is right; ' +
-      'residuals that run in long arcs mean it is wrong. <b>Then test it on a run it has never seen.</b>'
+    revise: 'Fit a model, then look at what it misses. If what is left over scatters like the sensor’s own noise, the shape is right; ' +
+      'if it runs in long arcs mean it is wrong. <b>Then test it on a run it has never seen.</b>'
   };
 
   const MODEL = { cdOf, hole, vessel, advance, drainTime, halfTime, steadyLevel, fit, towerModel, TOWER_V, COL, ALL, BASE: () => BASE };

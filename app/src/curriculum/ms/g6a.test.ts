@@ -172,7 +172,7 @@ describe("6A-2 The Draining Tank — the model", () => {
       const S = { p: Object.assign({}, def.params, { setup: "revise", fam }), t: 0, cam: null };
       d.setup(S);
       for (let k = 0; k < 3000; k++) d.step(S, 0.05);
-      return d.readouts(S).find((r) => r.label === "Residuals")!.value;
+      return d.readouts(S).find((r) => r.label === "What is left over")!.value;
     };
     expect(run("sqrt")).toBe("noise");
     expect(run("const")).toBe("a pattern");
