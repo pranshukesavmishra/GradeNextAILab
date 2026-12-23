@@ -38,6 +38,10 @@ ball falls beside the drop of the round ground; the first question of `sunmass` 
 | 3 | 03d5c8e | 8 | 7 | 7 | 7 | 7 | 8 | 8 |
 | 4 | 9981857 | 8 | 7 | 8 | 8 | 8 | 8 | 8 |
 
+Fourth look, the worst: at 80 % of the pull the headline said that the Moon left, though it comes back; on a phone two windows covered the cannon and You; a second glow hung in the day sky;
+Andromeda's arms were ours. Mended: true words for 50 to 100 %; the phone's one-second window sits in the lower left corner and the galaxy keeps the whole stage while its clock runs; one sun;
+Andromeda has tight, smooth arms and a big yellow middle, and the red button flies there; the station's graph shows the drop from 609 N to 0; Ceres keeps its whole path in the picture.
+
 Third look, the worst: the red button broke the guided steps; "has caught fire" is false for a star; the 1,047-Jupiter star was dark at first; windows covered the Sun, the Earth and the gate.
 Mended: while a guided step waits, the button reads REVEAL AND RUN and does that; "has lit up", because hydrogen turns into helium; a window looks for a free corner; Earth and Moon are drawn
 smaller when they come near; the comet keeps its tail until the headline says that it fades; five graphs; a flight to Andromeda, whose disc fills the view with the whole Milky Way far below.
