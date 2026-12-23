@@ -34,7 +34,7 @@ describe("7C-1 The Photosynthesis Chamber — the models", () => {
   const fair = { co2B: 0, root: "soil", light: true, days: 28 };
 
   /* ---------- the leaf ---------- */
-  it("is a C3 leaf: 12.1 µmol/m²/s in fresh air at 500 µmol, light compensation near 18, CO₂ compensation inside the C3 range of 40–60", () => {
+  it("is a C3 leaf: 12.1 µmol/m²/s in fresh air at 500 µmol, light compensation near 18, CO₂ compensation inside the C3 range of 40–100 µmol/mol (Krenzer et al. 1975; Taiz et al. 2015, as cited by Boujenna et al. 2022)", () => {
     expect(std({}).A).toBeCloseTo(12.14, 1);
     expect(std({ I: 18 }).A).toBeCloseTo(0, 0); expect(std({ I: 15 }).A).toBeLessThan(0); expect(std({ I: 25 }).A).toBeGreaterThan(0);
     expect(std({ ca: 40 }).A).toBeLessThan(0); expect(std({ ca: 60 }).A).toBeGreaterThan(0);
@@ -94,6 +94,13 @@ describe("7C-1 The Photosynthesis Chamber — the models", () => {
     const night = M.roomRun({ ...room, leaf: 10, hours: 0 }, 24); expect(night.sugar).toBe(0); expect(night.own).toBeGreaterThan(5); expect(night.co2pct).toBeGreaterThan(M.roomRun({ ...room, leaf: 0 }, 24).co2pct);
   });
 
+  it("holds the air for one person with 20 to 25 m² (Wheeler, NASA: 'about 20-25 m2 of crops could supply the O2 for one human', NTRS 20140017323; whole crops there, single leaves facing the lamp here)", () => {
+    // Judged on CO₂, the gas the room is steered by. Oxygen cannot be the test: sugar gives back 727 g of oxygen for 1,000 g of CO₂, and a person on mixed food uses 840 g.
+    const area = (limit: number) => { let lo = 1, hi = 60; for (let k = 0; k < 30; k++) { const m = (lo + hi) / 2; if (M.roomRun({ ...room, leaf: m }, 24).co2pct <= limit) hi = m; else lo = m; } return hi; };
+    const steady = M.roomNeed(room)!, fresh = area(0.04);                 // within 0.02 points of fresh air, and as low as fresh air itself
+    expect(steady).toBeGreaterThan(18); expect(steady).toBeLessThan(25); expect(fresh).toBeGreaterThan(steady); expect(fresh).toBeLessThan(27);
+  });
+
   it("keeps CO₂ far below the door's 2 % with the 55 m² of Martin et al. 2012 (1,106,033 cm² counted on both faces; they saw 0.66 % at most)", () => {
     expect(M.roomRun({ ...room, leaf: 55, lamp: 20 }, 48).co2pct).toBeLessThan(0.66);
   });
@@ -140,8 +147,8 @@ describe("7C-1 The Photosynthesis Chamber — the models", () => {
     // a rainbow too dim to wake anything draws no crowd; dim light and green light are told apart
     expect(M.rainAnswer({ ...spot, rainbow: true, bright: 5 })).toBe("none"); expect(M.bactRun({ ...spot, rainbow: true, bright: 5 }, 18, 300).up).toBe(0); expect(M.rainAnswer({ ...spot, rainbow: true, bright: 100 })).toBe("ends");
     // red algae (Haxo & Blinks 1950): the light that does work peaks near 495, 540 and 565 nm, and chlorophyll's red band does little
-    const red = { ...spot, rainbow: true, bright: 100, alga: "red" } as P, work = (nm: number) => M.workAbs(nm, "red"); expect(M.rainAnswer(red)).toBe("green"); expect(M.rainAnswer({ ...red, bright: 5 })).toBe("none");
-    for (const nm of [540, 565]) for (const other of [435, 620, 675]) expect(work(nm)).toBeGreaterThan(4 * work(other)); expect(work(495)).toBeGreaterThan(work(515)); expect(work(495)).toBeGreaterThan(work(470));
+    const red = { ...spot, rainbow: true, bright: 100, alga: "red" } as P, work = (nm: number) => M.workAbs(nm, "red"); expect(M.rainAnswer(red)).toBe("green"); const tops: number[] = []; for (let n = 445; n < 665; n++) if (work(n) > work(n - 1) && work(n) >= work(n + 1)) tops.push(n); expect(tops.length).toBe(3); [495, 540, 565].forEach((n, i) => expect(Math.abs(tops[i] - n)).toBeLessThanOrEqual(2)); expect(M.rainAnswer({ ...red, bright: 5 })).toBe("none");
+    for (const nm of [540, 565]) for (const other of [435, 620, 675]) expect(work(nm)).toBeGreaterThan(4 * work(other)); for (const n of [435, 675]) expect(work(n)).toBeLessThan(0.1 * work(565));
     { const b = M.bactBands(M.bactRun(red, 18, 300), 100), g = M.bactBands(M.bactRun({ ...red, alga: "green" }, 18, 300), 100); expect(b[1]).toBeGreaterThan(5 * (b[0] + b[2])); expect(g[0] + g[2]).toBeGreaterThan(5 * g[1]); }
     expect(M.tooDim({ ...spot, bright: 5 })).toBe(true); expect(M.tooDim({ ...spot, nm: 550 })).toBe(false); expect(M.tooDim(spot)).toBe(false); expect(M.tooDim({ ...spot, bright: 5, cell: "boiled" })).toBe(false);
     for (const o of [{ bright: 3 }, { bright: 20, nm: 550 }] as P[]) { const p = { ...spot, ...o }; expect(M.spotAnswer(p)).toBe("none"); expect(M.bactRun(p, 20).near1).toBeLessThan(10); }
@@ -166,6 +173,7 @@ describe("7C-1 The Photosynthesis Chamber — the models", () => {
     const a = M.atomsOf({ co2: 6, water: 6, tag: "none" }); expect([a.mass.co2, a.mass.water, a.mass.sugar, a.mass.o2]).toEqual([264, 108, 180, 192]);
     const b = M.atomsOf({ co2: 6, water: 4, tag: "none" }); expect(b.sugars).toBe(0); expect(b.short).toEqual(["H"]); expect(b.in.H).toBe(8); expect(b.add).toEqual({ co2: 0, water: 2 });
     const w = M.atomsOf({ co2: 6, water: 6, tag: "water" }); expect(w.in.H).toBe(24); expect(w.waterBack).toBe(6); expect(w.o2).toBe(6); expect(w.red).toEqual({ in: 12, gas: 12, sugar: 0, water: 0 });
+    { const heavy = (w.red!.gas / (2 * w.o2)) * 0.85 + (1 - w.red!.gas / (2 * w.o2)) * 0.61; expect(heavy).toBeGreaterThanOrEqual(0.84); expect(heavy).toBeLessThanOrEqual(0.86); }        // their water 0.85 % heavy, their CO₂ at most 0.61 %, their gas 0.84 to 0.86 %
     const c = M.atomsOf({ co2: 6, water: 6, tag: "co2" }); expect(c.red!.gas).toBe(0); expect(c.red!.sugar + c.red!.water).toBe(c.red!.in);
     expect(M.atomsAnswer({ co2: 6, water: 4 })).toBe("water"); expect(M.atomsAnswer({ co2: 4, water: 6 })).toBe("co2"); expect(M.atomsAnswer({ co2: 0, water: 0 })).toBe("both"); expect(M.atomsAnswer({ co2: 6, water: 6 })).toBe("enough"); expect(M.atomsAnswer({ co2: 12, water: 12 })).toBe("enough");
   });
