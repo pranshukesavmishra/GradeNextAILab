@@ -154,6 +154,9 @@ describe("7D-2 Food Webs and Energy Flow — the models", () => {
     ["one", "five", "ten"].forEach((brood) => { for (let d = 1; d <= 16; d++) near({ setup: "ten", brood, nestDays: d }, M.nestNeed({ brood }, d)); });
     for (let d = 5; d <= 365; d += 5) { near({ setup: "pyramid", days: d }, 0.45 * d); near({ setup: "pyramid", place: "springs", days: d }, 5 * d); }
   });
+  it("the chamber is marked by the number the student reads: 45 units of leaf leave 5 of 100", () => {
+    const S = { p: p({ setup: "ten", view: "chamber", leaf: 45 }) }; expect(M.tenGrains({ animal: "caterpillar", leaf: 45 }).growth).toBe(5); expect(M.PREDICT.ten.answer(S)).toBe("seventeen");
+  });
   it("each of the four answers about the two domes is right in one of the four settings of light and food", () => {
     const q = (light: number, food: boolean) => M.PREDICT.roles.answer({ p: p({ light, food }) });
     expect([q(1, true), q(1, false), q(0, true), q(0, false)]).toEqual(["both", "L", "R", "none"]);
