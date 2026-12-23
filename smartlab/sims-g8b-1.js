@@ -285,7 +285,7 @@
   const W0 = BLOCK.n * BLOCK.pitch + 0.004;
   function drawBench(S, g) {
     const p = S.p, G = gl(), K0 = kit(), A = art(), mode = p.setup, Z = BLOCK.z;
-    const sc = G.scene(S, 'bench-' + (mode === 'curve' ? 'c' : 'a'), K => {
+    const sc = G.scene(S, 'bench-' + (mode === 'curve' ? 'c' : 'a') + (g.w < 560 ? 'n' : ''), K => {
       K.lab({ w: 1.5, d: 0.9, at: [0, 0.0, 0] });
       const cl = A.clay(K, { at: [0, 0, Z], n: BLOCK.n, pitch: BLOCK.pitch, L: BLOCK.L, r: BLOCK.r, h: BLOCK.h, lean: 0.42 }), W = cl.W;
       K.box([W + 0.03, BLOCK.L + 0.03, Z - BLOCK.h - 0.004], 'wood', { at: [0, BLOCK.L / 2, (Z - BLOCK.h - 0.004) / 2], bevel: 0.003 });
@@ -310,7 +310,7 @@
       }
       return s => {
         const b = s.b, q = s.p, open = b.lid; cl.open(open); const names = lanesText(q);
-        strip.paint(names.join(), (x, w, h) => { x.fillStyle = '#F4F0E4'; x.fillRect(0, 0, w, h); x.fillStyle = '#1B2230'; x.font = '700 ' + h * 0.66 + 'px "IBM Plex Sans",sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; names.forEach((t, i) => x.fillText(t, (i + 0.5) / 4 * w, h * 0.54)); });
+        strip.paint(names.join(), (x, w, h) => { x.fillStyle = '#F4F0E4'; x.fillRect(0, 0, w, h); x.fillStyle = '#1B2230'; x.font = '700 ' + h * (names.some(t => t.length > 7) ? 0.50 : 0.66) + 'px "IBM Plex Sans",sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; names.forEach((t, i) => x.fillText(t, (i + 0.5) / 4 * w, h * 0.54)); });
         const cur = b.mode === 'shot' ? b.cur : null, fl = cur ? flight(b) : null, digging = cur && fl.y + BLOCK.r > 0;
         for (let i = 0; i < 4; i++) { const u = b.dug[i], d = cur && cur.lane === i ? (digging ? Math.min(cur.d, fl.y + BLOCK.r) : 0) : u ? u.d : 0; cl.lane(i, d > BLOCK.L ? BLOCK.L + BLOCK.r + 1e-3 : d); rest[i].visible = !!u && !(cur && cur.lane === i); if (u) rest[i].position.set(laneX(i), ballAt(u), u.d > BLOCK.L ? 0.046 : Z); }
         const nextQ = b.queue[0] || null, lane = cur ? cur.lane : nextQ ? nextQ.lane : q.setup === 'curve' ? (b.dug.findIndex(z => !z) + 4) % 4 || 1 : 3;
@@ -324,8 +324,8 @@
         across.visible = all && q.setup === 'mass' && q.balls === 'mystery' && !!D[3] && D[3].d <= BLOCK.L; if (across.visible) across.set([[laneX(3), D[3].d + 0.001, Z + 0.0125], [W / 2 + 0.004, D[3].d + 0.001, Z + 0.004], [W / 2 + 0.022, D[3].d + 0.001, Z - BLOCK.h + 0.003]]);      // the mystery ball's end, carried straight across to the ruler
         if (chalk) { chalk.position.set(0, q.line, Z + 0.0004); chalk.visible = open > 0.02; const T = s.tries.slice(); board.paint(T.map(z => z.v + ':' + z.d).join() + q.line + q.mc, (x, w, h) => paintGlass(x, w, h, T, q)); }
       };
-    }, { focus: [0.02, 0.0, 0.05], radius: 0.55, frame: mode === 'curve' ? [[-0.13, -0.33, 0], [0.12, 0.36, 0.19]] : [[-0.22, -0.32, 0], [0.12, 0.22, 0.10]], frameN: mode === 'curve' ? [[-0.10, -0.33, 0], [0.10, 0.28, 0.12]] : [[-0.10, -0.33, 0], [0.10, 0.17, 0.05]], view: { theta: -0.62, phi: mode === 'curve' ? 0.52 : 0.62 } });
-    const V = split(S, g, sc, { theta: -Math.PI / 2, phi: 1.53, stack: true, frac: 0.40, low: 0.53, cap: 'from above: the foam and its ruler', box: g.w < 560 ? [[-W0 / 2 - 0.004, -0.046, Z], [W0 / 2 + 0.044, Math.max(0.12, ...(S.b ? S.b.dug : []).filter(q => q).map(q => Math.min(BLOCK.L, q.d) + 0.055)), Z]] : [[-W0 / 2 - 0.004, -0.060, Z], [W0 / 2 + 0.044, 0.225, Z]], flat: true });
+    }, { focus: [0.02, 0.0, 0.05], radius: 0.55, frame: mode === 'curve' ? [[-0.22, -0.47, 0], [0.15, 0.38, 0.17]] : [[-0.27, -0.47, 0], [0.16, 0.23, 0.08]], frameN: g.w < 560 ? (mode === 'curve' ? [[-0.10, -0.33, 0], [0.10, 0.28, 0.12]] : [[-0.10, -0.33, 0], [0.10, 0.17, 0.05]]) : mode === 'curve' ? [[-0.17, -0.40, 0], [0.14, 0.38, 0.16]] : [[-0.20, -0.40, 0], [0.14, 0.23, 0.08]], view: { theta: -0.62, phi: mode === 'curve' ? 0.52 : 0.62 } });
+    const V = split(S, g, sc, { theta: -Math.PI / 2, phi: 1.53, stack: true, frac: g.w < 560 ? 0.42 : 0.36, low: 0.53, cap: 'from above: the foam and its ruler', box: g.w < 560 ? [[-W0 / 2 - 0.004, -0.046, Z], [W0 / 2 + 0.044, Math.max(0.12, ...(S.b ? S.b.dug : []).filter(q => q).map(q => Math.min(BLOCK.L, q.d) + 0.055)), Z]] : [[-W0 / 2 - 0.004, -0.060, Z], [W0 / 2 + 0.044, 0.225, Z]], flat: true });
     const b = S.b, L = [], T2 = [], ok = b.lid > 0.98 && b.mode !== 'close', nar = g.w < 560;
     if (ok) b.dug.forEach((q, i) => { if (!q) return; const out = q.d > BLOCK.L; T2.push({ at: [laneX(i), out ? BLOCK.L - 0.004 : q.d + 0.003, Z + 0.004], text: q.myst ? '?' : out ? 'burst out' : cm(q.d), sub: q.myst ? null : shown(S) || mode === 'curve' ? (mode === 'curve' ? q.v.toFixed(1) + ' m/s' : q.E.toFixed(1) + ' J') : null, side: 't', r: q.myst ? 24 : 8, colour: mode === 'curve' && i && hitLine(S, q) ? '#8DF0B4' : null }); });
     if (mode === 'curve' && ok && !nar) L.push({ at: [0.108, p.line, Z], text: 'chalk line ' + cm(p.line), side: 'r', r: 16 });
