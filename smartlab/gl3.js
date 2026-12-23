@@ -493,7 +493,8 @@
       const w = Math.max(w1, w2) + 16, h = a.l.sub ? fs * 2.5 + 7 : fs + 10, cx = r.x + r.w / 2, cy = r.y + r.h / 2;
       const pref = typeof a.l.side === 'number' ? a.l.side : a.l.side ? { l: Math.PI, r: 0, t: -Math.PI / 2, b: Math.PI / 2 }[a.l.side] : Math.atan2(a.q.y - cy, a.q.x - cx);
       /* first clear of everything; if that is impossible, over a body but never over a label. A label holds the place it
-         has for as long as that place is free, and goes to a better one only when that has been free for 2.5 seconds. */
+         has for as long as that place is free, and goes to a better one only when that has been free for 2.5 seconds;
+         but it never waits on top of the apparatus when a clear place is free. */
       const place = (kept, d, da) => {
         const th = pref + da, ex = a.q.x + Math.cos(th) * (d + (a.l.r || 0)), ey = a.q.y + Math.sin(th) * (d + (a.l.r || 0));
         const b = { x: ex - w / 2 + Math.cos(th) * w / 2, y: ey - h / 2 + Math.sin(th) * h / 2, w, h };
@@ -505,7 +506,7 @@
       const mem = S._places = S._places || {}, id = [(S.p && S.p.setup) || '', Math.round(r.w), list.indexOf(a.l), String(a.l.text).replace(/[\d.,]+/g, '#')].join('|'), now = performance.now(), had = mem[id] && now - mem[id].seen < 600 ? mem[id] : null;
       let best = null, m = null;
       search: for (const k of [0, 1]) for (const d of [22, 38, 58, 84, 115, 150]) for (const da of [0, 0.5, -0.5, 1, -1, 1.6, -1.6, 2.3, -2.3, Math.PI]) { best = place(k ? [] : soft, d, da); if (best) { m = { k, d, da }; break search; } }
-      if (best && had && (had.k !== m.k || had.d !== m.d || had.da !== m.da)) { const b = place(had.k ? [] : soft, had.d, had.da), since = had.since || now; if (b && now - since < 2500) { best = b; m = { k: had.k, d: had.d, da: had.da, since }; } }
+      if (best && had && had.k === m.k && (had.d !== m.d || had.da !== m.da)) { const b = place(had.k ? [] : soft, had.d, had.da), since = had.since || now; if (b && now - since < 2500) { best = b; m = { k: had.k, d: had.d, da: had.da, since }; } }
       if (m) mem[id] = Object.assign(m, { seen: now });
       if (best) { taken.push(best); out.push([a, best]); }
       else if (g.missed) g.missed.push({ n: g.missed.length + 1, x: a.q.x, y: a.q.y, text: a.l.text, sub: a.l.sub });   // numbered here, named under the stage
