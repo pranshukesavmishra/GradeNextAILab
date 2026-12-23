@@ -72,7 +72,7 @@
      two-colour lay that shows it is a rope (o.lay = pitch in points). Same buffers always, so it costs no memory */
   A.flex = (K, n, r, m, o) => {
     o = o || {}; const T = K.T, q = o.seg || 8, P = new Float32Array(n * (q + 1) * 3), N = new Float32Array(n * (q + 1) * 3), C = o.lay || o.tint ? new Float32Array(n * (q + 1) * 3).fill(1) : null, I = [];
-    for (let i = 0; i < n - 1; i++) for (let j = 0; j < q; j++) { const a = i * (q + 1) + j, b = a + q + 1; I.push(a, b, a + 1, b, b + 1, a + 1); }
+    for (let i = 0; i < n - 1; i++) for (let j = 0; j < q; j++) { const a = i * (q + 1) + j, b = a + q + 1; I.push(a, a + 1, b, b, a + 1, b + 1); }
     if (o.lay) { const c1 = new T.Color(o.c1 || '#D9B27C'), c2 = new T.Color(o.c2 || '#A97A45'); for (let i = 0; i < n; i++) for (let j = 0; j <= q; j++) { const u = ((i / o.lay + j / q) % 0.3334) * 3, c = u < 0.78 ? c1 : c2, k = 3 * (i * (q + 1) + j); C[k] = c.r; C[k + 1] = c.g; C[k + 2] = c.b; } }
     const G = new T.BufferGeometry(); G.setAttribute('position', new T.BufferAttribute(P, 3).setUsage(T.DynamicDrawUsage)); G.setAttribute('normal', new T.BufferAttribute(N, 3).setUsage(T.DynamicDrawUsage)); if (C) G.setAttribute('color', new T.BufferAttribute(C, 3)); G.setIndex(I);
     const me = K.mesh(G, m || 'rubber', Object.assign({}, o, { m: Object.assign(C ? { vertexColors: true, color: '#FFFFFF' } : {}, o.m) })); me.frustumCulled = false;
@@ -152,7 +152,7 @@
     const fr = new T.Mesh(H, new T.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.84, side: T.DoubleSide, toneMapped: false, depthWrite: false })); fr.renderOrder = 1; fr.frustumCulled = false; g.add(fr); g.front = fr;
     // the channel: steel frame, glass front and back, a dark bed
     const L = (b - a) * q, xm = (a + b) / 2 * q, W = w * q, D = d * q, fb = 0.45 * q; K.box([L + 0.06, W + 0.10, 0.05], 'castIron', { in: g, at: [xm, 0, -0.026], bevel: 0.006, m: { color: '#46525E' } });
-    K.box([L, 0.006, D + fb], 'plastic', { in: g, at: [xm, W / 2 + 0.006, (D + fb) / 2], bevel: 0, m: { color: '#C8D8DE', roughness: 0.6 } }); K.box([L, 0.006, D + fb], 'glass', { in: g, at: [xm, -W / 2 - 0.006, (D + fb) / 2], bevel: 0, m: { opacity: 0.05 }, order: 7 });
+    K.box([L, 0.006, D + fb], 'plastic', { in: g, at: [xm, W / 2 + 0.006, (D + fb) / 2], bevel: 0, m: { color: o.back || '#C8D8DE', roughness: 0.6 } }); K.box([L, 0.006, D + fb], 'glass', { in: g, at: [xm, -W / 2 - 0.006, (D + fb) / 2], bevel: 0, m: { opacity: 0.05 }, order: 7 });
     const posts = o.posts || 5; for (let i = 0; i <= posts; i++) { const x = (a + (b - a) * i / posts) * q; K.box([0.022, 0.028, D + fb + 0.02], 'steel', { in: g, at: [x, W / 2 + 0.024, (D + fb) / 2], bevel: 0.003 }); if (i === 0 || i === posts) K.box([0.022, 0.028, D + fb + 0.02], 'steel', { in: g, at: [x, -W / 2 - 0.024, (D + fb) / 2], bevel: 0.003 }); } [-1, 1].forEach(e => K.box([L + 0.03, 0.026, 0.026], 'steel', { in: g, at: [xm, e * (W / 2 + 0.022), D + fb + 0.012], bevel: 0.004 }));
     g.wave = f => {
       let k = 0; for (let i = 0; i <= n; i++) { const x = X(i), z = (d + f(x)) * q, e = (b - a) / n, s = (f(x + e) - f(x - e)) / (2 * e), l = Math.hypot(s, 1); for (let j = 0; j <= ny; j++, k += 3) { P[k] = x * q; P[k + 1] = (j / ny - 0.5) * W; P[k + 2] = z; N[k] = -s / l; N[k + 1] = 0; N[k + 2] = 1 / l; } const m = 9 * i; for (let j = 0; j < 3; j++) { F[m + 3 * j] = x * q; F[m + 3 * j + 1] = -W / 2 - 0.001; F[m + 3 * j + 2] = j === 0 ? 0 : j === 1 ? z * 0.62 : z; } }
