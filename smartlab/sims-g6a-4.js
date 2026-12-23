@@ -227,7 +227,7 @@
   const BASE = {
     setup: 'eruption',
     so2: 17, plume: 34, band: 'tropics',
-    sst: 28.5, rmax: 40, speed: 5, shelf: 'wide', marsh: 10,
+    sst: 28.5, rmax: 40, speed: 5, shelf: 90, marsh: 0,
     temp: 35, rh: 15, wind: 30, dry: 9, windFrom: 'west', ignite: 'west', storm: 50,
     rain: 55, warm: 1, years: 4, pump: 0.75
   };
@@ -355,7 +355,7 @@
     }
     S.seed = 20260925; S.ta = 0; S.done = false; S.after = 0; S.res = null;
     S.te = 0;                                                    // eruption: years since
-    S.th = HU_T0;                                                // hurricane: hours to landfall
+    S.th = HT0;                                                // hurricane: hours to landfall
     S.tw = 0;                                                    // wildfire: the scripted clock, s
     S.td = DR_T0;                                                    // drought: years
     S._block = null;
@@ -368,7 +368,7 @@
     const p = S.p;
     S.ta += dt;
     if (p.setup === 'eruption') S.te = Math.min(ER_YEARS, S.te + dt * erRate(S.te));
-    else if (p.setup === 'hurricane') S.th = Math.min(HU_T1, S.th + dt);
+    else if (p.setup === 'hurricane') { S.th = Math.min(HT1, S.th + dt); if (S.th >= HT1) { if (!S.done) { const V = hurricaneVerdict(p), k = [p.sst, p.rmax, p.speed].join(), u = shelfKm(p); if (S.huKey !== k) { S.huKey = k; S.huLog = [{ u: STEEP, v: V.b }]; } S.huLog = S.huLog.filter(q => q.u !== u).concat([{ u, v: V.a }]); } S.done = true; S.after += dt; } }
     else if (p.setup === 'wildfire') S.tw = Math.min(94, S.tw + dt);
     else { const e = dryEnd(p); if (S.td < e) S.td = Math.min(e, S.td + dt * (e - DR_T0) / 20); if (S.td >= e) { if (!S.done) { const V = droughtVerdict(p), k = [p.rain, p.warm, p.years].join(), u = pc(pumpOf(p)); if (S.drKey !== k) { S.drKey = k; S.drLog = []; } S.drLog = S.drLog.filter(q => q.u !== u).concat([{ u, sub: V.sub * 100, crop: V.crop * 100 }]); } S.done = true; S.after += dt; } }
   }
@@ -825,7 +825,7 @@
   const chip = (g, x, y, a, col, fs) => { const c = g.ctx; fs = fs || 12.5; c.save(); c.font = '700 ' + fs + 'px ' + SANS; const w = c.measureText(a).width + 14; x = clamp(x, w / 2 + 4, g.w - w / 2 - 4); c.fillStyle = 'rgba(9,13,23,.90)'; c.beginPath(); c.roundRect(x - w / 2, y - fs * 0.8, w, fs * 1.6, 5); c.fill(); text(c, a, x, y + 0.5, c.font, col, 'center'); c.restore(); };
   const h1 = i => { const v = Math.sin(i * 127.1 + 3.7) * 43758.5453; return v - Math.floor(v); };
   const mixH = (a, b, u) => { const A = parseInt(a.slice(1), 16), B = parseInt(b.slice(1), 16), f = k => Math.round(((A >> k) & 255) + (((B >> k) & 255) - ((A >> k) & 255)) * clamp(u, 0, 1)); return '#' + ((1 << 24) + (f(16) << 16) + (f(8) << 8) + f(0)).toString(16).slice(1); };
-  const isNew = p => p.setup === 'drought';
+  const isNew = p => p.setup === 'drought' || p.setup === 'hurricane';
   /* four brass-framed plates, one for each sphere: "?" until the verdict, then each turns to its own number, in the order it moved */
   const SPHERES = { rock: ['ROCK AND SOIL', '#F0C48A'], water: ['WATER', '#8FD0FF'], air: ['AIR', '#CFE3F2'], life: ['LIVING THINGS', '#A9E37C'] };
   function dials(K, o) {
@@ -919,20 +919,97 @@
   const droughtDials = (p, V) => [{ sphere: 'air', big: p.rain < 100 ? '−' + (100 - p.rain) + ' % rain' : 'normal rain', small: 'for ' + p.years + ' year' + (p.years > 1 ? 's' : '') }, { sphere: 'water', big: V.low > 0.05 ? '−' + V.low.toFixed(1) + ' m' : '0 m', small: 'water level at its lowest' }, { sphere: 'life', big: Math.round(V.crop * 100) + ' %', small: 'of their water for the crops' }, { sphere: 'rock', big: V.sub > 0.005 ? '−' + Math.round(V.sub * 100) + ' cm' : '0 cm', small: 'clay squeezed, ground sunk' }];
   function onDrag(S, e) {
     if (e.phase !== 'move') return; const p = S.p, G = window.GL3, tiny = !!S._tiny;
+    if (e.id === 'shelf') { const L1 = huGeo(tiny), X = km => coastX(L1, 0) - km * seaK(L1), a = G.at(S, [X(15), FY - 0.12, -3.0]), b = G.at(S, [X(120), FY - 0.12, -3.0]), dx = b.x - a.x, dy = b.y - a.y, u = clamp(((e.x - a.x) * dx + (e.y - a.y) * dy) / (dx * dx + dy * dy || 1), 0, 1), v = Math.round((15 + 105 * u) / 5) * 5; if (v !== p.shelf) { p.shelf = v; setup(S); } return; }
     if (e.id === 'pump') { const X = drGeo(tiny).lev + 0.24, a = G.at(S, [X, LEV.y - 0.14, LEV.z0]), b = G.at(S, [X, LEV.y - 0.14, LEV.z0 + LEV.h]), dx = b.x - a.x, dy = b.y - a.y, u = clamp(((e.x - a.x) * dx + (e.y - a.y) * dy) / (dx * dx + dy * dy || 1), 0, 1), v = Math.round(u * 20) / 20; if (v !== pumpOf(p)) { p.pump = v; setup(S); } }
   }
+  /* ---------------- hurricane: one storm, two coasts, the sea cut open in front. Above the sea 1 unit = 5 m, below it 1 unit = 20 m ---------------- */
+  const UP = 0.2, FLOOR = -3.5, HT0 = -15, HT1 = 4, STEEP = 15;                          // hours: the run; the neighbour's shelf, km
+  function coastOf(S, k) { if (!k) return hurricaneOf(S); const p = S.p, key = [p.sst, p.rmax, p.speed].join('|'); if (S._h2 && S._h2.key === key) return S._h2; return (S._h2 = Object.assign({ key }, hurricaneRun({ sst: p.sst, rmax: p.rmax, speed: p.speed, shelf: STEEP, marsh: 0 }))); }
+  const shelfKm = p => shelfOf(p.shelf).L;
+  function hurricaneVerdict(p) {
+    const at = (shelf, marsh) => hurricaneRun({ sst: p.sst, rmax: p.rmax, speed: p.speed, shelf, marsh }), a = at(shelfKm(p), p.marsh), b = at(STEEP, 0), gap = a.atCoast - b.atCoast, street = a.atTown - TOWN_Z;
+    return { ans: gap > 0.15 ? 'mine' : gap < -0.15 ? 'theirs' : 'same', a: a.atCoast, b: b.atCoast, V: a.V, cat: a.cat, town: a.atTown, street: Math.max(0, street), street2: Math.max(0, b.atTown - TOWN_Z), dune: a.overwash };
+  }
+  const huGeo = tiny => tiny ? { w: 5.3, x: [-2.9, 2.9], land: 1.95 } : { w: 9.0, x: [-4.75, 4.75], land: 3.3 };
+  const coastX = (L1, k) => L1.x[k] + L1.w / 2 - L1.land, seaK = L1 => (L1.w - L1.land - 0.25) / 120;            // x of the shore; units for a km of sea
+  /* the ground's height, in units, d units landward (+) or seaward (−) of the shore */
+  const groundAt = (d, Lkm, L1) => { if (d >= 0) return d < 0.30 ? 0.8 * d / 0.30 : d < 0.46 ? 0.8 : d < 0.62 ? 0.8 - 0.2 * (d - 0.46) / 0.16 : 0.6; const km = -d / seaK(L1), s = shelfOf(Lkm); return km <= Lkm ? -(0.1 * Math.min(1, km / 1.5) + 2.9 * Math.pow(km / Lkm, s.p)) : -3 - (km - Lkm) * 0.6; };
+  function paintCoast(x, W, H, L1, Lkm, eta, town, rough) {      // the cut face, z from 1.4 down to −6.5; the shore at the right place
+    const top = 2.2, Z = z => H * (top - z) / (top - FLOOR), sh = L1.w - L1.land, X = d => (sh + d) / L1.w * W, N = 220, D = i => -sh + i / N * L1.w; x.clearRect(0, 0, W, H);
+    const lev = d => d < 0 ? eta * (0.30 + 0.70 * Math.exp(d / 1.6)) + rough * 0.05 * Math.sin(d * 9 + rough * 40) : d < 0.46 ? eta : town;
+    // water first, then the ground over it
+    x.beginPath(); x.moveTo(X(-sh), H); let on = false; for (let i = 0; i <= N; i++) { const d = D(i), l = lev(d) * UP, gz = groundAt(d, Lkm, L1); if (l > gz) { x.lineTo(X(d), Z(l)); on = true; } else x.lineTo(X(d), Z(gz)); } x.lineTo(W, H); x.closePath(); void on; const q = x.createLinearGradient(0, Z(1.2), 0, H); q.addColorStop(0, rough > 0.4 ? '#4F7F8C' : '#4FA3C0'); q.addColorStop(0.25, '#2A6E92'); q.addColorStop(1, '#0C2C48'); x.fillStyle = q; x.fill();
+    x.save(); x.beginPath(); x.moveTo(0, H + 5); for (let i = 0; i <= N; i++) x.lineTo(X(D(i)), Z(groundAt(D(i), Lkm, L1))); x.lineTo(W, H + 5); x.closePath(); x.clip(); x.fillStyle = '#8A7657'; x.fillRect(0, 0, W, H); const tl = tile('sand'); for (let y = 0; y < H; y += 170) x.drawImage(tl, 0, 0, 1200, 170, 0, y, W, 171); x.fillStyle = 'rgba(70,52,34,.45)'; x.fillRect(0, 0, W, H); for (let b = 0; b < 9; b++) { x.strokeStyle = b % 2 ? 'rgba(40,28,16,.40)' : 'rgba(230,205,160,.22)'; x.lineWidth = 9; x.beginPath(); for (let i = 0; i <= N; i += 4) x.lineTo(X(D(i)), Z(Math.max(-3.2, groundAt(D(i), Lkm, L1) * 0.72) - 0.25 - b * 0.34)); x.stroke(); } x.restore();
+    x.lineWidth = 7; x.strokeStyle = '#E3CF9C'; x.beginPath(); for (let i = 0; i <= N; i++) x.lineTo(X(D(i)), Z(groundAt(D(i), Lkm, L1)) + 3); x.stroke();
+    x.lineWidth = 5; x.strokeStyle = 'rgba(235,250,255,.85)'; x.beginPath(); let pen = false; for (let i = 0; i <= N; i++) { const d = D(i), l = lev(d) * UP; if (l > groundAt(d, Lkm, L1) + 0.004) { pen ? x.lineTo(X(d), Z(l)) : x.moveTo(X(d), Z(l)); pen = true; } else pen = false; } x.stroke();
+  }
+  function drawHurricaneNew(S, g) {
+    const p = S.p, K0 = kit(), G = window.GL3, A = window.A3_6A, tiny = g.w < 480, L1 = huGeo(tiny), t = Math.min(S.th, HT1), V = S.done ? hurricaneVerdict(p) : null, eta = [0, 1].map(k => huAt(coastOf(S, k), t)), Lk = [shelfKm(p), STEEP]; S._tiny = tiny;
+    const sc = G.scene(S, 'hurricane' + (tiny ? 'p' : ''), K => {
+      const T = K.T; K.sky({ elevation: 32, azimuth: 215, haze: 0.45, clouds: 0.5, r: 90 });
+      // the storm itself: bands of cloud wheeling in from the sea
+      const st = K.screen(90, 40, { at: [0, 44, 12], rot: [Math.PI / 2, 0, 0], px: 1400, lit: false }); st.paint('storm', (x, W, H) => { const q = x.createLinearGradient(0, 0, 0, H); q.addColorStop(0, '#2A323C'); q.addColorStop(0.6, '#4C5863'); q.addColorStop(1, '#7E8A92'); x.fillStyle = q; x.fillRect(0, 0, W, H); for (let i = 0; i < 900; i++) { const a = h1(i) * 9, r = 60 + 1000 * h1(i + 900), X = W * 0.40 + Math.cos(a + r * 0.006) * r, Y = H * 0.55 + Math.sin(a + r * 0.006) * r * 0.32; x.fillStyle = h1(i + 5) > 0.5 ? 'rgba(170,182,192,.10)' : 'rgba(18,24,30,.13)'; x.beginPath(); x.ellipse(X, Y, 60 + 90 * h1(i + 7), 12 + 18 * h1(i + 8), Math.sin(a) * 0.3, 0, TAU); x.fill(); } }); st.material.transparent = true;
+      K.box([60, 10, 8], 'matt', { at: [0, 7.05, -4.12], cast: false, bevel: 0, m: { color: '#22333E', roughness: 1 } }); K.box([60, 14, 0.2], 'matt', { at: [0, FY - 7 + 4, -5.42], cast: false, bevel: 0, m: { color: '#4C4A48', roughness: 1 } });
+      const sea = K.mesh(new T.PlaneGeometry(200, 90), 'matt', { at: [0, 47, -0.06], cast: false, m: { color: '#3F7287', roughness: 0.35 } });
+      const coasts = L1.x.map((cx, k) => {
+        const xs = coastX(L1, k), face = K.screen(L1.w, 2.2 - FLOOR, { at: [cx, FY, (2.2 + FLOOR) / 2], rot: [Math.PI / 2, 0, 0], px: tiny ? 900 : 1400, lit: false }); face.material.transparent = true;
+        // the land behind the cut: beach, dune, the street
+        const nd = 46, geo = new T.PlaneGeometry(L1.land + 1.0, 4, nd, 6), P = geo.attributes.position; for (let i = 0; i < P.count; i++) { const d = P.getX(i) + (L1.land + 1.0) / 2 - 1.0, y = P.getY(i); P.setZ(i, Math.max(-2, groundAt(d * (d < 0 ? 0.25 : 1), 90, L1)) + (d > 0.28 && d < 0.5 ? 0.05 * Math.sin(y * 5) : 0)); } geo.computeVertexNormals(); const C = new Float32Array(P.count * 3), col = new T.Color(); for (let i = 0; i < P.count; i++) { const d = P.getX(i) + (L1.land + 1.0) / 2 - 1.0; col.set(d < 0.5 ? '#E2CE9A' : mixH('#7C9A55', '#93A866', h1(i))); C[i * 3] = col.r; C[i * 3 + 1] = col.g; C[i * 3 + 2] = col.b; } geo.setAttribute('color', new T.BufferAttribute(C, 3)); K.mesh(geo, 'matt', { at: [xs + (L1.land + 1.0) / 2 - 1.0, 0, 0], m: { color: '#FFFFFF', vertexColors: true, roughness: 1 } });
+        K.box([L1.land - 0.75, 0.42, 0.012], 'matt', { at: [xs + 0.75 + (L1.land - 0.75) / 2, -0.45, 0.608], bevel: 0, cast: false, m: { color: '#55595E' } });
+        // the houses are 8 m high, true to the height scale
+        const nh = tiny ? 2 : 3, hs = []; for (let i = 0; i < nh * 2; i++) { const row = i >= nh, w = tiny ? 0.46 : 0.50, h = K.group({ at: [xs + (tiny ? 0.98 : 1.12) + (i % nh) * (tiny ? 0.62 : 0.86), row ? 0.75 : -1.28, 0.60] }), sc0 = h.scale.set(tiny ? 1.15 : 1.5, 1.5, 2), wall = ['#E8E1D2', '#C9D8DC', '#E3C9A8', '#D9D3E0'][(i + k) % 4]; K.box([w, 0.6, 0.52], 'matt', { in: h, at: [0, 0, 0.26], m: { color: wall } }); [-1, 1].forEach(a => K.box([w * 0.66, 0.68, 0.035], 'matt', { in: h, at: [a * w * 0.24, 0, 0.64], rot: [0, a * 0.72, 0], m: { color: i % 2 ? '#7A3F35' : '#4B5560' } })); K.box([w * 0.9, 0.56, 0.20], 'matt', { in: h, at: [0, 0, 0.60], m: { color: wall } }); [[-0.13, 0.38], [0.13, 0.38], [0.13, 0.14]].forEach(([a, z]) => K.box([0.10, 0.02, 0.12], 'glass', { in: h, at: [a, -0.305, z], m: { color: '#2E4256', opacity: 0.95 } })); K.box([0.10, 0.02, 0.20], 'wood', { in: h, at: [-0.13, -0.305, 0.10] }); void sc0; hs.push(h); }
+        // a lighthouse on the dune, 20 m, and palms that lean with the wind
+        const lh = K.group({ at: [xs + 0.40, 1.2, 0.76] }); K.lathe([[0.17, 0], [0.11, 1.5], [0.15, 1.52], [0.15, 1.58], [0, 1.58]], 'matt', { in: lh, m: { color: '#F3EFE6' } }); [0.35, 0.95].forEach(z => K.lathe([[0.158 - z * 0.04, z], [0.146 - z * 0.04, z + 0.3]], 'matt', { in: lh, m: { color: '#C4392E', side: T.DoubleSide } })); K.cyl(0.085, 0.20, 'glass', { in: lh, at: [0, 0, 1.58], m: { color: '#FFE9A8', opacity: 0.9 } }); K.lathe([[0.13, 0], [0, 0.13]], 'matt', { in: lh, at: [0, 0, 1.78], m: { color: '#C4392E' } });
+        const palms = [[0.64, -1.80, 1.45], [0.70, 0.1, 1.7], [L1.land - 0.18, -1.7, 1.5]].map(([d, y, h], n) => { const u = K.group({ at: [xs + d, y, 0.60] }); u.scale.set(1.35, 1.35, 1); K.tube([[0, 0, 0], [0.03, 0, h * 0.5], [0, 0, h]], 0.022, 'matt', { in: u, m: { color: '#7A6248' } }); const fr = K.swarm(11, (() => { const q = new T.PlaneGeometry(0.42, 0.09, 6, 1), P = q.attributes.position; for (let i = 0; i < P.count; i++) { const X = P.getX(i) + 0.21; P.setXYZ(i, X, P.getY(i) * (1 - X * 1.9), 0.10 * Math.sin(X * 5) - X * X * 1.1); } q.computeVertexNormals(); return q; })(), 'matt', { in: u, m: { color: '#4C7F3A', side: T.DoubleSide } }), qt = new T.Quaternion(), up = new T.Vector3(0, 0, 1); for (let i = 0; i < 11; i++) fr.at(i, 0, 0, h, 1, qt.setFromAxisAngle(up, i * 2.4 + n).clone()); fr.done(11); return u; });
+        // the tide staff on its pier, painted in metres, with a pointer that stays at the highest water
+        const px = xs - 0.12; K.rod([px + 0.42, FY + 0.35, 0.82], [px - 0.35, FY + 0.35, 0.82], 0.03, 'wood'); K.cyl(0.04, 2.8, 'wood', { at: [px, FY + 0.35, -0.8] }); const sf = K.screen(0.42, 2.0, { at: [px, FY - 0.10, 1.0], rot: [Math.PI / 2, 0, 0], px: 240, lit: false }); sf.paint('s', (x, W, H) => { x.fillStyle = '#FBF9F2'; x.fillRect(0, 0, W, H); for (let m = 0; m <= 10; m++) { const y = H * (1 - m / 10); x.fillStyle = m % 2 ? '#1D2733' : '#C62828'; x.fillRect(0, y - 6, W * 0.34, 12); if (m % 2 === 0 && m) text(x, String(m), W * 0.94, y + (m === 10 ? 50 : 0), '700 120px ' + SANS, '#1D2733', 'right'); } }); const mark = K.box([0.60, 0.03, 0.035], 'glow', { at: [px, FY - 0.13, 0], m: { color: '#FFB020' } });
+        // the sea and the flood behind the cut
+        const wg = new T.PlaneGeometry(L1.w, 3.98, 70, 10), wm = K.mesh(wg, 'liquid', { at: [cx, 0.01, 0], cast: false, order: 3, m: { color: '#3E7F97', opacity: 0.86, roughness: 0.12, side: T.DoubleSide } });
+        const run = K.swarm(120, 0.030, 'glow', { seg: 8, cast: false, m: { color: '#DDF6FF' } }), marsh = K.swarm(260, new T.ConeGeometry(0.014, 0.24, 4).rotateX(Math.PI / 2).translate(0, 0, 0.12), 'matt', { cast: false, m: { color: '#6F9A3E' } });
+        return { cx, xs, face, wm, wg, run, mark, palms, hs, marsh, last: '' };
+      });
+      K.box([0.10, 4.2, 6.6], 'matt', { at: [0, 0.1, -0.9], bevel: 0.02, cast: false, m: { color: '#23282F' } });
+      const rain = K.swarm(1100, 0.014, 'glow', { seg: 5, cast: false, m: { color: '#D5E6EE' } }), dl = dials(K, { at: [0, FY - 1.2, -5.30], w: tiny ? 11.2 : 18.6, gap: tiny ? 0.16 : 0.30, h: 1.35 }), edge = K.mesh(new T.TorusGeometry(0.10, 0.03, 10, 30), 'gold', {}); edge.rotation.x = Math.PI / 2; void sea;
+      return s => {
+        const q = s.p, tt = Math.min(s.th, HT1), storm = s.ta ? clamp(1 - Math.max(0, Math.abs(tt) - 1.5) / 13, 0, 1) : 0, wind = 0.25 + 0.75 * storm; st.material.opacity = 0.15 + 0.85 * storm;
+        coasts.forEach((c, k) => {
+          const L = k ? STEEP : shelfKm(q), R = coastOf(s, k), e = huAt(R, tt), town = k ? e : townLevel(e, q), shown = town > TOWN_Z ? town : 0, rough = storm, ph = Math.floor(s.ta * 8);
+          c.face.paint([L, e.toFixed(2), shown.toFixed(2), storm > 0.05 ? ph : 0].join('|'), (x, W, H) => paintCoast(x, W, H, L1, L, e, shown, storm > 0.05 ? 0.15 + 0.85 * storm : 0.1));
+          const P = c.wg.attributes.position, sh = L1.w - L1.land; for (let i = 0; i < P.count; i++) { const d = P.getX(i) + L1.w / 2 - sh, y = P.getY(i), l = d < 0 ? e * (0.30 + 0.70 * Math.exp(d / 1.6)) : d < 0.46 ? e : shown, gz = groundAt(d, L, L1); P.setZ(i, (l * UP > gz - 0.02 ? l * UP : -0.6) + (d < 0.3 ? (0.02 + 0.10 * storm) * Math.sin(d * 5 - s.ta * 3 + y * 0.8) * (d < 0 ? 1 : 0.3) : 0.006 * Math.sin(d * 8 + s.ta * 4 + y * 3) * (shown ? 1 : 0))); } P.needsUpdate = true; c.wg.computeVertexNormals();
+          let hi = e; R.tide.hist.forEach(o => { if (o.t <= tt && o.t >= HT0) hi = Math.max(hi, o.eta); }); c.mark.position.z = hi * UP;
+          c.palms.forEach((u, n) => { u.rotation.y = 0.62 * wind * (s.ta ? 1 : 0.1) + 0.06 * wind * Math.sin(s.ta * 7 + n * 2); });
+          // the water's path: in along the top, and, where there is depth to do it, back out along the floor
+          const back = 1 - 0.85 * clamp((L - STEEP) / 105, 0, 1), sk = seaK(L1), reach = Math.min(L * sk, sh - 0.3) * 0.96; for (let i = 0; i < 120; i++) { const u = (h1(i) + s.ta * (0.05 + 0.13 * storm)) % 1, ret = h1(i + 77) < back; let d, z; if (u < 0.5) { d = -reach * (1 - u * 2); z = Math.min(-0.05, groundAt(d, L, L1) * (0.10 + 0.25 * h1(i + 9))) + (d > -1.5 ? e * UP : 0) * 0.6; } else if (ret) { d = -reach * (u - 0.5) * 2; z = groundAt(d, L, L1) * (0.90 - 0.12 * h1(i + 19)); } else { d = -0.05 - 1.1 * h1(i + 29) * (1.2 - u); z = groundAt(d, L, L1) * h1(i + 39) + e * UP * h1(i + 49); } c.run.at(i, c.xs + d, FY - 0.06, z, storm > 0.03 && !s.done ? 1 : 0.0001); } c.run.done(120);
+          const mk = k ? 0 : q.marsh / 10, nm = Math.round(260 * mk); for (let i = 0; i < nm; i++) c.marsh.at(i, c.xs + 0.52 + 0.36 * h1(i), -1.9 + 3.7 * h1(i + 400), 0.60, 0.8 + 0.7 * h1(i + 8)); c.marsh.done(nm);
+        });
+        edge.position.set(coasts[0].xs - shelfKm(q) * seaK(L1), FY - 0.10, -3.0); const n = Math.round(1100 * Math.max(0, storm - 0.1)); for (let i = 0; i < n; i++) { const u = (h1(i) + s.ta * 1.7) % 1; rain.at(i, L1.x[0] - L1.w / 2 + (L1.x[1] - L1.x[0] + L1.w) * h1(i + 50) + 1.2 * u, -1.9 + 3.8 * h1(i + 90), 3.9 * (1 - u), [2.6, 0.7, 5]); } rain.done(s.done ? 0 : n);
+        const Vd = s.done ? hurricaneVerdict(q) : null; dl.show(Vd ? huDials(q, Vd) : [{ sphere: 'water' }, { sphere: 'air' }, { sphere: 'rock' }, { sphere: 'life' }], Vd ? Math.floor((s.after || 0) / 0.8) + 1 : 0);
+      };
+    }, { focus: [0, 0, -1.5], radius: tiny ? 8 : 12, env: 0.7, key: 2.2, light: [-4, -7, 7], frame: tiny ? [[-5.6, -2.6, -5.5], [5.6, 0, 3.2]] : [[-9.35, -2.6, -5.6], [9.35, 0, 3.0]], view: { theta: -1.5708, phi: 0.10 } });
+    G.draw(g, S, sc, { bg: '#8FA0AC' });
+    const ex = coastX(L1, 0) - Lk[0] * seaK(L1); G.handle(g, S, [ex, FY - 0.12, -3.0], 'shelf', { r: tiny ? 11 : 14 }); { const a = G.at(S, [ex, FY - 0.12, -3.0]); chip(g, a.x + (Lk[0] > 70 ? 0 : 0), a.y - 26, 'shallow out to ' + Lk[0] + ' km', '#FFD36B', tiny ? 11 : 12.5); }
+    ['YOUR COAST', 'NEIGHBOUR'].forEach((nm, k) => { const a = G.at(S, [L1.x[k] - (tiny ? 0 : 1.6), 1, 2.9]); chip(g, a.x, a.y, (tiny && S.ta ? k ? 'NEIGHBOUR' : 'YOURS' : nm) + (S.ta ? ' · sea +' + Math.max(0, eta[k]).toFixed(1) + ' m' : ''), k ? '#CFE3F2' : '#FFD36B', tiny ? 11 : 13); });
+    K0.header(g, V ? (V.ans === 'same' ? 'The sea rose ' + V.b.toFixed(1) + ' m on both coasts' : 'The sea rose ' + V.a.toFixed(1) + ' m on your coast, ' + V.b.toFixed(1) + ' m on your neighbour’s') : !S.ta ? 'One hurricane, two coasts. How far out is your sea shallow?' : t < 0 ? Math.ceil(-t) + ' hour' + (Math.ceil(-t) > 1 ? 's' : '') + ' until the storm comes ashore' : 'The storm is ashore',
+      V ? (V.street > 0 ? 'your street, 3 m above the sea, stood under ' + V.street.toFixed(1) + ' m of water' : 'your street, 3 m above the sea, stayed dry') + (tiny ? '' : ' · the amber mark on each staff is the highest water') : tiny ? 'above the sea drawn 4 times larger than below' : 'heights above the sea are drawn 4 times larger than depths, and widths far smaller · the houses are 8 m high');
+  }
+  const huDials = (p, V) => [{ sphere: 'water', big: p.sst.toFixed(1) + ' °C', small: 'warm sea feeds the storm' }, { sphere: 'air', big: V.V.toFixed(0) + ' m/s', small: V.cat ? 'wind, category ' + V.cat : 'wind, below hurricane force' }, { sphere: 'rock', big: V.dune ? 'dune gone' : 'dune held', small: V.dune ? 'the sea came over its 4 m' : 'it stands 4 m high' }, { sphere: 'life', big: V.street > 0 ? V.street.toFixed(1) + ' m' : 'dry', small: V.street > 0 ? 'of salt water in the street' : 'the street stayed above the sea' }];
   /* ---------------- predict first, then words (GL3_GUIDE §7) ---------------- */
   const pc = v => Math.round(v * 100), PREDICT = {
+    hurricane: { about: S => [shelfKm(S.p), S.p.sst, S.p.rmax, S.p.speed, S.p.marsh].join('|'),
+      ask: S => 'The same hurricane hits two towns. At your neighbour’s town the sea is shallow for only 15 km, then the floor drops away. At yours it is shallow for ' + shelfKm(S.p) + ' km. On which coast will the sea climb higher?',
+      options: [{ v: 'mine', label: 'My coast' }, { v: 'theirs', label: 'My neighbour’s coast' }, { v: 'same', label: 'The same height' }], answer: S => hurricaneVerdict(S.p).ans, done: S => !!S.done, now: 'Watch the two striped staffs, and the white beads under the water.',
+      why: S => { const V = hurricaneVerdict(S.p); return V.ans === 'same' ? 'The same coast, the same storm, the same height: ' + V.b.toFixed(1) + ' m.' : V.a.toFixed(1) + ' m against ' + V.b.toFixed(1) + ' m. The wind pushed the water ashore on both coasts. Over deep sea it slid back out along the floor. Over your shallow sea it had no room to go back, so it piled up.' + (S.p.marsh > 0 ? ' Your marsh took ' + (MARSH_LOSS * S.p.marsh).toFixed(1) + ' m off it before it reached the town.' : ''); } },
     drought: { about: S => [pumpOf(S.p), S.p.rain, S.p.warm, S.p.years].join('|'),
       ask: S => 'Two farms have ' + (S.p.rain < 100 ? S.p.years + ' dry year' + (S.p.years > 1 ? 's' : '') : S.p.years + ' year' + (S.p.years > 1 ? 's' : '') + ' of normal rain') + ', then normal rain again. Your neighbour pumps no extra water from the ground. You pump ' + pc(pumpOf(S.p)) + ' % of what your crops are missing. At the end, how high will your ground lie, compared with your neighbour’s?',
       options: [{ v: 'higher', label: 'Higher' }, { v: 'level', label: 'Level with it' }, { v: 'lower', label: 'Lower' }], answer: S => droughtVerdict(S.p).ans, done: S => !!S.done, now: 'Watch the yellow sign on the steel pipe, and the water level below.',
       why: S => { const V = droughtVerdict(S.p), c = pc(V.sub); return V.ans === 'lower' ? c + ' cm lower. ' + (V.end < 0.05 ? 'The rain came back, and so did all the water. The ground stayed down.' : 'The rain came back, and the water began to rise again. The ground did not.') + ' Clay is a wet sponge: once it is squeezed flat, it does not swell again.' : V.noDry ? 'Level. No water was missing, so there was nothing extra to pump.' : pumpOf(S.p) < 0.01 ? 'Level: neither farm sank. But your crops got only ' + pc(V.crop) + ' of every 100 litres they needed.' : 'Level, or nearly: so little was pumped that the clay hardly felt it (' + c + ' cm).'; } }
   };
-  { const P = PREDICT.drought, raw = { done: P.done, answer: P.answer, why: P.why }, hold = S => { const key = P.about(S); if (S.res && S.res.key === key) return S.res; if (!raw.done(S)) return null; return (S.res = { key, v: raw.answer(S), why: raw.why(S) }); }; P.done = S => !!hold(S); P.answer = S => { const h = hold(S); return h ? h.v : raw.answer(S); }; P.why = S => { const h = hold(S); return h ? h.why : raw.why(S); }; }
+  Object.keys(PREDICT).forEach(k => { const P = PREDICT[k], raw = { done: P.done, answer: P.answer, why: P.why }, hold = S => { const key = k + '|' + P.about(S); if (S.res && S.res.key === key) return S.res; if (!raw.done(S)) return null; return (S.res = { key, v: raw.answer(S), why: raw.why(S) }); }; P.done = S => !!hold(S); P.answer = S => { const h = hold(S); return h ? h.v : raw.answer(S); }; P.why = S => { const h = hold(S); return h ? h.why : raw.why(S); }; });
   const seen = S => !!S.done;
   function drawStage(S, g) {
     const K = kit(), p = S.p;
-    if (isNew(p)) return drawDroughtNew(S, g);
+    if (p.setup === 'drought') return drawDroughtNew(S, g);
+    if (p.setup === 'hurricane') return drawHurricaneNew(S, g);
     S._narrow = g.w < K.NARROW;
     if (S.cam && S._narrowCam !== S._narrow) {
       const h = homeFor(p.setup, S._narrow);
@@ -995,18 +1072,14 @@
     });
   }
   function hurricanePlot(S, g) {
-    const K = kit(), p = S.p, Hh = hurricaneOf(S), T = th(g), h = Hh.tide.hist;
-    const Kk = K.plotKey(g, [{ c: '#5FB4FF', label: 'water at the coast' }, { c: '#FFB35C', label: 'at the town, behind the marsh' }, { c: 'rgba(224,210,170,.8)', label: 'dune top', dash: [4, 3] }, { c: 'rgba(160,190,130,.8)', label: 'town ground', dash: [2, 3] }]);
-    const top = Math.max(6, Math.ceil(Hh.tide.best.eta + 1));
-    const P = g.Plot({ xmin: HU_T0, xmax: HU_T1, ymin: 0, ymax: top, pad: { t: Kk.t }, xlabel: 'hours from landfall', ylabel: 'water above normal, m', xfmt: v => (v > 0 ? '+' : '') + v.toFixed(0), yfmt: v => v.toFixed(0) }).frame();
-    Kk.draw(P);
-    P.clip(() => {
-      P.hline(DUNE_Z, 'rgba(224,210,170,.6)', [4, 3]); P.hline(TOWN_Z, 'rgba(160,190,130,.6)', [2, 3]);
-      P.line(h.filter(q => q.t <= S.th).map(q => [q.t, q.eta]), '#5FB4FF', 2.4);
-      P.line(h.filter(q => q.t <= S.th).map(q => [q.t, townLevel(q.eta, p)]), '#FFB35C', 2);
-      P.line(h.filter(q => q.t > S.th).map(q => [q.t, q.eta]), g.alpha('#5FB4FF', .3), 1.2, [4, 3]);
-      P.vline(S.th, g.alpha(T['text-2'], .5), [2, 3]);
-    });
+    const K = kit(), A1 = hurricaneOf(S), B1 = coastOf(S, 1), Kk = K.plotKey(g, [{ c: '#FFD36B', label: 'your coast' }, { c: '#8FD0FF', label: 'your neighbour’s' }, { c: 'rgba(160,190,130,.9)', label: 'height of the street', dash: [4, 3] }]);
+    const P = g.Plot({ xmin: HT0, xmax: HT1, ymin: 0, ymax: 10, pad: { t: Kk.t }, xlabel: 'hours from landfall', ylabel: 'sea above normal, m', xfmt: v => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(0), yfmt: v => v.toFixed(0) }).frame(); Kk.draw(P);
+    P.clip(() => { P.hline(TOWN_Z, 'rgba(160,190,130,.8)', [4, 3]); [[B1, '#8FD0FF'], [A1, '#FFD36B']].forEach(([H, c]) => P.line(H.tide.hist.filter(q => q.t >= HT0 && q.t <= S.th).map(q => [q.t, q.eta]), c, 2.4)); });
+  }
+  function shelfPlot(S, g) {
+    const K = kit(), L1 = S.huLog || [], done = seen(S), Kk = K.plotKey(g, [{ c: '#FFD36B', dot: true, label: 'your runs with this storm' }].concat(done ? [{ c: '#E7EDFB', box: true, label: 'real storms, measured' }] : []));
+    const P = g.Plot({ xmin: 0, xmax: 130, ymin: 0, ymax: 10, pad: { t: Kk.t }, xlabel: 'shallow out to, km', ylabel: 'highest sea, m', xfmt: v => v.toFixed(0), yfmt: v => v.toFixed(0) }).frame(); Kk.draw(P);
+    P.clip(() => { if (done) [[HURRICANES[0], 122, 'Katrina'], [HURRICANES[3], 12, 'Andrew']].forEach(([h, x, n]) => { const c = g.ctx; c.strokeStyle = '#E7EDFB'; c.lineWidth = 6; c.beginPath(); c.moveTo(P.X(x), P.Y(h.obs[0])); c.lineTo(P.X(x), P.Y(h.obs[1])); c.stroke(); P.tag(x, h.obs[1] + 0.6, n, g.theme['text-2'], x > 60 ? 'right' : 'left'); }); L1.forEach(q => P.dot(q.u, q.v, 5, '#FFD36B')); }); if (!L1.length) P.tag(65, 5, 'each run puts a point here', g.theme['text-3'], 'center');
   }
   /* the model against four real storms: what it says, and what the high-water marks said */
   function hurricaneCheck(S, g) {
@@ -1067,7 +1140,7 @@
     P.clip(() => L1.forEach(q => { P.dot(q.u, q.crop, 5, '#7BC05A'); P.dot(q.u, q.sub, 5, '#E0B070'); })); if (!L1.length) P.tag(50, 100, 'each run puts two points here', g.theme['text-3'], 'center');
   }
   function plot1(S, g) { const s = S.p.setup; (s === 'eruption' ? eruptionPlot : s === 'hurricane' ? hurricanePlot : s === 'wildfire' ? wildfirePlot : droughtPlot)(S, g); }
-  function plot2(S, g) { const s = S.p.setup; (s === 'eruption' ? eruptionLand : s === 'hurricane' ? hurricaneCheck : s === 'wildfire' ? runoffPlot : waterPlot)(S, g); }
+  function plot2(S, g) { const s = S.p.setup; (s === 'eruption' ? eruptionLand : s === 'hurricane' ? shelfPlot : s === 'wildfire' ? runoffPlot : waterPlot)(S, g); }
 
   /* ============================================================
      READOUTS AND THE EQUATION
@@ -1086,14 +1159,14 @@
       ];
     }
     if (p.setup === 'hurricane') {
-      const Hh = hurricaneOf(S), eta = huAt(Hh, S.th);
+      const A1 = hurricaneOf(S), t = Math.min(S.th, HT1), e = huAt(A1, t), f = huAt(coastOf(S, 1), t), town = townLevel(e, p);
       return [
-        { label: 'Hours to landfall', value: (-S.th).toFixed(1), unit: 'h', hint: S.th > 0 ? 'the eye is ashore' : 'an hour a second' },
-        { label: 'Strongest wind', value: Hh.V.toFixed(0), unit: 'm/s', flag: 'accent', hint: 'Category ' + Hh.cat + ' · ' + Hh.Pc.toFixed(0) + ' hPa' },
-        { label: 'Water at the coast', value: eta.toFixed(2), unit: 'm', hint: 'peak ' + Hh.tide.best.eta.toFixed(2) + ' m' },
-        { label: 'At the town', value: townLevel(eta, p).toFixed(2), unit: 'm', flag: townLevel(eta, p) > TOWN_Z ? 'crit' : '', hint: 'ground at ' + TOWN_Z + ' m · marsh took ' + (MARSH_LOSS * p.marsh).toFixed(1) + ' m' },
-        { label: 'Rain in all', value: fmtN(Hh.rain), unit: 'mm', hint: 'slower storms rain longer' },
-        { label: 'Surge parts', value: Hh.tide.best.setup.toFixed(1) + ' + ' + Hh.tide.best.ib.toFixed(1) + ' + ' + Hh.tide.best.wave.toFixed(1), unit: 'm', hint: 'wind + low pressure + waves' }
+        { label: t < 0 ? 'Until landfall' : 'Since landfall', value: Math.abs(t).toFixed(0), unit: 'h', hint: 'one hour a second' },
+        { label: 'Your sea', value: e.toFixed(1), unit: 'm', flag: 'accent', hint: 'above its usual level' },
+        { label: 'Neighbour’s sea', value: f.toFixed(1), unit: 'm', hint: 'above its usual level' },
+        { label: 'In your street', value: Math.max(0, town - TOWN_Z).toFixed(1), unit: 'm', flag: town > TOWN_Z ? 'crit' : '', hint: 'the street is 3 m above the sea' },
+        { label: 'Strongest wind', value: A1.V.toFixed(0), unit: 'm/s', hint: A1.cat ? 'a category ' + A1.cat + ' hurricane' : 'below hurricane force' },
+        { label: 'Rain in all', value: fmtN(A1.rain), unit: 'mm', hint: 'slow storms rain longer' }
       ];
     }
     if (p.setup === 'wildfire') {
@@ -1126,7 +1199,8 @@
     }
     if (p.setup === 'hurricane') {
       const Hh = hurricaneOf(S);
-      return Eq.v('g') + Eq.v('D') + ' ' + Eq.frac(Eq.v('dη'), Eq.v('dx')) + ' ' + Eq.op('=') + ' ' + Eq.frac('τ' + Eq.sub('x'), 'ρ') + ' ' + Eq.op('+') + ' ' + Eq.v('f') + Eq.v('Q') + Eq.sub('y') + ',  η ' + Eq.op('=') + ' ' + Eq.n(Hh.tide.best.eta, 'm') +
+      if (S.done) { const V = hurricaneVerdict(p); return 'water in the street ' + Eq.op('=') + ' ' + Eq.n(V.a, 'm') + (p.marsh ? ' − ' + Eq.n(MARSH_LOSS * p.marsh, 'm') + ' (marsh)' : '') + ' − 3 m ' + Eq.op('=') + ' ' + (V.street > 0 ? Eq.n(V.street, 'm') : 'below zero: dry'); }
+      return 'water in the street = sea level − what the marsh takes − 3 m'; return Eq.v('g') + Eq.v('D') + ' ' + Eq.frac(Eq.v('dη'), Eq.v('dx')) + ' ' + Eq.op('=') + ' ' + Eq.frac('τ' + Eq.sub('x'), 'ρ') + ' ' + Eq.op('+') + ' ' + Eq.v('f') + Eq.v('Q') + Eq.sub('y') + ',  η ' + Eq.op('=') + ' ' + Eq.n(Hh.tide.best.eta, 'm') +
         note('the wind’s push and the Coriolis force on the current running along the coast pile water up across the shelf; plus 1 cm for every hPa of low pressure, and the breaking waves');
     }
     if (p.setup === 'wildfire') {
@@ -1151,7 +1225,7 @@
     is3D: true,
     autoplay: true,
     bloom: 0.18,
-    stageHint: S => S.p.setup === 'drought' ? 'Drag to turn · scroll to zoom · drag the pump’s gold ring' : 'Drag to turn the land · scroll to zoom · every link is computed',
+    stageHint: S => S.p.setup === 'hurricane' ? 'Drag to turn · scroll to zoom · drag the edge of your shallow sea' : S.p.setup === 'drought' ? 'Drag to turn · scroll to zoom · drag the pump’s gold ring' : 'Drag to turn the land · scroll to zoom · every link is computed',
     lede: 'Something happens in one sphere, and all four answer. <b>A volcano</b> puts sulfur into the stratosphere and the whole world cools — ' +
       'the model is checked against Pinatubo. <b>A hurricane</b> draws its power from warm water and pushes the sea over the land — checked ' +
       'against Katrina, Camille, Ike and Andrew. <b>A wildfire</b> runs with the wind and up the slopes, and the next storm runs off the bare ' +
@@ -1162,9 +1236,9 @@
       { name: 'Pinatubo, 1991: 17 Mt of SO₂ to 34 km', params: preset({}) },
       { name: 'Tambora, 1815: the year without a summer', params: preset({ so2: 60, plume: 43 }) },
       { name: 'A big eruption whose column stays in the weather', params: preset({ so2: 30, plume: 12 }) },
-      { name: 'A Katrina-sized storm on a wide shelf', params: preset({ setup: 'hurricane', sst: 27, rmax: 55, speed: 6, marsh: 2 }) },
-      { name: 'The same storm with 10 km of marsh', params: preset({ setup: 'hurricane', sst: 27, rmax: 55, speed: 6, marsh: 10 }) },
-      { name: 'A storm that stalls: Harvey’s rain', params: preset({ setup: 'hurricane', sst: 29.5, speed: 1 }) },
+      { name: 'A Katrina-sized storm on a wide shelf', params: preset({ setup: 'hurricane', sst: 27, rmax: 55, speed: 6, shelf: 120, marsh: 2 }) },
+      { name: 'The same storm with 10 km of marsh', params: preset({ setup: 'hurricane', sst: 27, rmax: 55, speed: 6, shelf: 120, marsh: 10 }) },
+      { name: 'A storm that stalls: Harvey’s rain', params: preset({ setup: 'hurricane', sst: 29.5, speed: 1, shelf: 120 }) },
       { name: 'A hot, dry, windy day: the fire runs to the town', params: preset({ setup: 'wildfire' }) },
       { name: 'Black Saturday’s weather', params: preset({ setup: 'wildfire', temp: 46.4, rh: 6, wind: 45, dry: 10 }) },
       { name: 'A mild spring day: the fire creeps', params: preset({ setup: 'wildfire', temp: 22, rh: 50, wind: 10, dry: 4 }) },
@@ -1181,12 +1255,12 @@
         { key: 'plume', label: 'Height of the column', min: 8, max: 45, step: 1, unit: 'km', fmt: v => v.toFixed(0), restructure: RESTART },
         { key: 'band', type: 'select', label: 'The volcano is', restructure: RESTART, options: [{ value: 'tropics', label: 'In the tropics' }, { value: 'high', label: 'Far north' }] } ] },
       { group: 'The storm', when: is('hurricane'), items: [
-        { key: 'sst', label: 'Sea-surface temperature', min: 25, max: 31, step: 0.1, unit: '°C', fmt: v => v.toFixed(1), restructure: RESTART },
+        { key: 'sst', label: 'Sea-surface temperature', min: 26, max: 31, step: 0.1, unit: '°C', fmt: v => v.toFixed(1), restructure: RESTART },
         { key: 'rmax', label: 'Size (radius of strongest wind)', min: 15, max: 80, step: 1, unit: 'km', fmt: v => v.toFixed(0), restructure: RESTART },
         { key: 'speed', label: 'Forward speed', min: 1, max: 10, step: 0.5, unit: 'm/s', fmt: v => v.toFixed(1), restructure: RESTART } ] },
       { group: 'The coast', when: is('hurricane'), items: [
-        { key: 'shelf', type: 'select', label: 'Sea floor offshore', restructure: RESTART, options: [{ value: 'wide', label: 'Wide and shallow' }, { value: 'narrow', label: 'Narrow and steep' }] },
-        { key: 'marsh', label: 'Marsh in front of the town', min: 0, max: 10, step: 0.5, unit: 'km', fmt: v => v.toFixed(1) } ] },
+        { key: 'shelf', label: 'Your sea is shallow out to', min: 15, max: 120, step: 5, unit: 'km', fmt: v => (+v).toFixed(0), restructure: RESTART },
+        { key: 'marsh', label: 'Marsh in front of the town', min: 0, max: 10, step: 0.5, unit: 'km', fmt: v => v.toFixed(1), restructure: RESTART } ] },
       { group: 'Fire weather', when: is('wildfire'), items: [
         { key: 'temp', label: 'Air temperature', min: 15, max: 47, step: 0.5, unit: '°C', fmt: v => v.toFixed(1), restructure: RESTART },
         { key: 'rh', label: 'Humidity', min: 5, max: 60, step: 1, unit: '%', fmt: v => v.toFixed(0), restructure: RESTART },
@@ -1214,9 +1288,9 @@
     },
 
     plots: [
-      { title: S => ({ eruption: 'The world after the eruption: temperature, and the sunlight blocked', hurricane: 'The water rising as the storm comes in', wildfire: 'The fire: area burned hour by hour', drought: 'Water level and ground, year by year' })[S.p.setup],
+      { title: S => ({ eruption: 'The world after the eruption: temperature, and the sunlight blocked', hurricane: 'The sea on both coasts, hour by hour', wildfire: 'The fire: area burned hour by hour', drought: 'Water level and ground, year by year' })[S.p.setup],
         draw(S, g) { plot1(S, g); } },
-      { title: S => ({ eruption: 'Every size of eruption — and the real ones', hurricane: 'Checking the model on four real storms', wildfire: 'After the fire: how much of a storm runs off', drought: 'What pumping gives, and what it costs' })[S.p.setup],
+      { title: S => ({ eruption: 'Every size of eruption — and the real ones', hurricane: 'How far out it is shallow, and how high the sea climbs', wildfire: 'After the fire: how much of a storm runs off', drought: 'What pumping gives, and what it costs' })[S.p.setup],
         draw(S, g) { plot2(S, g); } }
     ],
 
@@ -1242,7 +1316,7 @@
           '14–18 km: a 15 km column gets only a quarter of it there, 7.5 Mt. The rest is rained out within weeks and never reaches the whole world.' },
       { source: 'NGSS MS-ESS3-2 · hazards on the coast',
         q: 'A storm the size of Katrina (strongest winds 55 km out) comes ashore over 27 °C water on a wide, shallow shelf. How high does the storm tide reach at the coast?',
-        params: preset({ setup: 'hurricane', sst: 27, rmax: 55, speed: 6, marsh: 2 }),
+        params: preset({ setup: 'hurricane', sst: 27, rmax: 55, speed: 6, shelf: 120, marsh: 2 }),
         predict: { label: 'storm tide', unit: 'm', tol: 0.08 },
         measure: S => hurricaneRun({ sst: S.p.sst, rmax: S.p.rmax, speed: S.p.speed, shelf: S.p.shelf }).atCoast,
         working: 'The 27 °C sea can power about 61 m/s winds. Over a wide shallow shelf the wind’s push and the current it drives along the coast pile ' +
@@ -1250,14 +1324,14 @@
           'marks were 7–8.5 m; the model, like the engineers’ method it follows, runs a little low.' },
       { source: 'Interactions · the biosphere protects',
         q: 'Behind 10 km of marsh, how much lower is the water at the town than at the coast?',
-        params: preset({ setup: 'hurricane', marsh: 10 }),
+        params: preset({ setup: 'hurricane', shelf: 120, marsh: 10 }),
         predict: { label: 'lower by', unit: 'm', tol: 0.05 },
         measure: S => MARSH_LOSS * S.p.marsh,
         working: 'Marsh plants and shallow water drag on the surge as it floods inland: about 7 cm for every kilometre (the US Army Corps of Engineers’ ' +
           'rule of thumb, 1 ft per 2.75 miles). Ten kilometres take off about 0.7 m — the difference between a flooded ground floor and a dry one.' },
       { source: 'Modelling · the Kraft rule',
         q: 'A storm stalls at 1 m/s over a 29.5 °C sea, as Harvey did in 2017. How much rain falls in all?',
-        params: preset({ setup: 'hurricane', sst: 29.5, speed: 1 }),
+        params: preset({ setup: 'hurricane', sst: 29.5, speed: 1, shelf: 120 }),
         predict: { label: 'rain', unit: 'mm', tol: 0.1 },
         measure: S => hurricaneRun({ sst: S.p.sst, rmax: S.p.rmax, speed: S.p.speed, shelf: S.p.shelf }).rain,
         working: 'A slow storm rains on the same place for longer: forecasters’ Kraft rule gives 100 inches divided by the forward speed in knots, and ' +
@@ -1300,15 +1374,15 @@
       { title: '4 · What powers a hurricane',
         ask: 'Lower the sea temperature to 25 °C. What happens to the storm?',
         reveal: '<b>It cannot become a hurricane.</b> The storm’s energy is the heat and water the warm sea gives the air: every degree of sea ' +
-          'surface adds wind. The hydrosphere powers the atmosphere.', params: preset({ setup: 'hurricane', sst: 25 }) },
+          'surface adds wind. The hydrosphere powers the atmosphere.', params: preset({ setup: 'hurricane', sst: 26 }) },
       { title: '5 · Size matters for water',
         ask: 'Katrina was Category 3 at landfall, Camille Category 5. Which pushed the higher surge on the same coast?',
         reveal: '<b>Katrina.</b> It was three times wider, so strong winds pushed on far more of the shallow shelf. See the model against both on the ' +
-          'second graph — a model worth trusting must match real events.', params: preset({ setup: 'hurricane', sst: 27, rmax: 55, speed: 6, marsh: 2 }) },
+          'second graph — a model worth trusting must match real events.', params: preset({ setup: 'hurricane', sst: 27, rmax: 55, speed: 6, shelf: 120, marsh: 2 }) },
       { title: '6 · Marshes as a shield',
         ask: 'Add 10 km of marsh in front of the town. How much does it help?',
         reveal: '<b>About 0.7 m less water at the town.</b> Plants and shallow water slow the surge — the biosphere protecting people from the ' +
-          'hydrosphere. Losing coastal wetlands makes storms more dangerous.', params: preset({ setup: 'hurricane', marsh: 10 }) },
+          'hydrosphere. Losing coastal wetlands makes storms more dangerous.', params: preset({ setup: 'hurricane', shelf: 120, marsh: 10 }) },
       { title: '7 · Fire, then flood',
         ask: 'The fire is out. Why does the first storm after it cause floods and mudslides?',
         reveal: '<b>The burned soil sheds water.</b> With no plants and a water-repellent crust, a 50 mm storm runs off sixty times faster than it ran ' +
@@ -1361,7 +1435,7 @@
   };
 
   const MODEL = { eruptionRun, peakOf, stratFrac, ERUPTIONS, stormTide, hurricaneRun, HURRICANES, mpi, pcOf, catOf, ffdi, dangerOf, headRos, byram,
-    flameLength, crownThreshold, scsRunoff, droughtRun, yearOf, et0Month, fireOf, burnedHa, FIRE, CN_FOREST, CN_BURNED, MARSH_LOSS, droughtVerdict, dryEnd, BASE: () => BASE };
+    flameLength, crownThreshold, scsRunoff, droughtRun, yearOf, et0Month, fireOf, burnedHa, FIRE, CN_FOREST, CN_BURNED, MARSH_LOSS, droughtVerdict, dryEnd, hurricaneVerdict, BASE: () => BASE };
   L.models = L.models || {};
   L.models['g6a-one-event'] = MODEL;
 })(window.InsightLab);
