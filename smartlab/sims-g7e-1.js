@@ -53,10 +53,9 @@ const M1 = (function () { 'use strict';
     const MELT = {
       // dark: liquidus 1200, solidus 980 C (Kilauea Iki: solid at about 980); latent 320 kJ/kg (Turcotte & Schubert)
       dark: { T0: 1200, Tl: 1200, Ts: 980, L: 3.2e5, water: 0, g0: 7e-5, i0: 4.5, n: 1.9, m: 0.7, eref: 1.7 },
-      // pale: begins to set at 850 C, solid at 680 C; stiff, with 1.5 % water that it keeps everywhere. In nature a pale melt under a few km
-      // holds up to 4 % and loses it near the surface, which makes it stiffer still (Westrich, Stockman & Eichelberger 1988): left out here,
-      // so that one ladle is one melt wherever it is poured, and only TIME decides. Latent 270 kJ/kg: estimate.
-      pale: { T0: 850, Tl: 850, Ts: 680, L: 2.7e5, water: 1.5, g0: 1.7e-7, i0: 2.7e-6, n: 1.9, m: 0.93, eref: 6.25 }
+      // pale: 850 C is where a melt with 4 % water begins to set; without its water it begins about 175 C higher
+      // (Westrich, Stockman & Eichelberger 1988, Inyo) and is far stiffer. Latent 270 kJ/kg: estimate.
+      pale: { T0: 850, Tl: 850, Ts: 680, L: 2.7e5, water: 4, g0: 1.5e-5, i0: 2.2e-2, n: 1.9, m: 0.93, eref: 4.8 }
     };
     // Stiffness, log10 of Pa s. Pale: Hess & Dingwell 1996, T in kelvin, w = water in % by weight.
     const visPale = (TK, w) => { const l = Math.log(w); return -3.545 + 0.833 * l + (9601 - 2368 * l) / Math.max(1, TK - 195.7 - 32.25 * l); };
@@ -64,12 +63,14 @@ const M1 = (function () { 'use strict';
     const visDark = TK => -4.0 + 5000 / Math.max(1, TK - 595);
     const isOpen = (h, th) => !(h.depth > 0) || h.depth * 1000 < th / 2;   // a batch thicker than its cover breaks the surface
 
+    // Water a pale melt can hold: 0.41 % x sqrt(pressure in MPa) (Henry law for rhyolite), never more than the 4 % it has. In the open nearly all of it is lost
+    const waterAt = d => clamp(0.411 * Math.sqrt(26.5 * d), 0.1, 4);
     function start(p) {
       const M = MELT[p.melt] || MELT.pale, B = {
         melt: p.melt === 'dark' ? 'dark' : 'pale', thick: clamp(p.thick, 0.05, 2000), t: 0, tMove: 0, moves: 0,
         T: new Float64Array(N), Xc: new Float64Array(N), Rc: new Float64Array(N), n0: new Float64Array(N),
         n1: new Float64Array(N), n2: new Float64Array(N), Tw: new Float64Array(NW), dw: new Float64Array(NW),
-        uc: new Float64Array(N), sl: new Float64Array(N).fill(1), low: new Float64Array(N).fill(1e9), heatOfCrystals: 0, heatAtHeart: 0, lossW: 0, gainW: 0, lossH: 0, gainH: 0, out: 0, given: 0, moved: 0,
+        uc: new Float64Array(N), sl: new Float64Array(N).fill(1), low: new Float64Array(N).fill(1e9), hq: new Float64Array(N).fill(1), heatOfCrystals: 0, heatAtHeart: 0, lossW: 0, gainW: 0, lossH: 0, gainH: 0, out: 0, given: 0, moved: 0,
         births: [], nv: 0, aBig: 0, nvBig: 0, b0: 0, b1: 0, b2: 0, setAt: -1, winAt: -1, firstAt: -1, home: null
       };
       B.T.fill(M.T0); B.dx = B.thick / 2 / N;
@@ -82,7 +83,8 @@ const M1 = (function () { 'use strict';
       B.home = { depth: h.depth, medium: h.medium || 'air', thick: B.thick };
       B.open = isOpen(h, B.thick); B.sea = B.open && h.medium === 'water';
       B.wall = B.open ? T_TOP : rockT(h.depth);
-      B.water = M.water; B.Tl = M.Tl; B.Ts = M.Ts;
+      B.water = M.water ? (B.open ? 0.1 : waterAt(h.depth)) : 0; B.dry = M.water ? 1 - B.water / M.water : 0;   // dry: share of its water it has lost, 0 to 1
+      B.Tl = M.Tl + 175 * B.dry; B.Ts = B.Tl - (M.Tl - M.Ts); B.low.set(B.T); B.hq.fill(1);
       B.Tw.fill(B.wall); let d = B.dx; for (let i = 0; i < NW; i++) { B.dw[i] = d; d *= 1.25; }
       B.dt = 1e-3 * B.dx * B.dx / KAP; B.sl.fill(0.01); B.wallHeat = 0;
       if (!first) { B.moves++; B.tMove = B.t; B.nvBig = B.nv; B.aBig = B.Xc[WIN]; B.b0 = B.n0[WIN]; B.b1 = B.n1[WIN]; B.b2 = B.n2[WIN]; }
@@ -97,7 +99,7 @@ const M1 = (function () { 'use strict';
       rt.I = M.i0 * Math.pow(u / 50, M.n) * mob;             // seeds per mm2 of window per s
       return rt;
     }
-    const PI = Math.PI, RISE = 3;                               // C
+    const PI = Math.PI, RISE = 2;                               // C
     // One cell loses heat evenly from T* (temperature it would have with no new crystals) over dt.
     function cell(B, i, dH, dt) {
       const M = MELT[B.melt], LC = M.L / CP, w = B.Tl - B.Ts;
@@ -106,7 +108,7 @@ const M1 = (function () { 'use strict';
       if (dH >= 0 || B.T[i] < tCold) { B.T[i] += dH; return; }         // warming: crystals keep (they do not melt back here)
       if (B.T[i] > B.Tl) { const j = Math.max(dH, B.Tl - B.T[i]); B.T[i] += j; left -= j; }
       while (left < -1e-12 && s++ < 3000) {                            // small slices while the first seeds decide the pattern
-        const x = B.Xc[i], dh = Math.max(left, -B.sl[i], x > 0.1 ? -2.5 : -1), h = dt * dh / dH;
+        const x = B.Xc[i], dh = Math.max(left, -B.sl[i], x > 0.1 ? -1 : -0.1), h = dt * dh / dH * B.hq[i];
         const Tn = B.T[i] + dh, X0 = B.Xc[i], u0 = B.Tl - X0 * w - Tn;   // undercooling if nothing grew in this slice
         if (u0 <= 0 || Tn < tCold) { B.T[i] = Tn; left -= dh; continue; }
         const R0 = B.Rc[i], a0 = B.n0[i], a1 = B.n1[i], a2 = B.n2[i];
@@ -124,11 +126,14 @@ const M1 = (function () { 'use strict';
           u = lo === 0 ? (k < 3 ? hi / 2 : hi / 6) : hi / lo > 4 ? Math.sqrt(lo * hi) : hi === u0 && k < 3 ? Math.min(u0, lo * 2) : (lo + hi) / 2;
           if (u === lo) break;
         }
+        const Xm = X0 + Math.max(0, Math.min(B.low[i], Tn) + RISE - Tn) / LC;
+        // Seeds come faster than the slice can follow. Where only the leaving heat holds the crystals back, their own clock takes a shorter piece; else the slice is cut
+        if (b0 > 1.25 * a0 && xe > 1e-6 && X > Xm && B.hq[i] > 1e-13) { B.hq[i] /= 4; continue; }
         if (b0 > 1.25 * a0 && xe > 1e-6 && B.sl[i] > 1e-7) { B.sl[i] = Math.min(B.sl[i], -dh) / 4; continue; }   // too coarse: again, finer
-        B.uc[i] = u; B.sl[i] = Math.min(2.5, Math.max(B.sl[i], 1e-7) * 1.7); left -= dh;
+        B.uc[i] = u; B.hq[i] = Math.min(1, B.hq[i] * 1.7); B.sl[i] = Math.min(2.5, Math.max(B.sl[i], 1e-7) * 1.7); left -= dh;
         if (xe > 7) X = 1;
         // Crystals cannot give out heat faster than it leaves for long: the melt may warm by RISE at most above the coldest it has been
-        if (Tn < B.low[i]) B.low[i] = Tn; const Xm = X0 + Math.max(0, B.low[i] + RISE - Tn) / LC;
+        if (Tn < B.low[i]) B.low[i] = Tn;
         if (X > Xm) { let p = 0, q = 1; for (let k = 0; k < 24; k++) { const f = (p + q) / 2, g = (R - R0) * f, b = (b0 - a0) * f, r1 = R0 + g, m = R0 + g / 2, c0 = a0 + b, c1 = a1 + b * m, c2 = a2 + b * (m * m + g * g / 12); if (1 - Math.exp(-PI * (c0 * r1 * r1 - 2 * c1 * r1 + c2)) > Xm) q = f; else p = f; } const g = (R - R0) * p, b = (b0 - a0) * p, m = R0 + g / 2; R = R0 + g; b0 = a0 + b; b1 = a1 + b * m; b2 = a2 + b * (m * m + g * g / 12); X = Math.max(X0, 1 - Math.exp(-PI * (b0 * R * R - 2 * b1 * R + b2))); }
         const dX = X - X0; if (i === WIN) B.gainW += dX * LC; if (i === 0) B.gainH += dX * LC; B.T[i] = Tn + LC * dX; B.given += dX * M.L * RHO * B.dx;
         if (i === WIN) {                                       // the window's own record
@@ -140,6 +145,7 @@ const M1 = (function () { 'use strict';
         B.Rc[i] = R; B.n0[i] = b0; B.n1[i] = b1; B.n2[i] = b2; B.Xc[i] = X;
         if (X >= 1) { B.T[i] += left; left = 0; }
       }
+      if (left < 0) B.T[i] += left;                            // never lose heat from the books
     }
     // births: [growth radius R_i in mm, seeds per mm2 so far]. A crystal born at R_i has radius R - R_i now.
     // Seeds that fall inside a grown crystal are counted here too (the Johnson-Mehl rule: draw them, they stay hidden).
@@ -159,7 +165,7 @@ const M1 = (function () { 'use strict';
       let gl = 0;
       for (let i = 0; i < nt; i++) {
         const gr = i === nt - 1 ? gLast : K * 2 / (wid(i) + wid(i + 1)), T = Tof(i);
-        let ce = CP; if (i < N && B.Xc[i] < 1 && T < B.Tl && T > B.Ts - 60 && B.Xc[i] > 0.002) ce += M.L / w;   // melt at work gives heat
+        let ce = CP; if (i < N && B.Xc[i] < 1 && T < B.Tl && T > B.Ts - 60 && B.Xc[i] > 0.002 && T < B.low[i] + RISE + 0.01) ce += M.L / w;   // melt at work gives heat
         const m = RHO * ce * wid(i) / dt; let bb = m + gl + gr, dd = m * T; if (i === nt - 1) dd += gr * B.wall;
         if (i) { const f = bb - gl * c[i - 1]; c[i] = gr / f; d[i] = (dd + gl * d[i - 1]) / f; } else { c[0] = gr / bb; d[0] = dd / bb; }
         a[i] = gr; gl = gr;
@@ -466,6 +472,8 @@ const M1 = (function () { 'use strict';
     // Franciscan rocks of California did). Only the bottom goes all the way down and melts. The shares are estimates
     const SCRAPE = 0.40, BACK = 0.75;
     const KEEP0 = 0.10, KEEP1 = 0.35;                          // share of the sand that stays on the shelf: open shelf, and sea shut in behind the outer hills: estimate
+    const DEEP = 10;                                           // km: down to here a grain is `buried`, below it `squeezed`
+    const SHELF = 10;                                          // km of sand the shelf can hold: it sinks under the load and fills up more and more slowly, the rest goes on to the trench (deep shelf basins hold about 10 to 12 km: estimate)
     const SOFT = 2;                                            // scraped mud and sand wear away about twice as fast as old hard rock: estimate
     const UP = 2.5, DRIFT = 0.3;                               // km/Myr: squeezed rock coming back up; the pile creeping landward: estimates
     const TICK = 0.01, GROUND = 5;                             // Myr: own step of the grain; the ground moves every fifth. So the story does not depend on the caller's step
@@ -490,24 +498,24 @@ const M1 = (function () { 'use strict';
     }
     function start(p) {
       const W = { t: 0, X, h: new Float64Array(N), sand: new Float64Array(N), lift: new Float64Array(N), wear: new Float64Array(N), U0: new Float64Array(N), root: new Float64Array(N),
-        worn: 0, onShelf: 0, accreted: 0, under: 0, off: 0, raised: 0, passport: [], sun: 1, heat: 1, seq: 0, end: false, debt: 0, n: 0, path: [], settled: false, shelfShare: KEEP0 };
+        worn: 0, onShelf: 0, accreted: 0, under: 0, off: 0, raised: 0, passport: [], sun: 1, heat: 1, seq: 0, end: false, debt: 0, n: 0, path: [], settled: false, shelfShare: KEEP0, fill: 0, moved: '' };
       for (let i = 0; i < N; i++) W.h[i] = B0[i];
       wearInto(W.h, 1, W.U0);                                  // the world starts in balance: lifting equals wearing at 100 % and 100 %
       let flux = 0; for (let i = 0; i < N; i++) flux += W.U0[i] * DX / 1000;   // km2 of slice per Myr
       for (let i = 0; i < N; i++) if (X[i] >= TRENCH) W.sand[i] = flux * (1 - KEEP0) / V0 * Math.exp(-(X[i] - TRENCH) / FAN);
       W.sand0 = sum(W.sand); W.first = Float64Array.from(W.sand);
-      let x = clamp(p.x, 0, 595), z = Math.max(0, p.z || 0); if (x < CREST) x = CREST;   // the slice shows the seaward rivers, so drops behind the crest go on the crest
-      const c = W.c = { x, y: 0, below: z, mode: 'rock', home: '', above: 0 }, g = W.h[idx(x)], deep = g / 1000 - z < slabY(x);
+      let x = clamp(p.x, CREST, 595), z = clamp(p.z || 0, 0, 40); if (p.x < CREST) W.moved = 'moved to the crest: behind it the rivers run the other way, out of this slice'; else if (p.x > 595) W.moved = 'moved to the edge of the slice'; else if (p.z > 40) W.moved = 'moved up to 40 km: deeper is not solid crust';   // the slice shows the seaward rivers, so drops behind the crest go on the crest
+      const c = W.c = { x, y: W.h[idx(x)] / 1000 - z, below: z, mode: 'rock', home: '', above: 0 }, g = W.h[idx(x)], deep = g / 1000 - z < slabY(x);
       W.salt = (x * 0.0437 + z * 0.1931) % 1;                  // where it starts decides where it lies in every later pile
       if (deep && z > 0.6) c.mode = 'slab';                    // inside the sinking plate already
       else if (x < SHORE) { if (z < 0.05) c.below = 0.05; }
-      else if (x < TRENCH) { if (z < 3) c.mode = x > 390 ? 'drift' : 'shelf'; c.to = TRENCH + 5; }   // over 390 km the slope is too steep: the next slide takes it
+      else if (x < TRENCH) { if (x > 390) { if (z < 0.1) c.mode = 'drift'; } else if (z < 3) c.mode = 'shelf'; c.to = TRENCH + 5; }   // over 390 km the slope is too steep: the next slide takes it
       else { c.mode = 'floor'; c.above = Math.min(z, at(W.sand, x)); }
       place(W);
-      stamp(W, c.mode === 'slab' ? (z > 15 ? 'squeezed' : 'buried') : c.mode === 'floor' ? (z > 0.1 ? 'buried' : 'deep sea floor') : x >= SHORE ? (z > 8 ? 'squeezed' : z > 0.1 ? 'buried' : x < SHORE + 10 ? 'beach' : 'shelf') : z > 8 ? 'squeezed' : z > 0.3 ? 'buried' : g > 1000 ? 'peak' : 'river', null);
+      stamp(W, c.mode === 'slab' ? (z > DEEP ? 'squeezed' : 'buried') : c.mode === 'floor' ? (z > 0.1 ? 'buried' : 'deep sea floor') : x >= SHORE ? (z > DEEP ? 'squeezed' : z > 0.1 ? 'buried' : x < SHORE + 10 ? 'beach' : 'shelf') : z > DEEP ? 'squeezed' : z > 0.3 ? 'buried' : g > 1000 ? 'peak' : 'river', null);
       if (c.mode === 'rock' && c.home === 'river') { c.mode = 'river'; c.below = 0; }
       if (c.home === 'beach') { c.mode = 'beach'; c.wait = 0.5; }
-      stats(W); track(W); return W;
+      place(W); stats(W); track(W); return W;
     }
     const sum = a => { let s = 0; for (const v of a) s += v * DX; return s; }, idx = x => clamp(Math.round(x / DX), 0, N - 1);
     const at = (a, x) => { const f = clamp(x / DX, 0, N - 1.001), i = Math.floor(f); return a[i] + (a[i + 1] - a[i]) * (f - i); };
@@ -520,12 +528,19 @@ const M1 = (function () { 'use strict';
       const c = W.c, h = at(W.h, c.x) / 1000;
       if (byY(c.mode)) c.below = Math.max(0, h - c.y); else { if (c.mode === 'drift') c.below = Math.max(0, h); c.y = h - c.below; }   // sand crosses the outer hills through a gap at sea level
     };
-    /* W.path: the track behind the grain, [km along, km below the ground of NOW, height or null]. Points on or in the ground move with it: sand laid
-       on top buries them, wear uncovers them. Points in the plate or in the melt keep their height. Draw W.path, not a copy: a copy goes stale */
+    /* W.path: the way the grain has come, [km along, km below the ground of NOW, height or null, 1 = lift the pen before this point, cover].
+       Places on the surface, under water or in the sand move with the ground; places in the plate or in the melt keep their height. A grain at rest in
+       rock moves with the rock and leaves no line. A point is dropped once 300 m of sand lies on it or the ground there has gone.
+       Draw W.path (or strokes(W)), not a copy: a copy goes stale */
+    const COVER = 0.3;
     function track(W) {
       const c = W.c, P = W.path, l = P[P.length - 1]; if (l && Math.hypot(c.x - l[0], (c.below - l[1]) * 2) < 2.5) return;
-      P.push([c.x, c.below, byY(c.mode) || (c.mode === 'drift' && c.below > 0) ? c.y : null]); if (P.length > 900) P.splice(0, 300);
+      if (P.length && (c.mode === 'shelf' || c.mode === 'rock') && !c.pile) return;                       // at rest in the ground
+      if (c.mode === 'drift' && c.below > 0) { W.pen = 1; return; }                                        // through a gap in the hills: not in this cut
+      P.push([c.x, c.below, byY(c.mode) ? c.y : null, W.pen || 0, 0]); W.pen = 0; if (P.length > 900) { P.splice(0, 300); P[0][3] = 1; }
     }
+    // The way as separate lines of [km along, km above the sea, km below the ground], ready to draw
+    function strokes(W) { const o = []; let a = null; for (const p of W.path) { if (!a || p[3]) o.push(a = []); a.push([p[0], at(W.h, p[0]) / 1000 - p[1], p[1]]); } const c = W.c, l = a && a[a.length - 1]; if (l && !W.pen && Math.abs(l[0] - c.x) < 12 && (Math.abs(l[2] - c.below) < 6 || l[0] === c.x)) a.push([c.x, at(W.h, c.x) / 1000 - c.below, c.below]); return o.filter(q => q.length > 1); }
     function ground(W, heat, sun, dt) {
       const { h, wear, lift, sand, U0 } = W; wearInto(h, sun, wear); let q = 0;
       // 1 ground: lifting against wearing; what is worn off goes to the sea
@@ -539,8 +554,8 @@ const M1 = (function () { 'use strict';
       W.worn += q * dt; W.flux = q;
       // 2 sea: some stays on the shelf, more once the outer hills shut it in; the rest runs down to the trench and spreads out as a fan
       let wide = 0, top = -1e9, open = true; W.seaEnd = SHORE + 25; for (let i = idx(SHORE) + 1; X[i] < TRENCH; i++) { if (h[i] > 0) open = false; if (X[i] <= HILL && h[i] <= 0 && h[i] > -400) { wide += DX; if (open) W.seaEnd = X[i]; } if (h[i] > top) top = h[i]; }
-      W.basin = Math.max(20, wide); W.shelfShare = KEEP0 + (KEEP1 - KEEP0) * smooth(0, 500, top);
-      const keep = q * W.shelfShare * dt; W.onShelf += keep; W.shelfRate = q * W.shelfShare / W.basin;   // km per Myr
+      W.basin = Math.max(20, wide); W.shelfShare = (KEEP0 + (KEEP1 - KEEP0) * smooth(0, 500, top)) * Math.max(0, 1 - W.fill / SHELF);
+      const keep = q * W.shelfShare * dt; W.onShelf += keep; W.shelfRate = q * W.shelfShare / W.basin; W.fill += W.shelfRate * dt;   // km per Myr
       let put = q * (1 - W.shelfShare) * dt, ws = 0; const v = W.v, i0 = idx(TRENCH), reach = FAN + 110 * clamp((h[i0] + 6500) / 3000, 0, 1); W.reach = reach;   // a filled trench lets sand run further out
       for (let i = i0; i < N; i++) { rm[i] = Math.exp(-(X[i] - TRENCH) / reach) * room(W, i); ws += rm[i]; was[i] = sand[i]; } W.fan = ws > 0 ? put / dt / ws / DX : 0;
       if (ws > 1e-6) for (let i = i0; i < N; i++) sand[i] += put / DX * rm[i] / ws; else W.off += put;
@@ -549,10 +564,13 @@ const M1 = (function () { 'use strict';
       W.sandIn = inn / dt; W.accreted += BACK * inn; W.under += (1 - BACK) * inn;
       for (let i = i0; i < N; i++) { h[i] = B0[i] + 440 * (sand[i] - W.first[i]); was[i] = sand[i] - was[i]; }                   // sand is lighter than mantle: the floor sinks under it, 0.44 shows
       // 4 the track moves with the ground
-      for (const p of W.path) { const x = p[0], g = at(h, x) / 1000; if (p[2] !== null) { p[1] = Math.max(0, g - p[2]); continue; }
-        p[1] = Math.max(0, p[1] + (x >= TRENCH ? at(was, x) : x > SHORE && g <= 0 && x <= HILL ? W.shelfRate * dt : -at(wear, x) / 1000 * dt)); }
+      let gone = 0, n = 0; for (const p of W.path) {
+        const x = p[0], g = at(h, x) / 1000, d = x >= TRENCH ? at(was, x) : x > SHORE && g <= 0 && x <= HILL ? W.shelfRate * dt : -at(wear, x) / 1000 * dt; let drop = false;
+        if (p[2] !== null) { p[1] = g - p[2]; drop = p[1] < 0; } else if (p[1] < 0.1 && d < 0) p[1] = Math.max(0, p[1] + d); else { p[1] += d; p[4] += d; drop = p[4] > COVER || p[1] < 0; }
+        if (drop) { gone = 1; continue; } if (gone) { p[3] = 1; gone = 0; } W.path[n++] = p; }
+      W.path.length = n; if (gone) W.pen = 1;
     }
-    const rm = new Float64Array(N), was = new Float64Array(N), room = (W, i) => clamp((-200 - W.h[i]) / 1500, 0, 1);
+    const rm = new Float64Array(N), was = new Float64Array(N), room = (W, i) => clamp((-2800 - W.h[i]) / 1500, 0, 1);
     function step(W, k, dtMyr) {
       const heat = clamp(k.heat === undefined ? 100 : k.heat, 0, 200) / 100, sun = clamp(k.sun === undefined ? 100 : k.sun, 0, 150) / 100;
       W.heat = heat; W.sun = sun; W.v = V0 * heat; W.debt += Math.max(0, dtMyr);
@@ -600,8 +618,8 @@ const M1 = (function () { 'use strict';
         if (l <= d + 0.02) { c.x = c.goX; c.mode = 'rock'; c.below = c.goZ; c.pile = 1; c.scraped = c.back ? 0 : 1; if (c.back || hx <= 0) stamp(W, 'buried', 'heat'); c.back = 0; }
         else if (d > 0) { const k = d / l; let nx = x + dx * k, ny = c.y + dy * k; if (c.back) { nx = x + Math.min(dx, d * 0.93); ny = Math.min(yt, Math.max(slabY(nx) + 0.5, c.y + (nx - x > 1e-6 ? 0 : d))); } else if (dx < 0) { const w = Math.max(slabY(nx) + 0.3, ny); ny = Math.min(w, at(W.h, nx) / 1000 - 0.05); } c.x = nx; c.y = ny; }
       } else if (c.mode === 'slab') {
-        if (c.gone) return; const dy = slabY(x - 0.5) - slabY(x), k = 0.5 / Math.hypot(0.5, dy), y0 = c.y - slabY(x); c.x = Math.max(CREST, x - v * dt * k); c.y = slabY(c.x) + Math.max(-40, y0);
-        const dp = at(W.h, c.x) / 1000 - c.y; if (dp > 15) stamp(W, 'squeezed', 'heat');
+        if (c.gone) return; const dy = slabY(x - 0.5) - slabY(x), k = 0.5 / Math.hypot(0.5, dy), y0 = c.y - slabY(x); c.x = Math.max(CREST, x - v * dt * k); c.y = x > TRENCH ? at(W.h, c.x) / 1000 - c.below : slabY(c.x) + Math.max(-40, y0);
+        const dp = at(W.h, c.x) / 1000 - c.y; 
         if (c.turn && dp > c.turn) { c.mode = 'wedge'; c.back = 1; c.turn = 0; c.goX = HILL - 4 - 20 * (c.f - SCRAPE) / (BACK - SCRAPE); c.goZ = 2.5; }
         else if (c.x <= CREST) { if (y0 > -8) { c.mode = 'melt'; stamp(W, 'melted', 'heat'); } else c.gone = 1; }          // only the skin of the plate melts; its cold inside sinks on, out of the slice
       } else if (c.mode === 'melt') {
@@ -610,6 +628,8 @@ const M1 = (function () { 'use strict';
         else { c.y += 50 * dt; const b = hx / 1000 - c.y; if (b <= c.goal) { c.mode = 'rock'; c.below = Math.max(c.goal, 0.02); if (!c.goal) { c.below = 0.05 + 0.4 * lot(W); if (Math.abs(x - CREST) < 1) c.x += 6 + 40 * lot(W); } stamp(W, c.goal ? 'set underground' : 'lava', 'heat'); c.goal = undefined; } }   // lava runs down the side, and later flows cover it
       }
       place(W);
+      // the word follows the depth
+      if (c.home === 'buried' && c.below > DEEP) stamp(W, 'squeezed', c.mode === 'shelf' || c.mode === 'floor' ? 'sun' : 'heat'); else if (c.home === 'squeezed' && c.below < DEEP - 0.5) stamp(W, 'buried', 'heat', c.mode === 'rock' && sun > 0 ? 'sun' : null); else if (c.mode === 'slab' && c.below > DEEP) stamp(W, 'squeezed', 'heat');
     }
     const high = (W, hx) => { const c = W.c; if (c.home === 'lava') return; if (c.x < SHORE) { if (hx > 1000) stamp(W, 'peak', 'heat', W.sun > 0 ? 'sun' : null); } else if (hx > 50 && c.home !== 'scraped on to land') stamp(W, 'hill', 'heat', W.sun > 0 ? 'sun' : null); };
     /* For the picture. Land is drawn 9 times too tall, but depth cannot be: a trench 9 times too deep would hang below the plate that leaves it.
@@ -630,7 +650,7 @@ const M1 = (function () { 'use strict';
     const runFor = k => k && k.compare ? 40 : k && k.heat === 0 ? 100 : 200;
     const facts = { ratio: SUN_TW / HEAT_TW, plain: 840 / 0.05 / 1000, floating: 840 / 0.05 / 1000 / FLOAT };   // Myr
     function run(p, tMyr = 200) { const W = start(p); step(W, p, tMyr); return W; }
-    return { DX, N, X, CREST, SHORE, EDGE, TRENCH, HILL, FLOAT, HEAT_TW, SUN_TW, start, step, run, runFor, facts, slabY, base, drawZ, undrawZ, DRAW_GLSL, PLATE };
+    return { DX, N, X, CREST, SHORE, EDGE, TRENCH, HILL, FLOAT, HEAT_TW, SUN_TW, start, step, run, runFor, facts, slabY, base, strokes, DEEP, drawZ, undrawZ, DRAW_GLSL, PLATE };
   })();
 
   return { YR, MYR, rockT, ig, sed, met, idn, wld };
@@ -646,7 +666,7 @@ const M1 = (function () { 'use strict';
   const batchP = (p, k) => Object.assign({ thick: p['t' + k], melt: p.melt }, homeOf(p, k));
   const placeSay = (p, k) => p['d' + k] <= 0 ? (p.medium === 'water' ? 'on the sea floor' : 'in the open air') : p['d' + k] + ' km down';
   /* the end of a run, as the model finds it: what the predictions are marked against */
-  const igEnd = (p, k) => { const b = batchP(p, k), key = JSON.stringify([b, k === 'B' ? p.lift : 0]); igEnd.C = igEnd.C || {}; const C = igEnd.C; if (C[key]) return C[key]; const B = k === 'B' && p.lift > 0 ? runLift(b, p.lift / 100) : M1.ig.run(b); return (C[key] = { size: B.glass ? 0 : szOf(B), glass: !!B.glass, t: B.setAt >= 0 ? B.setAt : B.t }); };
+  const igEnd = (p, k) => { const b = batchP(p, k), key = JSON.stringify([b, k === 'B' ? p.lift : 0]); igEnd.C = igEnd.C || {}; const C = igEnd.C; if (C[key]) return C[key]; const B = k === 'B' && p.lift > 0 ? runLift(b, p.lift / 100) : M1.ig.run(b); return (C[key] = { dry: driedOut(B), size: B.glass ? 0 : szOf(B), glass: !!B.glass, t: B.setAt >= 0 ? B.setAt : B.t }); };
   const SPREAD = 100, szOf = b => b.setAt >= 0 && b.sizeSet != null ? b.sizeSet : b.size;                          // m: a batch that breaks out spreads into a thinner sheet; the size at the moment it set
   function runLift(b, share) { const B = M1.ig.start(b); let tau = 0, home = { depth: b.depth, medium: b.medium }, up = false; for (let k = 0; k < 4000 && !B.set; k++) { M1.ig.step(B, home, M1.ig.clock(tau + 0.05).t - M1.ig.clock(tau).t); tau += 0.05; if (!up && B.X >= share) { up = true; tau = 0; home = { depth: 0, medium: b.medium, thick: Math.min(b.thick, SPREAD) }; } } return B; }
   function igSetup(S) { const p = S.p; S.run = (S.run || 0) + 1; S.ig = { A: M1.ig.start(batchP(p, 'A')), B: M1.ig.start(batchP(p, 'B')) }; S.tau = { A: 0, B: 0 }; S.el = { A: 0, B: 0 }; S.clk = 0; S.was = { A: p.dA, B: p.dB }; S.setT = {}; S.after = 0; S.moved = {}; S.from = { A: p.dA, B: p.dB }; S.lifted = null; S.hist = [[0, 0, 0, S.ig.A.Theart, S.ig.B.Theart]]; S.hold = 1.2; }
@@ -707,9 +727,10 @@ const M1 = (function () { 'use strict';
     const cools = k => S.setT[k] ? k + ' took ' + ageSay(S.setT[k]) + ' to set' : B[k].heatAtHeart > 0.45 && !(k === 'B' && S.lifted) ? k + ' hardly cools: growing crystals give out heat' : k + ' is cooling';
     const a = B.A, b = B.B, say = (k, q) => q.glass ? k + ' has set as black glass, with no crystals' : k + ' has set with crystals ' + (szOf(q) < FINEST ? 'too small to see' : mmSay(szOf(q)) + ' across');
     K0.header(g, S.ta < S.hold || S.clk < 1 ? 'One melt at ' + a.Theart.toFixed(0) + ' °C, two homes: A ' + placeSay(p, 'A') + ', B ' + placeSay(p, 'B') : a.set && b.set ? (a.glass && b.glass ? 'Both set as glass: neither had time to grow crystals' : Math.abs(szOf(a) - szOf(b)) < 0.12 * Math.max(szOf(a), szOf(b)) ? 'Same melt, same cooling time: both have crystals about ' + mmSay(szOf(a)) + ' across' : 'Same melt: A has ' + (a.glass ? 'no crystals' : sizeSay(a)) + ', B has ' + (b.glass ? 'no crystals' : sizeSay(b))) : S.lifted ? 'B broke out half set and spread thin: its large crystals sit in melt that now sets fast' : a.set ? say('A', a) + '; B is still melt at ' + b.Theart.toFixed(0) + ' °C' : b.set ? say('B', b) + '; A is still melt at ' + a.Theart.toFixed(0) + ' °C' : a.X > 0.02 || b.X > 0.02 ? 'Crystals have begun to grow in ' + (a.X > 0.02 && b.X > 0.02 ? 'both' : a.X > 0.02 ? 'A' : 'B') : 'Both are melt: no crystals yet',
-      cools('A') + ' · ' + cools('B') + (p.light === 'crystal' ? ' · in this light, crystals show colour; melt and glass stay dark' : ' · daylight'));
+      (a.set && b.set && [a, b].some(q => driedOut(q)) ? 'pale melt loses its water in the open: it turns so stiff that crystals hardly grow' : cools('A') + ' · ' + cools('B')) + (p.light === 'crystal' ? ' · in this light, crystals show colour; melt and glass stay dark' : ' · daylight'));
   }
-  const sizeSay = b => b.mixed ? 'large crystals in a fine paste' : szOf(b) < FINEST ? 'crystals too small to see' : 'crystals ' + mmSay(szOf(b)) + ' across';
+  const driedOut = q => (q.dry || 0) > 0.9 && !q.glass && !q.mixed;
+  const sizeSay = b => b.mixed ? (b.X < 0.8 ? 'large crystals in dark glass' : 'large crystals in a paste too fine to see') : szOf(b) < FINEST ? 'crystals too small to see' : 'crystals ' + mmSay(szOf(b)) + ' across';
   const clockSay = s => s < 90 ? [s.toFixed(0), 'seconds'] : s < 5400 ? [(s / 60).toFixed(0), 'minutes'] : s < 1.7 * DAY ? [(s / 3600).toFixed(0), 'hours'] : s < 1.4 * YR ? [(s / DAY).toFixed(0), 'days'] : [fmtN(+(s / YR).toPrecision(3)), 'years'];
 
   /* ============================================================
@@ -967,7 +988,7 @@ const M1 = (function () { 'use strict';
     const sc = G.scene(S, 'energy' + nar + two, K => {
       const T = K.T, B = window.A3_7E, sky = K.sky({ elevation: 40, azimuth: 215, clouds: 0, haze: 0.5 }), back = B.backdrop(K), E = A.slice600(K, EB); void back;
       // the marked crystals: garnets that shine, each with its halo and the path it has taken
-      const gems = CRY.slice(0, two ? 2 : 1).map(q => { const gem = K.group(), gg = new T.OctahedronGeometry(0.0155, 0); K.mesh(gg, 'gloss', { in: gem, m: { color: q.c, emissive: q.e, emissiveIntensity: 0.9, roughness: 0.1, flatShading: true } }); const shell = K.mesh(new T.IcosahedronGeometry(0.030, 2), 'stone', { in: gem, cast: false, m: { color: '#A79A94', transparent: true, opacity: 0.88, depthWrite: false } }); shell.scale.y = 0.35; shell.position.y = 0.012; shell.renderOrder = 1; return { gem, shell, halo: K.glow(q.h, 0.10, { in: gem, alpha: 0.85 }), path: Array.from({ length: 4 }, () => K.track(900, q.t, { alpha: 0.95 })) }; });
+      const gems = CRY.slice(0, two ? 2 : 1).map(q => { const gem = K.group(), gg = new T.OctahedronGeometry(0.0155, 0); K.mesh(gg, 'gloss', { in: gem, m: { color: q.c, emissive: q.e, emissiveIntensity: 0.9, roughness: 0.1, flatShading: true } }); const shell = K.mesh(new T.IcosahedronGeometry(0.030, 2), 'stone', { in: gem, cast: false, m: { color: '#A79A94', transparent: true, opacity: 0.88, depthWrite: false } }); shell.scale.y = 0.35; shell.position.y = 0.012; shell.renderOrder = 1; return { gem, shell, halo: K.glow(q.h, 0.10, { in: gem, alpha: 0.85 }), path: Array.from({ length: 4 }, () => { const l = K.track(1900, q.t, { alpha: 0.95 }); l.isLineSegments = true; return l; }) }; });
       const cl = B.cloud(K, { at: [E.X(110), 0.0, 0.115], size: [0.62, 0.52, 0.13], ns: 0.26, dens: 34, u: { amt: 1 }, shape: 'vec2 q = p.xy / (sz.xy * 0.5); float r = 1.0 - dot(q, q); if (r <= 0.0 || amt < 0.02) return 0.0; return min(1.0, r * 1.6) * (0.30 + 0.75 * amt) * smoothstep(0.0, 0.02, p.z) * smoothstep(1.0, 0.25, p.z / (sz.z * (0.35 + 0.65 * r)));' }), rain = B.rain(K, 320, { at: [E.X(110), 0], w: 0.40, d: 0.42, z1: 0.14, z0: 0.0, len: 0.022, r: 0.0008, alpha: 0.7 });
       const halo2 = (() => { const h = new T.Sprite(new T.SpriteMaterial({ map: K.tex.puff(), color: '#FFE9AE', transparent: true, depthWrite: false })); h.scale.setScalar(0.24); h.renderOrder = 1; K.root.add(h); return h; })(), disc = K.sphere(0.034, 'glow', { m: { color: '#FFF6D8' }, cast: false });
       const lift = [60, 100, 145].map(x => ({ x, a: K.arrow('#FF5A3A', 0.0055) })), wear = [72, 128, 190].map(x => ({ x, a: K.arrow('#FFD34D', 0.0045) })), plate = K.arrow('#FFFFFF', 0.0042), erup = K.puffs(18, { at: [E.X(100), 0.02, 0.05], spread: 0.014, rise: 0.12, size: 0.05, alpha: 0.42, life: 3.2, color: '#D8D2CC' });
@@ -980,7 +1001,7 @@ const M1 = (function () { 'use strict';
         const W = s.wld, D = driveOf(s.p, W.t), dt = Math.max(0, s.ta - lt); lt = s.ta; W.heat = D.heat / 100; W.sun = D.sun / 100; E.show(W, s.ta, dt);
         const el = D.sun <= 0 ? -8 : 12 + 32 * D.sun / 150, li = 0.25 + 0.75 * clamp((el + 6) / 26, 0, 1); sky.sun(el, 215); back.set(clamp((el + 7) / 30, 0, 1)); K.sc.scene.environmentIntensity = Math.max(0.34, K.sc.scene.environmentIntensity * 1); const sz = sunZ(s.p.sun); halo2.position.set(SUNP[0], SUNP[1], sz); disc.position.set(SUNP[0], SUNP[1], sz); disc.visible = halo2.visible = D.sun > 0; halo2.material.opacity = 0.3 + 0.6 * D.sun / 150;
         const am = clamp(D.sun / 100, 0, 1.2); cl.visible = am > 0.02; cl.u.amt = am * 0.9; cl.sunTo(sky.dir); cl.u.lit.setRGB(li, li, li); cl.u.shd.setRGB(0.55 * li, 0.61 * li, 0.70 * li); cl.drift(s.ta * 0.02, 0, 0); rain.step(s.ta, am * 0.85, 0.35, 0.05); erup.emit = D.heat > 0 ? 0.35 + 0.65 * Math.min(1, D.heat / 100) : 0; erup.position.z = E.top(W)(100); erup.step(s.ta);
-        const yF = -EB.d / 2 - 0.016; gems.forEach((m, k) => { const Q = k ? s.w2 : W; if (!Q) return; const c = Q.c; m.gem.position.set(E.X(c.x), yF - 0.004 * k, E.Zof(W, c.x, c.below) + (c.below < 0.05 ? 0.010 : 0)); m.gem.rotation.set(s.ta * 0.9 + k, s.ta * 1.3, 0); m.shell.visible = c.home === 'set underground'; m.shell.quaternion.copy(m.gem.quaternion).invert(); m.halo.material.opacity = 0.7 + 0.3 * Math.sin(s.ta * 4 + k * 2); const pts = Q.path.map(q => [E.X(q[0]), yF + 0.006, q[2] == null ? E.Zof(W, q[0], q[1]) : E.Zy(q[2])]); m.path.forEach((q, i) => q.set(pts.map(r => [r[0] + (i % 2) * 0.0012, r[1], r[2] + (i > 1 ? 0.0012 : 0)]))); });
+        const yF = -EB.d / 2 - 0.016; gems.forEach((m, k) => { const Q = k ? s.w2 : W; if (!Q) return; const c = Q.c; m.gem.position.set(E.X(c.x), yF - 0.004 * k, E.Zof(W, c.x, c.below) + (c.below < 0.05 ? 0.010 : 0)); m.gem.rotation.set(s.ta * 0.9 + k, s.ta * 1.3, 0); m.shell.visible = c.home === 'set underground'; m.shell.quaternion.copy(m.gem.quaternion).invert(); m.halo.material.opacity = 0.7 + 0.3 * Math.sin(s.ta * 4 + k * 2); const pts = []; M1.wld.strokes(Q).forEach(l => { for (let i = 1; i < l.length; i++) [l[i - 1], l[i]].forEach(q => pts.push([E.X(q[0]), yF + 0.006, E.Zof(W, q[0], q[2])])); }); m.path.forEach((q, i) => q.set(pts.map(r => [r[0] + (i % 2) * 0.0012, r[1], r[2] + (i > 1 ? 0.0012 : 0)]))); });
         const tm = E.top(W); lift.forEach(q => { const u = W.lift[Math.round(q.x / 5)] || 0, l = clamp(u / 550, 0, 1.6) * 0.075; q.a.visible = l > 0.004; if (q.a.visible) q.a.set([E.X(q.x), yF, tm(q.x) - 0.018 - l], [E.X(q.x), yF, tm(q.x) - 0.018]); }); wear.forEach(q => { const u = W.wear[Math.round(q.x / 5)] || 0, l = clamp(u / 350, 0, 1.6) * 0.055; q.a.visible = l > 0.004; const s1 = q.x < 100 ? -1 : 1; if (q.a.visible) { const x1 = E.X(q.x) + s1 * l * 1.2; q.a.set([E.X(q.x), yF, tm(q.x) + 0.022], [x1, yF, tm(q.x + s1 * l * 1.2 / E.s) + 0.016]); } });
         hc.scale.z = Math.max(0.004, 0.010 + HT[3] * D.heat / 200); const v = D.heat / 100; plate.visible = v > 0.02; if (v > 0.02) plate.set([E.X(575), yF, -0.105], [E.X(575) - 0.10 * v, yF, -0.105]);
         const Q2 = [W, s.w2].filter(Boolean), over = W.t >= endOf(s.p) - 0.02; ps.paint(s.run + '|' + Q2.map(q => q.passport.length).join() + over, (x, w, h) => {
@@ -1109,14 +1130,14 @@ const M1 = (function () { 'use strict';
      ============================================================ */
   function readouts(S) {
     const p = S.p;
-    if (p.setup === 'igneous') { const o = []; ['A', 'B'].forEach(k => { const b = S.ig[k], done = S.setT[k] != null; o.push({ label: k + ': middle', value: b.Theart.toFixed(0), unit: '°C', hint: thickSay(b.thick || p['t' + k]) + ' thick, ' + (k === 'B' && S.lifted ? 'broken out and spread' : placeSay(p, k)) + (k === 'B' && p.lift > 0 && p.dB > 0 && !S.lifted ? ', to be lifted at ' + p.lift + ' % crystals' : '') }, { label: k + ': crystals', value: b.glass ? 'none' : done ? (b.mixed ? mmSay(b.big) : mmSay(szOf(b))) : (100 * b.X).toFixed(0), unit: b.glass ? 'it is glass' : done ? (b.mixed ? 'in a fine paste' : 'across') : '% of the window', flag: 'accent' }, { label: k + ': time to set', value: done ? ageSay(S.setT[k]) : 'still melt', unit: '' }); }); return o; }
+    if (p.setup === 'igneous') { const o = []; ['A', 'B'].forEach(k => { const b = S.ig[k], done = S.setT[k] != null; o.push({ label: k + ': middle', value: b.Theart.toFixed(0), unit: '°C', hint: thickSay(b.thick || p['t' + k]) + ' thick, ' + (k === 'B' && S.lifted ? 'broken out and spread' : placeSay(p, k)) + (k === 'B' && p.lift > 0 && p.dB > 0 && !S.lifted ? ', to be lifted at ' + p.lift + ' % crystals' : '') }, { label: k + ': crystals', value: b.glass ? 'none' : done ? (b.mixed ? mmSay(b.big) : mmSay(szOf(b))) : (100 * b.X).toFixed(0), unit: b.glass ? 'it is glass' : done ? (b.mixed ? (b.X < 0.8 ? 'in dark glass' : 'in a fine paste') : 'across') : '% of the window', flag: 'accent' }, { label: k + ': time to set', value: done ? ageSay(S.setT[k]) : 'still melt', unit: '' }); }); return o; }
     if (p.setup === 'sedimentary') { const C = S.sed, F = sedPhase(S), o = [{ label: 'Rock above', value: (p.depth * F.bury).toFixed(1), unit: 'km', hint: (15 + 25 * p.depth * F.bury).toFixed(0) + ' °C there' }, { label: 'Buried for', value: S.myr.toFixed(1), unit: 'million years', hint: 'of ' + p.ages }, { label: 'Water squeezed out', value: outML(C).toFixed(0), unit: 'mL' }, { label: 'In the window', value: 'cup ' + (lookOf(S) + 1), unit: CUPS[S.cups[lookOf(S)]].name }]; C.layers.forEach((l, i) => o.push({ label: 'Cup ' + (i + 1) + ', ' + CUPS[l.kind].name, value: F.poured > i + 0.9 ? l.thick.toFixed(1) : '–', unit: 'cm thick', hint: F.rinse > 0.75 ? (l.stands ? 'stands: ' : 'falls apart: ') + WHY[l.why] : l.gaps.toFixed(0) + ' % gaps' + (l.cement > 1 ? ', ' + l.cement.toFixed(0) + ' % of them glued' : ''), flag: F.rinse > 0.75 && l.stands ? 'accent' : null })); return o; }
     if (p.setup === 'metamorphic') { const Q = S.met, F = metPhase(S); return [{ label: 'Depth', value: String(p.mdepth), unit: 'km', hint: 'rock there: ' + (15 + 25 * p.mdepth) + ' °C' }, { label: 'Hottest it gets', value: homeT(p).toFixed(0), unit: '°C', flag: 'accent', hint: p.extra ? p.extra + ' °C added by melt nearby' : null }, { label: 'Time down there', value: Q.t.toFixed(1), unit: 'million years' }, { label: 'The spot', value: (20 * Q.short).toFixed(0) + ' × ' + (20 * Q.long).toFixed(0), unit: 'mm', hint: 'it was 20 mm round' }, { label: 'Flakes lined up', value: Q.rock === 'mudstone' ? (100 * Q.order).toFixed(0) : 'no flakes', unit: Q.rock === 'mudstone' ? '%' : '', hint: Q.rock === 'mudstone' ? '100 % = all one way' : p.rock + ' has none' }, { label: 'Crystal size', value: Q.grain < 0.05 ? 'too small to see' : Q.grain.toFixed(1), unit: Q.grain < 0.05 ? '' : 'mm' }, { label: 'It has become', value: F.open > 0.6 ? GRADE[Q.grade] : '?', unit: '', hint: F.open > 0.6 ? null : 'strike it to find out' }, { label: 'Chisel held at', value: String(Math.round(p.tap)), unit: '° round the block', hint: F.up < 1 ? (p.blows ? p.blows + (p.blows === 1 ? ' blow' : ' blows') + ' when it is out' : 'waits until the block is out') : Math.max(S.hits.length, p.blows) + (Math.max(S.hits.length, p.blows) === 1 ? ' blow, ' : ' blows, ') + (S.cuts.length + 1) + (S.cuts.length ? ' pieces' : ' piece') }]; }
     if (p.setup === 'identify') { const r = M1.idn.ROCKS.find(q => q.name === S.sel), i = S.ord.indexOf(S.sel) + 1, y = (k, v) => hasClue(p, k) ? v : 'not in use'; return [{ label: 'Clue in use', value: CLUE[p.clue].short, unit: '' }, { label: 'Stones placed', value: String(placed(S)), unit: 'of 9', flag: 'accent' }, { label: 'In your hand', value: S.reveal ? S.sel : 'stone ' + i, unit: '', hint: alike(S, S.sel).length > 1 ? alike(S, S.sel).length + ' stones read alike' : null }, { label: 'Weight for its size', value: y('weight', r.density.toFixed(1)), unit: hasClue(p, 'weight') ? 'g in each cm³' : '' }, { label: 'A drop of acid', value: y('acid', r.fizz ? 'fizzes' : 'nothing'), unit: '' }, { label: 'A steel nail', value: y('nail', r.nail === true ? 'scratches it' : r.nail ? 'just marks it' : 'no scratch'), unit: '' }, { label: 'In the right tray', value: S.counted ? String(S.last) : '?', unit: S.counted ? 'of 9' : '', hint: S.counted ? 'the best with this clue: ' + M1.idn.best(p.clue) : 'place all nine first' }, { label: 'Slice turned by', value: String(p.turn), unit: '°' }]; }
     const W = S.wld, D = driveOf(p, W.t); return [{ label: S.w2 ? 'The red crystal is' : 'The crystal is', value: HOMES[W.c.home], unit: '', flag: 'accent' }].concat(S.w2 ? [{ label: 'The blue crystal is', value: HOMES[S.w2.c.home], unit: '', flag: 'accent' }] : [], [ { label: S.w2 ? 'Red: below the ground' : 'Below the ground', value: W.c.below.toFixed(W.c.below < 10 ? 1 : 0), unit: 'km' }, { label: 'Time', value: W.t.toFixed(1), unit: 'million years', hint: p.cut === 'none' ? 'both engines stay on' : (p.cut === 'heat' ? 'inside heat' : 'the Sun') + (W.t < CUTT ? ' goes off at ' + CUTT : ' is off') }, { label: 'Mean height of the land', value: W.mean.toFixed(0), unit: 'm' }, { label: 'Lifted', value: (W.t < 0.06 ? S.rate0[0] : W.meanLift).toFixed(3), unit: 'mm a year', hint: 'inside heat at ' + D.heat + ' %' }, { label: 'Worn away', value: (W.t < 0.06 ? S.rate0[1] : W.meanWear).toFixed(3), unit: 'mm a year', hint: 'sunlight at ' + D.sun + ' %' }, { label: 'Homes so far', value: S.w2 ? 'red ' + W.passport.length + ', blue ' + S.w2.passport.length : String(W.passport.length), unit: S.w2 ? '' : 'stamps' }, { label: 'Moves the Sun paid for', value: S.w2 ? 'red ' + W.passport.filter(q => q.paidBy === 'sun').length + ', blue ' + S.w2.passport.filter(q => q.paidBy === 'sun').length : String(W.passport.filter(q => q.paidBy === 'sun').length), unit: '', hint: 'inside heat paid for ' + (S.w2 ? 'red ' + W.passport.filter(q => q.paidBy === 'heat').length + ', blue ' + S.w2.passport.filter(q => q.paidBy === 'heat').length : W.passport.filter(q => q.paidBy === 'heat').length) }]);
   }
   const PLAIN = {
-    igneous: 'Crystals grow only while there is melt to feed them. The longer a batch takes to set, the larger its crystals. If it sets too fast, none grow, and it is glass.',
+    igneous: 'Crystals grow only while there is melt to feed them. In the same kind of place, the longer a batch takes to set, the larger its crystals. If it sets too fast, none grow, and it is glass.',
     sedimentary: 'Loose grains become rock when something holds them. Mud flakes hold once they are packed tight. Round grains need new mineral, left by water, to glue them.',
     metamorphic: 'Heat lets the crystals rebuild while the rock stays solid. A stronger push from one side turns flat flakes until they lie across the push.',
     identify: 'Crystals locked together point to melt. Grains with glue point to layers laid down. Crystals lined up point to a squeeze. Check with a second clue.',
@@ -1131,7 +1152,7 @@ const M1 = (function () { 'use strict';
     const W = S.wld; return 'd<i>h</i>/d<i>t</i> = ⅙ (lift − wear) = ⅙ (' + W.meanLift.toFixed(3) + ' − ' + W.meanWear.toFixed(3) + ') = <b>' + ((W.meanLift - W.meanWear) / 6).toFixed(4) + ' mm a year</b>';
   }
   const EQ_NOTE = S => ({
-    igneous: 'L is half the thickness and κ says how quickly heat spreads through rock. Ten times thicker takes a hundred times longer. The simple rule leaves out the heat that crystals give off as they form, which the lab counts. Pale melt is so stiff that a few metres of it set as glass in the open air: that is obsidian. Real melt also loses water as it nears the surface, and gets stiffer still; the lab leaves that out. Class words: rock that sets underground is <b>intrusive</b>; rock that sets at the surface is <b>extrusive</b>.',
+    igneous: 'L is half the thickness and κ says how quickly heat spreads through rock. Ten times thicker takes a hundred times longer. The simple rule leaves out the heat that crystals give off as they form, which the lab counts. Pale melt holds water while rock presses on it. In the open the water bubbles away and the melt turns so stiff that crystals hardly grow: a few metres of it set as glass, called obsidian. So compare times only for batches in the same kind of place. Class words: rock that sets underground is <b>intrusive</b>; rock that sets at the surface is <b>extrusive</b>.',
     sedimentary: 'φ is the share of gaps, measured in wells by Sclater and Christie (1980). Class words: squeezing is <b>compaction</b>; gluing is <b>cementation</b>. Below about 3 km the sand in this model begins to glue itself: the corners of its grains dissolve and set again in the gaps. How fast each water leaves its glue is an estimate.',
     metamorphic: 'The rock never melts: atoms move along its crystals’ edges and build new ones. The same weight of rock on every side does not line flakes up; only a stronger push from one side does. Class words: rock changed while solid is <b>metamorphic</b>; its sheets are <b>foliation</b>. The speed of the jaws was set so that slate forms in ten million years.',
     identify: 'These nine were chosen so that colour cannot help. In the field, colour is a weak hint, not a useless one. The slice is 0.03 to 0.1 mm thick, between two crossed polarising filters: melt, glass and water stay dark, crystals show colour. The colours come from how each crystal lies, not from its own colour.',
@@ -1156,7 +1177,7 @@ const M1 = (function () { 'use strict';
   const PREDICT = {
     igneous: { ask: S => { const p = poured(S); return 'A is ' + thickSay(p.tA) + ' thick, ' + placeSay(p, 'A') + '. B is ' + thickSay(p.tB) + ' thick, ' + placeSay(p, 'B') + (p.lift > 0 ? ', and will be lifted out when ' + p.lift + ' % of it is crystals' : '') + '. Both came from the same ladle. When both are hard, which has the larger crystals?'; }, about: S => { const p = poured(S); return ['dA', 'tA', 'dB', 'tB', 'melt', 'medium', 'lift'].map(k => p[k]).join(); },
       options: [{ v: 'A', label: 'A' }, { v: 'B', label: 'B' }, { v: 'same', label: 'The same: it is the same melt' }, { v: 'none', label: 'Neither will have crystals' }], answer: S => sizeWin(S), done: S => igDone(S),
-      why: S => { const a = igDone(S) ? ranTo(S, 'A') : igEnd(poured(S), 'A'), b = igDone(S) ? ranTo(S, 'B') : igEnd(poured(S), 'B'), k = sizeWin(S), sl = a.t > b.t ? 'A' : 'B', mv = ['A', 'B'].filter(q => S.moved && S.moved[q] != null && !(q === 'B' && S.lifted)).map(q => 'You moved ' + q + ' when ' + (100 * S.moved[q]).toFixed(0) + ' % of it was crystals. ').join(''); return mv + (k === 'none' ? 'Both set so fast that no crystal had time to grow. That is glass.' : k === 'same' ? 'They had about the same time to grow.' : (k === sl ? k + ' took longer to set (' + ageSay(k === 'A' ? a.t : b.t) + ', against ' + ageSay(k === 'A' ? b.t : a.t) + '), so each crystal had longer to grow.' : k + ' has the larger crystals.')) + ' Now move one of them, or change its thickness.'; } },
+      why: S => { const a = igDone(S) ? ranTo(S, 'A') : igEnd(poured(S), 'A'), b = igDone(S) ? ranTo(S, 'B') : igEnd(poured(S), 'B'), k = sizeWin(S), sl = a.t > b.t ? 'A' : 'B', mv = ['A', 'B'].filter(q => S.moved && S.moved[q] != null && !(q === 'B' && S.lifted)).map(q => 'You moved ' + q + ' when ' + (100 * S.moved[q]).toFixed(0) + ' % of it was crystals. ').join(''); return mv + (k === 'none' ? 'Both set so fast that no crystal had time to grow. That is glass.' : k === 'same' ? 'They had about the same time to grow.' : (k === sl ? k + ' took longer to set (' + ageSay(k === 'A' ? a.t : b.t) + ', against ' + ageSay(k === 'A' ? b.t : a.t) + '), so each crystal had longer to grow.' : k + ' has the larger crystals' + ((k === 'A' ? b : a).dry ? ', though it set sooner. ' + (k === 'A' ? 'B' : 'A') + ' lay in the open and lost its water, and pale melt without water is too stiff for crystals to grow.' : '.'))) + ' Now move one of them, or change its thickness.'; } },
     sedimentary: { ask: S => { const p = S.p; return 'Cups of ' + listSay(uniq(cupsOf(p)).map(k => CUPS[k].name)) + ' go under ' + p.depth + ' km of rock for ' + p.ages + ' million years, with ' + WATERS[p.water].name + ' in the gaps. Then the core slides out and is rinsed once. What stands?'; }, about: S => [cupsOf(S.p).join(), S.p.depth, S.p.water, S.p.ages].join(),
       options: S => { const k = uniq(cupsOf(S.p)); return [{ v: 'all', label: k.length > 1 ? 'Every layer' : 'The ' + CUPS[k[0]].name }].concat(k.length > 1 ? k.map(q => ({ v: q, label: 'Only the ' + CUPS[q].name })) : [], k.length > 2 ? [{ v: 'some', label: 'Some other mix' }] : [], [{ v: 'none', label: k.length > 1 ? 'Nothing: it never melted' : 'Nothing' }]); },
       answer: S => standKey(S.p), done: S => sedPhase(S).rinse > 0.8, why: S => { const E = sedEnd(S.p), said = {}; E.forEach(l => { said[l.kind] = l; }); return Object.keys(said).map(k => (CUPS[k].name[0].toUpperCase() + CUPS[k].name.slice(1)) + ': ' + WHY[said[k].why] + '.').join(' ') + ' Now change the water, or the depth.'; } },
@@ -1240,7 +1261,7 @@ const M1 = (function () { 'use strict';
       { source: 'CAST pattern · slow change adds up', params: preset({ setup: 'energy', cut: 'none' }), q: 'Rain and rivers wear off 0.06 mm of rock a year, on average. How many metres is that in 10 million years?', predict: { label: 'Rock worn off', unit: 'm', tol: 0.05 }, measure: S => { const W = M1.wld.start({ x: 100, z: 0 }); M1.wld.step(W, { heat: 100, sun: 100 }, 0.01); return W.meanWear * 1e7 / 1000; }, working: '0.06 mm × 10,000,000 = 600,000 mm = <b>600 m</b>. The land would soon be gone if nothing lifted it.' }
     ],
     walkthrough: [
-      { title: 'A rock with two homes', ask: 'This rock will have a few large crystals sitting in a paste too fine to see. What must have happened to it?', reveal: 'It had two homes. Deep down it cooled slowly, and a few crystals grew large. Then it broke out and spread into a thinner sheet, and the rest set in a hundredth of the time. Two sizes of crystal record two speeds of cooling.', params: preset({ lift: 50 }) },
+      { title: 'A rock with two homes', ask: 'This rock will have a few large crystals sitting in dark glass. What must have happened to it?', reveal: 'It had two homes. Deep down it cooled slowly, and a few crystals grew large. Then it broke out and spread into a thinner sheet, and the rest set in a hundredth of the time. Two sizes of crystal record two speeds of cooling.', params: preset({ lift: 50 }) },
       { title: 'Deep, or slow?', ask: 'A is only 1 m thick but 5 km down. B lies in the open air but is 100 m thick. Is it depth that makes crystals large?', reveal: 'No, it is time. A sets in about a week, B in about 50 years. Deep rock is often coarse because deep batches are usually huge and lie wrapped in warm rock.', params: preset({ melt: 'dark', dA: 5, tA: 1, dB: 0, tB: 100 }) },
       { title: 'Which cup is oldest?', ask: 'Four cups were poured, one after another. Which layer has been there longest?', reveal: 'The bottom one. Each cup landed on the one before. Layers of rock keep this order for millions of years, so a stack of them can be read from the bottom up.', params: preset({ setup: 'sedimentary', c1: 'gravel', c2: 'sand', c3: 'mud', c4: 'shells', water: 'lime' }) },
       { title: 'Limestone in the press', ask: 'Limestone has no flat flakes. Push it as hard as the mudstone. Will it split into sheets?', reveal: 'No. Its crystals grow larger and lock together: it is marble. Look at it in the window. It could easily be taken for a rock that cooled from melt.', params: preset({ setup: 'metamorphic', rock: 'limestone', mdepth: 18 }) },

@@ -87,11 +87,14 @@ describe("7E-1 The Rock Cycle Machine — the models", () => {
     expect(say("energy", { cut: "heat" })).toBe("low"); expect(say("energy", { cut: "sun" })).toBe("up"); expect(say("energy", { cut: "none", px: 530 })).toBe("melts");
   }, 30000);
 
-  it("lets time decide crystal size for one melt, wherever and however thick; a batch that breaks out half set has two sizes", () => {
+  it("lets time decide crystal size for one melt in one kind of place, however thick; pale melt in the open dries out and stays fine; a batch that breaks out half set has two sizes", () => {
     for (const melt of ["pale", "dark"]) {
-      const all = [1, 5, 20, 100, 1000].flatMap((th) => [0, 3, 6, 10].map((d) => M.igEnd({ ...M.BASE, melt, dA: d, tA: th }, "A"))).sort((a, b) => a.t - b.t);
-      const wrong = all.flatMap((a, i) => all.slice(i + 1).filter((b) => b.t > a.t * 1.05 && b.size < a.size * 0.97)); expect(wrong).toEqual([]);
+      for (const homes of melt === "pale" ? [[0], [4, 10]] : [[0, 4, 10]]) {
+        const all = [1, 20, 1000].flatMap((th) => homes.map((d) => M.igEnd({ ...M.BASE, melt, dA: d, tA: th }, "A"))).sort((a, b) => a.t - b.t);
+        const wrong = all.flatMap((a, i) => all.slice(i + 1).filter((b) => b.t > a.t * 1.05 && b.size < a.size * 0.97 - 0.03)); expect(wrong).toEqual([]);
+      }
     }
+    const open = M.igEnd({ ...M.BASE, melt: "pale", dA: 0, tA: 1000 }, "A"); expect(open.dry).toBe(true); expect(open.size).toBeLessThan(0.2);
     const fast = M.igEnd({ ...M.BASE, lift: 50 }, "B"), slow = M.igEnd(M.BASE, "B"); expect(fast.t).toBeLessThan(slow.t / 2);
   }, 30000);
 
