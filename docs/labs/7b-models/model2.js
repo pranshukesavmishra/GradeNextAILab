@@ -118,7 +118,7 @@
       if (o.light != null) { const i = clamp(floor(o.light * NC), 0, NC - 1); if (s.x[i] < 0.9) { s.lit[i] = 1; s.warm[i] = 1; s.ever = true; s.out = null; } }
       subs(dt, 0.1, h => open._sub(s, h));
       s.W = (s.burnt_g - before) * FUEL[s.fuel].kJ * 1000 / dt; s.heat += (s.W - s.heat) * (1 - exp(-dt / (s.W > s.heat ? 2 : 12)));   // tile and ash cool in about 12 s once it is out [EST]
-      s.lift = s.wall ? 0 : 0.0035 * pow(max(0, s.heat), 2 / 3); if (s.lift < 0.003) s.lift = 0;                  // g: rising hot air tugs the pan up; plume push ∝ power^⅔, size [EST]. Shut in, the air's push goes round and cancels
+      s.lift = s.wall ? 0 : 0.0007 * pow(max(0, s.heat), 2 / 3); if (s.lift < 0.003) s.lift = 0;                  // g: rising hot air tugs the pan up; plume push ∝ power^⅔, size [EST]. Shut in, the air's push goes round and cancels
       s.change = s.wall ? s.solid - s.m0 + s.bo2 + s.bn2 + s.bco2 + s.bh2o - P0 * BOX / RT * M.air / 1000 : s.solid - s.m0 - s.lift;
       s.shown = show(s.change, 0.01); s.done = s.ever && !s.burning && s.lift === 0 && s.heat < 1; return s;
     },
@@ -244,7 +244,7 @@
   /* an oak-and-brass beam: leans towards the heavier pan, swings and settles. a in degrees, + = left pan down; stop at ±12°; 6° for each gram near level [EST] */
   const beam = {
     init: () => ({ a: 0, v: 0, still: 0, level: true, t: 0 }),
-    step(s, L, Rg, dt) { const d = L - Rg, eq = 12 * Math.tanh(d * 0.5); subs(dt, 0.05, h => { s.v += (6.0 * (eq - s.a) - 1.6 * s.v) * h; s.a = clamp(s.a + s.v * h, -13, 13); }); const q = abs(s.v) < 0.15 && abs(s.a - eq) < 0.15; s.still = q ? s.still + dt : 0; s.level = abs(d) <= 0.1 + 1e-9; s.t += dt; s.done = s.still >= 3; return s; }
+    step(s, L, Rg, dt) { const d = L - Rg, eq = 12 * Math.tanh(d * 0.5); subs(dt, 0.05, h => { s.v += (6.0 * (eq - s.a) - 1.6 * s.v) * h; s.a = clamp(s.a + s.v * h, -13, 13); }); const q = abs(s.v) < 0.15 && abs(s.a - eq) < 0.15; s.still = q ? s.still + dt : 0; s.level = abs(d) <= 0.05 + 1e-9; s.t += dt; s.done = s.still >= 3; return s; }
   };
 
   root.M7B2 = { closed, open, atoms, why, apply, beam, copy, show, RHO, BOX, M, balloonP };
