@@ -1,636 +1,1092 @@
 /* ============================================================
    GRADE 6 · UNIT C · ENERGY, HEAT AND THERMAL SYSTEMS
-   6C-5  The Thermal Design Studio — Coolers and Solar Cookers
-   (C5.1 Choosing materials to control heat transfer; C5.2 Defining the
-    design problem; C5.3 Designing and building a device; C5.4 Testing a
-    device and collecting data; C5.5 Comparing competing designs;
-    C5.6 Redesigning based on evidence)
+   6C-5  The Thermal Design Studio — A Box for the Long Road
+   (C5.1 Choosing materials; C5.2 Defining the problem; C5.3 Designing and
+    building; C5.4 Testing and collecting data; C5.5 Comparing designs;
+    C5.6 Redesigning from evidence)
 
-   Two engineering briefs on one bench — keep ice frozen in a cooler box, or
-   heat water in a box solar cooker — designed, built and tested as a
-   thermal-resistance network over hours:
-     the wall    layers in series (film · liner · insulation · shell · film),
-                 each L/(kA); a foil liner cuts the radiation across an air
-                 gap; a lid seal leaks air; the lid can sit in the sun.
-     the cooler  ice melting at 0 °C with its latent heat (334 kJ/kg), then
-                 the drinks warming once it has gone.
-     the cooker  sunlight through glazing (transmittance), concentrated by
-                 reflector panels, absorbed by a black or a shiny pot; losses
-                 through the glazing and the walls; water heating to the boil.
-     materials   a hot-plate test rig measuring each panel's U-value.
-     define      criteria and constraints; the whole design space plotted.
-     build       choose the layers; see where the heat gets in.
-     test        run it for hours and log it.
-     compare     two designs against the criteria, cost and mass.
-     redesign    the biggest leak found from the evidence, and fixed.
-   Registration and every model load without a page (the tests run them in a
-   bare VM); only the drawing uses window.G6C, MEAS, BENCH, R3 and KITMS.
+   One box, the student's own, travels through six experiments. It must carry
+   vaccine on foot to a village: never frozen, never warm.
+     materials — ice in a coat, in a hot room: which coat slows the melting?
+     define    — bottles at twelve temperatures: which ones go bad?
+     build     — cut the walls, stack the ice-packs, shut the lid, test it.
+     test      — twelve hours on the road, with a logger the student sets.
+     compare   — two boxes on three roads: which one would you send?
+     redesign  — a thermal camera, and coins for one repair.
+   The models come first (sources and checks: docs/labs/6c-5/), then the set-ups;
+   drawing is GL3 with a3-g6c.js. Registration loads without a page.
    ============================================================ */
 (function (L) {
   'use strict';
   const { clamp, TAU, Camera } = L;
-  const kit = () => window.KITMS, ART = () => window.G6C;
-  const SIGMA = 5.670374e-8, LF = 334000;
+  const kit = () => window.KITMS;
 
-  /* insulation materials: k W/m·K, density kg/m³, cost $ per m² per cm of thickness */
-  const INSUL = {
-    foam: { name: 'expanded polystyrene', k: 0.035, rho: 20, cost: 1.2, colour: '#ECEEF0' },
-    pu: { name: 'polyurethane foam', k: 0.024, rho: 35, cost: 3.0, colour: '#E8D890' },
-    wool: { name: 'sheep’s wool batt', k: 0.040, rho: 25, cost: 2.0, colour: '#E0D6C0' },
-    card: { name: 'corrugated cardboard', k: 0.065, rho: 120, cost: 0.4, colour: '#C8A070' },
-    newspaper: { name: 'crumpled newspaper', k: 0.060, rho: 60, cost: 0.1, colour: '#D8D4CC' },
-    wood: { name: 'pine wood', k: 0.12, rho: 500, cost: 4.0, colour: '#B98A4A' },
-    air: { name: 'still air gap', k: 0.026, rho: 1.2, cost: 0, colour: '#CFE6F4' },
-    alu: { name: 'aluminium sheet', k: 205, rho: 2700, cost: 6.0, colour: '#C9D0D8' }
+  /* ============================================================
+     THE MODELS — inputs, outputs and units stand above each function. "[E]" marks an estimate, "[F]" a fitted number.
+     ============================================================ */
+  const G6C5 = (function (Math, Infinity) {      // handed in, so that they are quick to reach in every kind of page
+  const K0 = 273.15, SB = 5.670374e-8, G9 = 9.81, HOUR = 3600;                              // Stefan–Boltzmann [H]
+  const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+  const table = (xs, ys, x) => { const n = xs.length; if (x <= xs[0]) return ys[0]; if (x >= xs[n - 1]) return ys[n - 1]; let i = 0; while (xs[i + 1] < x) i++; return ys[i] + (ys[i + 1] - ys[i]) * (x - xs[i]) / (xs[i + 1] - xs[i]); };
+  /* water and ice */
+  const LF = 333.55e3;                                                                       // J/kg to melt ice [O] Wikipedia, "Enthalpy of fusion"
+  const CI = 2.05e3, CW = 4.19e3, KI = 2.22, KW = 0.58, RHOI = 917;                          // J/(kg K), W/(m K), kg/m3 [H]; ice 2.22 [O] Wikipedia
+  const LV = 2.49e6;                                                                         // J/kg given up when water vapour settles as dew [H]
+  /* air: density at 1 atm, and grams of water vapour it can hold (Magnus formula [H]) */
+  const rhoAir = Tc => 353.0 / (Tc + K0), CPA = 1006, MU = 1.85e-5, KA = 0.026;              // [H]
+  const wSat = Tc => { const e = 610.94 * Math.exp(17.625 * Tc / (Tc + 243.04)); return 0.622 * e / (101325 - e); };
+  /* slow air along a surface L high, and the glow (infrared) between a surface and the room */
+  const hAir = (dT, L) => Math.max(1, 1.42 * Math.pow(Math.abs(dT) / L, 0.25));              // W/(m2 K), free convection, upright plate [H]
+  const hGlow = (e, Ta, Tb) => { const a = Ta + K0, b = Tb + K0; return e * SB * (a * a + b * b) * (a + b); };
+
+  /* ------------------------------------------------------------
+     A small network of lumps. Each lump holds energy H (J, zero = everything liquid-or-solid at 0 °C, ice counted as 0) and
+     has a temperature that follows from it: m kg of water (ice below 0, melting at 0) plus a dry heat capacity C.
+     Links carry g*(Ta-Tb). Implicit step, solved by sweeps; then energy is moved by the flows themselves, so what leaves
+     one lump enters the other and nothing is lost to rounding.
+     ------------------------------------------------------------ */
+  function Net() { this.C = []; this.m = []; this.H = []; this.T = []; this.q = []; this.a = []; this.b = []; this.g = []; this.one = []; this.F = []; this.adj = null; }
+  Net.prototype.lump = function (C, m, T) { this.C.push(C); this.m.push(m || 0); this.T.push(T); this.H.push(energyAt(C, m || 0, T)); this.q.push(0); this.F.push(0); return this.C.length - 1; };
+  Net.prototype.held = function (T) { this.C.push(Infinity); this.m.push(0); this.T.push(T); this.H.push(0); this.q.push(0); this.F.push(0); return this.C.length - 1; };
+  Net.prototype.link = function (a, b, g, one) { this.a.push(a); this.b.push(b); this.g.push(g); this.one.push(!!one); this.adj = null; return this.a.length - 1; };      // one: air that carries a's warmth into b and does not come back
+  function energyAt(C, m, T) { return T < 0 ? (C + m * CI) * T : (C + m * CW) * T + (T > 0 ? m * LF : 0); }
+  function tempOf(C, m, H) { return H < 0 ? H / (C + m * CI) : H <= m * LF ? 0 : (H - m * LF) / (C + m * CW); }
+  Net.prototype.step = function (dt, tol) {
+    const N = this.C.length, { C, m, H, T, q, a, b, g, one } = this, L = a.length;
+    if (!this.adj) { this.adj = []; for (let i = 0; i < N; i++) this.adj.push([]); for (let l = 0; l < L; l++) { this.adj[a[l]].push([l, b[l], 0]); this.adj[b[l]].push([l, a[l], 1]); } }
+    let sweeps = 0, worst = 1;
+    while (worst > (tol || 1e-5) && sweeps < 400) {
+      worst = 0; sweeps++;
+      const fwd = sweeps & 1;
+      for (let s = 0; s < N; s++) {
+        const i = fwd ? s : N - 1 - s; if (C[i] === Infinity) continue;
+        let sg = 0, st = q[i]; const A = this.adj[i];
+        for (let k = 0; k < A.length; k++) { const l = A[k][0]; if (one[l]) { if (A[k][2]) { sg += g[l]; st += g[l] * T[A[k][1]]; } } else { sg += g[l]; st += g[l] * T[A[k][1]]; } }      // a one-way flow cools or warms only the lump it enters
+        const B = H[i] + dt * st, D = dt * sg, M = m[i] * LF, t = B < 0 ? B / (C[i] + m[i] * CI + D) : B <= M ? 0 : (B - M) / (C[i] + m[i] * CW + D);
+        const e = Math.abs(t - T[i]); if (e > worst) worst = e; T[i] = t;
+      }
+    }
+    for (let l = 0; l < L; l++) { const f = g[l] * (T[a[l]] - T[b[l]]); this.F[l] = f; if (!one[l]) H[a[l]] -= f * dt; H[b[l]] += f * dt; }
+    for (let i = 0; i < N; i++) if (C[i] !== Infinity) { H[i] += q[i] * dt; T[i] = tempOf(C[i], m[i], H[i]); }
+    return sweeps;
   };
-  const SHELL = { L: 0.003, k: 0.20, rho: 950, cost: 2.0 };                  // a 3 mm polypropylene shell, $2 per m²
-  const FOIL = { cost: 1.0, eps: 0.05 };                                       // a foil liner: $1 per m², emissivity 0.05
-  /* the wall's conductance per m², inside air to outside air, and its layer temperatures for a given ΔT */
-  function wallU(o) {
-    // o = { mat, cm, foil, hi, ho, epsOut }
-    const I = INSUL[o.mat], Lm = o.cm / 100, hi = o.hi == null ? 6 : o.hi, ho = o.ho == null ? 9 : o.ho;
-    let Rins = Lm / I.k;
-    if (o.mat === 'air') {                                                      // an air gap passes heat by conduction and by radiation across it
-      const e = o.foil ? FOIL.eps : 0.9, eEff = 1 / (2 / e - 1), hr = 4 * SIGMA * Math.pow(288, 3) * eEff;
-      Rins = 1 / (I.k / Math.max(1e-3, Lm) + hr);
-    } else if (o.foil) Rins += 0.15;                                            // foil facing a thin still-air layer adds a radiant-barrier resistance
-    const layers = [{ name: 'inside air film', R: 1 / hi }, { name: I.name, R: Rins }, { name: 'shell', R: SHELL.L / SHELL.k }, { name: 'outside air film', R: 1 / ho }];
-    const R = layers.reduce((u, l) => u + l.R, 0);
-    return { U: 1 / R, R, layers };
-  }
+  Net.prototype.total = function () { let s = 0; for (let i = 0; i < this.C.length; i++) if (this.C[i] !== Infinity) s += this.H[i]; return s; };
+
+  /* energy flow through the wall of a box, per W/(m K): faces, plus the extra through edges and corners [H] (Holman) */
+  const wallShape = (a, b, h, t) => 2 * (a * b + a * h + b * h) / t + 0.54 * 4 * (a + b + h) + 8 * 0.15 * t;
 
   /* ============================================================
-     THE COOLER — 40 × 30 × 30 cm outside, ice and drinks inside
+     STUFF — what a wall or a coat is made of.  k W/(m K) at 10 °C · rho kg/m3 · c J/(kg K) · e glow · coin per litre
      ============================================================ */
-  const BOX = { W: 0.40, D: 0.30, H: 0.30 };
-  const SEALS = { poor: { name: 'loose lid, no seal', G: 0.60 }, good: { name: 'rubber gasket', G: 0.06 } };
-  const LIDS = { white: { name: 'white', a: 0.25 }, dark: { name: 'dark blue', a: 0.85 } };
-  function boxAreas(cm) { const t = cm / 100, w = BOX.W - 2 * t, d = BOX.D - 2 * t, h = BOX.H - 2 * t; return { out: 2 * (BOX.W * BOX.D + BOX.W * BOX.H + BOX.D * BOX.H), lid: BOX.W * BOX.D, inVol: Math.max(0, w * d * h), mean: 2 * ((w + t) * (d + t) + (w + t) * (h + t) + (d + t) * (h + t)) }; }
-  function design(o) {
-    // o = { mat, cm, foil, seal, lid, glaze, refl, absb } → cost $, mass kg, the conductances
-    const A = boxAreas(o.cm), I = INSUL[o.mat];
-    const Ws = wallU({ mat: o.mat, cm: o.cm, foil: o.foil });
-    const UA = Ws.U * A.mean, seal = SEALS[o.seal].G;
-    let cost = A.mean * (I.cost * o.cm + SHELL.cost * 2 + (o.foil ? FOIL.cost : 0)) + (o.seal === 'good' ? 6 : 0);
-    let mass = A.mean * (I.rho * o.cm / 100 + SHELL.rho * SHELL.L * 2);
-    if (o.device === 'cooker') {
-      const G = GLAZE[o.glaze]; cost += G.cost * COOK.ap + REFL[o.refl].cost; mass += G.mass * COOK.ap + REFL[o.refl].mass;
-    }
-    return { UA, seal, cost, mass, Ws, A };
-  }
-  /* hours of the test: ambient Ta (°C), the sun on the lid peaking at Gpk at noon (12 h day from 06:00) */
-  const sunAt = (hr, Gpk) => Math.max(0, Math.sin(Math.PI * (hr - 6) / 12)) * Gpk;
-  function coolerRun(o) {
-    // o = { ...design, Ta, ice (kg), drinks (kg), Gpk, start (h), hours }
-    const D = design(o), hrs = o.hours || 48, dt = 60, Ta = o.Ta;
-    let ice = o.ice, T = 0, t = 0, Qw = 0, Qs = 0, Ql = 0;
-    const C = o.drinks * 4000 + 2 * o.ice * 0, rows = [];
-    let gone = null;
-    while (t <= hrs * 3600 + 1e-9) {
-      const hr = ((o.start || 9) + t / 3600) % 24, sun = sunAt(hr, o.Gpk || 0);
-      const Tlid = Ta + LIDS[o.lid].a * sun / 15;                                 // the lid's outer face heated by the sun (h_out 15 W/m²K)
-      const qWall = D.UA * (Ta - T) * (1 - BOX.W * BOX.D / D.A.out) + D.UA * (Tlid - T) * (BOX.W * BOX.D / D.A.out);
-      const qSeal = D.seal * (Ta - T);
-      if (t % 600 === 0) rows.push({ t, hr, ice, T, qWall, qSeal, Qw, Ql });
-      const q = qWall + qSeal;
-      if (ice > 0) { ice = Math.max(0, ice - q * dt / LF); T = 0; if (ice === 0 && gone == null) gone = t; }
-      else T += q * dt / C;
-      Qw += qWall * dt; Ql += qSeal * dt; Qs += 0; t += dt;
-    }
-    return { rows, gone, D, hoursIce: gone == null ? Infinity : gone / 3600 };
-  }
+  const STUFF = {
+    wool: { name: 'wool blanket', k: 0.0438, rho: 20, c: 1500, e: 0.9, coin: 1.0 },          // k [O] sheep's wool, 20 kg/m3 (Materials 2024, 17, 3339); rho the same test
+    foam: { name: 'white foam', k: 0.034, rho: 25, c: 1300, e: 0.9, coin: 0.8 },              // k [O] 0.030 to 0.033 at 25 °C (tables), [Q] 0.037 at 15 kg/m3 and 10 °C; 0.034 taken for 25 kg/m3
+    plastic: { name: 'clear solid plastic', k: 0.14, rho: 1050, c: 1300, e: 0.9, coin: 2.0 }, // the foam's own plastic without bubbles: 0.10 to 0.13 [O], 0.14 [Q]
+    card: { name: 'cardboard', k: 0.065, rho: 120, c: 1400, e: 0.92, coin: 0.4 },             // corrugated panels 0.05 to 0.12 [Q] (Cekon 2017); e paper 0.93 [O]
+    metal: { name: 'painted metal', k: 50, rho: 7850, c: 490, e: 0.92, coin: 30, sheet: 0.001 },   // steel [H]; a sheet 1 mm thick, whatever the slider says; e paint 0.92 to 0.96 [O]
+    foil: { name: 'shiny foil', k: 237, rho: 2700, c: 900, e: 0.04, coin: 20, sheet: 0.00005 },    // aluminium [O]; e 0.04 [O]
+    panel: { name: 'flat steel panel with nothing inside', k: 0.0075, rho: 200, c: 800, e: 0.9, coin: 5, open: 0.0229 }   // whole panel with its edges 0.008 [Q], middle 0.0034 to 0.006 [O]; pricked 0.0228 and 0.0230 [O] (Energies 2015, 8, 2528)
+  };
+  /* wool pressed s times thinner: measured from 20 to 60 kg/m3 [O]; held at its lowest value beyond 55 */
+  const kWool = rho => { const r = clamp(rho, 20, 54.9); return 0.05916 - 0.0009406 * r + 8.56e-6 * r * r; };
+  const WARM = 0.004;                                                                        // foams, wool and card pass 0.4 % more for each degree warmer [Q] (0.036 at 0, 0.039 at 20 °C)
+  const kOf = (key, o, Tm) => { const S = STUFF[key], k = key === 'wool' ? kWool(S.rho * ((o && o.squash) || 1)) : key === 'panel' && o && o.prick ? S.open : S.k; return k * (S.sheet || key === 'plastic' ? 1 : 1 + WARM * (Tm - 10)); };
 
   /* ============================================================
-     THE COOKER — a box with a glazed top and reflector panels
+     PACKS — WHO water-packs. l, w, d outside (m); water kg; shell kg
      ============================================================ */
-  const COOK = { ap: 0.25, pot: 1.0, potC: 600 };                              // 50 × 50 cm aperture; 1 kg of water in a pot of 600 J/K
-  const GLAZE = { none: { name: 'no glazing', tau: 1.0, U: 18, cost: 0, mass: 0 }, single: { name: 'single glass', tau: 0.85, U: 6.0, cost: 20, mass: 10 }, double: { name: 'double glass', tau: 0.74, U: 3.0, cost: 40, mass: 20 } };
-  const REFL = { 0: { name: 'no reflector', C: 1.0, cost: 0, mass: 0 }, 1: { name: 'one panel', C: 1.45, cost: 6, mass: 0.6 }, 4: { name: 'four panels', C: 2.3, cost: 24, mass: 2.4 } };
-  const ABSB = { black: { name: 'matt black pot', a: 0.95 }, shiny: { name: 'shiny steel pot', a: 0.35 } };
-  function cookerRun(o) {
-    // o = { ...design, Ta, Gpk, start, hours }: the pot and box air as one node; losses through the glazing and the walls
-    const D = design(o), G = GLAZE[o.glaze], R = REFL[o.refl], hrs = o.hours || 6, dt = 30;
-    const C = COOK.pot * 4186 + COOK.potC + 2500;                               // water, pot, and the box's tray, liner and air (2.5 kJ/K)
-    let T = o.Ta, t = 0, Qin = 0, Qtop = 0, Qwall = 0, boiled = null;
-    const rows = [];
-    while (t <= hrs * 3600 + 1e-9) {
-      const hr = (o.start || 10) + t / 3600, sun = sunAt(hr, o.Gpk), gain = sun * COOK.ap * R.C * G.tau * ABSB[o.absb].a;
-      const top = G.U * COOK.ap * (T - o.Ta), wall = (D.UA * 0.6) * (T - o.Ta) + D.seal * (T - o.Ta);
-      if (t % 300 === 0) rows.push({ t, hr, T, sun, gain, top, wall, Qin, Qtop, Qwall });
-      T += (gain - top - wall) / C * dt;
-      if (T >= 100) { T = 100; if (boiled == null) boiled = t; }
-      Qin += gain * dt; Qtop += top * dt; Qwall += wall * dt; t += dt;
-    }
-    const peak = Math.max(...rows.map(r => r.T));
-    return { rows, boiled, peak, D };
+  const PACKS = {
+    p4: { name: '0.4 L pack', l: 0.163, w: 0.094, d: 0.034, water: 0.354, shell: 0.078 },     // size [O] WHO/IVB/15.03 Table 1; 78 g empty, 432 g filled [O] WHO entry E005-005
+    p6: { name: '0.6 L pack', l: 0.190, w: 0.120, d: 0.034, water: 0.576, shell: 0.079 },     // [O] same table; E005-001
+    p3: { name: '0.3 L pack', l: 0.163, w: 0.090, d: 0.034, water: 0.287, shell: 0.076 }      // [O] same table; E005-004
+  };
+  const CPL = 1900;                                                                          // plastic, J/(kg K) [H]
+  const LAY = 4;                                                                             // a pack is cut into 4 layers across its thickness
+  const packArea = P => 2 * P.l * P.w + 2 * P.d * (P.l + P.w);
+  /* W/K between two neighbouring layers: ice passes heat well; still water badly, helped by its own slow stirring (x1.5) [E] */
+  const layerG = (P, f, A) => { const kEff = f >= 1 ? KW * 1.5 : f <= 0 ? KI : 1 / (f / (KW * 1.5) + (1 - f) / KI); return kEff * A / (P.d / LAY); };
+  const evenPack = (P, T) => { const o = []; for (let i = 0; i < LAY; i++) o.push(energyAt(P.shell * CPL / LAY, P.water / LAY, T)); return o; };
+  /* layers (J) -> what a person can see and feel */
+  function packLook(P, H) {
+    const C = P.shell * CPL / LAY, m = P.water / LAY, T = H.map(h => tempOf(C, m, h)), melted = H.map(h => clamp(h / (m * LF), 0, 1)), mean = a => a.reduce((x, y) => x + y, 0) / a.length;
+    return { T, melted: mean(melted), layersMelted: melted, mean: mean(T), face: T[0], back: T[LAY - 1], coldest: Math.min.apply(null, T), warmest: Math.max.apply(null, T), rattles: mean(melted) >= RATTLE && mean(melted) < 0.995, energy: H.reduce((x, y) => x + y, 0) };
   }
+  const RATTLE = 0.15;                                                                       // the core comes loose when this share has melted [E], checked against WHO's resting times
 
   /* ============================================================
-     MATERIALS — the hot-plate test rig: a 30 × 30 cm panel between 60 °C and 20 °C
+     REST — a frozen pack laid on something (set-up 4, before the walk)
+     Law: the faster heat can flow in, the sooner the pack is ready. Room air and glow on top and round the edge, the surface below.
      ============================================================ */
-  function panelTest(o) { const W = wallU({ mat: o.mat, cm: o.cm, foil: o.foil, hi: 8, ho: 8 }), A = 0.09; return { U: W.U, q: W.U * A * (o.Th - 20), W, flux: W.U * (o.Th - 20) }; }
+  const rest = (function () {
+    /* gap: the thin film of air left between a hard flat pack and a hard flat top, m [E]; k, rho, c of the thing below [H] */
+    const ON = {
+      blanket: { name: 'a folded blanket', thick: 0.04, k: 0.045, rho: 100, c: 1500, gap: 0.0002 },
+      wood: { name: 'the wooden bench top', thick: 0.03, k: 0.12, rho: 500, c: 1600, gap: 0.0004 },
+      metal: { name: 'a thick metal plate', thick: 0.010, k: 237, rho: 2700, c: 900, gap: 0.0004, plate: [0.40, 0.30] },     // aluminium, 40 x 30 x 1 cm, 3.2 kg, on four small feet
+      tub: { name: 'a tub of water', litres: 10 }
+    };
+    let POOL = 0.40;                                                                          // cold air lies like a puddle round packs on a table, so slow air brings this share of its usual heat [F] on PATH's test (0.6 L, -25 °C, 21.5 °C room: 39 minutes), checked on WHO's two resting rules
+    const FILM = 350, WALL = 0.0012 / 0.45;                                                   // W/(m2 K): water stirred by hand now and then [E]; the pack's own wall, 1.2 mm of polyethylene [H]
+    /* o = { pack:'p4', on:'wood', room °C, minutes, freezer °C (-20), packs (how many share the plate or the tub, 4), rh (0.35), dt }
+       Out: rows every minute, the look of the pack at the end, start (the layers that box() takes), energy account per pack */
+    function run(o) {
+      const P = PACKS[o.pack || 'p4'], S = ON[o.on || 'wood'], room = o.room == null ? 30 : o.room, n = o.packs || 4, rh = o.rh == null ? 0.35 : o.rh, dt = o.dt || 15, N = new Net();
+      const cold = o.freezer == null ? -20 : o.freezer, A = P.l * P.w, E = 2 * P.d * (P.l + P.w), lay = []; const amb = N.held(room);
+      for (let i = 0; i < LAY; i++) lay.push(N.lump(P.shell * CPL / LAY, P.water / LAY, cold));                                  // layer 0 lies on the surface, layer 3 on top
+      const inner = []; for (let i = 0; i < LAY - 1; i++) inner.push(N.link(lay[i], lay[i + 1], 1));
+      const air = [], under = []; let bath = null, plate = null, base = null, below = [];
+      if (S.litres) { bath = N.lump(S.litres * 1000 / 1000 * CW / n, 0, room); for (let i = 0; i < LAY; i++) under.push(N.link(bath, lay[i], 1)); N.link(amb, bath, 0.12 * 12 / n); base = bath; }                                // the tub's open top 0.12 m2, 12 W/(m2 K) [E]
+      else {
+        for (let i = 0; i < LAY; i++) air.push(N.link(amb, lay[i], 1));
+        const g0 = 1 / (S.gap / KA + WALL);
+        if (S.plate) { const Ap = S.plate[0] * S.plate[1]; plate = N.lump(Ap * S.thick * S.rho * S.c / n, 0, room); under.push(N.link(plate, lay[0], g0 * A)); N.link(amb, plate, 7 * (2 * Ap - n * A) / n); base = plate; }      // both faces of the plate meet the air
+        else { const M = 6, dx = S.thick / M, foot = A * 1.25; let prev = lay[0], g = 1 / (1 / (g0 * A) + dx / 2 / (S.k * foot)); for (let j = 0; j < M; j++) { const b = N.lump(foot * dx * S.rho * S.c, 0, room); below.push(b); under.push(N.link(b, prev, g)); prev = b; g = S.k * foot / dx; } N.link(amb, prev, 1 / (dx / 2 / (S.k * foot) + 1 / (4 * foot))); base = below[0]; }      // heat spreads a little sideways: footprint x 1.25 [E]
+      }
+      const H0 = lay.map(i => N.H[i]), all0 = N.total(), rows = []; let inAir = 0, latent = 0, rattle = null, warm0 = null;
+      const steps = Math.max(0, Math.round((o.minutes == null ? 30 : o.minutes) * 60 / dt)), Hs = () => lay.map(i => N.H[i]);
+      const note = t => { const L = packLook(P, Hs()); rows.push({ min: t / 60, face: L.face, back: L.back, mean: L.mean, melted: L.melted, base: N.T[base] }); };
+      note(0);
+      for (let s = 1; s <= steps; s++) {
+        const melt = lay.map(i => clamp(N.H[i] / (P.water / LAY * LF), 0, 1));
+        for (let i = 0; i < LAY - 1; i++) N.g[inner[i]] = layerG(P, (melt[i] + melt[i + 1]) / 2, A);
+        for (let i = 0; i < LAY; i++) {
+          const top = i === LAY - 1 ? A : 0, side = E / LAY, T = N.T[lay[i]], half = 1 / (2 * layerG(P, melt[i], A));
+          if (S.litres) { const face = (i === 0 || i === LAY - 1) ? A : 0; N.g[under[i]] = 1 / (1 / (1 / (1 / FILM + WALL) * (face + side)) + (face ? half : 0)); }
+          else {
+            const Ts = Math.min(room, T + (room - T) * 0.05), hc = POOL * hAir(room - T, 0.12), hr = hGlow(0.95, room, Ts), film = (hc * 0.7 * top + hc * side) + hr * (top + side); N.g[air[i]] = film > 0 ? 1 / (1 / film + (top ? half : 0)) : 0;      // a cold face looking up gets a little less air than an upright one
+            /* damp air also leaves water on the cold pack, and the dew gives up its own heat */
+            const dew = Math.max(0, rh * wSat(room) - wSat(Math.max(T, -20))) * LV * (hc * 0.7 * top + hc * side) / CPA; N.q[lay[i]] = dew; latent += dew * dt;
+          }
+        }
+        N.step(dt);
+        const L = packLook(P, Hs()); if (warm0 == null && L.warmest >= -0.01) warm0 = s * dt / 60; if (rattle == null && L.melted >= RATTLE) rattle = s * dt / 60;
+        if ((s * dt) % 60 < dt / 2 || s === steps) note(s * dt);
+      }
+      const L = packLook(P, Hs()), take = L.energy - H0.reduce((a, b) => a + b, 0);
+      return Object.assign(L, { on: o.on || 'wood', rows, start: Hs(), rattleMin: rattle, firstMeltMin: warm0, base: N.T[base], took: take, latent, account: { pack: take, all: N.total() - all0 } });
+    }
+    /* when does a pack first rattle, and when is it all water? minutes (null = not within `max`) */
+    function times(o) { const r = run(Object.assign({}, o, { minutes: o.max || 240 })); let gone = null; for (const q of r.rows) if (q.melted >= 0.995) { gone = q.min; break; } return { firstMelt: r.firstMeltMin, rattle: r.rattleMin, gone }; }
+    return { ON, run, times, RATTLE, pool: v => { if (v != null) POOL = v; return POOL; } };
+  })();
 
-  const MODEL0 = { INSUL, SHELL, FOIL, wallU, BOX, SEALS, LIDS, design, sunAt, coolerRun, COOK, GLAZE, REFL, ABSB, cookerRun, panelTest, boxAreas };
+  /* ============================================================
+     PACKING — which packs stand where (true geometry, seen from above; metres, origin in the middle of the box)
+     Rule: packs stand upright on the floor, one layer. The bottle basket, 10 x 10 cm, hangs in the middle from the rim.
+     Ring 1 stands against the walls; ring 2, if it fits, inside it; no pack overlaps another, the basket or a wall.
+     ============================================================ */
+  const OUT = { w: 0.32, h: 0.32 }, BASKET = { w: 0.10, h: 0.165 }, HEAD = 0.17;             // the lid is a plug that reaches down to 17 cm above the floor, just clear of the packs, as in the listed carriers [O]
+  const packing = (function () {
+    const EPS = 1e-9;
+    /* one ring just inside a square of side a: along the walls either "pinwheel" (each side owns one corner) or "two long sides, two short" */
+    function ring(a, P, no) {
+      const d = P.d, w = P.w, half = a / 2, out = [], row = (len, from, side) => { const n = Math.floor((len + EPS) / w), slack = (len - n * w) / (n + 1); for (let i = 0; i < n; i++) { const c = from + slack * (i + 1) + w * (i + 0.5), e = half - d / 2; out[side].push(side === 0 ? { x: c, y: e, turn: 0 } : side === 1 ? { x: e, y: -c, turn: 1 } : side === 2 ? { x: -c, y: -e, turn: 0 } : { x: -e, y: c, turn: 1 }); } return n; };
+      const pin = 4 * Math.floor((a - d + EPS) / w), mix = 2 * Math.floor((a + EPS) / w) + 2 * Math.floor((a - 2 * d + EPS) / w); for (let s = 0; s < 4; s++) out.push([]);
+      if (pin >= mix) for (let s = 0; s < 4; s++) row(a - d, -half, s); else { row(a, -half, 0); row(a, -half, 2); row(a - 2 * d, -half + d, 1); row(a - 2 * d, -half + d, 3); }
+      /* fill order: north, south, east, west, then again, so that a few packs share the sides out */
+      const seq = []; for (let k = 0; k < 6; k++) for (const s of [0, 2, 1, 3]) if (out[s][k]) seq.push(Object.assign({ ring: no, side: 'NESW'[s] }, out[s][k]));
+      return seq;
+    }
+    /* every place there is at wall thickness t (m) */
+    function slots(t, o) {
+      o = o || {}; const P = PACKS[o.pack || 'p4'], a0 = (o.outer || OUT.w) - 2 * t, b = o.basket || BASKET.w, out = []; let a = a0, no = 1;
+      if ((o.height || OUT.h) - t - Math.max(HEAD, P.l) < 0.02) return out;                  // no room left for a lid
+      while (a - 2 * P.d >= b - EPS) { const r = ring(a, P, no); if (!r.length) break; out.push.apply(out, r); a -= 2 * P.d; no++; }
+      return out;
+    }
+    const size = (s, P) => s.turn ? [P.d, P.w] : [P.w, P.d];
+    const hit = (ax, ay, aw, ah, bx, by, bw, bh) => Math.abs(ax - bx) < (aw + bw) / 2 - EPS && Math.abs(ay - by) < (ah + bh) / 2 - EPS;
+    /* why a list of packs does not fit ('wall', 'basket', 'pack'), or null if it does */
+    function clash(list, t, o) {
+      o = o || {}; const P = PACKS[o.pack || 'p4'], a = (o.outer || OUT.w) - 2 * t, b = o.basket || BASKET.w;
+      for (let i = 0; i < list.length; i++) { const s = list[i], [w, d] = size(s, P); if (Math.abs(s.x) + w / 2 > a / 2 + EPS || Math.abs(s.y) + d / 2 > a / 2 + EPS) return 'wall'; if (hit(s.x, s.y, w, d, 0, 0, b, b)) return 'basket'; for (let j = 0; j < i; j++) { const q = size(list[j], P); if (hit(s.x, s.y, w, d, list[j].x, list[j].y, q[0], q[1])) return 'pack'; } }
+      return null;
+    }
+    const most = (t, o) => slots(t, o).length;
+    return { slots, most, clash, size, OUT, BASKET, HEAD };
+  })();
 
+  /* ============================================================
+     SEAMS — cold, heavy air runs out of a low gap, warm air slips in at a high one (a chimney upside down)
+     Push = weight difference of the two air columns; it is spent on rubbing along the gap (thin flat slot) and on speeding
+     the air up. g m wide, L m deep, len m long, low and high alike [H] (slot flow); that the gap is even is [E].
+     ============================================================ */
+  const seams = (function () {
+    const GAPS = { taped: 0.0002, loose: 0.002 };                                             // m [E]: taped, and hand-cut boards that do not quite meet: a coin fits in
+    function flow(gap, L, len, high, Tin, Tout, wind) {
+      const r1 = rhoAir(Tin), r2 = rhoAir(Tout), push = Math.abs(r1 - r2) * G9 * high / 2 + 0.25 * r2 * (wind || 0) * (wind || 0) / 2, r = (r1 + r2) / 2; if (push <= 0 || gap <= 0) return { push: 2 * push, speed: 0, litres: 0, kg: 0, watt: 0, perK: 0 };
+      const A = 1.5 * r / 2, B = 12 * MU * L / (gap * gap), v = (-B + Math.sqrt(B * B + 4 * A * push)) / (2 * A), q = v * gap * len;
+      return { push: 2 * push, speed: v, litres: q * 1000, kg: q * r, watt: q * r * CPA * Math.abs(Tout - Tin), perK: q * r * CPA };      // push Pa over both gaps, speed m/s, litres per s, W, W/K
+    }
+    return { GAPS, flow };
+  })();
+
+  /* ============================================================
+     BOX — set-ups 3 to 6
+     Lumps: four wall columns (lid, floor, the sides beside the packs, the sides above them), each outer skin, 3 slices of
+     foam, inner skin; two rings of packs, each cut in 4 layers; cool low air and warmer high air; the bottles as an outer
+     part, a middle and a top; one small bottle that leans on a pack.
+     ============================================================ */
+  const box = (function () {
+    const SLICE = 3, LID = { white: 0.30, dark: 0.85 };                                       // share of sunlight taken in: white paint 0.25 to 0.40 [O], dark 0.80 to 0.95 [O]
+    const SHELL = { out: 1.4, inn: 0.9 };                                                     // kg of plastic skin per m2 for the box built in the lab [E]; listed boxes: o.skinKg, from their weight
+    const STRAP = 0.20, LOAD = { kg: 0.70, c: 2500 }, BASKETKG = 0.15;                        // kg; bottles, part glass, part liquid [E]; WHO's test load is 0.4 kg per litre [O]
+    /* how the inside is joined up. [E] = usual size for slow air and glow in small gaps; [F] = set on WHO Figure 3 (first hours beside an ice-pack) */
+    const J = {
+      wallPack: 11,          // wall to the pack that leans on it, W/(m2 K): about 4 mm of air plus the glow [E]
+      packPack: 12,          // pack to pack [E]
+      inside: 4,             // other inside faces to the air and to each other: slow air and part of the glow [E]
+      edge: 0.2, foot: 6,    // narrow edges of a pack count one fifth; packs on the floor stand on ribs, W/(m2 K) [E]
+      tops: 10,              // high air to the tops of the packs, a gap of 7 mm: 0.026 x 5 / 0.014 [H]
+      calm: 0.5, turn: 12,   // high air to low air, W/(m2 K): warm air on top lies still; cold air on top falls [E]
+      lidTop: 12,            // high air to the top of the basket [E]
+      side: 0.20, mid: 0.30, top: 0.15,     // W/K: outer bottles to each neighbouring pack (at most 4), outer to middle, middle to top; side [F], mid and top [E]
+      touchG: 0.05, touchAir: 0.02, touchC: 10      // the leaning bottle: to its pack, to the air (W/K), what it holds (J/K: a one-dose glass bottle) [F] Figure 3
+    };
+    const FROST = { below: -2, dose: 2 };                                                     // a bottle snaps to ice when (degrees below -2) x hours reaches 2 [E], from three published hints (report)
+    const mix = (a, b, f) => a + (b - a) * f;
+
+    /* the parts, their mass and price. o = { stuff, wall (m), packs (wanted), seam:'taped'|'loose'|gap in m, lid:'white'|'dark', pack } */
+    function parts(o) {
+      const P = PACKS[o.pack || 'p4'], W = o.outer || OUT.w, D = o.outerD || W, HH = o.height || OUT.h, S = STUFF[o.stuff || 'foam'], t = o.wall, tf = o.wallFloor || t, tl = o.wallLid || HH - tf - HEAD;
+      const a = W - 2 * t, d = D - 2 * t, h = HH - tl - tf, room = packing.slots(t, { pack: o.pack, outer: W, height: HH, basket: o.basket }), n = Math.min(o.packs == null ? room.length : o.packs, o.real ? 99 : room.length);
+      const at = o.at ? o.at : room.slice(0, n), n1 = o.real ? n : at.filter(p => p.ring === 1).length, n2 = n - n1, vol = W * D * HH - a * d * h, Ao = 2 * W * D + 2 * (W + D) * HH, Ai = 2 * a * d + 2 * (a + d) * h;
+      const kg = { wall: vol * S.rho, skin: Ao * SHELL.out + Ai * SHELL.inn, strap: STRAP, bottles: LOAD.kg * Math.pow((o.basket || BASKET.w) / BASKET.w, 2) + BASKETKG, packs: n * (P.water + P.shell) }; kg.all = kg.wall + kg.skin + kg.strap + kg.bottles + kg.packs;
+      const coins = { wall: Math.round(vol * 1000 * S.coin), skin: 8, packs: n, seam: gapOf(o) < 0.001 ? PRICE.tape : 0, lid: (o.lid || 'white') === 'white' ? PRICE.white : 0 }; coins.all = coins.wall + coins.skin + coins.packs + coins.seam + coins.lid;
+      return { P, S, W, D, HH, t, tl, tf, a, d, h, n, n1, n2, at, room: room.length, vol, Ao, Ai, kg, coins };
+    }
+    const PRICE = { tape: 2, white: 1 };                                                      // coins [E]: made up for the lab, 1 coin a pack
+    const gapOf = o => typeof o.seam === 'number' ? o.seam : seams.GAPS[o.seam || 'taped'];
+
+    /* outside weather: a number (°C) or a function of hours; sun the same (W/m2 on the flat lid) */
+    const fn = v => typeof v === 'function' ? v : () => (v || 0);
+
+    /* o: see parts(), plus
+         state:  'frozen' | 'cool' | 'warm' | { T } | { layers } (from rest.run().start) | { melted } (a pack at 0 °C, that share water)
+         out (°C or f(hours)), sun (W/m2 or f(hours)), rh (0.2), wind (m/s, 0 indoors, 1.2 walking), hours, box0 (°C the empty box starts at; the workshop is 30), load0 (5 °C)
+         open: [{ at: hours, sec }], stop (°C: end the run soon after the warmest bottle passes it), dt (s), rows (false = no time line) */
+    function run(o) {
+      const Q = parts(o), P = Q.P, N = new Net(), out = fn(o.out == null ? 43 : o.out), sun = fn(o.sun), rh = o.rh == null ? 0.2 : o.rh, hours = o.hours || 60, T0 = o.box0 == null ? 30 : o.box0, load0 = o.load0 == null ? 5 : o.load0, wind = o.wind || 0;
+      const st = o.state || 'frozen', layers = st === 'frozen' ? evenPack(P, -20) : st === 'cool' ? evenPack(P, 5) : st === 'warm' ? evenPack(P, 18) : st.layers ? st.layers.slice() : st.melted != null ? evenPack(P, 0).map(() => st.melted * P.water / LAY * LF) : evenPack(P, st.T);
+      const { a, d, h, n, n1, n2 } = Q, hp = Math.min(P.l, h), wp = P.w, per = 2 * (a + d), low = hp / h, amb = N.held(out(0)), alpha = o.absorb == null ? LID[o.lid || 'white'] : o.absorb;
+      /* the walls */
+      const edge = 0.54, Sside = h * per / Q.t + edge * 4 * h + edge * per, Slid = a * d / Q.tl + edge * per / 2 + 0.6 * Q.tl, Sfl = a * d / Q.tf + edge * per / 2 + 0.6 * Q.tf, Aside = 2 * (Q.W + Q.D) * Q.HH, Atop = Q.W * Q.D;
+      const Lm = o.skinKg ? { out: o.skinKg, inn: o.skinKg } : SHELL, cols = [
+        { key: 'lid', S: Slid, Ao: Atop, Ai: a * d, t: Q.tl }, { key: 'floor', S: Sfl, Ao: Atop, Ai: a * d, t: Q.tf },
+        { key: 'low', S: Sside * low, Ao: Aside * low, Ai: per * hp, t: Q.t }, { key: 'high', S: Sside * (1 - low), Ao: Aside * (1 - low), Ai: per * (h - hp), t: Q.t }];
+      for (const c of cols) {
+        if (c.Ai < 1e-6) c.Ai = 1e-6; if (c.S < 1e-6) c.S = 1e-6; if (c.Ao < 1e-6) c.Ao = 1e-6; const mass = c.S * c.t * c.t * Q.S.rho * Q.S.c, cap = Math.max(1, mass / SLICE);
+        c.skin = N.lump(c.Ao * Lm.out * CPL, 0, T0); c.film = N.link(amb, c.skin, 1); c.in = []; c.k = []; let prev = c.skin; for (let i = 0; i < SLICE; i++) { const x = N.lump(cap, 0, T0); c.k.push(N.link(prev, x, 1)); c.in.push(x); prev = x; } c.inner = N.lump(c.Ai * Lm.inn * CPL, 0, T0); c.k.push(N.link(prev, c.inner, 1));
+      }
+      /* the packs, ring by ring; layer 0 faces the wall */
+      const A1 = P.l * P.w, rings = []; for (const m of [n1, n2]) { const r = { n: m, lay: [], in: [] }; if (m) { for (let i = 0; i < LAY; i++) { const x = N.lump(m * P.shell * CPL / LAY, m * P.water / LAY, 0); N.H[x] = m * layers[i]; N.T[x] = tempOf(N.C[x], N.m[x], N.H[x]); r.lay.push(x); } for (let i = 0; i < LAY - 1; i++) r.in.push(N.link(r.lay[i], r.lay[i + 1], 1)); } rings.push(r); }
+      const airLow = N.lump(40, 0, T0), airHigh = N.lump(20 + a * d * (h - hp) * 1200, 0, T0), hi = J.inside, cl = cols[0], cf = cols[1], cs = cols[2], ch = cols[3];      // 40 J/K: a little air and the basket's wires
+      const face = (x, r, i, g) => { if (g > 0) { const l = N.link(x, r.lay[i], g); half.push([l, r, i, g]); } }, half = [];      // links into a pack also cross half a layer: set every step
+      const R1 = rings[0], R2 = rings[1], cover = Math.min(1, n1 * wp / per), both = Math.min(n1, n2) * A1;
+      if (n1) { face(cs.inner, R1, 0, J.wallPack * n1 * A1); if (n2) { face(R2.lay[0], R1, LAY - 1, J.packPack * both); } face(airLow, R1, LAY - 1, hi * (n1 * A1 - both)); for (let i = 0; i < LAY; i++) { N.link(airLow, R1.lay[i], hi * J.edge * n1 * 2 * P.d * P.l / LAY); N.link(airHigh, R1.lay[i], J.tops * n1 * P.d * wp / LAY); N.link(cf.inner, R1.lay[i], J.foot * n1 * P.d * wp / LAY); } }
+      if (n2) { face(airLow, R2, LAY - 1, hi * n2 * A1); for (let i = 0; i < LAY; i++) { N.link(airLow, R2.lay[i], hi * J.edge * n2 * 2 * P.d * P.l / LAY); N.link(airHigh, R2.lay[i], J.tops * n2 * P.d * wp / LAY); N.link(cf.inner, R2.lay[i], J.foot * n2 * P.d * wp / LAY); } }
+      N.link(cs.inner, airLow, hi * cs.Ai * (1 - cover)); N.link(cf.inner, airLow, hi * Math.max(0.004, a * d - n * P.d * wp)); N.link(ch.inner, airHigh, hi * ch.Ai); const lidIn = N.link(cl.inner, airHigh, 5 * cl.Ai), swap = N.link(airHigh, airLow, 1);
+      /* the bottles */
+      const B = o.basket || BASKET.w, bh = Math.min(BASKET.h, h), Cl = (o.loadKg == null ? LOAD.kg * Math.pow(B / BASKET.w, 2) : o.loadKg) * LOAD.c, bSide = N.lump(Cl * 0.5, 0, load0), bMid = N.lump(Cl * 0.25, 0, load0), bTop = N.lump(Cl * 0.25, 0, load0), bTouch = N.lump(J.touchC, 0, load0);
+      N.link(airLow, bSide, hi * 4 * B * bh * 0.75 + hi * B * B); N.link(bSide, bMid, J.mid); N.link(bMid, bTop, J.top); N.link(airHigh, bTop, J.lidTop * B * B); N.link(airLow, bTop, hi * 4 * B * bh * 0.25); N.link(airLow, bTouch, J.touchAir);
+      const near = n2 ? R2 : R1; if (n) { face(bSide, near, LAY - 1, J.side * Math.min(1, near.n / 4) * 4); face(bTouch, near, LAY - 1, J.touchG); }
+      /* seams and an open lid */
+      const gap = gapOf(o), lenS = per, wet = (To, Ti) => { const dw = rh * wSat(To) - wSat(Ti); return dw > 0 && To > Ti ? dw * LV : 0; };      // J per kg of air that comes in: dew
+      const leakIn = N.link(amb, airHigh, 0, true), leakThru = N.link(airHigh, airLow, 0, true), leakIn2 = N.link(amb, airLow, 0, true), leakThru2 = N.link(airLow, airHigh, 0, true), lidOpen = N.link(amb, airHigh, 0), lidSee = N.link(amb, bTop, 0);
+      const path = { lid: 0, floor: 0, sides: 0, sun: 0, seams: 0, open: 0 }, start = N.total(), rows = [], ev = (o.open || []).slice().sort((x, y) => x.at - y.at).map(e => ({ a: e.at * HOUR, b: e.at * HOUR + e.sec })), end = hours * HOUR;
+      const bot = { touch: { x: bTouch, dose: 0, froze: null, min: load0, max: load0 }, middle: { x: bMid, dose: 0, froze: null, min: load0, max: load0 }, lid: { x: bTop, dose: 0, froze: null, min: load0, max: load0 }, side: { x: bSide, dose: 0, froze: null, min: load0, max: load0 } };
+      const grace = o.grace == null ? 1 : o.grace, cross = { warm10: null, warm20: null, cold0: null, iceGone: null }, vac = [bSide, bMid, bTop]; let up = null, t = 0, dtBase = o.dt || 60, prevHot = Math.max(load0), prevCold = load0, prevIce = null, hotKey = null, steps = 0, sweeps = 0;
+      const ice = () => { let s = 0, tot = 0; for (const r of rings) for (const x of r.lay) { tot += N.m[x]; s += N.m[x] * (1 - clamp(N.H[x] / (N.m[x] * LF), 0, 1)); } return tot ? s / tot : 0; };
+      const ringT = r => r.n ? r.lay.reduce((s, x) => s + N.T[x], 0) / LAY : null;
+      let seamAt = out(0), F0 = 0; const note = () => { if (o.rows === false) return; const hr = t / HOUR; rows.push({ h: hr, out: N.T[amb], sun: sun(hr), touch: n ? N.T[bTouch] : N.T[bSide], middle: N.T[bMid], lid: N.T[bTop], side: N.T[bSide], airLow: N.T[airLow], airHigh: N.T[airHigh], ice: ice(), leak: F0, pack1: ringT(R1), pack2: ringT(R2), packFace: n ? N.T[near.lay[LAY - 1]] : null, skin: { lid: N.T[cl.skin], floor: N.T[cf.skin], side: N.T[cs.skin], sideHigh: N.T[ch.skin], seam: seamAt }, inner: { lid: N.T[cl.inner], floor: N.T[cf.inner], side: N.T[cs.inner], sideHigh: N.T[ch.inner] } }); };
+      note(); prevIce = ice();
+      while (t < end - 1e-6) {
+        /* small steps while the packs warm up, longer ones later; never across the moment a lid opens or shuts */
+        let dt = t < HOUR ? dtBase : t < 4 * HOUR ? dtBase * 2 : dtBase * 5; let lidUp = false; for (const e of ev) { if (t >= e.a - 1e-6 && t < e.b - 1e-6) { lidUp = true; dt = Math.min(dt, 30, e.b - t); } else if (e.a > t + 1e-6) dt = Math.min(dt, e.a - t); } dt = Math.min(dt, end - t);
+        const hr = (t + dt) / HOUR, To = out(hr); N.T[amb] = To;
+        for (const c of cols) {
+          const Ts = N.T[c.skin], hc = wind > 0 ? 6.7 * Math.sqrt(wind) : hAir(To - Ts, 0.3), hr2 = hGlow(0.9, To, Ts); N.g[c.film] = (hc + hr2) * c.Ao;      // 6.7 v^0.5: air along a flat face 0.32 m long [H]
+          for (let i = 0; i <= SLICE; i++) { const from = i === 0 ? c.skin : c.in[i - 1], to = i === SLICE ? c.inner : c.in[i], k = o.k ? o.k * (1 + (o.warmK || WARM) * ((N.T[from] + N.T[to]) / 2 - 24)) : kOf(o.stuff || 'foam', o, (N.T[from] + N.T[to]) / 2); N.g[c.k[i]] = k * c.S * SLICE * (i === 0 || i === SLICE ? 2 : 1); }
+        }
+        const S = sun(hr) * alpha * Atop; N.q[cl.skin] = S;
+        const melt = r => r.lay.map(x => clamp(N.H[x] / (N.m[x] * LF), 0, 1)); for (const r of rings) if (r.n) { r.f = melt(r); for (let i = 0; i < LAY - 1; i++) N.g[r.in[i]] = r.n * layerG(P, (r.f[i] + r.f[i + 1]) / 2, A1); }
+        for (const [l, r, i, g] of half) N.g[l] = 1 / (1 / g + 1 / (2 * r.n * layerG(P, r.f[i], A1)));
+        N.g[swap] = a * d * (N.T[airHigh] > N.T[airLow] ? J.calm : J.turn); N.g[lidIn] = cl.Ai * (N.T[cl.inner] > N.T[airHigh] ? 5 : 8);
+        /* the leak: with it, damp air brings in the heat of its dew */
+        const Ti = (N.T[airLow] + N.T[airHigh]) / 2, F = seams.flow(gap, (Q.tf + Q.tl) / 2, lenS, h, Ti, To, wind), hot = To > Ti, dewS = F.kg * wet(To, Math.max(0, N.T[airLow])); N.g[leakIn] = hot ? F.perK : 0; N.g[leakThru] = hot ? F.perK : 0; N.g[leakIn2] = hot ? 0 : F.perK; N.g[leakThru2] = hot ? 0 : F.perK;
+        /* the open lid: warm air above lies still over cold (2 W/m2K, more in wind); over a warm box cold air falls in (15). The glow of the surroundings also shines in. [E] */
+        const gLid = lidUp ? a * d * (To > N.T[airHigh] ? 2 + 2 * wind : 15) : 0, dewO = lidUp ? gLid / CPA * wet(To, Math.max(0, N.T[airHigh])) : 0; N.g[lidOpen] = gLid + (lidUp ? 5.5 * Math.max(0, a * d - B * B) : 0); N.g[lidSee] = lidUp ? 5.5 * B * B : 0;
+        N.q[airLow] = dewS; N.q[airHigh] = dewO;
+        sweeps += N.step(dt, 1e-4); steps++; t += dt;
+        /* the sun's share is what gets through; the lid gives the rest back to the air */ { const U = N.g[cl.k[1]] / SLICE, viaSun = S * U / (U + N.g[cl.film]); path.sun += viaSun * dt; path.lid += (N.F[cl.film] + S - viaSun) * dt; } path.floor += N.F[cf.film] * dt; path.sides += (N.F[cs.film] + N.F[ch.film]) * dt;
+        /* moving air: what comes in minus what goes out, at the temperature of the place it leaves from */
+        F0 = F.litres; seamAt = F.perK > 1e-9 ? To + ((hot ? N.T[airLow] : N.T[airHigh]) - To) * Math.exp(-1.6 * (o.k || kOf(o.stuff || 'foam', o, 25)) * lenS / F.perK) : To;      /* the line along the seam where air runs out: the slower it creeps, the more the wall warms it on the way [E] */
+        const TL = N.T[airLow], TH = N.T[airHigh], net = hot ? F.perK * (To - TL) : F.perK * (To - TH); path.seams += (net + dewS) * dt; path.open += (N.F[lidOpen] + N.F[lidSee] + dewO) * dt;
+        const hotNow = Math.max(N.T[bSide], N.T[bMid], N.T[bTop]), coldNow = Math.min(N.T[bSide], N.T[bMid], N.T[bTop]), when = (p, q, lim) => (t - dt + dt * clamp((lim - p) / (q - p), 0, 1)) / HOUR;
+        if (hotNow < 10) up = null; else if (up == null) up = when(prevHot, hotNow, 10); if (cross.warm10 == null && up != null && t / HOUR - up >= grace) { cross.warm10 = up; hotKey = N.T[bTop] >= hotNow - 1e-9 ? 'lid' : N.T[bMid] >= hotNow - 1e-9 ? 'middle' : 'side'; }
+        if (cross.warm20 == null && hotNow >= 20) cross.warm20 = when(prevHot, hotNow, 20); if (cross.cold0 == null && coldNow <= 0) cross.cold0 = when(prevCold, coldNow, 0); prevHot = hotNow; prevCold = coldNow;
+        const iceNow = ice(); if (cross.iceGone == null && prevIce > 0 && iceNow <= 0.002) cross.iceGone = t / HOUR; prevIce = iceNow;
+        for (const k in bot) { const b = bot[k], T = N.T[b.x]; if (k === 'touch' && !n) continue; if (T < b.min) { b.min = T; b.minAt = t / HOUR; } if (T > b.max) b.max = T; if (T < 10) b.up = null; else { if (b.up == null) b.up = t / HOUR; if (b.warmAt == null && t / HOUR - b.up >= grace) b.warmAt = b.up; } if (T < FROST.below) b.dose += (FROST.below - T) * dt / HOUR; if (b.froze == null && b.dose >= FROST.dose) b.froze = t / HOUR; }
+        note(); if (o.stop != null && cross.warm10 != null && hotNow > o.stop) break;
+      }
+      const gain = N.total() - start, sum = path.lid + path.sun + path.floor + path.sides + path.seams + path.open;
+      return { rows, bottles: bot, hours: cross.warm10, hours20: cross.warm20, hoursTo0: cross.cold0, iceGone: cross.iceGone, warmest: hotKey, ran: t / HOUR, path, gain, balance: gain - sum, ice: ice(), frozen: ['touch', 'side', 'middle', 'lid'].filter(k => bot[k].froze != null), firstFrost: Math.min.apply(null, Object.keys(bot).map(k => bot[k].froze == null ? Infinity : bot[k].froze)), kg: Q.kg, coins: Q.coins, packs: n, room: Q.room, at: Q.at, steps, sweeps, end: N.H.slice() };
+    }
+    return { run, parts, gapOf, J, LID, SHELL, PRICE, FROST, LOAD, SLICE };
+  })();
+  /* ============================================================
+     1 · MATERIALS — ice (or a can of hot tea) with and without a coat, in a dry room
+     Law: energy passes the coat in proportion to k x area / thickness x difference; slow air and the glow act outside.
+     Simplified: the ice starts wet, at 0 °C; melted water runs off; the coat is soft and stays against the ice as it shrinks,
+     with half a millimetre of wet film and air between; the room is so dry that no dew forms.
+     ============================================================ */
+  const materials = (function () {
+    const ICE = { a: 0.19, b: 0.12, c: 0.034 }, CAN = { r: 0.033, h: 0.115, kg: 0.33 }, FIT0 = 65, LAYERS = 5, M0 = ICE.a * ICE.b * ICE.c * RHOI;      // FIT0 W/(m2 K), film between coat and ice [E]
+    const area = t => 2 * ((ICE.a + 2 * t) * (ICE.b + 2 * t) + (ICE.a + 2 * t) * (ICE.c + 2 * t) + (ICE.b + 2 * t) * (ICE.c + 2 * t));
+    const canArea = t => 2 * Math.PI * (CAN.r + t) * (CAN.h + 2 * t) + 2 * Math.PI * (CAN.r + t) * (CAN.r + t);
+    /* the ice melts back evenly on all sides: share of ice left -> share of its skin left */
+    const SHRINK = (() => { const xs = [], ys = []; for (let i = 60; i >= 0; i--) { const x = ICE.c / 2 * i / 60; xs.push((ICE.a - 2 * x) * (ICE.b - 2 * x) * (ICE.c - 2 * x) / (ICE.a * ICE.b * ICE.c)); ys.push(2 * ((ICE.a - 2 * x) * (ICE.b - 2 * x) + (ICE.a - 2 * x) * (ICE.c - 2 * x) + (ICE.b - 2 * x) * (ICE.c - 2 * x)) / area(0)); } return f => table(xs, ys, f); })();
+    /* resistance x k of the coat from its inside out to depth x (1/m) */
+    const depth = (tea, x) => x <= 0 ? 0 : 1 / (tea ? 2 * Math.PI * CAN.h / Math.log(1 + x / CAN.r) + 2 * Math.PI * CAN.r * CAN.r / x + 0.54 * 4 * Math.PI * CAN.r : wallShape(ICE.a, ICE.b, ICE.c, x));
+    /* the coat as it is after squashing: o.thick is what was put on (m), squash how many times thinner the clamp makes it (wool only) */
+    const coatOf = o => { const S = STUFF[o.coat]; if (!S) return null; const sq = o.coat === 'wool' ? clamp(o.squash || 1, 1, 3) : 1; return { S, t: S.sheet || o.thick / sq, squash: sq, k: kOf(o.coat, { squash: sq, prick: o.prick }, 20) }; };
+    /* one block. o = { coat ('none' or a key of STUFF), thick (m), squash, prick, tea, room (43; tea 30), minutes (90), coat0 (30 °C, the bench), dt } */
+    function run(o) {
+      const FIT = o.film || FIT0, tea = !!o.tea, room = o.room == null ? (tea ? 30 : 43) : o.room, C = coatOf(o), dt = o.dt || 30, N = new Net(), amb = N.held(room), T0 = tea ? (o.tea0 || 90) : 0, core = tea ? N.lump(CAN.kg * CW, 0, T0) : N.lump(0.001, M0, 0), A0 = tea ? canArea(0) : area(0);
+      const at = [], t = C ? C.t : 0, Ao = tea ? canArea(t) : area(t), n = C ? (C.S.sheet ? 1 : LAYERS) : 0, c0 = o.coat0 == null ? 30 : o.coat0; let vol = Ao * t;
+      if (C) for (let i = 0; i < n; i++) { const x0 = t * i / n, x1 = t * (i + 1) / n, v = tea ? Math.PI * ((CAN.r + x1) ** 2 * (CAN.h + 2 * x1) - (CAN.r + x0) ** 2 * (CAN.h + 2 * x0)) : (ICE.a + 2 * x1) * (ICE.b + 2 * x1) * (ICE.c + 2 * x1) - (ICE.a + 2 * x0) * (ICE.b + 2 * x0) * (ICE.c + 2 * x0); at.push(N.lump(v * C.S.rho * C.squash * C.S.c, 0, c0)); }
+      const mids = at.map((x, i) => depth(tea, t * (i + 0.5) / n)), whole = depth(tea, t), base = [], links = [];
+      if (C) { links.push(N.link(at[0], core, 1)); base.push(1 / (1 / (FIT * A0) + mids[0] / C.k)); for (let i = 1; i < n; i++) { links.push(N.link(at[i], at[i - 1], 1)); base.push(C.k / (mids[i] - mids[i - 1])); } }
+      const outer = C ? at[n - 1] : core, film = N.link(amb, outer, 1), last = C ? (whole - mids[n - 1]) / C.k : 0, e = C ? C.S.e : tea ? 0.92 : 0.966;      // glow: painted can; wet ice 0.966 [O]
+      const rows = [], E0 = N.total(); let skin = C ? c0 : T0, t0 = 0, inn = 0, gone = null; const steps = Math.round((o.minutes == null ? 90 : o.minutes) * 60 / dt), left = () => tea ? 1 : clamp(1 - N.H[core] / (M0 * LF), 0, 1);
+      const note = () => { const f = left(); rows.push({ min: t0 / 60, left: f, water: (1 - f) * M0 * 1000, tea: tea ? N.T[core] : null, skin, layers: at.map(x => N.T[x]) }); }; note();
+      for (let s = 0; s < steps; s++) {
+        const f = left(), sh = tea ? 1 : Math.max(0.02, SHRINK(f)); if (!tea && f <= 0) { if (gone == null) gone = t0 / 60; t0 += dt; if (t0 % 60 < dt / 2) note(); continue; }
+        for (let i = 0; i < links.length; i++) N.g[links[i]] = base[i] * sh;
+        const hc = hAir(room - skin, 0.12), hr = hGlow(e, room, skin), g = (hc + hr) * Ao * sh, G = last ? 1 / (1 / g + last / sh) : g; N.g[film] = G; N.step(dt); inn += N.F[film] * dt; t0 += dt;
+        skin = room - G * (room - N.T[outer]) / g; if (t0 % 60 < dt / 2) note();
+      }
+      const f = left(); return { coat: o.coat || 'none', tea, rows, left: f, water: (1 - f) * M0 * 1000, teaT: tea ? N.T[core] : null, skin, layers: at.map(x => N.T[x]), goneMin: gone, thick: t, k: C ? C.k : null, balance: N.total() - E0 - inn, watts: tea ? null : (1 - f) * M0 * LF / (steps * dt) };
+    }
+    /* the race and its answer. "same" = within 8 in 100 of the ice, or within 4 °C for tea */
+    function race(o) { const bare = run(Object.assign({}, o, { coat: 'none' })), coat = run(o), d = o.tea ? coat.teaT - bare.teaT : (coat.left - bare.left) * 100, lim = o.tea ? 4 : 8; return { bare, coat, gap: d, answer: Math.abs(d) <= lim ? 'same' : d > 0 ? 'coat' : 'bare' }; }
+    return { ICE, CAN, M0, run, race, area, coatOf };
+  })();
+
+  /* ============================================================
+     2 · DEFINE — which bottles go bad?
+     Heat: the sticker darkens at a rate that grows with warmth (Arrhenius law through two published points).
+     Frost: ice forms once a bottle has been below -2 °C long enough (the same rule as in the box). Ice spoils the needle kind,
+     not the polio drops.
+     ============================================================ */
+  const define = (function () {
+    const HOLES = [-15, -10, -5, 2, 5, 8, 15, 20, 25, 30, 37, 45];
+    /* days until the sticker reaches its end [O] WHO/PQS/E006/IN05.4 table 1a */
+    const KINDS = { needle: { name: 'needle kind', points: [[37, 30], [25, 193]], frost: true }, polio: { name: 'polio drops', points: [[37, 2], [5, 225]], frost: false } };
+    const law = {}; for (const k in KINDS) { const [[T1, d1], [T2, d2]] = KINDS[k].points; const E = Math.log(d2 / d1) / (1 / (T2 + K0) - 1 / (T1 + K0)); law[k] = { E, T1, d1 }; }
+    const daysTo = (kind, Tc) => law[kind].d1 * Math.exp(law[kind].E * (1 / (Tc + K0) - 1 / (law[kind].T1 + K0)));
+    /* hours to turn to ice at a steady Tc: cool to -2 °C and gather the dose; null = stays liquid */
+    const hoursToIce = Tc => Tc >= -2 ? null : 0.5 * Math.log((8 - Tc) / (-2 - Tc)) + box.FROST.dose / (-2 - Tc) + 1.2 * 10 / (-Tc);      // half-hour time constant and 1.2 h of turning to ice at -10 °C [E], set to give the published 110 to 130 min there [O]
+    function bottle(kind, Tc, days) {
+      const share = days / daysTo(kind, Tc), hi = hoursToIce(Tc), ice = hi != null && days * 24 >= hi, heat = share >= 1, frost = ice && KINDS[kind].frost;
+      return { T: Tc, share, dark: clamp(share, 0, 1.25), ice, heat, frost, good: !heat && !frost, shake: ice ? 'flakes' : 'milky', limit: daysTo(kind, Tc) };      // dark: 0 pale, 1 as dark as the ring; even darkening is [E]
+    }
+    /* six places -> bottles, answer to the prediction, and the safe band between tested places */
+    function tray(o) {
+      const b = o.places.map(T => bottle(o.kind, T, o.days)).sort((x, y) => x.T - y.T), cold = b.some(x => x.frost), hot = b.some(x => x.heat), good = b.filter(x => x.good);
+      const lo = good.length ? good[0].T : null, hiT = good.length ? good[good.length - 1].T : null, below = b.filter(x => x.frost).map(x => x.T), above = b.filter(x => x.heat).map(x => x.T);
+      return { bottles: b, answer: cold && hot ? 'both' : cold ? 'cold' : hot ? 'hot' : 'none', band: { safe: [lo, hiT], coldEdge: below.length ? [Math.max.apply(null, below), lo] : null, warmEdge: above.length ? [hiT, Math.min.apply(null, above)] : null } };
+    }
+    /* settling in the shake test: height of the clear layer, 0 to 1, t minutes after shaking [E] shape; the test takes 5 to 15 min [O] */
+    const clearAt = (frozen, min) => 1 - Math.exp(-min / (frozen ? 4 : 120));
+    return { HOLES, KINDS, daysTo, hoursToIce, bottle, tray, clearAt };
+  })();
+
+  /* ============================================================
+     ROADS and PREDICTIONS (tabs 3 to 6)
+     ============================================================ */
+  const roads = (function () {
+    const wave = (lo, hi, h) => lo + (hi - lo) * (1 + Math.cos(2 * Math.PI * (h - 14) / 24)) / 2, day = h => { const x = ((h % 24) + 24) % 24; return x > 6 && x < 18 ? Math.sin(Math.PI * (x - 6) / 12) : 0; };      // warmest at 14:00, sun from 6 to 18
+    /* start = clock hour; out °C, sun W/m2 on a flat lid, rh, wind = walking pace 1.2 m/s. All three roads are [E] */
+    const ROADS = {
+      desert: { name: 'desert', start: 6, hours: 12, out: h => wave(28, 43, h + 6), sun: h => 950 * day(h + 6), rh: 0.15, wind: 1.2 },
+      forest: { name: 'river forest', start: 6, hours: 30, out: h => wave(24, 32, h + 6), sun: 0, rh: 0.85, wind: 1.2 },
+      pass: { name: 'mountain pass', start: 6, hours: 24, out: h => wave(-22, -18, h + 6), sun: 0, rh: 0.5, wind: 1.2 }
+    };
+    const HOT = { out: 43, sun: 0, rh: 0.1, wind: 0 }, LAMP = 600;                            // the hot room; LAMP: a sun lamp over it, W/m2 [E]
+    const RESTED = { melted: RATTLE };
+    /* walk a box down a road. Out: hours safe (first loss by warmth or frost), why, spare hours */
+    function walk(o, road) { const R = ROADS[road], r = box.run(Object.assign({}, o, { out: R.out, sun: R.sun, rh: R.rh, wind: R.wind, hours: o.beyond ? R.hours + o.beyond : R.hours })), warm = r.hours == null ? Infinity : r.hours, safe = Math.min(warm, r.firstFrost); return Object.assign(r, { safe: Math.min(safe, r.ran), lost: safe <= R.hours, why: safe > R.hours ? null : r.firstFrost < warm ? 'frost' : 'warmth', spare: Math.min(safe, r.ran) - R.hours, arrives: safe > R.hours }); }
+    return { ROADS, HOT, LAMP, RESTED, walk };
+  })();
+  const predict = (function () {
+    const TOOHEAVY = 8, hot = o => box.run(Object.assign({ state: roads.RESTED, rows: false, stop: 12, hours: 90 }, roads.HOT, o)), hoursOf = r => r.hours == null ? r.ran : r.hours;
+    /* 3: which wall keeps cold longest? o.fill: 'fill' or a number of packs. o.kgMax: leave out boxes that are too heavy.
+       Within 1 hour counts as no difference. */
+    function wall(o) {
+      const list = (o.walls || [2, 4, 6, 8]).map(cm => { const r = hot(Object.assign({}, o, { wall: cm / 100, packs: o.fill === 'fill' || o.fill == null ? undefined : o.fill })); return { cm, hours: hoursOf(r), packs: r.packs, kg: r.kg.all, coins: r.coins.all, tooHeavy: r.kg.all > TOOHEAVY }; });
+      const ok = list.filter(x => !o.kgMax || x.kg <= o.kgMax); if (!ok.length) return { list, answer: 'none', lead: 0 }; const best = ok.reduce((a, b) => b.hours > a.hours ? b : a), next = ok.filter(x => x !== best).reduce((a, b) => b.hours > a.hours ? b : a, { hours: -9 });
+      return { list, answer: best.hours - next.hours < 1 ? 'same' : best.cm, lead: best.hours - next.hours };
+    }
+    /* 4: what is spoiled before evening (12 h)? 'frost' (the bottle on the pack is always the first), 'warmth' (always the one under the lid), 'both', 'none' */
+    function first(o, hours) {
+      const H = hours || 12, r = box.run(Object.assign({}, roads.ROADS.desert, { hours: H }, o)), loss = []; for (const k of ['touch', 'middle', 'lid']) { const b = r.bottles[k]; if (b.froze != null && b.froze <= H) loss.push({ k, at: b.froze, why: 'frost' }); if (b.warmAt != null && b.warmAt <= H) loss.push({ k, at: b.warmAt, why: 'warmth' }); }
+      loss.sort((a, b) => a.at - b.at || (a.k === 'touch' ? -1 : 1)); const ice = loss.some(x => x.why === 'frost'), warm = loss.some(x => x.why === 'warmth'); return { run: r, loss, answer: ice && warm ? 'both' : ice ? 'frost' : warm ? 'warmth' : 'none', where: loss[0] ? loss[0].k : null };
+    }
+    /* what the logger saw: samples every `step` hours at one place, and its verdict */
+    const logger = (r, place, step) => { const out = []; let k = 0; for (let h = 0; h <= r.ran + 1e-9; h += step) { while (k < r.rows.length - 1 && r.rows[k + 1].h <= h + 1e-9) k++; const a = r.rows[k], b = r.rows[Math.min(k + 1, r.rows.length - 1)], w = b.h > a.h ? clamp((h - a.h) / (b.h - a.h), 0, 1) : 0; out.push({ h, T: a[place] + (b[place] - a[place]) * w }); } return { dots: out, tooCold: out.some(d => d.T < 0), tooWarm: out.some(d => d.T > 10) }; };
+    /* 5: two boxes, one road. Boxes that differ by less than half an hour tie */
+    function compare(A, B, road) { const a = roads.walk(Object.assign({ rows: false, beyond: 30 }, A), road), b = roads.walk(Object.assign({ rows: false, beyond: 30 }, B), road); return { a, b, answer: a.arrives && b.arrives ? 'both' : a.arrives ? 'first' : b.arrives ? 'second' : 'neither', further: Math.abs(a.safe - b.safe) < 0.5 ? 'same' : a.safe > b.safe ? 'first' : 'second' }; }
+    /* 6: one repair. Hours gained by each; one that cannot be fitted gains nothing. All within 1 hour of each other = same */
+    function repair(o) {
+      const base = hot(o), h0 = hoursOf(base), n = base.packs, t = o.wall, out = {}, gain = (key, x, fits) => { const r = fits ? hot(Object.assign({}, o, x)) : base; out[key] = { gain: fits ? hoursOf(r) - h0 : 0, fits, hours: hoursOf(r), kg: r.kg.all, coins: r.coins.all - base.coins.all }; };
+      gain('seams', { seam: 'taped' }, box.gapOf(o) > seams.GAPS.taped); gain('wall', { wall: t + 0.01, packs: n }, t + 0.01 <= 0.0801 && packing.most(t + 0.01) >= n); gain('packs', { packs: n + 2 }, packing.most(t) >= n + 2); gain('white', { lid: 'white' }, (o.lid || 'white') !== 'white');
+      const L = Object.keys(out).map(k => [k, out[k].gain]).sort((a, b) => b[1] - a[1]); return { base: h0, gains: out, answer: L[0][1] - L[1][1] < 1 ? 'same' : L[0][0], lead: L[0][1] - L[1][1] };
+    }
+    return { wall, first, logger, compare, repair, TOOHEAVY };
+  })();
+  return { K0, LF, CI, CW, wSat, rhoAir, hAir, hGlow, Net, energyAt, tempOf, wallShape, STUFF, kWool, kOf, PACKS, LAY, packLook, evenPack, rest, packing, seams, box, materials, define, roads, predict };
+})(Math, Infinity);
+
+  const { box: BX, packing: PK, materials: MT, define: DF, roads: RD, rest: RS, predict: PD } = G6C5;
+  const f0 = v => v.toFixed(0), f1 = v => v.toFixed(1), Cap = s => s[0].toUpperCase() + s.slice(1), GOOD = 'vaccine';      // the one place where the cargo is named
+  const lerpN = (a, b, u) => a + (b - a) * u, ease = u => u * u * (3 - 2 * u), hsh = (i, k) => { const v = Math.sin(i * 12.9898 + k * 78.233) * 43758.5453; return v - Math.floor(v); };
+  const st = (v, q, a, b) => +clamp(Math.round(v / q) * q, a, b).toFixed(4), deg = T => (T < -0.5 ? '−' : '') + Math.abs(T).toFixed(0) + ' °C', deg1 = T => (T < -0.05 ? '−' : '') + Math.abs(T).toFixed(1) + ' °C';
+  const hrs = h => h == null ? 'more than 60 h' : h < 1 ? Math.max(5, Math.round(h * 12) * 5) + ' min' : h < 9.95 ? h.toFixed(1) + ' h' : h.toFixed(0) + ' h', cm = t => +(t * 100).toFixed(1) + ' cm', kg = v => v.toFixed(1) + ' kg';
   /* ============================================================
      SET-UPS, STATE
      ============================================================ */
   const SETUPS = [
-    { value: 'materials', label: 'Test the materials: U-values', teaches: ['C5.1'] },
-    { value: 'define', label: 'Define it: criteria and constraints', teaches: ['C5.2'] },
-    { value: 'build', label: 'Build it: choose every layer', teaches: ['C5.3'] },
-    { value: 'test', label: 'Test it for hours', teaches: ['C5.4'] },
-    { value: 'compare', label: 'Compare two designs', teaches: ['C5.5'] },
-    { value: 'redesign', label: 'Find the leak, redesign', teaches: ['C5.6'] }
+    { value: 'materials', label: 'A coat for the ice', teaches: ['C5.1'] },
+    { value: 'define', label: 'Which bottles go bad?', teaches: ['C5.2'] },
+    { value: 'build', label: 'Cut, stack, shut the lid', teaches: ['C5.3'] },
+    { value: 'test', label: 'Twelve hours on the road', teaches: ['C5.4'] },
+    { value: 'compare', label: 'Two boxes, three roads', teaches: ['C5.5'] },
+    { value: 'redesign', label: 'One repair only', teaches: ['C5.6'] }
   ];
+  const WALLS = { foam: 'white foam', wool: 'wool', card: 'cardboard', plastic: 'solid plastic', panel: 'empty steel panel' };
+  const COATS = { wool: 'wool blanket', foam: 'white foam', plastic: 'solid plastic', card: 'cardboard', metal: 'painted metal', foil: 'shiny foil', panel: 'empty steel panel' };
   const BASE = {
-    setup: 'build', device: 'cooler',
-    pmat: 'foam', pcm: 5, pfoil: false, pTh: 60,
-    mat: 'foam', cm: 5, foil: false, seal: 'poor', lid: 'white', glaze: 'single', refl: 1, absb: 'black',
-    tH: 24, tT: 90, budget: 20, maxm: 6,
-    Ta: 30, ice: 2, Gpk: 0, sunC: 900,
-    alt: 'cheap', fix: 'auto'
+    setup: 'materials', auto: '',
+    coat: 'wool', thick: 0.02, squash: 1, prick: false, tea: false, mv: 'bench',
+    kind: 'needle', days: 1,
+    mw: 'four', fit: 18, stuff: 'foam', wall: 0.03, np: 4, basket: 0.10, seam: 'taped', lid: 'white',
+    box: 'A', pk: 'ice', on: 'wood', rest: 0, place: 'middle', step: 1, open: 0,
+    road: 'desert', b1: 'C', b2: 'D', pk2: 'ice', want: 'hours',
+    rbox: 'B', fix: 'wall', view: 'eye', lamps: true
   };
   function preset(o) { return Object.assign({}, BASE, o); }
   const is = (...v) => S => v.indexOf(S.p.setup) >= 0;
-  const dev = d => S => S.p.setup !== 'materials' && S.p.device === d;
-  const ALTS = {
-    cooler: { cheap: { name: 'Cardboard 3 cm, loose lid', d: { mat: 'card', cm: 3, foil: false, seal: 'poor', lid: 'white' } }, standard: { name: 'Polystyrene 5 cm, gasket', d: { mat: 'foam', cm: 5, foil: false, seal: 'good', lid: 'white' } }, premium: { name: 'Polyurethane 6 cm, foil, gasket', d: { mat: 'pu', cm: 6, foil: true, seal: 'good', lid: 'white' } } },
-    cooker: { cheap: { name: 'No glass, no reflector', d: { glaze: 'none', refl: 0, absb: 'black', mat: 'card', cm: 2, foil: true, seal: 'poor' } }, standard: { name: 'Single glass, one reflector', d: { glaze: 'single', refl: 1, absb: 'black', mat: 'card', cm: 3, foil: true, seal: 'good' } }, premium: { name: 'Double glass, four reflectors', d: { glaze: 'double', refl: 4, absb: 'black', mat: 'foam', cm: 5, foil: true, seal: 'good' } } }
-  };
-  function designOf(p, which) {
-    const d = { device: p.device, mat: p.mat, cm: p.cm, foil: p.foil, seal: p.seal, lid: p.lid, glaze: p.glaze, refl: p.refl, absb: p.absb };
-    if (which === 'B') Object.assign(d, ALTS[p.device][p.alt].d);
-    if (which === 'fixed') Object.assign(d, fixOf(p, d));
-    return d;
-  }
-  /* the redesign: the change the evidence points to (auto: the largest heat path) */
-  function leaks(p, d) {
-    if (p.device === 'cooler') { const D = design(d); return [['walls', D.UA], ['lid seal', D.seal]]; }
-    const D = design(d), G = GLAZE[d.glaze]; return [['glazing', G.U * COOK.ap], ['walls', D.UA * 0.6], ['lid seal', D.seal], ['sunlight wasted by the pot', COOK.ap * REFL[d.refl].C * G.tau * (1 - ABSB[d.absb].a) / 10]];
-  }
-  function fixOf(p, d) {
-    let f = p.fix;
-    if (f === 'auto') { const L0 = leaks(p, d).slice().sort((a, b) => b[1] - a[1])[0][0]; f = L0 === 'lid seal' ? 'seal' : L0 === 'walls' ? 'thicker' : L0 === 'glazing' ? 'glaze' : 'absb'; }
-    if (f === 'seal') return { seal: 'good' };
-    if (f === 'thicker') return { cm: Math.min(10, d.cm + 3) };
-    if (f === 'foil') return { foil: true };
-    if (f === 'lid') return { lid: 'white' };
-    if (f === 'glaze') return { glaze: d.glaze === 'none' ? 'single' : 'double' };
-    if (f === 'refl') return { refl: d.refl === 0 ? 1 : 4 };
-    if (f === 'absb') return { absb: 'black' };
-    return {};
-  }
-  function runFor(S, which) {
-    const p = S.p, d = designOf(p, which), key = which + JSON.stringify(d) + [p.Ta, p.ice, p.Gpk, p.sunC].join('|');
-    S._r = S._r || {};
-    if (S._r[which] && S._r[which].key === key) return S._r[which].R;
-    const R = p.device === 'cooler' ? coolerRun(Object.assign({}, d, { Ta: p.Ta, ice: p.ice, drinks: 1, Gpk: p.Gpk, start: 9, hours: 72 })) : cookerRun(Object.assign({}, d, { Ta: p.Ta, Gpk: p.sunC, start: 10, hours: 6 }));
-    R.d = d; S._r[which] = { key, R }; return R;
-  }
-  const scoreOf = (p, R) => p.device === 'cooler' ? R.hoursIce : (R.boiled != null ? 100 + (6 * 3600 - R.boiled) / 3600 : R.peak);
-  function meets(p, R) {
-    const perf = p.device === 'cooler' ? R.hoursIce >= p.tH : R.peak >= p.tT;
-    return { perf, cost: R.D.cost <= p.budget, mass: R.D.mass <= p.maxm };
-  }
-  const hoursEnd = p => p.device === 'cooler' ? 72 : 6;
+  /* four boxes lent by the workshop; the student's own follow as E, F, G … */
+  const LENT = [
+    { id: 'A', stuff: 'foam', wall: 0.05, np: 6, basket: 0.10, seam: 'taped', lid: 'white', lent: true },
+    { id: 'B', stuff: 'foam', wall: 0.05, np: 6, basket: 0.10, seam: 'loose', lid: 'dark', lent: true },
+    { id: 'C', stuff: 'foam', wall: 0.04, np: 4, basket: 0.10, seam: 'taped', lid: 'white', lent: true },
+    { id: 'D', stuff: 'foam', wall: 0.04, np: 10, basket: 0.10, seam: 'taped', lid: 'white', lent: true }
+  ];
+  const FIRST = { id: 'first', stuff: 'foam', wall: 0.02, np: 14, basket: 0.10, seam: 'taped', lid: 'white' };      // the box that has already been tested when the student arrives
+  const boxLabel = b => b.id + ': ' + cm(b.wall) + ' of ' + WALLS[b.stuff] + ', ' + b.np + (b.np === 1 ? ' pack' : ' packs') + (b.seam === 'loose' ? ', loose seams' : '') + (b.lid === 'dark' ? ', dark lid' : ''), BOXOPT = LENT.map(b => ({ value: b.id, label: boxLabel(b) }));      // the list grows with every box the student builds
+  const spec = b => ({ stuff: b.stuff, wall: b.wall, packs: b.np, basket: b.basket, seam: b.seam, lid: b.lid });
+  const mine = p => ({ stuff: p.stuff, wall: p.wall, np: Math.min(p.np, PK.most(p.wall, { basket: p.basket })), basket: p.basket, seam: p.seam, lid: p.lid });
+  const same = (a, b) => ['stuff', 'wall', 'np', 'basket', 'seam', 'lid'].every(k => a[k] === b[k]);
+  const shelf = S => LENT.concat((S.log && S.log.own) || []), boxOf = (S, id) => shelf(S).find(b => b.id === id) || LENT[0];
+  /* every run is worked out once and kept */
+  const RUNS = {}, once = (key, f) => { if (RUNS[key]) return RUNS[key]; const k = Object.keys(RUNS); if (k.length > 60) delete RUNS[k[0]]; return (RUNS[key] = f()); };
+  const hotRun = b => once('hot' + JSON.stringify(spec(b)), () => BX.run(Object.assign({}, RD.HOT, spec(b), { state: RD.RESTED, hours: 60, stop: 14 })));
+  const hotHours = b => hotRun(b).hours == null ? 60 : hotRun(b).hours;
+  const weight = b => once('kg' + JSON.stringify(spec(b)), () => BX.parts(spec(b)));
+  const packState = p => p.pk === 'cool' ? 'cool' : { layers: once('rest' + p.on + p.rest, () => RS.run({ on: p.on, minutes: p.rest, room: 30, packs: 4 })).start };
+  const OPENS = { 0: 0, 1: 20, 2: 600, 3: 3600 };                     // how long the lid is up at each of three villages, seconds
+  const walkOf = (b, p) => once('walk' + JSON.stringify([spec(b), p.pk, p.on, p.rest, p.open]), () => PD.first(Object.assign({}, spec(b), { state: packState(p), open: OPENS[p.open] ? [3, 6, 9].map(at => ({ at, sec: OPENS[p.open] })) : [] })));
+  const pairOf = S => { const p = S.p, s = p.pk2 === 'ice' ? RD.RESTED : 'cool'; return once('pair' + JSON.stringify([spec(boxOf(S, p.b1)), spec(boxOf(S, p.b2)), p.road, p.pk2]), () => PD.compare(Object.assign({}, spec(boxOf(S, p.b1)), { state: s, rows: true }), Object.assign({}, spec(boxOf(S, p.b2)), { state: s, rows: true }), p.road)); };
+  /* one repair: the hot room again, with sun lamps over the lids (600 W on each square metre) or without them */
+  const SUNLAMP = 600, FIXES = ['seams', 'wall', 'packs', 'white'], FIXN = { none: 'nothing', seams: 'seams taped', wall: '1 cm more wall', packs: '2 more packs', white: 'a white lid' };
+  const labRun = (b, lamps) => lamps ? once('sun' + JSON.stringify(spec(b)), () => BX.run(Object.assign({}, RD.HOT, spec(b), { sun: SUNLAMP, state: RD.RESTED, hours: 60, stop: 14 }))) : hotRun(b), labHours = (b, lamps) => { const h = labRun(b, lamps).hours; return h == null ? 60 : h; };
+  const fits = (b, k) => k === 'seams' ? b.seam !== 'taped' : k === 'white' ? b.lid !== 'white' : k === 'packs' ? PK.most(b.wall, { basket: b.basket }) >= b.np + 2 : k === 'wall' ? b.wall + 0.01 <= 0.0801 && PK.most(b.wall + 0.01, { basket: b.basket }) >= b.np : true;
+  const fixed = (b, k) => k === 'none' || !fits(b, k) ? Object.assign({}, b) : Object.assign({}, b, k === 'seams' ? { seam: 'taped' } : k === 'wall' ? { wall: +(b.wall + 0.01).toFixed(3) } : k === 'packs' ? { np: b.np + 2 } : { lid: 'white' }, { lent: false });
+  const repairOf = (b, lamps) => once('fix' + !!lamps + JSON.stringify(spec(b)), () => PD.repair(Object.assign({}, spec(b), { state: RD.RESTED }, lamps ? { sun: SUNLAMP } : {})));
+  const rowAt = (rows, t, k) => { k = k || 'h'; let lo = 0, hi = rows.length - 1; if (t >= rows[hi][k]) return rows[hi]; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (rows[m][k] <= t) lo = m; else hi = m; } const a = rows[lo], b = rows[hi], f = clamp((t - a[k]) / Math.max(1e-9, b[k] - a[k]), 0, 1), o = {}; Object.keys(a).forEach(q => { o[q] = typeof a[q] === 'number' && typeof b[q] === 'number' ? a[q] + (b[q] - a[q]) * f : a[q]; }); return o; };
+
+  /* the brief: 15 hours in the hot room, 8 kg on one back, 40 coins */
+  const BRIEF = { h: 15, kg: 8, coins: 40 }, meets = b => { const W = weight(b); return { h: hotHours(b) >= BRIEF.h, kg: W.kg.all <= BRIEF.kg, coins: W.coins.all <= BRIEF.coins }; }, passes = b => { const m = meets(b); return m.h && m.kg && m.coins; };
+  const CM = [0.02, 0.04, 0.06, 0.08], fourOf = p => CM.map(w => ({ stuff: p.stuff, wall: w, np: Math.min(p.fit, PK.most(w, { basket: p.basket })), basket: p.basket, seam: 'taped', lid: 'white' }));
+  const HOLD = 0.5;                                                  // a breath between the tap and the start: seconds watched
+  const START = {}, STEP = {}, DRAW = {};
   function setup(S) {
-    const p = S.p;
-    p.refl = +p.refl;
-    S.ts = 0; S.ta = 0; S._r = null; S._space = null;
-    const two = p.setup === 'compare' || p.setup === 'redesign';
-    const ck = p.device === 'cooker';
-    const H = p.setup === 'materials' ? { theta: -1.35, phi: 0.40, dist: 0.62, target: [0.08, 0, 0.10] } : { theta: -1.30, phi: ck ? 0.50 : 0.40, dist: (two ? 1.55 : 1.05) * (ck ? 1.45 : 1), target: [two ? 0.12 : 0.10, 0, ck ? 0.26 : 0.16] };
-    if (!S.cam || S.camFor !== p.setup + p.device) {
-      S.cam = Camera({ theta: H.theta, phi: H.phi, dist: H.dist, target: H.target.slice(), fov: 0.72 });
-      S.cam.minDist = 0.3; S.cam.maxDist = 5; S.camFor = p.setup + p.device; S._nar = null;
-    }
+    const p = S.p; S.ts = 0; S.ta = 0; S.tg = 0; S.done = false; S.held = false; S.shk = 0; S.lift = S.carry = S.nope = null; S.edge = null; S.wtWas = false;
+    if (!S.log || !S.cam) { S.log = { own: [], hot: {}, coats: [], trays: [], walks: [], roads: [], fixes: [], races: [], put: [0, 2, 3, 5, 8, 11] }; BOXOPT.length = LENT.length; }
+    S.go = p.auto === 'go'; p.auto = ''; if (START[p.setup]) START[p.setup](S); camAt(S);
   }
-  function step(S, dt) { S.ta += dt; S.ts = Math.min(hoursEnd(S.p) * 3600, S.ts + dt * (S.p.device === 'cooler' ? 7200 : 900)); }
+  function camAt(S) { const p = S.p, k = [p.setup, p.setup === 'materials' ? p.mv : ''].join(); if (S.cam && S.camFor === k) return; S.cam = Camera({ theta: -Math.PI / 2, phi: 0.25, dist: 1.5, target: [0, 0, 0.1], fov: 0.72 }); S.cam.minDist = 0.2; S.cam.maxDist = 14; S.camFor = k; }
+  function step(S, dt) {
+    S.ta += dt; if (S.held) return;
+    { const R = window.__R; if (S.wtWas && R && !R.wtHeld) { S.wtWas = false; S.go = true; } }      // a guided step that waited for an answer runs by itself once it is revealed
+    if (S.go) S.tg += dt; if (!S.go || S.tg < HOLD) return; STEP[S.p.setup](S, dt);
+  }
+  /* ---- the hot room: a box runs until its warmest bottle has passed 10 °C; 9 seconds to watch, whatever the hours ---- */
+  const WATCH = 9;
+  STEP.build = (S, dt) => {
+    if (S.p.mw === 'four') { const L4 = fourOf(S.p), H4 = Math.max(...L4.map(hotHours)), e4 = H4 * 1.05; S.ts = Math.min(e4, S.ts + dt * e4 / 11); if (S.ts >= H4 && !S.done) { S.done = true; L4.forEach(b => { S.log.hot[JSON.stringify(spec(b))] = hotHours(b); }); S.log.races = (S.log.races || []).filter(r => !(r.stuff === S.p.stuff && r.fit === S.p.fit)).concat([{ stuff: S.p.stuff, fit: S.p.fit, h: L4.map(hotHours), n: L4.map(b => b.np) }]).slice(-5); } return; }
+    const b = mine(S.p), H = hotHours(b), end = H * 1.06 + 0.05; S.ts = Math.min(end, S.ts + dt * Math.max(end / WATCH, 0.12));
+    if (S.ts >= H && !S.done) { S.done = true; const q = shelf(S).find(x => same(x, b)); S.log.last = q ? q.id : keep(S, b); S.log.hot[JSON.stringify(spec(b))] = H; }
+  };
+  STEP.test = (S, dt) => { S.ts = Math.min(12, S.ts + dt * (S.ts < 1 ? 0.25 : 1.2)); if (S.ts >= 12) { S.shk = Math.min(1, (S.shk || 0) + dt / 2.5); if (S.shk >= 1 && !S.done) { S.done = true; const p = S.p, W = walkOf(boxOf(S, p.box), p), r = W.run, lo = Math.min(...['touch', 'middle', 'lid'].map(k => r.bottles[k].min)); S.log.walks = S.log.walks.concat([{ box: p.box, rest: p.rest, on: p.on, pk: p.pk, min: lo, ans: W.answer }]).slice(-12); } } };
+  START.test = S => { S.shk = 0; };
+  STEP.redesign = (S, dt) => {
+    const p = S.p, b = boxOf(S, p.rbox), n = fixed(b, p.fix), a = labHours(b, p.lamps), c = labHours(n, p.lamps), H = Math.max(a, c), end = H * 1.05; S.ts = Math.min(end, S.ts + dt * end / WATCH);
+    if (S.ts >= H && !S.done) { S.done = true; let to = b.id; if (!same(b, n)) { const q = shelf(S).find(x => same(x, n)); to = q ? q.id : keep(S, Object.assign({}, n, { from: b.id })); } S.log.fixes = S.log.fixes.filter(x => !(x.from === b.id && x.fix === p.fix && x.lamps === p.lamps)).concat([{ from: b.id, to, fix: p.fix, a, b: c, lamps: p.lamps }]).slice(-7); S.log.next = to; }
+  };
+  /* a new box gets the next letter and a place on the shelf; the shelf holds the student's last five */
+  const keep = (S, b) => { const L = S.log; L.n = (L.n || 0) + 1; const id = String.fromCharCode(68 + L.n); L.own.push(Object.assign({}, b, { id, lent: false })); BOXOPT.push({ value: id, label: boxLabel(L.own[L.own.length - 1]) }); if (L.own.length > 5) { const i = L.own.findIndex(q => [S.p.box, S.p.rbox, S.p.b1, S.p.b2].indexOf(q.id) < 0); L.own.splice(i < 0 ? 0 : i, 1); } return id; };
+  /* every box that has been in the hot room, with its hours */
+  const tested = S => S.log ? Object.keys(S.log.hot).map(k => Object.assign(JSON.parse(k), { h: S.log.hot[k] })) : [], kgOf = q => weight({ stuff: q.stuff, wall: q.wall, np: q.packs, basket: q.basket, seam: q.seam, lid: q.lid });
 
   /* ============================================================
-     HELPERS
+     THE STAGES — GL3 (docs/GL3_GUIDE.md) and the unit's apparatus (a3-g6c.js)
      ============================================================ */
-  let NAR = false;
-  const co = (F, at, dx, dy, t, c, o) => window.R3.callout(F, at, NAR ? dx * 0.45 : dx, dy, t, c, o);
-  const mono = (s, w) => (w || 500) + ' ' + s + 'px "IBM Plex Mono",monospace';
-  const rowAt = (rows, t) => rows[clamp(Math.round(t / (rows[1].t - rows[0].t)), 0, rows.length - 1)];
-  const hh = h => !isFinite(h) ? '> 72 h' : h >= 1 ? h.toFixed(1) + ' h' : (h * 60).toFixed(0) + ' min';
-  function scene(S, g, x0, x1, y0, y1) {
-    const ctx = g.ctx, W = g.w, H = g.h, M = window.MEAS, R3 = window.R3;
-    S.cam.setViewport(W, H); S.cam.update();
-    const bg = ctx.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, '#9FAAB6'); bg.addColorStop(1, '#CDD4DA');
-    ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
-    const F0 = R3.Frame(ctx, S.cam, { ambient: 0.34, floorZ: 0 });
-    if (S.cam.eye[1] < y1) M.tileWall(F0, x0 - 0.3, x1 + 0.3, y1 + 0.01, 0, 1.0);
-    M.bench(F0, x0, x1, y0, y1, {});
-    F0.render();
-    return R3.Frame(ctx, S.cam, { ambient: 0.34, floorZ: 0 });
+  const BG = '#141A24', G3 = () => window.GL3, RUNG = '#FFE0A0';     // RUNG: the colour of a label that names something to pull or tap
+  const narrow = g => g.w < 560 || g.w < 640 && g.w < 1.35 * g.h, small = g => !narrow(g) && g.w < 800;
+  const waiting = () => { const R = window.__R; return !!(R && (R.wtHeld || R.ask && R.ask.state === 'ask' && R.ask.P)); };
+  const green = (g, S, at, id, r) => { G3().handle(g, S, at, id, { r }); const q = G3().at(S, at), c = g.ctx; if (q.ok) { c.save(); c.strokeStyle = '#59D98A'; c.lineWidth = 3; c.beginPath(); c.arc(q.x, q.y, r, 0, TAU); c.stroke(); c.restore(); } };
+  /* the release: one green ring. Nothing runs until the student taps it; while a question is open it waits */
+  function release(g, S, at, text, o) { const r = (o && o.r) || 14; if (S.done && !waiting()) { const p1 = (o && o.again) || at; G3().handle(g, S, p1, 'again', { r: 13 }); return { at: p1, text: 'tap: change something', side: (o && o.side) || 't', r: 14, colour: RUNG }; }      // after a run one tap brings the rings back
+    if (S.go || waiting()) return null; green(g, S, at, 'go', r); return { at, text, side: (o && o.side) || 't', r: r + 1, colour: '#A8F0B8' }; }
+  /* ---- two blocks of ice in the hot room, one in a coat; or two cans of hot tea in a cool room ---- */
+  const COATK = ['wool', 'foam', 'plastic', 'card', 'metal', 'foil', 'panel'], THIN = { metal: 0.005, foil: 0.0015 }, coatT = p => THIN[p.coat] || p.thick / (p.coat === 'wool' ? p.squash : 1), pullable = p => !THIN[p.coat];
+  const coatOpt = p => ({ coat: p.coat, thick: THIN[p.coat] || p.thick, squash: p.coat === 'wool' ? p.squash : 1, prick: p.coat === 'panel' && p.prick, tea: p.tea }), raceOf = p => once('race' + JSON.stringify(coatOpt(p)), () => MT.race(coatOpt(p)));
+  const coatName = p => COATS[p.coat] + (p.coat === 'wool' && p.squash > 1 ? ', squashed' : '') + (p.coat === 'panel' && p.prick ? ', pricked' : ''), RMIN = 90;
+  STEP.materials = (S, dt) => { if (S.p.mv === 'dive') return; S.ts = Math.min(RMIN, S.ts + dt * RMIN / 9); if (S.ts >= RMIN && !S.done) { S.done = true; const p = S.p, r = raceOf(p), k = [p.tea, coatName(p), pullable(p) ? p.thick : 0].join(); S.log.coats = S.log.coats.filter(q => q.k !== k).concat([{ k, tea: p.tea, coat: p.coat, name: coatName(p), t: pullable(p) ? coatT(p) : null, v: p.tea ? r.coat.teaT : 100 * r.coat.left, bare: p.tea ? r.bare.teaT : 100 * r.bare.left }]).slice(-8); } };
+  DRAW.materials = (S, g) => S.p.mv === 'dive' ? intoCoat(S, g) : bench(S, g);
+  function bench(S, g) {
+    const p = S.p, K0 = kit(), G = G3(), nar = narrow(g), sm = small(g), R = raceOf(p), run = S.go && S.tg > 0.2, X = nar ? 0.165 : 0.24, a = rowAt(R.bare.rows, S.ts, 'min'), b = rowAt(R.coat.rows, S.ts, 'min'), t = coatT(p), zI = p.tea ? 0.06 : 0.355; S._nar = nar;
+    const W = p.tea ? 0.066 : 0.19, HH = p.tea ? 0.115 : 0.12, DP = p.tea ? 0.066 : 0.034;
+    const sc = G.scene(S, ['materials', nar, p.tea, p.coat, t.toFixed(4), p.prick].join(), K => {
+      const A = window.A3_6C, T = K.T; K.lab({ w: nar ? 0.95 : 1.5, d: 0.8, at: [0, 0.05, 0], top: p.tea ? 'wood' : 'laminate', tint: p.tea ? '#FFFFFF' : '#F2B48C' }); const gl = [], bd = [], th = [];
+      [-X, X].forEach((x, i) => {
+        if (p.tea) { K.box([0.17, 0.17, 0.012], 'wood', { at: [x, 0, 0.006], bevel: 0.003 }); K.cyl(0.0325, 0.115, 'gloss', { at: [x, 0, zI], m: { color: '#2F6B4F', roughness: 0.4 }, seg: 64 }); K.cyl(0.0332, 0.004, 'steel', { at: [x, 0, zI + 0.112], seg: 64 }); K.cyl(0.0332, 0.004, 'steel', { at: [x, 0, zI - 0.001], seg: 64 }); K.cyl(0.0032, 0.150, 'glass', { at: [x + 0.012, 0, zI + 0.05], order: 5 }); K.cyl(0.0012, 0.105, 'plastic', { at: [x + 0.012, 0, zI + 0.052], m: { color: '#D8342A' } }); [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(c => K.cyl(0.003, zI - 0.012, 'steel', { at: [x + c[0] * 0.02, c[1] * 0.02, 0.012] })); const m = A.meter(K, i ? 'IN THE COAT' : 'BARE', { at: [x, -0.20, 0], w: 0.18, h: 0.10 }); th.push(m); return; }
+        // the ring stand, the wire rack, the funnel, the measuring glass
+        const sg = K.group({ at: [x, 0, 0] }); K.box([0.13, 0.13, 0.012], 'castIron', { in: sg, at: [0, 0.02, 0.006], bevel: 0.004 }); K.cyl(0.0045, 0.345, 'chrome', { in: sg, at: [0, 0.085, 0.01] }); K.rod([0, 0.085, 0.335], [0, 0.045, 0.335], 0.004, 'chrome', { in: sg }); const rk = [[-0.13, -0.045], [0.13, -0.045], [0.13, 0.045], [-0.13, 0.045]].map(q => [q[0], q[1], 0.342]); K.tube(rk, 0.0025, 'chrome', { in: sg, closed: true, steps: 80, tension: 0, seg: 8 }); for (let j = -5; j <= 5; j++) K.rod([j * 0.023, -0.045, 0.342], [j * 0.023, 0.045, 0.342], 0.0013, 'chrome', { in: sg });
+        K.lathe([[0.007, 0.225], [0.008, 0.262], [0.105, 0.322], [0.107, 0.333], [0.104, 0.333], [0.102, 0.323], [0.005, 0.264], [0.004, 0.225]], 'glass', { in: sg, m: { side: T.DoubleSide, opacity: 0.30 }, seg: 72, order: 5 }); const v = K.beaker(0.040, 0.205, { in: sg, at: [0, 0, 0.013], scale: false }); gl.push(v); const sc2 = K.group({ in: sg, at: [0, 0, 0.013] }); [100, 200, 300, 400, 500, 600, 700].forEach(m => { const z = m * 1e-6 / (Math.PI * 0.04 * 0.04); K.box([m % 200 ? 0.014 : 0.024, 0.0006, 0.0016], 'plastic', { in: sc2, at: [-0.004, -0.0420, z], m: { color: '#FFFFFF' }, bevel: 0, cast: false }); });
+        const ic = K.group({ at: [x, 0, zI] }), iq = K.mesh(new T.RoundedBoxGeometry(0.19, 0.034, 0.12, 4, 0.006).translate(0, 0, 0.06), 'glass', { in: ic, order: 3, m: { color: '#CFE9F8', opacity: 0.62, roughness: 0.12, userData: { rim: 1 } } }), co = K.mesh(new T.RoundedBoxGeometry(0.15, 0.012, 0.085, 3, 0.005).translate(0, 0, 0.06), 'plastic', { in: ic, order: 2, m: { color: '#FFFFFF', roughness: 0.9, transparent: true, opacity: 0.75 } }); void co; bd.push({ g: ic, iq });
+      });
+      // the coat round the right one: back, two sides, top and bottom; its front is left out
+      const lk = Object.assign({ bumpMap: K.tex.grainBump(), bumpScale: p.coat === 'wool' ? 1.8 : p.coat === 'foam' ? 0.6 : 0.1 }, A.stuffLook(p.coat)), cg = K.group({ at: [X, 0, zI] }), mt = p.coat === 'plastic' ? 'glass' : p.coat === 'foil' || p.coat === 'panel' ? 'steel' : 'foam', lm = p.coat === 'plastic' ? { color: '#CFE6F2', opacity: 0.45 } : lk, sl = (s, at) => K.box(s, mt, { in: cg, at, m: lm, bevel: Math.min(0.004, t * 0.2), order: 4 }), Wo = W + 2 * t, y0 = -DP / 2;
+      sl([Wo, t, HH + 2 * t], [0, DP / 2 + t / 2, HH / 2]); [-1, 1].forEach(q => sl([t, DP, HH + 2 * t], [q * (W / 2 + t / 2), 0, HH / 2])); sl([W, DP, t], [0, 0, HH + t / 2]); sl([W, DP, t], [0, 0, -t / 2]); void y0;
+      if (p.coat === 'wool') { const fz = K.swarm(260, new T.TorusGeometry(0.007, 0.0006, 6, 14, 4.2), 'matt', { in: cg, m: { color: '#D8CBB4', roughness: 1 }, cast: false }), Q = new T.Quaternion(), E = new T.Euler(); let n = 0; for (let i = 0; i < 260; i++) { const s = i % 4, u = hsh(i, 1), v = hsh(i, 2); const at = s === 0 ? [-W / 2 - t * u, -DP / 2 - 0.0005, (HH + 2 * t) * v - t] : s === 1 ? [W / 2 + t * u, -DP / 2 - 0.0005, (HH + 2 * t) * v - t] : s === 2 ? [W * (u - 0.5), -DP / 2 - 0.0005, HH + t * v] : [Wo * (u - 0.5), (DP + t) * (v - 0.5) + t / 2, HH + t + 0.0005]; Q.setFromEuler(E.set(1.57 * (s < 3 ? 1 : 0) + 0.5 * hsh(i, 3), hsh(i, 4), 6 * hsh(i, 5))); fz.at(n++, at[0], at[1], at[2], 0.7 + 0.6 * hsh(i, 6), Q); } fz.done(n); }
+      if (p.coat === 'card') [-1, 1].forEach(q => { const n = Math.max(2, Math.round(t / 0.004)); for (let i = 0; i < n; i++) K.box([t / n * 0.35, 0.0008, HH + 2 * t - 0.002], 'matt', { in: cg, at: [q * (W / 2 + t * (i + 0.5) / n), -DP / 2 - 0.0004, HH / 2], m: { color: '#7E5D38' }, bevel: 0, cast: false }); });
+      const dr = K.swarm(8, 0.0028, 'liquid', { m: { color: '#A9D8F0', opacity: 0.8 } }), ht = !p.tea && !nar ? [A.radiant(K, { at: [0, 0.30, 0.34], w: 0.86, h: 0.20 })] : [], h1 = K.lamp('#FF7A2E', 0, { at: [0, -0.5, 0.6] });
+      return s => { const RR = raceOf(s.p), on = s.go && s.tg > 0.2, w = clamp(s.tg / HOLD, 0, 1), aa = [rowAt(RR.bare.rows, s.ts, 'min'), rowAt(RR.coat.rows, s.ts, 'min')]; let n = 0; if (s.p.tea) th.forEach((m, i) => m.show(aa[i].tea.toFixed(0), '°C', '#FFB08A')); else bd.forEach((q, i) => { const f = aa[i].left, k = Math.pow(Math.max(f, 0.001), 0.42); q.g.scale.set(lerpN(1, k, 0.55), Math.max(0.16, Math.pow(f, 1.0)), k); gl[i].fill(Math.max(0.0008, aa[i].water * 1e-6 / (Math.PI * 0.04 * 0.04)), '#4FA8DE', 0.62); if (on && s.ts < RMIN) { const rate = i ? 1 - RR.coat.left : 1 - RR.bare.left, T0 = 0.35 / Math.max(0.1, rate), u = (s.tg % T0) / 0.22; if (u < 1) dr.at(n++, i ? X : -X, 0, 0.225 - 0.13 * u * u); } }); dr.done(n); ht.forEach(z => z.set(on ? w : 0)); h1.intensity = !s.p.tea && on ? 0.4 * w : 0; };
+    }, { focus: [0, 0, 0.25], radius: 0.55, frame: p.tea ? [[nar ? -0.27 : -0.42, -0.26, -0.03], [nar ? 0.27 : 0.42, 0.05, 0.28]] : [[nar ? -0.30 : -0.44, -0.10, sm ? -0.06 : -0.03], [nar ? 0.30 : 0.44, 0.05, 0.575]], view: { theta: -Math.PI / 2, phi: p.tea ? 0.24 : 0.13 } });
+    G.draw(g, S, sc, { bg: p.tea ? BG : '#3A2018' }); if (!sc) return; const pw = [X + W / 2 + t, -DP / 2, zI + HH * 0.5], tp = [X, -DP / 2, zI + HH + t], ex = p.coat === 'wool' ? 'squash' : p.coat === 'panel' ? 'prick' : null, eat = [X - W / 2 - t, -DP / 2, zI + HH * 0.35];
+    if (!run) { if (pullable(p)) G.handle(g, S, pw, 'thick', { r: 14 }); G.handle(g, S, tp, 'coat', { r: 13 }); if (ex) G.handle(g, S, eat, ex, { r: 12 }); } if (S.done) G.handle(g, S, [X, -DP / 2, zI + HH + t * 0.5], 'dive', { r: 14 });
+    const vv = [a, b].map((q, i) => p.tea ? null : { at: [(i ? X : -X) + 0.041, -0.02, 0.013 + q.water * 1e-6 / (Math.PI * 0.0016)], text: Math.round(q.water / 5) * 5 + ' mL', sub: nar ? null : 'melted', side: 'r', r: 4, colour: '#8FCBFF' });
+    G.labels(g, S, [release(g, S, [0, 0, zI + (p.tea ? 0.10 : 0.06)], p.tea ? 'tap: start the clock' : nar ? 'tap: heat on' : 'tap: heat the room', { side: 't' }), !run && pullable(p) && { at: pw, text: cm(t) + ' thick', sub: nar ? null : 'pull out or in', side: nar ? 'b' : 'r', r: 16, colour: RUNG }, !run && { at: tp, text: COATS[p.coat], sub: nar ? null : 'tap: another coat', side: 't', r: 15, colour: RUNG }, !run && ex && { at: eat, text: ex === 'squash' ? (p.squash > 1 ? 'let it go' : 'squash it') : p.prick ? 'seal it again' : 'prick a hole', side: nar ? 'b' : 'l', r: 14, colour: RUNG }, S.done && { at: [X, -DP / 2, zI + HH + t * 0.5], text: 'look inside the coat', side: 't', r: 16, colour: RUNG }].concat(run ? vv : []));
+    const M = 5 * Math.round(S.ts / 5), tt = M < 60 ? M + ' min' : Math.floor(M / 60) + ' h' + (M % 60 ? ' ' + M % 60 + ' min' : ''); K0.header(g, !run ? (p.tea ? 'Two cans of hot tea, one in a coat' : 'Two blocks of ice, one in a coat') : S.done ? (p.tea ? 'After 1½ h: bare ' + f0(R.bare.teaT) + ' °C, in the coat ' + f0(R.coat.teaT) + ' °C' : 'Ice left, out of 100: bare ' + f0(100 * R.bare.left) + ', in the coat ' + f0(100 * R.coat.left)) : 'After ' + tt, p.tea ? 'both start at 90 °C, in a room at 30 °C · the front of the coat is left out' : 'both start with 710 g of ice, in dry air at 43 °C' + (nar ? '' : ' · the front of the coat is left out'));
   }
-  /* one device, as built, at x; its state at time t */
-  function device(F, S, x, d, R, label) {
-    const A = ART(), R3 = window.R3, M = window.MEAS, p = S.p, t = d.cm / 100, I = INSUL[d.mat];
-    if (p.device === 'cooler') {
-      const r = rowAt(R.rows, S.ts);
-      const B = A.insulatedBox(F, [x, 0, 0], BOX.W, BOX.D, BOX.H, t, { ins: I.colour, foil: d.foil, lid: 'closed', lidCol: d.lid === 'dark' ? '#23407A' : '#F2F2EE', shell: d.lid === 'dark' ? '#2E5AA8' : '#4F86C8' });
-      // the ice and two cans inside
-      const frac = r.ice / p.ice;
-      for (let i = 0; i < 6; i++) A.iceCube(F, [x - B.innerW / 3 + (i % 3) * B.innerW / 3, (Math.floor(i / 3) - 0.5) * B.innerD / 3, t + 0.001], 0.045, frac, {});
-      R3.cylinder(F, [x + B.innerW / 3, B.innerD / 4, t], [x + B.innerW / 3, B.innerD / 4, t + 0.12], 0.033, '#C8463A', { segments: 18, shadow: false });
-      co(F, [x, -BOX.D / 2, BOX.H * 0.22], 20, label === 'B' || label === 'after' ? 74 : 44, (label ? label + ': ' : '') + I.name + ' ' + d.cm + ' cm' + (d.foil ? ' + foil' : '') + ' · ' + SEALS[d.seal].name, '#E8EEF8');
-      co(F, [x, 0, BOX.H + t], label === 'B' ? 30 : -30, -40, 'ice ' + (r.ice * 1000).toFixed(0) + ' g · inside ' + r.T.toFixed(1) + ' °C', '#9FE0F8');
-      return r;
-    }
-    const r = rowAt(R.rows, S.ts), G = GLAZE[d.glaze], H = 0.28, W = 0.5, D = 0.5;
-    const B = A.insulatedBox(F, [x, 0, 0], W, D, H, t, { ins: I.colour, foil: d.foil, lid: d.glaze === 'none' ? null : 'glass', double: d.glaze === 'double', shell: '#2A303A', linerCol: '#18181C' });
-    // the pot
-    R3.cylinder(F, [x, 0.02, t], [x, 0.02, t + 0.11], 0.075, d.absb === 'black' ? '#15161A' : '#C9D0D8', { segments: 24, ambient: 0.4 });
-    R3.cylinder(F, [x, 0.02, t + 0.11], [x, 0.02, t + 0.12], 0.08, d.absb === 'black' ? '#22242A' : '#D8DEE6', { segments: 24, shadow: false });
-    // reflectors on the top edges
-    const n = d.refl, sides = [[[x - W / 2, D / 2, H], [x + W / 2, D / 2, H], [0, 1, 0]], [[x - W / 2, -D / 2, H], [x - W / 2, D / 2, H], [-1, 0, 0]], [[x + W / 2, D / 2, H], [x + W / 2, -D / 2, H], [1, 0, 0]], [[x + W / 2, -D / 2, H], [x - W / 2, -D / 2, H], [0, -1, 0]]];
-    for (let i = 0; i < n; i++) A.reflector(F, sides[i][0], sides[i][1], sides[i][2], 0.55, 0.40);
-    // sunlight falling into the aperture, as strong as the sun is now
-    const sunNow = r.sun / 1000;
-    if (sunNow > 0.02) for (let k = -2; k <= 2; k++) R3.polyline(F, [[x + k * 0.08 - 0.1, -0.15 + k * 0.03, H + 0.55], [x + k * 0.05, 0.02 + k * 0.02, t + 0.12]], '#FFE98A', { alpha: 0.25 + 0.6 * sunNow, width: 1.6, bias: -0.06 });
-    co(F, [x, -D / 2, H * 0.22], 20, label === 'B' || label === 'after' ? 74 : 44, (label ? label + ': ' : '') + G.name + ' · ' + REFL[d.refl].name + ' · ' + ABSB[d.absb].name, '#E8EEF8');
-    co(F, [x, 0.02, t + 0.12], label === 'B' ? 40 : -40, -60, 'water ' + r.T.toFixed(1) + ' °C', '#FFB27A');
-    return r;
+  /* inside the coat: warm side left, ice side right, air particles in whatever room the stuff leaves them */
+  function intoCoat(S, g) {
+    const p = S.p, K0 = kit(), G = G3(), nar = narrow(g), HX = nar ? 0.30 : 0.52, HZ = nar ? 0.36 : 0.26, dense = p.coat === 'wool' ? p.squash : 1; S._nar = nar;
+    const sc = G.scene(S, ['dive', nar, p.coat, p.squash, p.prick].join(), K => {
+      const T = K.T; K.fluid('#3A3E52', '#1A1F30', { r: 8 }); K.box([0.03, 0.5, HZ * 2.4], 'plastic', { at: [-HX - 0.05, 0.1, 0], m: { color: '#FF8A4A', emissive: '#FF5A1E', emissiveIntensity: 0.6 } }); K.box([0.05, 0.5, HZ * 2.4], 'glass', { at: [HX + 0.06, 0.1, 0], m: { color: '#CFE9F8', opacity: 0.85, roughness: 0.2 } }); const cells = [], c = p.coat;
+      if (c === 'wool') { const n = 16 * dense; for (let i = 0; i < n; i++) { const P = [], z0 = (hsh(i, 1) - 0.5) * 2.2 * HZ, x0 = (hsh(i, 2) - 0.5) * 2 * HX, y0 = 0.22 * hsh(i, 3), an = 3.14 * hsh(i, 4); for (let j = -4; j <= 4; j++) { const s = j * 0.14; P.push([clamp(x0 + s * Math.cos(an) + 0.05 * Math.sin(j * 1.3 + i), -HX, HX), y0 + 0.05 * Math.sin(j + i * 2), z0 + s * Math.sin(an) + 0.05 * Math.cos(j * 1.1 + i * 3)]); } K.tube(P, 0.011 + 0.006 * hsh(i, 5), 'matt', { m: { color: ['#D9C9AC', '#C6B28F', '#E6DAC2'][i % 3], roughness: 0.95 }, steps: 70, seg: 14 }); } }
+      if (c === 'foam') { const r = 0.095, dx = r * 1.72; let q = 0; for (let ix = 0; ix * dx < 2 * HX + r; ix++) for (let iz = 0; iz * dx * 0.88 < 2 * HZ + 2 * r; iz++) { const x = -HX + ix * dx + (iz % 2 ? dx / 2 : 0), z = -HZ - r * 0.5 + iz * dx * 0.88; if (Math.abs(x) > HX) continue; cells.push([x, 0.05, z, r * 0.80]); K.sphere(r * (0.96 + 0.08 * hsh(q++, 3)), 'glass', { at: [x, 0.05, z], order: 4, m: { color: '#F4F8FA', opacity: 0.20, userData: { rim: 1.6 } }, seg: 40 }); } }
+      if (c === 'card') [-0.75, -0.25, 0.25, 0.75].forEach((u, i) => { const x = u * HX; [-1, 1].forEach(q => K.box([0.010, 0.4, HZ * 2.2], 'matt', { at: [x + q * HX * 0.235, 0.12, 0], m: { color: '#B98F5E', roughness: 1 }, bevel: 0 })); const P = []; for (let j = 0; j <= 40; j++) P.push([x + HX * 0.21 * Math.sin(j * 0.7 + i), -0.06, -HZ * 1.1 + HZ * 2.2 * j / 40]); [0, 0.1, 0.2].forEach(y => K.tube(P.map(q => [q[0], q[1] + y, q[2]]), 0.007, 'matt', { m: { color: '#A67C4C' }, steps: 160, seg: 8 })); });
+      const solid = c === 'plastic' || c === 'metal' || c === 'foil', N0 = solid ? 700 : 0, nb = K.swarm(Math.max(1, N0), 0.021, 'plastic', { m: { color: '#FFFFFF', roughness: 0.4 }, cast: false }), L0 = []; if (solid) { const w = c === 'foil' ? 0.10 : HX; for (let ix = -40; ix <= 40; ix++) for (let iz = -20; iz <= 20; iz++) { const x = ix * 0.040 + (iz % 2 ? 0.020 : 0), z = iz * 0.036; if (Math.abs(x) <= w && Math.abs(z) <= HZ * 1.1 && L0.length < N0) L0.push([x + (c === 'plastic' ? 0.008 * (hsh(ix, iz) - 0.5) : 0), 0.05, z + (c === 'plastic' ? 0.008 * (hsh(iz, ix) - 0.5) : 0)]); } }
+      if (c === 'panel') [-1, 1].forEach(q => K.box([0.022, 0.5, HZ * 2.2], 'steel', { at: [q * (HX - 0.02), 0.1, 0], m: { roughness: 0.25 }, bevel: 0 }));
+      const nA = solid ? (c === 'foil' ? 90 : 0) : c === 'panel' ? (p.prick ? 60 : 3) : Math.round(170 / (c === 'wool' ? 1 + 0.4 * (dense - 1) : 1)), air = K.swarm(Math.max(1, nA), 0.0095, 'plastic', { m: { color: '#FFFFFF', roughness: 0.35 }, cast: false }), A0 = []; for (let i = 0; i < nA; i++) { if (c === 'foam') { const q = cells[i % cells.length]; A0.push({ c: q, x: q[0], z: q[2], vx: (hsh(i, 1) - 0.5) * 0.5, vz: (hsh(i, 2) - 0.5) * 0.5, y: -0.02 + 0.05 * hsh(i, 5) }); } else { const x = c === 'foil' ? (i % 2 ? 1 : -1) * (0.14 + (HX - 0.16) * hsh(i, 1)) : (hsh(i, 1) - 0.5) * 1.86 * HX, z = (hsh(i, 2) - 0.5) * 2 * HZ; A0.push({ x, z, hx: x, hz: z, vx: (hsh(i, 3) - 0.5) * 0.5, vz: (hsh(i, 4) - 0.5) * 0.5, y: -0.06 + 0.10 * hsh(i, 5), free: c === 'panel' }); } }
+      let last = 0; const hue = x => { const u = clamp((HX - x) / (2 * HX), 0, 1); return ['#5FA8FF', '#7DB4F5', '#B9BEDD', '#F0B48A', '#FF8A4A'][Math.min(4, Math.floor(u * 5))]; };
+      return s => { const now = s.ta, dt = clamp(now - last, 0, 0.05); last = now; A0.forEach((q, i) => { q.x += q.vx * dt; q.z += q.vz * dt; if (q.c) { const dx = q.x - q.c[0], dz = q.z - q.c[2], d = Math.hypot(dx, dz), R = q.c[3]; if (d > R) { const nx = dx / d, nz = dz / d, vn = q.vx * nx + q.vz * nz; if (vn > 0) { q.vx -= 2 * vn * nx; q.vz -= 2 * vn * nz; } q.x = q.c[0] + nx * R; q.z = q.c[2] + nz * R; } } else { const lx = q.free ? 9 : 0.085 / (c === 'wool' ? 1 : 1); if (Math.abs(q.x - q.hx) > lx) { q.vx = -Math.sign(q.x - q.hx) * Math.abs(q.vx); } if (Math.abs(q.z - q.hz) > lx) q.vz = -Math.sign(q.z - q.hz) * Math.abs(q.vz); if (Math.abs(q.x) > HX - 0.045) { q.vx = -Math.sign(q.x) * Math.abs(q.vx); q.x = Math.sign(q.x) * (HX - 0.045); } if (Math.abs(q.z) > HZ * 1.05) q.vz = -Math.sign(q.z) * Math.abs(q.vz); } air.at(i, q.x, q.y, q.z, 1); air.tint(i, hue(q.x)); }); air.done(A0.length); L0.forEach((q, i) => { const a = 0.0045 * (0.4 + 0.6 * (HX - q[0]) / (2 * HX)); nb.at(i, q[0] + a * Math.sin(now * 23 + i * 7.1), q[1], q[2] + a * Math.sin(now * 19 + i * 3.7), 1); nb.tint(i, hue(q[0])); }); nb.done(L0.length); };
+    }, { focus: [0, 0, 0], radius: 0.7, env: 0.7, light: [-0.2, -1.1, 0.7], frame: [[-HX - 0.07, -0.05, -HZ], [HX + 0.08, 0.1, HZ * 0.94]], view: { theta: -Math.PI / 2, phi: 0.05 } });
+    G.draw(g, S, sc, { bg: '#1A1F30' }); if (!sc) return; const bk = [HX * 0.78, -0.08, -HZ * 0.86]; G.handle(g, S, bk, 'dive', { r: 14 }); const w = { wool: dense > 1 ? 'fibres pressed together: less room for air' : 'fibres: the air between them can hardly wander', foam: 'bubbles: each keeps its own air', card: 'paper walls with air in the waves', plastic: 'the foam’s own plastic, without the bubbles', metal: 'metal: no air at all', foil: 'one thin sheet; the air beside it is free', panel: p.prick ? 'the hole let air in, and it wanders freely' : 'almost nothing between the two walls' }[p.coat];
+    G.labels(g, S, [{ at: [-HX - 0.035, -0.12, HZ * 0.6], text: 'warm side', side: 'r', r: 4, colour: '#FFB08A' }, { at: [HX + 0.04, -0.12, HZ * 0.6], text: 'ice side', side: 'l', r: 4, colour: '#8FCBFF' }, { at: bk, text: 'back to the bench', side: 'l', r: 15, colour: RUNG }]);
+    K0.header(g, Cap(w), 'orange moves a lot, blue little' + (nar ? '' : ' · a model: far fewer particles than real, and far too big'));
   }
-
-  /* ============================================================
-     THE STAGE
-     ============================================================ */
-  function drawStage(S, g) {
-    const p = S.p, ctx = g.ctx, K = kit(), W = g.w, A = ART(), R3 = window.R3, BENCH = window.BENCH;
-    NAR = g.w < K.NARROW;
-    if (S.cam && S._nar !== NAR) { if (S._nar != null || NAR) S.cam.dist *= NAR ? 1.4 : 1 / 1.4; S._nar = NAR; }
+  /* ---- a steel block with twelve holes, each kept at its own temperature, and six bottles ---- */
+  const HOLES = DF.HOLES, KINDN = { needle: 'needle kind', polio: 'polio drops' }, trayOf = S => DF.tray({ kind: S.p.kind, places: S.log.put.map(i => HOLES[i]), days: S.p.days }), dayW = d => d + (d === 1 ? ' day' : ' days'), DAYS = [1, 7, 14, 28, 60];
+  START.define = S => { S.shk = 0; S.tray = null; };
+  STEP.define = (S, dt) => { S.ts = Math.min(1, S.ts + dt / 4.5); if (S.ts >= 1) { S.shk = Math.min(1, (S.shk || 0) + dt / 3); if (S.shk >= 1 && !S.done) { S.done = true; S.tray = trayOf(S); S.log.trays = S.log.trays.filter(t => !(t.kind === S.p.kind && t.days === S.p.days && t.b.map(q => q.T).join() === S.tray.bottles.map(q => q.T).join())).concat([{ kind: S.p.kind, days: S.p.days, b: S.tray.bottles, ans: S.tray.answer }]).slice(-12); } } };
+  const holeAt = (i, nar) => nar ? [(i % 6 - 2.5) * 0.078, i < 6 ? 0.055 : -0.075, i < 6 ? 0.150 : 0.070] : [(i - 5.5) * 0.084, 0, 0.075];
+  DRAW.define = (S, g) => {
+    const p = S.p, K0 = kit(), G = G3(), nar = narrow(g), sm = small(g), run = S.go && S.tg > 0.2, put = S.log.put; S._nar = nar;
+    const sc = G.scene(S, ['define', nar].join(), K => {
+      const A = window.A3_6C, T = K.T; K.lab({ w: nar ? 0.8 : 1.65, d: 0.7, at: [0, 0.03, 0], top: 'wood' }); const ds = [], txt = i => (HOLES[i] < 0 ? '−' : '') + Math.abs(HOLES[i]);
+      const mk = (x0, x1, y, z, L1) => { const w = x1 - x0; K.box([w, 0.095, z], 'aluminium', { at: [(x0 + x1) / 2, y, z / 2], bevel: 0.004, m: { roughness: 0.42 } }); const s = K.screen(w * 0.985, 0.036, { at: [(x0 + x1) / 2, y - 0.0484, z - 0.026], rot: [Math.PI / 2, 0, 0], px: 2048 }); s.paint('t', (c, W, H) => { c.fillStyle = '#0B1512'; c.fillRect(0, 0, W, H); c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#7CF0B0'; c.font = '700 ' + H * 0.80 + 'px "IBM Plex Sans",sans-serif'; L1.forEach((i, j) => c.fillText(txt(i), W * (j + 0.5) / L1.length, H * 0.54)); }); L1.forEach(i => { const q = holeAt(i, nar); K.cyl(0.0185, 0.0012, 'rubber', { at: [q[0], q[1], z + 0.0002], m: { color: '#10151C' }, seg: 48, bevel: 0 }); K.lathe([[0.0185, 0], [0.0215, 0], [0.0215, 0.0012], [0.0185, 0.0012]], 'chrome', { at: [q[0], q[1], z], seg: 48 }); }); };
+      if (nar) { mk(-0.24, 0.24, 0.055, 0.150, [0, 1, 2, 3, 4, 5]); mk(-0.24, 0.24, -0.075, 0.070, [6, 7, 8, 9, 10, 11]); } else mk(-0.505, 0.505, 0, 0.075, HOLES.map((_, i) => i));
+      const fr = K.swarm(130, new T.IcosahedronGeometry(0.0022, 0), 'matt', { m: { color: '#F4FAFF' }, cast: false }); let n = 0; for (let i = 0; i < 130; i++) { const h = Math.floor(3 * Math.pow(hsh(i, 1), 1.3)), q = holeAt(h, nar), a = hsh(i, 2) * TAU, r = 0.021 + 0.017 * hsh(i, 3); fr.at(n++, q[0] + r * Math.cos(a), clamp(q[1] + r * Math.sin(a), q[1] - 0.044, q[1] + 0.044), q[2] + 0.001, 0.5 + hsh(i, 4)); } fr.done(n);
+      const vs = [0, 1, 2, 3, 4, 5].map(() => A.vial(K, { s: 2.1 })), cv = K.group(); const cb = nar ? [[0.50, 0.105, 0.115, 0.055, 0.150], [0.50, 0.105, 0.115, -0.075, 0.070]] : [[1.03, 0.115, 0.115, 0, 0.075]]; cb.forEach(q => { K.box([q[0], q[1], q[2]], 'glass', { in: cv, at: [0, q[3], q[4] + q[2] / 2 + 0.002], order: 6, m: { color: '#DDEBF2', opacity: 0.10, userData: { rim: 0.9 } }, bevel: 0.006 }); K.tube([[-0.05, q[3], q[4] + q[2] + 0.002], [-0.045, q[3], q[4] + q[2] + 0.020], [0.045, q[3], q[4] + q[2] + 0.020], [0.05, q[3], q[4] + q[2] + 0.002]], 0.004, 'chrome', { in: cv, steps: 40, tension: 0.2 }); });
+      const cal = K.group({ at: nar ? [0.165, -0.315, 0] : [0.62, 0.0, 0] }); K.box([0.13, 0.05, 0.012], 'wood', { in: cal, at: [0, 0.01, 0.006], bevel: 0.003 }); const pg = K.screen(0.115, 0.080, { in: cal, at: [0, 0.0, 0.053], rot: [Math.PI / 2 - 0.2, 0, 0], px: 512, lit: false }); K.box([0.118, 0.006, 0.083], 'paper', { in: cal, at: [0, 0.0045, 0.053], rot: [-0.2, 0, 0], bevel: 0 });
+      return s => { const on = s.go && s.tg > 0.2, u = s.ts, sh = s.shk || 0, up = !on ? 1 : clamp(1 - s.tg / HOLD, 0, 1) + clamp(sh * 6, 0, 1), d = s.p.days * u; cv.position.z = 0.18 * Math.min(1, up); cv.visible = on && !(sh > 0.18); s.log.put.forEach((h, i) => { const Q = s.lift && s.lift.i === i ? s.lift.at : holeAt(h, nar), b = DF.bottle(s.p.kind, HOLES[h], Math.max(0.001, d)), hi = DF.hoursToIce(HOLES[h]), ice = on && hi != null && d * 24 >= hi, j = sh > 0.18 && sh < 0.5 ? Math.sin(sh * 200) : 0, sk = clamp((sh - 0.5) / 0.5, 0, 1), out = sh > 0.18 ? 0.030 * clamp((sh - 0.18) * 12, 0, 1) : 0; vs[i].position.set(Q[0] + 0.004 * j, Q[1], Q[2] - (s.lift && s.lift.i === i ? -0.02 : 0.016) + out); vs[i].set({ dark: on ? b.dark : 0, ice: ice && sh < 0.18, flakes: ice && sh >= 0.18, clear: ice && sh >= 0.5 ? sk : null }); }); pg.paint([s.p.days, on ? Math.round(d * 4) : 0].join(), (c, W, H) => { c.fillStyle = '#FBF6EA'; c.fillRect(0, 0, W, H); c.fillStyle = '#C2412E'; c.fillRect(0, 0, W, H * 0.24); c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#FFF'; c.font = '700 ' + H * 0.17 + 'px "IBM Plex Sans",sans-serif'; c.fillText(on ? 'DAY' : 'LEAVE FOR', W / 2, H * 0.13); c.fillStyle = '#1D2733'; c.font = '700 ' + H * 0.50 + 'px "IBM Plex Sans",sans-serif'; c.fillText(on ? String(s.p.days === 1 ? (d < 1 ? 1 : 1) : Math.max(1, Math.ceil(d))) : String(s.p.days), W / 2, H * 0.54); c.font = '600 ' + H * 0.15 + 'px "IBM Plex Sans",sans-serif'; c.fillText(on ? (s.p.days === 1 ? Math.round(d * 24) + ' of 24 hours' : 'of ' + s.p.days) : s.p.days === 1 ? 'day' : 'days', W / 2, H * 0.87); }); };
+    }, { focus: [0, 0, 0.07], radius: nar ? 0.4 : 0.62, frame: nar ? [[-0.255, -0.35, -0.06], [0.255, 0.06, 0.28]] : [[-0.52, -0.07, sm ? -0.06 : -0.03], [0.70, 0.03, 0.22]], view: { theta: -Math.PI / 2, phi: nar ? 0.42 : 0.33 } });
+    G.draw(g, S, sc, { bg: BG }); if (!sc) return; const bt = i => { const q = S.lift && S.lift.i === i ? S.lift.at : holeAt(put[i], nar); return [q[0], q[1] - 0.012, q[2] + 0.030 + (S.shk > 0.3 ? 0.03 : 0)]; }, cl = nar ? [0.165, -0.33, 0.055] : [0.62, -0.015, 0.075];
+    if (!run) { put.forEach((h, i) => G.handle(g, S, bt(i), 'b' + i, { r: nar ? 13 : 14 })); G.handle(g, S, cl, 'days', { r: 13 }); }
+    const R = trayOf(S), end = (S.shk || 0) >= 1, by = i => DF.bottle(p.kind, HOLES[put[i]], p.days);
+    G.labels(g, S, [release(g, S, nar ? [-0.10, -0.29, 0.02] : [0, 0, 0.205], nar ? 'tap: cover on' : 'tap: cover on, wait ' + dayW(p.days), { side: nar ? 'b' : 't' }), !run && { at: cl, text: dayW(p.days), sub: nar ? null : 'tap: longer', side: 'b', r: 15, colour: RUNG }].concat(end ? put.map((h, i) => ({ at: [bt(i)[0], bt(i)[1], bt(i)[2] + 0.045], text: by(i).good ? (by(i).ice ? 'good, though it froze' : 'good') : by(i).frost ? (by(i).heat ? 'frozen and too warm' : 'it froze') : 'too warm', side: 't', r: 3, colour: by(i).good ? '#7CF0B0' : '#FF9A8A' })) : []));
+    const bad = R.bottles.filter(b => !b.good).length; K0.header(g, !run ? 'Six bottles of ' + GOOD + ', ' + (p.kind === 'needle' ? 'the needle kind' : 'polio drops') : end ? (bad ? bad + ' of your six are spoiled' : 'All six are still good') : S.ts >= 1 ? 'Out they come. Now shake them' : p.days === 1 ? 'Hour ' + Math.round(24 * S.ts) + ' of 24' : 'Day ' + Math.max(1, Math.ceil(p.days * S.ts)) + ' of ' + p.days, !run ? 'twelve holes, each at its own temperature in °C · drag the bottles' : 'the pale square darkens with warmth; dark as its ring means spoiled' + (nar ? '' : ' · flakes after shaking: it was frozen'));
+  };
+  /* ---- four boxes in the hot room, or the student's own on the bench ---- */
+  const lookBox = (K, A, b, o) => A.coldBox(K, Object.assign({ wall: b.wall, stuff: b.stuff, taped: b.seam === 'taped', lid: b.lid, basket: b.basket, slots: PK.slots(b.wall, { basket: b.basket }) }, o));
+  const boxKey = b => [b.stuff, b.wall, b.basket, b.seam, b.lid].join(), rowOf = (R, h) => rowAt(R.rows, Math.min(h, R.rows[R.rows.length - 1].h)), warmest = a => Math.max(a.middle, a.lid, a.side, a.touch == null ? -99 : a.touch);
+  /* the hot room: warm walls, a steel floor and a radiant heater at the back */
+  const hotRoom = (K, A, w, d, z) => { const lab = K.lab({ w, d, at: [0, 0.05, z || 0], top: 'laminate', tint: '#F2B48C', cabinet: '#7A4A38' }); return lab; };
+  const packWord = n => n + (n === 1 ? ' pack' : ' packs');
+  DRAW.build = (S, g) => S.p.mw === 'four' ? four(S, g) : own(S, g);
+  function four(S, g) {
+    const p = S.p, K0 = kit(), G = G3(), nar = narrow(g), sm = small(g), L4 = fourOf(p), run = S.go && S.tg > 0.2, at4 = nar ? [[-0.20, 0, 0.47], [0.20, 0, 0.47], [-0.20, 0, 0], [0.20, 0, 0]] : [[-0.585, 0, 0], [-0.195, 0, 0], [0.195, 0, 0], [0.585, 0, 0]]; S._nar = nar;
+    const sc = G.scene(S, ['four', nar, p.stuff, p.basket].join(), K => {
+      const A = window.A3_6C; hotRoom(K, A, nar ? 1.1 : 1.9, 0.9, 0); if (nar) { K.box([0.86, 0.36, 0.012], 'steel', { at: [0, 0, 0.462], bevel: 0.003 }); [[-0.42, -0.17], [0.42, -0.17], [-0.42, 0.17], [0.42, 0.17]].forEach(q => K.cyl(0.008, 0.82, 'chrome', { at: [q[0], q[1], 0] })); }
+      const bx = L4.map((b, i) => lookBox(K, A, b, { at: at4[i] })), fl = at4.map(q => A.flag(K, { at: [q[0] + 0.13, q[1] + 0.08, q[2] + 0.32], h: nar ? 0.075 : 0.11 })), tg = at4.map(q => A.tag(K, { at: [q[0], -0.166, q[2] + (nar ? 0.290 : 0.288)], w: nar ? 0.24 : 0.22, h: nar ? 0.056 : 0.052 })), rd = nar ? [] : [-0.42, 0.42].map(x => A.radiant(K, { at: [x, 0.36, 0.30], w: 0.62, h: 0.20 })), h1 = K.lamp('#FF7A2E', 0, { at: [0.6, -0.6, 0.8] }), h2 = K.lamp('#FF6A22', 0, { at: [-0.7, -0.5, 0.7] });
+      return s => { const L = fourOf(s.p), on = s.go && s.tg > 0.2, w = clamp(s.tg / HOLD, 0, 1); L.forEach((b, i) => { const H = hotHours(b), a = rowOf(hotRun(b), s.ts); bx[i].lid(on ? 1 - ease(w) : nar ? 0.42 : 0.55); bx[i].packs(on ? 1 - a.ice : RD.RESTED.melted, b.np, 0); fl[i].visible = on && s.ts >= H; tg[i].show([cm(b.wall) + (on && s.ts >= H ? ': ' + hrs(H) : ', ' + packWord(b.np))], on && s.ts >= H ? '#B3231A' : '#1D2733'); }); rd.forEach(r => r.set(on ? w : 0)); h1.intensity = on ? 0.5 * w : 0; h2.intensity = on ? 0.4 * w : 0; };
+    }, { focus: [0, 0, nar ? 0.4 : 0.2], radius: nar ? 0.7 : 0.95, frame: nar ? [[-0.39, -0.17, -0.12], [0.39, 0.1, 0.93]] : [[-0.76, -0.17, sm ? -0.10 : -0.06], [0.76, 0.1, 0.46]], view: { theta: -Math.PI / 2, phi: nar ? 0.16 : 0.24 } });
+    G.draw(g, S, sc, { bg: '#3A2018' }); if (!sc) return; const pk = nar ? [0, -0.22, -0.02] : [0, -0.20, 0.02], fillAll = p.fit >= 18; if (!run) G.handle(g, S, pk, 'fit', { r: 14 });
+    G.labels(g, S, [release(g, S, nar ? [0, -0.02, 0.90] : [0, 0, 0.42], nar ? 'tap: lids on, heat on' : 'tap: lids on, heat on', { side: 't' }), !run && { at: pk, text: fillAll ? 'as many packs as fit' : packWord(p.fit) + ' each, if they fit', sub: nar ? null : 'pull left or right', side: 'b', r: 16, colour: RUNG }]);
+    const top = L4.reduce((a, b) => hotHours(b) > hotHours(a) ? b : a); void top;
+    K0.header(g, !run ? 'Same outside, four walls of ' + WALLS[p.stuff] : 'After ' + hrs(Math.max(0.05, S.ts)) + ' in the hot room', !run ? 'every box is 32 cm each way outside · front wall and front packs are left out so that you can see in' : 'flag up: the warmest bottle has passed 10 °C · 43 °C all round');
+  }
+  function own(S, g) {
+    const p = S.p, K0 = kit(), G = G3(), nar = narrow(g), sm = small(g), b = mine(p), H = hotHours(b), run = S.go && S.tg > 0.2, most = PK.most(p.wall, { basket: p.basket }), W = weight(b), cx = nar ? 0 : -0.14; S._nar = nar;
+    const sc = G.scene(S, ['own', nar, sm, boxKey(b)].join(), K => {
+      const A = window.A3_6C; K.lab({ w: nar ? 1.0 : 1.7, d: 0.95, at: [0, 0.05, 0], top: 'wood' }); K.box([0.36, 0.36, 0.022], 'steel', { at: [cx, 0, 0.018], bevel: 0.006 }); [[-0.15, -0.15], [0.15, -0.15], [-0.15, 0.15], [0.15, 0.15]].forEach(q => K.cyl(0.012, 0.008, 'rubber', { at: [cx + q[0], q[1], 0] })); const cb = lookBox(K, A, b, { at: [cx, 0, 0.029] });
+      const px = nar ? 0.27 : 0.165, py = nar ? -0.25 : -0.21, pile = []; for (let i = 0; i < 6; i++) { const k = K.group({ at: [px + (i % 2) * (nar ? 0.02 : 0.105), py + 0.08 + (nar ? (i % 2) * 0.012 : 0), 0.018 + (nar ? i : Math.floor(i / 2)) * 0.035], rot: [-Math.PI / 2, 0, 0] }); A.icePack(K, { in: k }); k.position.y += 0; pile.push(k); if (nar && i > 2) k.visible = false; }
+      const tape = K.group({ at: [nar ? -0.29 : -0.46, nar ? -0.19 : -0.16, 0.0] }); K.lathe([[0.026, 0], [0.047, 0], [0.047, 0.024], [0.026, 0.024]], 'plastic', { in: tape, m: { color: '#E08A2E', roughness: 0.55 }, seg: 64 }); K.lathe([[0.023, 0], [0.026, 0], [0.026, 0.024], [0.023, 0.024]], 'paper', { in: tape, m: { color: '#C7A777' }, seg: 64 });
+      const m1 = A.meter(K, 'WARMEST BOTTLE', { at: nar ? [-0.155, -0.36, 0] : [0.40, 0.06, 0], rot: [0, 0, nar ? 0 : -0.10], w: nar ? 0.25 : 0.24, h: nar ? 0.125 : 0.130 }), m2 = A.meter(K, 'ON THE SCALE', { at: nar ? [0.130, -0.36, 0] : [0.68, 0.0, 0], rot: [0, 0, nar ? 0 : -0.15], w: nar ? 0.25 : 0.24, h: nar ? 0.125 : 0.130 }), fl = A.flag(K, { at: [cx + 0.13, 0.08, 0.349], h: 0.11 }), h1 = K.lamp('#FF7A2E', 0, { at: [0.5, -0.5, 0.7] }), h2 = K.lamp('#FF5A1E', 0, { at: [-0.6, -0.2, 0.6] });
+      return s => { const q = mine(s.p), on = s.go && s.tg > 0.2, w = clamp(s.tg / HOLD, 0, 1), a = rowOf(hotRun(q), s.ts), Wt = weight(q), T = on ? warmest(a) : 5; cb.lid(on ? 1 - ease(w) : 0.72); cb.packs(on ? 1 - a.ice : RD.RESTED.melted, q.np, 0); pile.forEach((k, i) => { k.visible = !on && i < (nar ? 3 : 6); }); h1.intensity = on ? 0.55 * w : 0; h2.intensity = on ? 0.40 * w : 0; m1.show(deg1(T).replace(' °C', ''), '°C', T > 10 ? '#FF8A6A' : '#7CF0B0', on ? hrs(Math.max(0.02, s.ts)) + ' in the hot room' : 'packed at 5 °C'); m2.show(Wt.kg.all.toFixed(1), 'kg', Wt.kg.all > BRIEF.kg ? '#FF8A6A' : '#7CF0B0', Wt.kg.all > BRIEF.kg ? 'too heavy: 8 at most' : '8 kg at most'); fl.visible = on && s.ts >= hotHours(q); };
+    }, { focus: [0, 0, 0.18], radius: 0.65, frame: nar ? [[-0.33, -0.40, -0.05], [0.33, 0.1, 0.53]] : [[-0.50, -0.20, sm ? -0.07 : -0.05], [0.78, 0.1, 0.52]], view: { theta: -Math.PI / 2 + (nar ? 0 : 0.10), phi: nar ? 0.34 : 0.27 } });
+    G.draw(g, S, sc, { bg: run ? '#2A1712' : BG }); if (!sc) return; const IN = 0.32 - 2 * p.wall, wl = [cx + IN / 2, -0.16, 0.11 + p.wall], pp = nar ? [0.28, -0.27, 0.11] : [0.27, -0.20, 0.10], tp = nar ? [-0.29, -0.21, 0.03] : [-0.46, -0.19, 0.03];
+    if (!run) { G.handle(g, S, wl, 'wall', { r: 14 }); G.handle(g, S, pp, 'packs', { r: 13 }); G.handle(g, S, tp, 'tape', { r: 12 }); }
+    G.labels(g, S, [release(g, S, [cx, 0, 0.50], nar ? 'tap: into the hot room' : 'tap: shut it, into the hot room', { side: nar ? 't' : 'r' }), !run && { at: wl, text: cm(p.wall) + ' of ' + WALLS[p.stuff], sub: nar ? null : 'pull the wall', side: 'l', r: 16, colour: RUNG }, !run && { at: pp, text: packWord(b.np) + ' in', sub: nar ? null : b.np >= most ? 'no more will fit' : 'pull up: more, down: fewer', side: nar ? 't' : 'b', r: 15, colour: RUNG }, !run && { at: tp, text: p.seam === 'taped' ? 'seams taped' : 'seams not taped', side: nar ? 't' : 'b', r: 14, colour: RUNG }]);
+    const m = meets(b), bad = [!m.h && 'too few hours', !m.kg && 'too heavy', !m.coins && 'too dear'].filter(Boolean); K0.header(g, !run ? 'Your box: ' + cm(p.wall) + ' of ' + WALLS[p.stuff] + ', ' + packWord(b.np) + ', ' + W.coins.all + ' coins' : S.ts >= H ? (H >= 60 ? 'Still cold after 60 h, when we stopped' : 'Too warm after ' + hrs(H)) + (bad.length ? ': ' + bad.join(', ') : ': it passes') : 'In the hot room for ' + hrs(Math.max(0.05, S.ts)), 'the order: 15 h in the hot room, at most 8 kg, at most 40 coins' + (nar ? '' : ' · 32 cm each way outside'));
+  }
+  /* ---- twelve hours on the road: the box on its carrying frame beside a stony path, half as eyes see it, half as a thermal camera sees it ---- */
+  const FACE = { touch: 'against a pack', middle: 'in the middle', lid: 'under the lid' }, ONNAME = { blanket: 'a folded blanket', wood: 'a wooden board', metal: 'a thick metal plate', tub: 'a tub of water' }, ONS = ['blanket', 'wood', 'metal', 'tub'];
+  const clock = h => { const m = Math.round((6 + h) * 12) * 5 % 1440; return String(Math.floor(m / 60)) + ':' + String(m % 60).padStart(2, '0'); };
+  const icy = (r, k, h) => r.bottles[k].froze != null && r.bottles[k].froze <= h, warmed = (r, k, h) => r.bottles[k].warmAt != null && r.bottles[k].warmAt <= h, KS = ['touch', 'middle', 'lid'];
+  const rested = p => once('rest' + p.on + p.rest, () => RS.run({ on: p.on, minutes: p.rest, room: 30, packs: 4 }));
+  /* the thermal camera's own colour scale, whole even when the picture is only half thermal */
+  const irScale = (g, lo, hi) => { const w = Math.min(270, g.w - 24), x = g.w - w - 12, y = ((window.KITMS && window.KITMS.HDR) || 52) + 6, c = g.ctx; c.save(); c.fillStyle = 'rgb(9,13,23)'; c.beginPath(); c.roundRect(x, y, w, 30, 7); c.fill(); for (let i = 0; i < w - 20; i++) { c.fillStyle = '#' + G3().irColour(i / (w - 20)).getHexString(); c.fillRect(x + 10 + i, y + 6, 1.5, 7); } c.fillStyle = '#E7EDFB'; c.font = '600 11px "IBM Plex Sans",sans-serif'; c.textBaseline = 'middle'; [['left', 0], ['center', 0.5], ['right', 1]].forEach(([al, u]) => { c.textAlign = al; c.fillText((lo + (hi - lo) * u < 0 ? '−' : '') + Math.abs(lo + (hi - lo) * u).toFixed(0) + ' °C', x + 10 + (w - 20) * u, y + 21.5); }); c.restore(); };
+  DRAW.test = (S, g) => {
+    const p = S.p, K0 = kit(), G = G3(), nar = narrow(g), sm = small(g), b = boxOf(S, p.box), W = walkOf(b, p), run = S.go && S.tg > 0.2, r = rowOf(W.run, S.ts), R = rested(p), cx = nar ? 0 : 0.10, bz = 0.10; S._nar = nar;
+    const sc = G.scene(S, ['test', nar, boxKey(b), p.on].join(), K => {
+      const A = window.A3_6C, T = K.T, sky = K.sky({ r: 30, elevation: 16, azimuth: 95, haze: 0.8 }), hill = (u, v) => { const x = (u - 0.5) * 9, y = (v - 0.5) * 9, f = clamp((Math.hypot(x, y) - 1.0) / 2.5, 0, 1); return f * (0.10 * Math.sin(u * 23) * Math.cos(v * 19) + (y > 0 ? 0.30 * f * (0.6 + 0.6 * Math.sin(u * 9 + 1)) : 0)) + 0.004 * Math.sin(u * 180) * Math.sin(v * 160); };
+      const land = K.terrain(9, 9, 120, 120, hill, (u, v, z, s) => { const y = (v - 0.5) * 9, x = (u - 0.5) * 9, path = Math.abs(y - 0.55 - 0.12 * Math.sin(x * 1.4)) < 0.22; return path ? '#E3C79A' : hsh(Math.floor(u * 240), Math.floor(v * 240)) > 0.92 ? '#B08A5E' : s > 0.03 ? '#C79A66' : '#D6AE78'; });
+      const st1 = K.swarm(90, new T.IcosahedronGeometry(1, 1), 'matt', { m: { color: '#A98C6C', roughness: 1 } }); for (let i = 0; i < 90; i++) { const a = hsh(i, 1) * TAU, d = 0.62 + 2.6 * hsh(i, 2), k = 0.012 + 0.045 * hsh(i, 3) * hsh(i, 4); st1.at(i, d * Math.cos(a), d * Math.sin(a) * (Math.sin(a) < 0 ? 0.4 : 1), hill(0.5 + d * Math.cos(a) / 9, 0.5 + d * Math.sin(a) / 9), [k, k * 0.8, k * 0.55]); } st1.done(90);
+      // a flat rock for a table, the carrying frame with its two straps, the box
+      const rock = K.blob(0.34, (x, y, z) => 1 + 0.05 * Math.sin(x * 5 + y * 3) + 0.03 * Math.cos(y * 7), 'matt', { at: [cx, 0.02, 0.02], m: { color: '#B79873', roughness: 1 } }); rock.scale.set(1, 0.85, 0.20); K.box([0.38, 0.36, 0.014], 'wood', { at: [cx, 0, bz - 0.008], bevel: 0.003 }); [-1, 1].forEach(q => { K.cyl(0.009, 0.46, 'wood', { at: [cx + q * 0.180, 0.178, bz - 0.002] }); K.tube([[cx + q * 0.10, 0.185, bz + 0.40], [cx + q * 0.13, 0.27, bz + 0.38], [cx + q * 0.15, 0.32, bz + 0.20], [cx + q * 0.14, 0.24, bz + 0.03], [cx + q * 0.13, 0.186, bz + 0.02]], 0.011, 'rubber', { m: { color: '#7A3B26' }, steps: 40 }); }); [0.12, 0.40].forEach(z => K.rod([cx - 0.18, 0.178, bz + z], [cx + 0.18, 0.178, bz + z], 0.007, 'wood'));
+      const cb = lookBox(K, A, b, { at: [cx, 0, bz], feature: true, letter: b.id });
+      // the resting place, with two packs on it
+      const rx = nar ? 0 : -0.40, ry = nar ? -0.46 : -0.16, re = K.group({ at: [rx, ry, 0.012] }), rt = { blanket: 0.045, wood: 0.022, metal: 0.018, tub: 0.090 }[p.on]; if (p.on === 'blanket') [0, 1, 2].forEach(i => K.box([0.30 - i * 0.008, 0.21 - i * 0.006, 0.0145], 'matt', { in: re, at: [0, 0, 0.0075 + i * 0.015], bevel: 0.006, m: { color: ['#A8432F', '#B64B34', '#C2543A'][i], roughness: 1, bumpMap: K.tex.grainBump(), bumpScale: 1.2 } })); if (p.on === 'wood') K.box([0.31, 0.22, 0.020], 'wood', { in: re, at: [0, 0, 0.010], bevel: 0.003 }); if (p.on === 'metal') K.box([0.31, 0.22, 0.016], 'aluminium', { in: re, at: [0, 0, 0.008], bevel: 0.002, m: { roughness: 0.28 } }); if (p.on === 'tub') { K.lathe([[0, 0], [0.150, 0], [0.165, 0.010], [0.185, 0.090], [0.192, 0.092], [0.180, 0.088], [0.158, 0.012], [0, 0.006]], 'plastic', { in: re, m: { color: '#3E9C8F', roughness: 0.35, side: T.DoubleSide }, seg: 72 }); const w = K.cyl(0.174, 0.060, 'liquid', { in: re, at: [0, 0, 0.008], bevel: 0, order: 5, m: { color: '#9CD0E6', opacity: 0.42 }, seg: 72 }); void w; }
+      const pk = [-1, 1].map(q => { const k = A.icePack(K, { in: re, at: [q * 0.058, 0.080, (p.on === 'tub' ? 0.030 : rt) + 0.018], rot: [-Math.PI / 2, 0, 0] }); k.position.set(q * 0.058, -0.080, (p.on === 'tub' ? 0.030 : rt) + 0.018); k.rotation.set(-Math.PI / 2, 0, 0); k.position.y = 0.080 - 0.16; return k; });
+      const ev = K.group({ at: [cx, -0.235, 0.0] }), ez = 0.070, evb = KS.map((k, i) => { K.cyl(0.021, 0.004, 'wood', { in: ev, at: [(i - 1) * 0.062, 0, ez - 0.003] }); return A.vial(K, { in: ev, at: [(i - 1) * 0.062, 0, ez + 0.001], s: 1.5 }); }); K.box([0.22, 0.075, 0.008], 'wood', { in: ev, at: [0, 0, ez - 0.007], bevel: 0.002, m: { color: '#C99A63' } }); [-1, 1].forEach(q => K.box([0.012, 0.070, ez], 'wood', { in: ev, at: [q * 0.095, 0, (ez - 0.010) / 2], bevel: 0.002, m: { color: '#B98A56' } }));
+      sky.userData.temp = -5; let sun = null;
+      return s => {
+        const q = s.p, on = s.go && s.tg > 0.2, w = clamp(s.tg / HOLD, 0, 1), Z = walkOf(boxOf(s, q.box), q).run, h = Math.min(12, s.ts), a = rowOf(Z, h), rr = rested(q), el = 13 + 59 * Math.sin(Math.PI * clamp(h / 12, 0, 1)), az = 95 + 170 * h / 12; if (sun !== h) { sky.sun(el, az); sun = h; }
+        const op = !on ? 1 - 0 : 1 - ease(w), v = q.open && on ? [3, 6, 9].some(t => Math.abs(h - t) < 0.22) : false; cb.lid(on ? Math.max(op * 0.62, v ? 0.45 : 0) : 0.62); cb.packs(on ? 1 - a.ice : q.pk === 'cool' ? 1 : rr.melted, boxOf(s, q.box).np, on ? a.pack1 : q.pk === 'cool' ? 5 : rr.face); re.visible = !on; pk.forEach(k => { k.set(q.pk === 'cool' ? 1 : rr.melted); k.traverse(z => { z.userData.temp = q.pk === 'cool' ? 5 : rr.face; }); });
+        const F0 = cb.fv, bT = on ? a.middle : 5; cb.bottles(bT); KS.forEach(k => { const fz = icy(Z, k, h) && on, thaw = fz && a[k] > -0.4, L1 = Z.bottles[k].warmAt; F0[k].set({ ice: fz && !thaw,  dark: L1 != null && L1 <= h ? 0.5 : 0.12 }); F0[k].traverse(z => { z.userData.temp = on ? a[k] : 5; }); F0[k].visible = s.ts < 12; });
+        ev.visible = s.ts >= 12; if (ev.visible) KS.forEach((k, i) => { const sh = s.shk || 0, bad = icy(Z, k, 12); evb[i].set({ flakes: bad, clear: bad ? clamp((sh - 0.45) / 0.55, 0, 1) : null, dark: warmed(Z, k, 12) ? 1.05 : 0.2 }); const j = sh > 0 && sh < 0.4 ? Math.sin(sh * 150) : 0; evb[i].position.set((i - 1) * 0.062 + 0.006 * j, 0, ez + 0.001 + (sh > 0 && sh < 0.4 ? 0.012 : 0)); evb[i].rotation.y = 0.25 * j; }); cb.heat(on ? { side: a.skin.side, lid: a.skin.lid, floor: a.skin.floor } : { side: 28, lid: 28, floor: 28 }, on ? { side: a.inner.side, floor: a.inner.floor } : { side: 20, floor: 20 }); const gT = on ? a.out + 0.022 * a.sun : 28; land.userData.temp = gT; st1.userData.temp = gT + 3; rock.userData.temp = gT - 2; re.userData.temp = 28;
+      };
+    }, { focus: [cx, 0, 0.2], radius: 0.9, frame: nar ? [[-0.24, -0.56, -0.20], [0.24, 0.1, 0.62]] : [[-0.58, -0.20, sm ? -0.10 : -0.06], [0.42, 0.1, 0.60]], refit: true, view: { theta: -Math.PI / 2 + 0.06, phi: nar ? 0.20 : 0.15 } });
+    const eve = S.ts >= 12; if (sc) { sc.w0 = sc.w0 || sc.o.frame; const near = nar ? [[cx - 0.23, -0.2, 0.0], [cx + 0.23, 0.1, 0.47]] : [[cx - 0.27, -0.2, sm ? 0.0 : 0.03], [cx + 0.27, 0.1, 0.46]]; sc.o.frame = !S.go ? sc.w0 : eve ? [[cx - 0.125, -0.27, 0.035], [cx + 0.125, -0.2, 0.155]] : near; }
+    G.draw(g, S, sc, {}); if (!sc) return;
+    // the thermal window: the same picture seen by the camera, right of an edge the student can slide
+    const bx = G.at(S, [cx, -0.16, 0.3]), ed = S.edge == null ? (S.edge = 0.5) : S.edge, x0 = G.at(S, [cx - 0.24, -0.16, bz]).x, x1 = G.at(S, [cx + 0.24, -0.16, bz]).x, X = x0 + (x1 - x0) * ed, seen = run && !eve && ed < 1.02; void bx; S._ed = [x0, x1];
+    if (seen) { const c = g.ctx; c.save(); c.beginPath(); c.rect(X, 0, g.w - X, g.h); c.clip(); G.draw(g, S, sc, { ir: { lo: -5, hi: 65, room: 35 }, bg: '#0B0524' }); c.restore(); irScale(g, -5, 65); c.save(); c.strokeStyle = 'rgba(255,255,255,.9)'; c.lineWidth = 2; c.beginPath(); c.moveTo(X, 52); c.lineTo(X, g.h); c.stroke(); c.restore(); }
+    if (run && !eve) { const y = G.at(S, [cx, -0.16, bz - 0.05]).y + 16, c = g.ctx; c.save(); c.fillStyle = 'rgba(255,211,107,.2)'; c.strokeStyle = '#FFD36B'; c.lineWidth = 2.2; c.beginPath(); c.arc(X, y, 13, 0, TAU); c.fill(); c.stroke(); c.restore(); g.handle(X, y, 14, 'edge'); S._edY = y; }
+    const at1 = k => { if (eve) return [cx + (KS.indexOf(k) - 1) * 0.062, -0.26, 0.070 + 0.022]; const bb = b.basket / 2, F1 = { touch: [cx - bb + 0.014, 0.004], middle: [cx, 0.004], lid: [cx + bb * 0.52, 0.060] }[k]; return [F1[0], -bb + 0.012, bz + b.wall + 0.028 + F1[1] + 0.022]; }, end = S.ts >= 12 && (S.shk || 0) >= 1;
+    const rx = nar ? 0 : -0.40, ry = nar ? -0.46 : -0.16, rp = [rx + 0.12, ry - 0.09, 0.10], tm = [rx - 0.12, ry - 0.09, 0.10]; if (!run) { G.handle(g, S, tm, 'rest', { r: 14 }); G.handle(g, S, rp, 'on', { r: 13 }); G.handle(g, S, at1(p.place), 'place', { r: 10 }); G.handle(g, S, [cx + 0.165, -0.165, bz + 0.05], 'box', { r: 12 }); }
+    const rat = p.pk === 'cool' ? 'cool water, 5 °C' : waiting() ? null : R.rattles ? 'shake one: it rattles' : 'shake one: solid', T0 = r[p.place];
+    G.labels(g, S, [release(g, S, [cx, 0, bz + 0.47], nar ? 'tap: walk' : 'tap: shut it and walk', { side: 'r', again: [cx, -0.27, 0.045] }), !run && p.pk !== 'cool' && { at: tm, text: 'rested ' + p.rest + ' min', sub: nar ? rat : 'pull: more minutes · ' + (rat || ''), side: nar ? 'l' : 't', r: 16, colour: RUNG }, !run && p.pk !== 'cool' && { at: rp, text: 'on ' + ONNAME[p.on], sub: nar ? null : 'tap to change', side: nar ? 'r' : 'b', r: 15, colour: RUNG }, !run && { at: [cx + 0.165, -0.165, bz + 0.05], text: 'box ' + b.id, sub: nar ? null : 'tap: another box', side: nar ? 'b' : 'r', r: 14, colour: RUNG }, !run && { at: at1(p.place), text: (nar ? '' : 'your thermometer: ') + FACE[p.place], sub: nar ? null : 'writes a number every ' + (p.step < 0.5 ? '10 min' : p.step < 2 ? 'hour' : '4 hours') + ' · tap to move it', side: 'r', r: 12, colour: RUNG }, run && !eve && { at: at1(p.place), text: deg1(T0), sub: nar ? null : FACE[p.place], side: 'l', r: 6, colour: '#8FCBFF' }].concat(end ? KS.map((k, i) => ({ at: at1(k), text: icy(W.run, k, 12) ? 'flakes: it froze' : warmed(W.run, k, 12) ? 'got too warm' : 'good', sub: nar ? null : FACE[k], side: ['t', 't', 't'][i], r: 34, colour: icy(W.run, k, 12) || warmed(W.run, k, 12) ? '#FF9A8A' : '#7CF0B0' })) : []));
+    const loss = KS.filter(k => icy(W.run, k, 12) || warmed(W.run, k, 12)).length; K0.header(g, !run ? 'Box ' + b.id + ': ' + cm(b.wall) + ' of ' + WALLS[b.stuff] + ', ' + packWord(b.np) : end ? (loss ? loss + ' of 3 places lost their bottles' : 'All the bottles arrived safely') : S.ts >= 12 ? 'Evening. Now shake the bottles' : clock(S.ts) + ', ' + r.out.toFixed(0) + ' °C in the shade', !run ? (p.pk === 'cool' ? 'packs of cool water from the fridge' : p.rest ? 'packs from the freezer, rested ' + p.rest + ' min' : 'packs straight from the freezer at −20 °C') + (p.open ? ' · lid up 3 times on the way, ' + { 1: '20 s', 2: '10 min', 3: '1 h' }[p.open] : ' · 6 in the morning') : eve ? 'shaken, a bottle that once froze falls to flakes and goes clear' : (S.ts < 1 ? 'the first hour is shown slowly' : 'right of the line: a thermal camera') + (nar ? '' : ' · front wall and front packs left out'));
+  };
+  /* ---- a table with a landscape on it, a road from the workshop to the village, two boxes walking side by side ---- */
+  const LAND = { desert: { name: 'desert', nm: 'the desert', out: '28 to 43 °C, sun', c: ['#D9B27C', '#C99A62', '#E6CB9C'], km: 12 }, forest: { name: 'river forest', nm: 'the river forest', out: '24 to 32 °C, shade', c: ['#4F7F45', '#3C6A3A', '#7E9A58'], km: 30 }, pass: { name: 'mountain pass', nm: 'the mountain pass', out: '−22 to −18 °C', c: ['#E8EEF4', '#8D98A6', '#FFFFFF'], km: 24 } };
+  STEP.compare = (S, dt) => { const H = RD.ROADS[S.p.road].hours; S.ts = Math.min(H, S.ts + dt * H / 10); if (S.ts >= H && !S.done) { S.done = true; const p = S.p, R = pairOf(S); [[p.b1, R.a], [p.b2, R.b]].forEach(([id, r]) => { const b = boxOf(S, id), k = [id, p.road, p.pk2].join(); S.log.roads = S.log.roads.filter(q => q.k !== k).concat([{ k, id, road: p.road, pk: p.pk2, safe: r.safe, spare: r.safe - H, ok: r.arrives, why: r.why, kg: weight(b).kg.all, coins: weight(b).coins.all }]).slice(-14); }); } };
+  START.compare = S => { S.sent = null; };
+  const roadXY = (u, lane, nar) => { const m = 0.050 * Math.sin(u * 7.2) + 0.024 * Math.sin(u * 15 + 1), o = (lane - 0.5) * (nar ? 0.17 : 0.15); return nar ? [m + o, -0.50 + 1.02 * u] : [-0.62 + 1.24 * u, m - o - 0.06]; };
+  DRAW.compare = (S, g) => {
+    const p = S.p, K0 = kit(), G = G3(), nar = narrow(g), sm = small(g), D = LAND[p.road], H = RD.ROADS[p.road].hours, run = S.go && S.tg > 0.2, R = pairOf(S), pr = [boxOf(S, p.b1), boxOf(S, p.b2)], SH = shelf(S), TW = nar ? 0.62 : 1.5, TD = nar ? 1.24 : 0.62, rs = [R.a, R.b]; S._nar = nar;
+    const N2 = (x, y) => { const i = Math.floor(x), j = Math.floor(y), a = ease(x - i), b = ease(y - j), h = (m, n) => hsh(m + n * 57, 9); return lerpN(lerpN(h(i, j), h(i + 1, j), a), lerpN(h(i, j + 1), h(i + 1, j + 1), a), b); };
+    const hill = (u, v) => { const x = (u - 0.5) * TW, y = (v - 0.5) * TD, q = clamp(nar ? (y + 0.50) / 1.02 : (x + 0.62) / 1.24, 0, 1), c = roadXY(q, 0.5, nar), d = nar ? Math.abs(x - c[0]) : Math.abs(y - c[1]), f = clamp((d - 0.13) / 0.14, 0, 1), s = f * f * (3 - 2 * f), pk = p.road === 'pass' ? 0.13 : p.road === 'desert' ? 0.045 : 0.035; const front = nar ? 1 : lerpN(0.22, 1, clamp((v - 0.10) / 0.5, 0, 1)), k1 = p.road === 'pass' ? 1 - Math.abs(2 * N2(x * 9, y * 9) - 1) : N2(x * 7, y * 7), k2 = N2(x * 26, y * 26); return 0.012 + s * front * pk * (0.25 + 0.95 * k1 + (p.road === 'pass' ? 0.28 : 0.12) * k2); };
+    const sX = i => nar ? [(i % 5 - 2) * 0.125, 0.66, 0.02 + 0.115 * (i > 4 ? 1 : 0)] : [(i - (SH.length - 1) / 2) * 0.150, 0.42, 0.10];
+    const zAt = q => hill(q[0] / TW + 0.5, q[1] / TD + 0.5);
+    const sc = G.scene(S, ['compare', nar, p.road, SH.map(boxKey).join('|'), p.b1, p.b2].join(), K => {
+      const A = window.A3_6C, T = K.T; K.lab({ w: nar ? 0.85 : 1.8, d: nar ? 1.65 : 1.15, at: [0, nar ? 0.05 : 0.10, 0], top: 'wood' }); const ow = (u, v) => { const x = (u - 0.5) * TW, y = (v - 0.5) * TD, q = clamp(nar ? (y + 0.50) / 1.02 : (x + 0.62) / 1.24, 0, 1), one = [0, 1].some(l => { const c = roadXY(q, l, nar); return Math.abs(nar ? x - c[0] : y - c[1]) < 0.028; }); return one; };
+      K.terrain(TW, TD, nar ? 130 : 330, nar ? 260 : 136, hill, (u, v, z, s) => ow(u, v) ? (p.road === 'forest' ? '#B9976B' : p.road === 'pass' ? '#B7BEC8' : '#F0DDB6') : p.road === 'pass' ? (s > 0.30 && z < 0.12 ? D.c[1] : D.c[0]) : hsh(Math.floor(u * 90), Math.floor(v * 60)) > 0.75 ? D.c[1] : z > 0.035 ? D.c[2] : D.c[0], { skirt: 0 }); K.box([TW + 0.03, TD + 0.03, 0.012], 'wood', { at: [0, 0, 0.004], m: { color: '#7A4E2C' }, bevel: 0.003 });
+      const tr = [], q0 = (i, f) => { for (let k = 0; k < 9; k++) { const u = hsh(i + k * 97, 1), v = hsh(i + k * 97, 2), x = (u - 0.5) * TW * 0.97, y = (v - 0.5) * TD * 0.95, q = clamp(nar ? (y + 0.50) / 1.02 : (x + 0.62) / 1.24, 0, 1), c = roadXY(q, 0.5, nar); if ((nar ? Math.abs(x - c[0]) : Math.abs(y - c[1])) > 0.150) return f(x, y, hill(u, v)); } };
+      if (p.road === 'forest') { const a = K.swarm(170, new T.IcosahedronGeometry(1, 2), 'matt', { m: { color: '#3F7A3C', roughness: 1 } }), b = K.swarm(170, new T.CylinderGeometry(0.0035, 0.0045, 0.03, 8).rotateX(Math.PI / 2), 'wood', { m: { color: '#6B4A30' } }); let n = 0; for (let i = 0; i < 170; i++) q0(i, (x, y, z) => { const k = 0.016 + 0.014 * hsh(i, 5); a.at(n, x, y, z + 0.028 + k * 0.6, [k, k, k * 1.15]); a.tint(n, ['#3F7A3C', '#4F8F46', '#2F6535'][i % 3]); b.at(n, x, y, z + 0.012); n++; }); a.done(n); b.done(n); const rv = K.water(TW * 0.98, 0.05, { at: nar ? [0, 0.18, 0.0145] : [0, TD * 0.44, 0.030], ripple: 0.0008 }); tr.push(rv); }
+      if (p.road === 'desert') { const a = K.swarm(46, new T.CapsuleGeometry(0.0055, 0.030, 6, 12).rotateX(Math.PI / 2), 'matt', { m: { color: '#5E8A4A', roughness: 0.9 } }); let n = 0; for (let i = 0; i < 20; i++) q0(i, (x, y, z) => { a.at(n++, x, y, z + 0.018, 1); a.at(n++, x + 0.011, y, z + 0.022, 0.55); }); a.done(n); const st1 = K.swarm(60, new T.IcosahedronGeometry(1, 1), 'matt', { m: { color: '#A98660', roughness: 1 } }); n = 0; for (let i = 0; i < 60; i++) q0(i + 300, (x, y, z) => { const k = 0.005 + 0.012 * hsh(i, 6); st1.at(n++, x, y, z + k * 0.3, [k, k, k * 0.7]); }); st1.done(n); }
+      if (p.road === 'pass') { const a = K.swarm(60, new T.ConeGeometry(0.014, 0.045, 12).rotateX(Math.PI / 2), 'matt', { m: { color: '#4A6A5C', roughness: 1 } }); let n = 0; for (let i = 0; i < 50; i++) q0(i, (x, y, z) => { if (z < 0.075) a.at(n++, x, y, z + 0.020, 0.7 + 0.6 * hsh(i, 7)); }); a.done(n); }
+      // the village: three small houses and a post with the road's end
+      const e = roadXY(1, 0.5, nar), vz = zAt(e); [[0.03, 0.10], [0.055, -0.02], [0.02, -0.125]].forEach((q, i) => { const at = nar ? [e[0] + q[1] * 1.6, e[1] + 0.045, vz] : [Math.min(e[0] + 0.065 + q[0] * 0.3, TW / 2 - 0.03), e[1] + q[1], vz]; const h = K.group({ at }); K.box([0.042, 0.036, 0.028], 'matt', { in: h, at: [0, 0, 0.014], m: { color: ['#E9D3AE', '#D9B58A', '#F1E4C9'][i] }, bevel: 0.002 }); const rf = K.mesh(new T.ConeGeometry(0.034, 0.022, 4).rotateX(Math.PI / 2).rotateZ(Math.PI / 4), 'matt', { in: h, at: [0, 0, 0.039], m: { color: p.road === 'pass' ? '#F4F8FC' : '#A8523A' } }); void rf; });
+      const bs = pr.map((b, i) => A.shutBox(K, { s: 0.30, letter: b.id, lid: b.lid, taped: b.seam === 'taped', at: [0, 0, 0] })), fl = [0, 1].map(() => A.flag(K, { h: 0.075 })), hf = SH.map((b, i) => A.shutBox(K, { s: 0.26, letter: b.id, lid: b.lid, taped: b.seam === 'taped', at: sX(i) })); if (!nar) { K.box([Math.max(0.7, SH.length * 0.15 + 0.06), 0.13, 0.012], 'wood', { at: [0, 0.42, 0.093], bevel: 0.003 }); [-1, 1].forEach(q => K.box([0.014, 0.12, 0.088], 'wood', { at: [q * Math.max(0.33, SH.length * 0.075), 0.42, 0.044], bevel: 0.002 })); }
+      const nl = K.lamp('#6C8CFF', 0, { at: [0, 0, 0.9] }), day = K.lamp('#FFD9A0', 0, { at: [0.4, -0.5, 0.9] });
+      return s => { const Q = pairOf(s), on = s.go && s.tg > 0.2; [Q.a, Q.b].forEach((r, i) => { const h = Math.min(s.ts, r.safe), u = on ? h / H : 0, c = roadXY(u, i, nar), lost = on && s.ts >= r.safe && !r.arrives, L = s.carry && s.carry.to === i ? s.carry : null; void L; bs[i].position.set(c[0], c[1], zAt(c) + (on && !lost && s.ts < H ? 0.004 * Math.abs(Math.sin(s.ts * 60 / H * 6)) : 0)); fl[i].visible = lost; fl[i].position.set(c[0] + 0.03, c[1], zAt(c) + 0.096); }); hf.forEach((z, i) => { const c = s.carry && s.carry.i === i ? s.carry.at : sX(i); z.position.set(c[0], c[1], c[2]); }); const hr = (6 + s.ts) % 24, nt = on && (hr < 6 || hr > 18) ? 1 : 0; s._nt = s._nt == null ? nt : s._nt + (nt - s._nt) * 0.12; nl.intensity = 0.5 * s._nt; day.intensity = p.road === 'desert' ? 0.25 * (1 - s._nt) : 0; tr.forEach(w => w.step(s.ta)); };
+    }, { focus: [0, 0, 0.05], radius: 0.95, frame: nar ? [[-0.33, -0.72, 0], [0.33, 0.70, 0.12]] : [[-0.78, -0.33, sm ? -0.06 : -0.02], [0.78, 0.44, 0.22]], view: { theta: -Math.PI / 2, phi: nar ? 1.02 : 0.62 } });
+    if (sc) sc.sun.intensity = 2.5 * (1 - 0.82 * (S._nt || 0)); G.draw(g, S, sc, { bg: BG }); if (!sc) return; const st0 = [0, 1].map(i => { const c = roadXY(0, i, nar); return [c[0], c[1] - 0.05, zAt(c) + 0.05]; }), end = S.done, at2 = i => { const r = rs[i], c = roadXY(run ? Math.min(S.ts, r.safe) / H : 0, i, nar); return [c[0], c[1] - 0.05, zAt(c) + 0.055]; };
+    if (!run) SH.forEach((b, i) => { const c = S.carry && S.carry.i === i ? S.carry.at : sX(i); G.handle(g, S, [c[0], c[1] - 0.042, c[2] + 0.035], 'shelf' + i, { r: nar ? 12 : 12 }); }); if (end) [0, 1].forEach(i => G.handle(g, S, at2(i), 'send' + i, { r: 14 })); S._sX = sX; S._st0 = st0; void st0;
+    const tag = i => { const r = rs[i], b = pr[i], W = weight(b); if (!run) return { at: at2(i), text: 'box ' + b.id, sub: nar ? null : kg(W.kg.all) + ', ' + W.coins.all + ' coins', side: nar ? (i ? 'r' : 'l') : i ? 'b' : 't', r: 12 }; const lost = S.ts >= r.safe && !r.arrives; return { at: at2(i), text: lost ? (r.why === 'frost' ? 'froze at ' : 'too warm at ') + hrs(r.safe) : end ? 'arrived' + (S.sent === i ? ': sent' : '') : 'box ' + b.id, sub: end && !nar ? (S.sent === i ? 'you sent this one' : 'tap: send this one') : null, side: nar ? (i ? 'r' : 'l') : i ? 'b' : 't', r: end ? 16 : 12, colour: lost ? '#FF9A8A' : end ? '#7CF0B0' : null }; };
+    const gate = nar ? [0, -0.60, 0.02] : [-0.70, -0.06, 0.05]; G.labels(g, S, [release(g, S, gate, nar ? 'tap: walk' : 'tap: let them walk', { side: nar ? 'r' : 'b' }), tag(0), tag(1), !run && { at: [sX(0)[0], sX(0)[1] - 0.042, sX(0)[2] + 0.035], text: nar ? 'drag a box to a road' : 'drag a box down to a road', side: nar ? 'b' : 'l', r: 14, colour: RUNG }]);
+    const sW = S.sent == null ? null : sentWords(S); K0.header(g, !run ? Cap(D.nm) + ': ' + H + ' hours on foot' : end ? (sW ? sW : R.answer === 'both' ? 'Both arrived. Which would you send?' : R.answer === 'neither' ? 'Neither box arrived safely' : 'Only box ' + (R.answer === 'first' ? pr[0] : pr[1]).id + ' arrived safely') : 'Hour ' + f0(S.ts) + ' of ' + H, D.out + ' · packs of ' + (p.pk2 === 'ice' ? 'rested ice' : 'cool water') + (nar ? '' : ' · boxes and houses far too big for the hills'));
+  };
+  /* what the student's choice means: any box that arrives may be sent, but there has to be a reason */
+  const sentWords = S => { const p = S.p, R = pairOf(S), i = S.sent, a = [R.a, R.b][i], b = [R.a, R.b][1 - i], A = boxOf(S, i ? p.b2 : p.b1), B = boxOf(S, i ? p.b1 : p.b2); if (!a.arrives) return b.arrives ? 'Box ' + A.id + ' lost its bottles. Box ' + B.id + ' did not' : 'Neither can go: change the packs or the box'; if (!b.arrives) return 'Box ' + A.id + ': the only one that arrives'; const wa = weight(A), wb = weight(B), g1 = []; if (wb.kg.all - wa.kg.all > 0.05) g1.push('lighter'); if (wb.coins.all > wa.coins.all) g1.push('cheaper'); if (a.safe - b.safe > 0.5) g1.push('hours to spare'); return g1.length ? 'Box ' + A.id + ' is ' + g1.join(' and ').replace('and hours to spare', 'with more hours to spare').replace(/^hours to spare/, 'the one with more hours to spare') : same(A, B) ? 'Two equal boxes: either will do' : 'Box ' + A.id + ' is heavier, dearer and no safer'; };
+  /* ---- one repair: the box as it was and the box repaired, side by side under the lamps ---- */
+  const irView = (g, S, sc, lo, hi, room) => G3().draw(g, S, sc, { ir: { lo, hi, room }, bg: '#0B0524' });
+  DRAW.redesign = (S, g) => {
+    const p = S.p, K0 = kit(), G = G3(), nar = narrow(g), sm = small(g), b = boxOf(S, p.rbox), n = fixed(b, p.fix), run = S.go && S.tg > 0.2, H1 = labHours(b, p.lamps), H2 = labHours(n, p.lamps), BX1 = nar ? 0.20 : 0.30, ir = p.view === 'ir', y0 = nar ? -0.30 : -0.33; S._nar = nar;
+    const FX = { seams: [nar ? -0.27 : -0.39, y0, 0], wall: [nar ? -0.09 : -0.13, y0, 0], packs: [nar ? 0.09 : 0.13, y0, 0], white: [nar ? 0.27 : 0.39, y0, 0] }, home = [BX1, -0.14, 0.30];
+    const sc = G.scene(S, ['redesign', nar, boxKey(b), boxKey(n), b.np, n.np].join(), K => {
+      const A = window.A3_6C, T = K.T, lab = hotRoom(K, A, nar ? 1.1 : 1.7, 1.0, 0); void lab; const mk = (q, x, id) => ({ shut: A.shutBox(K, { at: [x, 0, 0], letter: id, lid: q.lid, taped: q.seam === 'taped' }), cut: lookBox(K, A, q, { at: [x, 0, 0] }), fl: A.flag(K, { at: [x + 0.13, 0.08, 0.32], h: 0.10 }), tg: A.tag(K, { at: [x, -0.180, 0.292], w: 0.27, h: 0.050 }) }), o1 = mk(b, -BX1, b.id), o2 = mk(n, BX1, b.id + '+');
+      const it = {}; Object.keys(FX).forEach(k => { it[k] = K.group({ at: FX[k] }); }); K.lathe([[0.026, 0], [0.047, 0], [0.047, 0.024], [0.026, 0.024]], 'plastic', { in: it.seams, m: { color: '#E08A2E', roughness: 0.55 }, seg: 64 }); K.lathe([[0.023, 0], [0.026, 0], [0.026, 0.024], [0.023, 0.024]], 'paper', { in: it.seams, m: { color: '#C7A777' }, seg: 48 });
+      [0, 1].forEach(i => K.box([0.13, 0.10, 0.012], 'foam', { in: it.wall, at: [i * 0.008, i * 0.006, 0.007 + i * 0.014], rot: [0, 0, i * 0.12], bevel: 0.001, m: Object.assign({}, A.stuffLook(b.stuff)) })); [0, 1].forEach(i => { const q = A.icePack(K, { in: it.packs, at: [i * 0.008, 0.08, 0.018 + i * 0.036], rot: [-Math.PI / 2, 0, 0] }); q.position.set(i * 0.010, -0.07, 0.018 + i * 0.035); q.rotation.set(-Math.PI / 2, 0, i * 0.05); q.position.y = -0.09 + 0.02; q.scale.setScalar(0.85); q.set(0); q.traverse(z => { z.userData.temp = -5; }); }); K.box([0.15, 0.11, 0.010], 'plastic', { in: it.white, at: [0, 0, 0.006], m: { color: '#FFFFFF', roughness: 0.35 }, bevel: 0.004 }); K.tube([[-0.03, 0, 0.011], [-0.026, 0, 0.024], [0.026, 0, 0.024], [0.03, 0, 0.011]], 0.003, 'rubber', { in: it.white, steps: 30, tension: 0.2 });
+      // two sun lamps on arms above the lids
+      const lp = [-BX1, BX1].map(x => { const q = K.group({ at: [x, 0.02, 0] }); K.cyl(0.007, 0.74, 'chrome', { in: q, at: [0, 0.24, 0] }); K.rod([0, 0.24, 0.73], [0, 0.02, 0.73], 0.007, 'chrome', { in: q }); K.lathe([[0.016, 0.075], [0.030, 0.070], [0.075, 0.018], [0.082, 0], [0.079, 0], [0.070, 0.018], [0.026, 0.062], [0, 0.062]], 'aluminium', { in: q, at: [0, 0.02, 0.655], m: { side: T.DoubleSide }, seg: 64 }); const bl = K.sphere(0.030, 'plastic', { in: q, at: [0, 0.02, 0.680], m: { color: '#FFF1C8', emissive: '#FFD080', emissiveIntensity: 0 } }), li = K.lamp('#FFE2B0', 0, { at: [x, -0.05, 0.62] }); bl.userData.temp = 90; return { bl, li }; });
+      { const c = K.group({ at: nar ? [0, -0.165, 0] : [-0.60, -0.15, 0], rot: [0, 0, nar ? 0 : -0.5] }), z = nar ? 0.16 : 0.13; [0, 1, 2].forEach(i => K.rod([0.035 * Math.cos(i * 2.09 + 0.5), 0.035 * Math.sin(i * 2.09 + 0.5), 0], [0, 0, z - 0.02], 0.003, 'rubber', { in: c })); K.box([0.050, 0.036, 0.036], 'plastic', { in: c, at: [0, 0, z], m: { color: '#F2B400', roughness: 0.4 }, bevel: 0.006 }); K.cyl(0.012, 0.018, 'rubber', { in: c, at: [0, 0.018, z], dir: [0, 1, 0] }); K.box([0.040, 0.002, 0.026], 'plastic', { in: c, at: [0, -0.019, z], m: { color: '#2A1240', emissive: '#8C2981', emissiveIntensity: 0.6 }, bevel: 0.001 }); }
+      const h1 = K.lamp('#FF7A2E', 0, { at: [0.5, -0.7, 0.6] });
+      return s => {
+        const q = s.p, on = s.go && s.tg > 0.2, w = clamp(s.tg / HOLD, 0, 1), c = boxOf(s, q.rbox), d = fixed(c, q.fix); [[o1, c], [o2, d]].forEach(([o, z]) => { const R = labRun(z, q.lamps), a = rowOf(R, on ? s.ts : 1), H = labHours(z, q.lamps), up = on && s.ts >= H; o.shut.visible = !on; o.cut.visible = on; o.cut.lid(on ? 0 : 0.0); o.cut.packs(1 - a.ice, z.np, 0); o.cut.heat(a.skin, a.inner); o.cut.bottles(a.middle); o.shut.temp({ side: a.skin.side, lid: a.skin.lid, floor: a.skin.floor, seam: z.seam === 'taped' ? a.skin.side : a.skin.seam }); o.fl.visible = up; o.tg.visible = on; o.tg.show([up ? (H >= 60 ? 'over 60 h' : hrs(H)) : 'ice left: ' + f0(100 * a.ice) + ' in 100'], up ? '#B3231A' : '#1D2733'); });
+        Object.keys(it).forEach(k => { const u = s.carry && s.carry.k === k ? s.carry.u : 0, z = FX[k]; it[k].position.set(lerpN(z[0], home[0], u), lerpN(z[1], home[1], u), 0.25 * Math.sin(Math.PI / 2 * u)); it[k].visible = q.fix !== k && !on; }); lp.forEach(z => { z.bl.material.emissiveIntensity = q.lamps ? 2.2 : 0; z.li.intensity = q.lamps ? 0.16 : 0; }); h1.intensity = on ? 0.35 * w : 0.12;
+      };
+    }, { focus: [0, 0, 0.25], radius: 0.85, frame: nar ? [[-0.38, -0.38, -0.06], [0.38, 0.1, 0.66]] : [[-0.56, -0.36, sm ? -0.06 : -0.02], [0.56, 0.1, 0.66]], view: { theta: -Math.PI / 2, phi: 0.30 } });
+    if (ir) { irView(g, S, sc, 15, 85, 43); } else G.draw(g, S, sc, { bg: '#3A2018' }); if (!sc) return; const cam = [nar ? 0 : -0.60, -0.10, nar ? 0.16 : 0.05]; if (!run) Object.keys(FX).forEach(k => { if (p.fix !== k) { const u = S.carry && S.carry.k === k ? S.carry.u : 0, z = FX[k]; G.handle(g, S, [lerpN(z[0], home[0], u), lerpN(z[1], home[1], u), 0.03 + 0.25 * u], 'fix:' + k, { r: 13 }); } }); if (!nar) G.handle(g, S, [-0.60, -0.16, 0.13], 'cam', { r: 13 }); else G.handle(g, S, [0, -0.17, 0.16], 'cam', { r: 13 }); void cam; if (!run) G.handle(g, S, [-BX1 - 0.10, -0.165, 0.20], 'rbox', { r: 12 }); const nx = S.done && S.log.next && S.log.next !== b.id; if (nx) G.handle(g, S, [BX1, -0.17, 0.06], 'next', { r: 14 });
+    const sh = { seams: 'tape', wall: '1 cm of ' + (b.stuff === 'foam' ? 'foam' : WALLS[b.stuff]), packs: '2 packs', white: 'white lid' };
+    G.labels(g, S, [!run && { at: [-BX1 - 0.10, -0.165, 0.20], text: 'box ' + b.id, sub: nar ? null : 'tap: another box', side: 'l', r: 14, colour: RUNG }, nx && { at: [BX1, -0.17, 0.06], text: 'go on with box ' + S.log.next, side: 'b', r: 16, colour: RUNG }, release(g, S, [0, 0.02, nar ? 0.52 : 0.50], 'tap: start the test', { side: 't' }), { at: nar ? [0, -0.17, 0.16] : [-0.60, -0.16, 0.13], text: ir ? 'back to eyes' : 'thermal camera', side: 'b', r: 15, colour: RUNG }].concat(!run ? FIXES.filter(k => k !== p.fix).map(k => ({ at: [FX[k][0], FX[k][1], 0.03], text: sh[k], sub: nar ? null : fits(b, k) ? null : k === 'packs' ? 'no room for them' : k === 'wall' ? 'the packs would not fit' : 'has it already', side: 'b', r: 15, colour: RUNG })) : [], !run && !ir ? [{ at: [BX1, -0.16, 0.26], text: p.fix === 'none' ? 'the twin: no repair yet' : 'the twin: ' + FIXN[p.fix], side: 'r', r: 4 }] : [], ir && !run ? [[-BX1, b], [BX1, n]].reduce((L2, [x, z]) => { const a = rowOf(labRun(z, p.lamps), 1); return L2.concat([{ at: [x + 0.08, -0.16, 0.30], text: a.skin.lid.toFixed(0) + ' °C', side: 'r', r: 3 }, z.seam !== 'taped' && { at: [x - 0.08, -0.162, 0.245], text: 'gap: ' + a.skin.seam.toFixed(0) + ' °C', side: 'l', r: 3, colour: '#B79CFF' }, { at: [x + 0.06, -0.162, 0.12], text: a.skin.side.toFixed(0) + ' °C', side: 'r', r: 3 }]); }, []) : []));
+    const d = H2 - H1; const np0 = S.nope && S.ta - S.nope.t < 3.5 ? S.nope.text : null; K0.header(g, np0 && !run ? np0 : !run ? 'Box ' + b.id + ' and its twin. ' + (p.fix === 'none' ? 'Give the twin one repair' : 'Repair: ' + FIXN[p.fix]) : S.done ? (Math.abs(d) < 0.25 ? 'No real difference: ' + hrs(H1) + ' each' : 'The repair was worth ' + (d < 0 ? '−' : '+') + Math.abs(d).toFixed(1) + ' h') : 'After ' + hrs(Math.max(0.05, S.ts)) + ' in the hot room', !run ? cm(b.wall) + ' of ' + WALLS[b.stuff] + ', ' + packWord(b.np) + ', seams ' + (b.seam === 'taped' ? 'taped' : 'loose') + ', ' + b.lid + ' lid' + (ir && !nar && b.seam !== 'taped' ? ' · the gap is drawn 4 times too wide' : '') : 'flag up: the warmest bottle has passed 10 °C' + (nar ? '' : ' · front walls left out now'));
+  };
+  function drawStage(S, g) { const R = window.__R; if (R && R.wtHeld) S.wtWas = true; camAt(S); DRAW[S.p.setup](S, g); }
+  /* how far along the line a → b (two points of the scene) the pointer is */
+  function along(S, e, a, b) { const G = G3(), p = G.at(S, a), q = G.at(S, b), dx = q.x - p.x, dy = q.y - p.y; return ((e.x - p.x) * dx + (e.y - p.y) * dy) / Math.max(1e-6, dx * dx + dy * dy); }
+  const wake = () => { const R = window.__R; if (R && !R.playing && !waiting() && R.nodes && R.nodes.playBtn) R.nodes.playBtn.click(); };      // a paused lab starts with the tap
+  const next = (L1, v) => L1[(L1.indexOf(v) + 1) % L1.length];
+  function onDrag(S, e) {
+    const p = S.p, nar = S._nar, id = e.id, mv = e.phase === 'move', end = e.phase === 'end', tap = f => { if (e.phase === 'start') S.pull = 0; if (mv) S.pull += Math.abs(e.dx) + Math.abs(e.dy); if (end && S.pull < 14) f(); };
+    const put = (k, v) => { if (v !== p[k]) { p[k] = v; setup(S); } }, near = (x, y, L1) => { let k = 0, d = 1e9; L1.forEach((q, i) => { const a = G3().at(S, q), v = Math.hypot(a.x - x, a.y - y); if (v < d) { d = v; k = i; } }); return k; };
+    if (id === 'go') return tap(() => { if (waiting() || S.go) return; S.go = true; S.tg = 0; wake(); });
+    if (id === 'again') return tap(() => { if (p.setup === 'materials' && p.mv === 'dive') p.mv = 'bench'; setup(S); });
     if (p.setup === 'materials') {
-      const F = scene(S, g, -0.30, 0.45, -0.24, 0.24);
-      const T0 = panelTest({ mat: p.pmat, cm: p.pcm, foil: p.pfoil, Th: p.pTh });
-      const top = A.panelRig(F, [0.0, 0.02, 0], p.pcm, INSUL[p.pmat].colour, p.pfoil, p.pTh);
-      BENCH.meter(F, [0.22, -0.10, 0.04], [-0.3, -1, 0.35], 0.11, 0.05, { title: 'HEAT FLUX', value: T0.flux.toFixed(1), unit: 'W/m²', colour: '#FFB27A', depth: 0.03 });
-      R3.tube(F, [[0.0, 0.03, top], [0.06, 0.0, top + 0.03], [0.18, -0.08, 0.06], [0.2, -0.09, 0.01]], 0.0018, '#2A2F38', { segments: 5, round: false });
-      co(F, [0.0, -0.09, top - 0.002], -60, -40, INSUL[p.pmat].name + ' · ' + p.pcm + ' cm' + (p.pfoil ? ' · foil-faced' : ''), '#E8EEF8');
-      F.render();
-      K.header(g, 'A ' + p.pcm + ' cm panel of ' + INSUL[p.pmat].name + ': U = ' + T0.U.toFixed(3) + ' W/m²K — ' + T0.flux.toFixed(1) + ' W through every square metre',
-        'hot side ' + p.pTh + ' °C, room 20 °C · R = ' + T0.W.R.toFixed(3) + ' m²K/W (films included) · k = ' + INSUL[p.pmat].k + ' W/m·K',
-        'insulators work by trapping still air: the less the air can move, and the less it radiates, the smaller U');
-      return;
-    }
-    const two = p.setup === 'compare' || p.setup === 'redesign';
-    const F = scene(S, g, -0.55, 0.85, -0.40, 0.40);
-    if (two) {
-      const RA = runFor(S, 'A'), RB = runFor(S, p.setup === 'compare' ? 'B' : 'fixed');
-      device(F, S, p.device === 'cooler' ? -0.18 : -0.30, RA.d, RA, p.setup === 'compare' ? 'A' : 'before');
-      device(F, S, p.device === 'cooler' ? 0.42 : 0.50, RB.d, RB, p.setup === 'compare' ? 'B' : 'after');
-      F.render();
-      decisionCard(S, g, RA, RB);
-      const sA = scoreOf(p, RA), sB = scoreOf(p, RB);
-      K.header(g, p.setup === 'compare' ? (p.device === 'cooler' ? 'A keeps ice ' + hh(RA.hoursIce) + ', B ' + hh(RB.hoursIce) : 'A peaks at ' + RA.peak.toFixed(0) + ' °C, B at ' + RB.peak.toFixed(0) + ' °C') + ' — $' + RA.D.cost.toFixed(0) + ' against $' + RB.D.cost.toFixed(0)
-        : 'The biggest leak: ' + leaks(p, RA.d).slice().sort((a, b) => b[1] - a[1])[0][0] + ' — fixed, ' + (p.device === 'cooler' ? hh(RA.hoursIce) + ' becomes ' + hh(RB.hoursIce) : RA.peak.toFixed(0) + ' °C becomes ' + RB.peak.toFixed(0) + ' °C'),
-        't = ' + (S.ts / 3600).toFixed(1) + ' h · ' + p.Ta + ' °C air' + (p.device === 'cooker' ? ' · sun ' + p.sunC + ' W/m² at noon' : ''),
-        sA === sB ? 'the same performance: compare cost and mass' : 'evidence, not a guess: each design was run for ' + hoursEnd(p) + ' hours');
-      return;
-    }
-    const R = runFor(S, 'A'), r = device(F, S, 0.10, R.d, R, '');
-    if (p.setup === 'build') {
-      // the heat paths into the box as arrows, thick with their share
-      const L0 = leaks(p, R.d), tot = L0.reduce((u, l) => u + l[1], 0);
-      if (p.device === 'cooler') {
-        R3.arrow(F, [0.10 - BOX.W / 2 - 0.18, 0, 0.15], [0.10 - BOX.W / 2 - 0.02, 0, 0.15], 0.004 + 0.02 * L0[0][1] / tot, '#FF7A45', { bias: -0.04 });
-        R3.arrow(F, [0.10, -0.05, BOX.H + 0.13], [0.10, -0.05, BOX.H + 0.04], 0.004 + 0.02 * L0[1][1] / tot, '#FFB27A', { bias: -0.04 });
-        co(F, [0.10 - BOX.W / 2 - 0.12, 0, 0.17], -10, -40, 'through the walls ' + (100 * L0[0][1] / tot).toFixed(0) + ' %', '#FF9A6A');
-        co(F, [0.10, -0.05, BOX.H + 0.10], 60, 0, 'past the lid seal ' + (100 * L0[1][1] / tot).toFixed(0) + ' %', '#FFC09A');
-      }
-      // the thickness handle on the wall's top edge
-      const t = R.d.cm / 100, xw = 0.10 + (p.device === 'cooler' ? BOX.W : 0.5) / 2, z = p.device === 'cooler' ? BOX.H : 0.28;
-      F.render();
-      const qa = S.cam.project([xw, 0, z]), qb = S.cam.project([xw - 0.12, 0, z]);
-      if (qa.ok && qb.ok) {
-        const dx = qb.x - qa.x, dy = qb.y - qa.y, len = Math.hypot(dx, dy) || 1, f = (R.d.cm - 1) / 9, X = qa.x + dx * f * 0.83, Y = qa.y + dy * f * 0.83;
-        S._ax = { ux: dx / len, uy: dy / len, len: len * 0.83 }; g.handle(X, Y, 13, 'cm');
-        ctx.save(); ctx.strokeStyle = 'rgba(255,211,107,.9)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(X, Y, 9, 0, TAU); ctx.stroke(); ctx.restore();
-      }
-      void t;
-    } else F.render();
-    briefCard(S, g, R);
-    K.header(g, p.device === 'cooler' ? (r.ice > 0 ? 'Ice left: ' + (r.ice * 1000).toFixed(0) + ' g after ' + (S.ts / 3600).toFixed(1) + ' h — it will last ' + hh(R.hoursIce) : 'The ice is gone (' + hh(R.hoursIce) + '); the drinks are warming: ' + r.T.toFixed(1) + ' °C')
-        : 'Water ' + r.T.toFixed(1) + ' °C at ' + (10 + S.ts / 3600).toFixed(1) + ' h' + (R.boiled != null ? ' — boils after ' + (R.boiled / 60).toFixed(0) + ' min' : ' — peaks at ' + R.peak.toFixed(0) + ' °C'),
-      'U·A of the walls ' + R.D.UA.toFixed(3) + ' W/K · seal ' + R.D.seal.toFixed(2) + ' W/K · cost $' + R.D.cost.toFixed(2) + ' · mass ' + R.D.mass.toFixed(2) + ' kg',
-      p.device === 'cooler' ? 'energy leaks in from the warm air; the ice uses it to melt (334 J every gram)' : 'sunlight in through the glass; the glass and walls leak the heat back out');
-  }
-  function briefCard(S, g, R) {
-    const ctx = g.ctx, K = kit(), p = S.p, W = g.w, cw = Math.min(260, W * 0.3), at = K.cardSlot(g, S, 'the design brief', cw, { x: W - cw - 10, y: K.HDR + 4 });
-    if (!at) return;
-    const m = meets(p, R), rows = [[m.perf, p.device === 'cooler' ? 'ice lasts ≥ ' + p.tH + ' h: ' + hh(R.hoursIce) : 'water reaches ' + p.tT + ' °C: ' + R.peak.toFixed(0) + ' °C'], [m.cost, 'costs ≤ $' + p.budget + ': $' + R.D.cost.toFixed(2)], [m.mass, 'weighs ≤ ' + p.maxm + ' kg: ' + R.D.mass.toFixed(2) + ' kg']];
-    const h = 36 + rows.length * 20 + 24; K.card(ctx, at.x, at.y, at.w, h, { fill: 'rgba(8,12,22,.95)' });
-    ctx.save(); ctx.textAlign = 'left'; ctx.textBaseline = 'top'; ctx.font = mono(10, 600); ctx.fillStyle = g.theme.accent; ctx.fillText('Criterion and constraints', at.x + 10, at.y + 8);
-    rows.forEach(([ok, s], i) => { ctx.fillStyle = ok ? '#9FE0A8' : '#FF8A80'; ctx.font = mono(10, 700); ctx.fillText(ok ? '✓' : '✗', at.x + 12, at.y + 30 + i * 20); ctx.fillStyle = g.theme.text; ctx.font = mono(9.5, 500); ctx.fillText(K.fitText(ctx, s, at.w - 40), at.x + 28, at.y + 30 + i * 20); });
-    const all = m.perf && m.cost && m.mass; ctx.fillStyle = all ? '#9FE0A8' : '#FFD27A'; ctx.font = mono(9.5, 600); ctx.fillText(all ? 'meets the brief' : 'does not meet the brief yet', at.x + 10, at.y + 36 + rows.length * 20);
-    ctx.restore();
-  }
-  function decisionCard(S, g, RA, RB) {
-    const ctx = g.ctx, K = kit(), p = S.p, W = g.w, cw = Math.min(280, W * 0.32), at = K.cardSlot(g, S, 'decision matrix', cw, { x: W - cw - 10, y: K.HDR + 4 });
-    if (!at) return;
-    const names = p.setup === 'compare' ? ['A (yours)', 'B (' + ALTS[p.device][p.alt].name.split(',')[0] + ')'] : ['before', 'after'];
-    const perf = R => p.device === 'cooler' ? hh(R.hoursIce) : R.peak.toFixed(0) + ' °C', h = 36 + 4 * 18 + 8;
-    K.card(ctx, at.x, at.y, at.w, h, { fill: 'rgba(8,12,22,.95)' });
-    ctx.save(); ctx.textAlign = 'left'; ctx.textBaseline = 'top'; ctx.font = mono(10, 600); ctx.fillStyle = g.theme.accent; ctx.fillText('criterion', at.x + 10, at.y + 8);
-    ctx.textAlign = 'right'; ctx.fillText(K.fitText(ctx, names[0], 80), at.x + at.w - 96, at.y + 8); ctx.fillText(K.fitText(ctx, names[1], 86), at.x + at.w - 10, at.y + 8);
-    const mA = meets(p, RA), mB = meets(p, RB);
-    const rows = [['performance', perf(RA), perf(RB), mA.perf, mB.perf], ['cost', '$' + RA.D.cost.toFixed(1), '$' + RB.D.cost.toFixed(1), mA.cost, mB.cost], ['mass', RA.D.mass.toFixed(1) + ' kg', RB.D.mass.toFixed(1) + ' kg', mA.mass, mB.mass], ['meets all?', mA.perf && mA.cost && mA.mass ? 'yes' : 'no', mB.perf && mB.cost && mB.mass ? 'yes' : 'no', mA.perf && mA.cost && mA.mass, mB.perf && mB.cost && mB.mass]];
-    ctx.font = mono(9.5, 500);
-    rows.forEach((r, i) => { const y = at.y + 30 + i * 18; ctx.textAlign = 'left'; ctx.fillStyle = g.theme['text-2']; ctx.fillText(r[0], at.x + 10, y); ctx.textAlign = 'right'; ctx.fillStyle = r[3] ? '#9FE0A8' : '#FF9A8E'; ctx.fillText(r[1], at.x + at.w - 96, y); ctx.fillStyle = r[4] ? '#9FE0A8' : '#FF9A8E'; ctx.fillText(r[2], at.x + at.w - 10, y); });
-    ctx.restore();
-  }
-
-  /* ============================================================
-     PLOTS
-     ============================================================ */
-  const MCOL = { foam: '#ECEEF0', pu: '#E8D890', wool: '#E0D6C0', card: '#C8A070', newspaper: '#9AA4B4', wood: '#B98A4A', air: '#7FC0F0', alu: '#8E98A6' };
-  function spaceOf(S) {
-    const p = S.p, key = [p.device, p.Ta, p.ice, p.Gpk, p.sunC, p.seal, p.foil, p.lid, p.glaze, p.refl, p.absb].join('|');
-    if (S._space && S._space.key === key) return S._space.pts;
-    const pts = [];
-    ['foam', 'pu', 'wool', 'card', 'newspaper', 'wood'].forEach(mat => [1, 2, 3, 4, 5, 6, 8, 10].forEach(cm => {
-      const d = { device: p.device, mat, cm, foil: p.foil, seal: p.seal, lid: p.lid, glaze: p.glaze, refl: p.refl, absb: p.absb };
-      const R = p.device === 'cooler' ? coolerRun(Object.assign({}, d, { Ta: p.Ta, ice: p.ice, drinks: 1, Gpk: p.Gpk, start: 9, hours: 72 })) : cookerRun(Object.assign({}, d, { Ta: p.Ta, Gpk: p.sunC, start: 10, hours: 6 }));
-      pts.push({ mat, cm, perf: p.device === 'cooler' ? Math.min(72, R.hoursIce) : R.peak, cost: R.D.cost, mass: R.D.mass });
-    }));
-    S._space = { key, pts }; return pts;
-  }
-  function plot1(S, g) {
-    const p = S.p, K = kit(), T = g.theme;
-    if (p.setup === 'materials') {
-      const ks = Object.keys(INSUL).filter(k => k !== 'alu'), Kk = K.plotKey(g, ks.map(k => ({ c: MCOL[k], label: INSUL[k].name.split(' ').slice(-1)[0] })).concat([{ c: '#FFD36B', label: 'yours', dot: true }]));
-      const P = g.Plot({ xmin: 0, xmax: 10, ymin: 0, ymax: 4.5, pad: { t: Kk.t }, xlabel: 'thickness (cm)', ylabel: 'U (W/m²K)', xfmt: v => v.toFixed(0), yfmt: v => v.toFixed(1) }).frame();
-      P.clip(() => { ks.forEach(k => { const pts = []; for (let c = 0.5; c <= 10.001; c += 0.25) pts.push([c, panelTest({ mat: k, cm: c, foil: false, Th: 60 }).U]); P.line(pts, MCOL[k], 2); }); P.dot(p.pcm, panelTest({ mat: p.pmat, cm: p.pcm, foil: p.pfoil, Th: p.pTh }).U, 5, '#FFD36B', '#05080F'); });
-      P.tag(5, 3.9, 'the films alone stop U going above 4', T['text-3']);
-      Kk.draw(P); return;
+      const X = nar ? 0.165 : 0.24, W = p.tea ? 0.066 : 0.19, z = p.tea ? 0.12 : 0.415;
+      if (id === 'thick' && mv) { const sq = p.coat === 'wool' ? p.squash : 1, u = along(S, e, [X + W / 2, -0.02, z], [X + W / 2 + 0.04, -0.02, z]); return put('thick', st(clamp(u, 0, 1) * 0.04 * sq, 0.005, 0.01, 0.04)); }
+      if (id === 'coat') return tap(() => { p.squash = 1; p.prick = false; put('coat', next(COATK, p.coat)); });
+      if (id === 'squash') return tap(() => put('squash', p.squash > 1 ? 1 : 2));
+      if (id === 'prick') return tap(() => put('prick', !p.prick));
+      if (id === 'dive') return tap(() => { p.mv = p.mv === 'dive' ? 'bench' : 'dive'; if (p.mv === 'dive') S.log.dived = Object.assign(S.log.dived || {}, { [p.coat]: true }); camAt(S); });
     }
     if (p.setup === 'define') {
-      const pts = spaceOf(S), Kk = K.plotKey(g, ['foam', 'pu', 'wool', 'card', 'newspaper', 'wood'].map(k => ({ c: MCOL[k], label: INSUL[k].name.split(' ').slice(-1)[0], dot: true })));
-      const ymax = p.device === 'cooler' ? 75 : 105, xmax = Math.max(p.budget * 1.4, ...pts.map(q => q.cost)) * 1.05;
-      const P = g.Plot({ xmin: 0, xmax, ymin: 0, ymax, pad: { t: Kk.t }, xlabel: 'cost ($)', ylabel: p.device === 'cooler' ? 'hours of ice' : 'hottest water (°C)', xfmt: v => v.toFixed(0), yfmt: v => v.toFixed(0) }).frame();
-      P.clip(() => { P.area([[0, p.device === 'cooler' ? p.tH : p.tT], [p.budget, p.device === 'cooler' ? p.tH : p.tT]], ymax, g.alpha('#9FE0A8', 0.12)); P.hline(p.device === 'cooler' ? p.tH : p.tT, '#9FE0A8', [4, 3]); P.vline(p.budget, '#FFD27A', [4, 3]); pts.forEach(q => P.dot(q.cost, q.perf, q.mass <= p.maxm ? 4 : 2.5, MCOL[q.mat], q.mass <= p.maxm ? null : '#FF8A80')); const R = runFor(S, 'A'); P.dot(R.D.cost, scoreOf(p, R) > 100 && p.device === 'cooker' ? 100 : Math.min(72, scoreOf(p, R)), 6, '#FFD36B', '#05080F'); });
-      P.tag(p.budget, ymax * 0.95, 'budget', '#FFD27A', 'right'); P.tag(xmax * 0.98, (p.device === 'cooler' ? p.tH : p.tT) + ymax * 0.03, 'the green corner meets the brief', '#9FE0A8', 'right');
-      Kk.draw(P); return;
+      if (id === 'days') return tap(() => put('days', next(DAYS, p.days)));
+      if (/^b\d$/.test(id)) { const i = +id[1], L1 = S.log.put; if (S.go) return; if (mv) { const h = near(e.x, e.y - 6, HOLES.map((_, k) => { const q = holeAt(k, nar); return [q[0], q[1], q[2] + 0.03]; })), q = holeAt(h, nar); let x = q[0]; if (!nar) x = lerpN(holeAt(0)[0], holeAt(11)[0], clamp(along(S, e, holeAt(0), holeAt(11)), 0, 1)); S.lift = { i, h, at: [x, q[1], q[2] + 0.035] }; } if (end) { if (S.lift && S.lift.i === i) { const h = S.lift.h, j = L1.indexOf(h); if (j >= 0 && j !== i) L1[j] = L1[i]; L1[i] = h; } S.lift = null; } return; }
     }
     if (p.setup === 'build') {
-      const R = runFor(S, 'A'), L0 = leaks(p, R.d), tot = L0.reduce((u, l) => u + l[1], 0);
-      const P = g.Plot({ xmin: -0.5, xmax: L0.length - 0.5, ymin: 0, ymax: 100, pad: { t: 14 }, xlabel: 'where the heat goes', ylabel: '% of the heat path', xticks: L0.map((_, i) => i), xfmt: v => (L0[Math.round(v)] || [''])[0], yfmt: v => v.toFixed(0) }).frame();
-      P.clip(() => L0.forEach((l, i) => P.area([[i - 0.3, 100 * l[1] / tot], [i + 0.3, 100 * l[1] / tot]], 0, g.alpha(i ? '#FFB27A' : '#FF7A45', 0.85))));
-      L0.forEach((l, i) => P.tag(i, 100 * l[1] / tot + 4, l[1].toFixed(3) + ' W/K', T['text-2'], 'center'));
-      return;
-    }
-    const runs = p.setup === 'test' ? [['A', '#5FA8E8']] : [['A', '#FF8A5A'], [p.setup === 'compare' ? 'B' : 'fixed', '#9FE0A8']];
-    const Kk = K.plotKey(g, runs.map(([w, c]) => ({ c, label: w === 'A' ? (p.setup === 'redesign' ? 'before' : 'design A') : w === 'B' ? 'design B' : 'after' })).concat(p.device === 'cooker' ? [{ c: '#FFE98A', label: 'sunshine (÷10)', dash: [4, 3] }] : []));
-    const tEnd = hoursEnd(p), P = g.Plot({ xmin: 0, xmax: tEnd, ymin: p.device === 'cooler' ? 0 : 0, ymax: p.device === 'cooler' ? p.ice * 1.1 : 110, pad: { t: Kk.t }, xlabel: p.device === 'cooler' ? 'hours' : 'hours from 10:00', ylabel: p.device === 'cooler' ? 'ice left (kg)' : 'water (°C)', xfmt: v => v.toFixed(0), yfmt: v => p.device === 'cooler' ? v.toFixed(1) : v.toFixed(0) }).frame();
-    P.clip(() => {
-      if (p.device === 'cooker') P.line(runFor(S, 'A').rows.map(r => [r.t / 3600, r.sun / 10]), '#FFE98A', 1.3, [4, 3]);
-      runs.forEach(([w, c]) => { const R = runFor(S, w); P.line(R.rows.map(r => [r.t / 3600, p.device === 'cooler' ? r.ice : r.T]), c, 2.2); });
-      if (p.device === 'cooker') P.hline(100, g.alpha(T['text-2'], 0.5), [2, 3]);
-      P.vline(S.ts / 3600, g.alpha(T['text-2'], 0.6), [2, 3]);
-    });
-    Kk.draw(P);
-  }
-  function plot2(S, g) {
-    const p = S.p, K = kit(), T = g.theme;
-    if (p.setup === 'materials') {
-      const ks = Object.keys(INSUL).filter(k => k !== 'alu'), vals = ks.map(k => 0.01 / INSUL[k].k);
-      const P = g.Plot({ xmin: -0.5, xmax: ks.length - 0.5, ymin: 0, ymax: Math.max(...vals) * 1.15, pad: { t: 14 }, xlabel: '', ylabel: 'R of 1 cm (m²K/W)', xticks: ks.map((_, i) => i), xfmt: v => (INSUL[ks[Math.round(v)]] || { name: '' }).name.split(' ').slice(-1)[0], yfmt: v => v.toFixed(2) }).frame();
-      P.clip(() => vals.forEach((v, i) => P.area([[i - 0.32, v], [i + 0.32, v]], 0, g.alpha(ks[i] === p.pmat ? '#FFD36B' : MCOL[ks[i]], 0.85))));
-      vals.forEach((v, i) => P.tag(i, v + Math.max(...vals) * 0.03, 'k ' + INSUL[ks[i]].k, T['text-2'], 'center'));
-      return;
-    }
-    if (p.setup === 'define') {
-      const pts = spaceOf(S), Kk = K.plotKey(g, [{ c: '#9FE0A8', label: 'meets the criterion and budget', dot: true }, { c: '#8E98A6', label: 'fails one', dot: true }]);
-      const ymax = p.device === 'cooler' ? 75 : 105;
-      const P = g.Plot({ xmin: 0, xmax: Math.max(p.maxm * 1.4, ...pts.map(q => q.mass)) * 1.05, ymin: 0, ymax, pad: { t: Kk.t }, xlabel: 'mass (kg)', ylabel: p.device === 'cooler' ? 'hours of ice' : 'hottest water (°C)', xfmt: v => v.toFixed(0), yfmt: v => v.toFixed(0) }).frame();
-      P.clip(() => { P.vline(p.maxm, '#FFD27A', [4, 3]); P.hline(p.device === 'cooler' ? p.tH : p.tT, '#9FE0A8', [4, 3]); pts.forEach(q => { const ok = q.perf >= (p.device === 'cooler' ? p.tH : p.tT) && q.cost <= p.budget && q.mass <= p.maxm; P.dot(q.mass, q.perf, 3.5, ok ? '#9FE0A8' : '#8E98A6'); }); });
-      P.tag(p.maxm, ymax * 0.95, 'mass limit', '#FFD27A', 'right');
-      Kk.draw(P); return;
-    }
-    if (p.setup === 'build') {
-      // the temperature through the wall, layer by layer, for the test's ΔT
-      const W0 = wallU({ mat: p.mat, cm: p.cm, foil: p.foil }), Tin = p.device === 'cooler' ? 0 : 90, Tout = p.Ta, q = (Tout - Tin) / W0.R;
-      let x = 0, T0 = Tout; const pts = [[0, Tout]];
-      const thick = [1, p.cm, 0.3, 1], order = W0.layers.slice().reverse();
-      order.forEach((l, i) => { T0 -= q * l.R; x += thick[i]; pts.push([x, T0]); });
-      const P = g.Plot({ xmin: 0, xmax: x, ymin: Math.min(Tin, Tout) - 3, ymax: Math.max(Tin, Tout) + 3, pad: { t: 14 }, xlabel: 'outside → inside (cm; the films drawn 1 cm wide)', ylabel: '°C', xfmt: v => v.toFixed(0), yfmt: v => v.toFixed(0) }).frame();
-      P.clip(() => { P.area([[1, Math.max(Tin, Tout) + 3], [1 + p.cm, Math.max(Tin, Tout) + 3]], Math.min(Tin, Tout) - 3, g.alpha(MCOL[p.mat], 0.18)); P.line(pts, '#FF7A45', 2.4); pts.forEach(q2 => P.dot(q2[0], q2[1], 3, '#FF7A45')); });
-      P.tag(1 + p.cm / 2, (Tin + Tout) / 2, 'most of the drop is in the insulation', T['text-3'], 'center');
-      return;
+      if (id === 'fit') { if (e.phase === 'start') { S.k0 = p.fit; S.dx = 0; } if (mv) { S.dx += e.dx; return put('fit', st(S.k0 + S.dx / (nar ? 9 : 16), 2, 2, 18)); } return; }
+      const cx = nar ? 0 : -0.14; if (id === 'wall' && mv) { const z = 0.11 + p.wall, u = along(S, e, [cx, -0.16, z], [cx + 0.16, -0.16, z]); return put('wall', st(0.16 * (1 - u), 0.01, 0.01, 0.08)); }
+      if (id === 'packs') { if (e.phase === 'start') { S.k0 = mine(p).np; S.dy = 0; } if (mv) { S.dy += e.dy; return put('np', Math.round(clamp(S.k0 - S.dy / 14, 0, PK.most(p.wall, { basket: p.basket })))); } return; }
+      if (id === 'tape') return tap(() => put('seam', p.seam === 'taped' ? 'loose' : 'taped'));
     }
     if (p.setup === 'test') {
-      const R = runFor(S, 'A');
-      if (p.device === 'cooler') {
-        const Kk = K.plotKey(g, [{ c: '#FF7A45', label: 'through the walls (kJ)' }, { c: '#FFB27A', label: 'past the seal (kJ)' }, { c: '#9FE0F8', label: 'inside °C', dash: [4, 3] }]);
-        const ymax = Math.max(...R.rows.map(r => Math.max(r.Qw, r.Ql))) / 1000 * 1.1 + 1;
-        const P = g.Plot({ xmin: 0, xmax: 72, ymin: 0, ymax, pad: { t: Kk.t }, xlabel: 'hours', ylabel: 'kJ · °C', xfmt: v => v.toFixed(0), yfmt: v => v.toFixed(0) }).frame();
-        P.clip(() => { P.line(R.rows.map(r => [r.t / 3600, r.Qw / 1000]), '#FF7A45', 2); P.line(R.rows.map(r => [r.t / 3600, r.Ql / 1000]), '#FFB27A', 2); P.line(R.rows.map(r => [r.t / 3600, r.T]), '#9FE0F8', 1.4, [4, 3]); P.hline(p.ice * 334, g.alpha(T['text-2'], 0.5), [2, 3]); });
-        P.tag(1, p.ice * 334 + ymax * 0.03, 'what melts all the ice', T['text-3']);
-        Kk.draw(P); return;
-      }
-      const Kk = K.plotKey(g, [{ c: '#FFE98A', label: 'sunlight absorbed' }, { c: '#FF7A45', label: 'lost through the glazing' }, { c: '#B07060', label: 'lost through the walls' }]);
-      const ymax = Math.max(...R.rows.map(r => r.Qin)) / 1000 * 1.1;
-      const P = g.Plot({ xmin: 0, xmax: 6, ymin: 0, ymax, pad: { t: Kk.t }, xlabel: 'hours from 10:00', ylabel: 'kJ', xfmt: v => v.toFixed(0), yfmt: v => v.toFixed(0) }).frame();
-      P.clip(() => { P.line(R.rows.map(r => [r.t / 3600, r.Qin / 1000]), '#FFE98A', 2); P.line(R.rows.map(r => [r.t / 3600, r.Qtop / 1000]), '#FF7A45', 2); P.line(R.rows.map(r => [r.t / 3600, r.Qwall / 1000]), '#B07060', 2); });
-      Kk.draw(P); return;
+      if (id === 'edge') { if (mv && S._ed) S.edge = clamp((e.x - S._ed[0]) / Math.max(1, S._ed[1] - S._ed[0]), nar ? -0.35 : -1, nar ? 1.35 : 1.9); return; }
+      if (id === 'rest') { if (e.phase === 'start') { S.k0 = p.rest; S.dy = 0; } if (mv) { S.dy += e.dx - e.dy; return put('rest', Math.round(clamp(S.k0 + S.dy / 5, 0, 30))); } return; }
+      if (id === 'on') return tap(() => put('on', next(ONS, p.on)));
+      if (id === 'place') return tap(() => put('place', next(KS, p.place)));
+      if (id === 'box') return tap(() => put('box', next(shelf(S).map(b => b.id), p.box)));
     }
     if (p.setup === 'compare') {
-      const RA = runFor(S, 'A'), RB = runFor(S, 'B'), cats = ['performance', 'cheapness', 'lightness'];
-      const perfA = Math.min(1, (p.device === 'cooler' ? RA.hoursIce / 72 : RA.peak / 100)), perfB = Math.min(1, (p.device === 'cooler' ? RB.hoursIce / 72 : RB.peak / 100));
-      const vA = [perfA, Math.max(0, 1 - RA.D.cost / 60), Math.max(0, 1 - RA.D.mass / 20)], vB = [perfB, Math.max(0, 1 - RB.D.cost / 60), Math.max(0, 1 - RB.D.mass / 20)];
-      const Kk = K.plotKey(g, [{ c: '#FF8A5A', label: 'design A', box: true }, { c: '#9FE0A8', label: 'design B', box: true }]);
-      const P = g.Plot({ xmin: -0.5, xmax: 2.5, ymin: 0, ymax: 1.1, pad: { t: Kk.t }, xlabel: '', ylabel: 'score (1 = best)', xticks: [0, 1, 2], xfmt: v => cats[Math.round(v)] || '', yfmt: v => v.toFixed(1) }).frame();
-      P.clip(() => cats.forEach((_, i) => { P.area([[i - 0.32, vA[i]], [i - 0.02, vA[i]]], 0, g.alpha('#FF8A5A', 0.8)); P.area([[i + 0.02, vB[i]], [i + 0.32, vB[i]]], 0, g.alpha('#9FE0A8', 0.8)); }));
-      Kk.draw(P); return;
+      if (/^send/.test(id)) return tap(() => { S.sent = +id[4]; });
+      if (/^shelf/.test(id)) { if (S.go) return; const i = +id.slice(5), b = shelf(S)[i], s0 = S._sX(i); if (e.phase === 'start') S.pull = 0; if (mv) { S.pull += Math.abs(e.dx) + Math.abs(e.dy); const k = near(e.x, e.y, S._st0), t = S._st0[k], u = clamp(along(S, e, s0, t), 0, 1); S.carry = { i, to: k, u, at: [lerpN(s0[0], t[0], u), lerpN(s0[1], t[1], u), lerpN(s0[2], t[2], u) + 0.08 * Math.sin(Math.PI * u)] }; } if (end) { const c = S.carry; S.carry = null; if (b && (c && c.u > 0.45 || S.pull < 14)) { const k = c && c.u > 0.45 ? c.to : S.turn = 1 - (S.turn == null ? 1 : S.turn); put(k ? 'b2' : 'b1', b.id); } } return; }
     }
-    const RA = runFor(S, 'A'), RB = runFor(S, 'fixed'), LA = leaks(p, RA.d), LB = leaks(p, RB.d);
-    const Kk = K.plotKey(g, [{ c: '#FF8A5A', label: 'before', box: true }, { c: '#9FE0A8', label: 'after', box: true }]);
-    const ymax = Math.max(...LA.map(l => l[1]), ...LB.map(l => l[1])) * 1.15;
-    const P = g.Plot({ xmin: -0.5, xmax: LA.length - 0.5, ymin: 0, ymax, pad: { t: Kk.t }, xlabel: 'heat path', ylabel: 'W per K of difference', xticks: LA.map((_, i) => i), xfmt: v => (LA[Math.round(v)] || [''])[0], yfmt: v => v.toFixed(2) }).frame();
-    P.clip(() => LA.forEach((l, i) => { P.area([[i - 0.32, l[1]], [i - 0.02, l[1]]], 0, g.alpha('#FF8A5A', 0.8)); P.area([[i + 0.02, LB[i][1]], [i + 0.32, LB[i][1]]], 0, g.alpha('#9FE0A8', 0.8)); }));
-    Kk.draw(P);
+    if (p.setup === 'redesign') {
+      if (id === 'cam') return tap(() => { p.view = p.view === 'ir' ? 'eye' : 'ir'; });
+      if (id === 'rbox') return tap(() => put('rbox', next(shelf(S).map(b => b.id), p.rbox)));
+      if (id === 'next') return tap(() => { p.rbox = S.log.next; p.fix = 'none'; p.view = 'eye'; setup(S); });
+      if (/^fix:/.test(id)) { const k = id.slice(4), y0 = nar ? -0.30 : -0.33, x0 = ({ seams: -1, wall: -1 / 3, packs: 1 / 3, white: 1 })[k] * (nar ? 0.27 : 0.39), a = [x0, y0, 0.03], h = [nar ? 0.20 : 0.30, -0.14, 0.28]; if (e.phase === 'start') S.pull = 0; if (mv) { S.pull += Math.abs(e.dx) + Math.abs(e.dy); S.carry = { k, u: clamp(along(S, e, a, h), 0, 1) }; } if (end) { const c = S.carry; S.carry = null; if (S.pull < 14 || c && c.u > 0.45) { if (fits(boxOf(S, p.rbox), k)) put('fix', k); else { S.nope = { t: S.ta, text: k === 'packs' ? 'No room for 2 more packs' : k === 'wall' ? 'A thicker wall leaves no room for the packs' : 'This box has that already' }; } } } return; }
+    }
   }
+  /* ============================================================
+     PLOTS — a graph shows what has happened, never what will
+     ============================================================ */
+  const GOLD = '#FFD36B', GOOD_C = '#7CF0B0', BAD_C = '#FF8A7A', WCOL = { foam: '#8FCBFF', wool: '#E6C99A', card: '#D08A4A', plastic: '#7CE0E0', panel: '#C9B8FF' };
+  const say = (g, t, y) => { const c = g.ctx; c.save(); c.font = '500 13px "IBM Plex Sans",sans-serif'; c.fillStyle = g.theme['text-2']; c.textAlign = 'center'; c.textBaseline = 'middle'; kit().wrapText(c, t, g.w / 2, y == null ? g.h / 2 : y, g.w - 40, 18, 4); c.restore(); };
+  /* bars lying down: a word, a bar, a number; mark: a line across all bars */
+  function bars(g, rows, total, foot, mark) {
+    const c = g.ctx, T = g.theme; c.clearRect(0, 0, g.w, g.h); const n = Math.max(1, rows.length), top = mark ? 26 : 10, bot = foot ? 46 : 10, rh = Math.min(42, (g.h - top - bot) / n), lw = Math.min(190, g.w * 0.42), x0 = lw + 14, w = g.w - x0 - 78; c.save(); c.textBaseline = 'middle';
+    rows.forEach((r, i) => { const y = top + rh * (i + 0.5); c.font = '500 13px "IBM Plex Sans",sans-serif'; c.textAlign = 'right'; c.fillStyle = r.off ? T['text-3'] : T.text; c.fillText(r.label, lw + 4, y, lw - 4); c.fillStyle = g.alpha(T['text-3'], 0.16); c.beginPath(); c.roundRect(x0, y - rh * 0.30, w, rh * 0.60, 4); c.fill(); if (!r.off) { c.fillStyle = r.c; c.fillRect(x0, y - rh * 0.30, clamp(r.v / total, 0, 1) * w, rh * 0.60); } c.textAlign = 'left'; c.fillStyle = r.off ? T['text-3'] : T.text; c.font = '600 13px "IBM Plex Sans",sans-serif'; c.fillText(r.off ? '–' : r.txt, x0 + w + 7, y, 68); });
+    if (mark) { const x = x0 + clamp(mark.v / total, 0, 1) * w; c.strokeStyle = GOLD; c.lineWidth = 1.6; c.setLineDash([4, 3]); c.beginPath(); c.moveTo(x, top - 6); c.lineTo(x, top + rh * n); c.stroke(); c.setLineDash([]); c.fillStyle = GOLD; c.font = '600 12px "IBM Plex Sans",sans-serif'; c.textAlign = x > g.w * 0.7 ? 'right' : 'center'; c.fillText(mark.text, x, 11); }
+    if (foot) { c.font = '500 12.5px "IBM Plex Sans",sans-serif'; c.fillStyle = T['text-2']; c.textAlign = 'left'; c.textBaseline = 'top'; kit().wrapText(c, foot, 14, top + rh * n + 8, g.w - 28, 16, 2); } c.restore();
+  }
+  /* what the student's own logger wrote down: one reading every p.step hours */
+  const readings = (S, rows, upto) => { const L1 = [], s = S.p.step; for (let k = 0; k * s <= upto + 1e-6; k++) L1.push([k * s, rowAt(rows, k * s)[S.p.place]]); return L1; };
+  function plot1(S, g) {
+    const p = S.p, T = g.theme, on = S.go || S.ts > 0;
+    if (p.setup === 'materials') {
+      const R = raceOf(p), cut = r => r.rows.filter(q => q.min <= S.ts).concat([rowAt(r.rows, S.ts, 'min')]).map(q => [q.min, p.tea ? q.tea : q.water]), top = p.tea ? 100 : 720, P = g.Plot({ xmin: 0, xmax: 90, ymin: 0, ymax: top, pad: { t: 14 }, xlabel: 'time (minutes)', ylabel: p.tea ? 'temperature of the tea (°C)' : 'water in the glass (mL)', xticks: [0, 15, 30, 45, 60, 75, 90], xfmt: f0, yfmt: f0 }).frame(), a = cut(R.bare), b = cut(R.coat);
+      P.clip(() => { if (on) { P.line(a, '#FF8A5A', 2.4); P.line(b, '#5FB4FF', 2.4); } [[a, '#FF8A5A'], [b, '#5FB4FF']].forEach(([q, c]) => P.dot(q[q.length - 1][0], q[q.length - 1][1], 5, c, '#05080F')); }); P.tag(2, top * 0.95, 'orange: bare', '#FFB08A'); P.tag(2, top * 0.87, 'blue: in the coat', '#8FCBFF'); return;
+    }
+    if (p.setup === 'define') {
+      const L1 = []; S.log.trays.forEach(t => { if (t.kind === p.kind) t.b.forEach(b => L1.push(Object.assign({ days: t.days }, b))); }); const c = L1.filter(b => b.days === p.days), P = g.Plot({ xmin: -18, xmax: 48, ymin: 0, ymax: 3, pad: { t: 14, l: 30 }, xlabel: 'temperature of the hole (°C)', xticks: [-10, 0, 10, 20, 30, 40], yticks: [], xfmt: f0, yfmt: () => '' }).frame(), ok = c.filter(b => b.good).map(b => b.T), lo = Math.min(...ok), hi = Math.max(...ok), cold = c.filter(b => b.frost).map(b => b.T), warm = c.filter(b => b.heat).map(b => b.T);
+      P.clip(() => { if (ok.length > 1) P.area([[lo, 1.6], [hi, 1.6]], 0.6, g.alpha(GOOD_C, 0.25)); c.forEach(b => { P.line([[b.T, 0], [b.T, 1.1]], g.alpha(T['text-3'], 0.7), 1.2); P.dot(b.T, 1.1, 6, b.good ? GOOD_C : BAD_C, '#05080F'); }); });
+      if (!c.length) P.tag(-16, 2.6, 'No bottles tested for ' + dayW(p.days) + ' yet', T['text-2']); else { P.tag(-16, 2.75, KINDN[p.kind] + ', ' + dayW(p.days) + ': green good, red spoiled', T['text-2']); if (cold.length && ok.length) P.tag(-16, 2.42, 'too cold: somewhere between ' + deg(Math.max(...cold)) + ' and ' + deg(lo), '#8FCBFF'); if (warm.length && ok.length) P.tag(-16, 2.09, 'too warm: somewhere between ' + deg(hi) + ' and ' + deg(Math.min(...warm)), '#FFB08A'); } return;
+    }
+    if (p.setup === 'build') {
+      const L1 = tested(S), top = Math.max(50, ...L1.map(q => Math.min(q.h, 60) * 1.12)), P = g.Plot({ xmin: 0, xmax: 9, ymin: 0, ymax: top, pad: { t: 14 }, xlabel: 'thickness of the wall (cm)', ylabel: 'hours below 10 °C', xticks: [0, 1, 2, 3, 4, 5, 6, 7, 8], xfmt: f0, yfmt: f0 }).frame(); P.clip(() => { P.hline(BRIEF.h, GOLD, [4, 3]); S.log.races.forEach(r => { P.line(r.h.map((h, i) => [CM[i] * 100, h]), g.alpha(WCOL[r.stuff], 0.45), 1.4, [3, 3]); }); L1.forEach(q => P.dot(q.wall * 100, Math.min(q.h, 60), 5, WCOL[q.stuff], '#05080F')); }); P.tag(8.9, BRIEF.h + top * 0.045, 'the order: ' + BRIEF.h + ' h', GOLD, 'right'); P.tag(0.15, top * 0.94, L1.length ? 'each dot is one tested box: ' + [...new Set(L1.map(q => q.stuff))].map(k => WALLS[k]).join(', ') : 'no box tested yet', T['text-2']); return;
+    }
+    if (p.setup === 'test') {
+      const W = walkOf(boxOf(S, p.box), p), end = S.done, rows = W.run.rows, lo = end ? Math.min(-6, ...KS.map(k => W.run.bottles[k].min * 1.1)) : -14, hi = end ? Math.max(14, ...KS.map(k => W.run.bottles[k].max * 1.08)) : 20, P = g.Plot({ xmin: 0, xmax: 12, ymin: lo, ymax: hi, pad: { t: 14 }, xlabel: 'hours since 6 in the morning', ylabel: 'temperature of a bottle (°C)', xticks: [0, 2, 4, 6, 8, 10, 12], xfmt: f0, yfmt: f0 }).frame(), col = { touch: '#5FB4FF', middle: '#C9D4E8', lid: '#FF8A5A' };
+      P.clip(() => { P.area([[0, 10], [12, 10]], 0, g.alpha(GOOD_C, 0.13)); if (end) KS.forEach(k => P.line(rows.filter(q => q.h <= 12).map(q => [q.h, q[k]]), col[k], 2)); if (on) readings(S, rows, S.ts).forEach(q => P.dot(q[0], q[1], 4, GOLD, '#05080F')); }); P.tag(11.9, lo + (hi - lo) * 0.95, 'gold: what your thermometer wrote down', GOLD, 'right'); if (end) { P.tag(11.9, lo + (hi - lo) * 0.87, 'blue: against a pack', '#8FCBFF', 'right'); P.tag(11.9, lo + (hi - lo) * 0.79, 'grey: in the middle · orange: under the lid', '#C9D4E8', 'right'); } else P.tag(11.9, 1, 'green band: the safe range', GOOD_C, 'right'); return;
+    }
+    if (p.setup === 'compare') {
+      const R = pairOf(S), H = RD.ROADS[p.road].hours, at = r => Math.min(S.ts, r.safe), full = S.done; bars(g, [[p.b1, R.a], [p.b2, R.b]].map(([id, r]) => { const v = on ? (full ? r.safe : at(r)) : 0; return { label: 'box ' + id, v, off: !on, txt: hrs(Math.max(0.02, v)), c: on && S.ts >= r.safe && !r.arrives ? BAD_C : GOOD_C }; }), H * 1.6, full ? 'Hours with every bottle safe. The clock ran on after the village, to see how many hours each box had to spare.' : 'Hours with every bottle still safe.', { v: H, text: 'the village: ' + H + ' h' }); return;
+    }
+    const L1 = S.log.fixes.filter(x => x.lamps === p.lamps); if (!L1.length) { g.ctx.clearRect(0, 0, g.w, g.h); say(g, 'Each repair you test adds a bar here: how many hours it was worth, on which box.'); return; } const mx = Math.max(8, ...L1.map(x => Math.abs(x.b - x.a))) * 1.05; bars(g, L1.map(x => ({ label: x.from + ' + ' + FIXN[x.fix].replace('seams taped', 'tape').replace(' more wall', ' wall').replace('2 more packs', '2 packs').replace('a white', 'white'), v: Math.max(0, x.b - x.a), txt: (x.b - x.a < -0.05 ? '−' : '+') + Math.abs(x.b - x.a).toFixed(1) + ' h', c: x.fix === 'none' ? '#8794AC' : GOLD })), mx, 'Hours won by each repair, tested against the same box without it.');
+  }
+  function plot2(S, g) {
+    const p = S.p, T = g.theme;
+    if (p.setup === 'materials') { const L1 = S.log.coats.filter(q => q.tea === p.tea), b0 = L1.length ? L1[0].bare : null; bars(g, [{ label: 'bare', off: b0 == null, v: b0 || 0, txt: b0 == null ? '' : f0(b0) + (p.tea ? ' °C' : ''), c: '#FF8A5A' }].concat(L1.map(q => ({ label: q.name + (q.t ? ', ' + cm(q.t) : ''), v: q.v, txt: f0(q.v) + (p.tea ? ' °C' : ''), c: '#5FB4FF' }))), 100, p.tea ? 'Temperature of the tea after 1½ hours.' : 'Ice left after 1½ hours, out of 100.'); return; }
+    if (p.setup === 'define') { const Y = d => Math.log10(d), P = g.Plot({ xmin: -18, xmax: 48, ymin: -0.15, ymax: 2.05, pad: { t: 14, l: 46 }, xlabel: 'temperature (°C)', ylabel: 'days waited', xticks: [-10, 0, 10, 20, 30, 40], yticks: DAYS.map(Y), xfmt: f0, yfmt: v => String(Math.round(Math.pow(10, v))) }).frame(); P.clip(() => S.log.trays.filter(t => t.kind === p.kind).forEach(t => t.b.forEach(b => P.dot(b.T, Y(t.days), 5, b.good ? GOOD_C : BAD_C, '#05080F')))); P.tag(-16, 1.95, 'all your bottles, ' + KINDN[p.kind] + ': green good, red spoiled', T['text-2']); return; }
+    if (p.setup === 'build') { const L1 = tested(S), P = g.Plot({ xmin: 2, xmax: 14, ymin: 0, ymax: 64, pad: { t: 14 }, xlabel: 'weight of the packed box (kg)', ylabel: 'hours below 10 °C', xfmt: f0, yfmt: f0 }).frame(); P.clip(() => { P.area([[2, 64], [BRIEF.kg, 64]], BRIEF.h, g.alpha(GOOD_C, 0.13)); L1.forEach(q => { const W = kgOf(q), ok = q.h >= BRIEF.h && W.kg.all <= BRIEF.kg && W.coins.all <= BRIEF.coins; P.dot(W.kg.all, Math.min(q.h, 60), 5, ok ? GOOD_C : BAD_C, '#05080F'); }); }); P.tag(2.2, 60, 'green field: light enough, and 15 h or more', GOOD_C); P.tag(2.2, 55, 'red dot inside it: more than ' + BRIEF.coins + ' coins', T['text-3']); return; }
+    if (p.setup === 'test') { const L1 = S.log.walks.filter(q => q.pk === 'ice'), oc = { blanket: '#FF8A7A', wood: '#E6C99A', metal: '#C9D4E8', tub: '#5FB4FF' }, P = g.Plot({ xmin: -1, xmax: 31, ymin: -16, ymax: 6, pad: { t: 14 }, xlabel: 'minutes the packs rested', ylabel: 'coldest moment of any bottle (°C)', xticks: [0, 5, 10, 15, 20, 25, 30], xfmt: f0, yfmt: f0 }).frame(); P.clip(() => { P.hline(0, '#8FC4FF', [4, 3]); L1.forEach(q => P.dot(q.rest, q.min, 5, oc[q.on], q.ans === 'frost' || q.ans === 'both' ? '#FF3B2E' : '#05080F')); }); P.tag(0, 5, L1.length ? 'one dot for each walk · red rim: a bottle froze' : 'one dot for each walk with frozen packs', T['text-2']); if (L1.length) P.tag(30.5, -15, [...new Set(L1.map(q => q.on))].map(k => ({ blanket: 'red', wood: 'yellow', metal: 'grey', tub: 'blue' })[k] + ': ' + ONNAME[k].replace(/^a (folded |wooden |thick |tub of )?/, '')).join(' · '), T['text-3'], 'right'); return; }
+    if (p.setup === 'compare') { const L1 = S.log.roads.filter(q => q.road === p.road), P = g.Plot({ xmin: 2, xmax: 14, ymin: -30, ymax: 32, pad: { t: 14 }, xlabel: 'weight of the packed box (kg)', ylabel: 'hours to spare at the village', xfmt: f0, yfmt: f0 }).frame(); P.clip(() => { P.hline(0, GOLD, [4, 3]); L1.forEach(q => P.dot(q.kg, clamp(q.spare, -29, 31), 5, q.ok ? GOOD_C : BAD_C, '#05080F')); }); L1.forEach(q => P.tag(q.kg + 0.2, clamp(q.spare, -29, 30) + 1.6, q.id + (q.pk === 'cool' ? ', water' : ''), T['text-2'])); P.tag(13.8, 28, L1.length ? 'below the line: bottles lost on the way' : LAND[p.road].name + ': no walk yet', T['text-2'], 'right'); return; }
+    if (!S.done) { g.ctx.clearRect(0, 0, g.w, g.h); say(g, 'When the test is over: which way the warmth came in, for each of the two boxes.'); return; }
+    const b = boxOf(S, p.rbox), n = fixed(b, p.fix), a1 = inflow(b, p.lamps), a2 = inflow(n, p.lamps), KY = [['through the gap', 'seams'], ['through the lid', 'lid'], ['through the sides', 'sides'], ['through the floor', 'floor']], mx = Math.max(...KY.map(k => Math.max(a1[k[1]], a2[k[1]]))) * 1.05, rows = []; KY.forEach(([t, k]) => { rows.push({ label: t + ', ' + b.id, v: a1[k], txt: f1(a1[k]), c: '#8794AC' }, { label: 'twin', v: a2[k], txt: f1(a2[k]), c: GOLD }); }); bars(g, rows, mx, 'Energy that came in, in watts (joules each second), averaged over the time the bottles were safe.');
+  }
+  /* where the warmth came in: average watts by each way in, until the warmest bottle passed 10 °C */
+  const inflow = (b, lamps) => once('way' + !!lamps + JSON.stringify(spec(b)), () => { const h = labHours(b, lamps), r = BX.run(Object.assign({}, RD.HOT, spec(b), { sun: lamps ? SUNLAMP : 0, state: RD.RESTED, hours: Math.max(0.2, h), rows: false })), s = 3600 * Math.max(0.2, h); return { seams: r.path.seams / s, lid: (r.path.lid + r.path.sun) / s, sides: r.path.sides / s, floor: r.path.floor / s }; });
 
   /* ============================================================
-     READOUTS, EQUATION
+     READOUTS, WORDS, EQUATION
      ============================================================ */
   function readouts(S) {
-    const p = S.p;
-    if (p.setup === 'materials') {
-      const T0 = panelTest({ mat: p.pmat, cm: p.pcm, foil: p.pfoil, Th: p.pTh });
-      return [{ label: 'U = 1/ΣR', value: T0.U.toFixed(3), unit: 'W/m²K', flag: 'accent' }, { label: 'R total', value: T0.W.R.toFixed(3), unit: 'm²K/W' }, { label: 'R of the panel L/k', value: T0.W.layers[1].R.toFixed(3), unit: 'm²K/W' },
-        { label: 'Flux U·ΔT', value: T0.flux.toFixed(1), unit: 'W/m²' }, { label: 'Through the 30 cm panel', value: T0.q.toFixed(2), unit: 'W' }, { label: 'Conductivity k', value: INSUL[p.pmat].k, unit: 'W/m·K' }, { label: 'Cost per m²', value: '$' + (INSUL[p.pmat].cost * p.pcm + (p.pfoil ? FOIL.cost : 0)).toFixed(2) }];
-    }
-    const R = runFor(S, 'A'), m = meets(p, R), out = [];
-    if (p.device === 'cooler') out.push({ label: 'Ice lasts', value: hh(R.hoursIce), flag: m.perf ? 'ok' : 'crit', hint: 'target ' + p.tH + ' h' }, { label: 'Walls U·A', value: R.D.UA.toFixed(3), unit: 'W/K' }, { label: 'Seal leak', value: R.D.seal.toFixed(2), unit: 'W/K' }, { label: 'Heat in at 0 °C inside', value: ((R.D.UA + R.D.seal) * p.Ta).toFixed(1), unit: 'W' });
-    else out.push({ label: 'Hottest water', value: R.peak.toFixed(1), unit: '°C', flag: m.perf ? 'ok' : 'crit', hint: 'target ' + p.tT + ' °C' }, { label: 'Boils after', value: R.boiled == null ? 'never' : (R.boiled / 60).toFixed(0), unit: R.boiled == null ? '' : 'min' }, { label: 'Gain at noon', value: (p.sunC * COOK.ap * REFL[p.refl].C * GLAZE[p.glaze].tau * ABSB[p.absb].a).toFixed(0), unit: 'W' }, { label: 'Glazing loss', value: (GLAZE[p.glaze].U * COOK.ap).toFixed(2), unit: 'W/K' });
-    out.push({ label: 'Cost', value: '$' + R.D.cost.toFixed(2), flag: m.cost ? 'ok' : 'crit' }, { label: 'Mass', value: R.D.mass.toFixed(2), unit: 'kg', flag: m.mass ? 'ok' : 'crit' });
-    if (p.setup === 'compare' || p.setup === 'redesign') { const RB = runFor(S, p.setup === 'compare' ? 'B' : 'fixed'); out.push({ label: p.setup === 'compare' ? 'Design B' : 'After the fix', value: p.device === 'cooler' ? hh(RB.hoursIce) : RB.peak.toFixed(1) + ' °C', flag: 'accent', hint: '$' + RB.D.cost.toFixed(2) + ' · ' + RB.D.mass.toFixed(2) + ' kg' }); }
-    return out;
+    const p = S.p, no = '–', on = S.go && S.tg > 0.2;
+    if (p.setup === 'materials') { const R = raceOf(p), a = rowAt(R.bare.rows, S.ts, 'min'), b = rowAt(R.coat.rows, S.ts, 'min'); return [{ label: p.tea ? 'Bare can' : 'Bare: ice left', value: f0(p.tea ? a.tea : 100 * a.left), unit: p.tea ? '°C' : 'of 100', flag: 'accent' }, { label: p.tea ? 'Can in the coat' : 'In the coat: ice left', value: f0(p.tea ? b.tea : 100 * b.left), unit: p.tea ? '°C' : 'of 100' }, { label: 'Coat', value: coatName(p), hint: pullable(p) ? cm(coatT(p)) + ' thick' : 'one sheet' }, { label: 'Time', value: f0(S.ts), unit: 'min' }]; }
+    if (p.setup === 'define') { const L1 = S.tray ? S.tray.bottles : null; return [{ label: 'Bottles spoiled', value: L1 ? String(L1.filter(b => !b.good).length) : no, unit: 'of 6', flag: 'accent' }, { label: 'By frost', value: L1 ? String(L1.filter(b => b.frost).length) : no }, { label: 'By warmth', value: L1 ? String(L1.filter(b => b.heat).length) : no }, { label: 'Waited', value: S.ts >= 1 ? dayW(p.days) : no }]; }
+    if (p.setup === 'build') { if (p.mw === 'four') { const L4 = fourOf(p); return L4.map((b, i) => ({ label: cm(CM[i]) + ' wall', value: on && S.ts >= hotHours(b) ? hrs(hotHours(b)) : no, hint: packWord(b.np), flag: i ? undefined : 'accent' })); } const b = mine(p), W = weight(b), H = hotHours(b); return [{ label: 'Hours below 10 °C', value: S.done ? hrs(H) : no, hint: 'the order: 15 h or more', flag: 'accent' }, { label: 'Weight', value: W.kg.all.toFixed(1), unit: 'kg', hint: 'at most 8' }, { label: 'Price', value: String(W.coins.all), unit: 'coins', hint: 'at most 40' }, { label: 'Packs', value: String(b.np), hint: 'room for ' + PK.most(b.wall, { basket: b.basket }) }]; }
+    if (p.setup === 'test') { const W = walkOf(boxOf(S, p.box), p), L1 = readings(S, W.run.rows, S.ts).map(q => q[1]), warn = L1.some(T => T < 0 || T > 10); return [{ label: 'Your thermometer, last reading', value: on ? deg1(L1[L1.length - 1]) : no, hint: FACE[p.place], flag: 'accent' }, { label: 'It says', value: on ? (warn ? 'was outside 0 to 10 °C' : 'all well') : no, hint: on ? L1.length + ' readings so far' : '' }, { label: 'The bottles say', value: S.done ? ({ none: 'all good', frost: 'frozen', warmth: 'too warm', both: 'frozen and too warm' })[W.answer] : no, hint: 'the shake test in the evening' }, { label: 'Outside', value: f0(rowAt(W.run.rows, S.ts).out), unit: '°C' }]; }
+    if (p.setup === 'compare') { const R = pairOf(S), one = (id, r) => { const W = weight(boxOf(S, id)), lost = on && S.ts >= r.safe && !r.arrives; return { label: 'Box ' + id, value: !on ? no : lost ? 'lost at ' + hrs(r.safe) : S.done ? 'safe' : 'safe so far', hint: kg(W.kg.all) + ', ' + W.coins.all + ' coins' }; }; return [Object.assign(one(p.b1, R.a), { flag: 'accent' }), one(p.b2, R.b), { label: 'Road', value: Cap(LAND[p.road].name), hint: RD.ROADS[p.road].hours + ' h' }, { label: 'Walked', value: f0(S.ts), unit: 'h' }]; }
+    const b = boxOf(S, p.rbox), n = fixed(b, p.fix), a = labHours(b, p.lamps), c = labHours(n, p.lamps); return [{ label: 'Box ' + b.id, value: on && S.ts >= a ? hrs(a) : no, flag: 'accent' }, { label: 'Its twin', value: on && S.ts >= c ? hrs(c) : no, hint: FIXN[p.fix] }, { label: 'Worth', value: S.done ? (c - a < -0.05 ? '−' : '+') + Math.abs(c - a).toFixed(1) : no, unit: 'h' }, { label: 'Repair costs', value: String(weight(n).coins.all - weight(b).coins.all), unit: 'coins' }];
   }
+  const hasCoat = (S, k, f) => !!(S.log && S.log.coats.some(q => !q.tea && q.coat === k && (!f || f(q))));
+  const PLAIN = {
+    materials: S => { if (!(S.log && S.log.coats.length)) return 'A coat keeps you warm. Then what does it do to ice? Put one block in a coat and see which one lasts.'; const said = ['Energy always goes from warm to cold, so the ice melts either way. A coat does not make warmth. It only slows the energy down.']; if (S.log.coats.some(q => q.tea)) said.push('So the same coat keeps ice cold and tea hot.'); if (hasCoat(S, 'foam') && hasCoat(S, 'plastic')) said.push('White foam and solid plastic are the same stuff. The foam slows energy far better, because it is full of bubbles of air that cannot get away.'); if (hasCoat(S, 'metal')) said.push('Painted metal hardly helps: energy runs straight through it.'); if (hasCoat(S, 'panel')) said.push('Best of all is almost nothing between two walls.'); if (said.length < 3) said.push('Try white foam, then solid plastic, the same stuff without the bubbles.'); return said.join(' '); },
+    define: S => { const L1 = S.log ? S.log.trays : []; if (!L1.length) return 'A box can only be good if you know what it is for. How cold is cold enough? Can it be too cold? Let six bottles tell you.'; const fr = L1.some(t => t.b.some(b => b.frost)), ht = L1.some(t => t.b.some(b => b.heat)), po = L1.some(t => t.kind === 'polio'); return (fr ? 'Frost spoils the needle kind within hours, and its sticker shows nothing: the sticker only counts warmth. ' : '') + (ht ? 'Warmth spoils it too, but slowly. ' : 'Does warmth spoil it too? Leave the bottles longer. ') + (po ? 'Polio drops can be frozen, but warmth ruins them much sooner. So each thing you carry needs its own rules. ' : '') + (fr && ht ? 'So the box has two dangers, not one. The rule for its test: never below 0 °C, never above 10 °C.' : ''); },
+    build: S => { const L1 = tested(S), p = S.p, ok = S.log ? shelf(S).filter(b => !b.lent && passes(b) && S.log.hot[JSON.stringify(spec(b))] != null) : []; if (!L1.length) return 'The box may not grow on the outside: it has to fit the carrying frame. So every centimetre of wall takes room from the ice.'; return 'A thicker wall lets energy in more slowly, but it leaves less room for ice, and the ice is what takes the energy up. The best box is a trade between the two. ' + (ok.length ? 'You have ' + (ok.length === 1 ? 'one box that passes' : ok.length + ' boxes that pass') + ' the order. ' + (ok.length === 1 ? 'Can you find a quite different one?' : 'More than one design can be right.') : p.mw === 'four' ? 'Now cut your own box: 15 h, at most 8 kg and at most 40 coins.' : 'Keep going: 15 h, at most 8 kg and at most 40 coins.'); },
+    test: S => { const L1 = S.log ? S.log.walks : []; if (!L1.length) return 'Twelve hours on foot, up to 43 °C in the shade. You can watch one place in the box with one thermometer. Where will you put it?'; const fz = L1.filter(q => q.ans === 'frost' || q.ans === 'both'), fast = L1.filter(q => q.pk === 'ice' && q.rest > 0 && q.ans === 'none'); return (fz.length ? 'Packs straight from the freezer are at −20 °C. They take energy from the bottle beside them until it freezes, even in the desert. ' : '') + (fast.length ? 'Rested packs start near 0 °C and stay there while they melt, so they cool without freezing. ' : 'Let the packs rest before you pack them. ') + (fast.some(q => q.on === 'metal' || q.on === 'tub') ? 'Here you want energy to move fast, so metal or water under the packs is a help.' : fz.length ? 'If you have only 5 minutes, what will you lay them on?' : ''); },
+    compare: S => { const L1 = S.log ? S.log.roads : []; if (!L1.length) return 'Which box is the better one? It may depend on the road.'; const rd = [...new Set(L1.map(q => q.road))]; return 'First cross out every box that loses its bottles. Then, among those that arrive, weigh what matters: kilograms, coins, hours to spare. ' + (L1.some(q => q.road === 'pass' && q.pk === 'ice' && !q.ok) ? 'On the pass the cold outside turns the packs back to hard ice, and the bottles freeze. ' + (L1.some(q => q.road === 'pass' && q.pk === 'cool' && q.ok) ? 'The same box with water arrives: its walls now keep warmth in.' : 'What could you put in the packs instead?') : rd.length < 3 ? 'Try the same two boxes on another road.' : 'No box is best on every road.'); },
+    redesign: S => { const L1 = S.log ? S.log.fixes : []; if (!L1.length) return 'You may change one thing, so that you know what did it. Look at the box with the thermal camera first: where is it cooler or hotter than the room?'; const t = L1.find(x => x.fix === 'seams' && x.b - x.a > 1), w = L1.find(x => x.fix === 'wall' && !x.lamps === !(t && t.lamps) && t && x.from === t.from); return 'The two boxes differ in one thing only, so the extra hours belong to that one thing. ' + (t && w ? 'On box ' + t.from + ' the tape won ' + f1(t.b - t.a) + ' h and a thicker wall ' + f1(w.b - w.a) + ' h. ' : '') + (t ? 'With the gap shut, a thicker wall is worth more than it was before. Go on with box ' + t.to + ' and test it.' : 'Which repair wins the most hours? Test the others on the same box.'); }
+  };
   function equation(S) {
-    const p = S.p, E = L.E;
-    if (p.setup === 'materials') { const T0 = panelTest({ mat: p.pmat, cm: p.pcm, foil: p.pfoil, Th: p.pTh }); return E.v('U') + ' ' + E.op('=') + ' ' + E.frac('1', '1/' + E.v('h') + E.sub('i') + ' + ' + E.v('L') + '/' + E.v('k') + ' + ' + E.v('L') + E.sub('shell') + '/' + E.v('k') + E.sub('shell') + ' + 1/' + E.v('h') + E.sub('o')) + ' ' + E.op('=') + ' ' + E.frac('1', T0.W.layers.map(l => l.R.toFixed(3)).join(' + ')) + ' ' + E.op('=') + ' ' + E.n(T0.U.toFixed(3), 'W/m²K'); }
-    const R = runFor(S, 'A');
-    if (p.device === 'cooler') return E.v('t') + E.sub('ice') + ' ' + E.op('=') + ' ' + E.frac(E.v('m') + E.v('L') + E.sub('f'), '(' + E.v('UA') + ' + ' + E.v('G') + E.sub('seal') + ')Δ' + E.v('T')) + ' ' + E.op('=') + ' ' + E.frac(E.n(p.ice, 'kg') + ' × 334 kJ/kg', '(' + E.n(R.D.UA.toFixed(3)) + ' + ' + E.n(R.D.seal.toFixed(2)) + ') W/K × ' + E.n(p.Ta, 'K')) + ' ' + E.op('≈') + ' ' + E.n((p.ice * LF / ((R.D.UA + R.D.seal) * p.Ta) / 3600).toFixed(1), 'h');
-    return E.v('T') + E.sub('max') + ' − ' + E.v('T') + E.sub('air') + ' ' + E.op('=') + ' ' + E.frac(E.v('G') + E.v('A') + '·' + E.v('C') + '·τ·α', E.v('U') + E.sub('top') + E.v('A') + ' + ' + E.v('UA') + E.sub('walls')) + ' ' + E.op('=') + ' ' + E.frac(E.n(p.sunC) + ' × 0.25 × ' + REFL[p.refl].C + ' × ' + GLAZE[p.glaze].tau + ' × ' + ABSB[p.absb].a, (GLAZE[p.glaze].U * COOK.ap).toFixed(2) + ' + ' + (R.D.UA * 0.6 + R.D.seal).toFixed(2)) + ' ' + E.op('=') + ' ' + E.n((p.sunC * COOK.ap * REFL[p.refl].C * GLAZE[p.glaze].tau * ABSB[p.absb].a / (GLAZE[p.glaze].U * COOK.ap + R.D.UA * 0.6 + R.D.seal)).toFixed(0), 'K') + ' (if it did not boil)';
+    const E = L.E, eq = ' ' + E.op('=') + ' ';
+    return { materials: 'ice melted' + eq + 'energy that got through the coat', define: 'a good box' + eq + 'never below 0 °C, never above 10 °C', build: 'hours' + eq + E.frac('energy the ice can take up', 'energy that comes in each hour'), test: 'cold packs + bottles' + eq + 'energy moves until both are equally warm', compare: 'better box' + eq + 'the one that suits this road', redesign: 'worth of a repair' + eq + 'hours after it − hours before it' }[S.p.setup];
   }
   const EQ_NOTE = {
-    materials: 'An insulator’s job is done by trapped, still air (k = 0.026 W/m·K); the solid only stops the air from moving. The thin air films on each face add a fixed resistance, so even a metal sheet has U ≈ 4 W/m²K, not infinity.',
-    define: 'The criterion is what the device must achieve; the constraints are the limits on how (cost, mass). Every dot is a full run of a design. Only the green corner meets the brief — and usually more than one design does, which is where the trade-offs start.',
-    build: 'The walls are resistances in series; the lid seal is a leak in parallel with them. A thick wall with a loose lid is like a strong bucket with a hole: the seal can let in more than all the walls together.',
-    test: 'The time the ice lasts is the energy it can absorb (mL_f) divided by the rate heat gets in. That rate is set by the temperature difference and the conductances — not by the ice, which sits at 0 °C until it has all melted.',
-    compare: 'A better device usually costs more or weighs more. A decision matrix makes the trade-off visible; the brief decides which criteria matter most.',
-    redesign: 'Fix the biggest leak first: a 3 cm thicker wall does little when most of the heat comes past the lid. The evidence (the leak breakdown) tells you which change is worth its cost.'
+    materials: 'The sum is worked out for each layer of the coat, with the air and the glow of the warm walls outside it. The empty steel panel has nearly all its air pumped out. When it is pricked, air rushes in, and it is about as good as other coats. Shiny foil helps in dry air because it sends the glow back.',
+    define: 'The sticker is real: health workers check it on every bottle. The pale square darkens faster when it is warmer. Between −5 and 2 °C there is no hole, because there freezing is a matter of luck. A bottle that is spoiled no longer protects well; it does not become a poison. Everyday rule: keep it between 2 and 8 °C.',
+    build: 'Stretch, beyond this grade. Each pack holds 0.4 kg of water, and 1 kg of ice takes up 334,000 J while it melts. The box is tested with packs that are already 15 in 100 melted. Weights, prices and bottles are estimates; the size of the packs and the 43 °C are those of real tests.',
+    test: 'A real rule: rest the packs until you can hear the ice move when you shake one. In the lab a bottle freezes when it has been below −2 °C for long enough; real bottles are partly a matter of luck. A clear sky looks cold to a thermal camera, because hardly any glow comes from it.',
+    compare: 'Hours, temperatures and sun of the three roads are estimates. The warmth of the day comes and goes with the clock. With packs of water the lab’s boxes last about a quarter longer than real ones did.',
+    redesign: 'The lamps give 600 W on each square metre, like a strong sun. A dark lid takes in most of it, a white one less. A loose lid has a gap of 2 mm; warm air slips in and cold air falls out. Tape leaves about a tenth of that gap.'
   };
 
+  /* ============================================================
+     PREDICTIONS — each worked out from the model at the student's own settings
+     ============================================================ */
+  const fourAns = p => { const L4 = fourOf(p).map(hotHours), s = L4.slice().sort((a, b) => b - a); return s[0] - s[1] < 1 ? 'same' : 'w' + Math.round(CM[L4.indexOf(s[0])] * 100); };
+  const worth = S => { const p = S.p, b = boxOf(S, p.rbox), d = labHours(fixed(b, p.fix), p.lamps) - labHours(b, p.lamps); return d < 0.5 ? 'none' : d < 4 ? 'some' : 'lots'; };
+  const PREDICT = {
+    materials: { ask: S => { const p = S.p, w = { wool: 'a wool blanket', foam: 'white foam', plastic: 'solid plastic', card: 'cardboard', metal: 'a coat of painted metal', foil: 'shiny foil', panel: 'an empty steel panel' }[p.coat] + (pullable(p) ? ', ' + cm(coatT(p)) + ' thick' : '') + (p.coat === 'wool' && p.squash > 1 ? ' and squashed flat' : '') + (p.coat === 'panel' && p.prick ? ', with a hole pricked in it' : ''); return p.tea ? 'Two cans of tea at 90 °C stand in a cool room. One is wrapped in ' + w + '. Which tea is hotter after 1½ hours?' : 'Two equal blocks of ice go into a hot room. One is wrapped in ' + w + '. Which block is bigger after 1½ hours?'; }, about: S => JSON.stringify([coatOpt(S.p), coatT(S.p)]), options: [{ v: 'bare', label: 'The bare one' }, { v: 'coat', label: 'The one in the coat' }, { v: 'same', label: 'No real difference' }],
+      answer: S => raceOf(S.p).answer, now: S => S.p.mv === 'dive' ? 'Go back to the bench and start the test.' : 'Now start it: tap the green ring.', done: S => S.done, why: S => { const p = S.p, a = raceOf(p).answer; return p.coat === 'metal' ? 'Energy runs through metal so easily that the coat makes hardly any difference.' : a === 'same' ? 'This coat hardly slows the energy.' : p.tea ? 'The coat that saves ice also keeps tea hot. It slows the energy, whichever way it is going.' : 'The coat has no warmth of its own to give. It slows the energy that comes from the hot room. ' + (p.coat === 'wool' ? 'Tap the ring and look inside it.' : 'Now try another coat.'); } },
+    define: { ask: S => 'Your six bottles of ' + GOOD + ' (' + (S.p.kind === 'needle' ? 'the needle kind' : 'polio drops') + ') stand at ' + S.log.put.map(i => HOLES[i]).sort((a, b) => a - b).map(T => (T < 0 ? '−' : '') + Math.abs(T)).join(', ') + ' °C for ' + dayW(S.p.days) + '. Which will be spoiled?', about: S => [S.p.kind, S.p.days, S.log.put.slice().sort((a, b) => a - b).join('-')].join(), options: [{ v: 'cold', label: 'Only some of the coldest' }, { v: 'hot', label: 'Only some of the warmest' }, { v: 'both', label: 'Some at both ends' }, { v: 'none', label: 'None of them' }],
+      answer: S => trayOf(S).answer, now: 'Now put the cover on: tap the green ring.', done: S => S.done, why: S => { const a = trayOf(S).answer, k = S.p.kind; return a === 'cold' ? 'Frost did it, within hours. Look at the stickers: they still seem perfect, because they only count warmth.' : a === 'hot' ? (k === 'polio' ? 'Polio drops can stand frost, but not warmth.' : 'None stood in the frost, but the warm ones ran out of time.') : a === 'both' ? 'Frost is quick, warmth is slow. Two dangers, one at each end.' : 'None was cold enough to freeze or warm for long enough. Put a bottle at each end, or wait longer.'; } },
+    build: { ask: S => S.p.mw === 'four' ? 'Four boxes, the same size outside, with walls of 2, 4, 6 and 8 cm of ' + WALLS[S.p.stuff] + '. ' + (S.p.fit >= 18 ? 'Each gets as many ice-packs as fit.' : 'Each gets ' + S.p.fit + ' ice-packs, if they fit.') + ' Which keeps its bottles cold longest?' : 'You are going to build your own box. How long will your first one keep its bottles below 10 °C in the hot room?', about: S => S.p.mw === 'four' ? ['four', S.p.stuff, S.p.fit].join() : 'mine', options: S => S.p.mw === 'four' ? [{ v: 'w2', label: '2 cm walls' }, { v: 'w4', label: '4 cm walls' }, { v: 'w6', label: '6 cm walls' }, { v: 'w8', label: '8 cm walls' }, { v: 'same', label: 'No real difference' }] : [{ v: 'a', label: 'Less than 8 hours' }, { v: 'b', label: '8 to 15 hours' }, { v: 'c', label: '15 to 30 hours' }, { v: 'd', label: 'More than 30 hours' }],
+      answer: S => { if (S.p.mw === 'four') return fourAns(S.p); const h = hotHours(mine(S.p)); return h < 8 ? 'a' : h < 15 ? 'b' : h <= 30 ? 'c' : 'd'; }, now: S => S.p.mw === 'four' ? 'Now put the lids on: tap the green ring.' : 'Now build it: pull the wall, add packs. Then tap the green ring.', done: S => S.done, why: S => { const p = S.p; if (p.mw !== 'four') { const b = mine(p); return 'It lasted ' + hrs(hotHours(b)) + '. ' + (passes(b) ? 'It passes the order. Can you make one that is lighter or cheaper and still passes?' : 'It does not pass yet. Change one thing and test again.'); } const L4 = fourOf(p), a = fourAns(p); return (L4[3].np === 0 ? 'At 8 cm no pack fits any more, so that box was warm in less than an hour. ' : '') + (a === 'w4' ? 'Six-centimetre walls slow the energy more, but they left room for only ' + L4[2].np + ' packs, against ' + L4[1].np + '.' : a === 'w6' ? 'With the same few packs in each, the thicker wall wins, as long as the packs still fit.' : 'Wall and ice pull against each other.'); } },
+    test: { ask: S => { const p = S.p; return 'The box walks through the desert from 6 in the morning to 6 in the evening. ' + (p.pk === 'cool' ? 'Its packs hold cool water at 5 °C.' : p.rest ? 'Its ice-packs left the freezer at −20 °C and rested ' + p.rest + ' min on ' + ONNAME[p.on] + '.' : 'Its ice-packs come straight from the freezer at −20 °C.') + ' What will have spoiled bottles by evening?'; }, about: S => [S.p.box, S.p.pk, S.p.pk === 'cool' ? '' : [S.p.on, S.p.rest].join(), S.p.open].join('|'), options: [{ v: 'warmth', label: 'Warmth' }, { v: 'frost', label: 'Frost' }, { v: 'both', label: 'Both: some froze, some got too warm' }, { v: 'none', label: 'Nothing: all arrive safely' }],
+      answer: S => walkOf(boxOf(S, S.p.box), S.p).answer, now: 'Now shut the box and walk: tap the green ring.', done: S => S.done, why: S => { const p = S.p, W = walkOf(boxOf(S, p.box), p), f = W.run.firstFrost, a = W.answer, L1 = readings(S, W.run.rows, 12), blind = a !== 'none' && !L1.some(q => q[1] < 0 || q[1] > 10); return (a === 'frost' || a === 'both' ? 'The first bottle froze only ' + hrs(f) + ' after leaving, in the desert. The packs were far colder than ice needs to be. ' : a === 'warmth' ? (p.pk === 'cool' ? 'Water at 5 °C can take up little energy before it is warm. Ice takes up far more while it melts. ' : 'The ice ran out before evening. ') : (p.pk === 'ice' && p.rest ? 'Resting took the hard cold out of the packs, and there was still ice enough. ' : '')) + (blind ? 'Your thermometer never noticed. Would another place, or more readings, have told you?' : a === 'frost' ? 'Now rest the packs first.' : ''); } },
+    compare: { ask: S => { const p = S.p, d = b => 'box ' + b.id + ' (' + cm(b.wall) + ' of ' + WALLS[b.stuff] + ', ' + packWord(b.np) + ')'; return Cap(d(boxOf(S, p.b1))) + ' and ' + d(boxOf(S, p.b2)) + ' walk ' + RD.ROADS[p.road].hours + ' hours through ' + LAND[p.road].nm + ', ' + LAND[p.road].out + ', with packs of ' + (p.pk2 === 'ice' ? 'rested ice' : 'cool water') + '. Which bring all their bottles safely?'; }, about: S => [S.p.b1, S.p.b2, S.p.road, S.p.pk2].join(), options: S => [{ v: 'first', label: 'Only box ' + S.p.b1 }, { v: 'second', label: S.p.b1 === S.p.b2 ? 'Only its twin' : 'Only box ' + S.p.b2 }, { v: 'both', label: 'Both' }, { v: 'neither', label: 'Neither' }],
+      answer: S => pairOf(S).answer, now: 'Now let them walk: tap the green ring.', done: S => S.done, why: S => { const R = pairOf(S), a = R.answer, p = S.p; return a === 'both' ? 'Both keep the rule, so now other things count. Tap the one you would send: which is lighter, which is cheaper?' : a === 'neither' ? (p.road === 'pass' ? 'It is colder outside than the packs. They froze hard again, and then the bottles did. What if the packs held water?' : 'The packs took up too little energy for so long a road.') : 'On this road the ' + (R.a.why || R.b.why) + ' got one of them first. Would it be the same on another road?'; } },
+    redesign: { ask: S => { const p = S.p, b = boxOf(S, p.rbox); return 'Box ' + b.id + ' has ' + cm(b.wall) + ' of ' + WALLS[b.stuff] + ', ' + packWord(b.np) + ', ' + (b.seam === 'taped' ? 'taped' : 'loose') + ' seams and a ' + b.lid + ' lid. ' + (p.fix === 'none' ? 'Its twin gets no repair at all.' : 'Its twin gets ' + { seams: 'tape round the seams', wall: '1 cm more wall', packs: '2 more packs', white: 'a white lid' }[p.fix] + '.') + ' How many hours will the twin win?'; }, about: S => [S.p.rbox, S.p.fix, S.p.lamps].join(), options: [{ v: 'none', label: 'None, or less than half an hour' }, { v: 'some', label: 'Half an hour to 4 hours' }, { v: 'lots', label: 'More than 4 hours' }],
+      answer: worth, now: S => 'Now start the test: tap the green ring. ' + (S.p.view === 'eye' ? 'You can look through the thermal camera first.' : ''), done: S => S.done, why: S => { const p = S.p, b = boxOf(S, p.rbox), d = labHours(fixed(b, p.fix), p.lamps) - labHours(b, p.lamps), a = inflow(b, p.lamps), t = f1(Math.abs(d)) + ' h. '; return p.fix === 'none' ? 'Two equal boxes, two equal results. That is how you know the test is fair.' : p.fix === 'seams' ? 'It won ' + t + 'A thin gap let in ' + f0(a.seams) + ' joules each second. Now go on with the new box. What is a thicker wall worth this time?' : p.fix === 'wall' ? 'It won ' + t + (b.seam === 'loose' ? 'A thicker wall does nothing about the gap under the lid. Try the tape.' : 'With the seams shut, the walls are the biggest way in.') : p.fix === 'packs' ? 'It won ' + t + 'More ice can take up more energy. It also makes the box heavier.' : 'It won ' + t + (p.lamps ? 'White sends more of the light away.' : 'Without sun there is nothing for white to send away.'); } }
+  };
   /* ============================================================
      REGISTRATION
      ============================================================ */
-  const insOpts = keys => keys.map(k => ({ value: k, label: INSUL[k].name[0].toUpperCase() + INSUL[k].name.slice(1) + ' (k ' + INSUL[k].k + ')' }));
+  const wallOpt = Object.keys(WALLS).map(k => ({ value: k, label: Cap(WALLS[k]) })), boxSel = (key, label) => ({ key, type: 'select', label, restructure: true, rebuild: true, options: BOXOPT });
+  const PUT0 = [0, 2, 3, 5, 8, 11], lossWith = S => fourOf(preset({ fit: 4 }));
   L.register({
     id: 'g6c-design-studio',
     grade: 6, unit: '6C', topics: ['C5'],
     subject: 'engineering',
     chapter: 'Energy, Heat and Thermal Systems',
-    name: 'The Thermal Design Studio — Coolers and Solar Cookers',
+    name: 'The Thermal Design Studio — A Box for the Long Road',
     exams: ['NGSS MS-PS3-3', 'NGSS MS-ETS1-1', 'NGSS MS-ETS1-2', 'NGSS MS-ETS1-3', 'NGSS MS-ETS1-4', 'CAST'],
     weight: 'Design challenge',
     is3D: true,
     autoplay: true,
-    stageHint: 'Drag to turn the bench · scroll to zoom · drag the yellow ring on the wall to change its thickness',
-    lede: 'Two engineering briefs, one method. Keep <b>ice frozen in a cooler box</b> for a day, or <b>boil water in a solar cooker</b> by mid-afternoon — within a budget and a mass limit. Test materials on a hot-plate rig and measure their <b>U-values</b>; see the whole design space at once; build the walls layer by layer and watch where the heat gets in; ' +
-      'run the device for hours as a real <b>thermal-resistance network</b> with latent heat, sunshine and leaks; compare two designs in a decision matrix; then let the evidence point to the biggest leak and fix it.',
+    stageHint: S => { const p = S.p, d = S.done; return 'Drag to turn · scroll to zoom · ' + { materials: p.mv === 'dive' ? 'gold ring: back to the bench' : d ? 'gold rings: look inside the coat, or change something' : 'gold rings: pull the coat, change the coat', define: d ? 'gold ring: change something' : 'gold rings: drag a bottle to another hole', build: d ? 'gold ring: change something' : p.mw === 'four' ? 'gold ring: how many packs each box may have' : 'gold rings: pull the wall, add packs, tape the seams', test: d ? 'gold ring: change something' : S.go ? 'gold ring: slide the edge of the thermal camera’s view' : 'gold rings: rest the packs, move the thermometer, change the box', compare: d ? 'gold rings: tap the box you would send' : 'gold rings: drag a box from the shelf to a road', redesign: d ? 'gold rings: go on with the new box, or change something' : 'gold rings: drag a repair to the twin' }[p.setup]; },
+    predict: PREDICT,
+    skipWord: 'Skip the guess',
+    plain: S => { const t = PLAIN[S.p.setup]; return typeof t === 'function' ? t(S) : t; },
+    lede: '<b>Some villages can only be reached on foot.</b> A health worker walks there with bottles of ' + GOOD + ' in a cold box. You are the designer. Find out what a wall can do, what the bottles can stand, and how to cut and pack a box. ' +
+      'Send it down a desert road, look at it with a <b>thermal camera</b>, and make it better, one repair at a time.',
     params: preset({}),
     presets: [
-      { name: 'Polystyrene 5 cm, loose lid', params: preset({}) },
-      { name: 'Polystyrene 5 cm with a gasket', params: preset({ seal: 'good' }) },
-      { name: 'A cardboard cooler', params: preset({ mat: 'card', cm: 3 }) },
-      { name: 'Polyurethane 6 cm, foil and gasket', params: preset({ mat: 'pu', cm: 6, foil: true, seal: 'good' }) },
-      { name: 'A dark lid in the sun', params: preset({ setup: 'test', seal: 'good', lid: 'dark', Gpk: 900 }) },
-      { name: 'Test: the loose-lid cooler for 3 days', params: preset({ setup: 'test' }) },
-      { name: 'Compare yours with the premium cooler', params: preset({ setup: 'compare', alt: 'premium' }) },
-      { name: 'Redesign: fix the biggest leak', params: preset({ setup: 'redesign' }) },
-      { name: 'Define: a 24-hour cooler for $15', params: preset({ setup: 'define', budget: 15, tH: 24 }) },
-      { name: 'A box solar cooker', params: preset({ device: 'cooker', mat: 'card', cm: 3, foil: true, seal: 'good' }) },
-      { name: 'A cooker with no glass', params: preset({ setup: 'test', device: 'cooker', mat: 'card', cm: 3, foil: true, seal: 'good', glaze: 'none', refl: 0 }) },
-      { name: 'A shiny pot in the cooker', params: preset({ setup: 'test', device: 'cooker', mat: 'card', cm: 3, foil: true, seal: 'good', absb: 'shiny' }) },
-      { name: 'Test the materials: polystyrene', params: preset({ setup: 'materials' }) },
-      { name: 'Test the materials: a foil-lined air gap', params: preset({ setup: 'materials', pmat: 'air', pcm: 2, pfoil: true }) }
+      { name: 'Ice in a wool blanket', params: preset({}) },
+      { name: 'Ice in solid plastic', params: preset({ coat: 'plastic' }) },
+      { name: 'Ice in painted metal', params: preset({ coat: 'metal' }) },
+      { name: 'Hot tea in a wool blanket', params: preset({ tea: true }) },
+      { name: 'Six bottles, one day', params: preset({ setup: 'define' }) },
+      { name: 'Six bottles, two weeks', params: preset({ setup: 'define', days: 14 }) },
+      { name: 'Polio drops, one week', params: preset({ setup: 'define', kind: 'polio', days: 7 }) },
+      { name: 'Four walls, as many packs as fit', params: preset({ setup: 'build' }) },
+      { name: 'Four walls, four packs each', params: preset({ setup: 'build', fit: 4 }) },
+      { name: 'Build your own box', params: preset({ setup: 'build', mw: 'mine' }) },
+      { name: 'Packs straight from the freezer', params: preset({ setup: 'test' }) },
+      { name: 'Five minutes on a metal plate', params: preset({ setup: 'test', on: 'metal', rest: 5 }) },
+      { name: 'Packs of cool water', params: preset({ setup: 'test', pk: 'cool' }) },
+      { name: 'Two boxes through the desert', params: preset({ setup: 'compare' }) },
+      { name: 'Two boxes along the forest river', params: preset({ setup: 'compare', road: 'forest' }) },
+      { name: 'Two boxes over the mountain pass', params: preset({ setup: 'compare', road: 'pass' }) },
+      { name: 'A thicker wall for box B', params: preset({ setup: 'redesign' }) },
+      { name: 'Tape for box B', params: preset({ setup: 'redesign', fix: 'seams' }) }
     ],
     controls: [
-      { group: 'Set-up', items: [{ key: 'setup', type: 'select', label: 'Stage of the design', restructure: true, options: SETUPS },
-        { key: 'device', type: 'select', label: 'Device', restructure: true, when: S => S.p.setup !== 'materials', options: [{ value: 'cooler', label: 'Cooler box' }, { value: 'cooker', label: 'Box solar cooker' }] }] },
-      { group: 'The test panel', when: is('materials'), items: [
-        { key: 'pmat', type: 'select', label: 'Material', restructure: true, options: insOpts(Object.keys(INSUL)) },
-        { key: 'pcm', label: 'Thickness', min: 0.3, max: 10, step: 0.1, unit: 'cm', fmt: v => v.toFixed(1), restructure: true },
-        { key: 'pfoil', type: 'toggle', label: 'Foil facing', restructure: true },
-        { key: 'pTh', label: 'Hot side', min: 30, max: 90, step: 1, unit: '°C', fmt: v => v.toFixed(0), restructure: true }] },
-      { group: 'The brief', when: is('define'), items: [
-        { key: 'tH', label: 'Ice must last', min: 6, max: 72, step: 1, unit: 'h', fmt: v => v.toFixed(0), restructure: true, when: dev('cooler') },
-        { key: 'tT', label: 'Water must reach', min: 60, max: 100, step: 1, unit: '°C', fmt: v => v.toFixed(0), restructure: true, when: dev('cooker') },
-        { key: 'budget', label: 'Budget', min: 5, max: 60, step: 1, unit: '$', fmt: v => '$' + v.toFixed(0), restructure: true },
-        { key: 'maxm', label: 'Mass limit', min: 2, max: 20, step: 0.5, unit: 'kg', fmt: v => v.toFixed(1), restructure: true }] },
-      { group: 'The walls', when: is('define', 'build', 'test', 'compare', 'redesign'), items: [
-        { key: 'mat', type: 'select', label: 'Insulation', restructure: true, options: insOpts(['foam', 'pu', 'wool', 'card', 'newspaper', 'wood', 'air']) },
-        { key: 'cm', label: 'Thickness', min: 1, max: 10, step: 0.5, unit: 'cm', fmt: v => v.toFixed(1), restructure: true },
-        { key: 'foil', type: 'toggle', label: 'Foil liner', restructure: true },
-        { key: 'seal', type: 'select', label: 'Lid seal', restructure: true, options: Object.keys(SEALS).map(k => ({ value: k, label: SEALS[k].name[0].toUpperCase() + SEALS[k].name.slice(1) })) },
-        { key: 'lid', type: 'select', label: 'Lid colour', restructure: true, when: dev('cooler'), options: Object.keys(LIDS).map(k => ({ value: k, label: LIDS[k].name[0].toUpperCase() + LIDS[k].name.slice(1) })) }] },
-      { group: 'The cooker', when: S => S.p.setup !== 'materials' && S.p.device === 'cooker', items: [
-        { key: 'glaze', type: 'select', label: 'Glazing', restructure: true, options: Object.keys(GLAZE).map(k => ({ value: k, label: GLAZE[k].name[0].toUpperCase() + GLAZE[k].name.slice(1) })) },
-        { key: 'refl', type: 'select', label: 'Reflectors', restructure: true, options: [0, 1, 4].map(k => ({ value: k, label: REFL[k].name[0].toUpperCase() + REFL[k].name.slice(1) })) },
-        { key: 'absb', type: 'select', label: 'Pot', restructure: true, options: Object.keys(ABSB).map(k => ({ value: k, label: ABSB[k].name[0].toUpperCase() + ABSB[k].name.slice(1) })) }] },
-      { group: 'Test conditions', when: is('define', 'test', 'compare', 'redesign'), items: [
-        { key: 'Ta', label: 'Air temperature', min: 15, max: 40, step: 1, unit: '°C', fmt: v => v.toFixed(0), restructure: true },
-        { key: 'ice', label: 'Ice', min: 0.5, max: 5, step: 0.1, unit: 'kg', fmt: v => v.toFixed(1), restructure: true, when: dev('cooler') },
-        { key: 'Gpk', label: 'Sun on the lid at noon', min: 0, max: 1000, step: 10, unit: 'W/m²', fmt: v => v.toFixed(0) + (v ? '' : ' (shade)'), restructure: true, when: dev('cooler') },
-        { key: 'sunC', label: 'Sunshine at noon', min: 300, max: 1100, step: 10, unit: 'W/m²', fmt: v => v.toFixed(0), restructure: true, when: dev('cooker') }] },
-      { group: 'Compare with', when: is('compare'), items: [
-        { key: 'alt', type: 'select', label: 'Design B', restructure: true, options: ['cheap', 'standard', 'premium'].map(k => ({ value: k, label: k[0].toUpperCase() + k.slice(1) })) }] },
-      { group: 'The fix', when: is('redesign'), items: [
-        { key: 'fix', type: 'select', label: 'Change', restructure: true, options: [{ value: 'auto', label: 'Fix the biggest leak' }, { value: 'seal', label: 'Fit a gasket' }, { value: 'thicker', label: '3 cm more insulation' }, { value: 'foil', label: 'Add a foil liner' }, { value: 'lid', label: 'Paint the lid white' }, { value: 'glaze', label: 'Better glazing' }, { value: 'refl', label: 'More reflectors' }, { value: 'absb', label: 'A black pot' }] }] }
+      { group: 'Set-up', items: [{ key: 'setup', type: 'select', label: 'Experiment', restructure: true, options: SETUPS }] },
+      { group: 'The coat', when: is('materials'), items: [
+        { key: 'coat', type: 'select', label: 'Made of', restructure: true, rebuild: true, options: COATK.map(k => ({ value: k, label: Cap(COATS[k]) })) },
+        { key: 'thick', label: 'Thickness (not for metal or foil)', min: 0.01, max: 0.04, step: 0.005, fmt: v => cm(v), restructure: true },
+        { key: 'squash', type: 'select', label: 'The wool is', restructure: true, when: S => S.p.coat === 'wool', options: [{ value: 1, label: 'Fluffy' }, { value: 2, label: 'Squashed to half' }, { value: 3, label: 'Squashed to a third' }] },
+        { key: 'prick', type: 'toggle', label: 'Prick a hole in the panel', restructure: true, when: S => S.p.coat === 'panel' }] },
+      { group: 'What it covers', when: is('materials'), items: [
+        { key: 'tea', type: 'select', label: 'In the coat', restructure: true, options: [{ value: false, label: 'Ice, in a hot room' }, { value: true, label: 'Hot tea, in a cool room' }] }] },
+      { group: 'The bottles', when: is('define'), items: [
+        { key: 'kind', type: 'select', label: 'Kind', restructure: true, options: [{ value: 'needle', label: 'Needle kind' }, { value: 'polio', label: 'Polio drops' }] },
+        { key: 'days', type: 'select', label: 'Leave them for', restructure: true, options: DAYS.map(d => ({ value: d, label: dayW(d) })) }] },
+      { group: 'Into the hot room', when: is('build'), items: [
+        { key: 'mw', type: 'select', label: 'Test', restructure: true, rebuild: true, options: [{ value: 'four', label: 'Four walls side by side' }, { value: 'mine', label: 'My own box' }] },
+        { key: 'stuff', type: 'select', label: 'Walls of', restructure: true, options: wallOpt }] },
+      { group: 'Packs', when: S => S.p.setup === 'build' && S.p.mw === 'four', items: [
+        { key: 'fit', label: 'Packs for each box, if they fit', min: 2, max: 18, step: 2, fmt: v => v >= 18 ? 'all that fit' : String(v), restructure: true }] },
+      { group: 'Your box', when: S => S.p.setup === 'build' && S.p.mw === 'mine', items: [
+        { key: 'wall', label: 'Thickness of the wall', min: 0.01, max: 0.08, step: 0.01, fmt: v => cm(v), restructure: true },
+        { key: 'np', label: 'Ice-packs, if they fit', min: 0, max: 18, step: 1, fmt: f0, restructure: true },
+        { key: 'seam', type: 'select', label: 'Seams', restructure: true, options: [{ value: 'taped', label: 'Taped' }, { value: 'loose', label: 'Loose' }] },
+        { key: 'lid', type: 'select', label: 'Lid', restructure: true, options: [{ value: 'white', label: 'White' }, { value: 'dark', label: 'Dark' }] },
+        { key: 'basket', type: 'select', label: 'Basket', restructure: true, options: [{ value: 0.10, label: '10 cm wide' }, { value: 0.08, label: '8 cm wide, fewer bottles' }] }] },
+      { group: 'The box', when: is('test'), items: [boxSel('box', 'Take')] },
+      { group: 'The packs', when: is('test'), items: [
+        { key: 'pk', type: 'select', label: 'Filled with', restructure: true, rebuild: true, options: [{ value: 'ice', label: 'Ice, from the freezer' }, { value: 'cool', label: 'Cool water, 5 °C' }] },
+        { key: 'rest', label: 'Let them rest', min: 0, max: 30, step: 1, unit: 'min', fmt: f0, restructure: true, when: S => S.p.pk === 'ice' },
+        { key: 'on', type: 'select', label: 'Lay them on', restructure: true, when: S => S.p.pk === 'ice', options: ONS.map(k => ({ value: k, label: Cap(ONNAME[k]) })) }] },
+      { group: 'Your thermometer', when: is('test'), items: [
+        { key: 'place', type: 'select', label: 'Put it', restructure: true, options: KS.map(k => ({ value: k, label: Cap(FACE[k]) })) },
+        { key: 'step', type: 'select', label: 'It writes down a number', display: true, options: [{ value: 1 / 6, label: 'Every 10 minutes' }, { value: 1, label: 'Every hour' }, { value: 4, label: 'Every 4 hours' }] }] },
+      { group: 'On the way', when: is('test'), items: [
+        { key: 'open', type: 'select', label: 'Lid open at three villages', restructure: true, options: [{ value: 0, label: 'Not at all' }, { value: 1, label: 'A quick look, 20 s' }, { value: 2, label: '10 minutes' }, { value: 3, label: 'A long chat, 1 hour' }] }] },
+      { group: 'The road', when: is('compare'), items: [
+        { key: 'road', type: 'select', label: 'Through', restructure: true, options: [{ value: 'desert', label: 'The desert, 12 h' }, { value: 'forest', label: 'The river forest, 30 h' }, { value: 'pass', label: 'The mountain pass, 24 h' }] }] },
+      { group: 'Two boxes', when: is('compare'), items: [boxSel('b1', 'First box'), boxSel('b2', 'Second box'),
+        { key: 'pk2', type: 'select', label: 'Packs in both', restructure: true, options: [{ value: 'ice', label: 'Rested ice' }, { value: 'cool', label: 'Cool water, 5 °C' }] }] },
+      { group: 'The box', when: is('redesign'), items: [boxSel('rbox', 'Repair box'),
+        { key: 'fix', type: 'select', label: 'One repair for its twin', restructure: true, options: [{ value: 'none', label: 'Nothing: is the test fair?' }, { value: 'seams', label: 'Tape round the seams' }, { value: 'wall', label: '1 cm more wall' }, { value: 'packs', label: '2 more packs' }, { value: 'white', label: 'A white lid' }] }] },
+      { group: 'The room', when: is('redesign'), items: [
+        { key: 'lamps', type: 'toggle', label: 'Sun lamps on', restructure: true },
+        { key: 'view', type: 'select', label: 'Look with', display: true, options: [{ value: 'eye', label: 'Your eyes' }, { value: 'ir', label: 'The thermal camera' }] }] }
     ],
     setup,
     step,
-    drawStage,
+    drawStage, onDrag, bloom: false,
     onPointer(S, x, y, down, type) { if (type === 'pointerdown' && window.KITMS) window.KITMS.chipHit(S, x, y); },
-    onDrag(S, e) {
-      if (e.id !== 'cm' || !S._ax) return;
-      const along = e.dx * S._ax.ux + e.dy * S._ax.uy;                          // the drawn edge spans 1–10 cm over its length: a direct map, gain 1
-      S.p.cm = clamp(Math.round((S.p.cm + along / S._ax.len * 9) * 2) / 2, 1, 10);
-      this.setup(S);
-    },
     plots: [
-      { title: S => ({ materials: 'U-value against thickness, every material', define: 'The design space: performance against cost', build: 'Where the heat gets in', test: S.p.device === 'cooler' ? 'Ice left, hour by hour' : 'The water, hour by hour', compare: 'Two designs, the same test', redesign: 'Before and after the fix' })[S.p.setup], draw(S, g) { plot1(S, g); } },
-      { title: S => ({ materials: 'Resistance of one centimetre', define: 'The design space: performance against mass', build: 'Temperature through the wall', test: 'The energy ledger', compare: 'The decision matrix', redesign: 'Each heat path, before and after' })[S.p.setup], draw(S, g) { plot2(S, g); } }
+      { title: S => ({ materials: S.p.tea ? 'The tea cools' : 'Water from the ice', define: 'The safe range, as far as you know it', build: 'Hours and wall', test: 'What your thermometer wrote', compare: 'How far each box is safe', redesign: 'What each repair was worth' })[S.p.setup], draw(S, g) { plot1(S, g); } },
+      { title: S => ({ materials: 'Your coats', define: 'Temperature and time', build: 'Hours and weight', test: 'Rest and frost', compare: 'Weight and hours to spare', redesign: 'Where the warmth comes in' })[S.p.setup], draw(S, g) { plot2(S, g); } }
     ],
     readouts,
     equation,
     eqNote: S => EQ_NOTE[S.p.setup],
     problems: [
-      { source: 'NGSS MS-PS3-3 · CAST pattern: comparing materials with data',
-        q: 'A 5 cm panel of expanded polystyrene (k = 0.035 W/m·K) sits on the test rig, with air films of 8 W/m²K on both faces. What is its U-value?',
-        params: preset({ setup: 'materials' }),
-        predict: { label: 'U', unit: 'W/m²K', tol: 0.02 },
-        measure: S => panelTest({ mat: S.p.pmat, cm: S.p.pcm, foil: S.p.pfoil, Th: S.p.pTh }).U,
-        working: 'R = 1/8 + 0.05/0.035 + 0.003/0.20 + 1/8 = 0.125 + 1.429 + 0.015 + 0.125 = 1.694 m²K/W, so U = 1/R = <b>0.590 W/m²K</b>.' },
-      { source: 'NGSS MS-PS3-3 · CAST pattern: testing a device',
-        q: 'The polystyrene cooler (5 cm walls, U·A 0.28 W/K) has a loose lid that leaks 0.60 W/K. It holds 2 kg of ice in 30 °C shade. How long does the ice last?',
-        params: preset({ setup: 'test' }),
-        predict: { label: 'time', unit: 'h', tol: 0.04 },
-        measure: S => runFor(S, 'A').hoursIce,
-        working: 'Heat comes in at (0.28 + 0.60) × 30 ≈ 26 W. Melting 2 kg takes 2 × 334 000 = 668 kJ: 668 000 ÷ 26 ≈ 25 000 s ≈ <b>7.0 h</b>.' },
-      { source: 'NGSS MS-ETS1-4 · CAST pattern: iterating on evidence',
-        q: 'The evidence shows the loose lid lets in more heat than all the walls. With a rubber gasket (0.06 W/K) instead, how long does the ice last?',
-        params: preset({ setup: 'redesign' }),
-        predict: { label: 'time', unit: 'h', tol: 0.04 },
-        measure: S => runFor(S, 'fixed').hoursIce,
-        working: '(0.28 + 0.06) × 30 ≈ 10 W, and 668 000 ÷ 10 ≈ 66 000 s ≈ <b>18.4 h</b> — more than twice as long, for a $6 gasket. Adding 3 cm more polystyrene instead would barely help while the lid leaks.' },
-      { source: 'NGSS MS-ETS1-3 · CAST pattern: analysing a design',
-        q: 'A box solar cooker: single glass, one reflector (×1.45), a black pot, 900 W/m² at noon, starting at 10:00 with 1 kg of water at 30 °C. How long until it boils?',
-        params: preset({ setup: 'test', device: 'cooker', mat: 'card', cm: 3, foil: true, seal: 'good' }),
-        predict: { label: 'time to boil', unit: 'min', tol: 0.05 },
-        measure: S => runFor(S, 'A').boiled / 60,
-        working: 'At 10:00 the sun gives 780 W/m²; through the 0.25 m² aperture, ×1.45, ×0.85 for the glass and ×0.95 for the black pot: about 230 W in, rising toward noon. Water, pot and box need about 7.3 kJ per kelvin and lose about 1.6 W/K. It boils after about <b>50 min</b>.' }
+      { source: 'NGSS MS-PS3-3 · CAST pattern: comparing two materials',
+        q: 'Test ice in 2 cm of white foam, then in 2 cm of solid plastic, the same stuff without bubbles. How many more millilitres of water drip from the ice in solid plastic after 1½ hours?',
+        params: preset({ coat: 'plastic' }),
+        predict: { label: 'extra water', unit: 'mL', tol: 0.08 },
+        measure: S => MT.race({ coat: 'plastic', thick: 0.02 }).coat.water - MT.race({ coat: 'foam', thick: 0.02 }).coat.water,
+        working: 'The glasses read about 283 mL and 88 mL. 283 − 88 = <b>about 195 mL</b>. The bubbles of trapped air make that difference.' },
+      { source: 'NGSS MS-ETS1-1 · CAST pattern: finding the limits of a problem',
+        q: 'Put bottles of the needle kind at −15, −5, 2, 8, 25 and 45 °C and leave them for 14 days. How many are spoiled?',
+        params: preset({ setup: 'define', days: 14 }),
+        predict: { label: 'spoiled', unit: 'of 6', tol: 0.02 },
+        measure: S => DF.tray({ kind: 'needle', places: PUT0.map(i => HOLES[i]), days: 14 }).bottles.filter(b => !b.good).length,
+        working: 'The two in the frost and the one at 45 °C: <b>3</b>. After one day it was only the two frozen ones.' },
+      { source: 'NGSS MS-ETS1-4 · CAST pattern: changing one part of a design',
+        q: 'All four foam boxes get the same 4 packs. How many hours does the one with 6 cm walls last?',
+        params: preset({ setup: 'build', fit: 4 }),
+        predict: { label: 'time', unit: 'h', tol: 0.05 },
+        measure: S => hotHours(lossWith(S)[2]),
+        working: '<b>About 22 h</b>, more than twice as long as 2 cm walls. With equal ice the thicker wall wins, until the packs no longer fit.' },
+      { source: 'NGSS MS-ETS1-1 · CAST pattern: working within a constraint',
+        q: 'Your box has 3 cm walls of white foam. How many packs can it hold before it weighs more than 8 kg?',
+        params: preset({ setup: 'build', mw: 'mine', wall: 0.03, np: 4 }),
+        predict: { label: 'packs', unit: '', tol: 0.02 },
+        measure: S => { let n = 0; while (n < PK.most(0.03, { basket: 0.10 }) && weight({ stuff: 'foam', wall: 0.03, np: n + 1, basket: 0.10, seam: 'taped', lid: 'white' }).kg.all <= BRIEF.kg) n++; return n; },
+        working: 'Add packs and watch the scale. With <b>12 packs</b> it reads 7.9 kg; the next one makes it 8.3 kg. There would be room for 14.' },
+      { source: 'NGSS MS-ETS1-3 · CAST pattern: reading a graph of test data',
+        q: 'Box A walks with packs straight from the freezer. Put the thermometer against a pack, writing every 10 minutes. What is the coldest number it writes down?',
+        params: preset({ setup: 'test', place: 'touch', step: 1 / 6 }),
+        predict: { label: 'coldest reading', unit: '°C', tol: 0.08 },
+        measure: S => { const r = walkOf(LENT[0], preset({})).run; let m = 99; for (let k = 0; k <= 72; k++) m = Math.min(m, rowAt(r.rows, k / 6).touch); return m; },
+        working: '<b>About −12 °C</b>, within the first hour. By the afternoon the same bottle reads near 0 °C again. A thermometer that writes only every 4 hours would miss it.' },
+      { source: 'NGSS MS-ETS1-2 · CAST pattern: judging designs against criteria',
+        q: 'Boxes C and D walk 30 hours through the river forest with rested ice. How many hours before the village does box C lose its first bottle?',
+        params: preset({ setup: 'compare', road: 'forest' }),
+        predict: { label: 'too short by', unit: 'h', tol: 0.08 },
+        measure: S => 30 - RD.walk(Object.assign({}, spec(LENT[2]), { state: RD.RESTED }), 'forest').safe,
+        working: 'It loses a bottle at about 23.7 h. 30 − 23.7 = <b>about 6.3 h</b> too short. In the desert, a shorter road, the same box arrives.' },
+      { source: 'NGSS MS-ETS1-4 · CAST pattern: testing one change at a time',
+        q: 'Under the sun lamps, box B gets tape round its seams. How many hours does the tape win?',
+        params: preset({ setup: 'redesign', fix: 'seams' }),
+        predict: { label: 'hours won', unit: 'h', tol: 0.08 },
+        measure: S => labHours(fixed(LENT[1], 'seams'), true) - labHours(LENT[1], true),
+        working: '22.6 h with tape, 17.4 h without: <b>about 5.3 h</b> for 2 coins. One more centimetre of wall wins about 2.9 h.' },
+      { source: 'Stretch · beyond this grade: an energy sum',
+        q: 'A box holds 1,600 g of ice. Each gram takes up 334 J as it melts, and 10 J come in through the walls each second. How many hours until the ice is gone?',
+        params: preset({ setup: 'build', mw: 'mine' }),
+        predict: { label: 'time', unit: 'h', tol: 0.03 },
+        measure: S => 1600 * 334 / 10 / 3600,
+        working: '1,600 × 334 = 534,400 J. 534,400 ÷ 10 = 53,440 s. 53,440 ÷ 3,600 = <b>about 14.8 h</b>.' }
     ],
     walkthrough: [
-      { title: 'What makes a good insulator?', ask: 'Rank polystyrene, wool, cardboard, wood and an air gap for U at 5 cm.',
-        reveal: '<b>Polyurethane and polystyrene best, then wool, cardboard, newspaper, wood.</b> The best all trap still air in tiny cells. A plain air gap convects and radiates — line it with foil and it improves sharply.', params: preset({ setup: 'materials' }) },
-      { title: 'Define before you build', ask: 'A 24-hour cooler under $15 and 6 kg. Which dots in the design space qualify?',
-        reveal: '<b>Only the green corner: thick polystyrene or polyurethane with a gasket.</b> The criterion and the two constraints together rule out most designs.', params: preset({ setup: 'define', budget: 15, tH: 24, seal: 'good' }) },
-      { title: 'Where does the heat get in?', ask: 'The 5 cm polystyrene cooler has a loose lid. Walls or lid — which lets in more?',
-        reveal: '<b>The lid: about two-thirds of the heat.</b> The walls are good; the gap around the lid is not. Engineers fix the weakest path first.', params: preset({}) },
-      { title: 'Test it', ask: 'Run the loose-lid cooler. How long does 2 kg of ice last at 30 °C?',
-        reveal: '<b>About 7 hours.</b> The ice holds the inside at 0 °C while it melts; then the drinks warm quickly.', params: preset({ setup: 'test' }) },
-      { title: 'Compare', ask: 'Your cooler against the premium one. Is premium always the right choice?',
-        reveal: '<b>Not if the brief caps cost or mass.</b> The decision matrix shows what each gains and gives up.', params: preset({ setup: 'compare', alt: 'premium', seal: 'good' }) },
-      { title: 'Redesign from evidence', ask: 'One change, chosen by the evidence. Which, and how much better?',
-        reveal: '<b>A gasket: 7 hours becomes 18.</b> Thicker walls with the leak left in would add under an hour.', params: preset({ setup: 'redesign' }) }
+      { title: 'A coat for ice', ask: 'One block of ice is bare, the other wears a wool blanket. Which will be bigger after 1½ hours in a hot room?',
+        reveal: '<b>The one in the blanket.</b> A coat has no warmth of its own. It slows energy down. Tap the ring and look inside the wool.', params: preset({}) },
+      { title: 'How cold is cold enough?', ask: 'Six bottles spend one day in a steel block, from −15 °C to 45 °C. Which of them will be spoiled?',
+        reveal: '<b>Only the two frozen ones.</b> Shaken, they fall to flakes. The sticker did not warn you, because it only counts warmth. Now try 14 days.', params: preset({ setup: 'define' }) },
+      { title: 'How thick a wall?', ask: 'Four boxes, equal outside. Walls of 2, 4, 6 and 8 cm, as many ice-packs as fit. Which stays cold longest?',
+        reveal: '<b>4 cm.</b> Thicker walls take the room the ice needs. At 8 cm not one pack fits.', params: preset({ setup: 'build' }) },
+      { title: 'Your own box', live: true, ask: 'Now you: at least 15 hours in the hot room, at most 8 kg, at most 40 coins. Pull the wall, add packs, and test it. What did you have to give up?',
+        reveal: '<b>There is no perfect box.</b> 6 cm of foam with 4 packs passes. So does 4 cm of wool with 6. Cardboard, 7 cm with 4 packs, is much cheaper, and much heavier when empty. Each gives up something else.', params: preset({ setup: 'build', mw: 'mine' }) },
+      { title: 'Into the desert', ask: 'Ice-packs straight from the freezer, twelve hours in the desert. By evening, what will have spoiled bottles: warmth or frost?',
+        reveal: '<b>Frost</b>, within half an hour of leaving. The packs were at −20 °C, and the bottles beside them gave up their energy.', params: preset({ setup: 'test' }) },
+      { title: 'Only five minutes', live: true, ask: 'The packs must rest, but you have only 5 minutes. Lay them on the blanket, the board, the metal plate or in the tub. Which saves the bottles best?',
+        reveal: '<b>The tub, then the metal plate.</b> This once you want energy to move fast, so the blanket is the worst choice. A good designer can speed energy up as well as slow it down.', params: preset({ setup: 'test', on: 'blanket', rest: 5 }) },
+      { title: 'Which box would you send?', ask: 'Box C is light and box D is heavy with ice. Both set out on 30 hours through the river forest. Which bring their bottles safely?',
+        reveal: '<b>Only box D.</b> Now send both through the desert, a shorter road. There both arrive, and the light one is the better choice.', params: preset({ setup: 'compare', road: 'forest' }) },
+      { title: 'One repair', ask: 'Box B has a loose lid. You may tape its seams, and nothing else. How many hours will the tape win?',
+        reveal: '<b>More than 5 hours</b>, for 2 coins. Now try a thicker wall on the same box. Which was the better buy?', params: preset({ setup: 'redesign', fix: 'seams' }) }
     ],
     quiz: [
-      { q: 'The best insulating materials work mainly by…', options: ['being heavy', 'trapping still air', 'being shiny', 'being cold'], answer: 1,
-        why: 'Still air conducts heat very poorly (k = 0.026 W/m·K); foams and wool keep it from moving.' },
-      { q: 'A cooler has thick walls but a loose lid. The best first improvement is…', options: ['thicker walls', 'a better lid seal', 'a darker colour', 'more ice only'], answer: 1,
-        why: 'The leak past the lid is the largest heat path; fixing it more than doubles the ice time.' },
-      { q: 'In a design brief, “must cost less than $15” is…', options: ['a criterion', 'a constraint', 'a test result', 'a material'], answer: 1,
-        why: 'Criteria say what success is; constraints limit the ways you may achieve it.' },
-      { q: 'A solar cooker with no glass cover…', options: ['heats faster', 'loses heat to the air quickly and stays cooler', 'works only at night', 'is the same as one with glass'], answer: 1,
-        why: 'The glass lets sunlight in and keeps warm air (and much infrared) from escaping.' }
+      { q: 'Why does a wool blanket help ice last longer in a hot room?', options: ['Wool is cold', 'It slows the energy coming from the room', 'It gives the ice its own warmth', 'It takes the water away'], answer: 1,
+        why: 'A blanket is not cold or warm by itself. It slows energy, whichever way the energy is going.' },
+      { q: 'White foam and solid plastic can be the same stuff. Why is foam the better coat?', options: ['It is white', 'It is lighter to carry', 'It is full of bubbles of air that cannot move away', 'It is harder'], answer: 2,
+        why: 'Air passes energy on slowly, as long as it cannot wander about.' },
+      { q: 'A box may not grow on the outside. What happens when you make its walls thicker and thicker?', options: ['It always gets better', 'At first it gets better, then there is too little room for ice', 'It always gets worse', 'Nothing changes'], answer: 1,
+        why: 'Thick walls slow the energy, but the ice has to fit too. The best design is a trade.' },
+      { q: 'Two boxes differ in three things, and one lasts longer. What do you know?', options: ['Which of the three things did it', 'All three helped equally', 'Only that one box is better, not why', 'The test was wrong'], answer: 2,
+        why: 'To find out what did it, change one thing at a time.' },
+      { q: 'When would a designer choose metal instead of foam?', options: ['When energy should move quickly', 'When energy should move slowly', 'When it is cold outside', 'Never'], answer: 0,
+        why: 'Metal lets energy through quickly. That is just right for warming up ice-packs, or for a cooking pot.' },
+      { q: 'A thermometer in the middle of the box said “all well”, yet a bottle beside an ice-pack froze. What went wrong?', options: ['The thermometer was broken', 'It measured only its own place', 'Bottles freeze at random', 'The box was too thick'], answer: 1,
+        why: 'A thermometer tells the temperature where it is. Where and how often you measure decides what you find out.' }
     ],
     notes: '<b>Where this shows up.</b><ul>' +
-      '<li><b>Building insulation</b> is specified by U-values; the same series-resistance arithmetic sets the thickness of loft insulation and the glazing of windows.</li>' +
-      '<li><b>Vaccine carriers and medical cool boxes</b> are designed to keep vaccines between 2 and 8 °C for days, with ice packs and polyurethane walls.</li>' +
-      '<li><b>Box solar cookers</b> pasteurise water and cook food across sunny regions; single glazing and one reflector reach 100 °C on a clear day.</li></ul>' +
-      '<b>What the lab assumes.</b> Walls are 1D resistances in series (air films 6 and 9 W/m²K, a 3 mm polypropylene shell) over the box’s mean area; an air gap adds radiation across it, a foil liner cuts it; the lid seal is an air leak in parallel. The cooler’s ice stays at 0 °C until it has all melted (334 kJ/kg). The cooker’s pot, water and box are one node; sunlight follows a 12-hour arc; glazing transmits 85 % (single) or 74 % (double) and loses 6 or 3 W/m²K. Costs and masses are typical retail figures.' +
-      '<div class="pyq"><em>Misconception to catch</em> “Insulation keeps the cold in” and “thicker is always better.” Insulation slows energy getting in (or out); and the biggest leak — often the lid — matters far more than extra thickness elsewhere.</div>'
+      '<li><b>Real cold boxes.</b> They are tested in a room at 43 °C, as here. One real box has walls with nearly all the air pumped out. It stays cold for about a month on one load of ice, but it weighs 22 kg empty.</li>' +
+      '<li><b>Houses.</b> Builders fill walls with wool or foam, and then hunt for gaps with a thermal camera.</li>' +
+      '<li><b>Animals.</b> A bird puffs up its feathers in winter: more air that cannot move away.</li></ul>' +
+      '<b>What the lab leaves out.</b> Real ' + GOOD + ' is packed by trained health workers, who follow the rules for each kind. The front wall and front packs are left out of the pictures, not out of the sums. Prices, weights and the three roads are estimates. Boxes with cool water last about a quarter longer here than in real tests. Whether a bottle just below 0 °C freezes is partly luck; here a fixed rule decides. The dive into the coat shows a few particles, far too big.' +
+      '<div class="pyq"><em>Misconception to catch</em> “Blankets make things warm.” Ask: then why does the ice last longer in one?</div>'
   });
 
-  const MODEL = Object.assign({}, MODEL0, { BASE: () => preset({}), SETUPS, ALTS, leaks, fixOf });
+  const MODEL = { G6C5, SETUPS, PREDICT, PLAIN, BASE: () => preset({}), LENT, BRIEF, hotHours, weight, meets, passes, fourOf, fourAns, walkOf, pairOf, raceOf, trayOf, labHours, fixed, fits, inflow, rested, worth, readings, sentWords, HOLES, COATK, CM };
   L.models = L.models || {};
   L.models['g6c-design-studio'] = MODEL;
 })(window.InsightLab);

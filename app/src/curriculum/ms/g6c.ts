@@ -52,14 +52,14 @@ export const LABS_6C: MsLab[] = [
   },
   {
     id: "g6c-design-studio", grade: 6, unit: "C", topics: ["C5"], subject: "engineering",
-    name: "The Thermal Design Studio — Coolers and Solar Cookers",
+    name: "The Thermal Design Studio — A Box for the Long Road",
     setups: [
-      { value: "materials", label: "Test the materials: U-values", teaches: ["C5.1"] },
-      { value: "define", label: "Define it: criteria and constraints", teaches: ["C5.2"] },
-      { value: "build", label: "Build it: choose every layer", teaches: ["C5.3"] },
-      { value: "test", label: "Test it for hours", teaches: ["C5.4"] },
-      { value: "compare", label: "Compare two designs", teaches: ["C5.5"] },
-      { value: "redesign", label: "Find the leak, redesign", teaches: ["C5.6"] },
+      { value: "materials", label: "A coat for the ice", teaches: ["C5.1"] },
+      { value: "define", label: "Which bottles go bad?", teaches: ["C5.2"] },
+      { value: "build", label: "Cut, stack, shut the lid", teaches: ["C5.3"] },
+      { value: "test", label: "Twelve hours on the road", teaches: ["C5.4"] },
+      { value: "compare", label: "Two boxes, three roads", teaches: ["C5.5"] },
+      { value: "redesign", label: "One repair only", teaches: ["C5.6"] },
     ],
   },
 ];

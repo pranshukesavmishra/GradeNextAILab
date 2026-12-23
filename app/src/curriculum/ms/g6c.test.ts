@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { engine } from "./engine";
+import { defs, engine } from "./engine";
 
 type P = Record<string, unknown>;
 type Row = Record<string, number>;
@@ -505,35 +505,97 @@ describe("6C-4 The Specific Heat Investigation — the models", () => {
 });
 
 describe("6C-5 The Thermal Design Studio — the models", () => {
-  const M = engine.InsightLab.models["g6c-design-studio"] as unknown as {
-    panelTest: (o: P) => { U: number };
-    coolerRun: (o: P) => { hoursIce: number; D: { UA: number; seal: number } };
-    cookerRun: (o: P) => { boiled: number | null; peak: number };
+  const lab = defs.find((d) => d.id === "g6c-design-studio") as unknown as {
+    problems: { params: P; measure: (S: unknown) => number; working: string }[]; plain: (S: unknown) => string; eqNote: (S: unknown) => string; stageHint: (S: unknown) => string;
+    walkthrough: { ask: string; reveal: string }[]; lede: string; notes: string; name: string; readouts: (S: unknown) => { value: string }[];
   };
-  const cooler = (o: P) => M.coolerRun({ device: "cooler", mat: "foam", cm: 5, foil: false, seal: "poor", lid: "white", Ta: 30, ice: 2, drinks: 1, Gpk: 0, hours: 120, ...o });
+  type Box = { stuff: string; wall: number; np: number; basket: number; seam: string; lid: string; id?: string };
+  type Pred = { ask: unknown; options: unknown; answer: (S: unknown) => string; why: unknown; about: (S: unknown) => string };
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const M = engine.InsightLab.models["g6c-design-studio"] as any, G = M.G6C5;
+  const box = (o: Partial<Box> = {}): Box => ({ stuff: "foam", wall: 0.04, np: 12, basket: 0.1, seam: "taped", lid: "white", ...o });
+  const state = (o: P) => ({ p: { ...M.BASE(), ...o }, log: { own: [], hot: {}, coats: [], trays: [], walks: [], roads: [], fixes: [], races: [], put: [0, 2, 3, 5, 8, 11] }, ts: 0, tg: 0, go: false, done: false });
+  const answer = (o: P) => (M.PREDICT[state(o).p.setup] as Pred).answer(state(o));
 
-  it("gives a 5 cm polystyrene panel U = 1/ΣR = 0.590 W/m²K, and a foil-lined air gap a lower U than a plain one", () => {
-    expect(M.panelTest({ mat: "foam", cm: 5, Th: 60 }).U).toBeCloseTo(0.590, 3);
-    expect(M.panelTest({ mat: "air", cm: 2, foil: true, Th: 60 }).U).toBeLessThan(0.6 * M.panelTest({ mat: "air", cm: 2, foil: false, Th: 60 }).U);
+  it("accounts for all the energy that enters a box, and stays within 20 % of the real box of 40 h", () => {
+    const r = G.box.run({ ...G.roads.HOT, stuff: "foam", wall: 0.04, packs: 12, basket: 0.1, seam: "taped", lid: "white", state: G.roads.RESTED, hours: 30 });
+    expect(Math.abs(r.balance)).toBeLessThan(1e-3 * Math.abs(r.gain));
+    expect(M.hotHours(box())).toBeGreaterThan(32); expect(M.hotHours(box())).toBeLessThan(48);
   });
 
-  it("keeps 2 kg of ice 7.0 h with a loose lid and 18.4 h with a gasket — m·L_f ÷ ((UA + G)·ΔT)", () => {
-    const loose = cooler({}), sealed = cooler({ seal: "good" });
-    expect(loose.hoursIce).toBeCloseTo(7.0, 1);
-    expect(sealed.hoursIce).toBeCloseTo(18.4, 1);
-    expect(loose.hoursIce).toBeCloseTo((2 * 334000) / ((loose.D.UA + loose.D.seal) * 30) / 3600, 1);
+  it("gives the best hours to a wall in the middle, because at 8 cm no pack fits", () => {
+    const h = [0.02, 0.04, 0.06, 0.08].map((wall) => M.hotHours(box({ wall, np: G.packing.most(wall, { basket: 0.1 }) })));
+    expect(Math.max(...h)).toBe(h[1]); expect(h[3]).toBeLessThan(1); expect(h[2]).toBeGreaterThan(h[0]);
+    expect(G.packing.most(0.08, { basket: 0.1 })).toBe(0);
   });
 
-  it("gains less from thicker walls than from fixing the seal while the lid leaks", () => {
-    expect(cooler({ cm: 8 }).hoursIce - cooler({}).hoursIce).toBeLessThan(cooler({ seal: "good" }).hoursIce - cooler({}).hoursIce);
+  it("changes the answer of the four-box race with the packs: 4 cm when full, 6 cm with four each", () => {
+    expect(answer({ setup: "build", fit: 18 })).toBe("w4"); expect(answer({ setup: "build", fit: 4 })).toBe("w6");
+    for (const stuff of ["foam", "wool", "card", "plastic", "panel"]) for (const fit of [2, 4, 8, 18]) expect(["w2", "w4", "w6", "w8", "same"]).toContain(answer({ setup: "build", stuff, fit }));
   });
 
-  it("boils a litre in a glazed, reflector-fed cooker with a black pot, but not without glass or with a shiny pot", () => {
-    const run = (o: P) => M.cookerRun({ device: "cooker", mat: "card", cm: 3, foil: true, seal: "good", glaze: "single", refl: 1, absb: "black", Ta: 30, Gpk: 900, start: 10, hours: 6, ...o });
-    const ok = run({});
-    expect(ok.boiled as number / 60).toBeGreaterThan(35);
-    expect(ok.boiled as number / 60).toBeLessThan(70);
-    expect(run({ glaze: "none", refl: 0 }).peak).toBeLessThan(90);
-    expect(run({ absb: "shiny" }).peak).toBeLessThan(90);
+  it("lets quite different boxes pass the order, and fails each stuff somewhere", () => {
+    const pass = [box({ wall: 0.06, np: 4 }), box({ stuff: "wool", wall: 0.04, np: 6 }), box({ stuff: "card", wall: 0.07, np: 4 })];
+    pass.forEach((b) => expect(M.passes(b)).toBe(true));
+    const coins = M.weight(pass[2]).coins.all;
+    pass.slice(0, 2).forEach((b) => expect(M.weight(b).coins.all).toBeGreaterThan(coins));
+    ["foam", "wool", "card", "plastic", "panel"].forEach((stuff) => expect(M.passes(box({ stuff, wall: 0.08, np: 0 }))).toBe(false));
+    expect(M.passes(box())).toBe(false);            // 42.7 h, but 41 coins
+  });
+
+  it("saves ice with foam, wool and card, hardly with painted metal, and best with an empty panel", () => {
+    const left = (o: P) => 100 * G.materials.race({ thick: 0.02, ...o }).coat.left, bare = 100 * G.materials.race({ coat: "wool", thick: 0.02 }).bare.left;
+    expect(bare).toBeGreaterThan(30); expect(bare).toBeLessThan(42);
+    expect(left({ coat: "foam" })).toBeGreaterThan(left({ coat: "plastic" }) + 20);
+    expect(left({ coat: "panel" })).toBeGreaterThan(left({ coat: "panel", prick: true })); expect(left({ coat: "panel" })).toBeGreaterThan(left({ coat: "foam" }));
+    expect(left({ coat: "wool", thick: 0.04 })).toBeGreaterThan(left({ coat: "wool", thick: 0.04, squash: 3 }));
+    expect(answer({ coat: "metal" })).toBe("same"); expect(answer({})).toBe("coat"); expect(answer({ tea: true })).toBe("coat"); expect(answer({ thick: 0.01 })).toBe("coat"); expect(answer({ thick: 0.04 })).toBe("coat");
+  });
+
+  it("keeps the published end points of the heat stickers: 30 days at 37 °C and 193 at 25 °C, 2 days for polio drops", () => {
+    expect(G.define.daysTo("needle", 37)).toBeCloseTo(30, 6); expect(G.define.daysTo("needle", 25)).toBeCloseTo(193, 6); expect(G.define.daysTo("polio", 37)).toBeCloseTo(2, 6);
+    expect(G.define.hoursToIce(-10)).toBeGreaterThan(110 / 60 - 0.1); expect(G.define.hoursToIce(-10)).toBeLessThan(130 / 60 + 0.1);
+  });
+
+  it("finds each of the four answers with six bottles", () => {
+    expect(answer({ setup: "define", days: 1 })).toBe("cold"); expect(answer({ setup: "define", days: 14 })).toBe("both");
+    expect(answer({ setup: "define", kind: "polio", days: 1 })).toBe("hot");
+    const S = state({ setup: "define", days: 1 }); S.log.put = [3, 4, 5, 6, 7, 8]; expect(M.PREDICT.define.answer(S)).toBe("none");
+  });
+
+  it("freezes a bottle in the desert with unrested packs, and saves it with rest or with metal under the packs", () => {
+    expect(answer({ setup: "test" })).toBe("frost"); expect(answer({ setup: "test", pk: "cool" })).toBe("warmth"); expect(answer({ setup: "test", rest: 30 })).toBe("none");
+    expect(answer({ setup: "test", rest: 5, on: "blanket" })).toBe("frost"); expect(answer({ setup: "test", rest: 5, on: "metal" })).toBe("none"); expect(answer({ setup: "test", rest: 5, on: "tub" })).toBe("none");
+    const cold = ["blanket", "wood", "metal", "tub"].map((on) => M.walkOf(M.LENT[0], state({ setup: "test", rest: 5, on }).p).run.bottles.touch.min);
+    expect(cold.slice().sort((a: number, b: number) => a - b)).toEqual(cold);          // the better the way for energy, the warmer the coldest bottle
+  });
+
+  it("changes the winner with the road: both in the desert, only the heavy box in the forest, neither on the pass unless it carries water", () => {
+    expect(answer({ setup: "compare", road: "desert" })).toBe("both"); expect(answer({ setup: "compare", road: "forest" })).toBe("second");
+    expect(answer({ setup: "compare", road: "forest", b1: "D", b2: "C" })).toBe("first"); expect(answer({ setup: "compare", road: "pass" })).toBe("neither"); expect(answer({ setup: "compare", road: "pass", pk2: "cool" })).toBe("both");
+    const r = M.pairOf(state({ setup: "compare", b1: "C", b2: "C" })); expect(r.a.safe).toBeCloseTo(r.b.safe, 9);
+  });
+
+  it("makes tape the best buy on box B, and a thicker wall worth more once it is taped", () => {
+    const B = M.LENT[1], gain = (b: Box, k: string, sun: boolean) => M.labHours(M.fixed(b, k), sun) - M.labHours(b, sun), T = M.fixed(B, "seams");
+    expect(gain(B, "seams", true)).toBeGreaterThan(gain(B, "wall", true) + 1); expect(gain(T, "wall", true)).toBeGreaterThan(gain(B, "wall", true) + 1);
+    expect(gain(B, "white", true)).toBeGreaterThan(0.5); expect(Math.abs(gain(B, "white", false))).toBeLessThan(0.5);
+    expect(M.fits(B, "packs")).toBe(false); expect(gain(B, "none", true)).toBe(0);
+    expect([answer({ setup: "redesign", fix: "none" }), answer({ setup: "redesign", fix: "wall" }), answer({ setup: "redesign", fix: "seams" })]).toEqual(["none", "some", "lots"]);
+  });
+
+  it("offers every answer it can give, in words, at both ends of every slider, also when a tab is opened by its link", () => {
+    const val = (x: unknown, S: unknown) => (typeof x === "function" ? (x as (s: unknown) => unknown)(S) : x);
+    const cases: P[] = [{ thick: 0.01 }, { thick: 0.04, squash: 3 }, { coat: "foil" }, { coat: "panel", prick: true }, { setup: "define", days: 60, kind: "polio" }, { setup: "build", fit: 2 }, { setup: "build", mw: "mine", wall: 0.01, np: 18 }, { setup: "build", mw: "mine", wall: 0.08, np: 0 }, { setup: "test", rest: 0 }, { setup: "test", rest: 30, open: 3 }, { setup: "test", box: "B", pk: "cool" }, { setup: "compare", b1: "A", b2: "B", road: "pass" }, { setup: "redesign", rbox: "D", fix: "packs" }, { setup: "redesign", rbox: "C", fix: "white", lamps: false }];
+    for (const o of cases) { const S = state(o), Q = M.PREDICT[S.p.setup as string] as Pred, ids = (val(Q.options, S) as { v: string }[]).map((x) => x.v); expect(ids).toContain(Q.answer(S)); expect(String(val(Q.ask, S))).not.toMatch(/undefined|NaN/); expect(String(val(Q.why, S))).not.toMatch(/undefined|NaN/); }
+    for (const s of M.SETUPS as { value: string }[]) { const S = { p: { ...M.BASE(), setup: s.value } }; expect(lab.plain(S).length).toBeGreaterThan(20); expect(lab.eqNote(S).length).toBeGreaterThan(20); expect(lab.stageHint(S)).not.toMatch(/undefined/); }
+  });
+
+  it("prints the measured answer in every worked problem", () => {
+    lab.problems.forEach((q) => { const v = Math.abs(q.measure(state(q.params))), n = (q.working.replace(/,(?=\d{3})/g, "").match(/\d+(\.\d+)?/g) || []).map(Number); expect(n.some((x) => Math.abs(x - v) <= Math.max(0.05 * v, 0.02)), q.working + " | " + v).toBe(true); });
+  });
+
+  it("says vaccine and never promises a cooker", () => {
+    const all = lab.name + lab.lede + lab.notes + lab.walkthrough.map((w) => w.ask + w.reveal).join(" "); expect(all).toMatch(/vaccine/); expect(all).not.toMatch(/cooker|oven/i);
   });
 });
