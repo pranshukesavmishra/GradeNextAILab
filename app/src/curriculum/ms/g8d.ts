@@ -24,4 +24,15 @@ export const LABS_8D: MsLab[] = [
       { value: "evidence", label: "Look under the painting", teaches: ["D2.5"] },
     ],
   },
+  {
+    id: "g8d-em-spectrum", grade: 8, unit: "D", topics: ["D3"], subject: "physics",
+    name: "The Electromagnetic Spectrum",
+    setups: [
+      { value: "visible", label: "What can’t you see?", teaches: ["D3.1"] },
+      { value: "order", label: "The well of sizes", teaches: ["D3.2"] },
+      { value: "uses", label: "Which wave for the job?", teaches: ["D3.3"] },
+      { value: "speed", label: "Race from the Moon", teaches: ["D3.4"] },
+      { value: "energy", label: "Write with light", teaches: ["D3.5"] },
+    ],
+  },
 ];

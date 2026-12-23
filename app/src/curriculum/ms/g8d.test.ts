@@ -329,3 +329,126 @@ describe("8D-2 Light Meets Matter — the models", () => {
     }
   });
 });
+
+type Look = { b: Record<string, number>; wall: number; grey: boolean; band: string };
+type Lane = { x: number; arrive: number | null; done: boolean; stopped: boolean };
+type Wall = { t: number };
+
+describe("8D-3 The Electromagnetic Spectrum — the models", () => {
+  const M = engine.InsightLab.models["g8d-em-spectrum"] as unknown as {
+    WHO: Record<string, unknown>; octaves: (w: string) => number; opened: (w: string) => { cm: number; keys: number; percent: number }; doors: (w: string) => number[]; keyLambda: (k: number) => number; townLook: (l: number) => Look; wienPeak: (T: number) => number; answerVisible: (w: string) => string;
+    SENDERS: Record<string, { lambda: number; f: number; band: string }>; inWords: (n: number) => string; liftGate: (d: number) => number; gateLook: (id: string, g: number) => { waves: number; state: string; go: string }; orderRun: (a: string, b: string, t: number) => { a: number; b: number; rateA: number; rateB: number; done: boolean }; answerOrder: (a: string, b: string) => string;
+    WAVES: Record<string, [string, number]>; JOBS: Record<string, string>; fresnelCS: (v: number) => number[]; bendOver: (v: number) => number; overRidge: (l: number) => { share: number; heard: boolean }; soupPools: (t: number) => { r: number; apart: number }; tryWave: (j: string, w: string, t?: number) => { works: boolean; effect: number }; film: (w: string) => { flesh: number; bone: number; contrast: number }; answerUses: (j: string) => string; optionsUses: (j: string) => string[];
+    RACERS: Record<string, unknown>; ROAD: { moon: number; earth: number }; glassIndex: (l: number) => { n: number; group: number }; race: (a: string, b: string, road: string, far: number | null, t: number) => { a: Lane; b: Lane; gap: number; done: boolean }; mirrorRun: (t: number) => { T: number }; noteRow: (far: number) => { speed: number }; answerSpeed: (a: string, b: string, road: string) => string; optionsSpeed: (a: string, b: string, road: string) => string[];
+    PENS: Record<string, unknown>; packet: (l: number) => number; weigh: (id: string) => { left: number; right: number; harms: boolean }; answerEnergy: (p: string, power: number) => string; glowNew: () => Wall; glowStep: (G: Wall, dt: number) => void; glowPen: (G: Wall, x0: number, y0: number, x1: number, y1: number, pen: string, power: number, dt: number) => void; glowField: (G: Wall) => Float64Array; glowRead: (G: Wall) => { stored: number; look: string }; starAt: (u: number) => number[];
+  };
+  const off = (v: number | null, want: number) => (v == null ? Infinity : Math.abs(v / want - 1));
+
+  it("gives your eyes 10 keys of 600, one door of fifty, 13 cm and 1.6 % of the keyboard", () => {
+    const e = M.opened("eyes");
+    expect(e.keys).toBe(10);
+    expect(M.doors("eyes").filter((d) => d > 0).length).toBe(1);
+    expect(Math.round(e.cm)).toBe(13);
+    expect(e.percent).toBeCloseTo(1.6, 1);
+    expect(M.octaves("dish")).toBeCloseTo(5.06, 2);
+    expect(M.octaves("all")).toBeCloseTo(43.2, 1);
+    expect(Object.keys(M.WHO).map(M.answerVisible)).toEqual(["one", "five", "most"]);
+  });
+
+  it("shows the town in every band: the mast by radio, warm cows by infrared, nothing by X-rays, a faint kerb by gamma rays", () => {
+    const top = (l: number) => Object.entries(M.townLook(l).b).sort((a, b) => b[1] - a[1])[0][0];
+    expect(top(3)).toBe("mast"); expect(M.townLook(3).wall).toBeGreaterThan(0.8);
+    expect(M.townLook(0.122).b.router).toBeGreaterThan(0.8);
+    const I = M.townLook(1e-5).b;
+    expect(I.cows).toBeGreaterThan(I.window); expect(I.window).toBeGreaterThan(I.wall); expect(I.engine).toBeGreaterThan(I.cows);
+    expect(top(5.5e-7)).toBe("lamp"); expect(M.townLook(5.5e-7).grey).toBe(false);
+    expect(Math.max(...Object.values(M.townLook(1e-9).b))).toBeLessThan(0.03);
+    expect(top(1e-12)).toBe("kerb");
+    for (let k = 0; k < 600; k++) { const T = M.townLook(M.keyLambda(k)); for (const v of [...Object.values(T.b), T.wall]) { expect(v).toBeGreaterThanOrEqual(0); expect(v).toBeLessThanOrEqual(1); } }
+  });
+
+  it("counts crests: Wi-Fi 2.5 thousand million a second, a warm mug 30 million million; the shorter wave always more", () => {
+    expect(M.inWords(M.SENDERS.A.f)).toBe("100 million");
+    expect(M.inWords(M.SENDERS.B.f)).toBe("2.5 thousand million");
+    expect(M.inWords(M.SENDERS.C.f)).toBe("30 million million");
+    expect(Object.values(M.SENDERS).map((s) => s.band)).toEqual(["radio", "micro", "ir", "vis", "vis", "x", "gamma"]);
+    for (const a in M.SENDERS) for (const b in M.SENDERS) { const q = M.orderRun(a, b, 10); expect(M.answerOrder(a, b)).toBe(q.a > q.b ? "a" : q.a < q.b ? "b" : "same"); expect(Math.max(q.rateA, q.rateB)).toBe(1); }
+  });
+
+  it("tells the lift which way to go, and fits one wave at the wave's own size", () => {
+    for (const id in M.SENDERS) {
+      const l = M.SENDERS[id].lambda;
+      expect(M.gateLook(id, l).state).toBe("fit");
+      expect(M.gateLook(id, 3 * l).go).toBe("down");
+      expect(M.gateLook(id, l / 3).go).toBe("up");
+    }
+    expect(M.gateLook("E", 1e-6).waves).toBeCloseTo(2.5, 9);
+  });
+
+  it("lets exactly one wave do each of the seven jobs, and offers only waves that are right somewhere", () => {
+    for (const j in M.JOBS) {
+      expect(Object.keys(M.WAVES).filter((w) => M.tryWave(j, w, 60).works)).toEqual([M.answerUses(j)]);
+      const o = M.optionsUses(j); expect(o.length).toBe(4); expect(o).toContain(M.answerUses(j));
+      for (const w of o) expect(Object.values(M.JOBS)).toContain(w);
+    }
+  });
+
+  it("bends 80 m waves over the ridge and not 12 cm waves (Fresnel's knife edge: a quarter gets by at the edge itself)", () => {
+    expect(M.fresnelCS(1)[0]).toBeCloseTo(0.7799, 4); expect(M.fresnelCS(1)[1]).toBeCloseTo(0.4383, 4);
+    expect(M.bendOver(0)).toBeCloseTo(0.25, 9);
+    expect(M.overRidge(80).heard).toBe(true); expect(M.overRidge(0.1224).heard).toBe(false);
+    expect(M.overRidge(80).share / M.overRidge(0.1224).share).toBeGreaterThan(300);
+  });
+
+  it("melts pools 6.1 cm apart after half a minute, and nothing in ten seconds", () => {
+    expect(M.soupPools(10).r).toBe(0); expect(M.soupPools(30).r).toBeGreaterThan(0.005);
+    expect(100 * M.soupPools(30).apart).toBeCloseTo(6.1, 1);
+  });
+
+  it("NIST attenuation tables: 60 keV X-rays make bone stand out from flesh; cobalt-like gamma rays hardly do", () => {
+    expect(M.film("x").contrast).toBeGreaterThan(0.5); expect(M.film("gamma").contrast).toBeLessThan(0.1);
+    expect(off(M.packet(M.WAVES.x[1]) / 1.602176634e-19, 60000)).toBeLessThan(0.005);
+  });
+
+  it("Schott N-BK7: index 1.5168 at 587.6 nm; red reaches Earth after 1.97 s and violet after 2.03 s, 11,000 km apart", () => {
+    expect(M.glassIndex(587.6e-9).n).toBeCloseTo(1.5168, 4);
+    const q = M.race("red", "violet", "glass", null, 1.9686);
+    expect(q.a.arrive).toBeCloseTo(1.97, 2); expect(q.b.arrive).toBeCloseTo(2.03, 2);
+    expect(q.gap / 1000).toBeGreaterThan(10900); expect(q.gap / 1000).toBeLessThan(11700);
+  });
+
+  it("runs every racer at one speed in empty space: 1.28 s from the Moon, 2.56 s there and back", () => {
+    for (const a in M.RACERS) expect(M.race(a, "radio", "empty", null, 5).a.arrive).toBeCloseTo(1.28, 2);
+    expect(M.mirrorRun(9).T).toBeCloseTo(2.56, 2);
+    for (let d = 5e7; d < 3.85e8; d += 1e7) expect(M.noteRow(d).speed).toBe(300000);
+  });
+
+  it("answers the race as the clocks do, on both roads, with the right answer always among the options", () => {
+    const seen = new Set<string>();
+    for (const road of ["empty", "glass"]) for (const a in M.RACERS) for (const b in M.RACERS) {
+      const q = M.race(a, b, road, null, 5), A = q.a.arrive, B = q.b.arrive, r = M.answerSpeed(a, b, road);
+      expect(q.done).toBe(true);
+      expect(r).toBe(A == null && B == null ? "none" : A == null ? "b" : B == null ? "a" : Math.abs(A - B) < 1e-9 ? "tie" : A < B ? "a" : "b");
+      expect(M.optionsSpeed(a, b, road)).toContain(r); seen.add(r);
+    }
+    expect(seen.size).toBe(4);
+  });
+
+  it("balances packets: 1.6 reds to a violet, 2.5 to germ-killing ultraviolet, 6,500 to an X-ray, 650,000 to a gamma ray", () => {
+    ([["violet", 1.6], ["uv", 2.5], ["x", 6500], ["gamma", 650000]] as const).forEach(([k, n]) => expect(M.weigh(k).right).toBe(n));
+    expect(M.weigh("mug").left).toBe(15); expect(M.weigh("micro").left).toBe(185000);
+    expect(M.weigh("violet").harms).toBe(false); expect(M.weigh("uv").harms).toBe(true);
+  });
+
+  it("leaves on the wall just what the answer says, for every pen, weak or strong, quick or slow", () => {
+    const write = (pen: string, power: number, sec: number) => {
+      const G = M.glowNew(), n = sec * 60; let a = M.starAt(0);
+      for (let i = 1; i <= n; i++) { const b = M.starAt(i / n); M.glowStep(G, 1 / 60); M.glowPen(G, a[0], a[1], b[0], b[1], pen, power, 1 / 60); a = b; }
+      M.glowStep(G, 3); return G;
+    };
+    const seen = new Set<string>();
+    for (const pen in M.PENS) for (const power of [1, 5, 20, 100]) for (const sec of [2, 6]) { const G = write(pen, power, sec), r = M.glowRead(G); expect(r.look).toBe(M.answerEnergy(pen, power)); expect(Math.max(...M.glowField(G))).toBeLessThanOrEqual(1); seen.add(r.look); }
+    expect(seen.size).toBe(3);
+    expect(M.answerEnergy("red", 100)).toBe("dark"); expect(M.answerEnergy("violet", 5)).toBe("faint"); expect(M.answerEnergy("violet", 100)).toBe("bright");
+  });
+});

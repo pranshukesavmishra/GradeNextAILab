@@ -224,21 +224,28 @@
     { value: 'refraction', label: 'Aim at the fish', teaches: ['D2.4'] },
     { value: 'evidence', label: 'Look under the painting', teaches: ['D2.5'] }
   ];
-  const BASE = { setup: 'outcomes', sheet: 'card', tilt: 30, depth: 25, lamp: 'off', near: 1, R: 0, G: 100, B: 0, touch: 'tomato', tool: 'spear', liquid: 'water', angle: 50, lower: 0, view: 'eyes', canvas: 'A', light: 'blue', coats: 1, claim: 'none' };
+  const BASE = { setup: 'outcomes', sheet: 'card', tilt: 30, depth: 25, lamp: 'off', near: 1, R: 0, G: 100, B: 0, touch: 'tomato', tool: 'spear', liquid: 'water', angle: 50, lower: 0, view: 'eyes', canvas: 'A', light: 'blue', coats: 1, claim: 'none', at: '' };
   const preset = o => Object.assign({}, BASE, o);
   const BG = '#0B0F16', kit = () => window.KITMS, G8 = () => window.A3_8D;
   const HOME = { outcomes: [-1.30, 0.42], model: [-1.50, 0.06], colour: [-1.52, 0.26], refraction: [-1.82, 0.14], evidence: [-1.50, 0.14] };
   const lampsOf = p => [p.R / 100, p.G / 100, p.B / 100], SPOTS = { sky: [0.60, 0.40], roof: [0.18, 0.51], quay: [0.30, 0.93] };
 
   function setup(S) {
-    const p = S.p, fresh = !S.t || S.for !== p.setup; S.for = p.setup; S.ta = 0; S.done = false; S._btn = [];
+    const p = S.p, moment = p.at === 'moment', fresh = !S.t || S.for !== p.setup || !!p.at; p.at = ''; S.for = p.setup; S.ta = 0; S.done = false; S.quiet = moment; S._btn = [];
     if (p.setup === 'outcomes') { S.on = 0; S.T = 20; S.marks = {}; S.own = false; S.phi = 20; }
     if (p.setup === 'model') { if (fresh || S.at == null) { S.at = 0; S.photos = []; } S.from = S.at; S.lit = fresh ? 0 : S.lit || 0; S.stay = 0; }
     if (p.setup === 'colour') { if (fresh || !S.L) S.L = [1, 1, 1]; S.L0 = S.L.slice(); }
     if (p.setup === 'refraction') { S.shot = 0; S.turn = p.view === 'side' ? 1 : 0; if (fresh) S.tries = []; S.sh = shoot({ tool: p.tool, liquid: p.liquid, angle: p.angle, lower: p.lower / 100 }); S.logged = false; }
-    if (p.setup === 'evidence') { if (fresh) { S.seen = {}; S.wash = {}; S.hx = SPOTS.sky[0]; S.hy = 0.16; S.dwell = 0; } }
+    if (p.setup === 'evidence') { if (fresh) { S.seen = {}; S.wash = {}; S.hx = SPOTS.sky[0]; S.hy = 0.16; S.dwell = 0; S.wipe = true; } }
+    if (moment) jump(S);
     const H = HOME[p.setup]; if (!S.cam || S.camFor !== p.setup) { S.cam = L.Camera({ theta: H[0], phi: H[1], dist: 2, target: [0, 0, 0.2], fov: 0.72 }); S.cam.minDist = 0.25; S.cam.maxDist = 9; S.camFor = p.setup; }
     if (!S.camIn) S.camIn = L.Camera({ theta: Math.PI, phi: 0.5, dist: 1, target: [0, 0, 0], fov: 0.72 });
+  }
+  /* a guided step speaks of a moment: put the lab at it, and hold it there */
+  function jump(S) {
+    const p = S.p, go = (n, h) => { for (let i = 0; i < n; i++) step(S, h); };
+    if (p.setup === 'outcomes') go(240, 0.05); if (p.setup === 'model') { S.at = p.depth; [0, 5, 10, 15, 20].forEach(d => { if (d < p.depth) photo(S, d, false); }); photo(S, p.depth, false); S.stay = 2; S.done = true; }
+    if (p.setup === 'refraction') { go(110, 0.05); S.turn = 1; } if (p.setup === 'evidence') { S.hx = 0.66; S.hy = 0.22; go(16, 0.05); }
   }
   const DIVE = 9, spotNow = S => { const u = S.hx, v = S.hy; if (v > 0.835 && u < 0.62) return 'quay'; const R = [[0, 0.13, 0.50, 0.10], [0.12, 0.12, 0.44, 0.12], [0.23, 0.10, 0.52, 0.08], [0.32, 0.13, 0.47, 0.11]]; if (R.some(h => u > h[0] && u < h[0] + h[1] && v > h[2] - 0.01 && v < h[2] + h[3] + 0.02)) return 'roof'; return v < 0.66 ? 'sky' : 'other'; };
   function step(S, dt) {
@@ -314,7 +321,7 @@
     }, { focus: [0, 0.1, 0.1], radius: 1.0, env: 0.075, key: 0.16, rim: 0.05, light: [-0.5, -0.5, 1.1], frame: [[-0.80, -0.56, 0], [0.98, 0.70, 0.62]], frameN: [[-0.66, -0.56, 0], [0.70, 0.62, 0.60]], view: { theta: HOME.outcomes[0], phi: HOME.outcomes[1] } });
     G.draw(g, S, sc, { bg: BG }); const nar = g.w < K0.NARROW, pl = { x: 0, y: 0, w: 0, h: 0 }, c = ringAt(S.phi, RR), nm = SHEETS[p.sheet].name; G.handle(g, S, [c[0], c[1], 0.030], 'meter'); G.handle(g, S, [0.045 * Math.cos(-p.tilt * RAD - 1.2), 0.045 * Math.sin(-p.tilt * RAD - 1.2), 0.020], 'tilt', { r: 11 });
     const on = S.on > 0.9, tb = S.ta > 7; say(g, S, [{ at: [0, 0, ZC + 0.06], text: nm, side: 't' }, { at: [0.36, -0.42, 0.03], text: tb ? t3[0] + ' back · ' + t3[1] + ' through · ' + t3[2] + ' kept in' : '100 units of light', sub: nar ? null : tb ? 'of every 100 units of light' : 'one bead for each', side: 't', r: 18, colour: '#FFE2A3' }, nar ? null : { at: [c[0], c[1], ZC + 0.03], text: 'light meter', sub: 'drag it round the ring', side: 't' }, on && !nar ? { at: ringAt(0, RR + 0.03).concat(0.01), text: 'each fifth of a mark: 10 times more light', side: 'b' } : null], { avoid: [pl] });
-    K0.header(g, !on ? 'The lamp is about to light a sheet of ' + nm : p.sheet === 'mirror' ? (2 * p.tilt < 12 ? 'The mirror sends the beam straight back into the lamp, and the room stays dark' : 'The mirror sends ' + t3[0] + ' of every 100 units one way: a bright spot, and a dark room') : p.sheet === 'card' ? 'The white card sends ' + t3[0] + ' of every 100 units back in every direction: the whole room lights up' : p.sheet === 'velvet' ? 'Black velvet keeps ' + t3[2] + ' of every 100 units, and warms: ' + S.T.toFixed(0) + ' °C now' : p.sheet === 'glass' ? 'The glass lets ' + t3[1] + ' of every 100 units through and sends ' + t3[0] + ' back' : 'The tracing paper lets ' + t3[1] + ' of every 100 units through, spread out, and sends ' + t3[0] + ' back',
+    K0.header(g, !on ? 'The lamp is about to light a sheet of ' + nm : p.sheet === 'mirror' ? (2 * p.tilt < 12 ? 'The mirror sends the beam straight back into the lamp, and the room stays dark' : 'The mirror sends ' + t3[0] + ' of every 100 units one way: a bright spot, and a dark room') : p.sheet === 'card' ? (S.quiet ? 'The white card lights up the whole room' : 'The white card sends ' + t3[0] + ' of every 100 units back in every direction: the whole room lights up') : p.sheet === 'velvet' ? 'Black velvet keeps ' + t3[2] + ' of every 100 units, and warms: ' + S.T.toFixed(0) + ' °C now' : p.sheet === 'glass' ? 'The glass lets ' + t3[1] + ' of every 100 units through and sends ' + t3[0] + ' back' : 'The tracing paper lets ' + t3[1] + ' of every 100 units through, spread out, and sends ' + t3[0] + ' back',
       'a 10 W white beam · sheet turned ' + p.tilt + '° · 20 °C room' + (S.own ? '' : on ? ' · the meter is making one slow lap' : ''));
   }
   let zz = null, qz = null; const quat = () => { if (!zz && window.GL3) { const T = window.GL3.T; if (T) { zz = new T.Vector3(0, 0, 1); qz = new T.Quaternion(); } } };
@@ -584,11 +591,11 @@
     lede: 'Light that meets a thing can be sent back, let through or kept in. Hunt for where it goes. Ride a robot down a reef and watch red die. Take a colour out of the world with a lamp. Then use it all to <b>look under the paint of an old picture</b>.',
     params: preset({}),
     presets: [
-      { name: 'Mirror: one bright spot', params: preset({ sheet: 'mirror' }) }, { name: 'Black velvet: where did it go?', params: preset({ sheet: 'velvet' }) },
-      { name: '25 m down: lamp on', params: preset({ setup: 'model', lamp: 'on' }) }, { name: 'Lamp too far away', params: preset({ setup: 'model', lamp: 'on', near: 5 }) },
-      { name: 'Red lamp: read the card', params: preset({ setup: 'colour', R: 100, G: 0 }) }, { name: 'All lamps off', params: preset({ setup: 'colour', G: 0 }) },
-      { name: 'Same aim, with a laser', params: preset({ setup: 'refraction', tool: 'laser' }) }, { name: 'Pool empty: hit it', params: preset({ setup: 'refraction', liquid: 'empty' }) },
-      { name: 'Five coats of paint', params: preset({ setup: 'evidence', light: 'infrared', coats: 5 }) }, { name: 'Canvas B in infrared', params: preset({ setup: 'evidence', canvas: 'B', light: 'infrared' }) }
+      { name: 'Mirror: one bright spot', params: preset({ at: 'start', sheet: 'mirror' }) }, { name: 'Black velvet: where did it go?', params: preset({ at: 'start', sheet: 'velvet' }) },
+      { name: '25 m down: lamp on', params: preset({ at: 'start', setup: 'model', lamp: 'on' }) }, { name: 'Lamp too far away', params: preset({ at: 'start', setup: 'model', lamp: 'on', near: 5 }) },
+      { name: 'Red lamp: read the card', params: preset({ at: 'start', setup: 'colour', R: 100, G: 0 }) }, { name: 'All lamps off', params: preset({ at: 'start', setup: 'colour', G: 0 }) },
+      { name: 'Same aim, with a laser', params: preset({ at: 'start', setup: 'refraction', tool: 'laser' }) }, { name: 'Pool empty: hit it', params: preset({ at: 'start', setup: 'refraction', liquid: 'empty' }) },
+      { name: 'Five coats of paint', params: preset({ at: 'start', setup: 'evidence', light: 'infrared', coats: 5 }) }, { name: 'Canvas B in infrared', params: preset({ at: 'start', setup: 'evidence', canvas: 'B', light: 'infrared' }) }
     ],
     controls: [
       { group: 'Set-up', items: [{ key: 'setup', type: 'select', label: 'Experiment', restructure: true, options: SETUPS }] },
@@ -616,11 +623,11 @@
       { source: 'NGSS MS-PS4-2 · CAST pattern: reading evidence', q: 'One coat of blue paint lets through 70 of every 100 units of infrared. Two coats lie over a drawing. Of 100 units sent in, how many reach the drawing?', params: preset({ setup: 'evidence', coats: 2, light: 'infrared' }), predict: { label: 'reach the drawing', unit: 'units', tol: 0.02 }, measure: S => scan('sky', S.p.coats, 'infrared').reach, working: 'After the first coat: 70. The second lets through 70 of every 100 of those: 0.70 × 70 = <b>49</b>. Coming back out, the light pays the same price again.' }
     ],
     walkthrough: [
-      { title: 'Why does paper light a room?', ask: 'The mirror sends back 90 of 100 units, the white card 85. So why does only the card light up the room?', reveal: '<b>The mirror sends its 90 one way. The card spreads its 85 in every direction.</b> So some of the card’s light reaches every shelf, and your eye, wherever you stand.', params: preset({}) },
-      { title: 'Bring back the red', ask: 'The robot is 25 m down and the red sponge looks almost black. You switch on a white lamp 1 m from it. What will you see?', reveal: '<b>It turns red again.</b> Nothing had happened to the sponge. The lamp’s light crosses only 2 m of water, out and back, so half of its red survives. Press Lamp on to see it.', params: preset({ setup: 'model' }) },
-      { title: 'Two orders on one card', ask: 'The card has GO LEFT in red ink and GO RIGHT in green ink, on white paper. Under the red lamp, which message will you be able to read?', reveal: '<b>GO RIGHT.</b> The paper and the red ink both send back red light, so red ink disappears. Green ink absorbs red, so it looks dark.', params: preset({ setup: 'colour', R: 100, G: 0 }) },
-      { title: 'Straight down', ask: 'With your eye at 50°, the spear passes about 25 cm above the fish. You move until you look straight down. Will it still miss?', reveal: '<b>No, it hits.</b> Straight in, both sides of each crest slow at the same moment, so the light does not turn. Set the angle to 0 and try.', params: preset({ setup: 'refraction' }) },
-      { title: 'Dark lines', ask: 'On the infrared picture the ship’s lines are dark. What happened to the infrared light at those lines?', reveal: '<b>The charcoal absorbed it.</b> Round the lines, light went through the paint, was sent back by the white ground and reached the camera. Three outcomes in one picture: transmitted, reflected, absorbed.', params: preset({ setup: 'evidence', light: 'infrared' }) }
+      { title: 'Why does paper light a room?', ask: 'The mirror sends back 90 of 100 units, the white card 85. So why does only the card light up the room?', reveal: '<b>The mirror sends its 90 one way. The card spreads its 85 in every direction.</b> So some of the card’s light reaches every shelf, and your eye, wherever you stand.', params: preset({ at: 'moment' }) },
+      { title: 'Bring back the red', ask: 'The robot is 25 m down and the red sponge looks almost black. You switch on a white lamp 1 m from it. What will you see?', reveal: '<b>It turns red again.</b> Nothing had happened to the sponge. The lamp’s light crosses only 2 m of water, out and back, so half of its red survives. Press Lamp on to see it.', params: preset({ setup: 'model', at: 'moment' }) },
+      { title: 'Two orders on one card', ask: 'The card has GO LEFT in red ink and GO RIGHT in green ink, on white paper. Under the red lamp, which message will you be able to read?', reveal: '<b>GO RIGHT.</b> The paper and the red ink both send back red light, so red ink disappears. Green ink absorbs red, so it looks dark.', params: preset({ setup: 'colour', R: 100, G: 0, at: 'start' }) },
+      { title: 'Straight down', ask: 'With your eye at 50°, the spear passes about 25 cm above the fish. You move until you look straight down. Will it still miss?', reveal: '<b>No, it hits.</b> Straight in, both sides of each crest slow at the same moment, so the light does not turn. Set the angle to 0 and try.', params: preset({ setup: 'refraction', at: 'moment' }) },
+      { title: 'Dark lines', ask: 'On the infrared picture the ship’s lines are dark. What happened to the infrared light at those lines?', reveal: '<b>The charcoal absorbed it.</b> Round the lines, light went through the paint, was sent back by the white ground and reached the camera. Three outcomes in one picture: transmitted, reflected, absorbed.', params: preset({ setup: 'evidence', light: 'infrared', at: 'moment' }) }
     ],
     quiz: [
       { q: 'You see a white sheet of paper in a dark room when a lamp shines on it, because the paper…', options: ['makes its own light', 'sends the lamp’s light back in every direction', 'is lit, but only mirrors reflect light', 'lets the light through'], answer: 1, why: 'Paper reflects most of the light that reaches it. It scatters it, so no picture forms.' },
