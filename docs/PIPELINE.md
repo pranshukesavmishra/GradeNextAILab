@@ -125,8 +125,9 @@ make this extraordinary?* — do that, and check again.
 
 **6 · Independent critic.** The builder never grades its own work. Start a fresh agent with the
 prompt in §4, the lab id and the sheet paths — not your opinion of it. Every line must score
-**9 or 10**. Fix everything it lists, re-ship, send it back (same agent). Three rounds without a
-pass: the design is wrong — return to stage 1.
+**9 or 10**. Fix everything it lists, re-ship, send it back (same agent). After three rounds
+with a line still at 7 or below, or scores that no longer rise, the design is wrong: return to stage 1.
+Before the first look, play the lab with the list at the end of `TEAM_BRIEF.md`.
 
 **7 · Land.** Exact files in one commit (`Grade 7 Unit A, lab 2: … (GL3)`), pushed at once. Update
 the lab's lines in `docs/labs/<unit>.md`: critic scores, bugs found, what is left.
