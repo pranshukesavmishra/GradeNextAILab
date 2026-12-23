@@ -787,12 +787,14 @@ describe("6E-3 Making the Next Generation — the runs and their predictions", (
   }, 30000);
 
   it("shows at the end of each run what the prediction is judged by", () => {
-    const c = run({}); go(c, 1); expect(M.PREDICT.courtship.done(c)).toBe(false); go(c, 25); expect(M.PREDICT.courtship.done(c)).toBe(true);
+    const c = run({}); go(c, 1); expect(M.PREDICT.courtship.done(c)).toBe(false); go(c, 29); expect(M.PREDICT.courtship.done(c)).toBe(true);
+    expect((c.rows as number[])[1]).toBeGreaterThan((c.rows as number[])[0]);            // the new tail's plank holds more nests than his own tail's
     const n = run({ setup: "care" }); go(n, 26); expect(n.phase).toBe("spring"); const b = n.box as { spring: number }[]; expect(b[0].spring).toBeGreaterThan(b[1].spring);
     const f = run({ setup: "flower" }); go(f, 24); expect(M.PREDICT.flower.done(f)).toBe(true); expect(f.seeds).toBeGreaterThan(0);
     const g = run({ setup: "flower", where: "petal" }); go(g, 24); expect(M.PREDICT.flower.done(g)).toBe(true); expect(g.seeds).toBe(0);
     const w = run({ setup: "pollinate" }); go(w, 33); expect(M.PREDICT.pollinate.done(w)).toBe(true); const t = w.trayN as number[]; expect(t[1]).toBeGreaterThan(5 * t[0]);
     const s = run({ setup: "seeds" }); go(s, 24); expect(M.PREDICT.seeds.done(s)).toBe(true);
+    const j = run({ setup: "seeds", seedKind: "acorn" }); let most = 0; for (let t = 0; t < 12; t += 0.05) { M.step(j, 0.05); most = Math.max(most, (j.birds as unknown[]).length); } expect(most).toBeGreaterThan(4);   // jays leave one after another, so they can be seen
   }, 60000);
 });
 
