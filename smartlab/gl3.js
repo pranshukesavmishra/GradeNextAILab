@@ -413,10 +413,12 @@
   function irColour(u) { u = clamp(u, 0, 1); for (let i = 1; i < IRAMP.length; i++) if (u <= IRAMP[i][0]) { const a = IRAMP[i - 1], b = IRAMP[i]; return new T.Color(a[1]).lerp(new T.Color(b[1]), (u - a[0]) / (b[0] - a[0])); } return new T.Color(IRAMP[6][1]); }
   /* aim the camera so the box o.frame = [[x0,y0,z0],[x1,y1,z1]] fills the stage below the headline,
      whatever the screen's shape. Runs when the set-up or the shape of the stage changes, and never
-     again: after that the camera is the student's. o.frameN is a tighter box for a phone. o.view = { theta, phi } is the home angle. */
+     again: after that the camera is the student's. If a slider can make the apparatus bigger, say o.refit: true,
+     and a new o.frame is fitted at the angle the student has chosen. o.frameN is a tighter box for a phone. o.view = { theta, phi } is the home angle. */
   function fit(S, cam, o, r) {
-    const id = (o.id || (S.p && S.p.setup) || '') + '|' + Math.round(Math.log(r.w / r.h) * 5); if (cam._fit === id) return; cam._fit = id;
-    if (o.view) { cam.theta = o.view.theta; cam.phi = o.view.phi; }
+    const id = (o.id || (S.p && S.p.setup) || '') + '|' + Math.round(Math.log(r.w / r.h) * 5), box = o.refit ? o.frame.join() : ''; if (cam._fit === id && cam._box === box) return;
+    const same = cam._fit === id; cam._fit = id; cam._box = box;
+    if (o.view && !same) { cam.theta = o.view.theta; cam.phi = o.view.phi; }
     const [a, b] = r.w < 640 && o.frameN || o.frame, P = []; for (let i = 0; i < 8; i++) P.push([i & 1 ? b[0] : a[0], i & 2 ? b[1] : a[1], i & 4 ? b[2] : a[2]]);
     cam.target = [0, 1, 2].map(i => (a[i] + b[i]) / 2); const nar = r.w < 640, x0 = r.w * (nar ? 0.03 : 0.07), x1 = r.w - x0, y0 = (nar ? 62 : 66), y1 = r.h - (nar ? 26 : 40);
     cam.dist = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) * 2;
@@ -425,7 +427,7 @@
       const sc = Math.max((u1 - u0) / (x1 - x0), (v1 - v0) / (y1 - y0)), mpp = zz / cam._k, dx = ((u0 + u1) - (x0 + x1)) / 2 * mpp, dy = ((v0 + v1) - (y0 + y1)) / 2 * mpp;
       cam.target = cam.target.map((t, i) => t + cam.r[i] * dx - cam.u[i] * dy); cam.dist *= 1 + (sc - 1) * 0.8;
     }
-    cam.home = { theta: cam.theta, phi: cam.phi, dist: cam.dist };
+    cam.home = same && o.view ? { theta: o.view.theta, phi: o.view.phi, dist: cam.dist } : { theta: cam.theta, phi: cam.phi, dist: cam.dist };
   }
   /* what a thermal camera paints a surface: its temperature's colour, shaded a little by its slope so
      the shape still reads; things at room temperature get a cool outline instead of vanishing */
@@ -465,7 +467,7 @@
   function at(S, p, cam) { const c = cam || S.cam, q = c.project(p), r = c._rect || { x: 0, y: 0 }; return { ok: q.ok, x: q.x + r.x, y: q.y + r.y, z: q.z, s: q.s }; }
 
   /* ---------------- labels ----------------
-     list: [{ at: [x,y,z] | xy: [x,y], text, sub?, colour?, r? (px radius to clear), side? 'l'|'r'|'t'|'b' }]
+     list: [{ at: [x,y,z] | xy: [x,y], text, sub?, colour?, r? (px radius to clear), side? 'l'|'r'|'t'|'b' or an angle }]
      avoid: rectangles { x, y, w, h } the labels must not enter (cards, the header).
      Tries places round each point, nearest first, and takes the first that is free of every other
      label, every anchor and every kept-out rectangle; a label with no free place becomes a number on the stage and a line in the key under it. */
@@ -489,7 +491,7 @@
       if (a.set) return;
       ctx.font = '600 ' + fs + 'px "IBM Plex Sans",sans-serif'; const w1 = ctx.measureText(a.l.text).width; let w2 = 0; if (a.l.sub) { ctx.font = '500 ' + (fs - 1.5) + 'px "IBM Plex Sans",sans-serif'; w2 = ctx.measureText(a.l.sub).width; }
       const w = Math.max(w1, w2) + 16, h = a.l.sub ? fs * 2.5 + 7 : fs + 10, cx = r.x + r.w / 2, cy = r.y + r.h / 2;
-      const pref = a.l.side ? { l: Math.PI, r: 0, t: -Math.PI / 2, b: Math.PI / 2 }[a.l.side] : Math.atan2(a.q.y - cy, a.q.x - cx);
+      const pref = typeof a.l.side === 'number' ? a.l.side : a.l.side ? { l: Math.PI, r: 0, t: -Math.PI / 2, b: Math.PI / 2 }[a.l.side] : Math.atan2(a.q.y - cy, a.q.x - cx);
       let best = null;                                       // first clear of everything; if that is impossible, over a body but never over a label
       for (const kept of [soft, []]) { if (best) break; for (const d of [22, 38, 58, 84, 115, 150]) { for (const da of [0, 0.5, -0.5, 1, -1, 1.6, -1.6, 2.3, -2.3, Math.PI]) {
         const th = pref + da, ex = a.q.x + Math.cos(th) * (d + (a.l.r || 0)), ey = a.q.y + Math.sin(th) * (d + (a.l.r || 0));
