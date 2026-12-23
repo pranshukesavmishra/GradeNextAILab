@@ -58,9 +58,9 @@
   A3.ribosome = (K, o) => {
     const T = K.T, g = K.group(o), s3 = o.step || .3, q = .078, B = [];
     const tun = z => z < 1.0 ? null : [.035 * Math.sin((z - 1) * 6), z];                       // the tunnel's middle, wandering a little
-    const inRoom = (x, y, z) => { if (y > .34) return false; if (z < .99 && z > -.06) { const w = z < .16 ? 9 : s3 * 1.55 + .05 * Math.sin(z * 7) - .22 * sm(.72, 1.02, z); if (Math.abs(x) < w && (z > .16 || (z > -.06 && z < .22))) return true; } const t = tun(z); return !!t && Math.hypot(x - t[0], y * .8) < .115; };
-    const big = (x, y, z) => { const e = 2.5, X = Math.abs(x) / 1.16, Y = Math.abs(y) / .98, Z = Math.abs(z - 1.03) / .84; let v = Math.pow(X, e) + Math.pow(Y, e) + Math.pow(Z, e); v += .55 * (fbm(x * 2.3 + 9, z * 2.3 + y * 1.7, 3, 2) - .5); if (Math.hypot(x + .32, z - 1.86) < .20 && y < .5) v = .8; if (Math.hypot((x - 1.12) * .8, z - 1.42) < .20 && y < .4) v = .85; return v < 1 && z > .22; };
-    const small = (x, y, z) => { const X = Math.abs(x + .04) / 1.10, Y = Math.abs(y) / .86, Z = Math.abs(z + .52) / (.44 + .06 * Math.sin(x * 3)); let v = Math.pow(X, 2.4) + Math.pow(Y, 2.4) + Math.pow(Z, 2.4); v += .55 * (fbm(x * 2.6 + 3, z * 2.6 + y * 1.9, 3, 8) - .5); return v < 1 && z < -.06; };
+    const inRoom = (x, y, z) => { if (y > .34) return false; if (z < .99 && z > -.04) { const w = z < .15 ? 9 : s3 * 1.55 + .05 * Math.sin(z * 7) - .22 * sm(.72, 1.02, z); if (Math.abs(x) < w && (z > .15 || (z > -.04 && z < .15))) return true; } const t = tun(z); return !!t && Math.hypot(x - t[0], y * .8) < .115; };
+    const big = (x, y, z) => { const e = 2.5, X = Math.abs(x) / 1.16, Y = Math.abs(y) / .98, Z = Math.abs(z - .99) / .86; let v = Math.pow(X, e) + Math.pow(Y, e) + Math.pow(Z, e); v += .55 * (fbm(x * 2.3 + 9, z * 2.3 + y * 1.7, 3, 2) - .5); if (Math.hypot(x + .32, z - 1.86) < .20 && y < .5) v = .8; if (Math.hypot((x - 1.12) * .8, z - 1.42) < .20 && y < .4) v = .85; return v < 1 && z > .145; };
+    const small = (x, y, z) => { const X = Math.abs(x + .04) / 1.10, Y = Math.abs(y) / .86, Z = Math.abs(z + .40) / (.46 + .06 * Math.sin(x * 3)); let v = Math.pow(X, 2.4) + Math.pow(Y, 2.4) + Math.pow(Z, 2.4); v += .55 * (fbm(x * 2.6 + 3, z * 2.6 + y * 1.9, 3, 8) - .5); return v < 1 && z < -.04; };
     const N = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, 0, 1], [0, 0, -1]], CUT = []; let id = 0;
     for (let k = -14; k < 28; k++) for (let i = -17; i <= 17; i++) for (let j = 0; j < 14; j++) { const x = (i + (k & 1) * .5) * q, z = k * q * .9, y = j * q * .95 + .01, a = big(x, y, z), b = !a && small(x, y, z); if (!(a || b) || inRoom(x, y, z)) continue; const f = a ? big : small; if (j && N.every(n => { const X = x + n[0] * q * 1.1, Y = y + n[1] * q * 1.1, Z = z + n[2] * q * 1.1; return f(X, Y, Z) && !inRoom(X, Y, Z); })) continue; id++; if (!j) CUT.push([x, z, a]); B.push([x + (hash(id, 1) - .5) * .030, y + (hash(id, 2) - .5) * .030, z + (hash(id, 3) - .5) * .030, .82 + .5 * hash(id, 4), a, fbm(x * 2.6 + 40, z * 2.6 + y * 2, 2, a ? 31 : 57)]); }
     const sw = K.swarm(B.length, new T.IcosahedronGeometry(q * .74, 2), 'matt', { in: g, m: { color: '#FFFFFF', roughness: .62, sheen: .3 } }), c = new T.Color(), C = o.colours || { a: ['#D8C3A5', '#C2A98A', '#9C8FC0'], b: ['#A9C3CC', '#8CAAB8', '#6FA39A'] };
@@ -108,9 +108,13 @@
   /* a plastic Petri dish with its agar. r: radius, agar: colour. .dots(list of [x, y, radius, colour]) lays colonies on the jelly; .rim(colour) marks its label */
   A3.petri = (K, o) => {
     const T = K.T, g = K.group(o), r = o.r || .043, h = r * .33, za = r * .15; K.lathe([[0, 0], [r, 0], [r, h], [r * .972, h], [r * .972, r * .03], [0, r * .03]], 'glass', { in: g, order: 4, m: { color: '#EAF4F6', opacity: .16, userData: { rim: .7 } } });
-    K.lathe([[0, r * .035], [r * .965, r * .035], [r * .965, za * 1.05], [r * .94, za], [0, za]], 'gloss', { in: g, m: { color: o.agar || '#E9D6A4', roughness: .16, clearcoat: 1, transparent: true, opacity: .93 } });
+    const agar = K.lathe([[0, r * .035], [r * .965, r * .035], [r * .965, za * 1.05], [r * .94, za], [0, za]], 'gloss', { in: g, m: { color: o.agar || '#E9D6A4', roughness: .16, clearcoat: 1, transparent: true, opacity: .93 } });
     const cap = o.cap || 220, col = K.swarm(cap, new T.SphereGeometry(1, 16, 8, 0, TAU, 0, Math.PI / 2).rotateX(Math.PI / 2), 'gloss', { in: g, m: { color: '#FFFFFF', roughness: .32, clearcoat: .8 } }); g.z = za; g.h = h; g.r = r;
+    const rg = K.swarm(cap, new T.TorusGeometry(1, .22, 6, 20), 'gloss', { in: g, cast: false, m: { color: '#FFFFFF', roughness: .35 } });
     g.dots = L => { L.forEach((q, i) => { if (i >= cap) return; col.at(i, q[0], q[1], za, [q[2], q[2], q[2] * .42]); col.tint(i, q[3] || '#F6EFD8'); }); col.done(Math.min(cap, L.length)); }; g.dots([]);
+    /* the same colonies drawn as open rings, so a plate laid over another still shows what is under it */
+    g.rings = L => { L.forEach((q, i) => { if (i >= cap) return; rg.at(i, q[0], q[1], za + r * .004, [q[2] * 1.5, q[2] * 1.5, q[2] * 1.5]); rg.tint(i, q[3] || '#F6EFD8'); }); rg.done(Math.min(cap, L.length)); }; g.rings([]);
+    g.clarity = v => { agar.material.opacity = v; };
     if (o.tag) { const L = o.tag, s = K.screen(r * 1.5, r * .30, { in: g, at: [0, -r * 1.012, h * .5], rot: [Math.PI / 2, 0, 0], lit: false, clear: true }); s.paint('t', (x, W, H) => { x.fillStyle = '#1C2430'; x.font = '700 ' + H * .72 + 'px ' + SANS; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(L, W / 2, H / 2); }); }
     return g;
   };
@@ -147,8 +151,8 @@
 
   /* the ring that holds the iron: a flat plate of four small rings, dark red with oxygen, with its iron. unit = one bead step */
   A3.haem = (K, o) => {
-    const T = K.T, g = K.group(o), r = o.r || .1, m = K.mat('gloss', { color: '#B3261E', roughness: .35, side: T.DoubleSide }), t = r * .10; for (let i = 0; i < 4; i++) { const a = i * TAU / 4 + TAU / 8, c = [Math.cos(a) * r * .62, Math.sin(a) * r * .62, 0], P = []; for (let k = 0; k < 5; k++) { const b = a + k * TAU / 5; P.push([c[0] + Math.cos(b) * r * .30, c[1] + Math.sin(b) * r * .30, 0]); } K.tube(P, t, m, { in: g, closed: true, tension: .3, steps: 30, seg: 8 }); const a2 = a + TAU / 4; K.tube([[Math.cos(a + .42) * r * .74, Math.sin(a + .42) * r * .74, 0], [Math.cos(a + TAU / 8) * r * .86, Math.sin(a + TAU / 8) * r * .86, 0], [Math.cos(a2 - .42) * r * .74, Math.sin(a2 - .42) * r * .74, 0]], t, m, { in: g, steps: 14, seg: 8 }); K.rod([Math.cos(a) * r * .40, Math.sin(a) * r * .40, 0], [Math.cos(a) * r * .14, Math.sin(a) * r * .14, 0], t * .6, m, { in: g, bevel: 0 }); }
-    g.iron = K.sphere(r * .20, 'gloss', { in: g, m: { color: '#E8803A', roughness: .2 }, seg: 20 }); g.tone = c => m.color.set(c); return g;
+    const T = K.T, g = K.group(o), r = o.r || .1, m = K.mat('gloss', { color: '#D8372C', roughness: .30, emissive: '#3A0A06', side: T.DoubleSide }), t = r * .13; for (let i = 0; i < 4; i++) { const a = i * TAU / 4 + TAU / 8, c = [Math.cos(a) * r * .62, Math.sin(a) * r * .62, 0], P = []; for (let k = 0; k < 5; k++) { const b = a + k * TAU / 5; P.push([c[0] + Math.cos(b) * r * .30, c[1] + Math.sin(b) * r * .30, 0]); } K.tube(P, t, m, { in: g, closed: true, tension: .3, steps: 30, seg: 8 }); const a2 = a + TAU / 4; K.tube([[Math.cos(a + .42) * r * .74, Math.sin(a + .42) * r * .74, 0], [Math.cos(a + TAU / 8) * r * .86, Math.sin(a + TAU / 8) * r * .86, 0], [Math.cos(a2 - .42) * r * .74, Math.sin(a2 - .42) * r * .74, 0]], t, m, { in: g, steps: 14, seg: 8 }); K.rod([Math.cos(a) * r * .40, Math.sin(a) * r * .40, 0], [Math.cos(a) * r * .14, Math.sin(a) * r * .14, 0], t * .6, m, { in: g, bevel: 0 }); }
+    g.iron = K.sphere(r * .30, 'gloss', { in: g, m: { color: '#FFA64D', roughness: .18, emissive: '#6A3200' }, seg: 20 }); g.tone = c => m.color.set(c); return g;
   };
   /* where the ring sits in one β chain and in the four-chain protein: iron and the plate's normal, from the atoms */
   A3.HEM = { A: [[81, 51, -161], [.75, -.65, -.10]], B: [[90, -89, 176], [.97, .24, .03]], C: [[-58, 100, 147], [-.92, -.37, .14]], D: [[-119, -87, -159], [-.84, .53, -.09]] };
@@ -262,7 +266,7 @@
     const T = K.T, g = K.group(o), L = o.L || .25, mat = A3.boneMat(K, o.m), r0 = L * .055;
     const up = K.group({ in: g }), Lh = L * .34;
     A3.bone(K, [0, 0, 0], [Lh, 0, 0], { in: up, r: r0, h: 2.0, f: 1.7, k: .5, mat, side: [0, 0, 1] });
-    K.sphere(r0 * 1.5, 'matt', { in: up, at: [0, 0, 0], mat });                                    // the shoulder head
+    K.sphere(r0 * 1.5, mat, { in: up, at: [0, 0, 0], seg: 16 });                                    // the shoulder head
     const fore = K.group({ in: up, at: [Lh, 0, 0] }), Lf = L * .28, sp = r0 * 1.25;
     [-1, 1].forEach(q => A3.bone(K, [0, q * sp, 0], [Lf, q * sp * .72, 0], { in: fore, r: r0 * .62, h: 1.8, f: 1.6, k: .35, mat, side: [0, 0, 1] }));
     const hand = K.group({ in: fore, at: [Lf, 0, 0] });

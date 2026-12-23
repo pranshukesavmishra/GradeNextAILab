@@ -1014,7 +1014,6 @@
     return G.scene(S, 'fins' + nar, K => {
       const T = K.T; K.lab({ w: 1.10, d: .56, top: 'slate', room: .30 });
       const limbs = FINS.map((f, k) => A.finLimb(K, { at: [FX[k] - .10, 0, .012], L: .055 + f.bodyLengthM * .085, wrist: f.wrist, digits: f.digits, rays: f.digits ? 0 : 1 }));
-      const body = FINS.map((f, k) => K.blob ? null : null);
       const ghost = FINS.map((f, k) => K.box([f.bodyLengthM * .13, .030, .012], 'matt', { at: [FX[k] - .17, 0, .014], m: { color: '#2A3442', roughness: .9, transparent: true, opacity: .55 }, bevel: .004 }));
       const mud = K.box([1.04, .30, .004], 'matt', { at: [0, 0, .004], m: { color: '#3A3327', roughness: 1 }, bevel: .001 });
       const bar = K.screen(1.00, .044, { at: [0, -.21, .003], px: 2048, lit: false, clear: true });
@@ -1145,7 +1144,7 @@
         bars.done(D2.length);
         const q2 = D2[k2]; open.position.x = XD(k2); open.open(s.pulled);
         open.label(q2.name + p2.group, q2.name, q2.baseMa.toFixed(1) + '–' + q2.topMa.toFixed(1) + ' Ma');
-        const want = Math.min(140, Math.max(6, Math.round(q2.present / Math.max(1, q2.present) * 120))), tok = [];
+        const tok = [];
         const endN = Math.round(120 * q2.share); for (let i = 0; i < 120; i++) tok.push([GCOL[p2.group === 'trilobite' ? 't' : p2.group === 'ammonite' ? 'a' : p2.group === 'crinoid' ? 'c' : 's'], i < endN && s.pulled > .5 && see ? 1 : 0]);
         open.tokens(tok);
         scale.paint('s' + D2.length, (x, W, H) => { x.fillStyle = '#9FB2CE'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = '600 ' + H * .52 + 'px ' + A.SANS;
@@ -1169,7 +1168,7 @@
      ============================================================ */
   const DEF = { setup: 'formation', seed: 3,
     part: 'bone', temp: 8, ox: 0.2, rate: 0.18, scav: 'none', years: 5, drop: 2, deep: 20,
-    layer: 8, hours: 10, sieve: 'fine', hunt: 'all',
+    layer: 7, hours: 10, sieve: 'fine', hunt: 'all',
     target: 'bones', fin: 'tiktaalik', shoulder: 20, elbow: 45, wrist: 30, prop: true, age: 375, rock: 'river/delta', expose: 'exposed', seasons: 5,
     spec: 'trilobite', flag: 200, lens: false, lensAt: 5, marks: 'both',
     group: 'all', minFinds: 3, perDrawer: 1, drawer: 0 };
@@ -1177,31 +1176,47 @@
   const DRAWER_OF = (ma, p) => { const D = M2.drawers({ group: p.group, minFinds: p.minFinds, perDrawer: p.perDrawer }); for (let i = 0; i < D.length; i++) if (ma <= D[i].baseMa && ma > D[i].topMa) return i; return 0; };
 
   const PREDICT = {
-    formation: { ask: 'Bottom water: no oxygen. Water: 22 °C. Mud: 0.2 mm a year. What is in the rock after 100,000 years?',
+    formation: { ask: S => 'Bottom water: ' + S.p.ox.toFixed(1) + ' mg/L of oxygen. Water: ' + S.p.temp + ' °C. Mud: ' + S.p.rate.toFixed(2) + ' mm a year. What is in the rock after ' + Math.pow(10, S.p.years).toLocaleString('en') + ' years?',
       options: ['a whole fish', 'a few scattered bones', 'nothing at all', 'the fish, but crushed to a smear'],
-      answer: S => { const G = gates(S.p); return !G.down ? 'nothing at all' : !G.covered ? 'a few scattered bones' : !G.split ? 'the fish, but crushed to a smear' : 'a whole fish'; },
-      done: S => S.ta > RUN[3] + 2,
-      why: S => { const G = gates(S.p); return G.all ? 'All four gates passed: hard parts, it stayed down, the mud covered it in ' + G.coverYears.toFixed(0) + ' years while it held together for about ' + G.holdsYears.toFixed(0) + ', and the rock splits along a layer.' : G.failed === 'hard' ? 'There was nothing hard to keep.' : G.failed === 'down' ? 'Above about 16 °C the gas of decay lifts the body back to the surface, and nothing there is buried.' : G.failed === 'covered' ? 'The mud took ' + G.coverYears.toFixed(0) + ' years to cover it and it only held together for about ' + G.holdsYears.toFixed(0) + '.' : 'It was buried, but mud laid down that fast makes a rock that breaks across the fish, not along a layer.'; },
+      answer: S => { const G = gates(S.p); return !G.hard || !G.down ? 'nothing at all' : !G.covered ? 'a few scattered bones' : !G.split ? 'the fish, but crushed to a smear' : 'a whole fish'; },
+      done: S => S.ta > RUN[3] + 2, now: 'Watch the four gates: hard parts, down not up, covered in time, and a rock that splits along a layer.',
+      why: S => { const G = gates(S.p); return G.all ? 'All four gates passed: there were hard parts, it stayed down, the mud covered it in ' + G.coverYears.toFixed(0) + ' years while it held together for about ' + G.holdsYears.toFixed(0) + ', and mud this slow makes a rock that splits along a layer.' : G.failed === 'hard' ? 'There was nothing hard to keep: gate one.' : G.failed === 'down' ? 'Above about 16 °C the gas of decay lifts the body back to the surface, and nothing floating is buried (Elder & Smith 1988).' : G.failed === 'covered' ? 'The mud took ' + (isFinite(G.coverYears) ? G.coverYears.toFixed(0) + ' years' : 'for ever') + ' to cover it and it only held together for about ' + G.holdsYears.toFixed(0) + '.' : 'It was buried, but mud laid down that fast makes a rock that breaks across the fish, not along a layer.'; },
       about: 'Being common matters far less than where you die.' },
-    order: { ask: 'You are about to dig the Moenkopi, which lies above the layer where the last trilobite was found. What is in the tray?',
-      options: ['trilobites and shells', 'shells but no trilobites', 'nothing at all', 'dinosaur bones'],
-      answer: () => 'shells but no trilobites', done: S => S.ta > 10,
-      why: () => 'The Kaibab, below it, holds the last 31 trilobite finds in this cliff. The Moenkopi holds 780 shell finds and not one trilobite. Once a kind\'s last appearance is passed, no amount of digging brings it back — and that is what extinct means.',
+    order: { ask: S => { const i = clamp(Math.round(S.p.layer), 0, NU - 1); return 'You are about to dig the ' + UNITS[i].name + ', ' + ageSay(UNITS[i]) + ' million years old. How many trilobite finds does this layer hold?'; },
+      options: ['more than any layer below it', 'a good number: ten or more', 'one or two', 'none at all'],
+      answer: S => { const i = clamp(Math.round(S.p.layer), 0, NU - 1), t = UNITS[i].byGroup.t || 0; if (!t) return 'none at all';
+        let below = 0; for (let k = 0; k < i; k++) below = Math.max(below, UNITS[k].byGroup.t || 0);
+        return t > below ? 'more than any layer below it' : t >= 10 ? 'a good number: ten or more' : 'one or two'; },
+      done: S => S.ta > 10, now: 'The tray fills as the hours of work go by.',
+      why: S => { const i = clamp(Math.round(S.p.layer), 0, NU - 1), t = UNITS[i].byGroup.t || 0, sp = M2.spanOf('t');
+        return t ? 'The frozen data lists ' + t + ' trilobite finds here. In this cliff trilobites run from the ' + sp.firstUnit + ' up to the ' + sp.lastUnit + ' and no further.' : 'Not one. The last trilobite finds in this cliff are the ' + sp.lastUnit + '\u2019s ' + (UNITS[sp.unitsTo].byGroup.t) + ', and once a kind\u2019s last appearance is passed no amount of digging brings it back \u2014 which is what extinct means.'; },
       about: 'A find is one database record from one place, not one bone.' },
-    transitional: { ask: 'You want an animal between a fin and a leg. Eusthenopteron is 385 and Acanthostega is 365 million years old. Which rocks should the expedition search?',
-      options: ['about 375 million years, from rivers', 'about 375 million years, deep sea floor', 'about 300 million years, from rivers', 'the oldest rocks you can find'],
-      answer: () => 'about 375 million years, from rivers', done: S => S.ta > 6,
-      why: () => 'A fossil can only be found where rock of the right age was laid down in the right place and is now bare at the surface. That is exactly the ground the team worked on Ellesmere Island, and in the fifth season it gave them Tiktaalik.',
-      about: 'Four seasons found nothing. The fifth did.' },
-    timescale: { ask: 'You hold a mammoth tooth. The walkway is 538.8 m long, 1 m for each million years. Where does its flag go?',
-      options: ['within the last metre', 'about 60 m along', 'about 200 m along', 'past 400 m'],
-      answer: () => 'within the last metre', done: S => S.ta > 3,
-      why: () => 'Mammoths run from about 5 million years ago to 4,000 years ago: from 5 m to four millimetres. Everything you have heard of is crowded into the last few steps of a walk more than five hundred metres long.',
-      about: 'Older does not mean longer-lived: the trilobite\'s band is 270 m wide.' },
-    analyze: { ask: 'You will count last appearances in the drawers around 252 million years, for marine animals with 3 or more finds. What share of the kinds in that drawer are never seen above it?',
+    transitional: { ask: S => S.p.target === 'search' ? 'You want an animal between a fin and a leg. Your map is set to ' + S.p.age + '-million-year rock, laid down in ' + (ROCKS.find(q => q.v === S.p.rock) || ROCKS[0]).n + ', ' + (S.p.expose === 'exposed' ? 'bare at the surface' : S.p.expose === 'ice' ? 'under ice' : 'buried') + '. Will ' + nOf(S.p.seasons, 'season', 'seasons') + ' find anything?'
+        : 'You are holding ' + finOf(S.p.fin).name + ', ' + finOf(S.p.fin).ageMa + ' million years old, with the elbow at ' + S.p.elbow + '° and the wrist at ' + S.p.wrist + '°. Try the push-up. What happens?',
+      options: S => S.p.target === 'search' ? ['yes, and most likely in the first few', 'no: this ground holds nothing of the kind', 'no: the rock is right but hidden'] : ['it props the body clear of the mud', 'the fin bends, but the body stays down', 'nothing moves: there is no joint to bend'],
+      answer: S => { if (S.p.target === 'search') { const E = M2.expedition('dig:' + S.p.seed, { ageMa: S.p.age, rock: S.p.rock, exposure: S.p.expose, seasons: S.p.seasons });
+          return E.chancePerSeason > 0 ? 'yes, and most likely in the first few' : S.p.expose !== 'exposed' ? 'no: the rock is right but hidden' : 'no: this ground holds nothing of the kind'; }
+        const U = M2.pushUp(S.p.fin, { elbow: S.p.elbow, wrist: S.p.wrist });
+        return U.holds ? 'it props the body clear of the mud' : M2.JOINTS[finOf(S.p.fin).key].wrist[1] === 0 && S.p.wrist === 0 && S.p.elbow === 0 ? 'nothing moves: there is no joint to bend' : 'the fin bends, but the body stays down'; },
+      done: S => S.ta > 6, now: 'Watch the body, not the bones.',
+      why: S => S.p.target === 'search' ? 'A fossil can only be found where rock of the right age was laid down in the right place and is now bare at the surface. ' + M2.SEARCH.seasons + ' — four seasons found nothing, and the fifth gave them Tiktaalik.'
+        : M2.pushUp(S.p.fin, { elbow: S.p.elbow, wrist: S.p.wrist }).says + '. Only Tiktaalik\u2019s fin is described as able to take a limb-like stance on the bottom (Shubin, Daeschler & Jenkins 2006); the joint angles here are estimates, and their order is what the papers support.',
+      about: 'None of the three is the ancestor of the next. They are cousins near the line.' },
+    timescale: { ask: S => 'You are holding ' + (M2.trayItem(S.p.spec) || TRAY[0]).name + '. The walk is 538.8 m long, a metre for every million years, with today at your feet. Where does the youngest one ever found belong?',
+      options: ['within the last metre', 'between 1 and 100 m', 'between 100 and 300 m', 'past 300 m'],
+      answer: S => { const t = M2.trayItem(S.p.spec) || TRAY[0]; return t.to < 1 ? 'within the last metre' : t.to < 100 ? 'between 1 and 100 m' : t.to < 300 ? 'between 100 and 300 m' : 'past 300 m'; },
+      done: S => S.ta > 3, now: 'The band lights where this kind is found in rock.',
+      why: S => { const t = M2.trayItem(S.p.spec) || TRAY[0], b = M2.bandFor(S.p.spec);
+        return t.name.charAt(0).toUpperCase() + t.name.slice(1) + ' is found from ' + b.fromM.toFixed(b.fromM < 10 ? 3 : 1) + ' m to ' + b.toM.toFixed(b.toM < 10 ? 3 : 1) + ' m: a band ' + b.widthM.toFixed(b.widthM < 10 ? 3 : 1) + ' m wide. Everything you have heard of is crowded into the last few steps of a walk more than five hundred metres long.'; },
+      about: 'Older does not mean longer-lived: the trilobite\u2019s band is 269 m wide, the human\u2019s is 31 cm.' },
+    analyze: { ask: S => { const D = drawersOf(S.p), d = D[clamp(Math.round(S.p.drawer), 0, D.length - 1)];
+        return 'You will count last appearances in the ' + d.name + ' drawer, ' + d.baseMa.toFixed(1) + ' to ' + d.topMa.toFixed(1) + ' million years, for ' + M2.GROUP_SAYS[S.p.group].replace(/^[a-z]/, c => c) + ' with ' + S.p.minFinds + ' or more finds. What share of its kinds are never seen above it?'; },
       options: ['about 5 %', 'about 25 %', 'about 55 %', 'about 95 %'],
-      answer: () => 'about 55 %', done: S => S.ta > 4,
-      why: S => { const D = M2.drawerAt(252.5, { group: 'all', minFinds: 3, perDrawer: 1 }); return D ? 'The ' + D.name + ' drawer holds ' + D.present + ' kinds and ' + D.ending + ' of them never appear above it: ' + D.percent + ' %. Counting kinds, not animals — and a kind counts as gone when no drawer above holds it.' : 'About 55 %.'; },
+      answer: S => { const D = drawersOf(S.p), d = D[clamp(Math.round(S.p.drawer), 0, D.length - 1)], O = [5, 25, 55, 95];
+        let best = 0; for (let i = 1; i < 4; i++) if (Math.abs(O[i] - d.percent) < Math.abs(O[best] - d.percent)) best = i; return 'about ' + O[best] + ' %'; },
+      done: S => S.ta > 4, now: 'The tokens turn as the drawer opens.',
+      why: S => { const D = drawersOf(S.p), k = clamp(Math.round(S.p.drawer), 0, D.length - 1), d = D[k], NB = M2.neighbours(d.name, { group: S.p.group, minFinds: S.p.minFinds, perDrawer: S.p.perDrawer }, 2), BG = M2.background({ group: S.p.group, minFinds: S.p.minFinds, perDrawer: S.p.perDrawer });
+        return 'The ' + d.name + ' drawer holds ' + d.present + ' kinds and ' + d.ending + ' of them never appear above it: ' + d.percent + ' %. The drawers next door lose ' + (NB ? NB.neighbourMean.toFixed(1) : '?') + ' %, and an ordinary drawer in this collection loses ' + BG.median + ' %. Counting kinds, not animals \u2014 and a kind counts as gone when no drawer above holds it.'; },
       about: 'Every drawer loses some kinds. What is rare is so many at once.' }
   };
 
@@ -1317,12 +1332,12 @@
     { name: 'A shell instead of a fish', params: preset({ part: 'shell' }) },
     { name: 'Mud ten times faster', params: preset({ rate: 1.8 }) },
     { name: 'Scavengers everywhere', params: preset({ temp: 14, ox: 6, scav: 'many' }) },
-    { name: 'The two oldest layers', params: preset({ setup: 'order', layer: 0, hours: 20 }) },
-    { name: 'Just above the last trilobite', params: preset({ setup: 'order', layer: 8, hours: 20 }) },
+    { name: 'The two oldest layers', params: preset({ setup: 'order', layer: 1, hours: 20 }) },
+    { name: 'Just above the last trilobite', params: preset({ setup: 'order', layer: 7, hours: 20 }) },
     { name: 'Fifty hours in one layer', params: preset({ setup: 'order', layer: 16, hours: 50 }) },
     { name: 'One hour in the same layer', params: preset({ setup: 'order', layer: 16, hours: 1 }) },
-    { name: 'Hunt for mammals', params: preset({ setup: 'order', layer: 13, hours: 40, hunt: 'm' }) },
-    { name: 'Big bones only', params: preset({ setup: 'order', layer: 13, hours: 40, sieve: 'big' }) },
+    { name: 'Hunt for mammals', params: preset({ setup: 'order', layer: 12, hours: 40, hunt: 'm' }) },
+    { name: 'Big bones only in the Morrison', params: preset({ setup: 'order', layer: 12, hours: 40, sieve: 'big' }) },
     { name: 'The three fins at once', params: preset({ setup: 'transitional', prop: false }) },
     { name: 'Tiktaalik holds the push-up', params: preset({ setup: 'transitional', fin: 'tiktaalik', prop: true, elbow: 55, wrist: 40 }) },
     { name: 'Eusthenopteron tries', params: preset({ setup: 'transitional', fin: 'eusthenopteron', prop: true, elbow: 25, wrist: 0 }) },
