@@ -152,7 +152,9 @@ table{border-collapse:collapse;}
 .stage-hint{position:absolute;z-index:2;left:10px;bottom:9px;font-family:var(--mono);font-size:9.5px;
   letter-spacing:.06em;color:var(--text-3);background:rgba(5,8,15,.74);
   padding:3px 7px;border-radius:var(--r1);pointer-events:none;max-width:calc(100% - 20px);}
-.stage-hint{transition:opacity .4s;}.stage-hint.done{opacity:0;}
+.stage-hint{transition:opacity .4s;}.stage-hint.done{opacity:0;}.stage-hint:empty{display:none;}
+.wt-see{display:none!important;}.stagepanel{scroll-margin-top:62px;}.mbtn.wt-back{position:fixed;z-index:60;right:14px;bottom:14px;min-height:44px;padding:0 16px;border-radius:22px;box-shadow:0 6px 24px rgba(0,0,0,.55);}
+@media (max-width:1120px){.wt-see{display:block!important;}}
 .stagepanel:fullscreen{background:var(--ink-950);border-radius:0;}
 .stagepanel:fullscreen .stage{aspect-ratio:auto;height:calc(100vh - 108px);}
 .transport{display:flex;align-items:center;gap:6px;padding:8px var(--s3);flex-wrap:wrap;}
@@ -559,6 +561,7 @@ button.ask-was:disabled{cursor:default;color:var(--text-2);opacity:1;}
 <!-- end 6A -->
 
 <!-- unit 6B: art-g6b*.js first, then sims-g6b-N.js in lab order -->
+<script src="a3-g6b.js"></script>
 <script src="art-g6b.js"></script>
 <script src="art-g6b-2.js"></script>
 <script src="art-g6b-3.js"></script>
