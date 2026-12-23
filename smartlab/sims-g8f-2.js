@@ -1595,21 +1595,33 @@
         : 'the real search worked the Fram Formation on Ellesmere Island in 1999, 2000, 2002 and 2004, and found Tiktaalik in the fifth season · the chance per season here is an estimate from that one sequence');
       return; }
     const f = finOf(p.fin), U = M2.pushUp(p.fin, { elbow: p.elbow, wrist: p.wrist });
+    const kf = FINS.indexOf(f);
+    /* propped, the stage holds one fin only, so only that one is named */
     const L2 = FINS.map((q, k) => tall ? ({ at: [.13, FY[k], .012], text: q.name + ' · ' + q.ageMa + ' Ma', sub: null, side: 'r', key: 9 - k })
-      : ({ at: [FX[k] + .02, -.07, .012], text: q.name + ' · ' + q.ageMa + ' Ma', sub: q.key === p.fin && !nar ? q.says : null, side: 'b', key: 9 - k }));
-    if (tall) L2.push({ at: [-.13, FY[2] - .22, .012], text: 'footprints with digits, ' + M2.TRACKS.ageMa + ' Ma', sub: 'older than all three', side: 'b', colour: '#F6C64A', key: 2 });
-    const kf = FINS.indexOf(f); G.labels(g, S, L2); G.handle(g, S, tall ? [-.055, FY[kf], .022] : [FX[kf] + .055, 0, .022], 'elbow');
-    K0.header(g, S.ta < 2 ? (nar ? 'Three fins, 20 million years apart' : 'Three fins, 20 million years apart, at the size they really were') : p.prop ? (nar ? (U.holds ? f.name + ' holds the push-up' : f.name + ' cannot hold it') : (U.holds ? f.name + ' holds the push-up: ' + U.says : f.name + ' cannot: ' + U.says)) : nar ? 'The same three bones in all three' : 'The same three bones at the shoulder end of all three: one upper bone, then two below it',
-      nar ? 'the lengths are estimates · cousins near the line, not one the ancestor of the next'
-      : 'cousins near the line: none of the three is the ancestor of the next · the bones are the published list · the lengths and the joint ranges are estimates');
+      : ({ at: [FX[k] + .02, -.07, .012], text: q.name + ' · ' + q.ageMa + ' Ma', sub: q.key === p.fin && !nar ? q.says : null, side: 'b', key: 9 - k }))
+      .filter((_, k) => !p.prop || k === kf);
+    if (tall && !p.prop) L2.push({ at: [-.13, FY[2] - .22, .012], text: 'footprints with digits, ' + M2.TRACKS.ageMa + ' Ma', sub: 'older than all three', side: 'b', colour: '#F6C64A', key: 2 });
+    if (p.prop) L2.push({ at: [(tall ? -.11 : FX[kf] - .11) - .06, tall ? FY[kf] : 0, .052], text: 'the body it must hold up', sub: nar ? null : 'about ' + f.bodyLengthM.toFixed(1) + ' m long — an estimate', side: 't', key: 7 });
+    G.labels(g, S, L2); G.handle(g, S, tall ? [-.055, FY[kf], .022] : [FX[kf] + .055, 0, .022], 'elbow');
+    K0.header(g, S.ta < 2 ? 'Three fins, 20 million years apart' : p.prop ? (nar ? (U.holds ? f.name + ' holds the push-up' : f.name + ' cannot hold it') : (U.holds ? f.name + ' holds the push-up: ' + U.says : f.name + ' cannot: ' + U.says)) : nar ? 'The same three bones in all three' : 'The same three bones at the shoulder end of all three: one upper bone, then two below it',
+      nar ? 'drawn nearer in size than they were · cousins near the line, not one the ancestor of the next'
+      : 'the animals were about 1 m, 2 m and 0.6 m long, drawn nearer in size than that · the bones are the published list; the lengths and the joint ranges are estimates · cousins near the line: none of the three is the ancestor of the next');
   }
   function benchScene(S, G, A, nar, tall) {
     const PX = k => tall ? -.11 : FX[k] - .11, PY = k => tall ? FY[k] : 0;
-    return G.scene(S, 'fins' + nar + (tall ? 'T' : 'W'), K => {
+    /* with the prop on, the stage closes in on the fin being asked to hold the body up:
+       the lift is 26 mm of a bench a metre wide, and across the whole bench it cannot be seen */
+    const kSel = FINS.findIndex(q => q.key === S.p.fin), PROP = !!S.p.prop;
+    return G.scene(S, 'fins' + nar + (tall ? 'T' : 'W') + (PROP ? 'P' + kSel : ''), K => {
       const T = K.T; K.lab({ w: tall ? .62 : 1.10, d: tall ? 1.00 : .56, top: 'slate', room: .30 });
       const LOF = f => .075 + f.bodyLengthM * .095;
       const limbs = FINS.map((f, k) => A.finLimb(K, { at: [PX(k), PY(k), .014 + LOF(f) * .50], L: LOF(f), wrist: f.wrist, digits: f.digits, rays: f.digits ? 0 : 1 }));
-      const ghost = FINS.map((f, k) => K.box([f.bodyLengthM * .085, .052, .024], 'matt', { at: [PX(k) - .06, PY(k), .014 + LOF(f) * .50], m: { color: '#35424F', roughness: .9, transparent: true, opacity: .70 }, bevel: .007 }));
+      /* the body the fin belongs to: a tapered, flat-headed silhouette, not a block.
+         Drawn to the same length as the box it replaces, and kept faint: the bones are the subject. */
+      const ghost = FINS.map((f, k) => { const BL = f.bodyLengthM * .085;
+        const b = K.blob(.5, x => { const u = clamp((x + 1) / 2, 0, 1); return .18 + .82 * Math.pow(Math.sin(Math.PI * Math.pow(u, .46)), .62); },
+          'matt', { at: [PX(k) - .06, PY(k), .014 + LOF(f) * .50], seg: 54, m: { color: '#35424F', roughness: .9, transparent: true, opacity: .70 } });
+        b.scale.set(BL, .052, .024); return b; });
       const mud = K.box(tall ? [.46, .86, .005] : [1.04, .26, .005], 'matt', { at: [tall ? -.06 : 0, 0, .0045], m: { color: '#42392A', roughness: 1 }, bevel: .001 });
       const bar = tall ? null : K.screen(1.00, .068, { at: [0, .132, .103], rot: [Math.PI / 2, 0, 0], px: 2048, lit: false, clear: true });
       if (bar)
@@ -1622,7 +1634,9 @@
           lb.pose(mine ? p.shoulder : J.shoulder[1] * .5, mine ? p.elbow : J.elbow[1] * .5, mine ? p.wrist : J.wrist[1] * .5);
           ghost[j].position.z = z0 + up2; lb.position.z = z0 + up2; });
         mud.visible = !!s.p.prop; };
-    }, { radius: .7, focus: [tall ? -.04 : 0, -.01, .045], light: [-.4, -.8, .9], env: .40, frame: tall ? [[-.26, -.46, 0], [.26, .46, .105]] : [[-.52, -.16, 0], [.52, .14, .145]], view: { theta: -1.53, phi: tall ? .40 : .22 } });
+    }, { radius: .7, focus: PROP ? [(tall ? -.11 : FX[kSel] - .11) + .02, tall ? FY[kSel] : 0, .050] : [tall ? -.04 : 0, -.01, .045], light: [-.4, -.8, .9], env: .40, refit: true,
+      frame: PROP ? (c => [[c[0] - .150, c[1] - .085, 0], [c[0] + .150, c[1] + .070, .120]])([(tall ? -.11 : FX[kSel] - .11) + .02, tall ? FY[kSel] : 0])
+        : tall ? [[-.26, -.46, 0], [.26, .46, .105]] : [[-.52, -.16, 0], [.52, .14, .145]], view: { theta: -1.53, phi: PROP ? .16 : tall ? .40 : .22 } });
   }
   function searchScene(S, G, A, nar) {
     return G.scene(S, 'map' + nar, K => {
@@ -1636,15 +1650,40 @@
       return s => {
         const p = s.p, E = M2.expedition('dig:' + p.seed, { ageMa: p.age, rock: p.rock, exposure: p.expose, seasons: p.seasons }), shown = s.ta > 2;
         paint.paint(p.age + p.rock + (shown ? 1 : 0), (x, W, H) => {
-          const band = (W - 40) / 9; x.fillStyle = '#1C2430'; x.font = '700 ' + H * .045 + 'px ' + A.SANS; x.textAlign = 'center'; x.textBaseline = 'middle';
-          for (let i = 0; i < 9; i++) { const a0 = 500 - i * 45, a1 = a0 - 45, mid = (a0 + a1) / 2, X = 20 + i * band;
-            const r = ROCKS[(i * 3 + 1) % 4], inW = mid <= 420 && mid >= 360;
-            x.fillStyle = (shown && inW && r.v === 'river/delta') ? '#9CCF8E' : r.c; x.globalAlpha = .9; x.fillRect(X, H * .16, band - 6, H * .62); x.globalAlpha = 1;
-            x.fillStyle = '#20262E'; x.font = '700 ' + H * .040 + 'px ' + A.SANS; x.fillText(a0 + '–' + a1, X + band / 2, H * .10); x.font = '600 ' + H * .034 + 'px ' + A.SANS; x.fillText(r.n, X + band / 2, H * .84); }
-          x.fillStyle = '#1C2430'; x.font = '700 ' + H * .050 + 'px ' + A.SANS; x.fillText('A GEOLOGICAL MAP: THE AGE AND THE KIND OF ROCK AT THE SURFACE', W / 2, H * .955);
+          /* NOT a map of real ground, and it does not pretend to be: a chart of the choice.
+             Eight 50-million-year columns against the four kinds of rock, with the one square
+             the real search was looking for marked on it. */
+          const GX0 = W * .225, GX1 = W * .975, GY0 = H * .185, GY1 = H * .905, CW = (GX1 - GX0) / 8, RH = (GY1 - GY0) / ROCKS.length;
+          x.textBaseline = 'middle';
+          x.fillStyle = '#1C2430'; x.font = '800 ' + H * .046 + 'px ' + A.SANS; x.textAlign = 'left';
+          x.fillText('WHERE TO LOOK', W * .025, H * .060);
+          x.fillStyle = '#5A6271'; x.font = '600 ' + H * .034 + 'px ' + A.SANS;
+          x.fillText('the age and the kind of rock you have chosen \u2014 a chart, not a map of real ground', W * .025, H * .115);
+          x.textAlign = 'center'; x.fillStyle = '#20262E'; x.font = '700 ' + H * .034 + 'px ' + A.SANS;
+          for (let i = 0; i < 8; i++) x.fillText((500 - i * 50) + '\u2013' + (450 - i * 50), GX0 + (i + .5) * CW, GY0 - H * .030);
+          x.textAlign = 'right'; x.font = '700 ' + H * .036 + 'px ' + A.SANS;
+          ROCKS.forEach((r, j) => { x.fillStyle = '#20262E'; x.fillText(r.n, GX0 - W * .012, GY0 + (j + .5) * RH); });
+          for (let i = 0; i < 8; i++) for (let j = 0; j < ROCKS.length; j++) {
+            x.fillStyle = ROCKS[j].c; x.globalAlpha = .34; x.fillRect(GX0 + i * CW + 2, GY0 + j * RH + 2, CW - 4, RH - 4); x.globalAlpha = 1; }
+          /* the square the Tiktaalik search was looking for: 375 Ma, river and delta */
+          const TI = 2, TJ = 0;
+          x.strokeStyle = '#2E7D46'; x.lineWidth = Math.max(3, H * .006); x.setLineDash([H * .018, H * .012]);
+          x.strokeRect(GX0 + TI * CW + 2, GY0 + TJ * RH + 2, CW - 4, RH - 4); x.setLineDash([]);
+          x.fillStyle = '#2E7D46'; x.font = '700 ' + H * .030 + 'px ' + A.SANS; x.textAlign = 'center';
+          x.fillText('Tiktaalik, 375 Ma', GX0 + (TI + .5) * CW, GY0 + (TJ + .5) * RH);
+          /* the square you have picked */
+          const mi = clamp(Math.floor((500 - p.age) / 50), 0, 7), mj = Math.max(0, ROCKS.findIndex(r => r.v === p.rock));
+          const win = mi === TI && mj === TJ;
+          x.fillStyle = win ? 'rgba(124,240,176,.45)' : 'rgba(246,198,74,.22)';
+          x.fillRect(GX0 + mi * CW + 2, GY0 + mj * RH + 2, CW - 4, RH - 4);
+          x.strokeStyle = win ? '#7CF0B0' : '#F6C64A'; x.lineWidth = Math.max(4, H * .009);
+          x.strokeRect(GX0 + mi * CW + 2, GY0 + mj * RH + 2, CW - 4, RH - 4);
+          x.fillStyle = '#1C2430'; x.font = '700 ' + H * .030 + 'px ' + A.SANS;
+          x.fillText(p.age + ' Ma', GX0 + (mi + .5) * CW, GY0 + (mj + .5) * RH + (win ? H * .038 : 0));
         });
-        const u = clamp((500 - p.age) / 450, 0, 1), fx = -MAP.w / 2 + .02 + u * (MAP.w - .04);
-        flag.position.set(fx, lerp(-MAP.d * .22, MAP.d * .22, (p.rock === 'river/delta' ? .78 : p.rock === 'shallow' ? .46 : p.rock === 'deep' ? .14 : .96) % 1), MAP.z + .004);
+        const GU = clamp(Math.floor((500 - p.age) / 50), 0, 7), GV = Math.max(0, ROCKS.findIndex(r => r.v === p.rock));
+        const fx = -MAP.w / 2 + MAP.w * (.225 + (GU + .5) / 8 * .750), fy = MAP.d / 2 - MAP.d * (.185 + (GV + .5) / ROCKS.length * .720);
+        flag.position.set(fx, fy, MAP.z + .004);
         camp.position.copy(flag.position); camp.visible = s.ta > 1.2; skull.visible = E.found && s.ta > 2.4; skull.position.set(fx + .03, flag.position.y, MAP.z + .008);
         ice.visible = p.expose === 'ice';
       };
@@ -1920,6 +1959,8 @@
       { label: 'Stayed on the bottom', value: G.down ? 'yes' : 'no: gas floated it', later: true },
       { label: 'Covered before it came apart', value: G.covered ? 'yes: ' + G.coverYears.toFixed(0) + ' years to cover, about ' + G.holdsYears.toFixed(0) + ' to come apart' : 'no: ' + (isFinite(G.coverYears) ? G.coverYears.toFixed(0) : 'never') + ' years to cover, about ' + G.holdsYears.toFixed(0) + ' to come apart', later: true },
       { label: 'Splits along a layer', value: G.split ? 'yes' : 'no: too fast and too coarse', later: true },
+      { label: 'Mud over it', value: (MG => MG.text + ' ' + MG.unit + ' \u00b7 ' + MG.sub + (MG.capped ? ' \u00b7 the lake has filled' : ''))(M2.mudGauge(p, Math.pow(10, p.years))), later: true },
+      { label: 'Squeezed to rock, that is', value: (q => (q.m >= 1 ? q.m.toFixed(1) + ' m' : (q.m * 100).toFixed(1) + ' cm') + ' \u00b7 an estimate from porosity, 70 % to 15 %')((MG => ({ m: MG.metres * M2.compaction().ratio }))(M2.mudGauge(p, Math.pow(10, p.years)))), later: true },
       { label: 'Of 1,000 like it, how many reach a hammer', value: per1000(p) + ' (an estimate)', later: true }]; }
     if (p.setup === 'order') { const i = clamp(Math.round(p.layer), 0, NU - 1), u = UNITS[i], R = digOf(p, p.hours), ks = Object.keys(R.byGroup).sort((a, b) => R.byGroup[b] - R.byGroup[a]);
       const tr = M2.spanOf('t'); return [

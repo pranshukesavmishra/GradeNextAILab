@@ -261,7 +261,7 @@ space. Say "kind of animal" for genus; "rock unit" for formation, with the real 
 |---|---|---|---|---|---|
 | formation · F2.1 · landscape + bench | Why aren't there bones everywhere? | drop a dead fish into a cut-open lake, set the bottom, run 100,000 years, then split the rock | the carcass bloats and floats, or is buried; mud stacks a hair a year; the hammer opens it | "Anything dead becomes a fossil" | a hammer tap opening a 50-million-year-old fish, whole |
 | order · F2.2 · landscape | Is the bottom layer really the oldest? | dig a real cliff layer by layer with hammer and brush, and tally the tray | trilobites stop at one layer and never return; dinosaurs stop higher; mammals appear late | "They are all jumbled"; "humans lived with dinosaurs" | one cliff face, every layer's tray on its own ledge |
-| transitional · F2.3 · bench + landscape | Is there really a fish with a wrist? | lay three fins side by side, bend each joint, then choose rock age and rock type on a map and dig | the same bones, lengthening, until an elbow and a wrist appear; the dig succeeds or finds nothing | "A missing link is half one animal, half another" | three fins at real size, one pushing up on the mud |
+| transitional · F2.3 · bench + landscape | Is there really a fish with a wrist? | lay three fins side by side, bend each joint, then choose rock age and rock kind on a chart and dig | the same bones, lengthening, until an elbow and a wrist appear; the dig succeeds or finds nothing | "A missing link is half one animal, half another" | three fins side by side, one pushing up on the mud, the stage closing in on it |
 | timescale · F2.4 · landscape | How long is "millions of years" really? | walk a timeline 538 m long and plant a flag for each fossil in hand | the real range lights up; everything familiar is crowded into the last few metres | "Dinosaurs and the first life are roughly the same age" | a human jaw's flag at 0.3 m, with 538 m of rock behind it |
 | analyze · F2.5 · bench (collection) | How do we know that great die-offs happened? | choose the group and the fewest finds a kind must have, pull the drawers, count | last appearances counted drawer by drawer; two drops nobody could miss, others that need a careful eye | "It is obvious"; "extinction only happens in disasters" | a wall of drawers, two of them half emptied for ever |
 
@@ -272,8 +272,8 @@ temperature, the mud rate and the scavengers; starts the clock. When the rock is
 **Seen.** 0–4 s: the fish sinks, settling slowly. 4–10 s, if the water is warmer than about 16 °C: gas from decay swells it, it
 rises, and at the surface the birds and the waves take it to pieces — nothing is left to bury. In cold, airless bottom water it
 stays down, fins spread, and nothing comes to eat it. 10–22 s = 100,000 years: the clock runs; pale and dark layers stack a
-pair a year, a mean of 0.18 mm; a depth scale beside the wall shows 18 m of mud over the fish; the squeeze turns mud to rock and
-flattens the body to a film. 22–30 s: the cliff rises and the student's hammer taps the slab — it opens along one of those pale
+pair a year, a mean of 0.18 mm; a depth scale beside the wall shows 18 m of mud over the fish, which the squeeze turns into about 6 m of rock — an
+estimate from porosity, 70 % when laid down to 15 % in rock — and flattens the body to a film. 22–30 s: the cliff rises and the student's hammer taps the slab — it opens along one of those pale
 layers and the fish lies in the rock, bone for bone, or there is nothing on the face but mud cracks.
 **Place, scale.** Landscape cut open: a lake 20 m deep in a basin with a real bench in the foreground for the slab. The clock
 and the mud scale are instruments in the scene, not cards. State "vertical height not exaggerated; 1 s = about 8,300 years".
@@ -342,23 +342,27 @@ is drawn below the Grand Staircase's, as geologists do. A *find* is one database
 Thicknesses are true to each other; a few thin layers are shown at least 1 cm so they can be clicked, and the stage says so.
 
 ## 8F-2 c · `transitional` (F2.3) — "Is there really a fish with a wrist?"
-**Hands.** Three fins on a black bench at their real size, each a real specimen: *Eusthenopteron* (385 Ma), *Tiktaalik*
+**Hands.** Three fins on a black bench, each a real specimen — drawn nearer in size than they were (about 1 m, 2 m and
+0.6 m long), because at their true relative sizes the smallest would be unreadable, and the lab says so in its caption: *Eusthenopteron* (385 Ma), *Tiktaalik*
 (375 Ma), *Acanthostega* (365 Ma). The student turns any of them, **drags each joint** through its real range and watches the
 limb try to hold the body up, and drags the matching bone of one fin onto another to see whether it fits. Then the second half:
-a geological map, on which the student sets the **age of the rock, the kind of rock and the exposure** and sends a dig. Finally
+a chart of age against rock kind — not a map of real ground, and labelled as a chart — on which the student sets the **age of
+the rock, the kind of rock and the exposure** and sends a dig. Finally
 they may run the dig that was actually made.
 **Seen.** Bones first: the same three at the shoulder end in every one — one upper bone, two below it — then the differences.
 In *Eusthenopteron* the fin rays begin at once; in *Tiktaalik* the bones beyond the elbow spread into a wrist and the fin can
 hold a push-up in the shallows, with the rays still on the end; in *Acanthostega* the rays are gone and there are eight digits.
-Each joint bends only as far as the real joint allowed, and the body lifts or sags on the mud accordingly (8–20 s). Then the map:
+Each joint bends only as far as the real joint allowed, and the body lifts or sags on the mud accordingly (8–20 s). Then the chart:
 pick 420–360 Ma, river or delta rock, bare of plants and ice, and the dig finds skulls like the one that stuck out of the cliff
 on Ellesmere Island in 2004; pick ocean-floor rock, or rock 250 Ma, and five field seasons come back with nothing.
-**Why.** A bar beside the bench shows that the ages lie in the same order as the bodies. The map carries the real reason the
-search worked: rocks of that age, laid down in rivers, exposed at the surface.
+**Why.** A bar beside the bench shows that the ages lie in the same order as the bodies. The chart carries the real reason the
+search worked, with the square the 1999–2004 expedition was looking for marked on it: rocks of that age, laid down in rivers,
+exposed at the surface.
 **Wrong idea.** "A missing link is half of one animal stuck onto half of another"; "no transitional fossils have been found".
 **Honest surprise.** Footprints with digits in Poland are about 390 million years old — **older** than all three — so the
 walking foot is older than the best fin we have. The series is real; the story is not a neat ladder, and the lab says so.
-**One picture.** The three fins side by side at real size, the middle one propped up on its wrist in the mud.
+**One picture.** The three fins side by side, and then, when the prop is asked for, the stage closing in on the one fin being
+asked to hold its body up out of the mud.
 **Predict.** "You want an animal between a fin and a leg. *Eusthenopteron* is 385 and *Acanthostega* is 365 million years old.
 Which rocks should the expedition search?" · *about 375 million years, from rivers* · *about 375 million years, deep sea floor*
 · *about 300 million years, from rivers* · *the oldest rocks you can find*. And then: "How many field seasons before something
