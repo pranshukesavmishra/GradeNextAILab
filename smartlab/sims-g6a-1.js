@@ -1292,7 +1292,7 @@
     const dg = day.length > 1 && day[0].plants > 1e-9 ? (day[day.length - 1].plants - day[0].plants) / day[0].plants * 100 * 24 / Math.max(1e-6, day[day.length - 1].t - day[0].t) : 0;
     return [
       { label: 'Dissolved O₂', value: y[O2].toFixed(2), unit: 'mg/L', flag: o2f, hint: (100 * y[O2] / sat).toFixed(0) + ' % of the ' + sat.toFixed(2) + ' mg/L the water can hold' },
-      { label: 'O₂ made − O₂ used', value: (f.o2make - f.o2use).toFixed(1), unit: 'mg/h', hint: 'the air adds ' + f.exO2.toFixed(1) + ' mg/h' },
+      { label: 'O₂ made − O₂ used', value: (f.o2make - f.o2use).toFixed(1), unit: 'mg/h', hint: (f.exO2 < 0 ? 'the air takes ' : 'the air adds ') + Math.abs(f.exO2).toFixed(1) + ' mg/h' },
       { label: 'pH · free CO₂', value: f.pH.toFixed(2), hint: f.co2.toFixed(2) + ' mg/L CO₂' },
       { label: 'Toxic part of the ammonia', value: f.fa.toFixed(3), unit: 'mg/L', flag: faF, hint: 'the toxic share of ' + tan.toFixed(2) + ' mg/L total — more at high pH and warmth' },
       { label: 'Nitrite NO₂⁻', value: n2.toFixed(2), unit: 'mg/L', flag: n2 > 5 ? 'crit' : n2 > 0.5 ? 'warn' : 'ok' },
@@ -1880,7 +1880,7 @@
     }, { focus: [0, -0.05, 0.15], radius: 0.6, frame: [[-0.31, -0.15, 0.045], [0.46, 0.0, 0.375]], view: { theta: -1.5708, phi: 0.15 } });
     G.draw(g, S, sc, { bg: BG });
     const q = S.net.p; G.handle(g, S, [q[0], q[1], q[2]], 'net');
-    const L = []; if (tag && !p.removeTag) L.push({ at: tag.p, text: p.leader ? 'the leader' : 'the tagged fish', r: 12, colour: '#FFD36B', side: 'b' }); if (p.predator) L.push({ at: S.pred.p, text: 'angelfish, hunting', sub: S.caught + ' caught · confused ' + S.confused + '×', r: 14, side: 't', colour: '#FFB3A0' }); if (!nar) L.push({ at: [q[0] + 0.10, q[1] - 0.13, q[2] + 0.075], text: 'hand net', side: 'r' }); G.labels(g, S, L);
+    const L = []; if (tag && !p.removeTag) L.push({ at: tag.p, text: p.leader ? 'the leader' : 'the tagged fish', r: 12, colour: '#E8EEF6', side: 'b' }); if (p.predator) L.push({ at: S.pred.p, text: 'angelfish, hunting', sub: S.caught + ' caught · confused ' + S.confused + '×', r: 14, side: 't', colour: '#FFB3A0' }); if (!nar) L.push({ at: [q[0] + 0.10, q[1] - 0.13, q[2] + 0.075], text: 'hand net', side: 'r' }); G.labels(g, S, L);
     K0.header(g, p.leader ? (p.removeTag ? 'The leader is gone, and the school falls apart: order ' + o.phi.toFixed(2) : 'Everyone follows the tagged fish: order ' + o.phi.toFixed(2)) : p.removeTag ? 'The tagged fish is netted out, and the school swims on: order ' + o.phi.toFixed(2) : o.phi > 0.6 ? 'The school swims as one: order ' + o.phi.toFixed(2) : 'The school has broken up: order ' + o.phi.toFixed(2),
       'Order is 1 when every fish points the same way, near 0 when none agree · drag the net through the school, or catch the tagged fish with it');
   }
@@ -2132,7 +2132,7 @@
       return [
         { label: 'Carbon · window', value: cw.toFixed(3), unit: 'mg', flag: 'accent', hint: 'no change since sealing' },
         { label: 'Carbon · cupboard', value: cd.toFixed(3), unit: 'mg', hint: 'no change since sealing' },
-        { label: 'Carbon · open globe', value: MODEL.carbon(S.openJar).toFixed(3), unit: 'mg', hint: 'change ' + (MODEL.carbon(S.openJar) - S.c0.open).toFixed(3) + ' mg — CO₂ crosses the open neck' },
+        { label: 'Carbon · open globe', value: MODEL.carbon(S.openJar).toFixed(3), unit: 'mg', hint: Math.abs(MODEL.carbon(S.openJar) - S.c0.open) < 0.005 ? 'no change yet — CO₂ can cross the open neck' : 'change ' + (MODEL.carbon(S.openJar) - S.c0.open).toFixed(2) + ' mg — CO₂ crosses the open neck' },
         { label: 'O₂ · window', value: S.sphere.y[O2].toFixed(2), unit: 'mg/L', flag: S.sphere.y[O2] < 2.5 ? 'crit' : 'ok' },
         { label: 'O₂ · cupboard', value: S.dark.y[O2].toFixed(2), unit: 'mg/L', flag: S.dark.y[O2] < 2.5 ? 'crit' : S.dark.y[O2] < 5 ? 'warn' : 'ok' },
         { label: 'Shrimp alive', value: Math.round(S.sphere.y[NF]) + ' · ' + Math.round(S.dark.y[NF]), hint: 'window · cupboard, of ' + p.shrimp + ' in each' },
@@ -2150,7 +2150,7 @@
         { label: kind === 'carbon' ? 'Left the tank (air, water change)' : 'Left as heat', value: String(gone) },
         { label: 'Moves made so far', value: String((S.tr || []).reduce((a, t) => a + t.hops, 0)) },
         { label: 'Most are in', value: Object.keys(counts).sort((a, b) => counts[b] - counts[a])[0] ? names[Object.keys(counts).sort((a, b) => counts[b] - counts[a])[0]] : '—' },
-        { label: kind === 'carbon' ? 'How long an atom stays dissolved' : 'How long a joule stays as warmth', value: tot > 0 ? (1 / tot).toFixed(1) : '∞', unit: 'h', hint: D && D[1] ? 'tracers measured ' + (D[0] / D[1]).toFixed(1) + ' h over ' + D[1] + ' stays' : 'no completed stays yet' },
+        { label: kind === 'carbon' ? 'How long an atom stays dissolved' : 'How long a joule stays as warmth', value: tot > 0 ? (1 / tot).toFixed(1) : '∞', unit: 'h', hint: D && D[1] ? 'tracers measured ' + (D[0] / D[1]).toFixed(1) + ' h over ' + D[1] + ' stays' : 'at the rates right now — it changes with the light' },
         { label: 'Clock', value: clockStr(S.hours).text }
       ];
     }
