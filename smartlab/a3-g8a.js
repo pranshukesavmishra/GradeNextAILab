@@ -342,4 +342,16 @@
       const ws = K.plane(1.58, 0.98, 'gloss', { in: g, m: { color: '#0F1A22', roughness: 0.05, side: T.DoubleSide } }); ws.position.set(1.945, 0, 1.775); ws.rotation.set(0, 0.843, 0); ws.rotateZ(Math.PI / 2); }
     g.wheels = []; for (const x of [-1.7, 1.75]) for (const s of [-1, 1]) if (!gl) g.wheels.push(A.wheel(K, 0.36, 0.2, { in: g, at: [x, s * 0.90, 0.36], flip: s > 0 })); g.roll = x => g.wheels.forEach(w => w.roll(x)); return g;
   };
+
+  /* everything in a group as one shape, so that ghosts of it cost one draw. k leaves out small parts below that size */
+  A.bake = (K, g, o) => {
+    o = o || {}; g.updateMatrixWorld(true); const T = K.T, inv = new T.Matrix4().copy(g.matrixWorld).invert(), M = new T.Matrix4(), P = [], N = [], v = new T.Vector3(), nm = new T.Matrix3();
+    g.traverse(m => { if (!m.isMesh || m.isInstancedMesh || !m.visible || (o.skip && o.skip(m))) return; const q = m.geometry, p = q.attributes.position, n = q.attributes.normal, I = q.index; if (o.min) { q.computeBoundingSphere(); if (q.boundingSphere.radius < o.min) return; } M.multiplyMatrices(inv, m.matrixWorld); nm.getNormalMatrix(M); const c = I ? I.count : p.count; for (let i = 0; i < c; i++) { const k = I ? I.getX(i) : i; v.fromBufferAttribute(p, k).applyMatrix4(M); P.push(v.x, v.y, v.z); if (n) v.fromBufferAttribute(n, k).applyMatrix3(nm).normalize(); else v.set(0, 0, 1); N.push(v.x, v.y, v.z); } });
+    const r = new T.BufferGeometry(); r.setAttribute('position', new T.BufferAttribute(new Float32Array(P), 3)); r.setAttribute('normal', new T.BufferAttribute(new Float32Array(N), 3)); return r;
+  };
+  /* ghosts: pale copies left hanging. .put(i, x, y, z, heading, size) .done(n) */
+  A.ghosts = (K, n, geo, colour, o) => { o = o || {}; const T = K.T, m = new T.ShaderMaterial({ transparent: true, depthWrite: false, side: T.FrontSide, uniforms: { c: { value: new T.Color(colour) }, a: { value: o.alpha || 0.5 } }, vertexShader: 'varying vec3 vN; varying vec3 vP; void main(){ vec4 p = instanceMatrix * vec4(position, 1.0); vec3 n = mat3(instanceMatrix) * normal; vec4 q = modelViewMatrix * p; vN = normalize(normalMatrix * n); vP = q.xyz; gl_Position = projectionMatrix * q; }', fragmentShader: 'uniform vec3 c; uniform float a; varying vec3 vN; varying vec3 vP; void main(){ float f = 1.0 - abs(dot(normalize(vN), normalize(vP))); gl_FragColor = vec4(c * (0.75 + 0.5 * f), a * (0.30 + 0.9 * f)); }' });
+    const s = K.swarm(n, geo, m, { in: o.in, cast: false, receive: false, order: 3 }), q = new T.Quaternion(), up = new T.Vector3(0, 0, 1); s.put = (i, x, y, z, h, k) => { q.setFromAxisAngle(up, h || 0); s.at(i, x, y, z, k == null ? 1 : k, q.clone()); }; s.done(0); return s; };
+  /* a bench meter drawn k times too big, for a stage as big as a landscape */
+  A.bigMeter = (K, title, k, o) => { const m = K.meter(title, o); m.scale.setScalar(k); return m; };
 })();

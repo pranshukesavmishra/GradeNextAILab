@@ -1,0 +1,1015 @@
+/* ============================================================
+   8A-1 · THE MOTION TRACK — Describing motion · Acceleration and motion graphs
+   (California Integrated Science, Grade 8 · Unit A, topics A1 and A2 · MS-PS2-2)
+
+   Seven places, not one track. In all of them a ghost is a pale copy of the
+   moving thing left behind at equal ticks of time, a green arrow is velocity,
+   and an orange arrow is acceleration: the velocity gained each second.
+     rover   two roads on Mars to one rock: distance, displacement, velocity
+     ribbon  a lift on a 326 m cliff draws its own position-time graph
+     frames  one ball popped up in a moving train, seen from two places
+     pass    a van over a mountain pass against a van that never changes speed
+     area    a velocity-time line whose area stacks up under the lift
+     drop    132 m down a shaft that can be emptied of air
+     brake   stopping inside your own headlights
+   Drawn in GL3 with the unit's own apparatus, a3-g8a.js.
+   ============================================================ */
+(function (L) {
+  'use strict';
+  const { clamp, lerp, Camera } = L;
+
+  /* ============================================================
+     THE MODEL — SI units (m, s, m/s) inside; no drawing, no page.
+     Every state is a plain object; every step function changes it and hands it back.
+     ============================================================ */
+  const lim = (x, a, b) => x < a ? a : x > b ? b : x;
+  const MPH = 0.44704;                                          // m/s in one mile an hour (exact)
+  const memo = {};                                              // small stores of finished runs, by the settings that made them
+  function kept(name, key, make) {
+    const m = memo[name] || (memo[name] = new Map());
+    if (!m.has(key)) { if (m.size > 23) m.delete(m.keys().next().value); m.set(key, make()); }
+    return m.get(key);
+  }
+
+  /* ============================================================
+     ROVER — two roads round a crater. The ground is invented; the top speed is a real rover's
+     ============================================================ */
+  const MARS = {
+    lander: [0, 0], rock: [100, 0], cx: 50, cy: 0,
+    rim: 29, floorR: 12, rimH: 2.5, floorZ: -7, skirt: 7,       // m: rim crest radius, flat floor radius, rim height, floor, width of the outer bank
+    limit: 30,                                                  // degrees: the rover stops itself on anything steeper (estimate)
+    top: 4.2                                                    // cm/s (JPL robotics, 2023 Rapid Traverse)
+  };
+  const PEGS = { a1x: 5, a1y: 47, a2x: 42, a2y: 71, a3x: 80, a3y: 45 };   // the opening road A: 190 m, and nowhere farther than 100 m from the lander
+  const PEGS_B = [[18, -23.5], [50, -37], [82, -23.5]];             // road B, fixed, 130 m
+  function marsZ(x, y) {
+    const r = Math.hypot(x - MARS.cx, y - MARS.cy);
+    let bowl, sand = 1;
+    if (r >= MARS.rim) { const u = (r - MARS.rim) / MARS.skirt; bowl = MARS.rimH * Math.exp(-u * u); }
+    else {
+      const u = lim((r - MARS.floorR) / (MARS.rim - MARS.floorR), 0, 1), s = u * u * (3 - 2 * u);
+      bowl = MARS.floorZ + (MARS.rimH - MARS.floorZ) * s; sand = 0.25 + 0.75 * s;   // little dune sand lies in the crater
+    }
+    const dunes = 0.42 * Math.sin(0.21 * x + 0.09 * y + 0.7) + 0.35 * Math.sin(0.13 * y - 0.08 * x + 2.1) + 0.16 * Math.sin(0.31 * y + 0.17 * x);
+    return bowl + sand * dunes;
+  }
+  function marsSlope(x, y) {                                    // degrees, the steepest way down at that point
+    const e = 0.1;
+    return Math.atan(Math.hypot(marsZ(x + e, y) - marsZ(x - e, y), marsZ(x, y + e) - marsZ(x, y - e)) / (2 * e)) * 180 / Math.PI;
+  }
+  function road(points) {
+    /* a smooth curve through the points (centripetal Catmull–Rom, which makes no loops or cusps between pegs),
+       measured finely, then set down again every half metre */
+    const Q = [];
+    for (const q of points) { const l = Q[Q.length - 1]; if (!l || Math.hypot(q[0] - l[0], q[1] - l[1]) > 0.5) Q.push([q[0], q[1]]); else if (q === points[points.length - 1] && Q.length > 1) Q[Q.length - 1] = [q[0], q[1]]; }
+    if (Q.length < 2) Q.push([Q[0][0] + 0.5, Q[0][1]]);
+    const n = Q.length, G = [[2 * Q[0][0] - Q[1][0], 2 * Q[0][1] - Q[1][1]], ...Q, [2 * Q[n - 1][0] - Q[n - 2][0], 2 * Q[n - 1][1] - Q[n - 2][1]]];
+    const X = [Q[0][0]], Y = [Q[0][1]], S = [0];
+    for (let i = 1; i < n; i++) {
+      const a = G[i - 1], b = G[i], c = G[i + 1], d = G[i + 2], k = (u, w) => Math.sqrt(Math.hypot(w[0] - u[0], w[1] - u[1]));
+      const t1 = k(a, b), t2 = t1 + k(b, c), t3 = t2 + k(c, d), m = Math.max(8, Math.ceil(Math.hypot(c[0] - b[0], c[1] - b[1]) / 0.1));
+      for (let j = 1; j <= m; j++) {
+        const t = t1 + (t2 - t1) * j / m, at = [0, 0];
+        for (let e = 0; e < 2; e++) {
+          const A1 = ((t1 - t) * a[e] + t * b[e]) / t1, A2 = ((t2 - t) * b[e] + (t - t1) * c[e]) / (t2 - t1), A3 = ((t3 - t) * c[e] + (t - t2) * d[e]) / (t3 - t2);
+          const B1 = ((t2 - t) * A1 + t * A2) / t2, B2 = ((t3 - t) * A2 + (t - t1) * A3) / (t3 - t1);
+          at[e] = ((t2 - t) * B1 + (t - t1) * B2) / (t2 - t1);
+        }
+        const q = X.length - 1; S.push(S[q] + Math.hypot(at[0] - X[q], at[1] - Y[q])); X.push(at[0]); Y.push(at[1]);
+      }
+    }
+    const len = S[S.length - 1], N = Math.max(2, Math.round(len / 0.5)), P = [];
+    for (let i = 0, j = 0; i <= N; i++) {
+      const s = len * i / N; while (j < S.length - 2 && S[j + 1] < s) j++;
+      const f = lim((s - S[j]) / (S[j + 1] - S[j] || 1), 0, 1);
+      P.push([X[j] + (X[j + 1] - X[j]) * f, Y[j] + (Y[j + 1] - Y[j]) * f, s]);
+    }
+    const H = P.map((q, i) => { const a = P[Math.max(0, i - 1)], b = P[Math.min(N, i + 1)]; return Math.atan2(b[1] - a[1], b[0] - a[0]); });
+    const at = s => {
+      const u = lim(s / len, 0, 1) * N, i = Math.min(N - 1, Math.floor(u)), f = u - i;
+      const dh = Math.atan2(Math.sin(H[i + 1] - H[i]), Math.cos(H[i + 1] - H[i]));
+      return { x: P[i][0] + (P[i + 1][0] - P[i][0]) * f, y: P[i][1] + (P[i + 1][1] - P[i][1]) * f, h: H[i] + dh * f };
+    };
+    let steep = Infinity, worst = 0;                            // where the road first gets too steep, and its steepest place
+    for (const q of P) { const a = marsSlope(q[0], q[1]); if (a > worst) worst = a; if (a > MARS.limit && steep === Infinity) steep = q[2]; }
+    return { P, len, at, steep, worst };
+  }
+  const roadA = p => kept('roadA', [p.a1x, p.a1y, p.a2x, p.a2y, p.a3x, p.a3y].join(), () => road([MARS.lander, [p.a1x, p.a1y], [p.a2x, p.a2y], [p.a3x, p.a3y], MARS.rock]));
+  const roadB = () => kept('roadB', 'b', () => road([MARS.lander, ...PEGS_B, MARS.rock]));
+  function roverPut(o, r) {                                     // from metres driven to a place on the ground
+    const home = o.s > r.len, q = r.at(home ? 2 * r.len - o.s : o.s);
+    o.x = q.x; o.y = q.y; o.h = home ? q.h + Math.PI : q.h; o.out = !home; o.disp = Math.hypot(q.x, q.y);
+    return o;
+  }
+  function roverStart(p) {
+    const one = r => roverPut({ s: 0, x: 0, y: 0, h: 0, v: p.rv / 100, stop: p.rv > 0 ? null : 'still', out: true, disp: 0, t: 0 }, r);
+    return { t: 0, a: one(roadA(p)), b: one(roadB()) };
+  }
+  function roverStep(R, p, dt) {
+    /* a rover reaches 4 cm/s within a wheel's breadth, so its speed is steady from the start; each step ends exactly at
+       the rock, at the steep place or at sunset, whichever comes first */
+    const v = p.rv / 100, T = p.sun * 3600, h = lim(T - R.t, 0, dt);
+    for (const k of ['a', 'b']) {
+      const o = R[k], r = k === 'a' ? roadA(p) : roadB();
+      if (o.stop === 'still' && v > 0) o.stop = null;
+      if (o.stop) continue;
+      if (!(v > 0)) { o.v = 0; o.stop = 'still'; o.t = R.t; continue; }
+      const goal = p.trip === 'back' ? 2 * r.len : r.len, end = Math.min(goal, r.steep), need = (end - o.s) / v;
+      o.v = v;
+      if (need <= h) { o.s = end; o.stop = r.steep < goal ? 'slope' : 'park'; o.t = R.t + need; }
+      else { o.s += v * h; o.t = R.t + h; if (R.t + h >= T) o.stop = 'sunset'; }
+      if (o.stop) o.v = 0;
+      roverPut(o, r);
+    }
+    R.t += h;
+    return R;
+  }
+  function roverEnd(p) {
+    const R = roverStep(roverStart(p), p, p.sun * 3600), f = o => ({ s: o.s, disp: o.disp, stop: o.stop, t: o.t });
+    return { a: f(R.a), b: f(R.b) };
+  }
+
+  /* ============================================================
+     LIFT — 326 m of cliff, at most 5 m/s, speed changed by at most 1 m/s each second (estimate)
+     ============================================================ */
+  const LIFT = { top: 326, vmax: 5, amax: 1, leg: 30 };
+  /* the greatest speed from which the lift can still stop smoothly in d metres (slowing 0.9 m/s each second, easing in the last metre) */
+  function glide(d) {
+    const a = 0.9, k = 0.9, m = Math.abs(d), v = m <= a / (k * k) ? k * m : Math.sqrt(2 * a * (m - a / (2 * k * k)));
+    return Math.min(LIFT.vmax, v) * (d < 0 ? -1 : 1);
+  }
+  const legV = p => [p.v1, p.v2, p.v3].map(v => lim(v, -LIFT.vmax, LIFT.vmax));
+  function legWant(V, t) {
+    /* the programme's order at time t. A change of speed is spread evenly about the join of two legs (half before it,
+       half after), so that it moves no metres: only the start from rest does */
+    if (t >= 3 * LIFT.leg) return 0;
+    const k = Math.floor(t / LIFT.leg);
+    return k < 2 && LIFT.leg * (k + 1) - t <= Math.abs(V[k + 1] - V[k]) / (2 * LIFT.amax) ? V[k + 1] : V[k];
+  }
+  const liftStart = () => ({ t: 0, z: 0, v: 0, a: 0, stop: null, bump: 0, want: 0, lag: 0 });
+  function liftStep(L, p, dt) {
+    const n = Math.max(1, Math.ceil(dt / 0.01 - 1e-9)), h = dt / n, hand = p.mode === 'hand', V = legV(p), T = LIFT.top;
+    for (let i = 0; i < n; i++) {
+      const ask = hand ? glide(lim(p.hand, 0, T) - L.z) : legWant(V, L.t + h / 2);
+      const w = lim(ask, -glide(L.z), glide(T - L.z)), v0 = L.v;         // the stations: it brakes in time for both
+      L.v = v0 + lim(w - v0, -LIFT.amax * h, LIFT.amax * h);
+      L.z += (v0 + L.v) / 2 * h; L.a = (L.v - v0) / h; L.t += h; L.want = ask; L.stop = null;
+      if (L.z < 0.02 && ask <= 0) { L.bump = Math.max(L.bump, L.v < -0.1 ? -L.v : 0); L.z = 0; L.v = 0; L.a = 0; L.stop = 'pit'; }
+      else if (L.z > T - 0.02 && ask >= 0) { L.bump = Math.max(L.bump, L.v > 0.1 ? L.v : 0); L.z = T; L.v = 0; L.a = 0; L.stop = 'top'; }
+      else if (!hand && L.t >= 3 * LIFT.leg && Math.abs(L.v) < 1e-9) { L.v = 0; L.stop = 'end'; }
+    }
+    L.lag = hand ? lim(p.hand, 0, T) - L.z : 0;                 // metres between the hand and the lift
+    return L;
+  }
+  function legEnd(p, k) {                                       // the ideal height at the end of leg k (1, 2, 3): speeds changed in no time
+    let z = 0; const V = legV(p);
+    for (let i = 0; i < k; i++) z = lim(z + V[i] * LIFT.leg, 0, LIFT.top);
+    return z;
+  }
+  const liftRun = p => kept('lift', legV(p).join(), () => {     // the whole programme: true heights at 30, 60, 90 s, true slopes, where it rests
+    const q = { mode: 'prog', v1: p.v1, v2: p.v2, v3: p.v3 }, L = liftStart(), ends = [], best = [0, 0, 0];
+    for (let i = 1; i <= 1100; i++) {
+      liftStep(L, q, 0.1);
+      const t = i / 10, k = Math.floor((t - 1e-9) / 30), u = t - 30 * k;
+      if (k < 3 && u > 4.95 && u < 25.05 && Math.abs(L.v) > Math.abs(best[k])) best[k] = L.v;
+      if (i % 300 === 0 && i <= 900) ends.push(L.z);
+    }
+    return { ends, slopes: best, rest: L.z };
+  });
+  const legTrue = (p, k) => liftRun(p).ends[k - 1];
+  /* the slope of the line on each leg, m/s with its sign: read on the steady part, 5 to 25 s into the leg. It is 0 where the pit or the top holds the lift */
+  const slopes = p => liftRun(p).slopes.slice();
+
+  /* ============================================================
+     AREA — the same lift, driven by a velocity line with four corners at 0, 20, 40 and 60 s
+     ============================================================ */
+  const corners = p => [p.c0, p.c1, p.c2, p.c3];
+  function areaV(p, t) {
+    const c = corners(p), u = lim(t, 0, 60) / 20, k = Math.min(2, Math.floor(u));
+    return c[k] + (c[k + 1] - c[k]) * (u - k);
+  }
+  function areaZ(p, t) {                                        // the area between line and axis so far, metres; below the axis it counts as taken away
+    const T = lim(t, 0, 60); let z = 0;
+    for (let k = 0; k < 3 && T > 20 * k; k++) { const b = Math.min(T, 20 * (k + 1)); z += (areaV(p, 20 * k) + areaV(p, b)) / 2 * (b - 20 * k); }
+    return z;
+  }
+  const areaStart = p => ({ t: 0, z: 0, v: Math.max(0, p.c0), line: p.c0, a: (p.c1 - p.c0) / 20, stop: p.c0 < 0 ? 'pit' : null, bump: Math.max(0, -p.c0), lost: 0, max: 0 });
+  function areaStep(L, p, dt) {
+    /* the line sets the lift's velocity at every moment. Each step is cut at the corners and where the line crosses zero,
+       so every piece is one arc of a parabola and the step is exact. In the pit the buffer holds the lift until the line is above zero again */
+    const c = corners(p), end = Math.min(60, L.t + dt), cut = [end];
+    for (let k = 0; k < 3; k++) {
+      cut.push(20 * k); if (c[k] * c[k + 1] < 0) cut.push(20 * k + 20 * c[k] / (c[k] - c[k + 1]));
+    }
+    cut.sort((a, b) => a - b);
+    for (const t1 of cut) {
+      if (t1 <= L.t || t1 > end) continue;
+      const t0 = L.t, v0 = areaV(p, t0), v1 = areaV(p, t1), z = L.z + (v0 + v1) / 2 * (t1 - t0);
+      if (z < 1e-9) {                                           // it is in the pit by the end of this piece: how fast did it meet the buffer?
+        if (L.z > 1e-9) { const g = (v1 - v0) / (t1 - t0), sq = Math.sqrt(Math.max(0, v0 * v0 - 2 * g * L.z)); if (sq > 0.01) L.bump = Math.max(L.bump, sq); }
+        L.lost += Math.max(0, -z); L.z = 0;
+      } else L.z = lim(z, 0, LIFT.top);
+      if (L.z > L.max) L.max = L.z;
+      L.t = t1;
+    }
+    const k = Math.min(2, Math.floor(L.t / 20)), held = L.z <= 1e-9 && areaV(p, L.t) < 0;
+    L.line = areaV(p, L.t); L.v = held ? 0 : L.line; L.a = held ? 0 : (c[k + 1] - c[k]) / 20;
+    L.stop = L.t >= 60 ? 'end' : held ? 'pit' : null;
+    return L;
+  }
+  function areaEnd(p) {
+    const L = areaStep(areaStart(p), p, 60), off = L.z - p.deck;
+    return { z: L.z, v: L.v, max: L.max, bump: L.bump, lost: L.lost, off, over: L.max > p.deck + 1, moving: Math.abs(L.v) > 0.05, ok: Math.abs(off) <= 1 && Math.abs(L.v) <= 0.05 };
+  }
+  function blocks(p) {
+    /* the sheet of glass is ruled into cells 10 s wide and 1 m/s tall, worth 10 m each. share = the part of a cell that lies between
+       the line and the axis (1 = a whole block; less where the slanting line cuts it). v0 is the cell's edge nearer the axis. */
+    const B = [], above = (a, b, j) => {                        // mean over the column of how far a straight line a→b stands above j, at most 1
+      const F = x => { const u = lim(x - j, 0, 1); return u * u / 2 + Math.max(0, x - j - 1); };
+      return Math.abs(b - a) < 1e-9 ? lim(a - j, 0, 1) : (F(b) - F(a)) / (b - a);
+    };
+    for (let i = 0; i < 6; i++) {
+      const a = areaV(p, 10 * i), b = areaV(p, 10 * i + 10);
+      for (const sign of [1, -1]) for (let j = 0; j < 5; j++) {
+        const share = above(sign * a, sign * b, j);
+        if (share > 1e-9) B.push({ t0: 10 * i, v0: sign * j, sign, share });
+      }
+    }
+    return B;
+  }
+
+  /* ============================================================
+     FRAMES — one ball, seen from the seat and from the platform. No air is counted inside the train
+     ============================================================ */
+  const POP = {                                                 // heights in m above the popper's mouth, which is level with the cup's rim
+    g: 9.8, ceil: 1.2, table: -0.2, floor: -0.95,               // estimates
+    tableHalf: 0.6, cup: 0.045,                                 // m: half the table's length, the cup's radius (estimates)
+    car: 25.0, wall: 12.0,                                      // carriage length (JR, N700S middle car); popper to the inside of each end wall (estimate)
+    train: 83.3
+  };
+  const popUp = p => p.pop != null ? p.pop : p.up;                 // 'pop' if the lab names it so (the pass also has an 'up')
+  function popStart(p) {
+    return { t: 0, x: 0, z: 0, X: 0, Xt: 0, vx: p.vt + p.along, vz: popUp(p), vt: p.vt, out: null, done: false, top: 0, tl: null, Xl: null, xl: null };
+  }
+  function popStep(B, p, dt) {
+    const n = Math.max(1, Math.ceil(dt / 0.002 - 1e-9)), h = dt / n;
+    for (let i = 0; i < n; i++) {
+      let run = h, v1 = B.vt + p.drv * h;                       // the train: its speed never goes below zero
+      if (v1 < 0) { run = p.drv < 0 ? B.vt / -p.drv : 0; v1 = 0; }
+      B.Xt += (B.vt + v1) / 2 * run; B.vt = v1; B.t += h;
+      if (B.done) { B.X = B.Xt + B.x; B.vx = B.vt; continue; }   // the ball now rides along
+      const z0 = B.z, x0 = B.x;
+      B.X += B.vx * h; B.z += B.vz * h - POP.g * h * h / 2; B.vz -= POP.g * h;
+      B.x = B.X - B.Xt; if (B.z > B.top) B.top = B.z;
+      if (B.z >= POP.ceil && B.vz > 0) { B.z = POP.ceil; B.top = POP.ceil; B.vz *= -0.5; B.out = B.out || 'ceiling'; }
+      if (Math.abs(B.x) >= POP.wall) { B.x = POP.wall * Math.sign(B.x); B.X = B.Xt + B.x; B.vx = B.vt - 0.4 * (B.vx - B.vt); B.out = B.out || 'wall'; }
+      const over = y => z0 > y && B.z <= y, land = (y, what) => {
+        const f = (z0 - y) / (z0 - B.z);
+        B.x = x0 + (B.x - x0) * f; B.z = y; B.X = B.Xt + B.x; B.vx = B.vt; B.vz = 0; B.out = B.out || what; B.done = true;
+        B.tl = B.t - h * (1 - f); B.xl = B.x; B.Xl = B.X - B.vt * h * (1 - f);
+      };
+      const side = B.x < 0 ? 'behind' : 'front';
+      if (over(0) && Math.abs(B.x) <= POP.cup) land(0, 'cup');
+      else if (over(POP.table) && Math.abs(B.x) <= POP.tableHalf) land(POP.table, side);
+      else if (over(POP.floor)) land(POP.floor, side);
+    }
+    return B;
+  }
+  function popEnd(p) {
+    const B = popStart(p); for (let i = 0; i < 400 && !B.done; i++) popStep(B, p, 0.01);
+    return { out: B.out, t: B.tl, x: B.xl, X: B.Xl, top: B.top };
+  }
+
+  /* ============================================================
+     PASS — 500 m of road up, 500 m down. Each leg is driven at one steady speed and the change is taken as instant,
+     so that times and average are exactly distance ÷ speed
+     ============================================================ */
+  const PASS = { leg: 500, all: 1000 };
+  const per = (d, v) => v > 0 ? d / v : Infinity;
+  const legs = p => ({ up: per(PASS.leg, p.up), rest: p.rest, down: per(PASS.leg, p.down) });
+  const passTime = p => { const l = legs(p); return l.up + l.rest + l.down; };
+  const passAvg = p => PASS.all / passTime(p);                     // 0 when it never arrives
+  const passStart = p => ({ t: 0, you: { s: 0, v: p.up, leg: 'up', t1: null }, ghost: { s: 0, v: p.ghost, t1: null }, wait: 0 });
+  function passStep(S, p, dt) {
+    let left = dt; const y = S.you, g = S.ghost;
+    for (let i = 0; i < 4 && left > 0 && y.leg !== 'done'; i++) {
+      if (y.leg === 'rest') {
+        const u = Math.min(left, Math.max(0, p.rest - S.wait)); S.wait += u; left -= u; y.v = 0;
+        if (S.wait >= p.rest - 1e-9) y.leg = 'down';
+      } else {
+        const end = y.leg === 'up' ? PASS.leg : PASS.all, v = y.leg === 'up' ? p.up : p.down, need = per(end - y.s, v);
+        y.v = v;
+        if (need > left) { y.s += v * left; left = 0; }
+        else { y.s = end; left -= need; if (y.leg === 'up') y.leg = 'rest'; else { y.leg = 'done'; y.v = 0; y.t1 = S.t + dt - left; } }
+      }
+    }
+    if (g.t1 == null) {
+      const need = per(PASS.all - g.s, p.ghost); g.v = p.ghost;
+      if (need > dt) g.s += p.ghost * dt; else { g.s = PASS.all; g.t1 = S.t + need; g.v = 0; }
+    }
+    S.t += dt;
+    return S;
+  }
+  /* how fast the way down must be driven for the whole pass to average `avg` m/s; Infinity when the time is already used up */
+  function downFor(p, avg) { const left = PASS.all / avg - per(PASS.leg, p.up) - p.rest; return left > 1e-9 ? PASS.leg / left : Infinity; }
+
+  /* ============================================================
+     DROP — 132 m down the shaft of the Zero Gravity Research Facility (NASA Glenn)
+     ============================================================ */
+  const DROP = {
+    H: 132, g: { earth: 9.8, mars: 3.7, moon: 1.6 },
+    top: { bowling: 78, tennis: 22, shuttle: 6.8 }              // m/s in full air; shuttlecock Peastrel et al. 1980; the two balls are estimates
+  };
+  const airOf = p => p.place === 'earth' ? lim(p.air, 0, 100) / 100 : 0;
+  const dropAcc = (p, obj, v) => DROP.g[p.place] * (1 - airOf(p) * v * v / (DROP.top[obj] * DROP.top[obj]));
+  const topSpeed = (p, obj) => airOf(p) > 0 ? DROP.top[obj] / Math.sqrt(airOf(p)) : Infinity;
+  function dropStart(p) {
+    const one = obj => ({ y: 0, v: 0, a: dropAcc(p, obj, 0), land: false, tl: null, vl: null, sec: [0], t: 0 });
+    return { t: 0, l: one(p.objL), r: one(p.objR), gate: { l: null, r: null, at: p.gate } };
+  }
+  function dropStep(D, p, dt) {
+    if (D.gate.at !== p.gate) D.gate = { l: null, r: null, at: p.gate };      // a gate that is moved starts afresh
+    const end = D.t + dt;
+    for (const k of ['l', 'r']) {
+      const o = D[k], obj = k === 'l' ? p.objL : p.objR;
+      while (!o.land && o.t < end - 1e-9) {
+        const h = Math.min(0.005, end - o.t, o.sec.length - o.t);
+        const a0 = dropAcc(p, obj, o.v), vm = o.v + a0 * h / 2, v1 = o.v + dropAcc(p, obj, vm) * h, y1 = o.y + (o.v + 4 * vm + v1) / 6 * h;
+        const when = y => (y - o.y) / (y1 - o.y);
+        if (o.y < p.gate && y1 >= p.gate) D.gate[k] = o.v + (v1 - o.v) * when(p.gate);
+        if (y1 >= DROP.H) { const f = when(DROP.H); o.vl = o.v + (v1 - o.v) * f; o.tl = o.t + h * f; o.y = DROP.H; o.v = 0; o.a = 0; o.land = true; break; }
+        o.y = y1; o.v = v1; o.t += h; o.a = dropAcc(p, obj, v1);
+        if (o.sec.length - o.t < 1e-9) { o.t = o.sec.length; o.sec.push(v1); }
+      }
+    }
+    D.t = end;
+    return D;
+  }
+  const dropEnd = p => kept('drop', [p.air, p.place, p.objL, p.objR, p.gate].join(), () => {
+    const D = dropStart(p); while (!(D.l.land && D.r.land) && D.t < 60) dropStep(D, p, 0.25);
+    const f = o => ({ tl: o.tl, vl: o.vl, sec: o.sec.slice() });
+    return { l: f(D.l), r: f(D.r), gate: { l: D.gate.l, r: D.gate.r } };
+  });
+  /* the speed gained in the n-th second (n = 1, 2, …), m/s; null once it has landed before that second is over */
+  function gained(p, who, n) { const s = dropEnd(p)[who === 'l' ? 'l' : 'r'].sec; return n >= 1 && n < s.length ? s[n] - s[n - 1] : null; }
+  const speedAt = (p, who, y) => dropEnd(Object.assign({}, p, { gate: y })).gate[who === 'l' ? 'l' : 'r'];
+
+  /* ============================================================
+     BRAKE — reaction, then a steady loss of speed. 0.67 s and 6.55 m/s² reproduce the UK Highway Code's table (rule 126)
+     ============================================================ */
+  const BRAKE = {
+    a: { dry: 6.55, wet: 6.55 / 2, ice: 6.55 / 10 },            // m/s lost each second: wet road twice the distance, ice ten times
+    light: { low: 30, high: 107 }, mphA: 20, react: 0.67         // m (California Vehicle Code 24407: 100 ft and 350 ft)
+  };
+  function stopping(mph, react, on) {
+    const v = mph * MPH, think = v * react, brake = v * v / (2 * BRAKE.a[on]);
+    return { think, brake, total: think + brake };
+  }
+  /* x = 0 is where the driver first can see the tree: the tree has just come into the headlights, or was in them all along. So the
+     tree stands at x = min(tree, light range) and both cars start at x = −max(0, tree − light range), still in the dark. */
+  const sight = p => Math.min(p.tree, BRAKE.light[p.lights]);
+  function brakeStart(p) {
+    const d = sight(p), one = mph => ({ x: d - p.tree, v: mph * MPH, a: 0, phase: d < p.tree ? 'cruise' : 'react', x0: 0, x1: mph * MPH * p.react, hitV: null, t1: null });
+    return { t: 0, tree: d, start: d - p.tree, a: one(BRAKE.mphA), b: one(p.mph) };
+  }
+  function brakeStep(C, p, dt) {
+    const acc = BRAKE.a[p.road];
+    for (const k of ['a', 'b']) {
+      const o = C[k]; let left = dt;
+      for (let i = 0; i < 4 && left > 1e-12 && o.phase !== 'stop' && o.phase !== 'hit'; i++) {
+        if (o.phase === 'brake') {
+          const ts = o.v / acc, gap = C.tree - o.x, reach = o.v * o.v / (2 * acc);
+          const need = reach > gap ? (o.v - Math.sqrt(Math.max(0, o.v * o.v - 2 * acc * gap))) / acc : ts, h = Math.min(left, need);
+          o.x += o.v * h - acc * h * h / 2; o.v = Math.max(0, o.v - acc * h); o.a = -acc; left -= h;
+          if (need <= h) {
+            o.t1 = C.t + dt - left; o.a = 0;
+            if (reach > gap) { o.phase = 'hit'; o.hitV = o.v; o.x = C.tree; } else o.phase = 'stop';
+            o.v = 0;
+          }
+        } else {
+          const to = o.phase === 'cruise' ? Math.min(o.x0, C.tree) : Math.min(o.x1, C.tree), need = (to - o.x) / o.v, h = Math.min(left, need);
+          o.x += o.v * h; left -= h; o.a = 0;
+          if (need <= h) {
+            o.x = to;
+            if (to >= C.tree && (o.phase === 'cruise' || o.x1 >= C.tree)) { o.hitV = o.v; o.v = 0; o.phase = 'hit'; o.t1 = C.t + dt - left; }
+            else o.phase = o.phase === 'cruise' ? 'react' : 'brake';
+          }
+        }
+      }
+    }
+    C.t += dt;
+    return C;
+  }
+  function brakePress(C, p) {                                   // the student calls "brake" before the lights find the tree: the reaction starts here
+    for (const k of ['a', 'b']) { const o = C[k]; if (o.phase === 'cruise') { o.phase = 'react'; o.x0 = o.x; o.x1 = o.x + o.v * p.react; } }
+    return C;
+  }
+  function brakeEnd(p) {
+    const C = brakeStep(brakeStart(p), p, 1000), f = o => ({ x: o.x, phase: o.phase, hitV: o.hitV, x1: o.x1, t1: o.t1 });
+    return { tree: C.tree, a: f(C.a), b: f(C.b) };
+  }
+  function fastest(p) {                                         // mph: the greatest speed that stops inside the lights
+    const a = BRAKE.a[p.road], r = p.react;
+    return a * (Math.sqrt(r * r + 2 * BRAKE.light[p.lights] / a) - r) / MPH;
+  }
+  /* the numbers of the prediction's options: car A's braking distance (same), stretched as the speed is (double), stretched as the
+     speed is, twice over (four), and the metres of B's reaction, which are no part of braking */
+  function brakeOptions(p) {
+    const k = p.mph / BRAKE.mphA, a = stopping(BRAKE.mphA, p.react, p.road).brake;
+    return { times: k, same: a, double: a * k, four: a * k * k, react: stopping(p.mph, p.react, p.road).think };
+  }
+
+  /* ============================================================
+     ANSWER — the right option of each prediction, worked out from the settings. ANSWER(p, 'rover') gives one id;
+     with no name and no p.setup it gives all seven
+     ============================================================ */
+  const ANS = {
+    rover(p) {                                                  // the same = within 1 m; zero = both within 1 m of the lander
+      const e = roverEnd(p), a = e.a.disp, b = e.b.disp;
+      return a < 1 && b < 1 ? 'zero' : Math.abs(a - b) <= 1 ? 'same' : a > b ? 'A' : 'B';
+    },
+    ribbon(p) {                                                 // the slopes the lift really makes; equal = within 0.2 m/s
+      const s = slopes(p).map(Math.abs), m = Math.max(...s), top = s.filter(v => m - v <= 0.2);
+      return top.length > 1 ? 'tie' : 'l' + (s.indexOf(m) + 1);
+    },
+    frames(p) { const o = popEnd(p).out; return o === 'ceiling' || o === 'wall' ? 'hits' : o; },
+    pass(p) {                                                   // together = finish times within 1 %; a van that never arrives has lost
+      const y = passTime(p), g = per(PASS.all, p.ghost);
+      return y === Infinity && g === Infinity ? 'tie' : y < Infinity && Math.abs(y - g) <= 0.01 * Math.min(y, g) ? 'tie' : y < g ? 'you' : 'ghost';
+    },
+    area(p) {                                                   // what the lift does from 40 to 60 s, the pit included; less than 0.1 m is standing still
+      const L = areaStep(areaStart(p), p, 40); let up = 0, dn = 0;
+      for (let i = 0; i < 200; i++) { const z = L.z; areaStep(L, p, 0.1); if (L.z > z) up += L.z - z; else dn += z - L.z; }
+      return up > 0.1 && dn > 0.1 ? 'turn' : up > 0.1 ? 'up' : dn > 0.1 ? 'down' : 'still';
+    },
+    drop(p, who) {                                              // 4th second against the 1st: same = within 3 %, almost nothing = under 5 %
+      const r = gained(p, who || 'r', 4) / gained(p, who || 'r', 1);
+      return r > 1.03 ? 'more' : r >= 0.97 ? 'same' : r >= 0.05 ? 'less' : 'none';
+    },
+    brake(p) {                                                  // B's braking distance, worked out, against the options; within 5 %
+      const o = brakeOptions(p), b = stopping(p.mph, p.react, p.road).brake;
+      return ['same', 'double', 'four'].find(k => Math.abs(b / o[k] - 1) < 0.05) || 'four';
+    }
+  };
+  function ANSWER(p, which) {
+    const w = which || p.setup;
+    if (w) return ANS[w](p);
+    const all = {}; for (const k of Object.keys(ANS)) all[k] = ANS[k](p);
+    return all;
+  }
+
+  /* ============================================================
+     THE RUN — one step function for the seven places
+     ============================================================ */
+  const kit = () => window.KITMS, A3 = () => window.A3_8A;
+  const RATE = { rover: 250, ribbon: 5, frames: 0.1, pass: 8, area: 3, drop: 0.5, brake: 0.4 };       // seconds of the scene in one second of yours
+  const P0 = Object.assign({ setup: 'rover' }, PEGS, { rv: 4.2, sun: 2, trip: 'one', peel: 0,
+    mode: 'prog', v1: 4, v2: 1.5, v3: -5, hand: 0,
+    vt: 10, pop: 4, along: 0, drv: 0, stand: 'platform',
+    up: 5, rest: 0, down: 15, ghost: 10,
+    c0: 0, c1: 4, c2: 4, c3: 0, deck: 160,
+    air: 100, place: 'earth', objL: 'bowling', objR: 'shuttle', gate: 60,
+    mph: 40, react: 0.67, road: 'dry', lights: 'high', tree: 60 });
+  const preset = o => Object.assign({}, P0, { pre: 1 }, o);
+  const HOME = { rover: [-1.5, 0.60], ribbon: [-1.57, 0.05], frames: [-1.62, 0.10], pass: [-1.57, 0.36], area: [-1.57, 0.05], drop: [-1.57, 0.03], brake: [-1.0, 0.30] };
+  function setup(S) {
+    const p = S.p;
+    if (!S.cam || S.camFor !== p.setup) { const H = HOME[p.setup]; S.cam = Camera({ theta: H[0], phi: H[1], dist: 1, target: [0, 0, 0], fov: 0.62 }); S.camFor = p.setup; S.cam.minDist = { ribbon: 1, area: 1, frames: 2 }[p.setup] || 12; S.cam.maxDist = { ribbon: 22, area: 26, frames: 90 }[p.setup] || 700; S.zoom = null; }
+    S.ta = 0; S.over = false; S.hist = []; S.gh = []; S.gh2 = [];
+    if (p.setup === 'rover') { p.peel = 0; S.peel = 0; S.R = roverStart(p); S.hist = [[0, 0, 0, 0, 0]]; S.gh = [Object.assign({}, S.R.a)]; S.gh2 = [Object.assign({}, S.R.b)]; }
+    if (p.setup === 'ribbon') { if (p.mode === 'hand') p.hand = 0; S.L = liftStart(p); S.hist = [[0, 0, 0]]; S.fast = 0; S.asked = 0; }
+    if (p.setup === 'frames') { S.B = popStart(p); S.pre = 0.16; }
+    if (p.setup === 'pass') { S.V = passStart(p); S.hist = [[0, 0, 0]]; }
+    if (p.setup === 'area') { S.L = areaStart(p); S.hist = [[0, 0, areaV(p, 0)]]; S.fly = []; S.sent = 0; }
+    if (p.setup === 'drop') { S.D = dropStart(p); S.hist = [[0, 0, 0, 0, 0]]; }
+    if (p.setup === 'brake') { S.C = brakeStart(p); S.hist = [[0, S.C.a.v, S.C.b.v, 0, 0]]; }
+  }
+  function step(S, dt) {
+    const p = S.p, k = RATE[p.setup]; S.ta += dt; let h = dt * k; const H = S.hist, last = H[H.length - 1];
+    if (p.setup === 'rover') {
+      S.peel += clamp(p.peel / 100 - S.peel, -dt * 0.9, dt * 0.9);
+      if (S.over) return; const R = S.R; for (let i = 0; i < 4; i++) { roverStep(R, p, h / 4); if (R.t >= 600 * S.gh.length) { if (!R.a.stop) S.gh.push(Object.assign({}, R.a)); else S.gh.push(null); if (!R.b.stop) S.gh2.push(Object.assign({}, R.b)); else S.gh2.push(null); } }
+      if (R.t - last[0] >= 40 || (R.a.stop && R.b.stop)) H.push([R.t, R.a.s, R.a.disp, R.b.s, R.b.disp, R.a.stop ? null : R.a.h, R.a.v]); S.over = !!(R.a.stop && R.b.stop) && (p.rv > 0 || S.ta > 3);
+    } else if (p.setup === 'ribbon') {
+      if (S.over) return; const E = S.L; h = Math.min(h, 90 - E.t); liftStep(E, p, h); S.fast = Math.max(S.fast, Math.abs(E.v)); if (p.mode === 'hand') S.asked = Math.max(S.asked, Math.abs(E.lag));
+      if (E.t - last[0] >= 0.15) H.push([E.t, E.z, E.v]); if (E.t >= 89.999) S.over = true;
+    } else if (p.setup === 'frames') {
+      if (S.over) return; if (S.pre > 0) { S.pre -= h; return; } const B = S.B; popStep(B, p, h); const n = Math.floor(B.t / 0.05 + 1e-6); while (S.gh.length <= n && !B.done) S.gh.push([B.x, B.z, B.X, B.vx, B.vz, B.vt, B.Xt]); H.push([B.t, B.x, B.X, B.z, B.vx, B.vt]); if (B.done && B.t - B.tl > 0.12) S.over = true;
+    } else if (p.setup === 'pass') {
+      const V = S.V; if (S.over) return; passStep(V, p, h); if (V.t - last[0] >= 0.5) H.push([V.t, V.you.s, V.ghost.s]); const never = passTime(p) === Infinity; S.over = V.ghost.t1 != null && (V.you.t1 != null || never && V.t > 60);
+      if (V.t >= 10 * S.gh.length) { S.gh.push(V.you.s); S.gh2.push(V.ghost.s); }
+    } else if (p.setup === 'area') {
+      const E = S.L; S.fly.forEach(f => { f.u += dt / 1.1; }); S.fly = S.fly.filter(f => f.u < 1); if (S.over) return; const t0 = E.t; areaStep(E, p, h); if (E.t - last[0] >= 0.15 || E.t >= 60) H.push([E.t, E.z, areaV(p, E.t)]);
+      /* one small cube of glass for every 2.5 m of area the bar has swept */
+      let sw = S.sent; const v0 = areaV(p, t0), v1 = areaV(p, E.t); sw += Math.abs(v0 + v1) / 2 * (E.t - t0) / 2.5; const n = Math.floor(sw) - Math.floor(S.sent); S.sent = sw; for (let i = 0; i < n; i++) S.fly.push({ u: 0, t: E.t, v: v1 * ((S.fly.length * 0.37 + i * 0.61 + 0.2) % 1), s: v1 < 0 ? -1 : 1, z: E.z, k: S.sent + i }); if (E.t >= 60) S.over = true;
+    } else if (p.setup === 'drop') {
+      const D = S.D; if (S.over) return; if (D.t > 6) h *= 2.4; dropStep(D, p, h); H.push([D.t, D.l.land ? null : D.l.v, D.r.land ? null : D.r.v, D.l.y, D.r.y]); thin(H); const n = Math.floor(D.t / 0.5 + 1e-6); while (S.gh.length <= n) S.gh.push([D.l.land ? null : D.l.y, D.r.land ? null : D.r.y]); S.over = D.l.land && D.r.land;
+    } else {
+      const C = S.C; if (S.over) return; brakeStep(C, p, h); H.push([C.t, C.a.v, C.b.v, C.a.x, C.b.x]); thin(H); const n = Math.floor(C.t / 0.5 + 1e-6); while (S.gh.length <= n) S.gh.push([C.a.t1 != null ? null : C.a.x, C.b.t1 != null ? null : C.b.x]); S.over = C.a.t1 != null && C.b.t1 != null;
+    }
+  }
+  const thin = H => { if (H.length > 900) for (let i = H.length - 2; i > 0; i -= 2) H.splice(i, 1); };
+
+  /* ---------------- words ---------------- */
+  const f0 = v => (Math.abs(v) < 0.5 ? 0 : v).toFixed(0), f1 = v => (Math.abs(v) < 0.05 ? 0 : v).toFixed(1).replace('-', '−'), f2 = v => (Math.abs(v) < 0.005 ? 0 : v).toFixed(2).replace('-', '−'), sg = v => (v > 0.05 ? '+' : '') + f1(v);
+  const num = v => f1(v).replace(/\.0$/, ''), num2 = v => f2(v).replace(/\.?0+$/, '');
+  const clock = s => s < 5400 ? f0(s / 60) + ' min' : Math.floor(s / 3600 + 1e-6) + ' h ' + String(Math.round(s % 3600 / 60)).padStart(2, '0') + ' min';
+  const WAY = ['east', 'north-east', 'north', 'north-west', 'west', 'south-west', 'south', 'south-east'], way = h => WAY[((Math.round(h / (Math.PI / 4)) % 8) + 8) % 8];
+  const OBJ = { bowling: 'bowling ball', tennis: 'tennis ball', shuttle: 'shuttlecock' }, WHERE = { earth: 'Earth', mars: 'Mars', moon: 'the Moon' };
+  const CA = '#FF8F66', CB = '#7CC7FF', GO = '#4FE39A', AC = '#FFA53A', DS = '#C9A2FF', AMB = '#FFC24D', BLU = '#6FC6FF';
+
+  /* ============================================================
+     DRAWING — shared by the seven places
+     ============================================================ */
+  /* the point (a, b) of the plane o + a·u + b·v that lies under the finger */
+  function onPlane(S, e, o, u, v, a, b) {
+    const G = window.GL3, P = (a, b) => G.at(S, [0, 1, 2].map(i => o[i] + a * u[i] + b * v[i]));
+    for (let k = 0; k < 8; k++) { const d = 0.01 * (S.cam.dist || 1), q = P(a, b), qa = P(a + d, b), qb = P(a, b + d), ax = (qa.x - q.x) / d, ay = (qa.y - q.y) / d, bx = (qb.x - q.x) / d, by = (qb.y - q.y) / d, D = ax * by - ay * bx; if (Math.abs(D) < 1e-9) break; const ex = e.x - q.x, ey = e.y - q.y; a += (ex * by - ey * bx) / D; b += (ey * ax - ex * ay) / D; }
+    return [a, b];
+  }
+  const phone = g => g.w < 640;
+  const BG = '#141A24';
+  const setPos = (o, x, y, z) => o.position.set(x, y, z);
+
+  /* ---------------- 1 · two roads on Mars ---------------- metres; rovers drawn 5 times too big */
+  const BIG = 5, TW = 0.98 * BIG;
+  function drawRover(S, g) {
+    const p = S.p, G = window.GL3, K0 = kit(), A = A3(), R = S.R, ra = roadA(p), rb = roadB();
+    const sc = G.scene(S, 'rover', K => {
+      A.dome(K, { r: 1500, low: '#D9AE86', high: '#86604C', glow: '#CFE2EE', sun: [-0.75, 0.6, 0.28] });
+      const near = (x, y, s) => s > 0.6 && (Math.hypot(x, y) < 14 || Math.hypot(x - 100, y) < 13) ;
+      const M = A.mars(K, { z: marsZ, box: [-130, -120, 240, 210], m: 260, n: 230, rocks: 1500, clear: near });
+      for (const [x, y, s, r] of [[-150, 330, 120, 0], [60, 400, 170, 1], [300, 340, 130, 2]]) K.blob(s, (a, b, c) => 0.8 + 0.35 * A.fbm(a * 2 + r, b * 2, c * 2, 4), 'matt', { at: [x, y, -s * 0.72], m: { color: '#A2694A', roughness: 1 }, cast: false });
+      const l = A.lander(K, { at: [-4, 0, marsZ(-4, 0)] }); l.scale.setScalar(3.2);
+      // the rock they are sent to: a dark, layered block with a flag
+      K.blob(5.2, (x, y, z) => (1 + 0.28 * (A.fbm(x * 2 + 4, y * 2, z * 2, 4) - 0.5) * 2) * (1 - 0.32 * Math.abs(z)), 'matt', { at: [103, 6, marsZ(103, 6) + 1.4], m: { color: '#4E4A52', roughness: 0.9, flatShading: true } }); K.rod([103, 6, 4], [103, 6, 13], 0.16, 'aluminium'); K.box([0.1, 4.4, 2.6], 'paper', { at: [103, 3.8, 11.6], m: { color: '#F2F0E8' } });
+      const cleat = A.pic(K, 'cleat', 128, 64, (x, w, h) => { x.clearRect(0, 0, w, h); x.fillStyle = 'rgba(74,40,26,.92)'; x.fillRect(0, 4, w, h - 8); for (let i = 0; i < 4; i++) { x.fillStyle = '#2C1710'; x.fillRect(i * 32 + 4, 6, 15, h - 12); x.fillStyle = '#D29A6C'; x.fillRect(i * 32 + 20, 6, 4, h - 12); } });
+      const trk = n => [-1, 1].map(() => A.ribbon(K, n, 'matt', { m: { color: '#FFFFFF', map: cleat, transparent: true, alphaTest: 0.3, roughness: 1, side: K.T.DoubleSide }, cast: true }));
+      const TA = trk(1200), TB = trk(700), plan = K.swarm(900, 0.55, 'glow', { m: { color: '#FFE2C4' }, cast: false, receive: false }); const planB = K.swarm(400, 0.5, 'glow', { m: { color: '#CFE8FF' }, cast: false, receive: false });
+      const rA = A.rover(K, { name: 'A', stripe: '#C2412E' }), rB = A.rover(K, { name: 'B', stripe: '#2F6FB5' }); [rA, rB].forEach(q => q.scale.setScalar(BIG));
+      const bake = A.bake(K, rA, { min: 0.12 }), gA = A.ghosts(K, 20, bake, '#FFC3A6', { alpha: 0.55 }), gB = A.ghosts(K, 20, bake, '#B9DEFF', { alpha: 0.55 });
+      const vA = Array.from({ length: 18 }, () => K.arrow(GO, 0.42)), vB = Array.from({ length: 12 }, () => K.arrow(GO, 0.42)), vnA = K.arrow(GO, 0.7), vnB = K.arrow(GO, 0.7), dA = K.arrow(DS, 0.85), dB = K.arrow(DS, 0.6);
+      const pegs = [0, 1, 2].map(() => { const q = K.group(); K.rod([0, 0, 0], [0, 0, 7], 0.22, 'aluminium', { in: q }); K.extrude([[0, 0], [4, 1.1], [0, 2.4]], 0.08, 'gloss', { in: q, at: [0, 0, 6.8], rot: [Math.PI / 2, 0, 0], m: { color: '#FFC53D', side: K.T.DoubleSide } }); return q; });
+      const mt = [['A HAS DRIVEN', -14], ['B HAS DRIVEN', 26], ['A’S VELOCITY', 66], ['A’S DISPLACEMENT', 106]].map(([t, x]) => A.bigMeter(K, t, 250, { at: [x + 2, -62, marsZ(x + 2, -62) - 0.5] }));
+      let key = '';
+      return s => {
+        const q = s.p, a = s.R.a, b = s.R.b, RA = roadA(q), RB = roadB(), pl = s.peel, k2 = [q.a1x, q.a1y, q.a2x, q.a2y, q.a3x, q.a3y].join();
+        if (k2 !== key) { key = k2; let n = 0; for (let d = 2; d < RA.len && n < 900; d += 3.2) { const c = RA.at(d); plan.at(n++, c.x, c.y, M.z(c.x, c.y) + 0.6); } plan.done(n); n = 0; for (let d = 2; d < RB.len; d += 3.2) { const c = RB.at(d); planB.at(n++, c.x, c.y, M.z(c.x, c.y) + 0.6); } planB.done(n); [[q.a1x, q.a1y], [q.a2x, q.a2y], [q.a3x, q.a3y]].forEach((c, i) => setPos(pegs[i], c[0], c[1], M.z(c[0], c[1]))); }
+        [[rA, a, vnA], [rB, b, vnB]].forEach(([r, o, v]) => { const z = M.z(o.x, o.y), dx = Math.cos(o.h) * 5, dy = Math.sin(o.h) * 5, up = Math.atan2(M.z(o.x + dx, o.y + dy) - M.z(o.x - dx, o.y - dy), 10); setPos(r, o.x, o.y, z); r.rotation.set(0, 0, 0); r.rotateZ(o.h); r.rotateY(-up); r.roll(o.s / BIG); v.set([o.x + Math.cos(o.h) * 8, o.y + Math.sin(o.h) * 8, z + 6.5], [o.x + Math.cos(o.h) * (8 + (o.stop ? 0 : 300 * o.v)), o.y + Math.sin(o.h) * (8 + (o.stop ? 0 : 300 * o.v)), z + 6.5]); });
+        /* the tracks: pressed into the sand while they are made; then lifted and laid straight beside the arrow */
+        const lay = (T, o, RD, side, h0) => { const len = Math.min(o.s, RD.len), n = Math.max(2, Math.min(T === TA ? 1200 : 700, Math.ceil(len / 0.45))), e = pl; T.forEach((t, w) => { t.visible = len > 0.5; if (len <= 0.5) return; const sd = w ? 1 : -1; t.set(n, i => { const d = len * i / (n - 1), c = RD.at(d), nx = -Math.sin(c.h), ny = Math.cos(c.h), u = clamp(e * 1.9 - 0.9 * (1 - d / Math.max(1, len)), 0, 1), m = u * u * (3 - 2 * u), x = c.x + nx * sd * TW, y = c.y + ny * sd * TW, z = M.z(x, y) + 0.16, X = d, Y = side + sd * 1.6 * 1.5, Z = h0, hump = 10 * Math.sin(Math.PI * m); const wx = lerp(nx, 0, m), wy = lerp(ny, 1, m), wl = Math.hypot(wx, wy) || 1, W = 1.05 * (1 - 0.0 * m); return [lerp(x, X, m), lerp(y, Y, m), lerp(z, Z, m) + hump, wx / wl * W, wy / wl * W, 0, d / 4.2]; }); }); };
+        lay(TA, a, RA, -9, 13); lay(TB, b, RB, -19, 13);
+        const gho = (G2, V2, L2) => { let n = 0; L2.forEach((o, i) => { if (!o || i >= 18) return; G2.put(n++, o.x, o.y, M.z(o.x, o.y), o.h, BIG * 0.98); }); G2.done(n); V2.forEach((v, i) => { const o = L2[i]; if (!o || o.stop || i === 0 && !(q.rv > 0)) { v.visible = false; return; } const z = M.z(o.x, o.y) + 11.5, l = 300 * o.v; v.set([o.x, o.y, z], [o.x + Math.cos(o.h) * l, o.y + Math.sin(o.h) * l, z]); }); };
+        gho(gA, vA, s.gh); gho(gB, vB, s.gh2);
+        const zz = 13; dA.set([0, 0, zz], [a.x, a.y, a.disp > 2 ? lerp(zz, M.z(a.x, a.y) + 13, 1) : zz]); dB.set([0, -1.5, zz - 1.5], [b.x, b.y - 1.5, M.z(b.x, b.y) + 11.5]); if (b.disp < 3) dB.visible = false; if (a.disp < 3) dA.visible = false;
+        mt[0].show(f0(a.s), 'm', CA, 'odometer'); mt[1].show(f0(b.s), 'm', CB, 'odometer'); mt[2].show(num(a.v * 100), 'cm/s', GO, a.v > 0 ? 'heading ' + way(a.h) : 'stopped'); mt[3].show(f0(a.disp), 'm', DS, a.disp < 1 ? 'back where it began' : way(Math.atan2(a.y, a.x)) + ' of the lander');
+      };
+    }, { radius: 115, focus: [50, 5, 0], env: 0.42, key: 3.0, keyColour: '#FFE0BE', light: [-0.75, -0.35, 0.62], refit: true, frame: [[-16, -66, 0], [116, 74, 6]], view: { theta: HOME.rover[0], phi: HOME.rover[1] } });
+    if (sc) { const w = S.peel, far = Math.max(116, ra.len + 6, 116), y1 = Math.max(70, p.a1y + 4, p.a2y + 4, p.a3y + 4), y0 = Math.min(-66, p.a1y, p.a2y, p.a3y); sc.o.frame = [[-16, y0, 0], [lerp(116, S.R.a.s > 110 ? far : 116, Math.round(w * 12) / 12), y1, 6]]; }
+    G.draw(g, S, sc, { bg: '#C99D78' });
+    const nar = phone(g), a = R.a, b = R.b, za = marsZ(a.x, a.y), LB = [];
+    if (S.peel > 0.9) { LB.push({ at: [Math.min(a.s, ra.len) * 0.62, -9, 13], text: 'A’s tracks, pulled straight: ' + f0(Math.min(a.s, ra.len)) + ' m', colour: CA, side: 'b' }, { at: [Math.min(b.s, rb.len) * 0.3, -19, 13], text: 'B’s: ' + f0(Math.min(b.s, rb.len)) + ' m', colour: CB, side: 'b' }); if (a.disp > 3) LB.push({ at: [a.x * 0.5, a.y * 0.5, 13], text: 'displacement ' + f0(a.disp) + ' m', colour: DS, side: 't' }); }
+    else { if (a.disp > 12) LB.push({ at: [a.x * 0.55, a.y * 0.55, 13], text: 'A’s displacement ' + f0(a.disp) + ' m', colour: DS, side: 't' }); if (!nar) LB.push({ at: [a.x, a.y, za + 9], text: 'rover A', colour: CA, side: 'r', r: 16 }, { at: [b.x, b.y, marsZ(b.x, b.y) + 9], text: 'rover B', colour: CB, side: 'b', r: 16 }); }
+    if (!nar) LB.push({ at: [-4, 0, marsZ(-4, 0) + 9], text: 'lander', side: 'l' }, { at: [103, 6, 10], text: 'the rock', side: 'r' }); if (!nar && !S.over && R.t < 900) LB.push({ at: [50, 0, -6], text: 'crater, 9 m deep', sub: 'walls too steep to drive', side: 'b' });
+    G.labels(g, S, LB);
+    if (S.peel < 0.02) [['a1', p.a1x, p.a1y], ['a2', p.a2x, p.a2y], ['a3', p.a3x, p.a3y]].forEach(([id, x, y]) => G.handle(g, S, [x, y, marsZ(x, y) + 7], id));
+    if (S.over && a.s > 5) { const e = roadA(p).at(Math.min(a.s, ra.len) * 0.86), m = S.peel; G.handle(g, S, [lerp(e.x, Math.min(a.s, ra.len) * 0.86, m), lerp(e.y, -9, m), lerp(marsZ(e.x, e.y) + 1, 13, m)], 'peel', { r: 15 }); }
+    const say = o => ({ park: p.trip === 'back' ? 'is home again' : 'has parked at the rock', sunset: 'was caught by sunset', slope: 'has stopped itself: the ground ahead is too steep', still: 'has not moved' })[o.stop];
+    const head = !S.over ? (R.t < 1 ? 'Two rovers, one rock, two different roads' : 'After ' + clock(R.t) + ' A has driven ' + f0(a.s) + ' m and is ' + f0(a.disp) + ' m from the lander') : p.rv <= 0 ? 'Wheel speed 0: distance 0, displacement 0' : a.stop === b.stop && a.stop === 'park' ? (p.trip === 'back' ? 'A drove ' + f0(a.s) + ' m and B ' + f0(b.s) + ' m, and both ended where they began: displacement 0' : 'A drove ' + f0(a.s) + ' m, B ' + f0(b.s) + ' m. Both have a displacement of ' + f0(a.disp) + ' m, ' + way(Math.atan2(a.y, a.x))) : 'A ' + say(a) + '. B ' + say(b);
+    K0.header(g, head, (S.over && S.peel < 0.02 && a.s > 5 ? 'now pull the gold ring on A’s tracks: peel them off the sand' : 'rovers drawn 5 times too big') + ' · ' + clock(R.t) + ' of driving · time runs 250 times faster · ghosts every 10 min');
+  }
+
+  /* ---------------- 2 and 5 · the lift on the cliff ---------------- 1 unit = 100 m */
+  const CY = -0.40, SEC = 0.045, X1 = -0.24;                     // the plane of the graph; units of width for one second; where the pen writes
+  function cliffScene(K, A) { const sk = K.sky({ elevation: 4, azimuth: 238, clouds: 0.35, haze: 0.6, r: 60 }); const C = A.cliff(K, {}), car = A.liftCar(K, { at: [0, CY, 0] }); return { sk, C, car }; }
+  const CLIFF = { radius: 4.4, env: 0.46, key: 2.7, keyColour: '#FFBE86', focus: [-1.6, 0, 1.4], light: [-0.8, -0.7, 0.5] };
+  const glowLine = (A, K, n, c, w) => { const b = A.ribbon(K, n, new K.T.MeshBasicMaterial({ color: c, side: K.T.DoubleSide, toneMapped: false }), { cast: false, flat: true }), h = A.ribbon(K, n, new K.T.MeshBasicMaterial({ color: c, side: K.T.DoubleSide, toneMapped: false, transparent: true, opacity: 0.22, depthWrite: false }), { cast: false, flat: true });
+    /* pts(i) → [x, z]; the ribbon lies in the plane of the graph, square to its own direction */
+    return { set: (k, pts, y) => { [[b, w, 0], [h, w * 3.4, 0.004]].forEach(([r, W, dy]) => { r.set(k, i => { const p = pts(i), a = pts(Math.max(0, i - 1)), c2 = pts(Math.min(k - 1, i + 1)), dx = c2[0] - a[0], dz = c2[1] - a[1], l = Math.hypot(dx, dz) || 1; return [p[0], y + dy, p[1], -dz / l * W, 0, dx / l * W]; }); }); } }; };
+  function sheetOfLight(K, A, o) {                              // graph paper made of light: x0…x1, z0…z1, lines across at `rows`, names painted on the left
+    const g = K.group(), T = K.T; K.mesh(new T.PlaneGeometry(o.x1 - o.x0, o.z1 - o.z0).rotateX(Math.PI / 2), new T.MeshBasicMaterial({ color: '#07131F', transparent: true, opacity: o.dim == null ? 0.52 : o.dim, side: T.DoubleSide, depthWrite: false }), { in: g, at: [(o.x0 + o.x1) / 2, CY + 0.02, (o.z0 + o.z1) / 2], cast: false, receive: false, order: 1 });
+    o.rows.forEach(r => { K.mesh(new T.PlaneGeometry(o.x1 - o.x0, r[2] || 0.006).rotateX(Math.PI / 2), new T.MeshBasicMaterial({ color: r[3] || '#9CC4DE', transparent: true, opacity: r[3] ? 0.95 : 0.42, side: T.DoubleSide, depthWrite: false }), { in: g, at: [(o.x0 + o.x1) / 2, CY + 0.012, r[0]], cast: false, receive: false, order: 2 }); if (r[1] != null) A.words(K, 0.52, 0.16, r[1], { in: g, at: [o.x0 - 0.29, CY, r[0]], rot: [Math.PI / 2, 0, 0], glow: true, px: 256, ink: r[3] || '#D6E8F4', size: 0.74 }); });
+    const n = o.cols, c = K.swarm(n, new T.BoxGeometry(0.006, 0.002, o.z1 - o.z0), new T.MeshBasicMaterial({ color: '#9CC4DE', transparent: true, opacity: 0.42, depthWrite: false }), { in: g, cast: false, receive: false, order: 2 }); g.cols = c; if (o.title) A.words(K, o.tw || 2.0, 0.19, o.title, { in: g, at: [o.tx == null ? (o.x0 + o.x1) / 2 : o.tx, CY, o.z1 + 0.14], rot: [Math.PI / 2, 0, 0], glow: true, px: 1024, ink: '#EAF4FB', size: 0.7 }); return g;
+  }
+  function drawRibbon(S, g) {
+    const p = S.p, G = window.GL3, K0 = kit(), A = A3(), E = S.L, W = 90 * SEC;
+    const sc = G.scene(S, 'ribbon', K => {
+      const { C, car } = cliffScene(K, A), sh = sheetOfLight(K, A, { x0: X1 - W, x1: X1, z0: 0, z1: 3.26, rows: [[0, '0 m', 0.012], [0.5, '50'], [1, '100'], [1.5, '150'], [2, '200'], [2.5, '250'], [3, '300 m']], cols: 10, title: 'height above the pit, against time', tw: 2.6 });
+      const ln = glowLine(A, K, 1200, '#FFD98A', 0.017), pen = K.sphere(0.045, 'glow', { m: { color: '#FFF4D6' }, cast: false }), hal = K.glow('#FFD98A', 0.42, { at: [0, 0, 0] }), v = K.arrow(GO, 0.026), arm = K.rod([X1, CY, 0], [-0.13, CY, 0], 0.009, 'steel'), ph = K.sphere(0.055, 'glow', { m: { color: '#FFC53D' }, cast: false });
+      const tick = Array.from({ length: 10 }, (_, i) => A.words(K, 0.36, 0.13, i * 10 + ' s', { at: [0, CY, -0.10], rot: [Math.PI / 2, 0, 0], glow: true, px: 128, ink: '#D6E8F4' })), tri = [0, 1, 2].map(() => [glowLine(A, K, 3, GO, 0.007)]);
+      const m1 = A.bigMeter(K, 'HEIGHT', 5.6, { at: [0.72, -1.15, -0.28] }), m2 = A.bigMeter(K, 'VELOCITY', 5.6, { at: [1.36, -1.15, -0.28] });
+      return (s, gg) => {
+        const E = s.L, H = s.hist, z = E.z * 0.01, x = t => X1 - (E.t - t) * SEC; setPos(car, 0, CY, z - 0.12); const n = Math.min(1200, H.length + 1), at = i => i < H.length ? [x(H[i][0]), H[i][1] * 0.01] : [X1, z]; ln.set(n, at, CY - 0.01); setPos(pen, X1, CY - 0.012, z); setPos(hal, X1, CY - 0.03, z); setPos(arm, X1, CY, z);
+        for (let i = 0; i < 10; i++) { const X = x(i * 10), on = X <= X1 + 1e-6 && X >= X1 - W - 0.01; sh.cols.at(i, X, CY + 0.01, 1.63, on ? 1 : 0.0001); tick[i].visible = on && (i % 2 === 0 || !phone(gg)); tick[i].position.x = X; } sh.cols.done();
+        v.set([0.24, CY - 0.1, z], [0.24, CY - 0.1, z + E.v * 0.12]); ph.visible = s.p.mode === 'hand' && Math.abs(E.lag) > 3; setPos(ph, 0, CY - 0.2, s.p.hand * 0.01);
+        tri.forEach(([l], k) => { const t0 = 30 * k + 9, t1 = t0 + 12, f = t => { let i = Math.min(H.length - 1, Math.round(t / 0.15)); while (i > 0 && H[i][0] > t) i--; return H[i][1] * 0.01; }; const on = s.p.mode === 'prog' && E.t > t1 + 3; l.set(on ? 3 : 0, i => i === 0 ? [x(t0), f(t0)] : i === 1 ? [x(t1), f(t0)] : [x(t1), f(t1)], CY - 0.012); });
+        m1.show(f0(E.z), 'm', '#FFD98A', f0(E.t) + ' s'); m2.show(sg(E.v), 'm/s', GO, E.v > 0.05 ? 'going up' : E.v < -0.05 ? 'going down' : 'standing still');
+      };
+    }, Object.assign({ frame: [[-4.75, CY, -0.2], [1.55, CY, 3.45]], frameN: [[-4.75, CY, -0.3], [0.8, CY, 3.6]], view: { theta: HOME.ribbon[0], phi: HOME.ribbon[1] } }, CLIFF));
+    G.draw(g, S, sc, { bg: BG });
+    const LB = [], x = t => X1 - (E.t - t) * SEC, V = slopes(p), nar = phone(g); if (p.mode === 'prog') [0, 1, 2].forEach(k => { const t = 30 * k + 15; if (E.t > 30 * k + 24) { const i = S.hist.findIndex(q => q[0] >= t), a = S.hist[Math.max(0, i)], on = V[k]; LB.push({ at: [x(t), CY, a[1] * 0.01], text: (nar ? '' : 'slope: ' + f0(on * 12) .replace('-', '−') + ' m in 12 s = ') + sg(on) + ' m/s', colour: GO, side: on >= 0 ? (k === 1 ? 't' : 'b') : 'r' }); } });
+    if (!nar) LB.push({ at: [0.14, CY, E.z * 0.01], text: 'the lift, drawn 8 times too big', side: 'r' }); if (!nar && E.t < 25) LB.push({ at: [0.4, 0.2, 3.3], text: '326 m up', side: 'r' });
+    G.labels(g, S, LB); G.handle(g, S, [0, CY - 0.13, (p.mode === 'hand' ? p.hand : E.z) * 0.01], 'lift', { r: 15 });
+    const st = V.map(Math.abs), mx = Math.max(...st), top = st.filter(v => mx - v <= 0.2).length, head = p.mode === 'hand' ? (S.over ? 'Your journey, written on the sky. Steepest slope: ' + f1(S.fast) + ' m/s' : E.t < 0.5 ? 'You drive: pull the gold ring up and down' : Math.abs(E.lag) > 25 ? 'The ring is ' + f0(Math.abs(E.lag)) + ' m ahead: the lift needs time to get there' : 'At ' + f0(E.t) + ' s the lift is ' + f0(E.z) + ' m up') : S.over ? (mx < 0.05 ? 'A level line: time went on, the height did not change' : top > 1 ? 'Equal speeds draw equal slopes: ' + f1(mx) + ' m of height each second' : 'Leg ' + (st.indexOf(mx) + 1) + ' is the steepest, ' + sg(V[st.indexOf(mx)]) + ' m/s. The top of the line is only the highest place') : E.stop === 'pit' && E.t > 1 ? 'The lift is in its pit: height 0, so the line is level' : E.stop === 'top' ? 'The lift is held at the top station: the line is level' : E.t < 0.5 ? 'A lift, a lamp, and a sheet of light sliding past it' : 'Leg ' + Math.min(3, Math.floor(E.t / 30) + 1) + ': at ' + f0(E.t) + ' s the lift is ' + f0(E.z) + ' m up';
+    K0.header(g, head, 'the lift only goes up and down · the sheet slides 4.5 m to the left each second, so sideways means time · 5 times faster than life');
+  }
+
+  function drawArea(S, g) {
+    const p = S.p, G = window.GL3, K0 = kit(), A = A3(), E = S.L, W = 60 * SEC, VX = -6.75, VZ = 1.62, VU = 0.27, PX = X1 - W;
+    const sc = G.scene(S, 'area', K => {
+      const T = K.T, { car } = cliffScene(K, A);
+      sheetOfLight(K, A, { x0: PX, x1: X1, z0: 0, z1: 3.26, rows: [[0, '0 m', 0.012], [0.5, '50'], [1, '100'], [1.5, '150'], [2, '200'], [2.5, '250'], [3, '300 m']], cols: 1, title: 'height, against time', tw: 1.9 }).cols.done(0); sheetOfLight(K, A, { x0: VX, x1: VX + W, z0: VZ - 5 * VU, z1: VZ + 5 * VU, rows: [-5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5].map(v => [VZ + v * VU, v % 2 && v !== 5 && v !== -5 ? null : v === 0 ? '0' : (v > 0 ? '+' : '−') + Math.abs(v), v ? 0.006 : 0.016, v ? null : '#F2F6FA']), cols: 1, title: 'velocity in m/s, against time', tw: 2.5 }).cols.done(0);
+      const col = K.swarm(14, new T.BoxGeometry(0.006, 0.002, 1), new T.MeshBasicMaterial({ color: '#9CC4DE', transparent: true, opacity: 0.42, depthWrite: false }), { cast: false, receive: false, order: 2 }); for (let i = 0; i <= 6; i++) { col.at(i, VX + i * 10 * SEC, CY + 0.01, VZ, [1, 1, 10 * VU]); col.at(7 + i, PX + i * 10 * SEC, CY + 0.01, 1.63, [1, 1, 3.26]); if (i % 2 === 0) for (const x of [VX, PX]) A.words(K, 0.36, 0.13, i * 10 + ' s', { at: [x + i * 10 * SEC, CY, x === VX ? VZ - 5 * VU - 0.10 : -0.10], rot: [Math.PI / 2, 0, 0], glow: true, px: 128, ink: '#D6E8F4' }); } col.done();
+      const glass = (c, o) => new T.MeshBasicMaterial({ color: c, transparent: true, opacity: o, side: T.DoubleSide, depthWrite: false, toneMapped: false }), D = 0.16;
+      const fill = [['#3FC9B4', 1], ['#FF6D6D', -1]].map(([c, s]) => ({ s, f: A.ribbon(K, 200, glass(c, 0.50), { cast: false, flat: true, order: 4 }), t: A.ribbon(K, 200, glass(c, 0.85), { cast: false, flat: true, order: 4 }), b: A.ribbon(K, 200, glass(c, 0.13), { cast: false, flat: true, order: 3 }) }));
+      const vl = glowLine(A, K, 61, GO, 0.02), pl = glowLine(A, K, 500, '#FFD98A', 0.017), now = [0, 1].map(() => K.box([0.014, 0.02, 1], 'glow', { bevel: 0, cast: false, m: { color: '#FFFFFF' } }));
+      const cube = K.swarm(60, new T.RoundedBoxGeometry(1, 1, 1, 2, 0.12), new T.MeshPhysicalMaterial({ color: '#FFFFFF', transparent: true, opacity: 0.82, roughness: 0.1, emissive: '#3FC9B4', emissiveIntensity: 0.35 }), { cast: false });
+      const slab = K.swarm(34, new T.RoundedBoxGeometry(1, 1, 1, 2, 0.05), new T.MeshPhysicalMaterial({ color: '#4FD9C4', transparent: true, opacity: 0.78, roughness: 0.08, emissive: '#2FA896', emissiveIntensity: 0.4 }), { cast: false }), deck = K.group(); K.box([0.62, 0.26, 0.03], 'steel', { in: deck, at: [0.42, -0.04, 0] }); K.box([0.62, 0.02, 0.09], 'gloss', { in: deck, at: [0.42, -0.17, 0.02], bevel: 0, m: { color: '#E0A526' } });
+      const m1 = A.bigMeter(K, 'HEIGHT', 5.6, { at: [0.72, -1.15, -0.28] }), m2 = A.bigMeter(K, 'VELOCITY', 5.6, { at: [1.36, -1.15, -0.28] }), q0 = new T.Quaternion(), ax = new T.Vector3(0.3, 0.8, 0.5).normalize();
+      return s => {
+        const q = s.p, E = s.L, t = E.t, z = E.z * 0.01, x = u => VX + u * SEC; setPos(car, 0, CY, z); vl.set(61, i => [x(i), VZ + areaV(q, i) * VU], CY - 0.10);
+        fill.forEach(o => { const h = v => Math.max(0, v * o.s) * o.s * VU, N = 120, at = (a, i) => a + (60 - a) * i / (N - 1); const front = (r, a, yy) => r.set(a < 60 ? N : 0, i => { const u = at(a, i), v = h(areaV(q, u)); return [x(u), yy, VZ + v / 2, 0, 0, v / 2]; }); front(o.f, t, CY - D / 2); front(o.b, 0, CY - 0.005); o.t.set(t < 60 ? N : 0, i => { const u = at(t, i), v = h(areaV(q, u)); return [x(u), CY - 0.02 , VZ + v, 0, D / 2 - 0.01, 0]; }); });
+        now[0].scale.z = 10 * VU + 0.2; setPos(now[0], x(t), CY - 0.12, VZ); now[1].scale.z = 3.4; setPos(now[1], PX + t * SEC, CY - 0.05, 1.63); const H = s.hist, n = Math.min(499, H.length); pl.set(n + 1, i => i < n ? [PX + H[i][0] * SEC, H[i][1] * 0.01] : [PX + t * SEC, z], CY - 0.02);
+        let k = 0; for (; k * 10 < E.z - 0.05 && k < 33; k++) { const th = Math.min(10, E.z - k * 10); slab.at(k, 0, CY, k * 0.1 + th * 0.005, [0.25, 0.25, Math.max(0.004, th * 0.01 - 0.010)]); } slab.done(k);
+        s.fly.forEach((f, i) => { if (i >= 60) return; const u = f.s > 0 ? f.u : 1 - f.u, e = u * u * (3 - 2 * u), a = [x(f.t), CY - 0.12, VZ + f.v * VU], b = [0, CY - 0.05, f.z * 0.01]; q0.setFromAxisAngle(ax, e * 5 + f.k); const c = 0.105; cube.at(i, lerp(a[0], b[0], e), lerp(a[1], b[1], e) - 0.7 * Math.sin(Math.PI * e), lerp(a[2], b[2], e) + 0.55 * Math.sin(Math.PI * e), c, q0.clone()); cube.tint(i, f.s > 0 ? '#7FF0DC' : '#FF8A8A'); }); cube.done(s.fly.length);
+        deck.position.set(0, CY, q.deck * 0.01); m1.show(f0(E.z), 'm', '#FFD98A', f0(t) + ' s'); m2.show(sg(E.line), 'm/s', GO, E.stop === 'pit' ? 'held by the pit buffer' : E.v > 0.05 ? 'going up' : E.v < -0.05 ? 'going down' : 'standing still');
+      };
+    }, Object.assign({ frame: [[-7.35, CY, -0.05], [1.35, CY, 3.4]], frameN: [[-7.4, CY, -0.3], [0.6, CY, 3.6]], view: { theta: HOME.area[0], phi: HOME.area[1] } }, CLIFF, { focus: [-3, 0, 1.4], radius: 5.4 }));
+    G.draw(g, S, sc, { bg: BG });
+    const nar = phone(g), LB = [{ at: [0.70, CY - 0.17, p.deck * 0.01], text: (nar ? '' : 'your deck: ') + p.deck + ' m', colour: '#FFD36B', side: 't' }], X = u => VX + u * SEC, c = [p.c0, p.c1, p.c2, p.c3], seg = Math.min(2, Math.floor(E.t / 20)); if (!nar && E.t > 1 && E.t < 60) { const m = (c[seg + 1] - c[seg]) / 20; LB.push({ at: [X(E.t), CY - 0.1, VZ + areaV(p, E.t) * VU], text: 'slope = acceleration ' + (m > 0 ? '+' : '') + num2(m) + ' m/s each second', colour: AC, side: 'b' }, { at: [PX + E.t * SEC, CY, E.z * 0.01], text: 'slope = velocity ' + sg(E.v) + ' m/s', colour: GO, side: E.z > 180 ? 'b' : 't' }); }
+    if (!nar && !S.hist[3]) LB.push({ at: [X(27), CY - 0.1, VZ + areaV(p, 27) * VU * 0.5], text: 'one square = 1 m/s for 10 s = 10 m', colour: '#9FF0E2', side: 'b' }); G.labels(g, S, LB);
+    c.forEach((v, i) => G.handle(g, S, [X(i * 20), CY - 0.11, VZ + v * VU], 'c' + i)); G.handle(g, S, [0.52, CY - 0.18, p.deck * 0.01], 'deck');
+    const en = areaEnd(p), bl = Math.round(E.z / 10 * 10) / 10, head = !S.over ? (E.t < 0.3 ? 'Shape the velocity line. The area under it will lift the lift' : E.stop === 'pit' ? 'The line is below zero, but the lift is already in its pit' : areaV(p, E.t) < -0.05 ? 'Below zero: every block now takes 10 m away' : 'Every 1 m/s for 10 s sends 10 m of blocks under the lift') : en.moving ? 'At 60 s the lift is at ' + f0(E.z) + ' m and still moving at ' + sg(areaV(p, 60)) + ' m/s' : en.ok ? 'Stopped dead level with the deck: ' + num(bl) + ' blocks, ' + f0(E.z) + ' m' : E.z < 0.5 ? 'Nothing left in the stack: the lift is in its pit' : num(bl) + ' blocks of 10 m: the lift stops at ' + f0(E.z) + ' m, ' + f0(Math.abs(en.off)) + ' m ' + (en.off > 0 ? 'above' : 'below') + ' the deck';
+    K0.header(g, head, 'gold rings: four corners and the deck · white bars: the same moment on both graphs · 3 times faster than life · lift and blocks drawn too wide');
+  }
+
+  /* ---------------- 3 · one ball, two paths ---------------- metres; the platform's floor is z = 0 */
+  const MZ = 0.95, PY = -0.95;                                    // the popper's mouth, and its line through the carriage
+  const landX = p => { const E = popEnd(p); return E.X; };
+  function drawFrames(S, g) {
+    const p = S.p, G = window.GL3, K0 = kit(), A = A3(), B = S.B, seat = p.stand === 'seat', far = landX(p), long = Math.max(16, Math.ceil(far / 12) * 12 + 8), low = Math.min(-14, Math.floor(far / 12) * 12 - 8);
+    const sc = G.scene(S, 'frames' + long + '|' + low, K => {
+      const T = K.T; K.sky({ elevation: -12, r: 600 }); const world = K.group(), train = K.group(); A.station(K, { in: world, x0: low - 16, x1: long + 16 });
+      const cars = [-2, -1, 0, 1, 2].map(k => A.carriage(K, { in: train, at: [25 * k, 0, 0], plain: k !== 0, dark: Math.abs(k) > 1 }));
+      const pop = A.popper(K, MZ, { in: train, at: [0, PY, 0] }), ball = K.group(); K.sphere(0.036, 'gloss', { in: ball, m: { color: '#FFFFFF', emissive: '#FFFFFF', emissiveIntensity: 0.35 } });
+      const mk = (c, par, n) => A.ghosts(K, n, new T.SphereGeometry(0.036, 20, 12), c, { in: par, alpha: 0.95 }), gs = mk(BLU, train, 60), gw = mk(AMB, world, 60), ls = K.tube([[0, 0, 0], [0, 0, 1]], 0.006, 'glow', { in: train, m: { color: BLU }, cast: false }); ls.visible = false;
+      const pw = glowLine2(A, K, world, 420, AMB, 0.010), ps = glowLine2(A, K, train, 420, BLU, 0.010), aim = K.arrow('#FFD36B', 0.014, { in: train }), vw = K.arrow(GO, 0.016), cup = K.arrow(GO, 0.012);
+      const tri = A.tripod(K, 1.45, { in: world, at: [2.6, -4.3, 0] }); const m2 = A.bigMeter(K, 'FROM THE PLATFORM', 6.2, { in: world, at: [1.55, -3.9, 0.0] }), m1 = A.bigMeter(K, 'FROM THE SEAT', 6.2, { in: train, at: [-1.55, -1.1, 0.25] }); K.lamp('#FFE6C2', 6, { in: world, at: [2, -4.5, 3.6], range: 14 });
+      return s => {
+        const q = s.p, B = s.B, st = q.stand === 'seat', X = s.pre > 0 ? -q.vt * s.pre : B.Xt; world.position.x = st ? -X : 0; train.position.x = st ? 0 : X; cars.forEach(c => c.axles.forEach(a => { a.rotation.y = X / 0.43; }));
+        const bx = B.x, gx = st ? bx : (s.pre > 0 ? X : B.X); setPos(ball, gx, PY, MZ + B.z); let n = 0, m = 0; s.gh.forEach(h => { if (n < 60) gs.put(n++, h[0], PY, MZ + h[1]); if (m < 60) gw.put(m++, h[2], PY - 0.004, MZ + h[1]); }); gs.done(n); gw.done(m);
+        const H = s.hist, N = Math.min(419, H.length); pw.set(N, i => [H[i][2], MZ + H[i][3]], PY); ps.set(N, i => [H[i][1], MZ + H[i][3]], PY + 0.002);
+        const a = 0.2; aim.visible = s.pre > 0 || !s.gh.length; if (aim.visible) aim.set([0, PY, MZ + 0.05], [q.along * a, PY, MZ + 0.05 + q.pop * a]); const run = s.pre > 0 ? 0 : 1; if (run && !B.done) { const V = st ? B.vx - B.vt : B.vx; vw.set([gx, PY - 0.06, MZ + B.z], [gx + V * 0.07, PY - 0.06, MZ + B.z]); } else vw.visible = false; const cx = st ? 0 : X, cv = st ? 0 : B.vt; cup.set([cx, PY - 0.10, MZ - 0.14], [cx + cv * 0.07, PY - 0.10, MZ - 0.14]);
+        m1.show(f1(s.pre > 0 ? 0 : B.vx - B.vt), 'm/s', BLU, 'ball, along the train'); m2.show(f1(s.pre > 0 ? q.vt : B.vx), 'm/s', AMB, 'ball, along the platform');
+      };
+    }, { radius: 11, focus: [3, 0, 0.5], env: 0.30, key: 0.9, rim: 0.4, keyColour: '#DCE6FF', light: [-0.3, -0.9, 0.9], refit: true, id: 'frames' + p.stand, frame: [[-2, -1.7, 0], [8, -1.7, 2.6]], view: { theta: seat ? -1.57 : HOME.frames[0], phi: HOME.frames[1] } });
+    if (sc) { const x = p.along * 0.2, w = popEnd(p).x; sc.o.id = 'frames' + p.stand; sc.o.view = { theta: seat ? -1.57 : HOME.frames[0], phi: seat ? 0.04 : HOME.frames[1] }; sc.o.frame = seat ? [[Math.min(-2.1, x - 0.5, w - 0.5), -1.7, 0.1], [Math.max(2.1, x + 0.5, w + 0.5), -1.0, 2.45]] : [[Math.min(-2.4, far - 1.2, x - 0.5), -2.4, 0], [Math.max(5.5, far + 2.2, x + 1), -1.0, 2.5]]; }
+    G.draw(g, S, sc, { bg: '#05070C' });
+    const nar = phone(g), off = seat ? 0 : (S.pre > 0 ? -p.vt * S.pre : B.Xt), LB = []; if (S.pre > 0 || !S.gh.length) { LB.push({ at: [off + p.along * 0.2, PY, MZ + 0.05 + p.pop * 0.2], text: 'fire at ' + num(p.pop) + ' m/s up' + (p.along ? ', ' + num(Math.abs(p.along)) + ' m/s ' + (p.along > 0 ? 'forward' : 'backward') : ''), colour: '#FFD36B', side: 'r' }); }
+    else { const k = Math.min(S.gh.length - 1, 8), h = S.gh[k], sx = seat ? h[0] : h[0] + off, wx = seat ? h[2] - B.Xt : h[2]; if (S.gh.length > 5) { LB.push({ at: [sx, PY, MZ + h[1]], text: 'path from the seat', colour: BLU, side: seat ? 'l' : 'r' }); if (!seat || Math.abs(wx) < 2) LB.push({ at: [wx, PY, MZ + h[1]], text: 'path from the platform', colour: AMB, side: 't' }); } }
+    if (!nar) LB.push({ at: [off, PY - 0.05, MZ - 0.05], text: 'the cup', side: 'b' }); G.labels(g, S, LB); if (S.pre > 0 || !S.gh.length || S.over) G.handle(g, S, [off + p.along * 0.2, PY, MZ + 0.05 + p.pop * 0.2], 'pop', { r: 14 });
+    const dv = p.drv, tr = 'train ' + num(p.vt) + ' m/s, ' + (dv > 0 ? 'gaining 0.7 m/s each second' : dv < 0 ? 'losing 0.7 m/s each second' : 'steady'), miss = Math.abs(B.xl || 0), o = B.out, dist = miss < 1 ? f0(miss * 100) + ' cm' : f1(miss) + ' m';
+    const head = S.pre > 0 ? 'The popper is loaded. The train is ' + (p.vt > 0 ? 'moving at ' + num(p.vt) + ' m/s' : 'standing still') : !B.done ? 'One ball: ' + f1(B.vx - B.vt) + ' m/s along the train, ' + f1(B.vx) + ' m/s along the platform' : o === 'cup' ? (p.vt > 0.5 ? 'In the cup. The platform saw it travel ' + f1(B.Xl) + ' m, and the cup too' : 'In the cup: with the train parked, both views agree') : o === 'ceiling' ? 'It hit the ceiling: too fast for this carriage' : o === 'wall' ? 'It hit the end wall of the carriage' : 'It came down ' + dist + ' ' + (o === 'behind' ? 'behind' : 'in front of') + ' the cup';
+    K0.header(g, head, 'you are ' + (seat ? 'in the seat, riding along' : 'on the platform') + ' · ' + tr + ' · 10 times slower than life · ghosts every 0.05 s');
+  }
+  const glowLine2 = (A, K, par, n, c, w) => { const r = A.ribbon(K, n, new K.T.MeshBasicMaterial({ color: c, side: K.T.DoubleSide, toneMapped: false, transparent: true, opacity: 0.9 }), { cast: false, flat: true, in: par, order: 3 }); return { set: (k, pts, y) => r.set(k, i => { const p = pts(i), a = pts(Math.max(0, i - 1)), b = pts(Math.min(k - 1, i + 1)), dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || 1; return [p[0], y, p[1], -dz / l * w / 2, 0, dx / l * w / 2]; }) }; };
+
+  /* ---------------- 4 · over the pass ---------------- metres; vans drawn 3 times too big */
+  function drawPass(S, g) {
+    const p = S.p, G = window.GL3, K0 = kit(), A = A3(), V = S.V, R = A.passRoad(), VK = 3.4;
+    const sc = G.scene(S, 'pass', K => {
+      const T = K.T; K.sky({ elevation: 6, azimuth: 236, clouds: 0.4, r: 1800 }); A.pass(K, {}); const you = A.van(K, {}), gh = A.van(K, { ghost: true, colour: '#7FD4FF' }); [you, gh].forEach(v => v.scale.setScalar(VK)); you.position.y = 0;
+      const lm = K.lamp('#FFE9B8', 900, { in: you, at: [6, 0, 1.4], range: 60 }), gl = K.glow('#8FDcFF', 18, { in: gh, at: [0, 0, 1.2], alpha: 0.35 }); gl.scale.setScalar(6); void lm;
+      const dots = K.swarm(120, 0.9, 'glow', { m: { color: '#FFB07A' }, cast: false, receive: false }), dg = K.swarm(120, 0.9, 'glow', { m: { color: '#9FE0FF' }, cast: false, receive: false });
+      const gate = (s, c, t) => { const q = R.at(s), o = K.group({ at: [q.x, q.y, q.z] }); o.rotation.z = q.h; for (const y of [-6.5, 6.5]) K.box([0.7, 0.7, 13], 'gloss', { in: o, at: [0, y, 6.5], m: { color: c } }); for (const f of [-1, 1]) { const w = A.words(K, 13.4, 3.4, t, { in: o, at: [f * 0.4, 0, 12.6], rot: [Math.PI / 2, f * Math.PI / 2, 0], back: c, glow: true, ink: '#101318' }); void w; } K.box([0.6, 14, 3.6], 'gloss', { in: o, at: [0, 0, 12.6], m: { color: c } }); return o; }; gate(0, '#F2F0E8', 'START'); gate(500, '#FFD36B', 'TOP 500 m'); gate(998, '#F2F0E8', 'FINISH');
+      // the ropes of time, laid out along the meadow: 1 second = 1.5 m
+      const BX = -150, BZ = -7, rope = (c, y) => { const m = K.box([1, 3.2, 3.2], 'glow', { bevel: 0, cast: false, m: { color: c } }); m.y0 = y; return m; }, r1 = rope('#FF9A5E', 0), r2 = rope('#FFE08A', 0), r3 = rope('#FFC09A', 0), rg = rope('#8FDCFF', -1), put = (m, a, b, row) => { m.visible = b > a + 0.01; m.scale.x = Math.max(0.001, (b - a) * 1.5); setPos(m, BX + (a + b) / 2 * 1.5, -118, BZ - row * 9); };
+      const m1 = A.bigMeter(K, 'YOUR TIME', 330, { at: [-196, -112, -26] }), m2 = A.bigMeter(K, 'GHOST’S TIME', 330, { at: [196, -112, -26] });
+      return s => {
+        const q = s.p, V = s.V; [[you, V.you, -1.9], [gh, V.ghost, 1.9]].forEach(([v, o, e]) => { const c = R.at(o.s); setPos(v, c.x - Math.sin(c.h) * e * -1, c.y + Math.cos(c.h) * e * -1, c.z + 0.1); v.rotation.set(0, 0, 0); v.rotateZ(c.h); v.rotateY(-Math.atan(c.g)); v.roll(o.s / VK); });
+        const lay = (D, L2) => { let n = 0; L2.forEach(d => { if (n < 120 && d < 999) { const c = R.at(d); D.at(n++, c.x, c.y, c.z + 0.9); } }); D.done(n); }; lay(dots, s.gh); lay(dg, s.gh2);
+        const l = legs(q), t = V.t, a = Math.min(t, l.up), b = Math.min(t, l.up + q.rest), c = Math.min(t, passTime(q)); put(r1, 0, Math.min(a, 220), 0); put(r2, l.up, Math.min(b, 220), 0); put(r3, l.up + q.rest, Math.min(c, 220), 0); put(rg, 0, Math.min(V.ghost.t1 == null ? t : V.ghost.t1, 220), 1);
+        m1.show(f0(Math.min(t, V.you.t1 == null ? 1e9 : V.you.t1)), 's', '#FFB07A', V.you.t1 != null ? 'finished' : V.you.leg === 'rest' ? 'resting' : num(V.you.v) + ' m/s now'); m2.show(f0(Math.min(t, V.ghost.t1 == null ? 1e9 : V.ghost.t1)), 's', '#8FDCFF', V.ghost.t1 != null ? 'finished' : num(q.ghost) + ' m/s always');
+      };
+    }, { radius: 250, focus: [0, 0, 20], env: 0.5, key: 2.7, keyColour: '#FFC79A', light: [-0.8, -0.7, 0.55], frame: [[-218, -118, -26], [218, 30, 62]], view: { theta: HOME.pass[0], phi: HOME.pass[1] } });
+    G.draw(g, S, sc, { bg: BG });
+    const nar = phone(g), y = V.you, gq = R.at(V.ghost.s), yq = R.at(y.s), l = legs(p), LB = [{ at: [yq.x, yq.y, yq.z + 8], text: 'you', colour: '#FFB07A', side: 't' }, { at: [gq.x, gq.y, gq.z + 8], text: 'the ghost', colour: '#8FDCFF', side: 'b', r: 8 }]; const T = Math.min(V.t, l.up); if (!nar && T > 12) LB.push({ at: [-150 + Math.min(T, 220) * 0.75, -118, -5], text: 'climb: ' + f0(T) + ' s', colour: '#FF9A5E', side: 't' }); const d0 = l.up + p.rest, d1 = Math.min(V.t, passTime(p)); if (!nar && d1 - d0 > 10) LB.push({ at: [-150 + (d0 + d1) / 2 * 1.5, -118, -5], text: 'descent: ' + f0(d1 - d0) + ' s', colour: '#FFC09A', side: 't' });
+    G.labels(g, S, LB); G.handle(g, S, [gq.x, gq.y, gq.z + 6], 'ghost', { r: 15 });
+    const t1 = passTime(p), tg = 1000 / p.ghost, av = passAvg(p), w = ANSWER(p, 'pass'); const head = !S.over ? (V.t < 1 ? 'Up at ' + num(p.up) + ' m/s, down at ' + num(p.down) + ' m/s, against a steady ' + num(p.ghost) + ' m/s' : y.leg === 'rest' && p.rest > 0 ? 'You are resting at the top. The clock is not' : y.t1 != null ? 'You are over in ' + f0(y.t1) + ' s. The ghost is still driving' : V.ghost.t1 != null ? 'The ghost is over in ' + f0(V.ghost.t1) + ' s. You are still driving' : 'After ' + f0(V.t) + ' s you have gone ' + f0(y.s) + ' m, the ghost ' + f0(V.ghost.s) + ' m') : t1 === Infinity ? 'A leg at 0 m/s never ends: you do not arrive' : w === 'tie' ? 'A tie! 1,000 m ÷ ' + f0(t1) + ' s: your average speed is ' + num(av) + ' m/s' : (w === 'you' ? 'You win' : 'The ghost wins') + ': you took ' + f0(t1) + ' s, it took ' + f0(tg) + ' s. Now make them tie';
+    K0.header(g, head, 'road: 500 m up and 500 m down · 8 times faster than life · dots every 10 s · vans drawn 3 times too big' + (S.over && w !== 'tie' && t1 < Infinity ? ' · gold ring: the ghost’s speed' : ''));
+  }
+
+  /* ---------------- 6 · the drop ---------------- metres of depth; the shaft drawn 4 times too wide */
+  const SX = 5.4, SYZ = 3.2, STAIR = 2.0;                         // where they hang; units of step height for each m/s
+  function drawDrop(S, g) {
+    const p = S.p, G = window.GL3, K0 = kit(), A = A3(), D = S.D, en = dropEnd(p), nmax = Math.max(6, Math.ceil(Math.max(en.l.tl || 0, en.r.tl || 0)));
+    const sc = G.scene(S, ['drop', p.place, p.objL, p.objR, nmax].join('|'), K => {
+      const T = K.T, R = 13, H = 132, place = p.place; if (place === 'earth') K.sky({ elevation: 34, azimuth: 205, clouds: 0.45, r: 1500 }); else if (place === 'mars') A.dome(K, { r: 1500, low: '#D9AE86', high: '#86604C', glow: '#CFE2EE', sun: [-0.6, 0.7, 0.4] }); else A.dome(K, { r: 1500, low: '#05060A', high: '#020308', glow: '#FFFFFF', sun: [-0.6, 0.7, 0.45], stars: 1 });
+      A.shaft(K, { H, R, W: 92, place }); const obj = [p.objL, p.objR].map((k, i) => A.ball(K, k, { at: [(i ? 1 : -1) * SX, SYZ, 0], r: 3 })), gh = [p.objL, p.objR].map((k, i) => { const t = A.ball(K, k, { r: 1 }); const b = A.bake(K, t, {}); t.visible = false; return A.ghosts(K, 60, b, i ? '#BFE6FF' : '#E6C9FF', { alpha: 0.5 }); });
+      const spec = K.swarm(900, 0.24, 'glow', { m: { color: '#CFEBFF', transparent: true, opacity: 0.55 }, cast: false, receive: false }), r = A.rng(8), P = Array.from({ length: 900 }, () => { const a = Math.PI * r(), d = R * Math.sqrt(r()) * 0.94; return [Math.cos(a) * d, 0.5 + Math.sin(a) * d * 0.9, -H * r()]; });
+      const av = [0, 1].map(() => K.arrow(GO, 0.75)), aa = [0, 1].map(() => K.arrow(AC, 0.9)), gate = K.group(); K.box([2 * R - 1, 0.3, 0.5], 'glow', { in: gate, at: [0, 1.2, 0], bevel: 0, cast: false, m: { color: '#FF5A4A' } }); for (const s of [-1, 1]) K.box([2.2, 2.4, 3.2], 'plastic', { in: gate, at: [s * (R - 0.4), 0.6, 0], m: { color: '#22262C' } });
+      // the pump: a pipe from the chamber, a hand wheel and a gauge
+      K.tube([[R, 0.5, 4], [R + 7, -1.5, 4], [R + 10, -2, 1], [R + 10, -2, -3]], 0.9, 'steel', {}); const wh = K.group({ at: [R + 10, -3.4, 1] }); K.tube(Array.from({ length: 25 }, (_, i) => [Math.cos(i / 24 * 6.2832) * 3.6, 0, Math.sin(i / 24 * 6.2832) * 3.6]), 0.42, 'gloss', { in: wh, m: { color: '#C2332B' } }); for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2; K.rod([0, 0, 0], [Math.cos(a) * 3.6, 0, Math.sin(a) * 3.6], 0.3, 'gloss', { in: wh, m: { color: '#C2332B' } }); }
+      const mk = (t, x, z) => A.bigMeter(K, t, 210, { at: [x, -6, z] }), m1 = mk('AIR IN SHAFT', 44, -3.5), ml = mk('SPEED AT GATE', -30, -3.5), mr = K.group(); void mr;
+      // the stairs of speed: one step for each second
+      const w = Math.min(11, 66 / nmax), base = -H, blue = i => i ? '#5DB4E8' : '#B48AE0', st = [0, 1].map(i => ({ low: K.swarm(nmax, new T.BoxGeometry(1, 1, 1), 'plastic', { m: { color: blue(i), roughness: 0.4 }, cast: true }), top: K.swarm(nmax, new T.BoxGeometry(1, 1, 1), 'plastic', { m: { color: AC, roughness: 0.35, emissive: AC, emissiveIntensity: 0.35 } }) }));
+      for (const s of [-1, 1]) K.box([72, 5, 1.2], 'plaster', { at: [s * 52, -2.2, base - 0.6], m: { color: '#D8D4CA' } }); for (const s of [-1, 1]) for (let v = 10; v <= 50; v += 10) { K.box([70, 0.12, 0.22], 'glow', { at: [s * 52, 0.15, base + v * STAIR], bevel: 0, cast: false, m: { color: '#E8E2D6', transparent: true, opacity: 0.5 } }); A.words(K, 13, 4.2, v + ' m/s', { at: [s * 81.5, -0.2, base + v * STAIR + 2.6], rot: [Math.PI / 2, 0, 0], glow: true, px: 256, ink: '#FFF6E4' }); }
+      return s => {
+        const q = s.p, D = s.D, n = Math.round(airOf(q) * 900); P.forEach((c, i) => { if (i < n) spec.at(i, c[0], c[1], c[2]); }); spec.done(n); gate.position.z = -q.gate; wh.rotation.y = q.air * 0.06;
+        [D.l, D.r].forEach((o, i) => { const x = (i ? 1 : -1) * SX, z = -o.y; obj[i].position.z = z; if (!i || q.objR !== 'shuttle') obj[i].spin.rotation.x = i && q.objR === 'shuttle' ? 0 : 0.15; av[i].set([x + (i ? 4.4 : -4.4), SYZ - 3.4, z], [x + (i ? 4.4 : -4.4), SYZ - 3.4, z - o.v * 0.45]); aa[i].set([x, SYZ - 3.6, z - 2], [x, SYZ - 3.6, z - 2 - (o.land || !s.gh.length ? 0 : o.a * 1.1)]);
+          let k = 0; s.gh.forEach((h, j) => { if (h[i] != null && k < 60 && (j < s.gh.length - 1 || h[i] < o.y - 1)) gh[i].put(k++, x, SYZ + 0.5, -h[i], 0, 2.9); }); gh[i].done(k);
+          const X = j => (i ? 1 : -1) * (20 + w * (j + 0.5)), sec = o.sec; let m = 0; for (let j = 0; j < Math.min(nmax, sec.length); j++) { const a = sec[j], b = j + 1 < sec.length ? sec[j + 1] : o.land ? null : o.v; if (b == null) break; st[i].low.at(m, X(j), -2, base + a * STAIR / 2, [w * 0.94, 4, Math.max(0.01, a * STAIR)]); st[i].top.at(m, X(j), -2, base + (a + b) * STAIR / 2, [w * 0.94, 4.1, Math.max(0.05, (b - a) * STAIR)]); m++; } st[i].low.done(m); st[i].top.done(m); });
+        m1.show(q.place === 'earth' ? f0(q.air) : '0', '%', '#9FE0FF', q.place === 'earth' ? 'of normal air' : 'none there'); const gt = D.gate; ml.show((gt.l == null ? '––' : f1(gt.l)) + ' | ' + (gt.r == null ? '––' : f1(gt.r)), 'm/s', '#FF8A7A', 'left | right');
+      };
+    }, { radius: 105, focus: [0, 0, -60], env: 0.5, key: 2.3, frame: [[-88, 0, -134], [88, 0, 20]], view: { theta: HOME.drop[0], phi: HOME.drop[1] } });
+    G.draw(g, S, sc, { bg: BG });
+    const nar = phone(g), LB = [], w = Math.min(11, 66 / nmax); [[D.l, -1, 'l'], [D.r, 1, 'r']].forEach(([o, s, k]) => { for (let n = 1; n < o.sec.length; n++) { const v = o.sec[n] - o.sec[n - 1], show = w > 7 ? n <= 6 : n === 1 || n === 4 || n === 8; if (show && (!nar || n === 1 || n === 4)) LB.push({ at: [s * (20 + w * (n - 0.5)), -4, -132 + o.sec[n] * STAIR], text: (nar ? '' : (n === 1 ? '1st s: ' : n === 2 ? '2nd: ' : n === 3 ? '3rd: ' : n + 'th: ')) + '+' + (v < 0.095 ? f2(v) : f1(v)), colour: AC, side: 't' }); } });
+    if (!nar) LB.push({ at: [-SX - 3, SYZ, -D.l.y], text: OBJ[p.objL], side: 'l' }, { at: [SX + 3, SYZ, -D.r.y], text: OBJ[p.objR], side: 'r' }); G.labels(g, S, LB); G.handle(g, S, [13, 0, -p.gate], 'gate'); if (p.place === 'earth') G.handle(g, S, [23, -3.6, 1], 'air', { r: 16 });
+    const a = airOf(p), l = D.l, r = D.r, name = k => 'the ' + OBJ[k], cap = t => t[0].toUpperCase() + t.slice(1), same = p.objL === p.objR || a === 0; const head = D.t < 0.05 ? 'Ready to fall 132 m ' + (a > 0 ? 'through air' : 'with no air at all') : S.over ? (same ? 'They landed together, after ' + f1(l.tl) + ' s, at ' + f0(l.vl) + ' m/s' : cap(name(l.tl < r.tl ? p.objL : p.objR)) + ' landed first, after ' + f1(Math.min(l.tl, r.tl)) + ' s; ' + name(l.tl < r.tl ? p.objR : p.objL) + ' took ' + f1(Math.max(l.tl, r.tl)) + ' s') : r.land ? cap(name(p.objL)) + ' is still falling, at ' + f1(l.v) + ' m/s' : r.a < 0.05 * DROP.g[p.place] && a > 0 ? cap(name(p.objR)) + ' falls at a steady ' + f1(r.v) + ' m/s: it gains almost nothing now' : 'After ' + f1(D.t) + ' s: ' + (l.land ? 'landed' : f1(l.v) + ' m/s') + ' on the left, ' + f1(r.v) + ' m/s on the right';
+    K0.header(g, head, 'each orange step: the speed gained in one second · ghosts every half second · ' + (D.t > 6 ? 'a little faster than life' : 'half speed') + ' · on ' + WHERE[p.place] + (p.place === 'earth' ? '' : ' (an imagined shaft)') + ' · shaft drawn 4 times too wide');
+  }
+
+  /* ---------------- 7 · the night road ---------------- metres, true size. The tree is drawn at x = p.tree; the model counts from where it is first seen */
+  const LA = 2.3, LB_ = -2.3;
+  function drawBrake(S, g) {
+    const p = S.p, G = window.GL3, K0 = kit(), A = A3(), C = S.C, off = -C.start, sb = stopping(p.mph, p.react, p.road), sa = stopping(20, p.react, p.road), reach = Math.max(p.tree, off + sb.total, 40), len = Math.ceil((reach + 40) / 40) * 40, lit = BRAKE.light[p.lights];
+    const sc = G.scene(S, ['brake', len, p.road].join('|'), K => {
+      const T = K.T; K.sky({ elevation: -11, r: 1500 }); const rd = A.road(K, { len: len + 90 }); if (p.road !== 'dry') { rd.top.material.roughness = p.road === 'wet' ? 0.18 : 0.10; rd.top.material.color.set(p.road === 'wet' ? '#9AA2AC' : '#C9D8E6'); rd.top.material.clearcoat = 0.8; rd.top.material.clearcoatRoughness = 0.12; rd.top.material.bumpScale = p.road === 'wet' ? 0.5 : 0.15; }
+      const cars = [A.car(K, { colour: '#D9A521', plate: 'A 20' }), A.car(K, { colour: '#2F6FB5', plate: 'B' })], bk = A.bake(K, cars[0], { min: 0.18 }), gh = [A.ghosts(K, 40, bk, '#FFE1A0', { alpha: 0.4 }), A.ghosts(K, 40, bk, '#A9D4FF', { alpha: 0.4 })], tree = A.log(K, {});
+      const beamT = A.pic(K, 'beam', 512, 128, (x, w, h) => { const im = x.createImageData(w, h); for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const u = i / w, v = (j / h - 0.5) * 2, e = 0.24 + 0.76 * Math.min(1, u * 1.5), a = Math.pow(clamp(1 - Math.abs(v) / e, 0, 1), 0.7) * Math.min(1, u * 14) * (1 - Math.pow(u, 7)) * (0.92 - 0.42 * u), q = (j * w + i) * 4; im.data[q] = 255; im.data[q + 1] = 244; im.data[q + 2] = 214; im.data[q + 3] = 255 * a; } x.putImageData(im, 0, 0); });
+      const beam = [LA, LB_].map(() => { const m = new T.Mesh(new T.PlaneGeometry(1, 1).translate(0.5, 0, 0), new T.MeshBasicMaterial({ map: beamT, transparent: true, opacity: 0.55, depthWrite: false, blending: T.AdditiveBlending, toneMapped: false })); m.renderOrder = 2; K.root.add(m); return m; }), spots = [0, 1].map(() => { const l = new T.SpotLight('#FFF2D0', 900, 0, 0.30, 0.6, 1.6), t = new T.Object3D(); K.root.add(l, t); l.target = t; return l; });
+      const paint = c => { const m = new T.Mesh(new T.PlaneGeometry(1, 2.5).translate(0.5, 0, 0), new T.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.86, depthWrite: false, toneMapped: false })); m.renderOrder = 3; K.root.add(m); return m; }, am = [paint('#FFB02E'), paint('#FFB02E')], re = [paint('#FF3B2F'), paint('#FF3B2F')], cut = K.swarm(14, new T.BoxGeometry(0.22, 2.7, 0.02), 'glow', { cast: false, receive: false, m: { color: '#FFFFFF' }, order: 4 });
+      const vv = [0, 1].map(() => K.arrow(GO, 0.16)), aa = [0, 1].map(() => K.arrow(AC, 0.16)); for (let x = 0; x <= len + 40; x += 10) { const s = K.group({ at: [x, 6.6, 0] }); K.rod([0, 0, 0], [0, 0, 1.6], 0.05, 'steel', { in: s }); K.box([0.06, 1.9, 0.9], 'matt', { in: s, at: [0, 0, 1.8], bevel: 0.02, m: { color: '#11253A' } }); A.words(K, 1.8, 0.8, x + ' m', { in: s, at: [0, -0.06, 1.8], rot: [Math.PI / 2, 0, 0], glow: true, px: 128, back: '#143A5C' }); for (const f of [1]) A.words(K, 1.8, 0.8, x + ' m', { in: s, at: [f * 0.05, 0, 1.8], rot: [Math.PI / 2, Math.PI / 2, 0], glow: true, px: 128, back: '#143A5C' }); }
+      const hitT = K.screen(3.2, 1.0, { at: [0, LB_, 2.6], rot: [Math.PI / 2, 0, 0], px: 512, clear: true, side: T.DoubleSide });
+      return s => {
+        const q = s.p, C = s.C, off = -C.start, L1 = BRAKE.light[q.lights]; tree.position.set(q.tree + 0.45, 0, 0);
+        [C.a, C.b].forEach((o, i) => { const y = i ? LB_ : LA, x = o.x + off; cars[i].position.set(x, y, 0); cars[i].roll(x); cars[i].brake(o.phase === 'brake'); beam[i].position.set(x + 0.2, y, 0.03); beam[i].scale.set(L1, q.lights === 'low' ? 9 : 13, 1); spots[i].position.set(x - 0.2, y, 0.75); spots[i].target.position.set(x + 26, y, 0.5);
+          const bite = Math.min(C.tree, o.x1), e = Math.min(o.x, bite); am[i].position.set(o.x0 + off, y, 0.022); am[i].visible = e > o.x0 + 0.02 && o.phase !== 'cruise'; am[i].scale.x = Math.max(0.001, e - o.x0); re[i].position.set(o.x1 + off, y, 0.024); re[i].visible = o.x > o.x1 + 0.02; re[i].scale.x = Math.max(0.001, o.x - o.x1);
+          vv[i].set([x + 0.3, y, 1.9], [x + 0.3 + o.v * 0.38, y, 1.9]); aa[i].set([x - 2, y, 2.25], [x - 2 + (o.phase === 'brake' ? o.a * 0.7 : 0), y, 2.25]); let k = 0; s.gh.forEach((h, j) => { if (h[i] != null && k < 40 && h[i] < o.x - 1.4) gh[i].put(k++, h[i] + off, y, 0, 0, 0.995); }); gh[i].done(k); });
+        const A1 = stopping(20, q.react, q.road).brake; let n = 0; if (C.b.x > C.b.x1) for (let k = 0; k <= 12; k++) { const X = C.b.x1 + k * A1; if (X <= C.b.x + 0.01) cut.at(n++, X + off, LB_, 0.04); } cut.done(n);
+        hitT.visible = C.b.hitV != null; if (hitT.visible) { hitT.position.set(q.tree, LB_, 2.9); hitT.paint(f0(C.b.hitV / MPH), (x, w, h) => { x.fillStyle = '#C2211A'; x.beginPath(); x.roundRect(0, 0, w, h, 30); x.fill(); x.fillStyle = '#FFFFFF'; x.font = '800 ' + h * 0.62 + 'px "IBM Plex Sans",sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('HIT at ' + f0(C.b.hitV / MPH) + ' mph', w / 2, h * 0.54); }); }
+      };
+    }, { radius: Math.max(40, reach * 0.62), focus: [reach / 2, 0, 0], env: 0.17, key: 0.75, rim: 0.3, keyColour: '#AFC4FF', light: [-0.4, -0.5, 1], refit: true, frame: [[-5, -4, 0], [reach, 4, 1]], view: { theta: HOME.brake[0], phi: HOME.brake[1] } });
+    if (sc) sc.o.frame = [[-5.5, -4.2, 0], [reach + 2, 4.2, 1.5]];
+    G.draw(g, S, sc, { bg: '#04060B' });
+    const nar = phone(g), b = C.b, a = C.a, LB = [], X = x => x + off; if (b.x > b.x1 + 2) LB.push({ at: [X((b.x1 + b.x) / 2), LB_ - 1.2, 0], text: 'B braking: ' + f0(b.x - b.x1) + ' m', colour: '#FF8A7A', side: 'b' }); if (b.phase !== 'cruise' && Math.min(b.x, b.x1) - b.x0 > 3) LB.push({ at: [X((b.x0 + Math.min(b.x, b.x1)) / 2), LB_ - 1.2, 0], text: (nar ? '' : 'B reacting: ') + f0(Math.min(b.x, b.x1) - b.x0) + ' m', colour: AMB, side: 'b' });
+    if (a.x > a.x1 + 1.5) LB.push({ at: [X((a.x1 + a.x) / 2), LA + 1.2, 0], text: 'A braking: ' + f0(a.x - a.x1) + ' m', colour: '#FF8A7A', side: 't' }); if (!nar) LB.push({ at: [X(a.x) - 2, LA, 1.5], text: 'A: ' + f0(a.v / MPH) + ' mph', colour: '#FFE1A0', side: 't' }, { at: [X(b.x) - 2, LB_, 1.5], text: 'B: ' + f0(b.v / MPH) + ' mph', colour: CB, side: 't' }, { at: [X(b.x) + lit, LB_ - 1, 0], text: 'end of the light, ' + lit + ' m', side: 'b', colour: '#FFF2D0' });
+    G.labels(g, S, LB); G.handle(g, S, [p.tree + 0.4, LB_ - 0.6, 0.9], 'tree', { r: 15 }); if (C.t < 0.05) G.handle(g, S, [X(b.x) + 0.3 + p.mph * MPH * 0.38, LB_, 1.9], 'mph');
+    const head = !S.over ? (C.t < 0.05 ? 'Car A at 20 mph, car B at ' + p.mph + ' mph, and a tree across the road' : b.phase === 'cruise' ? 'The tree is ' + f0(C.tree - b.x) + ' m ahead of B: its lights have not found it yet' : b.phase === 'react' ? 'B’s driver has seen it and is still reacting: no brakes yet' : b.phase === 'brake' ? 'Car B loses ' + num(BRAKE.a[p.road]) + ' m/s each second: now ' + f0(b.v / MPH) + ' mph' : (b.phase === 'hit' ? 'Car B has hit the tree' : 'Car B has stopped') + '. A is still braking') : b.phase === 'hit' ? 'B hits the tree at ' + f0(b.hitV / MPH) + ' mph: it needed ' + f0(sb.total) + ' m and could see ' + f0(C.tree) + ' m' : 'B stops in ' + f0(sb.total) + ' m: ' + f0(sb.think) + ' m reacting + ' + f0(sb.brake) + ' m braking. A brakes in ' + f0(sa.brake) + ' m';
+    K0.header(g, head, 'green arrow: velocity · orange: velocity lost each second · white marks: A’s braking distance, laid end to end · 0.4 of real speed · ' + { dry: 'dry road', wet: 'wet road', ice: 'ice' }[p.road]);
+  }
+  function drawStage(S, g) { ({ rover: drawRover, ribbon: drawRibbon, frames: drawFrames, pass: drawPass, area: drawArea, drop: drawDrop, brake: drawBrake })[S.p.setup](S, g); }
+
+  function onDrag(S, e) {
+    const p = S.p, set = (k, v) => { if (p[k] !== v) { p[k] = v; setup(S); return true; } }; if (e.phase === 'start') { S.pull = 0; S.v0 = Object.assign({}, p); return; } if (e.phase !== 'move') return;
+    if (/^a[123]$/.test(e.id)) { const x = p[e.id + 'x'], y = p[e.id + 'y'], q = onPlane(S, e, [0, 0, marsZ(x, y) + 7], [1, 0, 0], [0, 1, 0], x, y), n = Math.round(clamp(q[0], -5, 115)), m = Math.round(clamp(q[1], -60, 85)); if (n !== x || m !== y) { p[e.id + 'x'] = n; p[e.id + 'y'] = m; setup(S); } }
+    if (e.id === 'peel') { S.pull += Math.hypot(e.dx, e.dy) * (e.dy < 0 || e.dx > 0 ? 1 : -1); p.peel = Math.round(clamp(S.v0.peel + S.pull * 0.7, 0, 100)); }
+    if (e.id === 'lift') { const z = Math.round(clamp(onPlane(S, e, [0, CY - 0.13, 0], [1, 0, 0], [0, 0, 1], 0, p.hand * 0.01)[1] * 100, 0, 326)); if (p.mode !== 'hand') { p.mode = 'hand'; setup(S); } p.hand = z; }
+    if (e.id === 'pop') { const X = p.stand === 'seat' ? 0 : S.over ? S.B.Xt : -p.vt * Math.max(0, S.pre), q = onPlane(S, e, [X, PY, MZ + 0.05], [1, 0, 0], [0, 0, 1], p.along * 0.2, p.pop * 0.2), a = Math.round(clamp(q[0] / 0.2, -15, 15) * 2) / 2, u = Math.round(clamp(q[1] / 0.2, 2, 5) * 10) / 10; if (a !== p.along || u !== p.pop) { p.along = a; p.pop = u; setup(S); } }
+    if (e.id === 'ghost') { S.pull += e.dx - e.dy; set('ghost', Math.round(clamp(S.v0.ghost + S.pull * 0.03, 1, 25) * 2) / 2); }
+    if (/^c[0-3]$/.test(e.id)) { const i = +e.id[1], q = onPlane(S, e, [-6.75 + i * 20 * SEC, CY - 0.11, 1.62], [1, 0, 0], [0, 0, 1], 0, p[e.id] * 0.27); set(e.id, Math.round(clamp(q[1] / 0.27, -5, 5) * 2) / 2); }
+    if (e.id === 'deck') p.deck = Math.round(clamp(onPlane(S, e, [0.52, CY - 0.18, 0], [1, 0, 0], [0, 0, 1], 0, p.deck * 0.01)[1] * 100, 40, 200) / 10) * 10;
+    if (e.id === 'gate') { const v = Math.round(clamp(-onPlane(S, e, [13, 0, 0], [1, 0, 0], [0, 0, 1], 0, -p.gate)[1], 1, 131)); if (v !== p.gate) { p.gate = v; setup(S); } }
+    if (e.id === 'air') { S.pull += e.dx - e.dy; set('air', Math.round(clamp(S.v0.air + S.pull * 0.7, 0, 100) / 5) * 5); }
+    if (e.id === 'tree') { const v = Math.round(clamp(onPlane(S, e, [0, LB_ - 0.6, 0.9], [1, 0, 0], [0, 1, 0], p.tree, 0)[0], 20, 150)); set('tree', v); }
+    if (e.id === 'mph') { const v = onPlane(S, e, [S.C.b.x - S.C.start + 0.3, LB_, 1.9], [1, 0, 0], [0, 1, 0], p.mph * MPH * 0.38, 0)[0] / 0.38 / MPH; set('mph', Math.round(clamp(v, 30, 70))); }
+  }
+  function onPointer(S, x, y, down, type) { if (type === 'pointerdown' && kit()) kit().chipHit(S, x, y); }
+
+  /* ============================================================
+     GRAPHS, READOUTS, WORDS
+     ============================================================ */
+  const waits = (g, text) => { const c = g.ctx; c.clearRect(0, 0, g.w, g.h); c.save(); c.fillStyle = g.theme['text-2']; c.font = '500 13px "IBM Plex Sans",sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(text, g.w / 2, g.h / 2, g.w - 24); c.restore(); };
+  const f0m = v => f0(v).replace('-', '−'), f1m = v => num(v);
+  function plot1(S, g) {
+    const p = S.p, K = kit(), H = S.hist, end = H[H.length - 1];
+    if (p.setup === 'rover') {
+      const k = K.plotKey(g, [{ c: CA, label: 'A: distance driven' }, { c: CB, label: 'B: distance driven' }, { c: CA, label: 'A: displacement', dash: [4, 3] }, { c: CB, label: 'B: displacement', dash: [4, 3] }]), ym = Math.max(100, end[1], end[3]) * 1.1, P = g.Plot({ xmin: 0, xmax: Math.max(20, end[0] / 60 * 1.05), ymin: 0, ymax: ym, pad: { t: k.t }, xlabel: 'minutes of driving', ylabel: 'metres', xfmt: f0m, yfmt: f0m }).frame();
+      P.clip(() => { P.line(H.map(q => [q[0] / 60, q[1]]), CA, 2.4); P.line(H.map(q => [q[0] / 60, q[3]]), CB, 2.4); P.line(H.map(q => [q[0] / 60, q[2]]), CA, 1.8, [4, 3]); P.line(H.map(q => [q[0] / 60, q[4]]), CB, 1.8, [4, 3]); }); k.draw(P);
+    } else if (p.setup === 'ribbon' || p.setup === 'area') {
+      const T = p.setup === 'area' ? 60 : 90, P = g.Plot({ xmin: 0, xmax: T, ymin: 0, ymax: p.setup === 'area' ? Math.max(200, p.deck + 20, end[1] + 20) : 326, xlabel: 'seconds', ylabel: 'height, m', xfmt: f0m, yfmt: f0m }).frame();
+      P.clip(() => { if (p.setup === 'area') { P.hline(p.deck, 'rgba(255,211,107,.6)', [4, 3]); P.tag(1, p.deck, 'deck', '#FFD36B', 'left', -8); } P.line(H.map(q => [q[0], q[1]]), '#FFD98A', 2.6); P.dot(end[0], end[1], 4, '#FFD98A', '#0B0F18'); });
+    } else if (p.setup === 'frames') {
+      if (H.length < 3) return waits(g, 'The two paths are drawn here as the ball flies'); const X = H.flatMap(q => [q[1], q[2]]), a = Math.min(-0.5, ...X), b = Math.max(0.5, ...X), d = (b - a) * 0.06, k = K.plotKey(g, [{ c: BLU, label: 'seen from the seat' }, { c: AMB, label: 'seen from the platform' }]), P = g.Plot({ xmin: a - d, xmax: b + d, ymin: Math.min(0, ...H.map(q => q[3])) * 1.05, ymax: 1.3, pad: { t: k.t }, xlabel: 'metres along', ylabel: 'metres above the cup', xfmt: f1m, yfmt: f1m }).frame();
+      P.clip(() => { P.line(H.map(q => [q[2], q[3]]), AMB, 2.4); P.line(H.map(q => [q[1], q[3]]), BLU, 2.4); }); k.draw(P);
+    } else if (p.setup === 'pass') {
+      const k = K.plotKey(g, [{ c: '#FFB07A', label: 'you' }, { c: '#8FDCFF', label: 'the ghost' }]), P = g.Plot({ xmin: 0, xmax: Math.max(40, end[0] * 1.05), ymin: 0, ymax: 1050, pad: { t: k.t }, xlabel: 'seconds', ylabel: 'metres of road', xfmt: f0m, yfmt: f0m }).frame(); P.clip(() => { P.hline(500, 'rgba(255,211,107,.4)', [3, 3]); P.tag(1, 500, 'the top', '#FFD36B', 'left', -8); P.line(H.map(q => [q[0], q[1]]), '#FFB07A', 2.4); P.line(H.map(q => [q[0], q[2]]), '#8FDCFF', 2.4); }); k.draw(P);
+    } else if (p.setup === 'drop') {
+      const k = K.plotKey(g, [{ c: '#C9A2FF', label: 'left: ' + OBJ[p.objL] }, { c: CB, label: 'right: ' + OBJ[p.objR] }]), ym = Math.max(10, ...H.map(q => Math.max(q[1] || 0, q[2] || 0))) * 1.12, P = g.Plot({ xmin: 0, xmax: Math.max(3, end[0] * 1.05), ymin: 0, ymax: ym, pad: { t: k.t }, xlabel: 'seconds', ylabel: 'speed, m/s', xfmt: f1m, yfmt: f0m }).frame(); P.clip(() => { P.line(H.filter(q => q[1] != null).map(q => [q[0], q[1]]), '#C9A2FF', 2.6); P.line(H.filter(q => q[2] != null).map(q => [q[0], q[2]]), CB, 2.4, p.objL === p.objR || airOf(p) === 0 ? [6, 5] : null); }); k.draw(P);
+    } else {
+      const k = K.plotKey(g, [{ c: '#FFD061', label: 'car A' }, { c: CB, label: 'car B' }]), P = g.Plot({ xmin: 0, xmax: Math.max(3, end[0] * 1.05), ymin: 0, ymax: p.mph * MPH * 1.12, pad: { t: k.t }, xlabel: 'seconds', ylabel: 'velocity, m/s', xfmt: f1m, yfmt: f0m }).frame(); P.clip(() => { P.line(H.map(q => [q[0], q[1]]), '#FFD061', 2.4); P.line(H.map(q => [q[0], q[2]]), CB, 2.4); }); k.draw(P);
+    }
+  }
+  function plot2(S, g) {
+    const p = S.p, K = kit(), H = S.hist, end = H[H.length - 1];
+    if (p.setup === 'rover') {
+      const q = H.filter(h => h[5] != null), deg = h => { let d = h * 180 / Math.PI; while (d > 180) d -= 360; while (d < -180) d += 360; return d; }; if (q.length < 3) return waits(g, 'A’s speed and direction are drawn here as it drives');
+      const k = K.plotKey(g, [{ c: GO, label: 'A’s direction' }, { c: '#E7EDFB', label: 'A’s speed: ' + num(p.rv) + ' cm/s, a level line', dash: [4, 3] }]), P = g.Plot({ xmin: 0, xmax: Math.max(20, end[0] / 60 * 1.05), ymin: -180, ymax: 180, pad: { t: k.t }, xlabel: 'minutes of driving', ylabel: 'A is heading', xfmt: f0m, yticks: [-180, -90, 0, 90, 180], yfmt: v => ({ '-180': 'west', '-90': 'south', 0: 'east', 90: 'north', 180: 'west' })[v] || '' }).frame(); const seg = [[]]; q.forEach(h => { const d = deg(h[5]), l = seg[seg.length - 1]; if (l.length && Math.abs(l[l.length - 1][1] - d) > 200) seg.push([]); seg[seg.length - 1].push([h[0] / 60, d]); }); P.clip(() => { P.hline(140, '#E7EDFB', [4, 3]); seg.forEach(l => P.line(l, GO, 2.4)); }); k.draw(P);
+    } else if (p.setup === 'ribbon' || p.setup === 'area') {
+      const T = p.setup === 'area' ? 60 : 90, P = g.Plot({ xmin: 0, xmax: T, ymin: -5.6, ymax: 5.6, xlabel: 'seconds', ylabel: 'velocity, m/s', xfmt: f0m, yticks: [-5, -2.5, 0, 2.5, 5], yfmt: v => sg(v).replace('.0', '') }).frame(); const L2 = p.setup === 'area' ? Array.from({ length: 61 }, (_, i) => [i, areaV(p, i)]) : H.map(q => [q[0], q[2]]);
+      P.clip(() => { if (p.setup === 'area') { const D = L2.filter(q => q[0] <= S.L.t); P.area(D.map(q => [q[0], Math.max(0, q[1])]), 0, 'rgba(79,217,196,.40)'); P.area(D.map(q => [q[0], Math.min(0, q[1])]), 0, 'rgba(255,109,109,.40)'); P.vline(S.L.t, 'rgba(255,255,255,.6)'); } P.hline(0, 'rgba(231,237,251,.5)'); P.line(L2, GO, 2.6); });
+    } else if (p.setup === 'frames') {
+      if (!S.over) return waits(g, 'After the flight: what the driver does to the landing place'); const key = [p.vt, p.pop, p.along].join(); if (!S.dv || S.dv.key !== key) { const a = []; for (let d = -0.7; d <= 0.7001; d += 0.1) a.push([d, popEnd(Object.assign({}, p, { drv: Math.abs(d) < 1e-9 ? 0 : d })).x * 100]); S.dv = { key, a }; } const Y = S.dv.a.map(q => q[1]), a = Math.min(-10, ...Y), b = Math.max(10, ...Y), d = (b - a) * 0.1, P = g.Plot({ xmin: -0.75, xmax: 0.75, ymin: a - d, ymax: b + d, xlabel: 'train’s change of speed, m/s each second', ylabel: 'lands ahead of the cup, cm', xfmt: v => sg(v), yfmt: f0m }).frame(); P.clip(() => { P.hline(0, 'rgba(255,211,107,.5)', [4, 3]); P.tag(-0.7, 0, 'the cup', '#FFD36B', 'left', -8); P.line(S.dv.a, AMB, 2.4); P.dot(p.drv, S.B.xl * 100, 5, '#FFFFFF', '#0B0F18'); });
+    } else if (p.setup === 'pass') {
+      if (!S.over) return waits(g, 'After the race: how the way down changes your average'); const a = []; for (let v = 0.5; v <= 25; v += 0.5) a.push([v, passAvg(Object.assign({}, p, { down: v }))]); const ym = Math.max(12, ...a.map(q => q[1])) * 1.15, P = g.Plot({ xmin: 0, xmax: 25, ymin: 0, ymax: ym, xlabel: 'speed on the way down, m/s', ylabel: 'average speed, m/s', xfmt: f0m, yfmt: f0m }).frame(); P.clip(() => { P.line(a, '#FFB07A', 2.4); P.line([[0, p.up / 2], [25, (p.up + 25) / 2]], '#8E9CC0', 1.6, [4, 3]); P.tag(3, (p.up + 3) / 2, 'middle of the two speeds', '#A9B6D3', 'left', -12); P.dot(p.down, passAvg(p), 5, '#FFFFFF', '#0B0F18'); });
+    } else if (p.setup === 'drop') {
+      const D = S.D, n = Math.max(D.l.sec.length, D.r.sec.length) - 1; if (n < 1) return waits(g, 'The speed gained in each second is drawn here'); const G2 = o => o.sec.slice(1).map((v, i) => v - o.sec[i]), a = G2(D.l), b = G2(D.r), k = K.plotKey(g, [{ c: '#C9A2FF', box: true, label: 'left' }, { c: CB, box: true, label: 'right' }]), m = Math.max(5, n), P = g.Plot({ xmin: 0.4, xmax: m + 0.6, ymin: 0, ymax: DROP.g[p.place] * 1.15, pad: { t: k.t }, xlabel: 'which second of the fall', ylabel: 'speed gained, m/s', xticks: Array.from({ length: m }, (_, i) => i + 1).filter(v => m < 10 || v % 2), xfmt: f0m, yfmt: f1m }).frame(); P.clip(() => { a.forEach((v, i) => P.bar(i + 0.8, v, 0.18, 0, '#C9A2FF')); b.forEach((v, i) => P.bar(i + 1.2, v, 0.18, 0, CB)); }); k.draw(P);
+    } else {
+      if (!S.over) return waits(g, 'After the stop: braking distance at every speed'); const c = v => stopping(v, p.react, p.road).brake, a = []; for (let v = 0; v <= 72; v += 2) a.push([v, c(v)]); const P = g.Plot({ xmin: 0, xmax: 72, ymin: 0, ymax: c(72), xlabel: 'speed, mph', ylabel: 'braking distance, m', xfmt: f0m, yfmt: f0m }).frame(); P.clip(() => { P.line(a, '#FF8A7A', 2.6); P.dot(20, c(20), 5, '#FFD061', '#0B0F18'); P.tag(20, c(20), 'A', '#FFD061', 'left', -10); P.dot(p.mph, c(p.mph), 5, CB, '#0B0F18'); P.tag(p.mph, c(p.mph), 'B', CB, 'right', -10); });
+    }
+  }
+  function readouts(S) {
+    const p = S.p, q = '?', r = (label, value, unit, hint, flag) => ({ label, value: String(value), unit: value === q ? '' : unit, hint, flag });
+    if (p.setup === 'rover') { const a = S.R.a, b = S.R.b; return [r('A has driven', f0(a.s), 'm', 'road laid: ' + f0(roadA(p).len) + ' m', 'accent'), r('A’s displacement', f0(a.disp), 'm', 'straight from the lander'), r('B has driven', f0(b.s), 'm', 'road: 130 m'), r('B’s displacement', f0(b.disp), 'm', 'straight from the lander'), r('Speed of both', num(p.rv), 'cm/s', 'the same all the way'), r('Driving time', clock(S.R.t), '', 'sunset after ' + num(p.sun) + ' h')]; }
+    if (p.setup === 'ribbon') { const E = S.L, V = slopes(p), at = k => E.t > 30 * k + 24 ? sg(V[k]) : q; return [r('Height', f0(E.z), 'm', 'of 326 m', 'accent'), r('Velocity', sg(E.v), 'm/s', 'up is +'), r('Time', f0(E.t), 's')].concat(p.mode === 'prog' ? [0, 1, 2].map(k => r('Slope of leg ' + (k + 1), at(k), 'm/s', 'metres climbed ÷ seconds')) : [r('Hand ahead by', f0(E.lag).replace('-', '−'), 'm', 'the lift cannot pass 5 m/s'), r('Steepest slope so far', f1(S.fast), 'm/s')]); }
+    if (p.setup === 'frames') { const B = S.B, d = B.done; return [r('Ball, from the seat', f1(B.vx - B.vt), 'm/s along', 'forward is +'), r('Ball, from the platform', f1(B.vx), 'm/s along', 'forward is +', 'accent'), r('Train', f1(B.vt), 'm/s'), r('Highest point', d ? f2(B.top) : q, 'm above the cup'), r('In the air for', d ? f2(B.tl) : q, 's'), r('Moved along the platform', d ? f1(B.Xl) : q, 'm')]; }
+    if (p.setup === 'pass') { const l = legs(p), o = S.over, t = v => v === Infinity ? 'never ends' : f0(v); return [r('Climb took', S.V.t >= l.up ? t(l.up) : q, 's', '500 m at ' + num(p.up) + ' m/s'), r('Rest', num(p.rest), 's'), r('Descent took', o ? t(l.down) : q, l.down === Infinity ? '' : 's', '500 m at ' + num(p.down) + ' m/s'), r('Your average speed', o ? num2(passAvg(p)) : q, 'm/s', 'all the metres ÷ all the seconds', 'accent'), r('Ghost’s time', S.V.ghost.t1 != null ? f0(S.V.ghost.t1) : q, 's', 'steady ' + num(p.ghost) + ' m/s')]; }
+    if (p.setup === 'area') { const E = S.L, k = Math.min(2, Math.floor(E.t / 20)), c = [p.c0, p.c1, p.c2, p.c3], a = (c[k + 1] - c[k]) / 20; return [r('Height', f0(E.z), 'm', 'the blocks stacked so far', 'accent'), r('Velocity on the line', sg(areaV(p, E.t)), 'm/s'), r('Acceleration', (a > 0 ? '+' : '') + num2(a), 'm/s each second', 'slope of the velocity line'), r('Blocks', num(E.z / 10), '', '10 m each'), r('Time', f0(E.t), 's of 60')]; }
+    if (p.setup === 'drop') { const D = S.D, ls = o => o.sec.length > 1 ? '+' + num2(o.sec[o.sec.length - 1] - o.sec[o.sec.length - 2]) : q; return [r('Left: speed', D.l.land ? 'landed' : f1(D.l.v), D.l.land ? '' : 'm/s', OBJ[p.objL]), r('Left: gained in its last full second', ls(D.l), 'm/s'), r('Right: speed', D.r.land ? 'landed' : f1(D.r.v), D.r.land ? '' : 'm/s', OBJ[p.objR], 'accent'), r('Right: gained in its last full second', ls(D.r), 'm/s'), r('At the gate, ' + p.gate + ' m down', (D.gate.l == null ? '–' : f1(D.gate.l)) + ' and ' + (D.gate.r == null ? '–' : f1(D.gate.r)), 'm/s', 'left and right'), r('Time', f1(D.t), 's')]; }
+    const C = S.C, b = C.b, s = stopping(p.mph, p.react, p.road), dn = b.x > b.x1; return [r('Car B', f0(b.v / MPH), 'mph', f1(b.v) + ' m/s', 'accent'), r('B: reaction distance', b.x >= Math.min(b.x1, C.tree) && b.phase !== 'cruise' ? f0(Math.min(b.x1, C.tree)) : q, 'm', 'brakes not on yet'), r('B: braking distance', b.t1 != null ? (b.phase === 'hit' ? 'hit the tree' : f0(s.brake)) : q, b.phase === 'hit' ? '' : 'm', dn ? 'loses ' + num(BRAKE.a[p.road]) + ' m/s each second' : null), r('A: braking distance', C.a.t1 != null ? (C.a.phase === 'hit' ? 'hit the tree' : f0(stopping(20, p.react, p.road).brake)) : q, C.a.phase === 'hit' ? '' : 'm', 'from 20 mph'), r('Light reaches', BRAKE.light[p.lights], 'm'), r('Tree', p.tree, 'm from the start')];
+  }
+  const PLAIN = {
+    rover: 'distance = every metre of road driven. displacement = how far, and which way, you end from where you began',
+    ribbon: 'velocity = metres climbed ÷ seconds taken: the steepness of the position-time line',
+    frames: 'speed seen from the platform = speed seen in the train + speed of the train',
+    pass: 'average speed = all the distance ÷ all the time, stops included',
+    area: 'height gained = velocity × time: the area under the velocity line',
+    drop: 'acceleration = velocity gained ÷ seconds taken: the velocity gained each second',
+    brake: 'stopping distance = distance while reacting + distance while braking'
+  };
+  function equation(S) {
+    const p = S.p;
+    if (p.setup === 'rover') { const e = roverEnd(p), v = S.over; return 'distance = <i>v</i> × <i>t</i> = ' + num(p.rv) + ' cm/s × ' + f0(S.R.a.t || S.R.t) + ' s = <b>' + f0(S.R.a.s) + ' m</b>' + (v ? ', but displacement = <b>' + f0(e.a.disp) + ' m</b>' : ''); }
+    if (p.setup === 'ribbon') return 'slope = Δ<i>x</i> ÷ Δ<i>t</i> &nbsp; now <b>' + sg(S.L.v) + ' m/s</b>';
+    if (p.setup === 'frames') return '<i>v</i><sub>platform</sub> = <i>v</i><sub>in train</sub> + <i>v</i><sub>train</sub> = ' + num(p.along) + ' + ' + num(p.vt) + ' = <b>' + num(p.along + p.vt) + ' m/s</b> at launch';
+    if (p.setup === 'pass') { const l = legs(p); return 'average = 1,000 m ÷ (500 ÷ ' + num(p.up) + ' + ' + num(p.rest) + ' + 500 ÷ ' + num(p.down) + ') s' + (S.over ? ' = <b>' + num2(passAvg(p)) + ' m/s</b>' : '') + (l.up === Infinity || l.down === Infinity ? ' (never arrives)' : ''); }
+    if (p.setup === 'area') return '<i>x</i> = area = ½(<i>v</i><sub>1</sub> + <i>v</i><sub>2</sub>)<i>t</i>, piece by piece. So far <b>' + f0(S.L.z) + ' m</b>';
+    if (p.setup === 'drop') return '<i>a</i> = <i>g</i>(1 − air × <i>v</i>² ÷ <i>v</i><sub>top</sub>²), <i>g</i> = ' + DROP.g[p.place] + ' m/s². Right-hand object now: <b>' + f2(S.D.r.a) + ' m/s²</b>';
+    const s = stopping(p.mph, p.react, p.road); return '<i>d</i> = <i>v t</i><sub>reaction</sub> + <i>v</i>² ÷ 2<i>a</i>, with <i>v</i> = ' + f1(p.mph * MPH) + ' m/s and <i>a</i> = ' + num2(BRAKE.a[p.road]) + ' m/s²' + (S.over ? ': ' + f0(s.think) + ' + ' + f0(s.brake) + ' = <b>' + f0(s.total) + ' m</b>' : '');
+  }
+  const EQ_NOTE = S => ({
+    rover: 'Mars’s ground and both roads are invented; the top speed, 4.2 cm/s, is that of a real rover. The ghosts’ arrows are all one length: one speed. They point different ways: a changing velocity.',
+    ribbon: 'The lift is modelled on the 326 m Bailong Elevator in China, which climbs at about 5 m/s. It changes speed by at most 1 m/s each second, so the corners of its line are a little rounded.',
+    frames: 'Air inside the train moves with the train, so it is left out. Gravity is 9.8 m/s². The cup’s mouth is 9 cm wide.',
+    pass: 'The van is taken to change speed in no time, so that each leg has one speed. The pass is invented.',
+    area: 'A piece of the line below zero counts as height taken away. The pit is at 0 m: the lift cannot go lower.',
+    drop: 'The shaft is modelled on NASA’s Zero Gravity Research Facility: 132 m, about 5.2 s with the air pumped out. The shuttlecock’s top speed, 6.8 m/s, was measured; those of the two balls are estimates.',
+    brake: 'Reaction 0.67 s and a loss of 6.55 m/s each second give the distances in the UK Highway Code. Wet road is taken as twice the braking distance, ice as ten times.'
+  })[S.p.setup];
+
+  /* ---------------- predict first ---------------- */
+  const opt = (v, label) => ({ v, label });
+  const PREDICT = {
+    rover: { ask: S => S.p.trip === 'back' ? 'Both rovers drive to the rock at ' + num(S.p.rv) + ' cm/s and home again, A by a road of ' + f0(roadA(S.p).len) + ' m, B by one of 130 m. The Sun sets after ' + num(S.p.sun) + ' h. When they stop, which has the greater displacement from the lander?' : 'Both rovers set out at ' + num(S.p.rv) + ' cm/s for the same rock. A’s road is ' + f0(roadA(S.p).len) + ' m long, B’s is 130 m. The Sun sets after ' + num(S.p.sun) + ' h. When they stop, which has the greater displacement from the lander?', options: [opt('A', 'Rover A'), opt('B', 'Rover B'), opt('same', 'The same'), opt('zero', 'Both have zero')], about: S => [S.p.a1x, S.p.a1y, S.p.a2x, S.p.a2y, S.p.a3x, S.p.a3y, S.p.rv, S.p.sun, S.p.trip].join(),
+      answer: S => ANSWER(S.p, 'rover'), done: S => S.over, why: S => { const e = roverEnd(S.p), w = ANSWER(S.p, 'rover'); return w === 'same' ? 'Displacement is the straight line from start to finish. A drove ' + f0(e.a.s) + ' m and B ' + f0(e.b.s) + ' m, but both ended ' + f0(e.a.disp) + ' m from the lander, in the same direction.' : w === 'zero' ? 'Both ended where they began. However far a rover drives, coming home brings its displacement back to 0.' : 'A stopped ' + f0(e.a.disp) + ' m from the lander and B ' + f0(e.b.disp) + ' m. Only the straight line from start to finish counts, not the metres driven.'; } },
+    ribbon: { ask: S => S.p.mode === 'hand' ? 'You drive the lift by hand, as fast as you like, and it draws its height against time. Could you make the line of light stand straight up?' : 'Leg 1: ' + sg(S.p.v1) + ' m/s. Leg 2: ' + sg(S.p.v2) + ' m/s. Leg 3: ' + sg(S.p.v3) + ' m/s, each for 30 s. Where will the line of light be steepest?', options: S => S.p.mode === 'hand' ? [opt('yes', 'Yes, if I pull fast enough'), opt('no', 'No, never'), opt('stop', 'Yes, by standing still')] : [opt('l1', 'On leg 1'), opt('l2', 'On leg 2'), opt('l3', 'On leg 3'), opt('tie', 'Two or more equally steep')], about: S => S.p.mode === 'hand' ? 'hand' : [S.p.v1, S.p.v2, S.p.v3].join(), now: S => S.p.mode === 'hand' ? 'Pull the gold ring on the lift, up and down, and try.' : 'Watch the line grow.',
+      answer: S => S.p.mode === 'hand' ? 'no' : ANSWER(S.p, 'ribbon'), done: S => S.p.mode === 'hand' ? S.L.t > 45 && S.fast > 2 : S.over, why: S => { if (S.p.mode === 'hand') return 'A line straight up would mean two heights at one moment. The lift takes time to climb, however hard you pull: its best is 5 m each second.'; const V = slopes(S.p).map(Math.abs), w = ANSWER(S.p, 'ribbon'); return w === 'tie' ? 'Equal speeds make equal slopes, whether the lift goes up or down.' : 'Steepness is speed. On leg ' + w[1] + ' the lift moved ' + f1(V[+w[1] - 1]) + ' m each second, more than on the others. How high the line stands has nothing to do with it.'; } },
+    frames: { ask: S => 'The train runs at ' + num(S.p.vt) + ' m/s' + (S.p.drv > 0 ? ' and is gaining speed' : S.p.drv < 0 && S.p.vt > 0 ? ' and is slowing down' : ', steady') + '. The popper fires the ball ' + (S.p.along ? 'up at ' + num(S.p.pop) + ' m/s and ' + num(Math.abs(S.p.along)) + ' m/s ' + (S.p.along > 0 ? 'toward the front' : 'toward the back') : 'straight up at ' + num(S.p.pop) + ' m/s') + '. Where will it land?', options: [opt('behind', 'Behind the cup'), opt('cup', 'In the cup'), opt('front', 'In front of the cup'), opt('hits', 'It hits something first')], about: S => [S.p.vt, S.p.pop, S.p.along, S.p.drv].join(),
+      answer: S => ANSWER(S.p, 'frames'), done: S => S.over, why: S => { const w = ANSWER(S.p, 'frames'), p = S.p; return w === 'cup' ? (p.vt > 0.5 ? 'The ball kept the train’s ' + num(p.vt) + ' m/s after it left the popper, so the cup and the ball moved along together.' : 'Nothing moved it sideways, so it came straight down.') + (p.drv && p.vt > 0.5 ? ' The train’s change of speed was too small to matter in so short a flight.' : '') : w === 'hits' ? 'It rose or flew too far for the carriage.' : p.along ? 'It was given its own speed along the train, so it moved away from the cup.' : 'The train changed its speed during the flight, and the ball kept the old one. The cup moved, not the ball.'; } },
+    pass: { ask: S => 'You drive 500 m up at ' + num(S.p.up) + ' m/s' + (S.p.rest ? ', rest for ' + num(S.p.rest) + ' s' : '') + ' and 500 m down at ' + num(S.p.down) + ' m/s. The ghost does ' + num(S.p.ghost) + ' m/s all the way. Who finishes first?', options: [opt('you', 'You'), opt('ghost', 'The ghost'), opt('tie', 'Together')], about: S => [S.p.up, S.p.rest, S.p.down, S.p.ghost].join(),
+      answer: S => ANSWER(S.p, 'pass'), done: S => S.over, why: S => { const t = passTime(S.p), l = legs(S.p); return t === Infinity ? 'At 0 m/s a leg never ends.' : 'You needed ' + f0(l.up) + (S.p.rest ? ' + ' + num(S.p.rest) : '') + ' + ' + f0(l.down) + ' = ' + f0(t) + ' s for 1,000 m: an average of ' + num2(passAvg(S.p)) + ' m/s, not the ' + num2((S.p.up + S.p.down) / 2) + ' in the middle of your two speeds.' + (Math.abs(l.up - l.down) > 5 ? ' The slow half takes more of the clock.' : ''); } },
+    area: { ask: S => 'Look at the last part of the green line. From 40 s to 60 s the velocity goes from ' + sg(S.p.c2) + ' to ' + sg(S.p.c3) + ' m/s. In those 20 s the lift…', options: [opt('up', 'goes up the whole time'), opt('down', 'goes down the whole time'), opt('turn', 'turns round part-way'), opt('still', 'stands still')], about: S => [S.p.c0, S.p.c1, S.p.c2, S.p.c3].join(),
+      answer: S => ANSWER(S.p, 'area'), done: S => S.over, why: S => ({ up: 'The line stayed above zero, so blocks went on arriving' + (S.p.c3 < S.p.c2 ? ', fewer each second. Falling velocity is not falling down.' : '.'), down: 'The line was below zero, so blocks were being taken away.', turn: 'The line crossed zero. That is the moment the lift turned round.', still: 'No area, no blocks: the height did not change.' })[ANSWER(S.p, 'area')] },
+    drop: { ask: S => { const w = gained(S.p, 'r', 1); return (S.p.place === 'earth' ? S.p.air > 0 ? 'The shaft holds ' + num(S.p.air) + ' % of normal air. ' : 'The air has been pumped out. ' : 'On ' + WHERE[S.p.place] + ', with no air in the shaft, ') + (S.p.place === 'earth' ? 'In' : 'in') + ' its first second the ' + OBJ[S.p.objR] + ' on the right gains ' + f1(w) + ' m/s of speed. How much will it gain in its fourth second?'; }, options: [opt('more', 'More'), opt('same', 'The same'), opt('less', 'Less, but still plenty'), opt('none', 'Almost nothing')], about: S => [S.p.air, S.p.place, S.p.objR].join(),
+      answer: S => ANSWER(S.p, 'drop'), done: S => S.D.r.sec.length > 4, why: S => { const w = gained(S.p, 'r', 4), a = ANSWER(S.p, 'drop'); return 'It gained ' + (w < 0.095 ? f2(w) : f1(w)) + ' m/s in its fourth second. ' + (a === 'same' ? 'With nothing to hold it back, it gains the same every second: constant acceleration.' : 'The faster it goes, the harder the air pushes back, so each step is smaller than the last. ' + (a === 'none' ? 'It is going its fastest and hardly accelerating at all.' : '')); } },
+    brake: { ask: S => { const o = brakeOptions(S.p); return 'On this ' + ({ dry: 'dry road', wet: 'wet road', ice: 'icy road' })[S.p.road] + ' car A needs ' + f0(o.same) + ' m of braking to stop from 20 mph. Car B does ' + S.p.mph + ' mph with the same brakes. How long is B’s braking distance?'; }, options: S => { const o = brakeOptions(S.p); return [opt('same', 'The same, ' + f0(o.same) + ' m'), opt('double', f0(o.double) + ' m'), opt('four', f0(o.four) + ' m'), opt('none', 'It depends on how fast the driver reacts')]; }, about: S => [S.p.mph, S.p.road].join(),
+      answer: S => 'four', done: S => S.over, why: S => { const o = brakeOptions(S.p), k = o.times; return 'B goes ' + num2(k) + ' times as fast. It takes ' + num2(k) + ' times as long to stop, and covers ' + num2(k) + ' times as much road in each second of it: ' + num2(k) + ' × ' + num2(k) + ' = ' + num2(k * k) + ' times the distance.' + (S.C.b.phase === 'hit' ? ' The tree stopped it first: the faint stripe is the road it still needed.' : ''); } }
+  };
+
+  /* ============================================================
+     REGISTRATION
+     ============================================================ */
+  const is = v => S => S.p.setup === v, R1 = true;
+  const SETUPS = [
+    { value: 'rover', label: 'Two roads on Mars: distance and displacement', teaches: ['A1.1', 'A1.2'] },
+    { value: 'ribbon', label: 'A lift that draws its own graph', teaches: ['A1.3'] },
+    { value: 'frames', label: 'One ball, two paths: the moving train', teaches: ['A1.4'] },
+    { value: 'pass', label: 'Race your own average over a mountain', teaches: ['A1.5'] },
+    { value: 'area', label: 'Build a journey out of blocks', teaches: ['A2.2', 'A2.5'] },
+    { value: 'drop', label: 'Fall 132 metres, with or without air', teaches: ['A2.1', 'A2.3'] },
+    { value: 'brake', label: 'Can you stop inside your own headlights?', teaches: ['A2.4'] }
+  ];
+  const HINT = { rover: S => S.over ? S.p.peel < 60 ? 'Gold ring on A’s tracks: peel them off the sand' : 'Move a flag and drive again' : 'Gold rings: three flags lay A’s road', ribbon: () => 'Gold ring: drive the lift by hand', frames: () => 'Gold ring: aim the popper', pass: () => 'Gold ring: the ghost’s speed', area: () => 'Gold rings: four corners of the line, and the deck', drop: S => S.p.place === 'earth' ? 'Gold rings: the pump’s wheel and the light gate' : 'Gold ring: the light gate', brake: () => 'Gold rings: the tree and B’s speed' };
+  L.register({
+    id: 'g8a-motion-track', grade: 8, unit: '8A', topics: ['A1', 'A2'], subject: 'physics', name: 'The Motion Track', chapter: 'Motion, Forces and Collisions',
+    exams: ['NGSS MS-PS2-2', 'CAST'], weight: 'Unit anchor', is3D: true, bloom: false, autoplay: true,
+    stageHint: S => HINT[S.p.setup](S) + ' · drag to turn',
+    predict: PREDICT, plain: S => PLAIN[S.p.setup],
+    lede: 'Seven places to catch motion in the act. Lay a road on <b>Mars</b> and peel the wheel tracks off the sand. Drive a <b>glass lift</b> that writes its own graph on the sky. Toss a ball in a <b>train</b> and stand in two places at once. Race your own <b>average</b> over a mountain, stack a journey out of <b>blocks</b>, pump the air out of a <b>132 m shaft</b>, and find out if you can stop <b>inside your own headlights</b>.',
+    params: preset({}),
+    presets: [
+      { name: 'Two roads to one rock', params: preset({}) },
+      { name: 'The straightest road', params: preset({ a1x: 14, a1y: 25, a2x: 50, a2y: 39, a3x: 86, a3y: 25 }) },
+      { name: 'The grand tour', params: preset({ a1x: -4, a1y: 52, a2x: 45, a2y: 84, a3x: 104, a3y: 52, sun: 3 }) },
+      { name: 'There and back', params: preset({ trip: 'back', sun: 3 }) },
+      { name: 'Caught by sunset', params: preset({ sun: 1 }) },
+      { name: 'Straight over the crater wall', params: preset({ a1x: 25, a1y: 0, a2x: 50, a2y: 0, a3x: 75, a3y: 0 }) },
+      { name: 'Three legs of a lift', params: preset({ setup: 'ribbon' }) },
+      { name: 'Up, wait, down', params: preset({ setup: 'ribbon', v1: 5, v2: 0, v3: -3 }) },
+      { name: 'Same speed, up and down', params: preset({ setup: 'ribbon', v1: 4, v2: 0, v3: -4 }) },
+      { name: 'Drive it by hand', params: preset({ setup: 'ribbon', mode: 'hand' }) },
+      { name: 'A toss in a moving train', params: preset({ setup: 'frames' }) },
+      { name: 'The same toss from the seat', params: preset({ setup: 'frames', stand: 'seat' }) },
+      { name: 'Bullet train, 83 m/s', params: preset({ setup: 'frames', vt: 83 }) },
+      { name: 'Cancel the train', params: preset({ setup: 'frames', vt: 10, along: -10 }) },
+      { name: 'The driver speeds up', params: preset({ setup: 'frames', drv: 0.7, stand: 'seat' }) },
+      { name: 'Up at 5, down at 15', params: preset({ setup: 'pass' }) },
+      { name: 'Ten all the way', params: preset({ setup: 'pass', up: 10, down: 10 }) },
+      { name: 'A long rest at the top', params: preset({ setup: 'pass', up: 10, down: 10, rest: 50 }) },
+      { name: 'Climb at 5, then race down', params: preset({ setup: 'pass', down: 25 }) },
+      { name: 'A smooth ride', params: preset({ setup: 'area' }) },
+      { name: 'One steady velocity', params: preset({ setup: 'area', c0: 3, c1: 3, c2: 3, c3: 3 }) },
+      { name: 'Up and back home', params: preset({ setup: 'area', c0: 4, c1: 4, c2: -4, c3: -4 }) },
+      { name: 'Into the pit buffer', params: preset({ setup: 'area', c0: 0, c1: 3, c2: -5, c3: -5 }) },
+      { name: 'A shaft full of air', params: preset({ setup: 'drop' }) },
+      { name: 'Pump out the air', params: preset({ setup: 'drop', air: 0 }) },
+      { name: 'Half the air', params: preset({ setup: 'drop', air: 50 }) },
+      { name: 'The same fall on the Moon', params: preset({ setup: 'drop', place: 'moon' }) },
+      { name: 'Tennis ball', params: preset({ setup: 'drop', objR: 'tennis' }) },
+      { name: '20 mph against 40', params: preset({ setup: 'brake', lights: 'high' }) },
+      { name: '65 mph on low lights', params: preset({ setup: 'brake', lights: 'low', mph: 65, tree: 80 }) },
+      { name: 'A wet road', params: preset({ setup: 'brake', lights: 'high', road: 'wet' }) },
+      { name: 'Black ice', params: preset({ setup: 'brake', lights: 'high', road: 'ice', mph: 30, tree: 120 }) },
+      { name: 'A tired driver', params: preset({ setup: 'brake', lights: 'high', react: 2 }) }
+    ],
+    controls: [
+      { group: 'Set-up', items: [{ key: 'setup', type: 'select', label: 'Experiment', restructure: R1, rebuild: true, options: SETUPS }] },
+      { group: 'The rovers', when: is('rover'), items: [
+        { key: 'rv', label: 'Wheel speed', min: 0, max: 4.2, step: 0.1, unit: 'cm/s', restructure: R1, fmt: v => v.toFixed(1) },
+        { key: 'sun', label: 'Time before sunset', min: 0.5, max: 3, step: 0.25, unit: 'h', restructure: R1, fmt: v => num2(v) },
+        { key: 'trip', type: 'select', label: 'Trip', restructure: R1, options: [{ value: 'one', label: 'to the rock' }, { value: 'back', label: 'there and back' }] }] },
+      { group: 'A’s road', when: is('rover'), items: [
+        { key: 'a2y', label: 'Middle flag, metres north', min: -60, max: 85, step: 1, unit: 'm', restructure: R1 },
+        { key: 'peel', label: 'Pull the tracks straight', min: 0, max: 100, step: 1, unit: '%', display: true, when: S => S.over }] },
+      { group: 'The lift', when: is('ribbon'), items: [
+        { key: 'mode', type: 'select', label: 'Driven by', restructure: R1, options: [{ value: 'prog', label: 'a programme of three legs' }, { value: 'hand', label: 'your hand' }] },
+        ...[1, 2, 3].map(k => ({ key: 'v' + k, label: 'Leg ' + k, min: -5, max: 5, step: 0.5, unit: 'm/s', restructure: R1, when: S => S.p.mode === 'prog', fmt: v => sg(v) })),
+        { key: 'hand', label: 'Your hand is at', min: 0, max: 326, step: 1, unit: 'm', when: S => S.p.mode === 'hand' }] },
+      { group: 'The train', when: is('frames'), items: [
+        { key: 'vt', label: 'Speed of the train', min: 0, max: 83, step: 1, unit: 'm/s', restructure: R1 },
+        { key: 'drv', type: 'select', label: 'The driver', restructure: R1, options: [{ value: 0, label: 'keeps a steady speed' }, { value: 0.7, label: 'speeds up, 0.7 m/s each second' }, { value: -0.7, label: 'slows down, 0.7 m/s each second' }] }] },
+      { group: 'The popper', when: is('frames'), items: [
+        { key: 'pop', label: 'Fires up at', min: 2, max: 5, step: 0.1, unit: 'm/s', restructure: R1, fmt: v => v.toFixed(1) },
+        { key: 'along', label: 'And along the train at', min: -15, max: 15, step: 0.5, unit: 'm/s', restructure: R1, fmt: v => sg(v) }] },
+      { group: 'Where you stand', when: is('frames'), items: [{ key: 'stand', type: 'select', label: 'You are', display: true, options: [{ value: 'platform', label: 'on the platform' }, { value: 'seat', label: 'in the seat, riding along' }] }] },
+      { group: 'Your van', when: is('pass'), items: [
+        { key: 'up', label: 'Up at', min: 0, max: 20, step: 0.5, unit: 'm/s', restructure: R1, fmt: num }, { key: 'rest', label: 'Rest at the top', min: 0, max: 120, step: 5, unit: 's', restructure: R1 }, { key: 'down', label: 'Down at', min: 0, max: 25, step: 0.5, unit: 'm/s', restructure: R1, fmt: num }] },
+      { group: 'The ghost van', when: is('pass'), items: [{ key: 'ghost', label: 'One steady speed', min: 1, max: 25, step: 0.5, unit: 'm/s', restructure: R1, fmt: num }] },
+      { group: 'The velocity line', when: is('area'), items: [0, 1, 2, 3].map(k => ({ key: 'c' + k, label: 'At ' + k * 20 + ' s', min: -5, max: 5, step: 0.5, unit: 'm/s', restructure: R1, fmt: v => sg(v) })) },
+      { group: 'The target', when: is('area'), items: [{ key: 'deck', label: 'Deck', min: 40, max: 200, step: 10, unit: 'm' }] },
+      { group: 'The shaft', when: is('drop'), items: [
+        { key: 'place', type: 'select', label: 'Where', restructure: R1, options: [{ value: 'earth', label: 'Earth' }, { value: 'mars', label: 'Mars, an imagined shaft' }, { value: 'moon', label: 'the Moon, an imagined shaft' }] },
+        { key: 'air', label: 'Air in the shaft', min: 0, max: 100, step: 5, unit: '% of normal', restructure: R1, when: S => S.p.place === 'earth' },
+        { key: 'gate', label: 'Light gate, below the hooks', min: 1, max: 131, step: 1, unit: 'm', restructure: R1 }] },
+      { group: 'What falls', when: is('drop'), items: [['objL', 'Left'], ['objR', 'Right']].map(([key, label]) => ({ key, type: 'select', label, restructure: R1, options: Object.keys(OBJ).map(value => ({ value, label: OBJ[value] })) })) },
+      { group: 'Car B', when: is('brake'), items: [
+        { key: 'mph', label: 'Speed', min: 30, max: 70, step: 1, unit: 'mph', restructure: R1 }, { key: 'lights', type: 'select', label: 'Headlights of both cars', restructure: R1, options: [{ value: 'low', label: 'low, 30 m' }, { value: 'high', label: 'high, 107 m' }] }] },
+      { group: 'Driver, road and tree', when: is('brake'), items: [
+        { key: 'react', label: 'Drivers’ reaction time', min: 0.4, max: 2.5, step: 0.01, unit: 's', restructure: R1, fmt: v => v.toFixed(2) }, { key: 'road', type: 'select', label: 'Road', restructure: R1, options: [{ value: 'dry', label: 'dry' }, { value: 'wet', label: 'wet' }, { value: 'ice', label: 'black ice' }] }, { key: 'tree', label: 'Fallen tree, metres ahead', min: 20, max: 150, step: 1, unit: 'm', restructure: R1 }] }
+    ],
+    setup, step, drawStage, onDrag, onPointer,
+    plots: [
+      { title: S => ({ rover: 'Driven, and displaced', ribbon: 'Height against time', frames: 'One ball, two paths', pass: 'The race', area: 'Height against time', drop: 'Speed against time', brake: 'Velocity against time' })[S.p.setup], draw: plot1 },
+      { title: S => ({ rover: 'Steady speed, turning velocity', ribbon: 'Velocity against time', frames: 'When the driver changes speed', pass: 'What the way down can do', area: 'Velocity against time: the area is height', drop: 'Speed gained in each second', brake: 'Faster means much farther' })[S.p.setup], draw: plot2 }
+    ],
+    readouts, equation, eqNote: EQ_NOTE,
+    problems: [
+      { source: 'CAST pattern · distance and displacement', params: preset({}), q: 'Rover A drives 190 m of winding road to a rock 100 m due east of the lander. How many metres farther did it drive than its displacement?', predict: { label: 'Extra metres', unit: 'm', tol: 0.02 }, measure: S => { const e = roverEnd(S.p).a; return e.s - e.disp; }, working: 'Distance 190 m, displacement 100 m east. 190 − 100 = <b>90 m</b>. Displacement counts only the straight line from start to finish.' },
+      { source: 'CAST pattern · there and back', params: preset({ trip: 'back', sun: 3 }), q: 'Rover B drives 130 m to the rock and 130 m home, at 4.2 cm/s all the way. How many minutes does it take? And what is its displacement at the end?', predict: { label: 'Time', unit: 'min', tol: 0.02 }, measure: S => roverEnd(S.p).b.t / 60, working: '260 m is 26,000 cm. 26,000 ÷ 4.2 = 6,190 s, and 6,190 ÷ 60 = <b>103 min</b>. Its displacement is zero: it ended where it began.' },
+      { source: 'NGSS MS-PS2-2 · slope of a position-time graph', params: preset({ setup: 'ribbon', v1: 4, v2: 0, v3: -3 }), q: 'The lift’s line passes 20 m at 9 s and 68 m at 21 s. What was its velocity?', predict: { label: 'Velocity', unit: 'm/s', tol: 0.02 }, measure: S => slopes(S.p)[0], working: '68 − 20 = 48 m in 21 − 9 = 12 s. 48 ÷ 12 = <b>4 m/s</b> upward.' },
+      { source: 'CAST pattern · reference frames', params: preset({ setup: 'frames', vt: 20 }), q: 'A train runs at 20 m/s. A ball popped straight up from a table is in the air for 0.82 s. How far does someone on the platform see it move along?', predict: { label: 'Along the platform', unit: 'm', tol: 0.03 }, measure: S => popEnd(S.p).X, working: 'The ball keeps the train’s 20 m/s. 20 × 0.82 = <b>16.4 m</b>. The cup moves just as far, so the ball lands in it.' },
+      { source: 'CAST pattern · adding velocities', params: preset({ setup: 'frames', vt: 30, along: -1.5 }), q: 'A train goes east at 30 m/s. You walk at 1.5 m/s toward its back. How fast do you go, seen from the platform?', predict: { label: 'Seen from the platform', unit: 'm/s east', tol: 0.01 }, measure: S => S.p.vt + S.p.along, working: '30 − 1.5 = <b>28.5 m/s</b> east.' },
+      { source: 'CAST pattern · average speed', params: preset({ setup: 'pass' }), q: 'You drive 500 m at 5 m/s and then 500 m at 15 m/s. What is your average speed?', predict: { label: 'Average speed', unit: 'm/s', tol: 0.02 }, measure: S => passAvg(S.p), working: '500 ÷ 5 = 100 s and 500 ÷ 15 = 33.3 s. 1,000 m ÷ 133.3 s = <b>7.5 m/s</b>. It is not 10: you spent three times as long going slowly.' },
+      { source: 'CAST pattern · a stop counts', params: preset({ setup: 'pass', up: 10, down: 10, rest: 50 }), q: 'You drive 1,000 m at 10 m/s, but rest for 50 s on the way. What is your average speed?', predict: { label: 'Average speed', unit: 'm/s', tol: 0.02 }, measure: S => passAvg(S.p), working: '1,000 ÷ 10 = 100 s of driving, and 50 s of rest: 150 s. 1,000 ÷ 150 = <b>6.7 m/s</b>.' },
+      { source: 'NGSS MS-PS2-2 · area under a velocity-time graph', params: preset({ setup: 'area', c0: 0, c1: 3, c2: 3, c3: 0, deck: 120 }), q: 'A lift gains speed evenly from 0 to 3 m/s in 20 s, keeps 3 m/s for 20 s, then slows evenly to 0 in 20 s. How high does it get?', predict: { label: 'Height', unit: 'm', tol: 0.02 }, measure: S => areaZ(S.p, 60), working: 'First 20 s: half of 3 × 20 = 30 m. Middle: 3 × 20 = 60 m. Last: 30 m. 30 + 60 + 30 = <b>120 m</b>.' },
+      { source: 'CAST pattern · acceleration', params: preset({ setup: 'drop', air: 0 }), q: 'With no air in the shaft a ball reaches 29.4 m/s, 3 s after it is let go. How much speed does it gain each second?', predict: { label: 'Acceleration', unit: 'm/s each second', tol: 0.02 }, measure: S => dropEnd(S.p).l.sec[3] / 3, working: '29.4 ÷ 3 = <b>9.8 m/s</b> gained each second. Scientists write 9.8 m/s².' },
+      { source: 'CAST pattern · slowing down', params: preset({ setup: 'brake', lights: 'high', mph: 44, tree: 100 }), q: 'A car at 19.7 m/s brakes and loses 6.55 m/s each second. How many seconds of braking until it stops?', predict: { label: 'Braking time', unit: 's', tol: 0.02 }, measure: S => S.p.mph * MPH / BRAKE.a[S.p.road], working: '19.7 ÷ 6.55 = <b>3.0 s</b>. Its acceleration points backward, against its velocity.' },
+      { source: 'CAST pattern · reaction', params: preset({ setup: 'brake', lights: 'high', mph: 45, react: 1.67, tree: 100 }), q: 'At 20 m/s, a glance at a phone adds 1 s to the driver’s reaction. How much farther does the car go before the brakes come on?', predict: { label: 'Extra distance', unit: 'm', tol: 0.03 }, measure: S => stopping(S.p.mph, S.p.react, S.p.road).think - stopping(S.p.mph, S.p.react - 1, S.p.road).think, working: '20 m/s × 1 s = <b>20 m</b>, the length of about five cars.' }
+    ],
+    walkthrough: [
+      { title: 'A longer road', ask: 'A’s road is now much longer. Which will not change: the distance A drives, or its displacement at the rock?', reveal: 'Displacement. It runs straight from the lander to the rock, whatever road you lay. The distance grows with every bend. When A has parked, pull the gold ring on its tracks and see how long they are laid straight.', params: preset({ a1x: -4, a1y: 52, a2x: 45, a2y: 84, a3x: 104, a3y: 52, sun: 3 }) },
+      { title: 'Steady speed, steady velocity?', ask: 'The speed of A stays at 4.2 cm/s all the way. Does its velocity stay the same too?', reveal: 'No. Velocity is speed <b>and direction</b>. The green arrows are all one length, but every bend turned them.', params: preset({}) },
+      { title: 'A level line', ask: 'In the middle leg the programme says 0 m/s. What will the line of light do for those 30 s?', reveal: 'It runs level. Time goes on, the height does not. A level line on a position-time graph means standing still.', params: preset({ setup: 'ribbon', v1: 5, v2: 0, v3: -3 }) },
+      { title: 'Can a graph fall straight down?', ask: 'Train forward at 10 m/s, ball fired backward at 10 m/s. What path will the platform see?', reveal: 'Straight up and straight down: 10 − 10 = 0. From the seat the same ball flies off toward the back. Both views are right.', params: preset({ setup: 'frames', vt: 10, along: -10 }) },
+      { title: 'Chase an average of 10', ask: 'You climb the 500 m at 5 m/s. How fast must you come down to average 10 m/s for the whole pass?', reveal: 'It cannot be done. 1,000 m at 10 m/s allows 100 s, and the climb has used all of them. Even at 25 m/s you average only 8.3.', params: preset({ setup: 'pass', down: 25 }) },
+      { title: 'Stop level with the deck', ask: 'The deck is at 120 m. This line stops at 160 m. Which corners would you lower, and to what?', reveal: 'Set the two middle corners to 3 m/s: 30 + 60 + 30 = 120 m, twelve blocks. There are many other ways, as long as the area is twelve blocks and the line ends at 0.', params: preset({ setup: 'area', deck: 120 }) },
+      { title: 'Take the air away', ask: 'The pump has emptied the shaft. What will the shuttlecock’s stairs of speed look like now?', reveal: 'Every step is 9.8 m/s, the same as the bowling ball’s. The same gain each second is <b>constant acceleration</b>. Air was what made the steps shrink.', params: preset({ setup: 'drop', air: 0 }) },
+      { title: 'Two arrows while braking', ask: 'Car B is braking. Which way will its velocity arrow point, and which way its acceleration arrow?', reveal: 'Velocity points forward: it is still moving that way. Acceleration points <b>backward</b>, because the forward velocity is shrinking.', params: preset({ setup: 'brake', lights: 'high' }) }
+    ],
+    quiz: [
+      { q: 'You run one lap of a 400 m track in 80 s and stop where you began. Your average speed is 5 m/s. Your displacement is', options: ['0 m', '400 m', '200 m', '5 m'], answer: 0, why: 'You ended where you began, so the straight line from start to finish has no length.' },
+      { q: 'On a position-time graph, a steep line going down means', options: ['moving fast, back toward the start', 'going downhill', 'slowing down', 'standing still'], answer: 0, why: 'Steepness is speed. Going down means the position is getting smaller.' },
+      { q: 'You are asleep in a train moving at 60 m/s. Your speed is', options: ['0 seen from the next seat, 60 m/s seen from the track', '60 m/s for everyone', '0 for everyone', 'impossible to say'], answer: 0, why: 'Speed is always measured from somewhere. Both answers are right.' },
+      { q: 'A sprinter ran 100 m in 9.58 s, and passed 12 m/s on the way. His average speed was', options: ['10.4 m/s', '12 m/s', '6 m/s', '9.58 m/s'], answer: 0, why: '100 ÷ 9.58 = 10.4 m/s. The slow start counts.' },
+      { q: 'On a velocity-time graph, a level line above zero means', options: ['moving at a steady velocity', 'standing still', 'speeding up', 'moving along flat ground'], answer: 0, why: 'The velocity keeps one value, so the position goes on changing steadily.' },
+      { q: 'Which has the greatest acceleration?', options: ['a cat, 0 to 8 m/s in 1 s', 'a bus, 0 to 10 m/s in 5 s', 'a jet at a steady 250 m/s', 'they are equal'], answer: 0, why: 'The cat gains 8 m/s in a second, the bus 2, the jet none. Fast is not the same as speeding up.' },
+      { q: 'A ball is thrown straight up. At the very top its velocity is 0. Its acceleration there is', options: ['still 9.8 m/s each second, downward', '0', 'upward', 'it has none until it falls'], answer: 0, why: 'Its velocity is changing from up to down at that moment, so it is accelerating.' },
+      { q: 'From 20 mph a car brakes in 6 m. From 60 mph the same car needs about', options: ['55 m', '18 m', '6 m', '36 m'], answer: 0, why: 'Three times the speed takes three times as long and covers three times the road in each second: 3 × 3 = 9 times.' }
+    ],
+    notes: '<p><b>Distance and displacement.</b> Distance is every metre of the path. Displacement is the straight line from start to finish, with its direction. Come home and it is zero.</p><p><b>Speed and velocity.</b> Velocity is speed with a direction. It can change while the speed stays the same.</p><p><b>Seen from where?</b> A speed is always measured from somewhere. From the platform, add the train’s velocity.</p><p><b>Two graphs.</b> The slope of a position-time line is velocity. The slope of a velocity-time line is acceleration, and the area under it is the displacement.</p><p><b>Acceleration</b> is the velocity gained each second. It can point backward: that is braking.</p>' +
+      '<div class="pyq"><em>Misconception to catch</em> “A graph is a picture of the road.” The lift only ever went up and down. The sideways part of its line is time. And “falling line, going down”: a falling <i>velocity</i> line above zero belongs to something still moving forward, only slower.</div>'
+  });
+
+  L.models = L.models || {};
+  L.models['g8a-motion-track'] = { MPH, MARS, PEGS, marsZ, marsSlope, road, roadA, roadB, roverStart, roverStep, roverEnd, LIFT, liftStart, liftStep, legEnd, legTrue, slopes, areaV, areaZ, areaStart, areaStep, areaEnd, blocks, POP, popStart, popStep, popEnd, PASS, legs, passTime, passAvg, passStart, passStep, downFor, DROP, airOf, dropAcc, topSpeed, dropStart, dropStep, dropEnd, gained, speedAt, BRAKE, stopping, sight, brakeStart, brakeStep, brakePress, brakeEnd, fastest, brakeOptions, ANSWER, PREDICT, P0 };
+})(window.InsightLab);
