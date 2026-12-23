@@ -25,7 +25,7 @@ type Rod = { id: number; depth: number; from: number; to: number; alive: boolean
 type Avg = { mean: number | null; n: number; spread: number };
 type Land = { id: number; name: string; cause: string; graph: number[]; ringed: number[]; birds: { depth: number; ring: string | null }[]; n: number };
 type Recatch = { n: number; left: number; ringed: number; avgRinged: number; avgBefore: number | null; changed: number | null; tooFew: boolean };
-type Swap = { n: number; young: { depth: number; laidBy: number; fedBy: number; borrowed: boolean }[]; toLaid: number | null; tooFew: boolean; says: string };
+type Swap = { n: number; young: { depth: number; laidBy: number; fedBy: number; borrowed: boolean }[]; toLaid: number | null; tooFew: boolean; says: string; gain: number | null; grewMore: boolean | null };
 type Verdict = { may: string | null; ruledOut: string[]; needs: { test: string; say: string }[]; missing: string | null; tooFew: boolean; say: string };
 
 interface Model {
@@ -35,7 +35,7 @@ interface Model {
   };
   USUAL: number; force: (d: number) => number; needs: (h: number) => number; gaugeOpens: (d: number, h: number, m: number) => number;
   bench: { start: (p: P) => Bench; next: (s: Bench, p: P) => Gen };
-  island: { END: number; label: (m: number) => string; start: (p: P) => Isle; step: (s: Isle, m: number) => Isle; tries: (d: number, h: number) => { needs: number; gives: number; opens: boolean }; catch: (s: Isle, n: number, seed: number, p?: P) => Catch; young: (s: Isle) => { n: number; mean: number | null }; says: (s: Isle) => string | null };
+  island: { END: number; label: (m: number) => string; start: (p: P) => Isle; step: (s: Isle, m: number) => Isle; ten: (d: number) => { opened: number; got: boolean[] }; tries: (d: number, h: number) => { needs: number; gives: number; opens: boolean }; catch: (s: Isle, n: number, seed: number, p?: P) => Catch; young: (s: Isle) => { n: number; mean: number | null }; says: (s: Isle) => string | null };
   moth: {
     N: number; CAMBRIDGE: number; start: (p: P) => Wood; seen: (k: string, soot: number) => number; birdHunt: (s: Wood, soot: number | null, n: number, seed: number) => { eaten: number[]; tray: Count }; eat: (s: Wood, ids: number[]) => Count; left: (s: Wood) => Count; next: (p: P) => Wood;
     expect: (p: P) => { share: number | null; paleEaten: number; darkEaten: number };
@@ -59,7 +59,7 @@ const M = loadModel<Model>("g8f-selection", "sims-g8f-14.js", "G8F_M4");
 const mean = (a: number[]) => a.reduce((x, y) => x + y, 0) / a.length;
 const seeds = (n: number) => Array.from({ length: n }, (_, i) => i + 1);
 /** Every number anywhere inside a result is a real, finite one; keys named here may be below zero. */
-function sound(x: unknown, path = "", below = /moved|expected|changed|turn|toLaid|born|month|carry/): void {
+function sound(x: unknown, path = "", below = /moved|expected|changed|turn|toLaid|gain|born|month|carry/): void {
   if (typeof x === "number") { if (!Number.isFinite(x)) throw new Error("not a number at " + path); if (x < 0 && !below.test(path)) throw new Error("below zero at " + path + ": " + x); return; }
   if (Array.isArray(x)) x.forEach((v, i) => sound(v, path + "[" + i + "]", below)); else if (x && typeof x === "object") Object.entries(x).forEach(([k, v]) => sound(v, path + "." + k, below));
 }
@@ -250,9 +250,10 @@ describe("8F-4 Natural Selection — the models", () => {
       const first = new Set<string>(); D.forEach((d) => { expect(d.map((i) => i.cause).sort()).toEqual([...M.isles.CAUSES].sort()); first.add(d[0].cause); d.forEach((i) => { expect(mean(i.ringed)).toBeCloseTo(9.4, 2); expect(mean(i.birds.map((b) => b.depth))).toBeCloseTo(9.9, 1); expect(i.graph).toEqual(d[0].graph); expect(i.n).toBe(i.birds.length); }); }); expect(first.size).toBe(4);
     });
     it("no grown bird's beak changes on any island", () => { D.forEach((d) => d.forEach((i) => expect(Math.abs(M.isles.recatch(i, 40, 1).changed!)).toBeLessThan(0.08))); });
-    it("gives different evidence: only the food island's chicks follow the nest they were fed in", () => {
+    it("gives different evidence: every chick follows the parents that laid it, and only on the food island are all chicks deeper than their own parents", () => {
       const to: Record<string, number[]> = {}; D.forEach((d, s) => d.forEach((i) => (to[i.cause] ??= []).push(M.isles.swapEggs(i, 40, s).toLaid!)));
-      for (const c of ["selection", "newcomers", "luck"]) { expect(mean(to[c])).toBeGreaterThan(0.6); expect(mean(to[c])).toBeLessThan(0.85); } expect(mean(to.food)).toBeLessThan(-0.4);
+      for (const c of M.isles.CAUSES) { expect(mean(to[c])).toBeGreaterThan(0.6); expect(mean(to[c])).toBeLessThan(0.85); }
+      D.forEach((d, s) => d.forEach((i) => { const w = M.isles.swapEggs(i, 40, s); expect(w.grewMore, i.cause + s).toBe(i.cause === "food"); if (i.cause === "food") expect(w.gain!).toBeGreaterThan(0.4); }));
       const isl = (c: string) => D[0].find((i) => i.cause === c)!; expect(M.isles.newcomers(isl("newcomers"), 40, 1).unringed).toBeGreaterThan(5); expect(M.isles.newcomers(isl("selection"), 40, 1).unringed).toBe(0); expect(M.isles.recatch(isl("luck"), 40, 1).left).toBe(6); expect(M.isles.sift(isl("selection")).food).toBe("hard");
     });
     it("run on at the old weather, food's gain falls away and selection's mostly stays", () => {
@@ -299,6 +300,19 @@ describe("8F-4 Natural Selection — as a student plays it", () => {
       for (const t of [lab.plain(S), lab.equation(S), lab.eqNote(S)]) expect(t.length).toBeGreaterThan(20);
     }
   }, 60000);
+  it("headline sums: the verdict of the ruler agrees with its own readout, at every corner of the sliders", () => {
+    for (const n of [20, 60, 200]) for (const gens of [1, 3, 6]) for (const hard of [0, 0.3, 0.7, 1]) for (const [matter, like, spread] of [[100, 0.7, 1], [0, 0.7, 1], [100, 0, 1], [100, 0.7, 0], [30, 1, 1.5]]) {
+      const S = start({ n, gens, hard, matter, like, spread }); run(S, 40); const b = S.b1 as { marks: number[]; ended: string | null; gen: number; log: Gen[] }; if (b.ended) { expect(answer(S)).toBe("same"); continue; } expect(b.gen).toBe(gens);
+      const d = b.marks[b.marks.length - 1] - b.marks[0], a = answer(S), w = [n, gens, hard, matter, like, spread].join(); if (a === "deeper") expect(d, w).toBeGreaterThan(0.05); if (a === "shallower") expect(d, w).toBeLessThan(-0.05); if (a === "same" && like > 0 && matter > 0 && spread > 0) expect(Math.abs(d), w).toBeLessThan(Math.max(0.05, 2.5 * Math.sqrt(b.log.reduce((q, g) => q + g.luck ** 2, 0))) + 1e-9); if (like === 0 || spread === 0) expect(Math.abs(d), w).toBeLessThan(0.05);
+      expect(String(lab.readouts(S).find((r) => r.label === "Change in all")?.value)).toBe(Math.abs(d) < 0.005 ? "0.00" : (d > 0 ? "+" : "−") + Math.abs(d).toFixed(2));
+    }
+  }, 60000);
+  it("the pointer visits the birds that are left before the young come, even when nothing is passed on", () => {
+    const S = start({ like: 0 }); let far = 0; for (let i = 0; i < 280; i++) { run(S, 0.05); far = Math.max(far, (S.b1 as { show: number }).show); } expect(far).toBeGreaterThan(10); run(S, 3); expect((S.b1 as { show: number }).show).toBeCloseTo(9.42, 1);
+  });
+  it("one rule for hard seeds: a deeper beak opens more of the ten, the usual beak some, and both tabs use it", () => {
+    const ten = (d: number) => M.island.ten(d).opened; expect(ten(8)).toBe(0); expect(ten(9.2)).toBeGreaterThan(1); expect(ten(9.2)).toBeLessThan(5); expect(ten(9.95)).toBeGreaterThan(ten(9.2)); expect(ten(11.5)).toBe(10);
+  });
   it("one open link is enough to hold the average", () => {
     const go = (o: P) => { const S = start(o); run(S, 12); return answer(S); };
     expect(go({})).toBe("deeper"); expect(go({ spread: 0 })).toBe("same"); expect(go({ matter: 0 })).toBe("same"); expect(go({ like: 0 })).toBe("same");
@@ -309,13 +323,14 @@ describe("8F-4 Natural Selection — as a student plays it", () => {
   });
   it("the hidden kind can still lose when it leaves few young", () => {
     const S = start({ setup: "differential", who: "bird" }); run(S, 24); expect(answer(S)).toBe("pale"); const T = start({ setup: "differential", who: "bird", eggsP: 50 }); run(T, 24); expect(answer(T)).toBe("dark");
+    const Z = start({ setup: "differential" }); run(Z, 1); const w = Z.w3 as { wood: Wood; tray: Moth[]; gone: P }; w.wood.moths.forEach((m) => { w.gone[m.id] = 1; w.tray.push(m); }); run(Z, 4); expect(answer(Z)).toBe("none"); expect(String(of(lab.predict.differential.why, Z))).toMatch(/no eggs/);
     const N = start({ setup: "differential", who: "none" }); run(N, 24); expect(answer(N)).toBe("half");
   });
   it("one bird keeps its beak through the drought while the average of all climbs", () => {
     const S = start({ setup: "populations", yr: 1978 }); run(S, 5); expect(answer(S)).toBe("same"); S.p.q4 = "all"; expect(answer(S)).toBe("more");
   });
   it("six days: each test costs one, a cause is proved only by evidence, and another island starts with its egg at home", () => {
-    const S = start({ setup: "explain" }), X = () => S.x5 as { days: number; ev: Record<number, P>; isles: { cause: string }[] }; expect(X().days).toBe(6); const proved = () => String(lab.readouts(S).find((r) => r.label === "Causes proved")?.value);
+    const S = start({ setup: "explain" }), X = () => S.x5 as { days: number; ev: Record<number, P>; isles: { cause: string }[] }; expect(X().days).toBe(6); const proved = () => String(lab.readouts(S).find((r) => r.label === "Causes shown")?.value);
     S.p.pin5 = X().isles[0].cause; run(S, 0.2); expect(proved()).toBe("0"); S.go5 = true; run(S, 5); expect(X().days).toBe(5); tap(S, "t5recatch"); tap(S, "t5sift"); tap(S, "t5newcomers"); tap(S, "t5newcomers"); expect(X().days).toBe(2); expect(proved()).toBe("1");
     S.p.isle = 2; run(S, 3); expect(X().days).toBe(2); expect(X().ev[2].swap).toBeUndefined(); expect(S.p.pin5).toBe("none");
   });

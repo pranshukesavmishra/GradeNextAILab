@@ -110,7 +110,7 @@
       // the one verdict. An open link: "same", and any move is luck. All three closed: the way it moved, or "unsure" if luck alone could do as much
       const closed = links.differ && links.matters && links.like, says = moved === null ? null : !closed || abs(moved) < 0.05 ? "same" : abs(moved) < bar ? "unsure" : moved > 0 ? "deeper" : "shallower", byLuck = moved !== null && abs(moved) >= 0.05 && (!closed || abs(moved) < bar);
       const ended = !n || !left ? "nobody left" : !pairs ? "no pair left" : null;
-      return { gen: state.gen, birds, young, left, pairs, avgAll, avgBred, avgYoung, expected, moved, luck, bar, says, byLuck, links, ended, fewer: !ended && count < state.n, next: { gen: state.gen + 1, n: state.n, spread: state.spread, seed: state.seed, nextId: state.nextId + count, birds: young.map((b) => ({ id: b.id, depth: b.depth, sex: b.sex, from: b.from })) } };
+      return { gen: state.gen, birds, young, left, pairs, avgLeft: mean(depths(birds.filter((b) => b.lives))), avgAll, avgBred, avgYoung, expected, moved, luck, bar, says, byLuck, links, ended, fewer: !ended && count < state.n, next: { gen: state.gen + 1, n: state.n, spread: state.spread, seed: state.seed, nextId: state.nextId + count, birds: young.map((b) => ({ id: b.id, depth: b.depth, sex: b.sex, from: b.from })) } };
     },
   };
 
@@ -149,6 +149,8 @@
       return tally(s);
     },
     tries(depth, seedHardness) { const need = needs(seedHardness), gives = force(clamp(num(depth, USUAL), 0, 40)); return { needs: need, gives, opens: gives >= need, chance: gaugeOpens(depth, seedHardness, 1) }; },
+    // ten hard seeds, from the weakest shell to the toughest (hardness 0.30 to 0.90, estimate): how many this beak can open. The same push rule as above
+    ten(depth) { let k = 0; const got = []; for (let i = 0; i < 10; i++) { const o = force(clamp(num(depth, USUAL), 0, 40)) >= needs(0.3 + 0.6 * i / 9); got.push(o); if (o) k++; } return { opened: k, got }; },
     // n birds caught in a net and measured. who: "all", "old" (were there in June 1976), "young" (hatched since)
     catch(s, n, seed, p) {
       p = p || {}; const r = rng(num(seed, 1) + 9000), err = clamp(num(p.error, 0.1), 0, 1), pool = s.birds.filter((b) => b.alive && (p.who === "old" ? b.born === null : p.who === "young" ? b.born !== null : true)), k = whole(n, 89, 0, pool.length);
@@ -284,16 +286,18 @@
       const birds = pool.slice(0, k).map((b) => ({ id: b.id, before: reading(b.depth, 0.1, r), now: reading(b.depth, 0.1, r) })), then = birds.map((b) => b.before), wide = spreadOf(isle.ringed);
       return { test: "recatch", birds, n: k, ringed: isle.ringed.length, left: pool.length, avgRinged: mean(isle.ringed), avgBefore: mean(then), avgNow: mean(birds.map((b) => b.now)), changed: k ? mean(birds.map((b) => b.now - b.before)) : null, spread: spreadOf(then), miss: k ? wide / sqrt(k) : null, tooFew: k < FEW };
     },
-    eggRule(isle) { return isle.cause === "food" ? "fed" : "laid"; },
+    eggRule() { return "laid"; },                                       // on every island a chick takes after the parents that laid it; rich food makes ALL chicks grow deeper
     // nests go in twos, one deep-beaked and one shallow; one egg of each changes places, one stays
     swapEggs(isle, nests, seed) {
-      const n = 2 * floor(whole(nests, 20, 0, 40) / 2), r = rng(num(seed, 1) + isle.id * 29 + 400), base = isle.graph[3], food = isle.cause === "food", a = food ? 0.1 : LIKE, b = food ? 0.62 : 0, own = WIDE * sqrt(1 - LIKE * LIKE / 2), home = [], young = [];
+      const n = 2 * floor(whole(nests, 20, 0, 40) / 2), r = rng(num(seed, 1) + isle.id * 29 + 400), food = isle.cause === "food", base = food ? 9.4 : isle.graph[3], extra = food ? 0.714 : 0, own = WIDE * sqrt(1 - LIKE * LIKE / 2), home = [], young = [];
       for (let i = 0; i < n; i++) home.push({ nest: i, deep: i % 2 === 0, parents: base + (i % 2 ? -0.8 : 0.8) + 0.2 * clamp(bell(r), -2, 2) });
-      for (let i = 0; i < n; i++) { const here = home[i], from = home[i % 2 ? i - 1 : i + 1]; [here, from].forEach((q) => { young.push({ nest: i, borrowed: q !== here, laidBy: q.parents, fedBy: here.parents, depth: base + a * (q.parents - base) + b * (here.parents - base) + own * bell(r) }); }); }
+      for (let i = 0; i < n; i++) { const here = home[i], from = home[i % 2 ? i - 1 : i + 1]; [here, from].forEach((q) => { young.push({ nest: i, borrowed: q !== here, laidBy: q.parents, fedBy: here.parents, depth: base + extra + LIKE * (q.parents - base) + own * bell(r) }); }); }
       const lent = young.filter((q) => q.borrowed), avg = (deepLaid) => mean(lent.filter((q) => (q.laidBy > base) === deepLaid).map((q) => q.depth)), deepLaid = avg(true), shallowLaid = avg(false);
       // +: the borrowed chicks take after the birds that laid them; -: after the birds that fed them (1 = wholly). miss: its usual error
       const toLaid = n ? (deepLaid - shallowLaid) / 1.6 : null, miss = n ? 2 * own / sqrt(n) / 1.6 : null, tooFew = n < FEW, says = tooFew || abs(toLaid) < 2 * miss ? "too few to say" : toLaid > 0 ? "laid" : "fed";
-      return { test: "swap", nests: home, young, n, deepLaid, shallowLaid, toLaid, miss, tooFew: says === "too few to say", says };
+      // gain: how much deeper all chicks are than their own parents; about nothing unless the food was better
+      const gain = n ? mean(young.map((q) => q.depth)) - mean(home.map((q) => q.parents)) : null, gainMiss = n ? own / sqrt(2 * n) : null;
+      return { test: "swap", nests: home, young, n, deepParents: base + 0.8, shallowParents: base - 0.8, gain, gainMiss, grewMore: n < FEW ? null : gain > 0.25 && gain > 2 * gainMiss, deepLaid, shallowLaid, toLaid, miss, tooFew: says === "too few to say", says };
     },
     sift(isle) { const b = BOOK[isle.cause]; return { test: "sift", soft: b.soft, hard: b.hard, rain: b.rain.slice(), storm: b.storm, food: b.food }; },
     newcomers(isle, n, seed) {
@@ -306,21 +310,22 @@
     // what may be said from the evidence alone. Give the results of the tests done: { recatch, swap, sift, newcomers }
     judge(e) {
       e = e || {}; const R = e.recatch, S = e.swap, F = e.sift, N = e.newcomers, out = [], needs = [], links = { differ: null, passedOn: null, whoBred: null };
-      const few = !!R && R.left <= 12, gain = R && R.n ? R.avgBefore - R.avgRinged : null, small = [R, S, N].some((t) => t && t.tooFew && !(t === R && few));
+      const fresh = S && !S.tooFew ? S.grewMore : null, few = !!R && R.left <= 12, gain = R && R.n ? R.avgBefore - R.avgRinged : null, small = [R, S, N].some((t) => t && t.tooFew && !(t === R && few));
       if (R && !R.tooFew) { links.differ = R.spread >= 0.2; links.whoBred = gain > 2 * R.miss ? true : gain + 2 * R.miss < 0.5 ? false : null; } else if (few) links.differ = true;
       if (S && !S.tooFew) links.passedOn = S.says === "laid";
       const flew = !N || N.tooFew ? null : N.unringed >= 3 ? true : N.unringed === 0 && N.n >= 20 ? false : null;
-      if (links.passedOn === false || links.whoBred === false || few) out.push("selection"); if (links.passedOn === true) out.push("food"); if (flew === false) out.push("newcomers"); if (R && R.left >= 40) out.push("luck");
-      let may = null; if (links.passedOn === false) may = "food"; else if (flew) may = "newcomers"; else if (few && F && F.food !== "hard") may = "luck"; else if (links.differ && links.passedOn && links.whoBred) may = "selection";
+      if (fresh || links.whoBred === false || few) out.push("selection"); if (fresh === false) out.push("food"); if (flew === false) out.push("newcomers"); if (R && R.left >= 40) out.push("luck");
+      let may = null; if (fresh && F && F.food === "rich") may = "food"; else if (flew) may = "newcomers"; else if (few && F && F.food !== "hard") may = "luck"; else if (links.differ && links.passedOn && links.whoBred && !fresh) may = "selection";
       if (!may) {
         if (few) needs.push({ test: "sift", say: "Only a few birds are left. Look at the seeds and the rain book: was it hard food, or bad luck?" });
+        else if (fresh && !F) needs.push({ test: "sift", say: "All chicks have deeper beaks than their own parents. What did they eat? Look at the seeds and the rain book." });
         else {
           if (links.passedOn === null) needs.push({ test: "swap", say: S ? "Too few nests to say. Swap eggs in more nests." : "You do not know yet if the change is passed on. Swap eggs between nests." });
           if (links.whoBred === null) needs.push({ test: "recatch", say: R ? "Too few birds to say. Catch more ringed birds." : "You do not know yet which birds were left. Catch ringed birds again." });
           if (flew === null) needs.push({ test: "newcomers", say: N ? "Too few birds to say. Look at more birds." : "You do not know yet if birds flew in. Look for birds without a ring." });
         }
       }
-      const SAY = { selection: "Natural selection. The birds differed, the difference was passed on, and birds with deeper beaks were left to breed.", food: "Better food. Chicks took after the birds that fed them, so the change is not passed on.", newcomers: "Newcomers. Birds without a ring flew in, and their beaks are deeper.", luck: "Luck. A few birds were left, and the food did not choose them." };
+      const SAY = { selection: "Natural selection. The birds differed, the difference was passed on, and birds with deeper beaks were left to breed.", food: "Better food. In years full of seeds all chicks grew deeper beaks than their own parents. That is not passed on.", newcomers: "Newcomers. Birds without a ring flew in, and their beaks are deeper.", luck: "Luck. A few birds were left, and the food did not choose them." };
       return { may, links, ruledOut: out, needs, missing: needs.length ? needs[0].say : null, tooFew: small, say: may ? SAY[may] : small ? "Too few to say." : "You cannot say yet." };
     },
     stormOdds: 0.09,                                                   // chance that six birds left by luck carry an average at least 0.49 mm away, up or down: 0.49 / (0.835 x root 0.72 / root 6) = 1.7 usual misses
