@@ -1676,7 +1676,7 @@
       for (let r = 0; r < rows; r++) { const y = tall ? trY(r) : WK.y;
         K.box([LW, WK.w, .006], 'matt', { at: [LX, y, .003], m: { color: '#2E3744', roughness: .95 }, bevel: .002 });
         faces.push(K.screen(LW, WK.w, { at: [LX, y, .0062], px: 2048, lit: false, clear: true }));
-        marks.push(K.screen(LW, tall ? .070 : .062, { at: [LX, y - WK.w / 2 - (tall ? .044 : .040), .001], px: 2048, lit: false, clear: true })); }
+        marks.push(K.screen(LW, tall ? .070 : .124, { at: [LX, y - WK.w / 2 - (tall ? .044 : .071), .001], px: 2048, lit: false, clear: true })); }
       const lens = K.box([LW, .130, .005], 'matt', { at: [LX, lensY, .0025], m: { color: '#121A26', roughness: .9 }, bevel: .002 });
       const lface = K.screen(LW, .130, { at: [LX, lensY, .0055], px: 2048, lit: false, clear: true });
       const lrim = [-1, 1].map(() => K.box([.005, .148, .013], 'brass', { at: [0, lensY, .0075], bevel: .001 }));
@@ -1699,10 +1699,14 @@
           }); });
         marks.forEach((mk, r) => { const lo = tall ? r * R : 0, hi = tall ? (r + 1) * R : WALK.metres;
           mk.paint(p2.marks + (see ? 1 : 0) + r, (x, W, H) => { const ux = m => (hi - m) / (hi - lo) * W, step = tall ? 20 : 100;
-            x.textBaseline = 'middle'; x.fillStyle = '#AFC0DC'; x.font = '600 ' + H * (tall ? .46 : .30) + 'px ' + A.SANS; x.textAlign = 'center';
-            for (let m = Math.ceil(lo / step) * step; m <= hi + .001; m += step) { if (m > WALK.metres) break; x.fillRect(ux(m) - 1, 0, 2, H * .22); if (!tall || m % 60 === 0) x.fillText(m + ' m', clamp(ux(m), W * .04, W * .96), H * .50); }
-            if (p2.marks !== 'periods') { x.fillStyle = '#E8DCC4'; x.font = '700 ' + H * (tall ? .42 : .26) + 'px ' + A.SANS;
-              M2.FIRST_APPEARANCES.forEach((q, i) => { if (q.ma >= hi || q.ma <= lo) return; const u = ux(q.ma); x.fillRect(u - 1, H * .60, 2, H * .16); x.textAlign = i % 2 ? 'left' : 'right'; x.fillText(q.name + (q.caveat ? ' *' : ''), u + (i % 2 ? 4 : -4), H * (tall ? .82 : (i % 2 ? .70 : .90))); }); }
+            x.textBaseline = 'middle'; x.fillStyle = '#AFC0DC'; x.font = '600 ' + H * (tall ? .46 : .22) + 'px ' + A.SANS; x.textAlign = 'center';
+            for (let m = Math.ceil(lo / step) * step; m <= hi + .001; m += step) { if (m > WALK.metres) break; x.fillRect(ux(m) - 1, 0, 2, H * .14); if (!tall || m % 60 === 0) x.fillText(m + ' m', clamp(ux(m), W * .04, W * .96), H * .14); }
+            if (p2.marks !== 'periods') { x.fillStyle = '#E8DCC4'; x.font = '700 ' + H * (tall ? .42 : .25) + 'px ' + A.SANS; x.textAlign = 'center';
+              const rows = [[], [], []], ROWY = tall ? [.80, .80, .80] : [.42, .67, .92];
+              M2.FIRST_APPEARANCES.slice().sort((a2, b2) => b2.ma - a2.ma).forEach(q => { if (q.ma >= hi || q.ma <= lo) return;
+                const u = ux(q.ma), t = q.name + (q.caveat ? ' *' : ''), w2 = x.measureText(t).width, a3 = clamp(u, w2 / 2 + 3, W - w2 / 2 - 3);
+                let r = -1; for (let k = 0; k < 3; k++) if (!rows[k].some(v => Math.abs(v[0] - a3) < v[1] + w2 / 2 + 7)) { r = k; break; }
+                if (r < 0) return; rows[r].push([a3, w2 / 2]); x.fillRect(u - 1, H * .26, 2, H * .10); x.fillText(t, a3, H * ROWY[r]); }); }
           }); });
         const C = p2.lensAt, half = 5;                                       // the lens: ten metres of the walk across the whole stage
         lface.paint(p2.lens + C + p2.spec + (see ? 1 : 0), (x, W, H) => {
@@ -1723,18 +1727,18 @@
         pick.visible = true; show.position.x = tall ? clamp(WPX(tall, p2.flag), WK.x0 + .10, WK.x1 - .10) : WX(p2.flag);
       };
     }, { radius: .9, focus: [0, tall ? (trY(0) + lensY) / 2 : WK.y + .02, .02], light: [-.35, -.85, .9], env: .42,
-      frame: tall ? [[WK.x0 - .03, lensY - .215, 0], [WK.x1 + .03, trY(0) + WK.w / 2 + .05, .07]] : [[WK.x0 - .05, -.27, 0], [WK.x1 + .05, .34, .07]], view: { theta: -1.52, phi: tall ? .80 : .66 } });
+      frame: tall ? [[WK.x0 - .03, lensY - .215, 0], [WK.x1 + .03, trY(0) + WK.w / 2 + .05, .07]] : [[WK.x0 - .05, -.30, 0], [WK.x1 + .05, .34, .07]], view: { theta: -1.52, phi: tall ? .80 : .66 } });
     G.draw(g, S, sc, { bg: '#0D131C' });
     const err = M2.flag(p.spec, p.flag);
     G.labels(g, S, [{ at: [tall ? clamp(WPX(tall, p.flag), WK.x0 + .10, WK.x1 - .10) : WX(p.flag), tall ? lensY - .150 : WK.y - .215, .02], text: item.name, sub: shown ? (nar ? 'found from ' + err.band.fromM.toFixed(1) + ' m to ' + err.band.toM.toFixed(1) + ' m' : 'found from ' + fmtMa(item.from) + ' to ' + fmtMa(item.to) + ' · the model is not to the walk’s scale') : 'plant its flag, then look', side: 'b', tells: true }]
-      .concat(nar ? [] : [{ at: [WX(0), WK.y - WK.w / 2, .008], text: 'today', sub: 'all of human history is thinner than this printed line', side: 'b', key: 4 },
-        { at: [WX(WALK.metres), WK.y - WK.w / 2, .008], text: WALK.metres + ' m', sub: 'the oldest hard-shelled animals', side: 'b', key: 3 },
-        { at: [0, WK.y + .255 + .075, .008], text: 'the lens', sub: 'ten metres of the walk, stretched across the whole bench', side: 't', key: 5 }])
+      .concat(nar ? [] : [{ at: [WX(0), WK.y - WK.w / 2, .008], text: 'today', sub: null, side: 'b', key: 4 },
+        { at: [WX(WALK.metres), WK.y - WK.w / 2, .008], text: WALK.metres + ' m', sub: 'the oldest hard parts', side: 'b', key: 3 },
+        { at: [0, WK.y + .255 + .075, .008], text: 'the lens', sub: 'ten metres, stretched across the bench', side: 't', key: 5 }])
       .concat(!tall ? [] : [{ at: [WK.x1, trY(0) + WK.w / 2, .008], text: 'today', side: 't', key: 4 }]));
     G.handle(g, S, [WPX(tall, p.flag), WPY(tall, p.flag), .030], 'flag');
     K0.header(g, S.ta < 2.2 ? (nar ? 'Walk out and plant the flag for ' + item.name : 'You are holding ' + item.name + '. Walk out and plant its flag.') : nar ? (err.inside ? 'Your flag is inside the band for ' + item.name : 'Out by ' + err.errorMa.toFixed(1) + ' million years') : 'Your flag: ' + p.flag.toFixed(1) + ' m · ' + item.name + ' is found from ' + err.band.fromM.toFixed(1) + ' m to ' + err.band.toM.toFixed(1) + ' m · ' + (err.inside ? 'your flag is inside that band' : 'you were out by ' + err.errorMa.toFixed(1) + ' million years'),
       nar ? WALK.metres + ' m, a metre a million years · the band can move as more is dug'
-      : 'the band is where this kind is found in rock, and it can move as more is dug · a metre a million years · the Earth is ' + WALK.earthMa.toLocaleString('en') + ' Ma, so the walk runs 4.0 km further');
+      : 'the band is where this kind is found in rock, and it can move as more is dug · a metre a million years · the Earth is ' + WALK.earthMa.toLocaleString('en') + ' Ma');
   }
 
   /* ============================================================
@@ -2097,7 +2101,7 @@
     id: 'g8f-fossils', grade: 8, unit: '8F', topics: ['F2'], subject: 'biology', name: 'The Fossil Record',
     chapter: 'Evolution and Sustaining Biodiversity', exams: ['NGSS MS-LS4-1'], weight: 'Unit anchor',
     is3D: true, bloom: false, autoplay: true,
-    lede: 'Bury a fish for a hundred thousand years, split the rock, then dig a cliff, hold three fins and walk the whole of deep time.',
+    lede: 'Bury a fish, split the rock, dig a cliff, hold three fins, walk deep time.',
     params: preset({}), presets: PRESETS,
     controls: [
       { group: 'Set-up', items: [{ key: 'setup', type: 'select', label: 'Experiment', restructure: true, rebuild: true, options: [

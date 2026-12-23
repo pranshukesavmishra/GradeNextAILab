@@ -123,8 +123,8 @@ pin and dives from the sky to the letter. Almost always it is dark strand betwee
 there: 44 cm in 3,100 km.
 **Why.** Three sieves, met by hand in turn: most DNA spells no protein → a quarter of spelling changes name the same bead →
 most beads sit where a small change does not matter.
-**Wrong idea.** "A mutation always shows"; "mutants are rare". **Honest surprise.** You carry about 70 new ones yourself. And
-it is *hard* to break haemoglobin on purpose unless you know where to aim. **One picture.** 70 pins across a continent of
+**Wrong idea.** "A mutation always shows"; "mutants are rare". **Honest surprise.** You carry about 65 new ones yourself. And
+it is *hard* to break haemoglobin on purpose unless you know where to aim. **One picture.** 65 pins across a continent of
 letters, two of them near anything gold.
 **Predict.** One shot: "Bead *122* sits *on the outside*. After the change, how much oxygen will the protein carry?" · *about
 as before* · *clearly less* · *almost none*. Hundred: "100 copies of this gene, one random letter changed in each. In how many
@@ -133,7 +133,7 @@ How many land where letters spell a protein?" · *none to 3* · *about 10* · *a
 sample, nearest option (expected 24 in 100; about 1 in 70). Why: the sieve that did it. Before the answer: no grey or red on
 the model, no "pocket" label, the gold strand unlit.
 **Controls.** Target · Bead (**gold ring** on the model) · New letter · Shots: 1, 10, 100 · Father's age 18–60 (more copying,
-more new letters: about 1.5 a year, mother about 0.4 a year, about 70 on average) · Show: all beads / only the outside / cut
+more new letters: about 1.5 a year, mother about 0.4 a year; 65 at this lab's default parents of 30 and 28) · Show: all beads / only the outside / cut
 open. *Failure end:* the two histidines that hold the iron (beads 63 and 92 in the book's count).
 **Try this.** "Five shots on the outside" · "Five shots beside the iron" · "A hundred at random" · "A baby with a father of
 20" · "A baby with a father of 55".
@@ -152,8 +152,9 @@ a trait); "neutral" here means no difference *that this lab can measure*.
 three plates over one another on the light box; (4) takes a toothpick, picks a point on the **first** plate — which never met
 the drug — and streaks it on a drug plate.
 **Seen.** 0–6 s: the lawn grows. 6–12 s: the velvet presses, lifts, prints; a notch on the rim keeps the plates in line (turn
-the block and the printed pattern turns with it). 12–22 s = 18 h of growth: nearly a billion cells per plate stop, and about
-ten spots grow. Slide the plates together: spots fall on spots. Pick where the spots are: it grows on the drug. Pick anywhere
+the block and the printed pattern turns with it). 12–22 s = 18 h of growth: on each drug plate nearly every printed cell stops, and about
+a dozen spots grow (the published plate averages 31.5 resistant families in the lawn, of which the velvet lifts most of
+the big ones and about half the pairs). Slide the plates together: spots fall on spots. Pick where the spots are: it grows on the drug. Pick anywhere
 else: nothing.
 **Why** (offered after the answer): "Rewind the first night". The lawn runs backwards at the magnified point until one cell is
 left — the copy in which a letter changed, hours before any drug existed on the bench. Its family is coloured as the night runs
@@ -234,7 +235,9 @@ feeling unwell after milk has other causes: this is not a test for anyone.
 6. **Malaria**: 48 h cycle, growth per cycle in A + A, and in A + T against oxygen (Archer 2018; Pasvol 1978). Protection:
    almost 90 % against severe malaria (Williams 2005, J Infect Dis), odds ratio 0.14 (Uyoga 2019).
 7. **Genome**: 3.1 billion letters, the share that spells protein (1–2 %, choose and cite one), new letters per baby against
-   both parents' ages (Jónsson 2017: 1.51 a year from the father, 0.37 from the mother; about 70 in all).
+   both parents' ages (Jónsson 2017: 1.51 a year from the father, 0.37 from the mother. The two published numbers do
+   not meet: the cohort average is 70.3 at parents averaging 30.1 years, while the fitted lines give 66.3 there and 65.3
+   at a father of 30 and a mother of 28. The lab draws from the lines, so a student sees 65, and the sheet says 65).
 8. **Bacteria**: resistance per division for the drug chosen, families per plate and their sizes (Luria–Delbrück 1943), velvet
    transfer 10–30 % (Lederberg & Lederberg 1952, PMC169282 — confirm in the text), a repair-deficient strain ×10 to ×100.
 9. **Lactase**: Enattah 2002 (−13,910 fits all 236 people; −22,018 fits 229); hydrogen cut-off 20 ppm and the dose (50 g of

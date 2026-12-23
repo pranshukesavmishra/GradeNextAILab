@@ -11,7 +11,6 @@
   const clamp = (v, a, b) => v < a ? a : v > b ? b : v, lerp = (a, b, t) => a + (b - a) * t, sm = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
   const kit = () => window.KITMS;
 
-  /*MODEL — written and audited by the unit's scientist; every number carries its source (sources-1.md), summarised in docs/labs/8f.md */
   /* Lab 8F-1 "The Mutation Lab" — model only, no drawing, no DOM.
    * Deterministic: no Date, no Math.random, no Float32Array.
    * Every published number used here is listed with its source in sources-1.md.
@@ -696,11 +695,42 @@
       bases: 3055000000, src_bases: 'Nurk et al. 2022, Science 376:44 (T2T-CHM13, 3.055 Gbp)',
       codingExonShare: 0.012, src_coding: 'ENCODE Project Consortium 2012, Nature 489:57 ("protein coding exons (1.2%)")',
       constrainedShare: 0.082, src_constrained: 'Rands, Meader, Ponting & Lunter 2014, PLoS Genet 10:e1004525 (8.2%, 7.1-9.2%)',
-      genes: 19116, src_genes: 'Piovesan et al. 2019, BMC Res Notes 12:315',
+      genes: 19116, src_genes: 'Piovesan et al. 2019, BMC Res Notes 12:315, Table 1 (19,116 known nuclear protein-coding genes)',
       perBasePerGeneration: 1.2e-8, src_rate: 'Kong et al. 2012, Nature 488:471 (fathers aged 29.7 on average)',
-      deNovoMean: 70.3, src_deNovo: 'Jonsson et al. 2017, Nature 549:519 (1,548 Icelandic trios)',
+      /* 70.3 is the COHORT AVERAGE: 108,778 high-quality DNMs in 1,548 trios,
+       * "resulting in an average of 70.3 DNMs per proband", at an average
+       * parental age at conception of 30.1 years. It is NOT what the fitted
+       * lines below give for this lab's default parents - see deNovoMean(). */
+      deNovoMean: 70.3,
+      src_deNovo: 'Jonsson et al. 2017, Nature 549:519 (1,548 Icelandic trios, 108,778 DNMs): ' +
+        '"resulting in an average of 70.3 DNMs per proband"',
+      cohortParentAge: 30.1,
+      src_cohortParentAge: 'Jonsson et al. 2017, Methods: "the average parental age at conception for ' +
+        'both parents, resulting in an estimate of g-hat = 30.1"',
       fatherPerYear: 1.51, motherPerYear: 0.37,
       fatherOffset: 6.05, motherOffset: 3.61,
+      src_lines: 'Jonsson et al. 2017, Methods (Supplementary Table 6, consensus set): ' +
+        'mu_f,g = 6.05 + 1.51 x a_f and mu_m,g = 3.61 + 0.37 x a_m',
+      /* The two published numbers do not meet: the lines sum to 66.3 at 30.1/30.1
+       * and 65.3 at a father of 30 and a mother of 28, against the cohort average
+       * of 70.3. The lines are fitted to the phased consensus subset; 70.3 counts
+       * every high-quality DNM. The lab draws from the LINES, so the number a
+       * student sees is 65 at the default parents, not 70. */
+      deNovoLinesAtCohortAge: 66.25,
+      deNovoLinesAtLabDefault: 65.32,
+      /* the average protein-spelling (coding) part of one human gene */
+      codingLettersPerGene: 1352,
+      src_codingLettersPerGene: 'Piovesan et al. 2019, BMC Res Notes 12:315, Table 2: ' +
+        '25,840,698 bp of non-redundant coding exon over 19,116 genes = 1,352 bp a gene',
+      /* The gold band is protein-spelling EXONS, not genes: most of a gene is
+       * intron, and 1.2% of the genome is coding exon only. These are the words
+       * the stage should use. */
+      words: {
+        region: 'the protein-spelling part of a gene',
+        regionShort: 'protein-spelling DNA',
+        landed: 'landed where letters spell a protein',
+        pinKey: 'gold: in protein-spelling DNA'
+      },
       exonicShareOfDeNovo: 73 / 4933, src_exonic: 'Kong et al. 2012: of 4,933 new mutations, 73 were in exons (2 new stops, 60 amino-acid changes)'
     };
     // Jonsson et al. 2017 fitted lines, added together.
@@ -747,21 +777,94 @@
 
     // ---------------------------------------------------------------- part 6
     // Mutation happens by chance, before the need.
-    // Rate used: streptomycin resistance in wild-type E. coli B, 3.08e-10 per
-    // cell per generation (Hutchison et al. 2022, J Microbiol Biol Educ 23:e00050-22,
-    // Table 2 — a modern fluctuation test, measured with the same method as 1943).
+    // Source, read in full on 23 Dec 2026 (PMC9249129): Hutchison EA, Scheffler A,
+    // Militello KT, Reinhardt J, Nedelkovska H & Jamburuthugoda VK 2022,
+    // "An Undergraduate Laboratory Exploring Mutational Mechanisms in Escherichia
+    // coli Based on the Luria-Delbruck Experiment", J Microbiol Biol Educ
+    // 23(1):e00211-21 (doi 10.1128/jmbe.00211-21). Every classroom number below
+    // is from its Tables 1 and 2; the means were recomputed from the Table 1
+    // colony counts and agree to the last digit printed.
+    //
+    // THE ONE THING TO KNOW ABOUT THIS TABLE. It gives TWO numbers for the same
+    // wild-type cultures and they are not the same measurement:
+    //   rate      3.08e-10 per cell per generation  = -ln(p0)/cells, from the 10
+    //             zero plates out of 27 (the Poisson / p0 method)
+    //   frequency 9.76e-09 mutants per cell at plating = 31.5 colonies / 3.23e9
+    // The frequency is 31.7x the rate, because a mutant that arose early has
+    // grown into a family by plating time. Under Luria-Delbruck a culture grown
+    // G generations ends with frequency = rate x G/2, so these two numbers imply
+    // G = 63 generations - nearly three times the 22 the culture really ran
+    // (1e3 cells to 3.2e9). They CANNOT both be reproduced by one simulation.
+    // The mean's own standard error here is sqrt(3793.3/27) = +/-11.9 colonies,
+    // so the gap is about 1.7 standard errors: noisy data, not a contradiction.
+    // This lab therefore anchors each function on the published number it exists
+    // to show: replicaPlate on the FREQUENCY (it must put the published number of
+    // colonies on the plate), luriaDelbruck on the RATE (it must get the rate
+    // back out of p0). Both say which anchor they used in what they return.
     var BACTERIA = {
-      rate: 3.08e-10, rate_src: 'Hutchison et al. 2022, Table 2 (wild-type E. coli B, streptomycin)',
-      mutSRateFactor: 3.66e-8 / 9.76e-9,  // mismatch-repair mutant / wild type, same table
-      genomeRate: 1e-3, genomeRate_src: 'Lee, Popodi, Tang & Foster 2012, PNAS 109:E2774 (about 1 per 1,000 genomes per generation; 2.2e-10 per base)',
+      rate: 3.08e-10,
+      rate_src: 'Hutchison et al. 2022, J Microbiol Biol Educ 23(1):e00211-21, Table 2, wild-type ' +
+        'E. coli B, individual cultures, "Mutation rate (Poisson equation)" = -ln(p0)/cells plated',
+      frequency: 9.76e-9,
+      frequency_src: 'same table, "Avg mutation frequency" = mean 31.5 colonies / 3.23e9 cells plated',
+      frequencyOverRate: 9.76e-9 / 3.08e-10,          // 31.7 grown mutants per mutational event
+      mutSRateFactor: 3.66e-8 / 9.76e-9,  // 3.75 - a FREQUENCY ratio (delta-mutS / wild type), same table
+      genomeRate: 1e-3, genomeRate_src: 'Lee, Popodi, Tang & Foster 2012, PNAS 109:E2774 (abstract read: ' +
+        '"the mutation rate of a wild-type E. coli strain is ~1 x 10-3 per genome per generation"; ' +
+        'the 2.2e-10 per base often quoted with it is that figure divided by the 4.64 Mb genome, not a quoted number)',
       classroom: {
-        individual: { mean: 31.5, variance: 3793.3, cellsPlated: 3.23e9, frequency: 9.76e-9 },
-        batch: { mean: 4.6, variance: 60.3, cellsPlated: 2.85e9, frequency: 1.62e-9 },
-        src: 'Hutchison et al. 2022, Tables 1-2'
+        individual: { mean: 31.5, variance: 3793.3, cellsPlated: 3.23e9, frequency: 9.76e-9, rate: 3.08e-10, cultures: 27, zeroPlates: 10 },
+        batch: { mean: 4.6, variance: 60.3, cellsPlated: 2.85e9, frequency: 1.62e-9, rate: 6.47e-10, cultures: 19, zeroPlates: 3 },
+        mutSIndividual: { mean: 136.8, variance: 4247.7, cellsPlated: 3.73e9, frequency: 3.66e-8, rate: null, cultures: 16, zeroPlates: 0 },
+        mutSBatch: { mean: 177.6, variance: 2254.2, cellsPlated: 3.92e9, frequency: 4.53e-8, rate: null, cultures: 13, zeroPlates: 0 },
+        src: 'Hutchison et al. 2022, Tables 1 and 2 (full text read, PMC9249129, 23 Dec 2026)'
       },
-      velvetTransfer: 0.2, velvet_estimate: true,
-      velvet_why: 'ESTIMATE: the velvet lifts only part of each colony. Lederberg & Lederberg 1952 ' +
-        '(J Bacteriol 63:399) could not be read in full here, so 10-30% is used as a stated guess.'
+      /* THE VELVET. One rule, one number, used by the code and printed by the stage:
+       *      a family of s cells prints with chance  1 - (1 - velvetTransfer)^s
+       * i.e. each resistant cell in the family is lifted on its own with chance
+       * velvetTransfer, and the family shows up if at least one is lifted. The
+       * worked example a student should see: a family of TWO prints with chance
+       * 1 - 0.7^2 = 0.51, about half the time. (The code used to run
+       * 1 - exp(-velvet x s), the Poisson approximation to this, which gives 0.45
+       * at s = 2 and 0.33 at velvet = 0.2 - neither of them the printed rule.) */
+      velvetTransfer: 0.3, velvet_estimate: true,
+      velvetFormula: '1 - (1 - velvetTransfer)^familySize',
+      velvetWorkedExample: 'a family of 2 cells: 1 - (1 - 0.3)^2 = 1 - 0.49 = 0.51, about half the time',
+      velvet_why: 'ESTIMATE: the velvet lifts only part of each patch. Lederberg & Lederberg 1952 ' +
+        '(J Bacteriol 63:399) is scanned-page only on PMC (PMC169282) and is refused from every route ' +
+        'tried here, so no transfer figure is quoted from it. 0.3 is the lab design sheet\'s number and ' +
+        'is kept because the stage already prints it; the honest range is 10-40%. What IS published about ' +
+        'velveteen transfer: it "is not very effective at picking up and transferring small colonies" and ' +
+        'smudges after five or six prints from one master (Lederberg\'s own crude estimate of transfer ' +
+        'efficiency is cited in the 1952 paper but its value could not be read).',
+      /* HOW MANY CELLS A 9 cm PLATE HOLDS. Published anchors:
+       *  - a standard bacterial lawn for a plaque assay is 1e8-1e9 cfu a plate,
+       *    and ">1e9 cfu per plate" is already called a high plating density
+       *    (Sanders ER 2012, J Vis Exp 63:e3064, PMC4846335);
+       *  - Hutchison et al. 2022 spread 1 mL of overnight culture, on average
+       *    3.23e9 cells, on one plate (so 3e9 cells on a plate is normal practice);
+       *  - LB broth saturates near OD600 7, and growth leaves balance at OD600 0.3
+       *    = 5e7 cells/mL (Sezonov, Joseleau-Petit & D'Ari 2007, J Bacteriol
+       *    189:8746), i.e. about 1.2e9 cells/mL of LB; the ~20 mL of agar under a
+       *    9 cm plate therefore holds nutrients for at most ~2e10 cells, and a
+       *    surface lawn reaches only part of them.
+       * So: a confluent lawn on a 9 cm plate is 1e9-1e10 cells. Anything above
+       * 1e10 is a modelling choice and must be said to be one. */
+      /* cells the overnight culture was started from. ESTIMATE in origin (the
+       * paper's protocol does not give it), but CALIBRATED here: 3.154e6 is ten
+       * doublings below the 3.23e9 plated - an ordinary 1-in-1,000 overnight
+       * subculture - and it is the value that brings the modelled variance of
+       * resistant families (3,226 over 40,000 plates) closest to the published
+       * 3,793.3. See replicaPlate. */
+      cultureInoculum: 3.154e6,
+      cultureInoculum_estimate: true,
+      plateDiameterMm: 90, plateUsableRadiusMm: 38,
+      plateHoldsCells: 1e10,
+      plateHoldsRange: [1e9, 1e10],
+      plateHolds_src: 'Sanders ER 2012, J Vis Exp 63:e3064 (1e8-1e9 cfu a lawn; >1e9 cfu per plate is ' +
+        'already a high plating density); Hutchison et al. 2022 (3.23e9 cells spread on one plate); ' +
+        'Sezonov et al. 2007, J Bacteriol 189:8746 (LB saturates near OD600 7, ~1.2e9 cells/mL, so ~20 mL ' +
+        'of agar carries nutrients for at most ~2e10 cells)'
     };
 
     /* Grow one population from `start` cells to `start * 2^g` cells, letting
@@ -783,53 +886,123 @@
       return { families: families, mutants: mutants, cells: cells, events: families.length };
     }
 
+    /* The per-division rate that makes growCulture end at a given mutant
+     * FREQUENCY after `generations` doublings. Luria-Delbruck bookkeeping:
+     * a mistake at division g leaves 2^(G-g-1) descendants, so
+     *   expected mutants = rate x N x G/2   and   frequency = rate x G/2.
+     * For the published plate (9.76e-9 after 22 generations) this returns
+     * 8.87e-10, i.e. 2.88 x the published per-division rate of 3.08e-10 — the
+     * whole of the gap between the paper's two columns, out in the open.   */
+    function rateForFrequency(frequency, generations) {
+      return generations > 0 ? frequency / (generations / 2) : 0;
+    }
+
+    /* velvetPrints(familySize, velvet, survive) — the ONE velvet rule.
+     * Each resistant cell of the family is lifted on its own with chance
+     * `velvet` (and survives the drug with chance `survive`); the family shows
+     * up on the print if at least one of them makes it:
+     *      1 - (1 - velvet x survive)^familySize
+     * s = 1 -> 0.30 · s = 2 -> 0.51 · s = 4 -> 0.76 · s = 16 -> 0.995.      */
+    function velvetPrints(familySize, velvet, survive) {
+      var v = velvet * (survive === undefined ? 1 : survive);
+      if (v <= 0 || familySize <= 0) return 0;
+      if (v >= 1) return 1;
+      return 1 - Math.pow(1 - v, familySize);
+    }
+
     /* replicaPlate(seed, o) — the Lederbergs' experiment, 1952.
-     * The master plate is a lawn grown on the plate itself from `spread` cells
-     * up to `cells` cells. Copying mistakes happen while it grows, so each
-     * resistant cell's family sits as one patch. The velvet lifts part of every
-     * patch and prints it on each drug plate, so the SAME patches grow on all
-     * the prints: they were there before any drug was.
-     *   o.cultureCells  cells in the overnight culture that is spread (3.2e9,
-     *                   the size used in the published fluctuation test below)
-     *   o.inoculum      cells the culture was started from (default 1e3)
-     *   o.lawnGenerations  doublings on the plate itself (default 4)
-     *   o.rate    mutations to resistance per cell per generation
+     * The master plate is a lawn grown on the plate itself from `cultureCells`
+     * cells spread from an overnight culture. Copying mistakes happen while the
+     * culture grew AND while the lawn grows, so each resistant cell's family sits
+     * as one patch. The velvet lifts part of every patch and prints it on each
+     * drug plate, so the SAME patches grow on all the prints: they were there
+     * before any drug was.
+     *
+     * WHAT CHANGED AND WHY (critic round 4). The old version drew the resistant
+     * cells straight from the published per-division RATE (3.08e-10). Under
+     * Luria-Delbruck that gives a mutant frequency of rate x G/2 = 3.4e-9 after
+     * the culture's 22 generations, against the 9.76e-9 the same table measured:
+     * at the published plating density the plate grew under one resistant family
+     * where the paper counted 31.5 colonies. The rate is per cell per division;
+     * the frequency counts the grown families, and the paper gives it as 31.7x
+     * the rate. The default here is now anchored on the measured FREQUENCY.
+     *
+     *   o.cultureCells  cells of the overnight culture that are spread
+     *                   (default 3.23e9 — the published plate)
+     *   o.inoculum      cells the culture was started from (default 1e3, ESTIMATE)
+     *   o.lawnGenerations  doublings on the plate itself (default 2: 3.23e9 cells
+     *                   spread grow to 1.29e10, the top of what a 9 cm plate
+     *                   holds — see BACTERIA.plateHoldsCells)
+     *   o.anchor  'frequency' (default) reproduces the measured mutant frequency
+     *             9.76e-9, so the published plate grows the published number of
+     *             families; 'rate' runs the published per-division rate instead
+     *             and reproduces about a third as many.
+     *   o.rate    mutations per cell per generation. With anchor 'frequency' it
+     *             is read as a MULTIPLE of BACTERIA.rate, so the stage's existing
+     *             call (0 for "none", rate x mutSRateFactor for "four times")
+     *             keeps working unchanged.
      *   o.plates  how many drug plates are printed (default 3)
-     *   o.velvet  share of a patch the velvet carries (default 0.2, an ESTIMATE)
+     *   o.velvet  chance the velvet lifts any ONE resistant cell
+     *             (default 0.3, an ESTIMATE; see BACTERIA.velvet_why)
      *   o.turn    degrees the velvet block is turned before printing
-     *   o.drug    'full' (default), 'weak' (a tenth as deadly) or 'none'     */
+     *   o.drug    'full' (default), 'weak' (a tenth as deadly) or 'none'
+     *   o.maxSpots  safety valve for jackpot plates (default 4000)            */
     function replicaPlate(seed, o) {
       o = o || {};
       var r = rng(seed),
-        cultureCells = o.cultureCells || 3.2e9,     // the overnight culture
-        inoculum = o.inoculum || 1e3,               // what it was started from
-        lawnGens = o.lawnGenerations === undefined ? 4 : o.lawnGenerations,
+        cultureCells = o.cultureCells || BACTERIA.classroom.individual.cellsPlated,
+        /* What the overnight culture was started from. CALIBRATED, not guessed:
+         * with the frequency anchor the mean is fixed at 31.5 whatever the
+         * inoculum, but the VARIANCE is not, and the paper publishes that too
+         * (3,793.3). An inoculum of 3.15e6 - ten doublings to 3.23e9, i.e. an
+         * ordinary 1-in-1,000 overnight subculture - gives 3,226 over 40,000
+         * plates, the closest any whole number of generations comes (9 gens
+         * gives 1,777; 11 gives 5,560). It was 1e3, which gives 152,000. */
+        inoculum = o.inoculum || BACTERIA.cultureInoculum,
+        lawnGens = o.lawnGenerations === undefined ? 2 : o.lawnGenerations,
         rate = o.rate === undefined ? BACTERIA.rate : o.rate,
+        anchor = o.anchor || 'frequency',
+        freq = o.frequency === undefined ? BACTERIA.frequency : o.frequency,
         plates = o.plates || 3, velvet = o.velvet === undefined ? BACTERIA.velvetTransfer : o.velvet,
         turn = (o.turn || 0) * Math.PI / 180, drug = o.drug || 'full',
+        maxSpots = o.maxSpots === undefined ? 4000 : o.maxSpots,
         gens = Math.max(1, Math.round(Math.log(cultureCells / inoculum) / Math.LN2));
+      /* growCulture doubles exactly, so it ends at inoculum x 2^gens. Pull the
+       * inoculum to whatever makes that land on cultureCells, or the culture the
+       * plate is spread from is not the size the caller asked for (3.23e9 asked
+       * for, 4.19e9 grown, 30% more cells and 30% more mutants). */
+      inoculum = cultureCells / Math.pow(2, gens);
+      // the rate actually used, and how far it is from the published one
+      var rateScale = BACTERIA.rate > 0 ? rate / BACTERIA.rate : 0,
+        rateUsed = anchor === 'frequency' ? rateForFrequency(freq, gens) * rateScale : rate;
       // 1. the culture: mistakes made while it grew, long before any plate
-      var c = growCulture(r, gens, rate, inoculum), master = [], i, p, k, id = 0;
+      var c = growCulture(r, gens, rateUsed, inoculum), master = [], i, p, k, id = 0;
       var grown = Math.pow(2, lawnGens), cells = cultureCells * grown;
       // 2. spread it: each resistant cell lands on its own and grows with the lawn
-      for (i = 0; i < c.mutants; i++) {
-        var ang0 = r() * 2 * Math.PI, rad0 = 38 * Math.sqrt(r());
+      var spreadMutants = c.mutants, truncated = spreadMutants > maxSpots;
+      for (i = 0; i < Math.min(spreadMutants, maxSpots); i++) {
+        var ang0 = r() * 2 * Math.PI, rad0 = BACTERIA.plateUsableRadiusMm * Math.sqrt(r());
         master.push({
           id: id++, x: rad0 * Math.cos(ang0), y: rad0 * Math.sin(ang0),
           resistantCells: grown, bornAtGeneration: 0, bornIn: 'the culture'
         });
       }
-      // 3. more mistakes while the lawn itself grows on the plate
+      /* 3. more mistakes while the lawn itself grows on the plate. These use the
+       * published PER-DIVISION rate, not the frequency anchor: the frequency
+       * anchor is a correction for clonal growth inside the overnight culture,
+       * which growCulture already models, so carrying it onto the plate would
+       * count the same correction twice. */
       var lawn = growCulture(r, lawnGens, rate, cultureCells);
-      for (i = 0; i < lawn.families.length; i++) {
-        var ang = r() * 2 * Math.PI, rad = 38 * Math.sqrt(r());   // 9 cm plate, 38 mm of agar
+      for (i = 0; i < lawn.families.length && master.length < maxSpots; i++) {
+        var ang = r() * 2 * Math.PI, rad = BACTERIA.plateUsableRadiusMm * Math.sqrt(r());
         master.push({
           id: id++, x: rad * Math.cos(ang), y: rad * Math.sin(ang),
           resistantCells: lawn.families[i].cells,
           bornAtGeneration: lawn.families[i].bornAtGeneration, bornIn: 'the lawn'
         });
       }
-      c = { mutants: c.mutants * grown + lawn.mutants };
+      if (lawn.families.length + spreadMutants > maxSpots) truncated = true;
+      c = { mutants: spreadMutants * grown + lawn.mutants };
       var prints = [], survive = drug === 'weak' ? 0.1 : 1, spots = [], seen = {};
       for (p = 0; p < plates; p++) {
         if (drug === 'none') { prints.push('lawn'); spots.push('lawn'); continue; }
@@ -837,7 +1010,7 @@
         for (k = 0; k < master.length; k++) {
           var f = master[k];
           // at least one resistant cell has to be carried over on the velvet
-          var carried = 1 - Math.exp(-velvet * f.resistantCells * survive);
+          var carried = velvetPrints(f.resistantCells, velvet, survive);
           if (r() < carried) {
             grew.push({
               id: f.id, resistantCells: f.resistantCells,
@@ -868,7 +1041,28 @@
         spotsPerPlate: spots, spotsOnEveryPlate: onAll, differentPlacesSeen: distinct,
         turnedBy: o.turn || 0, cellsOnPlate: cells, mutantFrequency: c.mutants / cells,
         fromTheCulture: master.filter(function (f) { return f.bornIn === 'the culture'; }).length,
-        says: 'the resistant patches sit in the same places on every print, because they were there before the drug'
+        // --- what this run was anchored on, and what a 9 cm plate really holds
+        anchor: anchor, cellsSpread: cultureCells,
+        rateUsed: rateUsed, publishedRate: BACTERIA.rate,
+        rateOverPublished: BACTERIA.rate > 0 ? rateUsed / BACTERIA.rate : 0,
+        publishedFrequency: BACTERIA.frequency,
+        expectedFamiliesFromTheCulture: freq * rateScale * cultureCells,
+        patchCells: grown,
+        velvet: velvet, velvetFormula: BACTERIA.velvetFormula,
+        velvetChanceForThisPatch: velvetPrints(grown, velvet, survive),
+        velvetEstimate: true,
+        plateHoldsCells: BACTERIA.plateHoldsCells,
+        overPlateCapacity: cells > BACTERIA.plateHoldsCells,
+        lawnIsModellingChoice: cells > BACTERIA.plateHoldsCells,
+        tooManyToCount: truncated,
+        says: 'the resistant patches sit in the same places on every print, because they were there before the drug',
+        velvetSays: 'the velvet lifts one resistant cell in ' + Math.round(1 / velvet) +
+          ', so a patch of ' + grown + ' cells prints ' + Math.round(velvetPrints(grown, velvet, survive) * 100) +
+          ' times in 100 and a patch of 2 only 51 times in 100',
+        lawnSays: cells > BACTERIA.plateHoldsCells
+          ? 'MODELLING CHOICE: ' + cells.toExponential(2) + ' cells is more than a 9 cm plate really holds ' +
+            '(a confluent lawn is 1e9-1e10 cells)'
+          : 'the lawn is inside what a 9 cm plate really holds (1e9-1e10 cells)'
       };
     }
 
@@ -896,16 +1090,27 @@
      * it, the counts are Poisson: variance = mean.                           */
     function luriaDelbruck(seed, o) {
       o = o || {};
-      var r = rng(seed), cultures = o.cultures || 20, cells = o.cells || 3.2e9,
-        start = o.start || 1e3,
+      var r = rng(seed), cultures = o.cultures || 20,
+        cells = o.cells || BACTERIA.classroom.individual.cellsPlated,
+        start = o.start || BACTERIA.cultureInoculum,
         rate = o.rate === undefined ? BACTERIA.rate : o.rate,
+        anchor = o.anchor || 'rate',
+        freq = o.frequency === undefined ? BACTERIA.frequency : o.frequency,
         mode = o.mode || 'chance', gens = Math.round(Math.log(cells / start) / Math.LN2),
         counts = [], i, c;
+      /* This function's job is the RATE: it must get 3.08e-10 back out of the
+       * share of cultures with no colony at all (the p0 method), which is how the
+       * paper's own rate was found. So it runs the published per-division rate
+       * and NOT the frequency anchor that replicaPlate uses - with the frequency
+       * anchor the counts come out at the paper's mean (31.5) but p0 then returns
+       * 8.9e-10 instead of 3.08e-10. Pass anchor:'frequency' to see that. */
+      var rateScale = BACTERIA.rate > 0 ? rate / BACTERIA.rate : 0,
+        rateUsed = anchor === 'frequency' ? rateForFrequency(freq, gens) * rateScale : rate;
       // the same expected number of resistant cells either way, so only the
       // SHAPE of the spread can tell the two stories apart
-      var expected = rate * cells * gens / 2;
+      var expected = rateUsed * cells * gens / 2;
       for (i = 0; i < cultures; i++) {
-        if (mode === 'chance') { c = growCulture(r, gens, rate, start); counts.push(c.mutants); }
+        if (mode === 'chance') { c = growCulture(r, gens, rateUsed, start); counts.push(c.mutants); }
         else counts.push(poisson(r, expected));
       }
       var n = counts.length, mean = 0, j;
@@ -923,6 +1128,15 @@
         mean: mean, variance: vr, ratio: mean > 0 ? vr / mean : 0,
         frequency: mean / cells, zeroCultures: zeros,
         rateFromP0: m === null ? null : m / cells,   // the p0 method
+        anchor: anchor, rateUsed: rateUsed,
+        publishedMean: BACTERIA.classroom.individual.mean,
+        publishedVariance: BACTERIA.classroom.individual.variance,
+        publishedFrequency: BACTERIA.frequency,
+        publishedRate: BACTERIA.rate,
+        publishedMeanStdErr: Math.sqrt(BACTERIA.classroom.individual.variance /
+          BACTERIA.classroom.individual.cultures),
+        rateVsFrequency: 'the rate is per cell per DIVISION; the frequency counts the grown ' +
+          'families at plating time, and is 31.7x the rate in the paper\'s own table',
         says: mode === 'chance'
           ? 'a few cultures have jackpots: the spread is far wider than the mean'
           : 'every culture is much alike: spread equals the mean'
@@ -1004,9 +1218,9 @@
       /* People differ: two people with the same genotype, dose and timing do not breathe out the
        * same hydrogen. The spread is real and large (gut flora, transit time, how much was drunk);
        * the SIZE of the spread here is an ESTIMATE, a seeded +/-22 % on the rise and +/-25 % on the
-       * baseline, so that a family of twelve reads as twelve people and not twelve copies. The
-       * threshold, the dose and the timing are the published ones, and nothing in the test's
-       * verdict depends on the spread: `positive` is computed before it is applied. */
+       * baseline, so that a class of twelve reads as twelve people and not twelve copies. The
+       * threshold, the dose and the timing are the published ones; nothing in the test's verdict
+       * depends on the spread, because `positive` is computed before it is applied. */
       var vr = 1, vb = 1;
       if (who !== undefined && who !== null) { var rr = rng('breath:' + who); vr = 0.78 + 0.44 * rr(); vb = 0.75 + 0.50 * rr(); }
       var rise0 = peak * shape;
@@ -1147,6 +1361,7 @@
       GENOME: GENOME, deNovoMean: deNovoMean, newborn: newborn, surveyShares: M_SURVEY_SHARES,
       // 6 — chance, before the need
       BACTERIA: BACTERIA, replicaPlate: replicaPlate, pickFromMaster: pickFromMaster,
+      velvetPrints: velvetPrints, rateForFrequency: rateForFrequency,
       luriaDelbruck: luriaDelbruck, growCulture: growCulture,
       // 7 — lactase persistence
       LCT: LCT, LCT_FREQ: LCT_FREQ, LCT_ANCIENT: LCT_ANCIENT,
@@ -1164,7 +1379,6 @@
     w.InsightLab.models.g8fMut = M;
     if (typeof module !== 'undefined' && module.exports) module.exports = M;
   })(typeof globalThis !== 'undefined' ? globalThis : this);
-
   const M8 = L.models.g8fMut, CDS = M8.GENE.cds, REF = M8.GENE.protein, AAX = M8.AA, UTR5 = 'ACATTTGCTTCTGACACAACTGTGTTCACTAGCAACCTCAAACAGACACC';
   const aaOf = c => M8.CODE[c], NAME = {}, SHORT = {}; Object.keys(AAX).forEach(k => { NAME[k] = AAX[k].full; SHORT[k] = AAX[k].three; });
   const MEMO = {};
@@ -1484,8 +1698,8 @@
     if (!p.stack && !p.tooth) { const vk2 = clamp(Math.floor((S.ta - 4.6) / 2.8 * np) + 1, 1, np), home = S.ta < 3 || S.ta > 7.4;
       G.handle(g, S, [home ? (tall ? 0 : X(np) + PL.r * 2.15) : X(vk2), home ? (tall ? -(GR - 1) / 2 * PL.gap - PL.gap * 1.62 : 0) : Y0(vk2), .072], 'velvet'); }
     if (!p.stack && p.tooth) G.handle(g, S, [XM + clamp(p.tx, -36, 36) / 38 * PL.r * .92, YM + clamp(p.ty, -36, 36) / 38 * PL.r * .92, .062], 'tooth');
-    K0.header(g, stkOn && ph === 'read' ? (spots ? (nar ? 'Almost every colony falls on a colony below' : 'The ' + np + ' plates lie one on another: almost every colony falls on a colony of the plate below') : 'The plates lie one on another: not one colony grew on any of them') : ph === 'grow' ? 'Bacteria grow into a lawn on the first plate: about ' + fmtBig(p.cells * 16) + ' cells, none of them yet met any drug' : ph === 'press' ? 'The velvet is pressed on the lawn: it picks up cells from every point of the plate' : ph === 'print' ? 'Printing plate ' + clamp(Math.floor((S.ta - 4.6) / 2.8 * np) + 1, 1, np) + ' of ' + np + ': the same pattern of cells, stamped again' : ph === 'night' ? 'Overnight on the drug: nearly every cell stops' : p.drug === 'none' ? 'With no drug in the jelly every print grows a full lawn' : spots ? (p.turn ? (nar ? 'The colonies turned ' + p.turn + '°, exactly as the velvet did' : 'Each drug plate grew colonies — turned ' + p.turn + '° from the rings, exactly as the velvet was turned') : (q => nar ? q + ' of the ' + spots + ' places have a colony on every plate' : q >= spots * .55 ? 'Each drug plate grew colonies — and ' + q + ' of the ' + spots + ' places have a colony on every plate' : 'Each drug plate grew colonies, but only ' + q + ' of the ' + spots + ' places have one on every plate: the velvet lifts only part of a small family')(plated(p).spotsOnEveryPlate)) : 'No colony grew on any drug plate',
-      stkOn && nar ? RINGW.slice(0, np).map((w, k) => (k + 1) + ' ' + w).join(' · ') + ' · rings over rings = the same place' : nar ? ((ph === 'read' || ph === 'night') && p.drug !== 'none' ? 'green rings: the resistant families, there before any drug · the velvet lifts only part of a small one' : 'the velvet lifts only part of a small family · ' + fmtBig(p.cells * 16) + ' cells') : (p.rate === 'none' ? 'no copying mistakes' : p.rate === 'x10' ? 'a strain that makes about four times the usual copying mistakes' : 'the usual rate of copying mistakes') + ' · ' + fmtBig(p.cells * 16) + ' cells · ' + (ph === 'read' || ph === 'night' ? hrs + ' h of growth' : 'plates 9 cm across'));
+    K0.header(g, stkOn && ph === 'read' ? (spots ? (nar ? 'Almost every colony falls on a colony below' : 'The ' + np + ' plates lie one on another: almost every colony falls on a colony of the plate below') : 'The plates lie one on another: not one colony grew on any of them') : ph === 'grow' ? 'Bacteria grow into a lawn on the first plate: about ' + fmtBig(plated(p).cellsOnPlate) + ' cells, none of them yet met any drug' : ph === 'press' ? 'The velvet is pressed on the lawn: it picks up cells from every point of the plate' : ph === 'print' ? 'Printing plate ' + clamp(Math.floor((S.ta - 4.6) / 2.8 * np) + 1, 1, np) + ' of ' + np + ': the same pattern of cells, stamped again' : ph === 'night' ? 'Overnight on the drug: nearly every cell stops' : p.drug === 'none' ? 'With no drug in the jelly every print grows a full lawn' : spots ? (p.turn ? (nar ? 'The colonies turned ' + p.turn + '°, exactly as the velvet did' : 'Each drug plate grew colonies — turned ' + p.turn + '° from the rings, exactly as the velvet was turned') : (q => nar ? q + ' of the ' + spots + ' places have a colony on every plate' : q >= spots * .55 ? 'Each drug plate grew colonies — and ' + q + ' of the ' + spots + ' places have a colony on every plate' : 'Each drug plate grew colonies, but only ' + q + ' of the ' + spots + ' places have one on every plate: the velvet lifts only part of a small family')(plated(p).spotsOnEveryPlate)) : 'No colony grew on any drug plate',
+      stkOn && nar ? RINGW.slice(0, np).map((w, k) => (k + 1) + ' ' + w).join(' · ') + ' · rings over rings = the same place' : nar ? ((ph === 'read' || ph === 'night') && p.drug !== 'none' ? 'green rings: the resistant families, there before any drug · the velvet lifts only part of a small one' : 'the velvet lifts only part of a small family · ' + fmtBig(plated(p).cellsOnPlate) + ' cells') : (p.rate === 'none' ? 'no copying mistakes' : p.rate === 'x10' ? 'a strain that makes about four times the usual copying mistakes' : 'the usual rate of copying mistakes') + ' · ' + fmtBig(plated(p).cellsOnPlate) + ' cells · ' + (ph === 'read' || ph === 'night' ? hrs + ' h of growth' : 'plates 9 cm across'));
   }
   const fmtBig = v => v >= 1e12 ? (v / 1e12).toFixed(v < 1e13 ? 1 : 0).replace('.0', '') + ' trillion' : v >= 1e9 ? (v / 1e9).toFixed(v < 1e10 ? 1 : 0).replace('.0', '') + ' billion' : v >= 1e6 ? (v / 1e6).toFixed(v < 1e7 ? 1 : 0).replace('.0', '') + ' million' : String(v);
 
@@ -1521,10 +1735,10 @@
     if (big) { const P = pins(p), inG = P.filter(q => q.gene).length, hit = P.filter(q => q.hits).length;
       const gw = GENL(tall), GL = GPOS(GOLD_U, gw);
       G.labels(g, S, [{ at: [tall ? 0 : -gw.Lx / 2 - gw.dy / 2, tall ? gw.y0 + gw.dy * 1.5 : gw.y0, tall ? .120 : .055], text: newN(p) + ' new letters, one pin each', sub: nar ? 'one pin a letter' : 'letters this baby has that neither parent has', side: nar ? 't' : 'l', tells: true },
-        { at: [GL.x, GL.y, .016], text: 'the protein-spelling part of one gene', sub: nar ? '1,300 letters' : 'about 1,300 letters: three thousandths of a millimetre here', side: 'b', key: 4 },
+        { at: [GL.x, GL.y, .016], text: 'the protein-spelling part of one gene', sub: nar ? '1,350 letters' : 'about 1,350 letters: three thousandths of a millimetre here', side: 'b', key: 4 },
         (q => ({ at: [q.x, q.y, .105], text: 'the reader: ' + (p.mark * 3.055).toFixed(2) + ' billion letters', sub: 'chromosome ' + CHAT(p.mark), side: 't', colour: '#F6C64A' }))(GPOS(p.mark, gw))]);
       G.handle(g, S, (q => [q.x, q.y, .066])(GPOS(p.mark, gw)), 'mark');
-      K0.header(g, S.ta < 3 ? 'One baby’s own new letters, dropped on the whole genome' : hit ? 'Of ' + newN(p) + ' new letters, ' + inG + ' landed in a gene and ' + hit + ' changed a protein' : 'Of ' + newN(p) + ' new letters, not one changed a protein',
+      K0.header(g, S.ta < 3 ? 'One baby’s own new letters, dropped on the whole genome' : hit ? 'Of ' + newN(p) + ' new letters, ' + inG + ' landed where letters spell a protein and ' + hit + ' changed a protein' : 'Of ' + newN(p) + ' new letters, not one changed a protein',
         nar ? 'gold = the 1.2 % that spells protein, drawn wider · 6.11 m of ribbon' : 'a father of ' + p.dad + ' · 6.11 m of ribbon in ' + GENL(tall).rows + ' rows · half a million letters a millimetre · gold = the 1.2 % that spells protein, drawn wider');
       return; }
     const b = p.bead, aa = REF[b - 1], L2 = [];
@@ -1759,7 +1973,7 @@
   }
 
 
-  const DEF = { setup: 'change', kind: 'swap', pos: 20, base: 'T', nOut: 1, speed: 'true', ghost: true, tube1: 'SS', tube2: 'AS', o2: 2, back: false, test: 'flow', seed: 5, cells: 3.2e9, rate: 'usual', drug: 'full', plates: 3, turn: 0, stack: false, tooth: false, tx: 8, ty: -12, target: 'protein', bead: 7, to: 'V', shots: 1, show: 'all', spin: false, dad: 30, mark: .35, site: 2, people: 12, drink: 'milk' }, preset = o => Object.assign({}, DEF, o), is = v => S => S.p.setup === v;
+  const DEF = { setup: 'change', kind: 'swap', pos: 20, base: 'T', nOut: 1, speed: 'true', ghost: true, tube1: 'SS', tube2: 'AS', o2: 2, back: false, test: 'flow', seed: 5, cells: 3.23e9, rate: 'usual', drug: 'full', plates: 3, turn: 0, stack: false, tooth: false, tx: 8, ty: -12, target: 'protein', bead: 7, to: 'V', shots: 1, show: 'all', spin: false, dad: 30, mark: .35, site: 2, people: 12, drink: 'milk' }, preset = o => Object.assign({}, DEF, o), is = v => S => S.p.setup === v;
   /* ============================================================
      THE PAGE — predict first, plain words, readouts, graphs, problems, steps, quiz
      ============================================================ */
@@ -1806,7 +2020,7 @@
       why: S => { const p = S.p; if (p.test === 'malaria') { const a = infected(p.tube1, p.o2, p.seed, 4), b = infected(p.tube2, p.o2, p.seed, 4); return (a >= 10 ? a.toFixed(0) : a.toFixed(1)) + ' infected cells in a thousand, against ' + (b >= 10 ? b.toFixed(0) : b.toFixed(1)) + '. A parasite grows badly inside a cell that carries the T version at low oxygen. Try 13 % oxygen and watch that guard weaken.'; }
         return 'Only the T version sticks into stiff ropes, and only once it has let go of its oxygen. Two T letters bend cells at the oxygen of resting tissue; one letter bends them only far lower; A + A and C + C never bend. Try C + C against T + T at 2 %: the same bead, changed two ways, ends two ways.'; } },
     source: {
-      ask: S => 'About ' + fmtBig(S.p.cells * 16) + ' cells grow into the lawn on the first plate, with ' + (S.p.rate === 'none' ? 'no copying mistakes' : S.p.rate === 'x10' ? 'about four times the usual copying mistakes' : 'the usual copying mistakes') + '. ' + S.p.plates + ' plates ' + (S.p.drug === 'none' ? 'without' : 'with') + ' the drug will be printed from it. Where will colonies grow?',
+      ask: S => 'About ' + fmtBig(plated(S.p).cellsOnPlate) + ' cells grow into the lawn on the first plate, with ' + (S.p.rate === 'none' ? 'no copying mistakes' : S.p.rate === 'x10' ? 'about four times the usual copying mistakes' : 'the usual copying mistakes') + '. ' + S.p.plates + ' plates ' + (S.p.drug === 'none' ? 'without' : 'with') + ' the drug will be printed from it. Where will colonies grow?',
       about: S => [S.p.cells, S.p.rate, S.p.drug, S.p.plates].join(),
       options: [{ v: 'same', label: 'In the same places on all of them' }, { v: 'diff', label: 'In different places on each' }, { v: 'all', label: 'All over every plate' }, { v: 'none', label: 'Nowhere' }],
       answer: S => { const p = S.p; if (p.drug === 'none') return 'all'; const F = families(p), R = plated(p), m = seen(F, p, 0).length;
@@ -1832,7 +2046,7 @@
       done: S => S.p.target === 'genome' ? S.ta > 4 : S.pins.length >= (S.p.shots > 1 ? S.p.shots : 1) && S.ta - S.tFire > 1.2,
       why: S => { if (S.p.shots > 1 && S.p.target === 'protein') { const n2 = S.pins.length, ok = S.pins.filter(q => q.w > .8).length;
           return ok + ' of ' + n2 + ' still carried their oxygen. Every one of these shots already landed on a bead inside the gene, and in a whole genome only about one letter in a hundred does. Try the whole genome next and see where the rest of them land.'; }
-        if (S.p.target === 'genome') { const P = pins(S.p), g2 = P.filter(q => q.gene).length; return g2 + ' of ' + P.length + ' fell in a gene. Only about one letter in a hundred spells a protein, so nearly every new letter lands in the long stretches between genes. Try an older father and watch how many more letters there are.'; }
+        if (S.p.target === 'genome') { const P = pins(S.p), g2 = P.filter(q => q.gene).length; return g2 + ' of ' + P.length + ' fell where letters spell a protein. Only about one letter in a hundred spells a protein, so nearly every new letter lands in the long stretches between genes and in the introns inside them. Try an older father and watch how many more letters there are.'; }
         if (S.p.to === REF[S.p.bead - 1]) return 'That is the bead the gene already spells, so nothing changed. Pick a different bead.';
         const e = effectOf(S.p.bead, S.p.to);
         if (e.basis === 'documented') return 'People carry this change: it ' + e.verdict + '.' + (e.otherEffect ? ' The gauge reads oxygen only — what this change really does is ' + OTHER_SAY(e.otherEffect.name) + '.' : '') + (S.p.bead === 7 ? '' : ' Try bead 7, where a protein that still works bends the cell.');
@@ -1858,12 +2072,12 @@
   };
   const EQ = S => ({ change: 'letters ÷ 3 = beads &nbsp;·&nbsp; a shift of 1 or 2 letters re-reads every word after it',
     outcomes: 'cells bent = 1 ⁄ (1 + (oxygen ⁄ P<sub>½</sub>)<sup>n</sup>) &nbsp;·&nbsp; flow ∝ gaps still open',
-    source: 'resistant families ≈ mutation rate × cells &nbsp;·&nbsp; a family of <i>s</i> cells prints with chance 1 − (1 − 0.3)<sup>s</sup>',
+    source: 'resistant families ≈ mutant frequency × cells &nbsp;·&nbsp; a family of <i>s</i> cells prints with chance 1 − (1 − 0.3)<sup>s</sup>',
     neutral: 'oxygen carried ≈ 1 − (how buried + touches the iron + change in size and charge)',
     trace: 'a place fits when, for every person, (carries the letter) = (digests the milk sugar)' })[S.p.setup];
   const EQN = { change: 'The gene in the cell also holds two gaps of about 1,600 letters, which the cell cuts out before the builder reads it. We join the 444 letters that spell the chain. The copy uses U where DNA has T.',
     outcomes: 'The share of bent cells is read from published measurements of blood held at each oxygen for minutes (Henry and others, 2020), which reach to 50 mmHg — about 6 % oxygen; above that the lab lets the share fall away to nothing, as the cells keep their oxygen. Left standing for hours almost every T + T cell bends; in the body a cell is through the narrow vessel in about a second, long before it can. One narrow place stands for millions of small vessels.',
-    source: 'The published rate of copying mistakes was measured on a lawn of about 3 billion cells; the bigger lawns here are the same rate on more cells. The chance that the velvet carries a family is taken as 1 − (1 − 0.3)<sup>size</sup>: a big family always prints, a family of two only about half the time. That is why a plate can miss a small colony.',
+    source: 'The published experiment spread 3.23 billion cells and counted 31.5 resistant colonies — a mutant frequency of about 10 in a billion. That is not the rate of copying mistakes, 3 in ten billion each time a cell divides: a mistake made early has grown into a whole family by the time the plate is spread, so the plate shows about thirty times the rate. This lab puts the measured frequency on the plate. A confluent lawn on a 9 cm plate holds about 1–10 billion cells; the published plate, grown two doublings to 13 billion, sits at the top of that range. Each resistant cell has about a 3-in-10 chance of being lifted on the velvet and the patch shows if even one is, so a patch of two prints 1 − 0.7² = 51 % of the time, a patch of four 76 %, a patch of sixteen 99.5 %. That is why a plate can miss a small colony. The 3-in-10 is this lab’s estimate, not a measurement: the 1952 paper gives no lifting fraction.',
     neutral: 'The effect of swapping one bead is an <b>estimate</b> from the real structure (how buried the bead is, how far it is from the iron-holding ring and from the other chains) and from the two beads’ size and water-liking. Real human versions are used where they are known.',
     trace: 'The twelve people are built to match the published pattern, not a real family’s records. Eight places stand for all the letters that vary along this stretch.' };
   function readouts(S) { return hush(S, readouts0(S)); }
@@ -1879,14 +2093,16 @@
         p.test === 'malaria' ? { label: 'Infected in 1,000, after ' + S.day.toFixed(1) + ' days', value: [0, 1].map(k => { const q = infected(B[k].t, p.o2, p.seed, S.day); return q >= 10 ? q.toFixed(0) : q.toFixed(1); }).join(' and '), later: true }
           : { label: 'Flow', value: Math.round(Math.min(1, B[0].flow) * 100) + ' % and ' + Math.round(Math.min(1, B[1].flow) * 100) + ' %', later: true }]; }
     if (p.setup === 'source') { const m = p.drug === 'none' ? 0 : seen(null, p, 0).length, R = plated(p), grown = phaseAt(S.ta) === 'read' || phaseAt(S.ta) === 'night';
-      if (!grown) return [{ label: 'Cells in the lawn by morning', value: fmtBig(p.cells * 16) },
+      if (!grown) return [{ label: 'Cells in the lawn by morning', value: fmtBig(plated(p).cellsOnPlate) },
         { label: 'Copying mistakes', value: p.rate === 'none' ? 'none' : p.rate === 'x10' ? '4 × the usual rate' : '3 in 10 billion a division' },
+        { label: 'Resistant families in the lawn', value: 'still growing', later: true },
         { label: 'Colonies on plate 1', value: 'still growing', later: true }, { label: 'That is one resistant family in', value: '—', later: true },
         { label: 'Colonies in the same place on every plate', value: '—', later: true }];
-      return [{ label: 'Cells in the lawn by morning', value: fmtBig(p.cells * 16) },
+      return [{ label: 'Cells in the lawn by morning', value: fmtBig(plated(p).cellsOnPlate) },
         { label: 'Copying mistakes', value: p.rate === 'none' ? 'none' : p.rate === 'x10' ? '4 × the usual rate' : '3 in 10 billion a division' },
+        { label: 'Resistant families in the lawn', value: String(R.resistantFamilies), later: true },
         { label: 'Colonies on plate 1', value: p.drug === 'none' ? 'a full lawn, too many to count' : String(m), later: true },
-        { label: 'That is one resistant family in', value: p.drug === 'none' ? '—' : m ? fmtBig(Math.round(p.cells * 16 / m)) + ' cells' : 'none found', later: true },
+        { label: 'That is one resistant family in', value: p.drug === 'none' ? '—' : m ? fmtBig(Math.round(plated(p).cellsOnPlate / m)) + ' cells' : 'none found', later: true },
         { label: 'Colonies in the same place on every plate', value: p.drug === 'none' ? '—' : p.plates > 1 ? String(R.spotsOnEveryPlate) + ' of ' + m : '—', later: true }]
         .concat(p.tooth ? [{ label: 'The toothpick spot', value: p.tx + ', ' + p.ty + ' on the first plate' },
           { label: 'Did it grow on the drug?', value: (R.master || []).some(q => Math.hypot(q.x - p.tx, q.y - p.ty) < 3.2) ? 'yes' : 'no', later: true }] : []); }
@@ -1894,7 +2110,7 @@
         return [{ label: 'New letters in this baby', value: String(newN(p)) }, { label: 'The parents’ ages', value: p.dad + ' and ' + (p.dad - 2) + ' years' }, { label: 'Letters that spell protein', value: 'about 1.2 % of the strand' },
           { label: 'Landed where letters spell a protein', value: gn + ' of ' + P.length, later: true }, { label: 'Changed a protein', value: P.filter(q => q.hits).length + ' of ' + P.length, later: true },
           { label: 'The reader stands at', value: (p.mark * 3.055).toFixed(3) + ' billion letters · chromosome ' + CHAT(p.mark) },
-          { label: 'Pins', value: 'white: between genes · gold: in a gene · red: changed a protein' }]; }
+          { label: 'Pins', value: 'white: between genes · gold: in protein-spelling DNA · red: changed a protein' }]; }
       const q = SITEOF(p.bead), n = S.pins.length;
       return [{ label: 'Bead', value: p.bead + ' · ' + NAME[REF[p.bead - 1]] }, { label: 'Where it sits', value: SITE_SAY(p.bead) },
         { label: 'To the iron-holding ring', value: (q.hem / 10).toFixed(2) + ' nanometres' + (q.hem < 4.5 ? ': it touches it' : '') }, { label: 'Oxygen carried after the swap', value: p.to === REF[p.bead - 1] ? 'the same bead' : pct(worksOf(p.bead, p.to)) + (effectOf(p.bead, p.to).basis === 'documented' ? ' · measured' : ' · estimated'), later: true },
@@ -1924,7 +2140,7 @@
       P.tag(S.o2, 96, 'now', '#E6F0FA', S.o2 > 13 ? 'right' : 'left', 0); Kk.draw(P); return; }
     if (p.setup === 'source') { const F = families(p), bars = []; for (let k = 0; k < p.plates; k++) bars.push(seen(F, p, k).length);
       const shAll = Math.min(plated(p).spotsOnEveryPlate, ...bars.concat([99]));
-      const Kk = K.plotKey(g, [{ c: '#7CC7FF', label: 'in a place every plate shares', box: 1 }, { c: '#F6C64A', label: 'only on this plate', box: 1 }], 'from one lawn of ' + fmtBig(p.cells * 16) + ' cells');
+      const Kk = K.plotKey(g, [{ c: '#7CC7FF', label: 'in a place every plate shares', box: 1 }, { c: '#F6C64A', label: 'only on this plate', box: 1 }], 'from one lawn of ' + fmtBig(plated(p).cellsOnPlate) + ' cells');
       const P = g.Plot({ xmin: .4, xmax: p.plates + .6, ymin: 0, ymax: Math.max(4, ...bars) * 1.35, pad: { t: Kk.t }, xlabel: 'printed plate', ylabel: 'colonies', xticks: bars.map((_, i) => i + 1), xfmt: v => v.toFixed(0), yfmt: v => v.toFixed(0) }).frame();
       P.clip(() => bars.forEach((v, i) => { const sh = Math.min(shAll, v); P.bar(i + 1, sh, .30, 0, '#7CC7FF'); if (v > sh) P.bar(i + 1, v, .30, sh, '#F6C64A'); P.tag(i + 1, v, String(v) + (i ? '' : ' colonies'), '#EAF1FB', 'center', -8); })); Kk.draw(P); return; }
     if (p.setup === 'neutral') {
@@ -1955,10 +2171,13 @@
       const P = g.Plot({ xmin: 0, xmax: 21, ymin: 0, ymax: 100, pad: { t: Kk.t }, xlabel: 'oxygen, %', ylabel: 'cells bent out of shape, %', xfmt: v => v.toFixed(0), yfmt: v => v.toFixed(0) }).frame();
       P.clip(() => { ['SS', 'AS', 'AA'].forEach((t, i) => { const pts = []; for (let j = 63; j >= 0; j--) { const o = j / 3; pts.push([o, bentShare(t, o) * 100]); } P.line(pts, ['#FF8A7A', '#FFC56B', '#7CC7FF'][i], 2.4); }); P.vline(S.o2, 'rgba(230,240,250,.45)', [3, 3]); });
       P.tag(S.o2, 94, 'now', '#E6F0FA', S.o2 > 13 ? 'right' : 'left', 0); Kk.draw(P); return; }
-    if (p.setup === 'source') { const pts = [8, 9, 10, 11].map(e => { const q = Object.assign({}, p, { cells: Math.pow(10, e) / 16 }); return [e, seen(null, q, 0).length]; });
-      const Kk = K.plotKey(g, [{ c: '#7CC7FF', label: 'colonies found', dot: 1 }], 'each step is ten times as many cells');
-      const P = g.Plot({ xmin: 7.7, xmax: 11.3, ymin: 0, ymax: Math.max(6, ...pts.map(q => q[1])) * 1.25, pad: { t: Kk.t }, xlabel: 'cells grown', ylabel: 'colonies', xticks: [8, 9, 10, 11], xfmt: v => ({ 8: '100 million', 9: '1 billion', 10: '10 billion', 11: '100 billion' })[Math.round(v)] || '', yfmt: v => v.toFixed(0) }).frame();
-      P.clip(() => { P.line(pts, '#7CC7FF', 2.2); pts.forEach(q => P.dot(q[0], q[1], 4, '#7CC7FF', '#0B0F18')); P.vline(Math.log10(p.cells * 16), 'rgba(246,198,74,.5)', [3, 3]); }); P.tag(Math.log10(p.cells * 16), Math.max(6, ...pts.map(q => q[1])) * 1.15, 'your run', '#F6C64A', 'right', 0); Kk.draw(P); return; }
+    if (p.setup === 'source') { const SW = [2.5e8, 8.1e8, 1.6e9, 3.23e9], SWL = ['1 billion', '3 billion', '6 billion', '13 billion'], RUNS = 40;
+      const pts = SW.map((c, i) => { let t = 0; for (let k = 0; k < RUNS; k++) t += seen(null, Object.assign({}, p, { cells: c, seed: k + 1 }), 0).length; return [i, t / RUNS]; });
+      const mine = SW.reduce((b, c, i) => Math.abs(c - p.cells) < Math.abs(SW[b] - p.cells) ? i : b, 0), my = seen(null, p, 0).length;
+      const top = Math.max(6, my, ...pts.map(q => q[1])) * 1.25;
+      const Kk = K.plotKey(g, [{ c: '#7CC7FF', label: 'average of ' + RUNS + ' runs', dot: 1 }, { c: '#F6C64A', label: 'your run', dot: 1 }], 'every lawn here fits on a real 9 cm plate');
+      const P = g.Plot({ xmin: -.25, xmax: 3.25, ymin: 0, ymax: top, pad: { t: Kk.t }, xlabel: 'cells in the lawn', ylabel: 'colonies on plate 1', xticks: [0, 1, 2, 3], xfmt: v => SWL[Math.round(v)] || '', yfmt: v => v.toFixed(0) }).frame();
+      P.clip(() => { P.line(pts, '#7CC7FF', 2.2); pts.forEach(q => P.dot(q[0], q[1], 4, '#7CC7FF', '#0B0F18')); P.dot(mine, my, 5.5, '#F6C64A', '#0B0F18'); }); P.tag(mine, my, String(my), '#F6C64A', mine > 1.5 ? 'right' : 'left', 7); Kk.draw(P); return; }
     if (p.setup === 'neutral') { const w = []; for (let b = 2; b <= 147; b++) w.push([b, worksOf(b, p.to) * 100]);
       const Kk = K.plotKey(g, [{ c: '#7CC7FF', label: 'swapped for ' + NAME[p.to] }], 'an estimate from the real structure');
       const P = g.Plot({ xmin: 2, xmax: 147, ymin: 0, ymax: 105, pad: { t: Kk.t }, xlabel: 'bead', ylabel: 'oxygen carried, %', xfmt: v => v.toFixed(0), yfmt: v => v.toFixed(0) }).frame();
@@ -1981,10 +2200,10 @@
       q: 'About 1.2 % of the 3,055 million letters of a genome spell proteins. How many of its letters spell a protein?',
       predict: { label: 'Letters that spell protein', unit: 'letters', tol: .05 }, measure: () => M8.GENOME.bases * CODING,
       working: '1.2 % of 3,055 million = 0.012 × 3,055 = <b>37 million</b> letters. The other 3,018 million spell no protein at all.' },
-    { source: 'CAST pattern · rates and big numbers', params: preset({ setup: 'source', cells: 3.2e9 }),
-      q: 'The lawn on the first plate holds about 51 billion cells by morning. Count the colonies on the first drug plate: one resistant family grew from how many cells? Answer in billions.',
-      predict: { label: 'One family in', unit: 'billion cells', tol: .25 }, measure: S => { const m = Math.max(1, seen(null, S.p, 0).length); return S.p.cells * 16 / m / 1e9; },
-      working: 'The plate shows about 9 colonies, and the lawn holds about 51 billion cells. 51 ÷ 9 = about <b>5.7</b> billion cells for each resistant family. Rare — yet a smear of bacteria holds so many cells that rare still means several.' },
+    { source: 'CAST pattern · rates and big numbers', params: preset({ setup: 'source', cells: 3.23e9 }),
+      q: 'The lawn on the first plate holds about 13 billion cells by morning. Count the colonies on the first drug plate: one resistant family grew from how many cells? Answer in billions.',
+      predict: { label: 'One family in', unit: 'billion cells', tol: .25 }, measure: S => { const m = Math.max(1, seen(null, S.p, 0).length); return plated(S.p).cellsOnPlate / m / 1e9; },
+      working: 'The plate shows 8 colonies, and the lawn holds about 13 billion cells. 12.9 ÷ 8 = about <b>1.6</b> billion cells for each resistant family on the plate. Rare — yet a smear of bacteria holds so many cells that rare still means several.' },
     { source: 'NGSS MS-LS3-1 · reading two meters', params: preset({ setup: 'outcomes', test: 'malaria', tube1: 'AA', tube2: 'AS', o2: 3, seed: 5 }),
       q: 'Run the malaria test to four days at 3 % oxygen, with 5 infected cells in every 1,000 at the start. Read the counter for the A + A blood: how many cells in every 1,000 are infected after four days?',
       predict: { label: 'Infected in 1,000', unit: 'cells', tol: .08 }, measure: S => infected('AA', S.p.o2, S.p.seed, 4),
@@ -1999,7 +2218,7 @@
     { title: 'Why three is kinder than one', ask: 'Now take out letter 20. Then instead take out letters 19, 20 and 21. Which loses more of the chain?', reveal: 'One letter out. The builder reads in threes, so one missing letter shifts every word after it: the chain goes wrong from bead 7 and stops at 18. Three letters out is one whole word out — 146 beads, and every other bead in its usual place.', params: preset({ kind: 'out', pos: 20, nOut: 1 }) },
     { title: 'The same letter, a different result', ask: 'Blood 1 is T + T and blood 2 is C + C — the same letter of the same gene, changed two different ways. At 2 % oxygen, the oxygen of a working muscle, which will jam?', reveal: 'Only T + T. The C version (first found in Makassar) changes bead 7 to a different bead, and does no known harm. Harmful, helpful or neither is not a property of “a mutation”: it depends on which change, how many copies, and where you live.', params: preset({ setup: 'outcomes', tube1: 'SS', tube2: 'CC', o2: 2 }) },
     { title: 'Where a change lands', ask: 'Fire five shots at beads on the outside of the protein, then five at beads beside the iron. What do you expect the oxygen meter to do?', reveal: 'Beads that face the water can be swapped for almost anything with little effect. Beads that touch the iron-holding ring, or are packed inside the fold, wreck it. It is hard to break haemoglobin unless you know where to aim.', params: preset({ setup: 'neutral', bead: 64, to: 'P' }) },
-    { title: 'Seventy letters of your own', ask: 'This baby carries about 70 letters that neither parent has. Where do you think most of them land?', reveal: 'Between genes. Only about one letter in a hundred spells a protein, so nearly every new letter lands where it changes nothing we can measure. You carry about 70 of your own.', params: preset({ setup: 'neutral', target: 'genome', dad: 30 }) },
+    { title: 'Sixty-five letters of your own', ask: 'This baby carries about 65 letters that neither parent has. Where do you think most of them land?', reveal: 'Between genes and in the introns inside them. Only about one letter in a hundred spells a protein, so nearly every new letter lands where it changes nothing we can measure. You carry about as many of your own.', params: preset({ setup: 'neutral', target: 'genome', dad: 30 }) },
     { title: 'Pick from a plate that never met the drug', ask: 'Turn on the toothpick, drag it to a spot of the lawn where a ring was drawn, and watch the fresh drug plate. Then drag it anywhere else.', reveal: 'The spot with a ring grows; the spot without one does not. Those cells were already resistant before any drug touched them — the drug only showed which ones they were.', params: preset({ setup: 'source', tooth: true, tx: 14, ty: -11 }) },
     { title: 'Before the need, or because of it?', ask: 'Set copying mistakes to none and print the plates again. What does the drug have to work with?', reveal: 'Nothing. Choosing can only use versions that already exist, and every version began as a copying mistake. With the usual rate the colonies land on the same places on every plate — because those cells were already resistant, in a lawn that never met the drug.', params: preset({ setup: 'source', rate: 'none' }) },
     { title: 'Where does a milk letter sit?', ask: 'Before you slide the frame: where do you expect the milk letter to be — inside the part that spells lactase, or outside it?', reveal: 'Outside, 13,910 letters in front of the gene, in a switch. Everyone’s lactase recipe is the same; in most of the world’s adults the switch turns it down after childhood, and in some people it stays on. Being able to drink milk as an adult is the newer version.', params: preset({ setup: 'trace', site: 5, people: 236 }) }
@@ -2043,7 +2262,7 @@
       { name: 'Lay the plates one on another', params: preset({ setup: 'source', stack: true }) },
       { name: 'A strain that never makes a mistake', params: preset({ setup: 'source', rate: 'none' }) },
       { name: 'Print on plates with no drug', params: preset({ setup: 'source', drug: 'none' }) },
-      { name: 'A smaller lawn', params: preset({ setup: 'source', cells: 2e8 }) },
+      { name: 'A smaller lawn', params: preset({ setup: 'source', cells: 8.1e8 }) },
       { name: 'A bead on the outside', params: preset({ setup: 'neutral', bead: 122, to: 'W' }) },
       { name: 'A bead beside the iron', params: preset({ setup: 'neutral', bead: 64, to: 'P' }) },
       { name: 'A hundred shots at random', params: preset({ setup: 'neutral', shots: 100, seed: 5 }) },
@@ -2065,7 +2284,7 @@
         { key: 'o2', label: 'Oxygen it will fall to', min: 0, max: 21, step: .5, unit: '%', restructure: true, fmt: v => v.toFixed(1) + (v <= 0 ? ' · none at all' : v <= 2.5 ? ' · a working muscle' : v <= 5.5 ? ' · resting tissue' : v <= 14 ? ' · the lungs' : ' · the air') },
         { key: 'test', type: 'select', label: 'The test', restructure: true, options: [{ value: 'flow', label: 'flow through the narrow place' }, { value: 'malaria', label: 'four days with malaria parasites' }] },
         { key: 'seed', label: 'Parasites at the start', min: 0, max: 10, step: 1, unit: 'in 1,000 cells', restructure: true, when: S => S.p.test === 'malaria' }] },
-      { group: 'The plates', when: is('source'), items: [{ key: 'cells', type: 'select', label: 'Size of the lawn', restructure: true, options: [{ value: 2e8, label: '3 billion cells' }, { value: 3.2e9, label: '50 billion cells' }, { value: 6.4e9, label: '100 billion cells' }] }, { key: 'rate', type: 'select', label: 'Copying mistakes', restructure: true, options: [{ value: 'none', label: 'none' }, { value: 'usual', label: 'the usual rate' }, { value: 'x10', label: 'four times the usual' }] }, { key: 'drug', type: 'select', label: 'In the printed plates', restructure: true, options: [{ value: 'full', label: 'the drug' }, { value: 'none', label: 'no drug' }] }, { key: 'plates', label: 'Plates printed', min: 1, max: 4, step: 1, unit: '', restructure: true, fmt: v => v.toFixed(0) }, { key: 'turn', label: 'Velvet turned', min: 0, max: 90, step: 15, unit: '°' }, { key: 'stack', type: 'toggle', label: 'Lay the plates one on another' }, { key: 'tooth', type: 'toggle', label: 'Take a toothpick to one spot', restructure: true }] },
+      { group: 'The plates', when: is('source'), items: [{ key: 'cells', type: 'select', label: 'Size of the lawn', restructure: true, options: [{ value: 8.1e8, label: '3 billion cells' }, { value: 1.6e9, label: '6 billion cells' }, { value: 3.23e9, label: '13 billion cells · the published plate' }] }, { key: 'rate', type: 'select', label: 'Copying mistakes', restructure: true, options: [{ value: 'none', label: 'none' }, { value: 'usual', label: 'the usual rate' }, { value: 'x10', label: 'four times the usual' }] }, { key: 'drug', type: 'select', label: 'In the printed plates', restructure: true, options: [{ value: 'full', label: 'the drug' }, { value: 'none', label: 'no drug' }] }, { key: 'plates', label: 'Plates printed', min: 1, max: 4, step: 1, unit: '', restructure: true, fmt: v => v.toFixed(0) }, { key: 'turn', label: 'Velvet turned', min: 0, max: 90, step: 15, unit: '°' }, { key: 'stack', type: 'toggle', label: 'Lay the plates one on another' }, { key: 'tooth', type: 'toggle', label: 'Take a toothpick to one spot', restructure: true }] },
       { group: 'Your change', when: is('change'), items: [{ key: 'pos', label: 'Letter', min: 1, max: 444, step: 1, unit: 'of 444', restructure: true }, { key: 'kind', type: 'select', label: 'Edit', restructure: true, options: [{ value: 'swap', label: 'swap it' }, { value: 'out', label: 'take out' }, { value: 'in', label: 'put one in' }] }, { key: 'base', type: 'select', label: 'New letter', restructure: true, when: S => S.p.kind !== 'out', options: BASES.map(b => ({ value: b, label: b })) }, { key: 'nOut', label: 'How many out', min: 1, max: 3, step: 1, unit: 'letters', restructure: true, when: S => S.p.kind === 'out' }] },
       { group: 'The builder', when: is('change'), items: [{ key: 'speed', type: 'select', label: 'Speed', options: [{ value: 'true', label: 'as in life' }, { value: 'x3', label: '3 times faster' }, { value: 'slow', label: 'one bead a second' }] }, { key: 'ghost', type: 'toggle', label: 'Usual chain beside it' }] }],
     setup, step, drawStage, onDrag, onPointer, predict: PREDICT, plain: S => PLAIN[S.p.setup], equation: EQ, eqNote: S => EQN[S.p.setup],
