@@ -1551,6 +1551,9 @@
   const oxX = (S, o) => { const w = S._nar ? 11.5 : 0; return S._nar ? lerp(-w, w, oxAt(o)) : lerp(OX.x0, OX.x1, oxAt(o)); };
   function drawOutcomes(S, g) {
     const p = S.p, K0 = kit(), G = window.GL3, A = window.A3_8F, nar = S._nar = g.w < K0.NARROW, mal = p.test === 'malaria', Z = [8.6, -3.4], PZ = -13.2, PZS = nar ? PZ - 5.6 : PZ, X = nar ? 14 : CH.X;
+    /* the gas rail, and where its bar sits in the world: the knob and its ring ride the painted bar,
+       so both are computed from the panel instead of being set by hand and drifting apart from it */
+    const RAILC = PZS - (nar ? 1.5 : 2.6), RAILH = nar ? 7.6 : 11.0, RAILF = nar ? .46 : .4625, KNZ = RAILC + RAILH / 2 - RAILF * RAILH;
     const sc = G.scene(S, 'blood' + nar + p.test + (p.back ? 'B' : '') + p.o2, K => {   // the rail is painted at build, so what it draws belongs in the key
       const T = K.T; K.fluid('#F1E9D8', '#B8A78A'); const cl = [0, 1].map(k => A.cells(K, CH.N, { at: [0, 0, Z[k]] })), q = new T.Quaternion(), e = new T.Euler(), XL = CH.X + 1;
       Z.forEach((z, k) => { [1, -1].forEach(s => { K.box([XL * 2, 3.4, .8], 'glass', { at: [0, 0, z + s * (CH.H + .4)], bevel: .1, order: 4, m: { color: '#BFE0E6', opacity: .55, userData: { rim: .5 } } }); }); K.box([XL * 2, .3, CH.H * 2], 'matt', { at: [0, 2.3, z], bevel: 0, m: { color: '#F7EFDD', roughness: .9 } });
@@ -1568,19 +1571,25 @@
         K.cyl(.40, 3.6, 'steel', { at: [FW + 1.8, -1.8, CZ1 - 1.6], dir: [1, 0, 0], m: { color: '#9EACBC', roughness: .4 } }); }                                 // and the way out at the far corner
       const ring = K.swarm(CH.N * 2 * 4, new T.TorusGeometry(.40, .125, 8, 20), new T.MeshBasicMaterial({ color: '#FFFFFF', toneMapped: false }), { cast: false }), col = new T.Color(), cc = new T.Color(), cBent = new T.Color('#5E1430'), cA = new T.Color('#D3252B'), cB = new T.Color('#6E1423'), sp = new T.Vector3(), rq = new T.Quaternion();
       // the front panel: the gas slide, the two meters, the two windows into a cell
-      const w = nar ? 27 : 60, cx = nar ? 0 : 5.2, pd = nar ? 16.4 : 9.0, pcz = nar ? PZ - 3.4 : PZ; K.box([w, 1.2, pd], 'aluminium', { at: [cx, 1.2, pcz], bevel: .3, m: { color: '#4A5563', roughness: .5 } }); [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([a, b]) => K.cyl(.38, .3, 'steel', { at: [cx + a * (w / 2 - .9), .6, pcz + b * (pd / 2 - .8)], dir: [0, -1, 0] }));
-      const OX2 = p.o2, x0 = oxX({ _nar: nar }, 0), x1 = oxX({ _nar: nar }, 21), L = x1 - x0, sl = K.screen(L + 3, nar ? 7.6 : 9.2, { at: [(x0 + x1) / 2, .55, PZS - (nar ? 1.5 : 1.7)], rot: [Math.PI / 2, 0, 0], px: 2048, lit: false, clear: true }); sl.paint('ox' + OX2 + nar + (p.back ? 'B' : ''), (x, W, H) => { const u = v => (1.5 + v * L) / (L + 3) * W, gr = x.createLinearGradient(u(0), 0, u(1), 0); gr.addColorStop(0, '#5A1A2C'); gr.addColorStop(.45, '#B5343A'); gr.addColorStop(1, '#F2545B'); const BY = nar ? .40 : .270, BH = nar ? .12 : .081;
+      const w = nar ? 27 : 60, cx = nar ? 0 : 5.2, pd = nar ? 16.4 : 13.4, pcz = nar ? PZ - 3.4 : PZ - 2.2; K.box([w, 1.2, pd], 'aluminium', { at: [cx, 1.2, pcz], bevel: .3, m: { color: '#4A5563', roughness: .5 } }); [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([a, b]) => K.cyl(.38, .3, 'steel', { at: [cx + a * (w / 2 - .9), .6, pcz + b * (pd / 2 - .8)], dir: [0, -1, 0] }));
+      const OX2 = p.o2, x0 = oxX({ _nar: nar }, 0), x1 = oxX({ _nar: nar }, 21), L = x1 - x0, sl = K.screen(L + 3, RAILH, { at: [(x0 + x1) / 2, .55, RAILC], rot: [Math.PI / 2, 0, 0], px: 2048, lit: false, clear: true }); sl.paint('ox' + OX2 + nar + (p.back ? 'B' : ''), (x, W, H) => { const u = v => (1.5 + v * L) / (L + 3) * W, gr = x.createLinearGradient(u(0), 0, u(1), 0); gr.addColorStop(0, '#5A1A2C'); gr.addColorStop(.45, '#B5343A'); gr.addColorStop(1, '#F2545B'); const BY = nar ? .40 : .420, BH = nar ? .12 : .085;
         x.fillStyle = 'rgba(255,255,255,.14)'; x.beginPath(); x.roundRect(u(0), H * BY, u(1) - u(0), H * BH, H * BH / 2); x.fill();
         x.save(); x.beginPath(); x.rect(u(0) - 2, 0, Math.max(2, u(oxAt(OX2)) - u(0) + 2), H); x.clip(); x.fillStyle = gr; x.beginPath(); x.roundRect(u(0), H * BY, u(1) - u(0), H * BH, H * BH / 2); x.fill(); x.restore(); x.fillStyle = '#F4F1E8'; x.textAlign = 'center'; x.textBaseline = 'middle';
         /* every notch word at one readable size; two baselines only because at one they would run together */
-        if (p.back) { const a2 = u(oxAt(OX2)), b2 = u(oxAt(13)), yy = H * (nar ? .66 : .44);
+        if (p.back) { const a2 = u(oxAt(OX2)), b2 = u(oxAt(13)), yy = H * (nar ? .66 : .580);
           x.strokeStyle = '#7CF0B0'; x.lineWidth = Math.max(2, H * .022); x.beginPath(); x.moveTo(a2, yy); x.lineTo(b2 - H * .05, yy); x.stroke();
           x.fillStyle = '#7CF0B0'; x.beginPath(); x.moveTo(b2, yy); x.lineTo(b2 - H * .07, yy - H * .045); x.lineTo(b2 - H * .07, yy + H * .045); x.closePath(); x.fill();
           x.font = '700 ' + H * (nar ? .205 : .12) + 'px ' + A.SANS; x.textAlign = 'center'; x.fillText('then back', (a2 + b2) / 2, yy - H * (nar ? .12 : .09)); x.fillStyle = '#F4F1E8'; }
-        NOTCH.forEach(([o, t], i) => { const X = u(oxAt(o)); x.fillRect(X - 3, H * (nar ? .34 : .229), 6, H * (nar ? .24 : .162)); x.font = '700 ' + H * (nar ? .215 : .134) + 'px ' + A.SANS; if (o > 0 || nar) x.fillText(o + ' %', X, H * (nar ? .16 : .105)); if (!nar && t !== 'none') { x.font = '700 ' + H * .147 + 'px ' + A.SANS; x.fillText(t, X, H * (i % 2 ? .525 : .745)); } }); 
+        /* wide: the words that name each notch stand ABOVE the rail and the percentages BELOW it, so the
+           valve's own ring, which rides the rail, can cover neither. Each word is centred on its own tick. */
+        NOTCH.forEach(([o, t], i) => { const X = u(oxAt(o));
+          x.fillRect(X - 3, H * (nar ? .34 : .388), 6, H * (nar ? .24 : .150));
+          x.font = '700 ' + H * (nar ? .215 : .185) + 'px ' + A.SANS;
+          if (o > 0 || nar) x.fillText(o + ' %', X, H * (nar ? .16 : .740));
+          if (!nar && t !== 'none') { x.font = '700 ' + H * .210 + 'px ' + A.SANS; x.fillText(t, X, H * (i % 2 ? .070 : .215)); } }); 
         if (nar) { const near = NOTCH.filter(q => q[1] !== 'none').reduce((a2, b2) => Math.abs(oxAt(b2[0]) - oxAt(OX2)) < Math.abs(oxAt(a2[0]) - oxAt(OX2)) ? b2 : a2);
-          if (Math.abs(oxAt(near[0]) - oxAt(OX2)) < .085) { x.font = '700 ' + H * .25 + 'px ' + A.SANS; const ux0 = u(oxAt(near[0])); x.fillText(near[1], clamp(ux0 < W / 2 ? ux0 + W * .19 : ux0 - W * .19, W * .19, W * .81), H * .80); } } });
-      const knob = K.group(); K.box([1.1, 1.4, 2.9], 'brass', { in: knob, at: [0, -.1, PZS + .05], bevel: .25 }); K.keep(sl, L, 1, 5);
+          if (Math.abs(oxAt(near[0]) - oxAt(OX2)) < .085) { x.font = '700 ' + H * .25 + 'px ' + A.SANS; const ux0 = u(oxAt(near[0])); x.fillText(near[1], clamp(ux0 < W / 2 ? ux0 + W * .19 : ux0 - W * .19, W * .19, W * .81), H * .875); } } });
+      const knob = K.group(); K.box([1.1, 1.4, 2.9], 'brass', { in: knob, at: [0, -.1, KNZ], bevel: .25 }); K.keep(sl, L, 1, 5);
       const mt = Z.map((z, k) => K.meter((k + 1) + '', { at: nar ? [(k ? 7.6 : -7.6), -.5, -14.3] : [30.2, -.5, z - 3.4], w: nar ? 14.4 : 9.6, h: nar ? 5.6 : 6.6, tilt: nar ? .16 : .06 }));
       const lens = nar ? [] : [0, 1].map(k => A.ropes(K, { at: [13.4 + k * 12.4, .2, PZ + .1], r: 4.0 })), lid = lens.map((l, k) => { const c = K.group({ at: [13.4 + k * 12.4, -1.6, PZ + .1] }); K.cyl(4.05, .5, 'plastic', { in: c, dir: [0, -1, 0], m: { color: '#2B3440' } }); K.box([2.2, .5, .5], 'steel', { in: c, at: [0, -.7, 0] }); return c; }); lens.forEach(l => K.keep(l, 8, 2, 8));
       return s => {
@@ -1591,23 +1600,29 @@
           /* in the malaria test the window shows a cell the parasite is in, if this blood has any */
           if (l.para) l.para(mal && infected(B.t, s.p.o2, s.p.seed, s.day) >= 1, s.ta); });
       };
-    }, { radius: 26, focus: [2, 0, 0], light: [-.35, -.9, .8], frame: nar ? [[-15.4, -1, -24.6], [15.4, 1, 15.8]] : [[-25.5, -1, -20.4], [36.0, 1, 17.2]], view: { theta: -1.57, phi: .06 } });
+    }, { radius: 26, focus: [2, 0, 0], light: [-.35, -.9, .8], frame: nar ? [[-15.4, -1, -24.6], [15.4, 1, 15.8]] : [[-25.5, -1, -21.8], [36.0, 1, 17.2]], view: { theta: -1.57, phi: .06 } });
     G.draw(g, S, sc, { bg: '#B8A78A' });
     /* the headline says what has happened, with its number */
     const fl = S.bl.map(b => Math.min(100, Math.round(b.flow * 100))), bent = S.bl.map(b => bentShare(b.t, S.o2)), nm = S.bl.map(b => TUBES[b.t]);
     const jam = fl.map(v => v < 50), inf = mal ? S.bl.map(b => infected(b.t, p.o2, p.seed, S.day)) : null;
-    K0.header(g, mal ? (S.day < .2 ? 'Malaria parasites go into both bloods: ' + p.seed + ' infected cells in every 1,000' : 'After ' + S.day.toFixed(1) + ' days: ' + inf.map((v, k) => (v >= 10 ? v.toFixed(0) : v.toFixed(1)) + ' infected in 1,000 in the ' + nm[k] + ' blood').join(', '))
-      : p.back && S.ta > 9.4 ? 'The oxygen is back at ' + S.o2.toFixed(0) + ' %: ' + (bent[0] < .08 ? 'the cells have let go and straightened' : 'the cells are straightening as the oxygen returns') + ' — ' + fl[0] + ' % and ' + fl[1] + ' % of the flow'
-      : S.ta < 3.4 ? 'Two bloods under one microscope: ' + nm[0] + ' and ' + nm[1] + ', with the oxygen still at ' + S.o2.toFixed(0) + ' %'
-      : jam[0] === jam[1] ? (jam[0] ? 'At ' + S.o2.toFixed(1) + ' % oxygen both bloods have jammed the narrow place: ' + fl[0] + ' % and ' + fl[1] + ' % of the flow left' : 'At ' + S.o2.toFixed(1) + ' % oxygen both bloods still stream through: ' + fl[0] + ' % and ' + fl[1] + ' % of the flow')
-      : nar ? 'At ' + S.o2.toFixed(1) + ' % oxygen: ' + nm[jam[0] ? 0 : 1] + ' jammed at ' + fl[jam[0] ? 0 : 1] + ' %, ' + nm[jam[0] ? 1 : 0] + ' at ' + fl[jam[0] ? 1 : 0] + ' %'
+    /* every branch has a short narrow form: a headline that wraps to two lines costs the sub-caption,
+       and the sub-caption is where the units and the simplifications are stated */
+    K0.header(g, mal ? (S.day < .2 ? (nar ? 'Parasites go into both bloods: ' + p.seed + ' in 1,000' : 'Malaria parasites go into both bloods: ' + p.seed + ' infected cells in every 1,000')
+        : nar ? 'Day ' + S.day.toFixed(1) + ': ' + inf.map(v => (v >= 10 ? v.toFixed(0) : v.toFixed(1))).join(' and ') + ' in 1,000'
+        : 'After ' + S.day.toFixed(1) + ' days: ' + inf.map((v, k) => (v >= 10 ? v.toFixed(0) : v.toFixed(1)) + ' infected in 1,000 in the ' + nm[k] + ' blood').join(', '))
+      : p.back && S.ta > 9.4 ? (nar ? 'Oxygen back at ' + S.o2.toFixed(0) + ' %: ' + (bent[0] < .08 ? 'the cells have straightened' : 'the cells are straightening') : 'The oxygen is back at ' + S.o2.toFixed(0) + ' %: ' + (bent[0] < .08 ? 'the cells have let go and straightened' : 'the cells are straightening as the oxygen returns') + ' — ' + fl[0] + ' % and ' + fl[1] + ' % of the flow')
+      : S.ta < 3.4 ? (nar ? 'Two bloods, the oxygen still at ' + S.o2.toFixed(0) + ' %' : 'Two bloods under one microscope: ' + nm[0] + ' and ' + nm[1] + ', with the oxygen still at ' + S.o2.toFixed(0) + ' %')
+      : jam[0] === jam[1] ? (nar ? 'At ' + S.o2.toFixed(1) + ' %: both ' + (jam[0] ? 'jammed' : 'streaming') + ', ' + fl[0] + ' % and ' + fl[1] + ' %'
+        : jam[0] ? 'At ' + S.o2.toFixed(1) + ' % oxygen both bloods have jammed the narrow place: ' + fl[0] + ' % and ' + fl[1] + ' % of the flow left' : 'At ' + S.o2.toFixed(1) + ' % oxygen both bloods still stream through: ' + fl[0] + ' % and ' + fl[1] + ' % of the flow')
+      : nar ? 'At ' + S.o2.toFixed(1) + ' %: ' + nm[jam[0] ? 0 : 1] + ' jammed at ' + fl[jam[0] ? 0 : 1] + ' %, ' + nm[jam[0] ? 1 : 0] + ' at ' + fl[jam[0] ? 1 : 0] + ' %'
       : 'At ' + S.o2.toFixed(1) + ' % oxygen the ' + nm[jam[0] ? 0 : 1] + ' blood has jammed (' + fl[jam[0] ? 0 : 1] + ' % of the flow) while the ' + nm[jam[0] ? 1 : 0] + ' blood streams on (' + fl[jam[0] ? 1 : 0] + ' %)',
-      nar ? 'meters 1 and 2 read flow, % of start · ' + bent.map(v => Math.round(v * 100) + ' %').join(' and ') + ' bent out of shape' + (mal ? ' · the ratio comes from children, not a dish' : ' · one sealed chamber of gas')
-      : mal ? 'the ratio is set by what happens to children, not by a dish · meters 1 and 2 count infected cells in 1,000 · four days in four seconds'
-      : 'meters 1 and 2 read flow, % of start · cells bent out of shape: ' + bent.map(v => Math.round(v * 100) + ' %').join(' and ') + ' · one sealed chamber of gas for both');
-    G.labels(g, S, [0, 1].map(k => ({ at: [(nar ? -11 : -CH.X) + 2, 0, Z[k] + CH.H + .8], text: (k + 1) + ' · ' + TUBES[S.bl[k].t], side: nar ? 'r' : 't' })).concat(nar ? [] : [0, 1].map(k => ({ at: [13.4 + k * 12.4, -2, PZ + 4.4], text: mal ? 'an infected cell of ' + (k + 1) : 'inside one cell of ' + (k + 1), sub: mal ? (inf[k] >= 10 ? inf[k].toFixed(0) : inf[k].toFixed(1)) + ' in 1,000' : null, side: 't', tells: true })))
+      nar ? (mal ? 'infected cells in 1,000 · set by children, not a dish' : 'meters read flow, % of start · one cell plugs one of three ways')
+      : mal ? 'the ratio is set by what happens to children, not by a dish · meters 1 and 2 count infected cells in 1,000 · four days in fifteen seconds'
+      : 'one bent cell plugs one of the three ways through · meters read flow, % of start · bent out of shape: ' + bent.map(v => Math.round(v * 100) + ' %').join(' and ') + ' · one sealed chamber of gas');
+    /* the narrow place is named: both the headline and the prediction speak of it, and nothing on the stage said which it was */
+    G.labels(g, S, [{ at: [1.3, 0, Z[0] + CH.H + .9], text: 'the narrow place', sub: nar ? null : 'three ways through, each narrower than a cell', side: 't', key: 7 }].concat([0, 1].map(k => ({ at: [(nar ? -11 : -CH.X) + 2, 0, Z[k] + CH.H + .8], text: (k + 1) + ' · ' + TUBES[S.bl[k].t], side: nar ? 'r' : 't' }))).concat(nar ? [] : [0, 1].map(k => ({ at: [13.4 + k * 12.4, -2, PZ + 4.4], text: mal ? 'an infected cell of ' + (k + 1) : 'inside one cell of ' + (k + 1), sub: mal ? (inf[k] >= 10 ? inf[k].toFixed(0) : inf[k].toFixed(1)) + ' in 1,000' : null, side: 't', tells: true })))
       .concat(nar ? [] : [{ at: [-(CH.X + .1), -3.4, Z[1] - CH.H - 7.1], text: 'gas in', side: 'b', key: 2 }]));
-    G.handle(g, S, [oxX(S, p.o2), -.9, PZS], 'o2');
+    G.handle(g, S, [oxX(S, p.o2), -.9, KNZ], 'o2');
   }
 
   /* ============================================================
@@ -2019,10 +2034,12 @@
       options: S => S.p.test === 'malaria' ? [{ v: '1', label: 'Blood 1' }, { v: '2', label: 'Blood 2' }, { v: 'same', label: 'About the same' }]
         : [{ v: '1', label: 'Only in 1' }, { v: '2', label: 'Only in 2' }, { v: 'both', label: 'In both' }, { v: 'none', label: 'In neither' }],
       answer: S => { const p = S.p; if (p.test === 'malaria') { const a = infected(p.tube1, p.o2, p.seed, 4), b = infected(p.tube2, p.o2, p.seed, 4); return Math.abs(a - b) < .2 * Math.max(a, b, 1) ? 'same' : a < b ? '1' : '2'; }
-        const j = [p.tube1, p.tube2].map(t => bentShare(t, p.o2) > .30); return j[0] && j[1] ? 'both' : j[0] ? '1' : j[1] ? '2' : 'none'; },
+        /* the verdict is read off the same meters the headline reads: jammed means under half the flow it started with.
+           It was a separate bent-cell rule, which disagreed with the headline at the bottom of the oxygen range. */
+        const j = (S.bl || []).map(b => Math.min(100, Math.round(b.flow * 100)) < 50); return j[0] && j[1] ? 'both' : j[0] ? '1' : j[1] ? '2' : 'none'; },
       done: S => S.p.test === 'malaria' ? S.day >= 3.98 : S.ta > 13,
       why: S => { const p = S.p; if (p.test === 'malaria') { const a = infected(p.tube1, p.o2, p.seed, 4), b = infected(p.tube2, p.o2, p.seed, 4); return (a >= 10 ? a.toFixed(0) : a.toFixed(1)) + ' infected cells in a thousand, against ' + (b >= 10 ? b.toFixed(0) : b.toFixed(1)) + '. A parasite grows badly inside a cell that carries the T version at low oxygen. Try 13 % oxygen and watch that guard weaken.'; }
-        return 'Only the T version sticks into stiff ropes, and only once it has let go of its oxygen. Two T letters bend cells at the oxygen of resting tissue; one letter bends them only far lower; A + A and C + C never bend. Try C + C against T + T at 2 %: the same bead, changed two ways, ends two ways.'; } },
+        return 'Jammed means the meter fell below half the flow it started with. Only the T version sticks into stiff ropes, and only once it has let go of its oxygen. One bent cell plugs one of the three ways through and holds back the cells behind it, so a few bent cells cost far more than their share. Try C + C against T + T at 2 %.'; } },
     source: {
       ask: S => 'About ' + fmtBig(plated(S.p).cellsOnPlate) + ' cells grow into the lawn on the first plate, with ' + (S.p.rate === 'none' ? 'no copying mistakes' : S.p.rate === 'x10' ? 'about four times the usual copying mistakes' : 'the usual copying mistakes') + '. ' + S.p.plates + ' plates ' + (S.p.drug === 'none' ? 'without' : 'with') + ' the drug will be printed from it. Where will colonies grow?',
       about: S => [S.p.cells, S.p.rate, S.p.drug, S.p.plates].join(),
