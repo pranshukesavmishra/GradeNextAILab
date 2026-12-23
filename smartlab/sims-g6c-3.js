@@ -383,7 +383,7 @@
         dots.done(vis);
         mA.show(q.TA.toFixed(1), '°C', q.TA > q.TB ? '#FFB27A' : '#8FD0FF'); mB.show(q.TB.toFixed(1), '°C', q.TB > q.TA ? '#FFB27A' : '#8FD0FF'); mq.show(!on ? '– –' : P < 0.05 ? '0.0' : (q.q >= 0 ? '→ ' : '← ') + P.toFixed(1), 'W', '#FFB27A', on ? 'joules each second' : 'not touching yet');
       };
-    }, { focus: [0, 0, 0.05], radius: 0.4, frame: [[-wA - 0.040, -0.11, 0], [wB + 0.040, 0.04, Math.max(0.115, zb + Math.max(sA, sB) + 0.03)]], view: { theta: -1.5, phi: 0.36 } });
+    }, { focus: [0, 0, 0.05], radius: 0.4, frame: [[-wA - 0.040 - (wA - 0.132) * 0.45, -0.11, 0], [wB + 0.040 + (wB - 0.132) * 0.45, 0.04, Math.max(0.115, zb + Math.max(sA, sB) + 0.03)]], view: { theta: -1.5, phi: 0.36 } });
     G.draw(g, S, sc, { ir, bg: ir ? '#0B0524' : BG });
     G.labels(g, S, [{ at: [xA - sA * 0.32 - apart(S), -sA / 2, zb + sA * 0.88], text: MAT[p.matA].name, sub: p.mA + ' kg · ' + r.TA.toFixed(1) + ' °C', side: 'l' }, { at: [xB + sB * 0.32 + apart(S), -sB / 2, zb + sB * 0.88], text: MAT[p.matB].name, sub: p.mB + ' kg · ' + r.TB.toFixed(1) + ' °C', side: 'r' }], { avoid: [{ x: 0, y: 0, w: g.w, h: K0.HDR }] });
     const hot = r.TA > r.TB ? MAT[p.matA].name : MAT[p.matB].name, cold = r.TA > r.TB ? MAT[p.matB].name : MAT[p.matA].name;
@@ -577,7 +577,7 @@
 
   function drawEquilibrium(S, g) {
     const p = S.p, K0 = kit(), G = window.GL3, R = runOf(S), r = rowNear(R.rows, S.ts), solid = p.add !== 'cold', geo = R.geo, rc = RCUP, ir = irOf(S, 0, 95), z0 = 0.005;
-    const hc = solid ? geo.ht : Math.max(0.055, geo.can + 0.010), h = Math.max(0.085, geo.level + 0.022, (solid ? 0 : hc) + 0.010), lift0 = p.mH / 998 / (Math.PI * rc * rc) + 0.010, rim0 = solid ? geo.ht : hc, liftNow = s => { const u = clamp(s.ta / PLACE, 0, 1); return (1 - u * u * (3 - 2 * u)) * lift0; };   // held just above the water, inside the cup, then lowered in
+    const hc = solid ? geo.ht : Math.max(0.055, geo.can + 0.010, geo.level + 0.010), h = Math.max(0.085, geo.level + 0.022, (solid ? 0 : hc) + 0.010), lift0 = p.mH / 998 / (Math.PI * rc * rc) + 0.010, rim = solid ? Math.max(geo.ht + 0.004, geo.level + 0.006) : hc - 0.004, liftNow = s => { const u = clamp(s.ta / PLACE, 0, 1); return (1 - u * u * (3 - 2 * u)) * lift0; };   // held just above the water, inside the cup, then lowered in
     const sc = G.scene(S, ['mix', p.cup, p.add, p.mH, p.mC].join(), K => {
       K.lab({ w: 1.1, d: 0.6 });
       const cut = 0.74, v = K.vessel([[0, z0 - 0.001], [rc * 0.94, z0 - 0.001], [rc, z0 + 0.007], [rc, h]], { t: 0.0010, mat: 'glass' });      // the clear window the cup is cut open behind
@@ -597,7 +597,8 @@
       // a steel probe with a red grip for the hot water; for the can, a short tip on a soft lead that hangs over its rim
       const zp = z0 + Math.min(geo.level * 0.5, 0.03), d1 = new K.T.Vector3(-0.05, 0.12, 1).normalize(), on1 = k => [-0.0395 + d1.x * k, 0.004 + d1.y * k, zp + d1.z * k], L1 = h + 0.045, wet = Math.max(0.004, (z0 + p.mH / 998 / (Math.PI * rc * rc) - zp) / d1.z), e1 = on1(L1);
       const tip1 = K.rod(on1(0), on1(wet), 0.0014, 'chrome'); K.rod(on1(wet), on1(L1 * 0.72), 0.0014, 'chrome'); K.rod(on1(L1 * 0.72), e1, 0.0042, 'plastic', { m: { color: '#B4452B' } });
-      const pt = [0.012, 0.006, solid ? geo.ht - 0.006 : Math.max(0.006, geo.can * 0.5)], rim = solid ? geo.ht + 0.004 : hc - 0.004; K.rod(pt, [pt[0] + 0.004, pt[1] + 0.002, rim], 0.0014, 'chrome', { in: body }); const grip = K.rod([pt[0] + 0.004, pt[1] + 0.002, rim], [pt[0] + 0.005, pt[1] + 0.003, rim + 0.012], 0.0030, 'plastic', { in: body, m: { color: '#2E6FC4' } }); grip.userData.temp = 20;
+      const pt = [solid ? Math.min(0.012, geo.side * 0.2) : 0.012, 0.004, solid ? geo.ht - 0.006 : Math.max(0.006, geo.can * 0.5)]; if (solid) K.cyl(0.0024, 0.0006, 'rubber', { in: body, at: [pt[0], pt[1], geo.ht - 0.0001], bevel: 0 });      // in a drilled hole; the grip stays dry
+      K.rod(pt, [pt[0] + 0.004, pt[1] + 0.002, rim], 0.0014, 'chrome', { in: body }); const grip = K.rod([pt[0] + 0.004, pt[1] + 0.002, rim], [pt[0] + 0.005, pt[1] + 0.003, rim + 0.012], 0.0030, 'plastic', { in: body, m: { color: '#2E6FC4' } }); grip.userData.temp = 20;
       const m1 = K.meter('HOT WATER', { at: [-0.128, -0.005, 0], rot: [0, 0, 0.25], w: 0.088, h: 0.055 }), m2 = K.meter(solid ? MAT[p.add].name.toUpperCase() + ' BLOCK' : 'COLD WATER', { at: [0.128, -0.005, 0], rot: [0, 0, -0.25], w: 0.088, h: 0.055 });
       K.cable([e1, [e1[0] - 0.03, 0.05, h + 0.06], [-0.10, 0.06, 0.08], [-0.128, 0.03, 0.03]]);
       const lead = K.cable([[0, 0, 0], [0.01, 0, 0.01], [0.02, 0, 0]]), V3 = K.T.Vector3; let led = -1;                                                     // one end moves with the can, the other stays in its meter
@@ -617,7 +618,7 @@
         st.emit = p.cup === 'foam' && s.ta > PLACE + 0.5 ? 0 : clamp((q.TH - 45) / 40, 0, 1); st.step(s.ta);
         m1.show(q.TH.toFixed(1), '°C', '#FFB27A'); m2.show(q.TC.toFixed(1), '°C', '#8FD0FF');
       };
-    }, { focus: [0, 0, 0.07], radius: 0.34, frame: [[-0.172, -0.055, 0], [0.172, 0.04, Math.max(h + 0.056, z0 + lift0 + rim0 + 0.030)]], view: { theta: -Math.PI / 2, phi: 0.22 } });
+    }, { focus: [0, 0, 0.07], radius: 0.34, frame: [[-0.172, -0.055, 0], [0.172, 0.04, Math.max(h + 0.056, z0 + lift0 + rim + 0.034)]], view: { theta: -Math.PI / 2, phi: 0.22 } });
     G.draw(g, S, sc, { ir, bg: ir ? '#0B0524' : BG });
     const thing = solid ? MAT[p.add].name + ' block' : 'cold water', m0 = R.tEq != null && S.ts > 0 && S.ts >= R.tEq, rE = m0 ? rowNear(R.rows, R.tEq) : r, mT = ((rE.TH + rE.TC) / 2).toFixed(1);
     const held = S.ta < PLACE, gH = (p.mH * 1000).toFixed(0) + ' g of hot water', gC = (p.mC * 1000).toFixed(0) + ' g ' + (solid ? MAT[p.add].name + ' block' : 'cold, in a thin can');
