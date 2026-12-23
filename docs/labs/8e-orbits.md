@@ -38,6 +38,10 @@ ball falls beside the drop of the round ground; the first question of `sunmass` 
 | 3 | 03d5c8e | 8 | 7 | 7 | 7 | 7 | 8 | 8 |
 | 4 | 9981857 | 8 | 7 | 8 | 8 | 8 | 8 | 8 |
 | 5 | 6834781 | 8 | 8 | 8 | 9 | 8 | 8 | 8 |
+| 6 | 9885fa9 | 9 | 8 | 9 | 9 | 9 | 8 | 9 |
+
+Sixth look: the critic passes it, with two lines at 8. The worst: old shots buried the small Earth when a shot leaves; a quick student was asked the galaxy's first question twice; a grey Jupiter; the
+graph of the shots had no mark for those that never land. All six points mended.
 
 Fifth look, the worst: the station's graph drew two readings for the same second; the galaxy asked its first question three times; the flight to Andromeda began at its end. Mended: one clock for the
 graph; an answered question is not asked again; a flight of five seconds in which the Milky Way shrinks to a dot before Andromeda rises, with the question on arrival; a yellow middle and a dust ring.
