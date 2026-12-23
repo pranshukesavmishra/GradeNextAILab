@@ -765,10 +765,10 @@ describe("6D-4 Air Masses and Fronts — the models", () => {
 });
 
 describe("6D-4 Air Masses and Fronts — the lab as a student runs it", () => {
-  type St = P & { p: P; ta: number; fin: { a: string; w: string; p: P } | null; flags: (number | null)[]; sirenAt: number | null; siren: { h: number | null } | null };
-  const M = engine.InsightLab.models["g6d-fronts"] as unknown as { setup: (S: St) => void; step: (S: St, dt: number) => void; preset: (p: P) => P; spread: (p: P, m?: string) => Record<string, number>; armSiren: (S: St) => boolean; shown: (S: St) => boolean; arrivalD: (p: P) => number | null; passes: (p: P, x: number) => number | null; hiddenOf: (p: P) => { v: number }; readouts: (S: St) => { label: string; value: string }[]; gateReach: (p: P) => number;
+  type St = P & { p: P; ta: number; fin: { a: string; w: string; p: P } | null; flags: (number | null)[]; sirenAt: number | null; th: number; open: boolean; gh: number; siren: { h: number | null } | null };
+  const M = engine.InsightLab.models["g6d-fronts"] as unknown as { setup: (S: St) => void; step: (S: St, dt: number) => void; preset: (p: P) => P; spread: (p: P, m?: string) => Record<string, number>; armSiren: (S: St) => boolean; nowH: (p: P) => number; shown: (S: St) => boolean; arrivalD: (p: P) => number | null; passes: (p: P, x: number) => number | null; hiddenOf: (p: P) => { v: number }; readouts: (S: St) => { label: string; value: string }[]; gateReach: (p: P) => number;
     PREDICT: Record<string, { ask: (S: St) => string; options: { v: string }[] | ((S: St) => { v: string }[]); about: (S: St) => string; answer: (S: St) => string; done: (S: St) => boolean; why: (S: St) => string }> };
-  const start = (o: P): St => { const S = { p: M.preset(o) } as St; M.setup(S); return S; }, opts = (S: St) => { const Q = M.PREDICT[String(S.p.setup)]; return (typeof Q.options === "function" ? Q.options(S) : Q.options).map((q) => q.v); };
+  const start = (o: P): St => { const S = { p: M.preset(o) } as St; M.setup(S); S.open = true; return S; }, opts = (S: St) => { const Q = M.PREDICT[String(S.p.setup)]; return (typeof Q.options === "function" ? Q.options(S) : Q.options).map((q) => q.v); };
   const run = (o: P, secs = 30): St => { const S = start(o); for (let t = 0; t < secs && !S.fin; t += 0.05) M.step(S, 0.05); return S; };
   const words = (S: St) => { const Q = M.PREDICT[String(S.p.setup)], all = [Q.ask(S), Q.why(S), ...M.readouts(S).map((r) => r.label + " " + r.value)].join(" "); expect(all).not.toMatch(/undefined|NaN|null|Infinity/); return all; };
 
@@ -777,7 +777,7 @@ describe("6D-4 Air Masses and Fronts — the lab as a student runs it", () => {
       [{ job: "send" }, "snow"], [{ job: "send", speed: 15 }, "snow"], [{ job: "send", speed: 70, season: "summer" }, "rain"], [{ job: "send", path: "arctic" }, "snow"], [{ job: "send", path: "mtnorth" }, "rain"], [{ job: "send", path: "arctic", season: "summer", speed: 70 }, "rain"], [{ job: "send", path: "mtnorth", season: "summer" }, "nothing"],
       [{ setup: "highs" }, "against"], [{ setup: "highs", which: "high" }, "with"], [{ setup: "highs", lat: -60 }, "with"], [{ setup: "highs", lat: -60, which: "high" }, "against"], [{ setup: "highs", lat: 0 }, "straight"], [{ setup: "highs", spin: false }, "straight"], [{ setup: "highs", low: 1013, high: 1013 }, "hardly"], [{ setup: "highs", low: 1013 }, "with"],
       [{ setup: "cold" }, "under"], [{ setup: "cold", A: 26, B: 4 }, "over"], [{ setup: "cold", A: 20, B: 20 }, "stay"], [{ setup: "cold", A: 19, B: 20 }, "under"], [{ setup: "cold", A: -10, B: 30, Td: 28 }, "under"],
-      [{ setup: "warm" }, "before"], [{ setup: "warm", T: 24, dew: 2 }, "none"], [{ setup: "warm", far: 1400, vf: 15 }, "before"], [{ setup: "warm", far: 550, vf: 40, T: 13, dew: 22 }, "before"],
+      [{ setup: "warm" }, "before"], [{ setup: "warm", T: 26, dew: 2 }, "none"], [{ setup: "warm", far: 1400, vf: 15 }, "before"], [{ setup: "warm", far: 550, vf: 40, T: 18, dew: 24 }, "before"],
       [{ setup: "occluded" }, "lifted"], [{ setup: "occluded", vc: 30 }, "narrower"], [{ setup: "occluded", vc: 0, vw: 0 }, "wide"], [{ setup: "occluded", vc: 70, vw: 0, gap: 100 }, "lifted"], [{ setup: "occluded", vc: 0, vw: 40, gap: 1000 }, "wide"],
       [{ setup: "track" }, "barometer"], [{ setup: "track", strength: 1 }, "barometer"], [{ setup: "track", strength: 0 }, "nothing"]];
     for (const [o, want] of cases) { const S = start(o); expect(M.PREDICT[String(S.p.setup)].done(S)).toBe(false); expect(M.readouts(S).length).toBeGreaterThan(4); words(S); const E = run(o); expect([JSON.stringify(o), E.fin?.a]).toEqual([JSON.stringify(o), want]); expect(opts(E)).toContain(want); words(E); }
@@ -786,13 +786,14 @@ describe("6D-4 Air Masses and Fronts — the lab as a student runs it", () => {
   it("keeps a verdict once it is given, and hides what would tell it until then", () => {
     for (const setup of ["masses", "highs", "cold", "warm", "occluded", "track"]) { const S = run({ setup }), Q = M.PREDICT[setup], was = [Q.ask(S), Q.about(S), Q.answer(S), Q.why(S)]; Object.assign(S.p, { days: 1, low: 1013, A: 26, B: 4, T: 25, dew: -10, vc: 0, strength: 0 }); for (let t = 0; t < 3; t += 0.05) M.step(S, 0.05); expect([Q.ask(S), Q.about(S), Q.answer(S), Q.why(S)]).toEqual(was); }
     const shut = (o: P, labels: string[]) => { const R = M.readouts(start(o)); for (const l of labels) expect([l, R.find((r) => r.label.startsWith(l))?.value]).toEqual([l, "?"]); };
-    shut({}, ["Air at the ground", "Its dew point"]); shut({ setup: "highs" }, ["Round the low", "Into it", "Air over its middle"]); shut({ setup: "cold" }, ["The colder air has slid", "1 m³ of the left air", "1 m³ of the right air", "Cloud begins at"]); shut({ setup: "warm" }, ["Rain begins", "Your picnic"]); shut({ setup: "occluded" }, ["They meet after"]); shut({ setup: "track" }, ["The front’s true speed", "It reached town D"]);
+    shut({}, ["Air at the ground", "Its dew point"]); shut({ setup: "highs" }, ["Round the low", "Into it", "Air over its middle"]); { const S = start({ setup: "cold" }); S.open = false; for (let t = 0; t < 5; t += 0.05) M.step(S, 0.05); expect(S.gh).toBe(0); expect(S.fin).toBeNull(); }      // nothing moves until the student pulls the gate
+    shut({ setup: "cold" }, ["1 m³ of the left air", "1 m³ of the right air", "Cloud begins at"]); shut({ setup: "warm" }, ["Rain begins", "Your picnic"]); expect(M.readouts(start({ setup: "occluded" })).map((r) => r.label).join()).not.toMatch(/meet|underside|gains/); expect(M.readouts(start({ setup: "cold" })).map((r) => r.label).join()).not.toMatch(/slid|colder/); shut({ setup: "track" }, ["The front’s true speed", "It reached town D"]);
   });
 
   it("lets three flags and one division wake the town in time, on every night of all three fronts", () => {
     for (const front of [1, 2, 3]) for (let visit = 0; visit < 10; visit++) {
-      const S = run({ setup: "track", front, visit }), q = { front, visit, strength: 10 }, at = [200, 500, 800].map((x) => Math.round((M.passes(q, x) as number) * 4) / 4), v = 600 / (at[2] - at[0]), due = at[2] + 300 / v; S.flags = at; S.sirenAt = Math.floor((due - 0.5) * 4) / 4; expect(Math.abs(v - M.hiddenOf(q).v)).toBeLessThan(2.5); expect(M.arrivalD(q) as number).toBeLessThan(48);
-      expect(M.armSiren(S)).toBe(true); expect(M.armSiren(S)).toBe(false); expect(M.shown(S)).toBe(false); for (let t = 0; t < 10; t += 0.05) M.step(S, 0.05); expect(M.shown(S)).toBe(true); const early = ((M.arrivalD(q) as number) - S.sirenAt) * 60; expect(early).toBeGreaterThan(-10); expect(early).toBeLessThan(120); expect(words(S)).toMatch(/km\/h|true speed/);
+      const S = run({ setup: "track", front, visit }), q = { front, visit, strength: 10 }, at = [200, 500, 800].map((x) => Math.round((M.passes(q, x) as number) * 4) / 4), v = 600 / (at[2] - at[0]), due = at[2] + 300 / v; S.flags = at; S.sirenAt = Math.floor((due - 0.5) * 4) / 4; expect(Math.abs(v - M.hiddenOf(q).v)).toBeLessThan(2.5); expect(M.arrivalD(q) as number).toBeLessThan(48); expect(S.th).toBe(M.nowH(S.p)); expect((M.arrivalD(q) as number) - S.th).toBeGreaterThan(2); expect(S.sirenAt).toBeGreaterThan(S.th);      // the warning can still be given
+      expect(M.armSiren(S)).toBe(true); expect(M.armSiren(S)).toBe(false); expect(M.shown(S)).toBe(false); for (let t = 0; t < 12; t += 0.05) M.step(S, 0.05); expect(M.shown(S)).toBe(true); const early = ((M.arrivalD(q) as number) - S.sirenAt) * 60; expect(early).toBeGreaterThan(-10); expect(early).toBeLessThan(120); expect(words(S)).toMatch(/km\/h|true speed/);
     }
   }, 60000);
 
@@ -926,5 +927,10 @@ describe("6D-6 California's Weather Machine — the models", () => {
     const d = { dmonth: 6, sink: 0, zi: 4, surface: "gravel", dwind: 2 };
     expect(M.valleyAir(d, M.DV.floor, 15) - M.valleyAir(d, M.DV.telescope, 15)).toBeCloseTo(33.8, 1);
     expect(M.stationDay("sac", 6, 15)).toBeGreaterThan(M.stationDay("sf", 6, 15) + 12);
+  });
+
+  it("lifts air only as high as the front's own speed can: 1 °C apart makes no storm, 22 °C does, and a wider difference never lifts less", () => {
+    const W = engine.InsightLab.models["g6d-fronts"] as unknown as { liftOf: (p: P) => number; stormOf: (p: P) => { storm: boolean; cloud: boolean } };
+    expect(W.stormOf({ A: 25, B: 26, Td: 20, push: 45 }).cloud).toBe(false); expect(W.stormOf({ A: 4, B: 26, Td: 20, push: 45 }).storm).toBe(true); let was = 0; for (let A = 25; A >= -10; A--) { const h = W.liftOf({ A, B: 26 }); expect(h).toBeGreaterThanOrEqual(was); expect(h).toBeLessThanOrEqual(3000); was = h; }
   });
 });
