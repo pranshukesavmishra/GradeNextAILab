@@ -110,3 +110,30 @@ describe("7B-2 The Conservation of Mass Balance — the models", () => {
     close(M.apply.book("green", 10, "gases").hidden_g, 2.8, 0.05); close(M.apply.book("dish", 1, "crystals").hidden_g, 3.5, 0.05); close(M.apply.book("candle", 1, "co2").hidden_g, 3.1, 0.05);
   });
 });
+
+/* 7B-3 Heating Curves (the longer audit is docs/labs/7b-models/test3.mjs) */
+describe("7B-3 Heating Curves and Particle Forces — the models", () => {
+  /* eslint-disable @typescript-eslint/no-explicit-any */
+  const M = engine.InsightLab.models["g7b-heating-curves"] as any;
+  const close = (a: number, b: number, d: number) => expect(Math.abs(a - b)).toBeLessThanOrEqual(d);
+
+  it("50 g of ice from −20 °C at 100 W: 21 s to warm, 167 s flat at 0 °C, 209 s to 100 °C, and no energy goes missing", () => {
+    const s = M.bench.init({ sub: "water", m: 50, loss: 0, lag: 0.1 }); let t0 = 0, t1 = 0, t2 = 0;
+    while (s.T < 99.99 && s.t < 900) { M.bench.step(s, { W: 100 }, 0.25); if (!t0 && s.liquid > 0) t0 = s.t; if (!t1 && s.solid <= 0) t1 = s.t; if (s.solid > 0 && s.liquid > 0) close(s.T, 0, 1e-6); } t2 = s.t;
+    close(t0, 21, 1); close(t1 - t0, 167, 1); close(t2 - t1, 209, 1.5); expect(Math.abs(M.bench.audit(s).energyErr)).toBeLessThan(1e-6);
+  });
+  it("double the power halves the flat part and does not raise it", () => {
+    const flat = (W: number) => { const s = M.bench.init({ sub: "water", m: 50, melted: 0, loss: 0 }); while (s.solid > 0) M.bench.step(s, { W }, 0.25); close(s.T, 0, 1.2); return s.t; }; close(flat(100) / flat(200), 2, 0.02);
+  });
+  it("boiling at any power stays at 100 °C, with real numbers all the way until the heater stops", () => {
+    const s = M.bench.init({ sub: "water", m: 50, T0: 100 }); for (let i = 0; i < 4000; i++) { M.bench.step(s, { W: 400 }, 0.1); expect(Number.isFinite(s.probe)).toBe(true); if (s.boiling) close(s.T, 100, 1e-6); } expect(s.m).toBeGreaterThan(0);
+  });
+  it("faster means hotter: water molecules at −60, −5, 25 and 120 °C", () => { const v = [-60, -5, 25, 120].map((T) => M.speed.rms(T)); expect(v).toEqual([...v].sort((a, b) => a - b)); close(v[0], 543, 3); close(v[1], 609, 3); });
+  it("a tray whose particles pull harder melts at a higher temperature", () => {
+    const a = M.melted(0.5), b = M.melted(1); expect(b).toBeGreaterThan(a * 1.4); expect(M.melted(1.5)).toBeGreaterThan(b * 1.2);
+  }, 60000);
+  it("curves for new substances: the number and height of the flat parts", () => {
+    const n = (sub: string) => M.curve({ sub }).flats.map((f: { T: number }) => Math.round(f.T)); expect(n("co2")).toHaveLength(1); close(n("co2")[0], -78, 1); expect(n("gallium")).toEqual([30]); expect(n("nitrogen")).toEqual([-210, -196]); expect(n("ethanol")).toHaveLength(2); expect(n("water")).toEqual([0, 100]);
+    expect(M.score({ sub: "nitrogen" }, [{ T: -210 }, { T: -196 }], 5).all).toBe(true); expect(M.score({ sub: "co2" }, [{ T: 0 }, { T: 100 }], 5).number).toBe(false);
+  });
+});

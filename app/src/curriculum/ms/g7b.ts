@@ -26,4 +26,15 @@ export const LABS_7B: MsLab[] = [
       { value: "apply", label: "Balance the book", teaches: ["B3.5"] },
     ],
   },
+  {
+    id: "g7b-heating-curves", grade: 7, unit: "B", topics: ["B4"], subject: "chemistry",
+    name: "Heating Curves and Particle Forces — Where Is the Energy Going?",
+    setups: [
+      { value: "motion", label: "Be the heater", teaches: ["B4.1"] },
+      { value: "forces", label: "Pull one off", teaches: ["B4.2"] },
+      { value: "read", label: "Drive the curve", teaches: ["B4.3"] },
+      { value: "plateau", label: "The stuck thermometer", teaches: ["B4.4"] },
+      { value: "predict", label: "Draw it first", teaches: ["B4.5"] },
+    ],
+  },
 ];
