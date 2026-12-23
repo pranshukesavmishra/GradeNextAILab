@@ -545,7 +545,7 @@ const labOf = (id: string) => engine.__REG.find((d) => d.id === id) as unknown a
 const start = (lab: Lab, params: P): State => { const S = { p: { ...params } } as State; lab.setup(S); return S; };
 const run = (lab: Lab, S: State, secs: number) => { for (let i = 0; i < secs * 30; i++) lab.step(S, 1 / 30); };
 
-describe("8C — the labs as a student plays them", () => {
+describe("8C-1 — as a student plays it", () => {
   it("8C-1: the bead leaves at the speed and aim that the hand has set", () => {
     const lab = labOf("g8c-electric-force"), S = start(lab, { ...lab.params, setup: "noncontact", rubs: 0, air: "out" }); run(lab, S, 5);
     const at = (phase: string, x: number, y: number, dx = 0, dy = 0) => lab.onDrag(S, { id: "shoot", phase, x, y, dx, dy });
@@ -572,6 +572,16 @@ describe("8C — the labs as a student plays them", () => {
       const seen = (S.seen4 as Record<string, Record<string, number>>)[k], c = order[k], name = [k, c, d, first].join(" "); expect(seen["1"], name).toBe(c > 0 ? -1 : 1); expect(seen["-1"], name).toBe(c < 0 ? -1 : 1);
     }
   }, 60000);
+  it("8C-1: the leap onto the wand is slowed, and still ends stuck", () => {
+    const lab = labOf("g8c-electric-force"), S = start(lab, { ...lab.params, setup: "attract", wd: 4 }); let slow = 0; for (let i = 0; i < 300; i++) { lab.step(S, 1 / 30); if (S.slow4) slow++; } expect((S.hg as Hang).stuck).toBe(true); expect(slow).toBeGreaterThan(8); expect(slow).toBeLessThan(90);
+  });
+  it("8C-1: the slow parting never shows a gap below nothing, and the push ends as the gap opens", () => {
+    const s = M.stoneStart({}); let end = -1; while (s.t < 3) { M.stoneStep(s, { push: 40, floor: "ice" }, 1e-4, null); expect(s.gap).toBeGreaterThanOrEqual(0); if (end < 0 && s.left !== null && s.left > 0 && s.touches === 1 && s.t > 1.7) end = s.gap; }
+    expect(end).toBeGreaterThanOrEqual(0); expect(end).toBeLessThan(2e-5);
+  });
+});
+
+describe("8C-2 — as a student plays it", () => {
   it("8C-2: a test with the current held is called fair, and the old row with another current is the odd one", () => {
     const row = (turns: number, current: number, B: number) => ({ turns, current, core: "iron", cells: 1, B }), R = [row(50, 3.17, 0.0207), row(100, 1, 0.0131), row(150, 1, 0.0196), row(200, 1, 0.0261)];
     expect(W.fairness(R, "turns").map((q) => q.solid)).toEqual([false, true, true, true]); expect(W.fairness(R, "turns")[0].moved).toEqual(["current"]); expect(W.fairness(R.slice(0, 2), "turns").map((q) => q.solid)).toEqual([true, false]);
@@ -593,13 +603,9 @@ describe("8C — the labs as a student plays them", () => {
     const Q = W.cutBar([0.04]); Q[0].x = -0.03; Q[1].x = 0.03; const pull = () => Math.abs((W.blockForce(Q[0], Q[1])).fx), f0 = pull();
     const near = move(Q, 1, 0.022, 0.009); expect(near[1]).toBe(0); expect(near[0]).toBeCloseTo(0.022, 6); Q[1].x = near[0]; expect(pull()).toBeGreaterThan(f0 * 1.3); const hit = move(Q, 1, -0.02, 0); expect(hit[0] - Q[0].x).toBeGreaterThan(0.0399); const aside = move(Q, 1, 0.02, 0.05); expect(aside[1]).toBeCloseTo(0.05, 6);
   });
-  it("8C-1: the leap onto the wand is slowed, and still ends stuck", () => {
-    const lab = labOf("g8c-electric-force"), S = start(lab, { ...lab.params, setup: "attract", wd: 4 }); let slow = 0; for (let i = 0; i < 300; i++) { lab.step(S, 1 / 30); if (S.slow4) slow++; } expect((S.hg as Hang).stuck).toBe(true); expect(slow).toBeGreaterThan(8); expect(slow).toBeLessThan(90);
-  });
-  it("8C-1: the slow parting never shows a gap below nothing, and the push ends as the gap opens", () => {
-    const s = M.stoneStart({}); let end = -1; while (s.t < 3) { M.stoneStep(s, { push: 40, floor: "ice" }, 1e-4, null); expect(s.gap).toBeGreaterThanOrEqual(0); if (end < 0 && s.left !== null && s.left > 0 && s.touches === 1 && s.t > 1.7) end = s.gap; }
-    expect(end).toBeGreaterThanOrEqual(0); expect(end).toBeLessThan(2e-5);
-  });
+});
+
+describe("8C-3 — as a student plays it", () => {
   /* a click on the deck, as the engine does it: a select starts the lab again unless it says it need not */
   const click = (lab: Lab, S: State, key: string, value: unknown) => { const it = (lab as unknown as { controls: { items: { key: string; type?: string; restructure?: boolean; display?: boolean }[] }[] }).controls.flatMap((g) => g.items).find((i) => i.key === key); if (!it) throw new Error("no control " + key); S.p[key] = value; if (it.restructure || (it.type === "select" && !(it.display || it.restructure === false))) lab.setup(S); };
   it("8C-3: the tower’s claim can be proved by clicking: the pins stay when the planet or the load is changed", () => {
@@ -612,6 +618,10 @@ describe("8C — the labs as a student plays them", () => {
     const B = start(lab, { ...lab.params, setup: "evidence" }); run(lab, B, 12); const nights = () => (B.gh as { nights: unknown[] }).nights.length, n0 = nights(); expect(n0).toBeGreaterThan(0); click(lab, B, "air8", "out"); run(lab, B, 12); expect(nights()).toBe(n0 + 1); click(lab, B, "cover", "mesh"); run(lab, B, 12); expect(nights()).toBeGreaterThanOrEqual(n0 + 1);
     const C = start(lab, { ...lab.params, setup: "map" }); run(lab, C, 16); const pins = (C.pins7 as unknown[]).length; expect(pins).toBeGreaterThan(8); click(lab, C, "sensor", "grav"); run(lab, C, 1); expect((C.pins7 as unknown[]).length).toBeGreaterThanOrEqual(pins);
   });
+});
+
+/* a release leaves this group out while any lab named in its title is still held */
+describe("8C-1, 8C-2 and 8C-3 together — every experiment runs and can be predicted", () => {
   for (const id of ["g8c-electric-force", "g8c-magnets", "g8c-gravity-fields"]) it(id + ": every “Try this” runs with real numbers, and its prediction has an answer on offer", () => {
     const lab = labOf(id);
     for (const q of lab.presets) {
