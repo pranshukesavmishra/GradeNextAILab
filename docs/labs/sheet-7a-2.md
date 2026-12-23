@@ -112,3 +112,14 @@ Second: `number`, a bead of mercury turning to gold under the student's hand.
 ## Flags
 1. "Electron cloud" next to ring drawings: once `cloud` is met, never draw rings again except as Bohr's model, labelled. 2. Counting valence electrons per shell (2, 8, 8) belongs to 7A-3, not here. 3. Sheet proposes no e/m sum, no Coulomb formula, no weighted mean beyond ten atoms.
 4. Build order if time is short: `early`, `number`, `particles`, `cloud`, `lamp`, `isotopes`, `changing` (last: it reuses 4 to 6). 5. Scientist checks first: aluminium's return count, plate voltages in tab 1, the 1941 gold note, spectrum of neon.
+
+## Back to stage 1 after critic round 3 (two rooms)
+**The atom scale.** The question is "why several spots from one element?", and the answer must be found by counting. A ball of pieces hides half
+of them. So each kind that has been steered into the cup lays its pieces out on a board beside the enlarged plate: protons (red) and neutrons
+(grey) in rows of ten. Three rows of kinds stand under each other: the red rows are the same, the grey rows are not. Until a kind is weighed its
+place says "not weighed yet".
+
+**The lamp.** The point is "one fall, one line". A fall by chance shows it to three students in ten. So the kick lifts the electron as high as it
+can reach, there it waits, and the student taps the step where it shall fall. The matching line on the board lights up. The task: make all four
+lines of hydrogen (falls to step 2 from 3, 4, 5 and 6). A fall to step 1 is drawn grey, with the words "light no eye can see".
+Left out, and to be said in the notes: a real atom falls by itself, after about a hundred-millionth of a second.

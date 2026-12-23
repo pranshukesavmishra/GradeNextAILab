@@ -181,6 +181,12 @@ describe("7A-2 Inside the Atom — the models", () => {
   it("one rule for one thing: the gas names, the spots on the plate and the clicks of the net", () => {
     const { setup, step } = m.defs, make = (o: M) => { const S: M = { p: { ...m.BASE(), ...o, pre: 1 }, t: 0, cam: { minDist: 0 } }; setup(S); return S; };
     for (const [tube, gases] of Object.entries(m.TUBES) as [string, string[]][]) { const S = make({ setup: "lamp", tube, lamp: "on" }); for (let k = 0; k < 30; k++) step(S, 0.05); for (let e = 700; e >= 400; e -= 5) { S.p.eye = e; step(S, 0.05); } expect(m.identify(Object.keys(S.found).map(Number)).sort()).toEqual([...gases].sort()); }
+    { // a telescope swung in the dark has searched nothing
+      const S = make({ setup: "lamp", tube: "unknownB" }); for (let e = 700; e >= 400; e -= 5) { S.p.eye = e; step(S, 0.05); } S.p.lamp = "on"; for (let k = 0; k < 40; k++) step(S, 0.05); expect(S.cross).toBe(false); expect(Object.keys(S.found).length).toBeLessThanOrEqual(1);
+      for (let e = 400; e <= 700; e += 5) { S.p.eye = e; step(S, 0.05); } expect(S.cross).toBe(true); expect(m.identify(Object.keys(S.found).map(Number)).sort()).toEqual(["helium", "hydrogen"]);
+      // the student's own falls: 13.3 lifts the electron to step 6, and each fall to step 2 makes one line
+      const H = make({ setup: "lamp", lamp: "on", show: 1 }); for (const [kick, nm] of [[12.1, 656], [12.8, 486], [13.1, 434], [13.3, 410]]) { H.p.kick = kick; m.defs.onDrag(H, { id: "kick", phase: "end" }); for (let k = 0; k < 40; k++) step(H, 0.05); m.defs.onDrag(H, { id: "fall2", phase: "end" }); for (let k = 0; k < 40; k++) step(H, 0.05); near(H.lad.ray ? H.lad.ray.f.nm : 0, nm, 0.002); m.defs.onDrag(H, { id: "fall1", phase: "end" }); for (let k = 0; k < 90; k++) step(H, 0.05); expect(H.lad.at).toBe(1); }
+    }
     const lost = make({ setup: "isotopes", beam: "on", mag: 60, volts: 2000 }); for (let k = 0; k < 200; k++) step(lost, 0.05); expect(lost.on).toBe(0); expect(m.spotsOf(lost)).toHaveLength(0);
     const ne = make({ setup: "isotopes", beam: "on" }); for (let k = 0; k < 200; k++) step(ne, 0.05); expect(ne.inCup).toBeLessThan(5); ne.p.mag = 99.3; for (let k = 0; k < 60; k++) step(ne, 0.05); expect(ne.cupKind).toBe(10); expect(ne.log.iso.Ne10).toBeTruthy(); ne.p.mag = 101.8; for (let k = 0; k < 700; k++) step(ne, 0.05); expect(ne.log.iso.Ne11).toBeTruthy();
     const [r1, g1, b1] = m.rgbOf(692.95), [r2, g2] = m.rgbOf(656.28); expect(g1 + b1 + g2).toBe(0); expect(r2).toBeGreaterThan(r1);
