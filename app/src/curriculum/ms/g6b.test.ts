@@ -683,6 +683,21 @@ describe("6B-1 — slides, and what they do left alone", () => {
     for (const w of lab.walkthrough) expect(w.title, w.title).not.toMatch(/ is not | are not /);
   });
 
+  it("no slide shows its answer while its question is still open", () => {
+    const H = engine.InsightLab.models["g6b-microscope"] as unknown as R, pick2: Record<string, string> = { hooke: "hspec", theory: "tspec", living: "lspec", unicellular: "org", multicellular: "colony", scale: "sspec" };
+    const items = lab.controls.flatMap((g: R) => g.items) as R[]; let n = 0;
+    for (const [setup, key] of Object.entries(pick2)) for (const o of items.find((i) => i.key === key)!.options) {
+      const s = run(open({ setup }), 0.2); pick(s, { [key]: o.value }); run(s, 0.1);
+      const Q = H.asked(s); if (!Q) continue; n++;
+      expect(Q.done, `${setup} ${o.value} is open`).toBeFalsy();
+      const seen = [...H.headline(s), ...lab.readouts(s).flatMap((q: R) => [q.label, q.value + " " + (q.unit ?? ""), q.hint ?? ""]), o.label].join(" | ").toLowerCase(), right = String(Q.o[Q.a]).toLowerCase().replace(/^about /, "");
+      if (right.length > 3) expect(seen, `${setup} ${o.value}`).not.toContain(right);
+      expect(seen, `${setup} ${o.value}`).not.toMatch(/six kinds|no virus|no light microscope|whole organism|1 mm long|not alive|: alive/);
+      if (o.value === "chlamy" && setup === "multicellular") expect(seen).not.toContain("can reproduce | all");
+    }
+    expect(n).toBeGreaterThan(20);
+  });
+
   it("a wrong count is told only too many or too few; the number comes on the second try", () => {
     const s = run(open({ setup: "hooke" }), 0.2), done = () => !!s.ob.told;
     s.p.guess = 40; s.p.check = true; run(s, 0.1); expect(done()).toBe(false);
