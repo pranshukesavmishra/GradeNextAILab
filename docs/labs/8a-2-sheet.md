@@ -76,3 +76,7 @@ Checks by hand: cloth at 3 m/s, friction 0.3, 0.40 m still under the glass: 0.14
 1 `rink`: a floor with no friction, out into space · lay the floor · it never stops · yes. **Pass.** — 2 `piano`: watch a wrong diagram come alive · draw the arrows, work the winch · same pull rising as hanging · yes. **Pass.** — 3 `cloth`: 0.14 s stretched to 7 s · pull it yourself, and break it · the glass *does* move, and full = empty · yes. **Pass.** — 4 `pods`: push tonnes in orbit · load and thrust · double and double tie · yes. **Pass.**
 5 `sleds`: a graph you can walk along · the plan is the student's, and may be spoiled · the careful plan bends · yes. **Pass.** — 6 `gap`: your sum becomes a machine and races · plant the flag, find the hidden force · the gap never changes · yes. **Pass.** — 7 `robot`: a reader who knows nothing else · build the card · each omission has its own shape · yes. **Pass, the weakest picture:** ask the critic early; fallback, fold it into tab 5 as its last act.
 Order for the builder: 5, 6 and 7 share sleds and hall (6 changes the ground). Draft: revise after lab 1 has met its critic.
+
+## Built differently from this draft
+- An eighth tab, `van` (A3.5): "The van stops. What stops you?" A test van at 12 m/s brakes with a dummy and a ball aboard, seen from the road; with a belt, with none, and so gently that the seat's friction is enough. The dummy goes on until something pushes it back. `cloth` keeps A3.1.
+- The piano weighs 500 kg, so its weight is 4,900 N, 5,400 N gives it 1 m/s each second, and the rope holds 6,000 N.

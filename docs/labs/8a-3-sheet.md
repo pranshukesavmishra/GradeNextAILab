@@ -76,3 +76,7 @@ By hand: mass × change of velocity = 1,400 × 15.6 = 21,900 N·s: 27 ms at 800 
 1 `throw`: a rocket fired one lump at a time in a vacuum · load, aim, let the air in · air is no help · yes. **Pass.** — 2 `couple`: a lasso that adds up forces · draw it, pull the throttle · equal pulls, and it still goes · yes. **Pass.** — 3 `ram`: stop a crash and part it · blocks and speeds · mirror curves from unequal trucks · yes. **Pass.** — 4 `crumple`: force × time as a slab of glass · strength and length · strong is bad, softest is worse · yes. **Pass.**
 5 `build`: see the force inside a stack · the front and the limits are the student's · the weakest goes first, not the outermost · yes. **Pass.** — 6 `trial`: three cars, one wall, 40 ms held still · own designs, own weights · the gentlest fails first at 40 · yes. **Pass.** — 7 `promise`: an honest customer with a wall · choose, promise, be tested · level, level, leap · yes. **Pass, the one most at risk of turning into a form:** keep the card to one slider and three stamps.
 For the builder: the car, wall and dummy serve tabs 4–7; the station, carriage and pods serve 1–3. Build `crumple` first: its crash model is the whole unit's.
+
+## Built differently from this draft
+- `trial` opens at 40 mph, the speed at which the trial decides something; 35 mph is one step away. Each design has its own strip, with its marks as bars from one line.
+- `couple` shows a train of three or four wagons twice: the whole of it above, the first coupling close up below.
