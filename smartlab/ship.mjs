@@ -11,7 +11,7 @@
                  390 px, after each has run — open it and look at every tile as the founder would.
 
    node ship.mjs <labId> [--no-live]      exits 0 only when passes 1 and 2 are clean */
-import fs from 'fs'; import { spawn } from 'child_process'; import { launch, preview, open } from './harness.mjs';
+import fs from 'fs'; import { spawn } from 'child_process'; import { launch, preview, open, printed } from './harness.mjs';
 const args = process.argv.slice(2), id = args.find(a => !a.startsWith('-')), noLive = args.includes('--no-live');
 if (!id) { console.log('usage: node ship.mjs <labId> [--no-live]'); process.exit(2); }
 const t0 = Date.now(), url = preview(), b = await launch(); let fails = 0; const fail = m => { fails++; console.log('FAIL     ' + m); };
@@ -30,9 +30,6 @@ const sub = a => new Promise(res => { const c = spawn('node', a); let out = ''; 
 const auditing = sub(['audit.mjs', id]), student = sub(['studentchk.mjs', id]), living = noLive ? [] : [0, 1].map(k => sub(['live.mjs', id, '--presets', '--shard', k + '/2']));
 
 /* ---------- 1. NUMBERS ---------- */
-const nums = s => [...s.replace(/(\d),(\d{3})/g, '$1$2').replace(/−/g, '-').matchAll(/-?\d+(?:\.\d+)?(?:\s*[×x]\s*10\^?(-?\d+))?/g)]
-  .map(m => { let v = parseFloat(m[0]); if (m[1]) v *= Math.pow(10, +m[1]); return v; });
-const scale = s => /billion/i.test(s) ? 1e9 : /million/i.test(s) ? 1e6 : /thousand/i.test(s) ? 1e3 : 1;
 async function problem(page, k) {
   const r = await page.evaluate(async k => {
     const R = window.__R, pr = R.def.problems[k]; await window.__run(pr.params || {}, 1.4);
@@ -42,12 +39,7 @@ async function problem(page, k) {
   }, k);
   if (r.err) return fail(`problem ${k}: measure throws — ${r.err}`);
   if (!isFinite(r.m)) return fail(`problem ${k}: measure is ${r.m}`);
-  // the answer is the last bold run that holds a number; "a–b" is a range
-  const ans = r.bold.map(s => ({ s, v: nums(s).map(v => v * scale(s)) })).filter(x => x.v.length).pop();
-  if (!ans) return console.log(`look     problem ${k}: ${r.label} = ${r.m.toPrecision(5)} — no bold number in its working`);
-  const lo = Math.min(...ans.v.slice(0, 2)), hi = Math.max(...ans.v.slice(0, 2)), ok =
-    (ans.v.length >= 2 && /[–-]|to/.test(ans.s) ? r.m >= lo * (1 - r.tol) - 1e-12 && r.m <= hi * (1 + r.tol) + 1e-12 : false) ||
-    ans.v.some(v => Math.abs(r.m - v) <= Math.abs(v) * r.tol + 1e-12);
+  const { ans, ok } = printed(r.bold, r.m, r.tol); if (!ans) return console.log(`look     problem ${k}: ${r.label} = ${r.m.toPrecision(5)} — no bold number in its working`);
   if (ok) console.log(`ok       problem ${k}: ${r.label} = ${r.m.toPrecision(5)} ≈ "${ans.s}"`);
   else fail(`problem ${k}: ${r.label} measures ${r.m.toPrecision(5)} but the working says "${ans.s}" (tol ${r.tol})`);
 }
