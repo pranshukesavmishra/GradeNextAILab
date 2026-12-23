@@ -1204,7 +1204,11 @@
   const COPY = 3;                                                // seconds: the working copy lifts off and slides to its start
   function step(S, dt) {
     const p = S.p; S.ta += dt; S.tt = (S.tt || 0) + dt;
-    if (p.setup === 'neutral' && p.target === 'protein' && S.ta > 1.6 && !S.pins.length) fire(S, p.bead, p.to);
+    if (p.setup === 'neutral' && p.target === 'protein' && S.ta > 1.6 && !S.pins.length) {
+      const nsh = Math.round(p.shots) || 1;
+      if (nsh <= 1) fire(S, p.bead, p.to);
+      else for (let i = 0, k = 0; k < nsh && i < nsh * 4; i++) { const b = 2 + Math.floor(hsh(i, p.seed, 71) * 146), c = 'ACDEFGHIKLMNPQRSTVWY'[Math.floor(hsh(i, p.seed, 73) * 20)]; if (c !== REF[b - 1]) { fire(S, b, c); k++; } }
+    }
     if (p.setup === 'source') S.stack = clamp(S.stack + ((p.stack && S.ta > 13.0 ? 1 : 0) - S.stack > 0 ? dt * .8 : -dt * 1.6), 0, 1);
     if (p.setup === 'outcomes') { const go = S.ta > 3; if (go) S.o2 += clamp(p.o2 - S.o2, -3 * dt, 3 * dt); if (p.test === 'malaria') S.day = Math.min(4, S.day + dt / 3.75); S.bl.forEach(B => bloodStep(B, S.o2, dt, p.test === 'malaria')); }
     if (p.setup === 'change') {
@@ -1257,7 +1261,7 @@
         const hd = lerp(mid - .5, 1 + (E.lost ? s.c * 3 : cc * 3), sl), xo = lerp(0, XB, sl), zc = lerp(ZD, .02, u), yc = -.02 - .5 * Math.sin(u * Math.PI); let m = null; if (s.tc > .02) for (let k = Math.round(hd) - half + 6; k <= Math.round(hd) + half + 14; k++) { const c = k < 0 ? UTR5[50 + k] : E.s[k]; if (!c || k < -40) { m = null; continue; } const x = xo + (k - hd) * DX; if (Math.abs(x) > 3.6) { m = null; continue; } m = st.put(c === 'T' ? 'U' : c, x, zc, -.09, 0, 1, null, m); if (E.add && !E.moot && k === E.i) mk.at(nm++, x, .02, zc + .01, [DX * 1.04, 1, .23]); }
         st.position.y = 0; st.done(); mk.done(nm);
         /* the carriers: old one leaving, one holding the chain, new one arriving */
-        const live = s.tc >= COPY && !E.lost, tEnd = s.c >= E.n - 1; let nb = 0; for (let k = 0; k < 4; k++) { const j = i - 1 + k, t = tr[k], rel = j - i - sh; t.visible = live && j >= 0 && j < E.n && k < 3 && !(tEnd && s.tf > .4); if (!t.visible) continue; let x = rel * S3, y = .10, z = .035; const inn = j === i + 1 ? 1 - sm(.0, .42, f) : 0, off = j === i - 1 ? sm(-1.0, -1.9, rel) : 0; x += inn * .75 - off * .5; y -= inn * 1.0 + off * 1.0; z += inn * .35 + off * .25; t.position.set(XB + x, y, z); if (j === i + 1) { tb.at(nb, XB + x, y + .03, z + .58 * 1.06 + .02); tb.tint(nb++, E.diff(j) ? NEW : USUAL); } } tb.done(nb);
+        const live = s.tc >= COPY && !E.lost, tEnd = s.c >= E.n - 1; let nb = 0; for (let k = 0; k < 4; k++) { const j = i - 1 + k, t = tr[k], rel = j - i - sh; t.visible = live && j >= 0 && j < E.n && k < 3 && !(tEnd && s.tf > .4); if (!t.visible) continue; let x = rel * S3, y = .10, z = .012; const inn = j === i + 1 ? 1 - sm(.0, .42, f) : 0, off = j === i - 1 ? sm(-1.0, -1.9, rel) : 0; x += inn * .75 - off * .5; y -= inn * 1.0 + off * 1.0; z += inn * .35 + off * .25; t.position.set(XB + x, y, z); if (j === i + 1) { tb.at(nb, XB + x, y + .03, z + .58 * 1.06 + .02); tb.tint(nb++, E.diff(j) ? NEW : USUAL); } } tb.done(nb);
         /* the chain: along its rows while it grows, then into its fold, or into a tangle that is broken up */
         const n = live ? Math.min(E.n, i + 1) : 0, fo = sm(1.0, 3.6, s.tf), ok = FOLDS(E), brk = ok ? 0 : sm(4.2, 7, s.tf) * .55, spin = s.ta * .35; if (!s.tg || s.tgk !== E) { s.tg = tangle(Math.max(2, E.n), 11 + E.n); s.tgk = E; } qy.setFromAxisAngle(ax, spin);
         const place = (pt, cx, k) => { v.set(pt[0] * k, pt[1] * k, pt[2] * k).applyQuaternion(qy); return [v.x + cx, v.y, v.z + Y.zf]; }, Pn = [], Pg = [], XN = Y.XN, XG = Y.XG, sc2 = Y.sc, bk = E.cls === 'short' ? 1 : 0;
@@ -1497,7 +1501,8 @@
         nar ? 'gold = the 1.2 % that spells protein, drawn wider · 6.11 m of ribbon' : 'a father of ' + p.dad + ' · 6.11 m of ribbon in ' + GENL(tall).rows + ' rows · half a million letters a millimetre · gold = the 1.2 % that spells protein, drawn wider');
       return; }
     const b = p.bead, aa = REF[b - 1], L2 = [];
-    L2.push({ at: beadAt(b), text: (p.to && p.to !== aa && S.pins.length ? 'was ' + NAME[aa] + ', now ' + NAME[p.to] : NAME[aa]) + ' · bead ' + b, sub: nar ? null : SITE_SAY(b), side: 'r' });
+    L2.push({ at: beadAt(b), text: (p.shots <= 1 && p.to && p.to !== aa && S.pins.length ? 'was ' + NAME[aa] + ', now ' + NAME[p.to] : NAME[aa]) + ' · bead ' + b, sub: nar ? null : SITE_SAY(b), side: 'r' });
+    L2.push({ at: [MOD.at[0] + .085, -.155, .010], text: 'the 444 letters of the gene', sub: nar ? null : 'three to a bead · every shot marks its own word', side: 'b', key: 3 });
     G.labels(g, S, L2); G.handle(g, S, beadAt(b), 'bead');
     const n = S.pins.length, bad = S.pins.filter(q => q.w <= .45).length, same = S.pins.filter(q => q.w > .8).length;
     const last = n ? effectOf(S.pins[n - 1].bead, S.pins[n - 1].to) : null;
@@ -1514,6 +1519,8 @@
       const tt = K.group({ at: MOD.at }); K.cyl(.105, .010, 'castIron', { at: [MOD.at[0], MOD.at[1], .004], m: { color: '#2A3039' } }); K.cyl(.010, MOD.at[2] - .20, 'chrome', { at: [MOD.at[0], MOD.at[1], .014] });
       const ch = ['A', 'B', 'C', 'D'].map(c => A.chain(K, { in: tt, cap: 150, r: MOD.k * 13 })), hm = ['A', 'B', 'C', 'D'].map(() => A.haem(K, { in: tt, r: MOD.k * 86 }));
       const pinSw = K.swarm(120, new T.ConeGeometry(MOD.k * 11, MOD.k * 66, 10).rotateX(-Math.PI / 2), 'gloss', { in: tt, m: { color: '#FFFFFF', roughness: .3 } });
+      const RW = .70, RL2 = K.box([RW + .022, .048, .006], 'iron', { at: [MOD.at[0] + .085, -.155, .003], m: { color: '#2A3442', roughness: .5 }, bevel: .002 });
+      const rail2 = K.screen(RW, .042, { at: [MOD.at[0] + .085, -.155, .0065], px: 2048, lit: false, clear: true });
       const mtr = K.meter('OXYGEN CARRIED, % OF USUAL', { at: [.155, -.165, 0], w: .155, h: .082 }), nz = new T.Vector3(0, 0, 1), nv = new T.Vector3(), q = new T.Quaternion(), v = new T.Vector3();
       const tq = new T.Quaternion(), ax2 = new T.Vector3(1, 0, 0);
       const HB = A.HB, mid = A.HB0, pt = (c, i) => [(HB[c][i * 3] - mid[0]) * MOD.k, (HB[c][i * 3 + 1] - mid[1]) * MOD.k, (HB[c][i * 3 + 2] - mid[2]) * MOD.k];
@@ -1527,9 +1534,13 @@
           hm[k].tone(spoilt ? '#6B4A2A' : k === 1 ? '#D8372C' : '#9E4038'); });
         tt.rotation.z = p.spin ? s.ta * .22 : 0;
         s.pins.forEach((x, i) => { if (i >= 120) return; const a = beadAt(x.bead).map((w, k2) => w - MOD.at[k2]); v.set(a[0], a[1], a[2]).normalize(); q.setFromUnitVectors(nz, v); pinSw.at(i, a[0] + v.x * MOD.k * 40, a[1] + v.y * MOD.k * 40, a[2] + v.z * MOD.k * 40, 1, q); pinSw.tint(i, HIT(x.w)); }); pinSw.done(Math.min(120, s.pins.length));
+        rail2.paint('r' + s.pins.length + (s.pins.length ? s.pins[s.pins.length - 1].bead : 0), (x, W, H) => {
+          for (let i = 1; i <= 444; i++) { x.fillStyle = A.LET[CDS[i - 1]]; x.fillRect((i - 1) / 444 * W, H * .30, W / 444 * .85, H * .34); }
+          s.pins.forEach(q => { const i0 = (q.bead - 1) * 3; x.fillStyle = HIT(q.w); x.fillRect(i0 / 444 * W - .5, H * .06, W / 444 * 3 + 1, H * .20); });
+        });
         const w = s.pins.length ? s.pins[s.pins.length - 1].w : 1; mtr.show(Math.round(w * 100), '%', w > .8 ? '#7CF0B0' : w > .45 ? '#FFC65C' : '#FF8A7A', s.pins.length ? (effectOf(s.pins[s.pins.length - 1].bead, s.pins[s.pins.length - 1].to).basis === 'documented' ? 'measured in people' : 'estimate') : 'before the swap');
       };
-    }, { radius: .7, focus: [MOD.at[0] + .03, 0, MOD.at[2]], frame: [[-.455, -.21, 0], [.265, .14, .525]], view: { theta: -1.5, phi: .18 } });
+    }, { radius: .7, focus: [MOD.at[0] + .03, 0, MOD.at[2]], frame: [[-.475, -.255, 0], [.295, .13, .525]], view: { theta: -1.5, phi: .24 } });
   }
   /* where a bead sits in the real structure (2HHB), whatever is swapped into it */
   const SITEOF = b => { const i = clamp(b - 2, 0, 145); return { nb: M8.STRUCT.nb[i], hem: M8.STRUCT.haem[i] / 10, ifc: M8.STRUCT.iface[i] / 10 }; };
@@ -1688,7 +1699,7 @@
   }
 
 
-  const DEF = { setup: 'change', kind: 'swap', pos: 20, base: 'T', nOut: 1, speed: 'true', ghost: true, tube1: 'SS', tube2: 'AS', o2: 2, test: 'flow', seed: 5, cells: 3.2e9, rate: 'usual', drug: 'full', plates: 3, turn: 0, stack: false, tooth: false, tx: 8, ty: -12, target: 'protein', bead: 7, to: 'V', show: 'all', spin: false, dad: 30, mark: .35, site: 2, people: 12, drink: 'milk' }, preset = o => Object.assign({}, DEF, o), is = v => S => S.p.setup === v;
+  const DEF = { setup: 'change', kind: 'swap', pos: 20, base: 'T', nOut: 1, speed: 'true', ghost: true, tube1: 'SS', tube2: 'AS', o2: 2, test: 'flow', seed: 5, cells: 3.2e9, rate: 'usual', drug: 'full', plates: 3, turn: 0, stack: false, tooth: false, tx: 8, ty: -12, target: 'protein', bead: 7, to: 'V', shots: 1, show: 'all', spin: false, dad: 30, mark: .35, site: 2, people: 12, drink: 'milk' }, preset = o => Object.assign({}, DEF, o), is = v => S => S.p.setup === v;
   /* ============================================================
      THE PAGE — predict first, plain words, readouts, graphs, problems, steps, quiz
      ============================================================ */
@@ -1965,6 +1976,8 @@
       { name: 'A smaller lawn', params: preset({ setup: 'source', cells: 2e8 }) },
       { name: 'A bead on the outside', params: preset({ setup: 'neutral', bead: 122, to: 'W' }) },
       { name: 'A bead beside the iron', params: preset({ setup: 'neutral', bead: 64, to: 'P' }) },
+      { name: 'A hundred shots at random', params: preset({ setup: 'neutral', shots: 100, seed: 5 }) },
+      { name: 'Ten shots at random', params: preset({ setup: 'neutral', shots: 10, seed: 3 }) },
       { name: 'The sickle bead itself', params: preset({ setup: 'neutral', bead: 7, to: 'V' }) },
       { name: 'A baby with a father of 20', params: preset({ setup: 'neutral', target: 'genome', dad: 20 }) },
       { name: 'A baby with a father of 55', params: preset({ setup: 'neutral', target: 'genome', dad: 55 }) },
@@ -1974,7 +1987,7 @@
       { name: 'Water instead of milk sugar', params: preset({ setup: 'trace', drink: 'water' }) }],
     controls: [{ group: 'Set-up', items: [{ key: 'setup', type: 'select', label: 'Experiment', restructure: true, rebuild: true, options: [{ value: 'change', label: 'Change one letter', teaches: ['F1.1'] }, { value: 'outcomes', label: 'Good, bad or neither?', teaches: ['F1.2'] }, { value: 'source', label: 'Before the need, or because of it?', teaches: ['F1.4'] }, { value: 'neutral', label: 'Why most changes do nothing', teaches: ['F1.3'] }, { value: 'trace', label: 'Trace a trait to its letter', teaches: ['F1.5'] }] }] },
       { group: 'The family', when: is('trace'), items: [{ key: 'site', label: 'Place you read', min: 0, max: 7, step: 1, unit: '', fmt: v => 'place ' + (v + 1) + ' of 8', restructure: true }, { key: 'people', type: 'select', label: 'People tested', restructure: true, options: [{ value: 2, label: 'two sisters' }, { value: 6, label: 'six of them' }, { value: 12, label: 'the whole family' }, { value: 236, label: '236 people' }] }, { key: 'drink', type: 'select', label: 'The drink', restructure: true, options: [{ value: 'milk', label: 'milk sugar' }, { value: 'water', label: 'water (a check)' }] }] },
-      { group: 'Your shot', when: is('neutral'), items: [{ key: 'target', type: 'select', label: 'Target', restructure: true, rebuild: true, options: [{ value: 'protein', label: 'the protein' }, { value: 'genome', label: 'a newborn’s whole genome' }] }, { key: 'bead', label: 'Bead', min: 2, max: 147, step: 1, unit: 'of 147', fmt: v => v.toFixed(0), restructure: true, when: S => S.p.target === 'protein' }, { key: 'to', type: 'select', label: 'New bead', when: S => S.p.target === 'protein', options: 'ACDEFGHIKLMNPQRSTVWY'.split('').map(c => ({ value: c, label: NAME[c] })) }, { key: 'show', type: 'select', label: 'Show', display: true, when: S => S.p.target === 'protein', options: [{ value: 'all', label: 'every bead' }, { value: 'out', label: 'only the outside' }] }, { key: 'spin', type: 'toggle', label: 'Turn the model', display: true, when: S => S.p.target === 'protein' }, { key: 'dad', label: 'Father’s age', min: 18, max: 60, step: 1, unit: 'years', when: S => S.p.target === 'genome', restructure: true }, { key: 'mark', label: 'The reader', min: 0, max: 1, step: .0025, unit: '', when: S => S.p.target === 'genome', restructure: true, fmt: v => (v * 3.055).toFixed(2) + ' bn · chr ' + CHAT(v) }] },
+      { group: 'Your shot', when: is('neutral'), items: [{ key: 'target', type: 'select', label: 'Target', restructure: true, rebuild: true, options: [{ value: 'protein', label: 'the protein' }, { value: 'genome', label: 'a newborn’s whole genome' }] }, { key: 'shots', type: 'select', label: 'Shots', restructure: true, when: S => S.p.target === 'protein', options: [{ value: 1, label: 'one, where you aim' }, { value: 10, label: 'ten at random' }, { value: 100, label: 'a hundred at random' }] }, { key: 'bead', label: 'Bead', min: 2, max: 147, step: 1, unit: 'of 147', fmt: v => v.toFixed(0), restructure: true, when: S => S.p.target === 'protein' && S.p.shots <= 1 }, { key: 'to', type: 'select', label: 'New bead', when: S => S.p.target === 'protein' && S.p.shots <= 1, options: 'ACDEFGHIKLMNPQRSTVWY'.split('').map(c => ({ value: c, label: NAME[c] })) }, { key: 'show', type: 'select', label: 'Show', display: true, when: S => S.p.target === 'protein', options: [{ value: 'all', label: 'every bead' }, { value: 'out', label: 'only the outside' }] }, { key: 'spin', type: 'toggle', label: 'Turn the model', display: true, when: S => S.p.target === 'protein' }, { key: 'dad', label: 'Father’s age', min: 18, max: 60, step: 1, unit: 'years', when: S => S.p.target === 'genome', restructure: true }, { key: 'mark', label: 'The reader', min: 0, max: 1, step: .0025, unit: '', when: S => S.p.target === 'genome', restructure: true, fmt: v => (v * 3.055).toFixed(2) + ' bn · chr ' + CHAT(v) }] },
       { group: 'The blood', when: is('outcomes'), items: [
         { key: 'tube1', type: 'select', label: 'Channel 1', restructure: true, options: ['SS', 'AS', 'AA', 'CC'].map(v => ({ value: v, label: TUBE_SAY(v) })) },
         { key: 'tube2', type: 'select', label: 'Channel 2', restructure: true, options: ['AS', 'SS', 'AA', 'CC'].map(v => ({ value: v, label: TUBE_SAY(v) })) },
