@@ -57,13 +57,13 @@
     K.keep(K.group({ in: b, at: [2.05, 0, 0.75] }), 4.1, 1.7, 1.4); return g;
   };
 
-  /* ---------------- a block of modelling clay in two halves, hinged like a book ----------------
+  /* ---------------- a block of light packing foam in two halves, hinged like a book ----------------
      n lanes side by side along x, each a tunnel running away from the student (+y) from the near face.
      .lane(i, depth) digs the tunnel (m, 0 = whole) · .open(0…1) lifts the top half over to the left ·
      lane i is centred at x = .X(i); the cut between the halves is at z = 0 of the group */
   A3.clay = (K, o) => {
     o = Object.assign({ n: 5, pitch: 0.044, L: 0.30, r: 0.0102, h: 0.030 }, o); const T = K.T, { n, pitch, L, r, h } = o, W = n * pitch, g = K.group(o);
-    const cm = K.mat('matt', { color: o.colour || '#B8694B', roughness: 0.78, bumpMap: K.tex.grainBump(), bumpScale: 0.5, side: T.DoubleSide });
+    const cm = K.mat('matt', { color: o.colour || '#4C9CC0', roughness: 0.92, bumpMap: K.tex.grainBump(), bumpScale: 0.5, side: T.DoubleSide });
     const ny = 96, nose = 14, nx = 26, XN = []; for (let k = 0; k <= nx; k++) { const a = -1 + 2 * k / nx; XN.push(Math.abs(a) > 0.77 ? Math.sign(a) * (r + (pitch / 2 - r) * (Math.abs(a) - 0.77) / 0.23) : r * Math.sin(a / 0.77 * Math.PI / 2)); }
     const half = (par, flip) => {
       const b = K.group({ in: par }), strips = [];
