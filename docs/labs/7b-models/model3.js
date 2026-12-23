@@ -36,7 +36,7 @@
       } else if (p.full || p.state === 'gas') { N = N || (p.state === 'gas' ? round(Lx * Ly * 0.10) : round(Lx * Ly * 0.66)); const nx = ceil(sqrt(N * Lx / Ly)), ny = ceil(N / nx); for (let i = 0; i < N; i++) pos.push([1 + ((i % nx) + 0.5) * (Lx - 2) / nx, 1 + (((i / nx) | 0) + 0.5) * (Ly - 2) / ny]); }
       else { N = N || 180; const nx = min(floor((Lx - 3) / a), ceil(sqrt(N * 1.5))), w = nx * a; for (let i = 0; i < N; i++) { const r = (i / nx) | 0; pos.push([Lx / 2 - w / 2 + (i % nx + 0.25) * a + (r % 2) * a / 2, 0.95 + r * a * 0.866]); } }
       const F = () => new Float64Array(N), s = { N, Lx, Ly, x: F(), y: F(), z: F(), vx: F(), vy: F(), fx: F(), fy: F(), bx: F(), by: F(), nb: new Uint8Array(N), solid: new Uint8Array(N), list: new Int32Array(N * 64), np: 0,
-        pull: p.pull, g: p.g, full: p.full, rs: (p.seed * 2654435761) >>> 0, t: 0, tau: 0, K: 0, Up: 0, Uo: 0, Q: 0, W: 0, yf: 0, ph: 0, finger: null, T, Tavg: T, moving: 0, apart: 0, movingAvg: 0, apartAvg: 0, Ucold: 0, bonds: 0, gauge: 0, peak: 0, skipped: 0, sh: { s: 1, l: 0, g: 0 }, _floor: 0 };
+        pull: p.pull, g: p.g, full: p.full, rs: (p.seed * 2654435761) >>> 0, t: 0, tau: 0, K: 0, Up: 0, Uo: 0, Q: 0, W: 0, yf: 0, ph: 0, finger: null, T, Tavg: T, moving: 0, apart: 0, movingAvg: 0, apartAvg: 0, Ucold: 0, bonds: 0, gauge: 0, peak: 0, skipped: 0, sh: { s: 1, l: 0, g: 0 }, _floor: 0, ran: 0 };
       pos.forEach((q, i) => { s.x[i] = q[0]; s.y[i] = q[1]; }); win._list(s); win._force(s);
       if (p.state === 'solid') { for (let k = 0; k < 500; k++) win._sub(s, H0, { quench: 0.9 }); s.Ucold = s.Up; } else s.Ucold = -2.95 * p.pull * N;   // at rest: what "pulled apart" is counted from
       const rnd = () => { s.rs = (Math.imul(s.rs, 1664525) + 1013904223) >>> 0; return (s.rs + 0.5) / 4294967296; };
@@ -74,13 +74,14 @@
         }
         if (o.cold > 0) { let Kc = 0, n = 0; for (let i = 0; i < N; i++) if (o.side ? x[i] < 2.6 : y[i] < 2.6) { Kc += vx[i] * vx[i] + vy[i] * vy[i]; n++; } Kc /= 2; const gone = max(0, Kc - n * (o.coldT || 0.1)) * min(0.5, 2 * o.cold * h); if (gone > 0) { const f = sqrt(1 - gone / Kc); for (let i = 0; i < N; i++) if (o.side ? x[i] < 2.6 : y[i] < 2.6) { vx[i] *= f; vy[i] *= f; } K -= gone; s.Q -= gone; } }
       }
+      if (o.track) { let v = 0; for (let i = 0; i < N; i++) v += sqrt(vx[i] * vx[i] + vy[i] * vy[i]); s.ran += v / N * h; }       // how far a particle has run, in ball widths, averaged over all
       s.K = K; s.tau += h;
     },
     /* controls: {rate: time units for each second on screen (default 14), max: most sub-steps in one call (40)
-         T: bath temperature | heat: energy for each particle each second (− cools), where:'all'|'floor' | shake 0..1 (the floor plate; a full tray needs only a small one) | Tmax: a ceiling, so that shaking cannot change the state | cold 0..1 (a cold block: on the left side of a full tray, under the clump otherwise), coldT} */
+         T: bath temperature | heat: energy for each particle each second (− cools), where:'all'|'floor' | shake 0..1 (the floor plate; a full tray needs only a small one) | Tmax: a ceiling, so that shaking cannot change the state | track: true adds up s.ran, the length of an average path | cold 0..1 (a cold block: on the left side of a full tray, under the clump otherwise), coldT} */
     step(s, o, dt) {
       o = o || {}; const rate = o.rate || 14, h = win._h(s), want = rate * dt / h, n = min(max(1, round(want)), o.max || 40); s.skipped = max(0, want - n) / max(1, want);
-      const c = { T: o.T, ct: 0.4, e: o.heat ? o.heat * s.N / rate : 0, floor: o.where === 'floor', shake: clamp(+o.shake || 0, 0, 1), Tmax: o.Tmax, cold: clamp(+o.cold || 0, 0, 1), coldT: o.coldT, side: s.full };
+      const c = { T: o.T, ct: 0.4, e: o.heat ? o.heat * s.N / rate : 0, floor: o.where === 'floor', shake: clamp(+o.shake || 0, 0, 1), Tmax: o.Tmax, cold: clamp(+o.cold || 0, 0, 1), coldT: o.coldT, side: s.full, track: o.track };
       for (let k = 0; k < n; k++) { win._sub(s, h, c); if (s.finger) { const f = hypot(s.finger.fx, s.finger.fy) / FMAX; s.gauge += (f - s.gauge) * 0.05; if (s.gauge > s.peak) s.peak = s.gauge; } }
       s.t += dt; win.look(s); const a = 1 - exp(-dt / 2); s.Tavg += (s.T - s.Tavg) * a; s.movingAvg += (s.moving - s.movingAvg) * a; s.apartAvg += (s.apart - s.apartAvg) * a; return s;
     },
