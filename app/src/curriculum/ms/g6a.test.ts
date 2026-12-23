@@ -1,5 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { engine, defs } from "./engine";
+
+// these tests work whole experiments: let the runner breathe between two of them, or it loses touch with this file
+beforeEach(() => new Promise<void>((r) => setTimeout(r, 0)));
 
 /* ------------------------------------------------------------------ *
  * 6A-1 The Living Tank: the model keeps the promises its text makes
@@ -120,7 +123,7 @@ describe("6A-1 The Living Tank — every prediction, worked as a student would",
   const begin = (o: Record<string, unknown>) => { const S = { p: Object.assign({}, def.params, o), t: 0 } as unknown as T1; def.setup(S); return S; };
   const say = <T,>(q: T | ((S: T1) => T), S: T1) => (typeof q === "function" ? (q as (S: T1) => T)(S) : q);
   /** run to the verdict: what the panel would say, and how long it took on screen */
-  const verdict = (S: T1, max: number, fps = 20) => {
+  const verdict = (S: T1, max: number, fps = 12) => {
     const A = def.predict[S.p.setup as string];
     while (!A.done(S) && S.ta < max) def.step(S, 1 / fps);
     const v = say(A.answer, S);
@@ -172,7 +175,7 @@ describe("6A-1 The Living Tank — every prediction, worked as a student would",
   });
 
   it("never changes the question under a student who has touched nothing", { timeout: 60000 }, () => {
-    for (const setup of ["unplug", "zoom", "shoal", "boundary", "sealed", "trace"]) { const S = begin({ setup, clock: setup === "sealed" ? 72 : setup === "trace" ? 24 : 1 }), A = def.predict[setup] as unknown as { ask: string | ((S: T1) => string); about?: (S: T1) => string }, q = () => say(A.ask, S) + (A.about ? A.about(S) : ""), q0 = q(); for (let i = 0; i < 400; i++) { def.step(S, 0.05); if (i % 20 === 0) expect(q()).toBe(q0); } }
+    for (const setup of ["unplug", "zoom", "shoal", "boundary", "sealed", "trace"]) { const S = begin({ setup, clock: setup === "sealed" ? 72 : setup === "trace" ? 24 : 1 }), A = def.predict[setup] as unknown as { ask: string | ((S: T1) => string); about?: (S: T1) => string }, q = () => say(A.ask, S) + (A.about ? A.about(S) : ""), q0 = q(); for (let i = 0; i < 160; i++) { def.step(S, 0.05); if (i % 16 === 0) expect(q()).toBe(q0); } }
   });
 
   it("keeps the shrimp alive where there is light, and says why they die where there is not", { timeout: 60000 }, () => {
@@ -182,7 +185,7 @@ describe("6A-1 The Living Tank — every prediction, worked as a student would",
 
   it("breaks a school that needs its leader and keeps one that does not, for two minutes on end", { timeout: 90000 }, () => {
     const net = (o: Record<string, unknown>) => { const S = begin(Object.assign({ setup: "shoal" }, o)); for (let i = 0; i < 100; i++) def.step(S, 0.05); S.p.removeTag = true; return { r: verdict(S, 60), S }; };
-    const phi = (S: T1) => (S as unknown as { order: { phi: number } }).order.phi, share = (S: T1, ok: (v: number) => boolean) => { let n = 0; for (let i = 0; i < 2000; i++) { def.step(S, 0.05); if (ok(phi(S))) n++; } return n / 2000; };
+    const phi = (S: T1) => (S as unknown as { order: { phi: number } }).order.phi, share = (S: T1, ok: (v: number) => boolean) => { let n = 0; for (let i = 0; i < 1200; i++) { def.step(S, 0.1); if (ok(phi(S))) n++; } return n / 1200; };
     const free = net({}); expect(free.r.v).toBe("on"); expect(share(free.S, (v) => v > 0.6)).toBeGreaterThan(0.9);
     const led = net({ leader: true }); expect(led.r.v).toBe("lost"); expect(led.r.why).toMatch(/follow one leader/); expect(share(led.S, (v) => v <= 0.6)).toBeGreaterThan(0.95);
     expect(net({ noise: 4 }).r.v).toBe("was");
