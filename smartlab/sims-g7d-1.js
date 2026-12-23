@@ -811,7 +811,7 @@ function reinVerdict(R) {
   }
   const restK = memo(q => [0, .25, .5, 1, 1.5, 2, 2.5, 3].map(f => [f, f ? parRest('large', { bacteria: f }, q.vol) : 0]), q => String(q.vol));
   const rules = memo(() => [0, 20, 100, 200, 300, 400, 500, 700, 1000, 1500, 2000, 3000].map(r => { const R = reinStart({ landed: 29 }); while (R.y < 1994) reinYear(R, { rule: r, winter: 'hard' }); return [r, R.F + R.M]; }), () => 'r');
-  function waitCard(g, t) { const c = g.ctx; c.save(); c.fillStyle = '#A9B6D3'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = '500 13px "IBM Plex Sans",sans-serif'; kit().wrapText(c, t, g.w / 2, g.h / 2 - 10, g.w - 50, 18, 3); c.restore(); }
+  function waitCard(g, t) { const c = g.ctx; c.clearRect(0, 0, g.w, g.h); c.save(); c.fillStyle = '#A9B6D3'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = '500 13px "IBM Plex Sans",sans-serif'; kit().wrapText(c, t, g.w / 2, g.h / 2 - 10, g.w - 50, 18, 3); c.restore(); }
   function plot2(S, g) {
     const p = S.p, K = kit(), v = S.v, key = (items, note) => K.plotKey(g, items, note);
     if (p.setup === 'limits') {
