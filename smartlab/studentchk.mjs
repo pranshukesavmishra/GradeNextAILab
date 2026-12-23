@@ -11,7 +11,7 @@
               belong to the choice, and no gold ring opens outside the stage;
      RING     pull every gold ring before and after a run.
    node studentchk.mjs [labId] [--shard 0/3]      exits 0 only when clean */
-import { launch, preview, ready } from './harness.mjs';
+import { launch, preview, ready, printed } from './harness.mjs';
 const only = process.argv[2] && !process.argv[2].startsWith('-') ? process.argv[2] : null, sh = process.argv.indexOf('--shard'), [sk, sn] = sh > 0 ? process.argv[sh + 1].split('/').map(Number) : [0, 1], url = preview(), b = await launch(true); let walked = 0, pulled = 0, chose = 0, bad = 0, sums = 0, preds = 0;
 const page = await b.newPage({ viewport: { width: 1300, height: 900 } }), errs = []; page.on('pageerror', e => errs.push(e.message));
 await page.goto(url); await page.waitForFunction(() => window.__R && window.__R.def); await ready(page, true);
@@ -82,15 +82,16 @@ for (const id of ids) {
       }
       window.removeEventListener('error', hear); }
     /* the problems, from wherever the student happens to be */
-    const box = R.nodes.prob, ps = def.problems || []; let sums = 0;
+    const box = R.nodes.prob, ps = def.problems || [], marks = []; let sums = 0;
     if (box && ps.length) {
       const nav = k => { const go = [...box.querySelectorAll('button')].find(q => q.textContent === 'Go to the problems'); if (go) go.click(); [...box.querySelectorAll('.wt-nav button')][k].click(); }, commit = () => { box.querySelector('.prob-num').value = '1'; [...box.querySelectorAll('.prob-input button')].find(b => b.textContent === 'Commit').click(); const u = box.querySelectorAll('.prob-cell u')[1]; return u ? u.textContent.trim() : 'nothing at all'; };
       const push = () => { const rg = [...document.querySelectorAll('.ctl input[type=range]')][0]; if (rg) { rg.value = rg.max; rg.dispatchEvent(new Event('input', { bubbles: true })); } };
+      const fresh = k => { nav(ps.length > 1 && R.probIndex === ps.length - 1 && k ? 0 : 1); for (let n = 0; n < 40 && R.probIndex !== k; n++) nav(R.probIndex < k ? 1 : 0); };      // away and back: problem k, on its own conditions
       for (let k = 0; k < ps.length; k++) {
-        nav(1); if (ps.length > 1) nav(0); const at = R.probIndex, want = commit(); sums++;      // Next, then Back: problem `at`, on its own conditions
+        fresh(k); const at = R.probIndex, want = commit(); sums++; { const q = ps[at]; marks.push({ at, m: R.probTruth, label: q.predict.label, tol: q.predict.tol || 0.05, bold: [...String(q.working || '').matchAll(/<b>(.*?)<\/b>/g)].map(x => x[1].replace(/<[^>]*>/g, '')) }); }
         if (/^(—|nothing|NaN)/.test(want)) out.push('PROBLEM  ' + (at + 1) + ' gives "' + want + '" on its own conditions');
-        for (let t = 0; t < Math.max(1, tabs().length); t++) { nav(1); if (ps.length > 1) nav(0); if (tabs().length) tabs()[t].click(); push(); const got = commit(); sums++; if (got !== want) out.push('PROBLEM  ' + (at + 1) + ' gives "' + got + '" from ' + (tabs().length ? 'tab ' + (t + 1) : 'a moved slider') + ', but "' + want + '" on its own conditions'); }
-        nav(1); if (!(k % 3)) await frame();
+        for (let t = 0; t < Math.max(1, tabs().length); t++) { fresh(k); if (tabs().length) tabs()[t].click(); push(); const got = commit(); sums++; if (got !== want) out.push('PROBLEM  ' + (at + 1) + ' gives "' + got + '" from ' + (tabs().length ? 'tab ' + (t + 1) : 'a moved slider') + ', but "' + want + '" on its own conditions'); }
+        if (!(k % 3)) await frame();
       }
     }
     /* the guided steps: one that asks first waits, and runs when the student reveals the answer or presses Play */
@@ -105,8 +106,9 @@ for (const id of ids) {
       if (st.live && !R.playing) out.push('WALK     "' + st.title + '" is live but stands still');   // Play would pause a step that is already running
       if (st.live || k % 2) b.click(); else R.nodes.playBtn.click(); if (!R.playing) out.push('WALK     "' + st.title + '" does not run when asked to'); if (wt.querySelector('.wt-held')) out.push('WALK     "' + st.title + '" still says it is waiting');
     }
-    return { chose, out: [...new Set(out)], asked, sums, steps, pulled };
+    return { marks, chose, out: [...new Set(out)], asked, sums, steps, pulled };
   });
+  r.marks.forEach(q => { const w = printed(q.bold, q.m, q.tol), any = q.bold.some(v => { return [v, v.replace(/[bm]illion|thousand/gi, '')].some(x => { const u = printed([x], q.m, q.tol); return u.ans && u.ok; }) || q.m === 0 && /zero/i.test(v); }); if (!w.ok && !any) r.out.push('PROBLEM  ' + (q.at + 1) + ' (' + q.label + ') marks its own printed answer "' + w.ans.s + '" wrong: from a clean start the lab gives ' + (+q.m).toPrecision(5)); });
   preds += r.asked; sums += r.sums; walked += r.steps; pulled += r.pulled; chose += r.chose; r.out.forEach(x => { bad++; console.log(x.slice(0, 9) + id + ' · ' + x.slice(9)); });
 }
 errs.forEach(e => { bad++; console.log('ERROR    ' + e); });
