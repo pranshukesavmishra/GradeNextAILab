@@ -18,5 +18,6 @@
   "7D-3": { "id": "g7d-cycles", "file": "sims-g7d-3.js" },
   "7D-4": { "id": "g7d-interactions", "file": "sims-g7d-4.js" },
   "7D-5": { "id": "g7d-disruption", "file": "sims-g7d-5.js" },
-  "7D-6": { "id": "g7d-biodiversity", "file": "sims-g7d-6.js" }
+  "7D-6": { "id": "g7d-biodiversity", "file": "sims-g7d-6.js" },
+  "8F-2": { "id": "g8f-fossils", "file": "sims-g8f-2.js" }
 }
