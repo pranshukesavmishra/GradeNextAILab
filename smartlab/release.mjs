@@ -18,7 +18,7 @@ for (const [code, h] of Object.entries(held)) {
   if (was) {
     fs.writeFileSync('smartlab/' + h.file, was); L = L.slice(0, at[0]) + old.slice(...from) + L.slice(at[1]); touched.add('smartlab/' + h.file);
     for (const f of h.also || []) { fs.writeFileSync('smartlab/' + f, show(live, 'smartlab/' + f)); touched.add('smartlab/' + f); if (!html.includes(tag(f))) html = html.replace(tag(h.file), tag(f) + tag(h.file)); }
-  } else { L = L.slice(0, at[0]) + L.slice(at[1]); html = html.replace(tag(h.file), ''); fs.unlinkSync('smartlab/' + h.file); touched.add('smartlab/' + h.file); }
+  } else { L = L.slice(0, at[0]) + L.slice(at[1]); html = html.replace(tag(h.file), ''); fs.unlinkSync('smartlab/' + h.file); touched.add('smartlab/' + h.file); for (const f of h.also || []) { html = html.replace(tag(f), ''); fs.unlinkSync('smartlab/' + f); touched.add('smartlab/' + f); } }
   fs.writeFileSync(list, L); touched.add(list);
   /* the tests: whatever speaks of a held lab goes, and the live lab's own tests come back */
   let T = fs.readFileSync(tests, 'utf8'); for (const b of blocks(T).reverse()) if (b.title.includes(code)) T = T.slice(0, b.a) + T.slice(b.b);
