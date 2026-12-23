@@ -13,6 +13,7 @@
      hofmann    a water voltameter with two graduated arms and taps
      supply     a bench power supply with a turning knob and two displays
      tray, dropper, bottle, scissors, splint
+     things     a pencil, a grain of rice … a bacterium, a virus, DNA: real things one unit long, for size
    ============================================================ */
 (function () {
   'use strict';
@@ -57,6 +58,26 @@
     g.atom = (e, x, y, z, r) => { const i = N[e]; if (i >= cap[e]) return; W[e].at(i, x, y, z, r); N[e] = i + 1; };
     g.put = (m, x, y, z, q, f) => { f = f == null ? 1 : f; const s = o.s * f; for (const a of (typeof m === 'string' ? A3.MOL[m] : m)) { const v = q ? A3.rot(q, [a[1], a[2], a[3]]) : [a[1], a[2], a[3]]; g.atom(a[0], x + v[0] * s, y + v[1] * s, z + v[2] * s, A3.EL[a[0]].r * o.k * s); } };
     g.done = () => Object.keys(N).forEach(e => W[e].done(N[e])); g.sw = W; return g;
+  };
+
+  /* ---------------- real things, for size ----------------
+     each is built one unit long in its longest direction (or across), lying on z = 0, so a lab scales it by its true size */
+  A3.things = {
+    pencil: (K, g) => { const r = 0.02; K.cyl(r, 0.86, 'gloss', { in: g, at: [-0.5, 0, r], dir: [1, 0, 0], seg: 6, m: { color: '#E8B52A' }, bevel: 0 }); K.cyl(r, 0.09, 'wood', { in: g, at: [0.36, 0, r], dir: [1, 0, 0], r2: 0.006, bevel: 0 }); K.cyl(0.006, 0.05, 'matt', { in: g, at: [0.45, 0, r], dir: [1, 0, 0], r2: 0.0005, bevel: 0, m: { color: '#24262A' } }); K.cyl(r * 1.04, 0.04, 'aluminium', { in: g, at: [-0.53, 0, r], dir: [1, 0, 0] }); K.cyl(r, 0.035, 'rubber', { in: g, at: [-0.56, 0, r], dir: [1, 0, 0], m: { color: '#D77F86' } }); },
+    rice: (K, g) => { const b = K.blob(0.5, () => 1, 'wax', { in: g, at: [0, 0, 0.16], m: { color: '#F3EDDD', roughness: 0.4 } }); b.scale.set(1, 0.32, 0.32); },
+    sand: (K, g) => { K.blob(0.5, (x, y, z) => 0.92 + 0.07 * Math.sin(7 * x + 2) * Math.cos(5 * y) + 0.06 * Math.sin(9 * z + 3 * x), 'glass', { in: g, at: [0, 0, 0.46], m: { color: '#E9C98C', opacity: 0.72, roughness: 0.18 } }); },
+    hair: (K, g) => {                                       // across = 1: a short length of it, with the cuticle's overlapping scales
+      const pr = []; for (let i = 0; i <= 26; i++) { const z = i * 0.13; pr.push([0.5, z], [0.475, z + 0.128]); } K.lathe([[0, 0]].concat(pr, [[0, 3.5]]), 'gloss', { in: g, at: [0, 1.75, 0.5], dir: [0, -1, 0], m: { color: '#5B3A22', roughness: 0.42, clearcoat: 0.35 } }); },
+    redcell: (K, g) => { const p = []; for (let i = 0; i <= 26; i++) { const x = i / 26, h = 0.5 * Math.sqrt(Math.max(0, 1 - x * x)) * (0.207 + 2.003 * x * x - 1.123 * x * x * x * x) * 0.52; p.push([x * 0.5, h]); } K.lathe(p.map(q => [q[0], -q[1]]).concat(p.slice().reverse()), 'tissue', { in: g, at: [0, 0, 0.17], rot: [0.12, 0.08, 0], m: { color: '#B9271F', roughness: 0.35 } }); },     // Evans & Fung's outline
+    bacterium: (K, g) => { const r = 0.2, p = [[0, 0]]; for (let i = 1; i <= 9; i++) { const a = i / 9 * Math.PI / 2; p.push([Math.sin(a) * r, r - Math.cos(a) * r]); } for (let i = 9; i >= 0; i--) { const a = i / 9 * Math.PI / 2; p.push([Math.sin(a) * r, 1 - r + Math.cos(a) * r]); } K.lathe(p, 'tissue', { in: g, at: [-0.5, 0, r * 1.05], dir: [1, 0, 0], m: { color: '#5FA06A', roughness: 0.45 } });
+      for (let i = 0; i < 46; i++) { const u = hsh(i, 1), a = hsh(i, 2) * TAU, x = -0.42 + 0.84 * u, c = Math.cos(a), s = Math.sin(a); if (s < -0.5) continue; K.tube([[x, c * r, r * 1.05 + s * r], [x + 0.02, c * (r + 0.05), r * 1.05 + s * (r + 0.05)], [x + 0.05 * (hsh(i, 3) - 0.3), c * (r + 0.11), r * 1.05 + s * (r + 0.10)]], 0.0035, 'tissue', { in: g, seg: 5, steps: 6, m: { color: '#8CC492' } }); }
+      [0, 1, 2].forEach(k => { const P = []; for (let i = 0; i <= 26; i++) P.push([-0.48 - i * 0.045, (k - 1) * 0.09 * (1 + i * 0.05) + 0.055 * Math.sin(i * 0.75 + k * 2), 0.2 + 0.055 * Math.cos(i * 0.75 + k * 2)]); K.tube(P, 0.0075, 'tissue', { in: g, seg: 6, m: { color: '#A6D3A4' } }); }); },
+    virus: (K, g) => {                                      // a common-cold virus: 60 raised blocks on twenty faces
+      const T = K.T; K.sphere(0.43, 'tissue', { in: g, at: [0, 0, 0.5], m: { color: '#7D6FC4', roughness: 0.5 } }); const n = 180, sw = K.swarm(n, 0.066, 'tissue', { in: g, seg: 14, m: { color: '#FFFFFF', roughness: 0.45 } }), ic = new T.IcosahedronGeometry(1, 0).attributes.position, V3 = i => new T.Vector3(ic.getX(i), ic.getY(i), ic.getZ(i)); let k = 0;
+      for (let f = 0; f < 20; f++) { const a = V3(f * 3), b = V3(f * 3 + 1), c = V3(f * 3 + 2); for (let q = 0; q < 9; q++) { const t = q % 3, ring = Math.floor(q / 3), w = [0.12, 0.12, 0.12]; w[t] += 0.64 - ring * 0.17; w[(t + 1) % 3] += ring * 0.155; const s = w[0] + w[1] + w[2], v = a.clone().multiplyScalar(w[0] / s).addScaledVector(b, w[1] / s).addScaledVector(c, w[2] / s).normalize().multiplyScalar(0.435); sw.at(k, v.x, v.y, 0.5 + v.z, 0.92 + 0.2 * (ring === 0)); sw.tint(k++, ['#9C8CE6', '#C08CD8', '#7FA6E8'][ring]); } } sw.done(); },
+    dna: (K, g) => {                                        // across = 1 (2 nm): ten pairs in a turn of 3.4 nm; two backbones and the pairs between them
+      const N = 60, P = [[], []], off = 2.5; for (let i = 0; i <= N; i++) { const z = (i / N - 0.5) * 5.1, a = z / 1.7 * TAU; [0, off].forEach((o, j) => P[j].push([z, 0.42 * Math.cos(a + o), 0.5 + 0.42 * Math.sin(a + o)])); } const bk = K.swarm(2 * N, 0.105, 'gloss', { in: g, seg: 14, m: { color: '#FFFFFF', roughness: 0.4 } }); P.forEach((q, j) => { for (let i = 0; i < N; i++) { bk.at(j * N + i, q[i][0], q[i][1], q[i][2]); bk.tint(j * N + i, i % 2 ? '#E0762B' : '#D84C38'); } }); bk.done();
+      const C = ['#4C8DE0', '#E0B93A', '#57B56A', '#C966B8']; for (let i = 0; i < N; i += 2) { const a = P[0][i], b = P[1][i], m = a.map((v, q) => (v + b[q]) / 2), k = Math.floor(hsh(i, 1) * 4); K.rod(a, m, 0.05, 'gloss', { in: g, seg: 8, m: { color: C[k] } }); K.rod(m, b, 0.05, 'gloss', { in: g, seg: 8, m: { color: C[k ^ 1] } }); } }
   };
 
   /* a printed plate: lines of text on a small engraved label */
