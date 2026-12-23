@@ -31,7 +31,7 @@
      hot: 44 °C for 3–4 h, 46 °C for 30–60 min, 50 °C for 2–3 min (NITE, Japan's product-safety institute, on low-temperature burns): each °C more halves the time.
      Above 50 °C it shortens more slowly: about 30 s at 55 °C and 5 s at 60 °C (Moritz and Henriques 1947, from memory).
      cold: feeling goes when skin is below about 10 °C (frostnip starts there too); 20 min is the usual limit for a cold pack */
-  const burnTime = Ts => Ts <= 50 ? 2700 * pow(2.1, 46 - Ts) : 2700 * pow(2.1, -4) * pow(1.4, 50 - Ts), HOT = 43, coldTime = Ts => 1200 * pow(2, (Ts - 10) / 3);        // s; the cold rule is [EST]
+  const burnTime = Ts => Ts <= 50 ? 2700 * pow(2.1, 46 - Ts) : 2700 * pow(2.1, -4) * pow(1.4, 50 - Ts), HOT = 43, coldTime = Ts => 1800 * pow(2, (Ts - 10) / 4);        // s; the cold rule is our own school limit [EST]
 
   const DEFAULT = { chem: 'cacl2', solid_g: 25, water_g: 75, layer: 'felt', side: 'both', gel: false, area: 100, holes: 3, extraWater_g: 5, startT: 20, room: 20, wind: false, pocket: false, held: true };
   const norm = d => { const p = Object.assign({}, DEFAULT, d); p.solid_g = clamp(p.solid_g, 0, 200); p.water_g = clamp(p.water_g, 0, 300); p.area = clamp(p.area, 40, 250); p.holes = clamp(p.holes, 0, 20); if (!LAYER[p.layer]) p.layer = 'none'; if (p.layer === 'none') p.side = 'both'; return p; };   // side: the layer is on 'both' faces, or only on the 'back' (away from the skin)
@@ -86,7 +86,7 @@
       s.back = s.T - (s.T - p.room) * (Rin + L.R) / Rout;   // the face away from the hand
       s.probe += (s.surf - s.probe) * (1 - exp(-h / 4));
       if (held) { if (s.skin > HOT) s.burn += h / burnTime(s.skin); if (s.skin < 12) s.chill += h / coldTime(s.skin); if (s.skin < s.minSkin) s.minSkin = s.skin; if (s.skin > s.maxSkin) s.maxSkin = s.skin; }
-      s.hot = s.skin > HOT; s.numb = s.skin < 10; s.done = s.x; s.mass_g = s.mass0 + s.o2_g; s.t += h;
+      s.hot = s.skin > HOT; s.numb = s.skin < 7; s.done = s.x; s.mass_g = s.mass0 + s.o2_g; s.t += h;
     },
     audit(s) { return { energyErr: (s.C * s.T - s.E0 - s.Ein + s.Elost) / max(200, abs(s.Ein), abs(s.Elost)), massErr: s.x < -1e-9 || s.x > 1 + 1e-9 ? 1 : 0, belowFreezing: s.T < pack.freeze(s) - 0.5 }; },
     /* roughly where the liquid would start to freeze: −1.86 °C for each mol of particles a kg */
@@ -215,7 +215,7 @@
   const hold = {
     init: o => ({ t: 0, T: o && o.T != null ? o.T : 32, layers: [32, 34, 35.5, 36.5], harm: 0, numb: false }),
     /* metal block: the outer skin takes its temperature within seconds. layers: skin, under it, deeper, blood; harm 1 = a burn (or cold harm) */
-    step(s, o, dt) { s.T = o && o.T != null ? clamp(o.T, 0, 60) : s.T; const n = min(600, max(1, ceil(dt / 2))), h = dt / n, L = s.layers; for (let i = 0; i < n; i++) { L[0] += ((s.T * 0.95 + L[1] * 0.05) - L[0]) * (1 - exp(-h / 4)); L[1] += (L[0] * 0.55 + L[2] * 0.45 - L[1]) * (1 - exp(-h / 40)); L[2] += (L[1] * 0.35 + CORE * 0.65 - L[2]) * (1 - exp(-h / 150)); s.harm += L[0] > HOT || s.T > HOT ? h / burnTime(s.T) : L[0] < 12 ? h / coldTime(max(s.T, L[0])) : 0; } s.numb = L[0] < 10; s.t += dt; return s; },   // layer mixing [EST], for the picture; harm uses the block's own temperature, as the published times do
+    step(s, o, dt) { s.T = o && o.T != null ? clamp(o.T, 0, 60) : s.T; const n = min(600, max(1, ceil(dt / 2))), h = dt / n, L = s.layers; for (let i = 0; i < n; i++) { L[0] += ((s.T * 0.95 + L[1] * 0.05) - L[0]) * (1 - exp(-h / 4)); L[1] += (L[0] * 0.55 + L[2] * 0.45 - L[1]) * (1 - exp(-h / 40)); L[2] += (L[1] * 0.35 + CORE * 0.65 - L[2]) * (1 - exp(-h / 150)); s.harm += L[0] > HOT || s.T > HOT ? h / burnTime(s.T) : L[0] < 12 ? h / coldTime(max(s.T, L[0])) : 0; } s.numb = L[0] < 7; s.t += dt; return s; },   // layer mixing [EST], for the picture; harm uses the block's own temperature, as the published times do
     /* 'none' | 'slow burn' | 'seconds' | 'cold harm' ; null: too near to call, do not ask */
     answer(T, secs) { if (T > HOT) { const b = burnTime(T); if (b < 10) return secs > 1.5 * b ? 'seconds' : null; const q = secs / b; return q < 0.5 ? 'none' : q > 1.5 ? 'slow burn' : null; } if (T < 12) { const q = secs / coldTime(T); return q < 0.5 ? 'none' : q > 1.5 ? 'cold harm' : null; } return T >= 15 ? 'none' : null; },
     /* the student's two flags for a job of so many minutes → {ok, why} */
