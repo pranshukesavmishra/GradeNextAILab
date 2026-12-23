@@ -28,7 +28,7 @@
     const s = K.screen(w * 0.96, L * 0.985, { in: g, at: [0, 0.0045, o.z0 + L / 2], rot: [Math.PI / 2, 0, 0], px: 320, lit: false, clear: true, rough: 0.6 });
     s.paint('scale', (x, W, H) => {
       const Y = T => H - ((zOf(T) - o.z0) - L * 0.0075) / (L * 0.985) * H, cx = W * (0.5 + 0.17 / 0.96), fs = o.font || W * 0.30; x.strokeStyle = x.fillStyle = INK; x.textBaseline = 'middle'; x.textAlign = 'right';
-      for (let T = Math.ceil(o.lo / o.small) * o.small; T <= o.hi + 1e-9; T += o.small) { const b = Math.abs(T / o.big - Math.round(T / o.big)) < 1e-6; x.lineWidth = b ? 5 : 2.6; const l = b ? W * 0.145 : W * 0.08; [-1, 1].forEach(q => { x.beginPath(); x.moveTo(cx + q * W * 0.10, Y(T)); x.lineTo(cx + q * (W * 0.10 + l), Y(T)); x.stroke(); }); if (b) { x.font = '700 ' + fs + 'px ' + F; x.fillText(String(Math.round(T)), cx - W * 0.10 - l - W * 0.02, Y(T) + fs * 0.05); } }
+      for (let T = Math.ceil(o.lo / o.small) * o.small; T <= o.hi + 1e-9; T += o.small) { const b = Math.abs(T / o.big - Math.round(T / o.big)) < 1e-6; x.lineWidth = b ? 5 : 2.6; const l = b ? W * 0.145 : W * 0.08; [-1, 1].forEach(q => { x.beginPath(); x.moveTo(cx + q * W * 0.10, Y(T)); x.lineTo(cx + q * (W * 0.10 + l), Y(T)); x.stroke(); }); if (b) { x.font = '700 ' + fs + 'px ' + F; x.fillText(String(Math.round(T)), cx - W * 0.10 - l - W * 0.02, Y(T) + fs * 0.05, cx - W * 0.10 - l - W * 0.05); } }
     });
     const top = o.z0 + L - 0.002;
     K.lathe([[0, o.tip - 0.0045], [r * 0.9, o.tip - 0.002], [r * 1.15, o.tip + 0.003], [r * 0.95, o.tip + 0.008], [r, o.tip + 0.012], [r, top - r], [r * 0.6, top], [0, top]], 'glass', { in: g, at: [tx, 0, 0], order: 6, m: { opacity: 0.13 }, seg: 24 });
@@ -81,7 +81,7 @@
     let kn = null;
     if (o.slide !== false) {
       const p = K.screen(w * 0.53, d * 0.9, { in: b, at: [(px0 + px1) / 2, 0, 0.0125], px: 1024, lit: false, clear: true });
-      p.paint('t', (x, W, H) => { const u = v => ((X(v) - (px0 + px1) / 2) / (w * 0.53) + 0.5) * W; x.fillStyle = x.strokeStyle = INK; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = '600 ' + H * 0.17 + 'px ' + F; x.fillText(o.title, W / 2, H * 0.13, W * 0.96);
+      p.paint('t', (x, W, H) => { const u = v => ((X(v) - (px0 + px1) / 2) / (w * 0.53) + 0.5) * W; x.fillStyle = x.strokeStyle = INK; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = '600 ' + H * 0.17 + 'px ' + F; x.textAlign = 'left'; x.fillText(o.title, u(0) - W * 0.01, H * 0.13, W * 0.8); x.textAlign = 'center';
         for (let v = 0; v <= o.max + 1e-9; v += o.small || o.step) { const big = Math.abs(v / o.step - Math.round(v / o.step)) < 1e-6; x.lineWidth = big ? 5 : 3; x.beginPath(); x.moveTo(u(v), H * 0.60); x.lineTo(u(v), H * (big ? 0.71 : 0.67)); x.stroke(); if (big) { x.font = '700 ' + H * 0.19 + 'px ' + F; x.fillText(String(v), u(v), H * 0.84); } } });
       K.box([px1 - px0 + 0.010, 0.0034, 0.0012], 'rubber', { in: b, at: [(px0 + px1) / 2, d * 0.065, 0.0126], bevel: 0.0005 });
       kn = K.group({ in: b, at: [0, d * 0.065, 0.013] }); K.box([0.011, 0.020, 0.009], 'plastic', { in: kn, at: [0, 0, 0.0055], m: { color: '#C8412F' }, bevel: 0.002 }); K.box([0.0012, 0.016, 0.0008], 'plastic', { in: kn, at: [0, 0, 0.0101], m: { color: '#FFFFFF' }, bevel: 0 });
@@ -102,7 +102,7 @@
     const kn = K.group({ in: g, at: [kx, f, kz], rot: [Math.PI / 2, 0, 0] }); K.lathe([[0, 0], [0.0135, 0], [0.0130, 0.009], [0.0115, 0.011], [0, 0.011]], 'plastic', { in: kn, m: { color: '#14181E' }, seg: 40 }); const pt = K.box([0.010, 0.0016, 0.001], 'plastic', { in: kn, at: [0.0070, 0, 0.0112], m: { color: '#FFFFFF' }, bevel: 0 }); void pt;
     const s = K.screen(0.040, 0.022, { in: g, at: [-w * 0.24, f - 0.0008, kz + 0.009], rot: [Math.PI / 2, 0, 0], px: 384 }), nm = K.screen(0.040, 0.012, { in: g, at: [-w * 0.24, f, kz - 0.012], rot: [Math.PI / 2, 0, 0], px: 320, lit: false, clear: true }); nm.paint('n', (x, W, H) => { x.fillStyle = '#F3F1EA'; x.font = '700 ' + H * 0.7 + 'px ' + F; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(o.title, W / 2, H / 2, W); });
     K.keep(K.group({ in: g, at: [0, 0, h / 2] }), w, d, h); g.knob = [o.at[0] + kx, o.at[1] + f - 0.011, kz];
-    g.set = (P, on) => { kn.rotation.y = 0; kn.children.forEach(() => 0); kn.rotation.set(Math.PI / 2, 0, 0); kn.rotateZ(ang(P)); s.paint(P + '|' + on, (x, W, H) => { x.fillStyle = '#081411'; x.fillRect(0, 0, W, H); x.fillStyle = on ? '#FFB27A' : '#8FA39A'; x.font = '600 ' + H * 0.72 + 'px "IBM Plex Mono",monospace'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(P.toFixed(0) + ' W', W / 2, H * 0.54); }); return g; };
+    g.set = (P, on) => { kn.rotation.y = 0; kn.children.forEach(() => 0); kn.rotation.set(Math.PI / 2, 0, 0); kn.rotateZ(ang(P)); s.paint(P + '|' + on, (x, W, H) => { x.fillStyle = '#081411'; x.fillRect(0, 0, W, H); x.fillStyle = on ? '#FFB27A' : '#8FA39A'; x.font = '600 ' + H * 0.72 + 'px "IBM Plex Mono",monospace'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(P.toFixed(0) + ' W', W / 2, H * 0.54, W * 0.92); }); return g; };
     return g;
   };
 
@@ -128,5 +128,5 @@
   };
 
   /* a folded card with a name on it */
-  A3.card = (K, w, h, lines, o) => { const g = K.group(o), b = K.group({ in: g }); b.rotation.x = -0.35; K.box([w, 0.0008, h], 'paper', { in: b, at: [0, 0, h / 2], bevel: 0 }); const s = K.screen(w * 0.96, h * 0.92, { in: b, at: [0, -0.0007, h / 2], rot: [Math.PI / 2, 0, 0], px: 512, lit: false, clear: true }); s.paint(lines.join(), (x, W, H) => { x.fillStyle = INK; x.textAlign = 'center'; x.textBaseline = 'middle'; lines.forEach((t, i) => { x.font = (i ? '500 ' : '700 ') + H * (lines.length > 1 ? (i ? 0.30 : 0.40) : 0.6) + 'px ' + F; x.fillText(t, W / 2, H * (lines.length > 1 ? (i ? 0.76 : 0.32) : 0.54), W * 0.94); }); }); K.box([w, 0.0008, h * 0.9], 'paper', { in: g, at: [0, h * 0.62, h * 0.42], rot: [0.55, 0, 0], bevel: 0 }); g.paint = s.paint; return g; };
+  A3.card = (K, w, h, lines, o) => { const g = K.group(o), b = K.group({ in: g }); b.rotation.x = -0.35; K.box([w, 0.0008, h], 'paper', { in: b, at: [0, 0, h / 2], bevel: 0 }); const s = K.screen(w * 0.96, h * 0.92, { in: b, at: [0, -0.0007, h / 2], rot: [Math.PI / 2, 0, 0], px: 512, lit: false, clear: true }); s.paint(lines.join(), (x, W, H) => { x.fillStyle = INK; x.textAlign = 'center'; x.textBaseline = 'middle'; lines.forEach((t, i) => { x.font = (i ? '500 ' : '700 ') + H * (lines.length > 1 ? (i ? 0.36 : 0.42) : 0.62) + 'px ' + F; x.fillText(t, W / 2, H * (lines.length > 1 ? (i ? 0.76 : 0.32) : 0.54), W * 0.94); }); }); K.box([w, 0.0008, h * 0.9], 'paper', { in: g, at: [0, h * 0.62, h * 0.42], rot: [0.55, 0, 0], bevel: 0 }); g.paint = s.paint; return g; };
 })();

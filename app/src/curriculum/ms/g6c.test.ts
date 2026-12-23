@@ -229,36 +229,89 @@ describe("6C-3 The Heat Transfer Bench — the models", () => {
 });
 
 describe("6C-4 The Specific Heat Investigation — the models", () => {
+  type Cup = { rows: { t: number; T: number; Th: number; Tp: number; E: number; lost: number }[]; C: number; T0: number };
+  type Beach = { rows: { h: number; sand: number[]; sea: number; air: number }[]; balance: { in: number; out: number; stored: number } };
   const M = engine.InsightLab.models["g6c-specific-heat"] as unknown as {
-    MATS: Record<string, { c: number }>;
-    sampleRun: (o: P) => { truth: { t: number; T: number }[]; reads: { t: number; T: number }[]; Ccont: number };
-    analyse: (R: unknown, o: P, w: P) => { raw: number; corr: number };
-    traysRun: (o: P) => { rows: { sand5: number; water: number }[] };
-    beachDay: (o: P) => { sandSwing: number; seaSwing: number };
+    MATS: Record<string, { c: number; liquid?: boolean }>; FIVE: string[]; HEATER: { C: number };
+    NATOM: Record<string, number>; ATOMS: Record<string, { n: number; u: number }>;
+    cupRun: (o: P) => Cup; riseOf: (R: Cup) => number; rowAt: (r: Cup["rows"], t: number) => Cup["rows"][0];
+    known: (p: P) => { k: string; slope: number }[]; verdict: (p: P) => string; BASE: () => P;
+    beachDay: (o: P) => Beach; swing: (v: number[]) => number;
   };
-  const at = (rows: { t: number; T: number }[], t: number) => rows.filter((r) => r.t <= t + 1e-9).pop() as { T: number };
+  const run = (mat: string, m: number, E: number, more: P = {}) => M.cupRun({ mat, m, P: 50, tOn: E / 50, tEnd: E / 50 + 60, ...more });
 
-  it("warms 500 g of water by 7.07 K and 500 g of sunflower oil by 14.8 K with 15 kJ (50 W × 300 s)", () => {
-    const o = (mat: string) => ({ mat, m: 0.5, P: 50, tOn: 300, tEnd: 600, cont: "foam", stir: true });
-    expect(at(M.sampleRun(o("water")).truth, 300).T - 20).toBeCloseTo(7.07, 1);
-    expect(at(M.sampleRun(o("oil")).truth, 300).T - 20).toBeCloseTo(14.8, 1);
+  it("keeps the energy account: heater in = stored in sample, cup and heater + lost to the room, within 0.1 %, at every slider end", () => {
+    M.FIVE.forEach((mat) => [0.2, 0.3, 0.6, 0.8].forEach((m) => ["double", "glass"].forEach((cup) => [2000, 14000].forEach((E) => [15, 35].forEach((T0) => {
+      const R = run(mat, m, E, { cup, T0 }), r = R.rows[R.rows.length - 1], stored = (r.T - T0) * R.C + (r.Th - T0) * M.HEATER.C;
+      expect(Math.abs((stored + r.lost) / r.E - 1)).toBeLessThan(1e-3);
+    })))));
   });
 
-  it("recovers the book c of every material within 1.5 % with the cooling-line correction, and overestimates it without", () => {
-    ["water", "oil", "alu", "copper", "sand"].forEach((mat) => ["foam", "glass"].forEach((cont) => {
-      const o = { mat, m: 0.5, P: 50, tOn: 300, tEnd: 600, cont, stir: true, probe: "digital", dts: 10 };
-      const A = M.analyse(M.sampleRun(o), o, { t1: 60, t2: 300 }), book = M.MATS[mat].c;
-      expect(Math.abs(A.corr / book - 1)).toBeLessThan(0.015);
-      expect(A.raw).toBeGreaterThan(book);
-    }));
+  it("never heats a sample past its thermometer's scale, nor water near boiling, with the largest energy in the smallest mass", () => {
+    M.FIVE.forEach((mat) => expect(Math.max(...run(mat, 0.3, 12000).rows.map((r) => r.Tp))).toBeLessThan(100));
+    expect(20 + M.riseOf(run("water", 0.2, 14000))).toBeLessThan(40);
+    expect(20 + M.riseOf(run("oil", 0.2, 14000))).toBeLessThan(55);
+    ["water", "oil"].forEach((mat) => ["double", "glass"].forEach((cup) => expect(Math.max(...run(mat, 0.2, 24000, { P: 80, tOn: 300, tEnd: 340, T0: 35, cup }).rows.map((r) => r.T))).toBeLessThan(mat === "water" ? 62 : 95)));
   });
 
-  it("keeps a lamp-heated sand tray far hotter near its surface than a water tray, and swings a beach 30× more than the sea", () => {
-    const r = M.traysRun({ I: 600, depth: 0.03, tEnd: 900 }).rows.pop() as { sand5: number; water: number };
-    expect(r.sand5 - 20).toBeGreaterThan(3 * (r.water - 20));
-    const B = M.beachDay({ S: 900, mix: 5 });
-    expect(B.sandSwing).toBeGreaterThan(25);
-    expect(B.sandSwing / B.seaSwing).toBeGreaterThan(20);
+  it("orders the five materials by their specific heat: 500 g with 10 kJ warm 4.7, 9.7, 20, 37 and 42 °C", () => {
+    const rise = M.FIVE.map((k) => M.riseOf(run(k, 0.5, 10000)));
+    [4.7, 9.7, 20.1, 36.6, 41.6].forEach((v, i) => expect(rise[i]).toBeCloseTo(v, 0));
+    // against ΔT = Q/(mc) with nothing lost: within the cup's, the heater's and the room's share
+    M.FIVE.forEach((k, i) => { const ideal = 10000 / (0.5 * M.MATS[k].c); expect(rise[i] / ideal).toBeLessThan(1); expect(rise[i] / ideal).toBeGreaterThan(0.78); });
+  });
+
+  it("halves the warming when the mass doubles (within 4 %), and makes equal cups equal", () => {
+    expect(M.riseOf(run("water", 0.3, 12000)) / M.riseOf(run("water", 0.6, 12000))).toBeCloseTo(1.96, 1);
+    expect(M.riseOf(run("oil", 0.4, 12000))).toBe(M.riseOf(run("oil", 0.4, 12000)));
+  });
+
+  it("spoils the test so that oil seems to warm less than water, and mends it so that oil warms about twice as much", () => {
+    const five = (mat: string, m: number, P: number) => M.riseOf(M.cupRun({ mat, m, P, tOn: 300, tEnd: 340 })), A = five("water", 0.3, 50);
+    expect(five("oil", 0.6, 30)).toBeLessThan(A);
+    expect(five("oil", 0.3, 50) / A).toBeCloseTo(2.03, 1);
+    const p = M.BASE();
+    expect(M.verdict(p)).toBe("mixed");
+    expect(M.verdict({ ...p, bM: 0.3, bP: 50 })).toBe("fair");
+    expect(M.verdict({ ...p, bM: 0.3, bP: 50, quest: "mass" })).toBe("other");
+    expect(M.verdict({ ...p, bM: 0.3, bP: 50, bMat: "water" })).toBe("none");
+  });
+
+  it("lets the thermometer climb 0.9 °C more after switch-off, for about half a minute, then cool slowly", () => {
+    const R = M.cupRun({ mat: "water", m: 0.2, P: 100, tOn: 180, tEnd: 480 }), at = (t: number) => M.rowAt(R.rows, t).Tp, top = Math.max(...R.rows.map((r) => r.Tp)), when = R.rows.find((r) => r.Tp === top)!.t;
+    expect(top - at(180)).toBeCloseTo(0.93, 1);
+    expect(when - 180).toBeGreaterThan(20); expect(when - 180).toBeLessThan(40);
+    expect((at(240) - at(480)) / 4).toBeLessThan(0.3);                                  // °C a minute, against 6.8 while heating
+  });
+
+  it("separates the known materials by the steepness of their lines, at every mass on offer", () => {
+    const s = M.known({ aM: 0.5 }).map((q) => q.slope);
+    [1.4, 2.9, 6.0, 10.9, 12.3].forEach((v, i) => expect(s[i]).toBeCloseTo(v, 0));
+    [0.4, 0.6, 0.8].forEach((aM) => { const k = M.known({ aM }).map((q) => q.slope); for (let i = 1; i < 5; i++) expect(k[i] / k[i - 1]).toBeGreaterThan(1.1); });
+  });
+
+  it("counts atoms rightly: the same tiny mass of each, and 25 J/K for every mole of atoms in water and the metals", () => {
+    Object.values(M.ATOMS).forEach((a) => expect(Math.abs((a.n * a.u) / 2540 - 1)).toBeLessThan(0.02));
+    ["water", "alu", "iron", "copper"].forEach((k) => expect(M.MATS[k].c / 1000 / (M.NATOM[k] * 1e22) * 6.022e23).toBeCloseTo(24.7, 0));
+  });
+
+  it("settles into a day at the beach: sand 48 °C at 1 pm, the 5 m sea changing by 0.6 °C, the day's heat gone by 27 cm", () => {
+    const B = M.beachDay({ S: 900, mix: 5 }), top = B.rows.map((r) => r.sand[0]), hot = Math.max(...top);
+    expect(hot).toBeCloseTo(48, 0);
+    expect(B.rows[top.indexOf(hot)].h).toBeGreaterThan(12); expect(B.rows[top.indexOf(hot)].h).toBeLessThan(14);
+    expect(M.swing(B.rows.map((r) => r.sea))).toBeCloseTo(0.62, 1);
+    expect(M.swing(B.rows.map((r) => r.sand[26]))).toBeGreaterThan(1); expect(M.swing(B.rows.map((r) => r.sand[28]))).toBeLessThan(1);
+  });
+
+  it("balances the sand's day and stays believable at every end: no sand past 60 °C, none below 10 °C, more waves a steadier sea", () => {
+    [300, 1100].forEach((S) => [0.5, 10].forEach((mix) => ["dry", "wet"].forEach((sand) => {
+      const B = M.beachDay({ S, mix, sand }), all = B.rows.flatMap((r) => r.sand), b = B.balance;
+      expect(Math.abs(b.in - b.out - b.stored) / b.in).toBeLessThan(0.02);
+      expect(Math.max(...all)).toBeLessThan(60); expect(Math.min(...all)).toBeGreaterThan(10);
+      expect(Math.abs(B.rows[0].sea - B.rows[B.rows.length - 1].sea)).toBeLessThan(0.1);
+    })));
+    const sea = (mix: number) => M.swing(M.beachDay({ S: 900, mix }).rows.map((r) => r.sea));
+    expect(sea(0.5)).toBeGreaterThan(5 * sea(5));
   });
 });
 
