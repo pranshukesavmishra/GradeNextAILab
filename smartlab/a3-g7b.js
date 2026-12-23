@@ -198,7 +198,7 @@
     const g = K.group(o), r = o.r || 0.045, h = r * 1.9; K.cyl(r * 1.28, 0.008, 'wood', { in: g, m: { color: '#A9743F' }, bevel: 0.002 }); K.lathe([[0, 0.008], [r * 0.62, 0.008], [r * 0.80, 0.017], [r * 0.83, 0.017], [r * 0.66, 0.0095], [0, 0.0095]], 'glass', { in: g, order: 3, m: { opacity: 0.22 } }); g.heap = A.powder(K, r * 0.50, r * 0.17, o.colour || '#F4F3EE', { in: g, at: [0, 0, 0.0096] });
     const d = K.group({ in: g, at: [0, 0, 0.008] }), P = [[r * 1.08, 0], [r * 1.08, h * 0.52]]; for (let i = 1; i <= 10; i++) { const a = i / 10 * Math.PI / 2; P.push([r * 1.08 * Math.cos(a), h * 0.52 + r * 1.0 * Math.sin(a)]); } K.lathe(P, 'glass', { in: d, order: 5, m: { opacity: 0.08, userData: { rim: 0.75 } } }); K.sphere(r * 0.16, 'glass', { in: d, at: [0, 0, h * 0.52 + r * 1.14], order: 5, m: { opacity: 0.3 } });
     const t = K.screen(r * 1.5, r * 0.44, { in: g, at: [0, -r * 1.30, r * 0.20], rot: [Math.PI / 2 - 0.35, 0, 0], px: 420, lit: false }); t.paint('t', (x, W1, H) => { x.fillStyle = '#F6D64A'; x.fillRect(0, 0, W1, H); x.fillStyle = INK; x.font = '800 ' + H * 0.62 + 'px ' + F; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('BENCH 4', W1 / 2, H * 0.55, W1 * 0.92); });
-    g.lift = z => { d.position.z = 0.008 + z; d.position.x = z * 0.9; d.rotation.y = z * 1.4; return g; }; K.contact(r * 1.8, { in: g }); return g;
+    g.bare = () => { d.visible = false; return g; }; g.glass = d; g.lift = z => { d.position.z = 0.008 + z; d.position.x = z * 0.9; d.rotation.y = z * 1.4; return g; }; K.contact(r * 1.8, { in: g }); return g;
   };
   /* a sleeve packed with crushed ice that slides over a tube; its origin is its lower edge */
   A.iceJacket = (K, r, h, o) => {
