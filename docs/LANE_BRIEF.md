@@ -33,7 +33,7 @@ the two `node_modules` from the main checkout. Never run `playwright install`; t
    grep their exported names; memory.md §4 describes each.
 
 ## 2. Files you own — touch nothing else
-- `smartlab/a3-g<u>.js` (your unit's GL3 apparatus, `window.A3.<name> = (K, o) => group`); `art-g<u>*.js` is the old 2D library: delete a function when nothing calls it any more
+- `smartlab/a3-g<u>.js` (your unit's GL3 apparatus, `window.A3_6B.<name> = (K, o) => group`, the name of YOUR unit: two units that shared one name overwrote each other); `art-g<u>*.js` is the old 2D library: delete a function when nothing calls it any more
 - `smartlab/sims-g<u>-<n>.js` (one lab each, `<u>` like `6c`)
 - your block in `smartlab/index.html` (between `<!-- unit 6C … -->` and `<!-- end 6C -->`; art first)
 - `app/src/curriculum/ms/g<u>.ts` (catalogue rows) and `app/src/curriculum/ms/g<u>.test.ts` (model tests)

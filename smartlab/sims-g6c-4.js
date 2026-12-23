@@ -218,7 +218,7 @@
 
   /* one station: the cup, what is in it, its heater and its tall thermometer. The bulb and the heater reach into the sample. */
   function station(K, o) {
-    const A = window.A3, M = MATS[o.mat], r = o.r, h = o.h, glass = o.cup === 'glass', z0 = 0.006; let z = z0, level = 0, v = null;
+    const A = window.A3_6C, M = MATS[o.mat], r = o.r, h = o.h, glass = o.cup === 'glass', z0 = 0.006; let z = z0, level = 0, v = null;
     if (glass) { v = K.beaker(r, h + 0.012, { at: [o.x, 0, 0] }); } else { const d = A.dcup(K, { at: [o.x, 0, 0], r, h }); v = d.v; }
     if (M.liquid) { level = z0 + o.m / M.rho / (Math.PI * r * r * 0.965); if (!o.atoms) v.fill(level, LIQ[o.mat][0], LIQ[o.mat][1]); }
     else { level = z0 + slabH(o.mat, o.m); if (!o.atoms) A.slab(K, K.mat(...LOOK[o.mat]), RM, level - z0, { at: [o.x, 0, z0], holes: [[-0.012, 0.0062], [0.0128, 0.0046]] }); }
@@ -236,7 +236,7 @@
   function drawMaterial(S, g) {
     const p = S.p, K0 = kit(), G = window.GL3, atoms = p.look === 'atoms', X = i => (i - 2) * 0.124, tOn = tOnOf(p), nar = g.w < 560;
     const sc = G.scene(S, ['mat', p.m, p.look].join(), K => {
-      const A = window.A3; K.lab({ w: 1.5, d: 0.75 });
+      const A = window.A3_6C; K.lab({ w: 1.5, d: 0.75 });
       const st = FIVE.map((k, i) => station(K, { x: X(i), mat: k, m: p.m, r: 0.052, h: 0.096, atoms, th: { len: 0.165, lo: 10, hi: 100, big: 20, small: 5 } }));
       rail(K, -0.325, 0.325, 0.27, FIVE.map((_, i) => X(i) + 0.006));
       st.forEach(s => lead(K, s.ht.end, [s.tubeX - 0.02, 0.10, 0.012])); K.box([0.60, 0.024, 0.016], 'plastic', { at: [0, 0.11, 0.008], m: { color: '#3B4654' }, bevel: 0.003 }); K.cable([[0.30, 0.11, 0.008], [0.36, 0.06, 0.004], [0.34, -0.15, 0.004], [0.20, -0.18, 0.012]], '#2A2F38', { r: 0.0022 });
@@ -260,7 +260,7 @@
   function drawMass(S, g) {
     const p = S.p, K0 = kit(), G = window.GL3, tOn = tOnOf(p), nar = g.w < 560, xs = [-MX, MX];
     const sc = G.scene(S, ['mass', p.liq, p.mA, p.mB].join(), K => {
-      const A = window.A3; K.lab({ w: 1.3, d: 0.7 });
+      const A = window.A3_6C; K.lab({ w: 1.3, d: 0.7 });
       const st = [p.mA, p.mB].map((m, i) => station(K, { x: xs[i], mat: p.liq, m, r: MR, h: MH, th: { len: 0.20, lo: 15, hi: mHi(p), big: 5, small: 1, w: 0.054, r: 0.0042, font: 74 } }));
       rail(K, -0.245, 0.245, 0.305, xs.map(x => x + 0.006)); st.forEach(s => lead(K, s.ht.end, [s.tubeX - 0.05, 0.10, 0.004]));
       ['A', 'B'].forEach((t, i) => A.card(K, 0.100, 0.034, ['Cup ' + t, g0(i ? p.mB : p.mA) + ' of ' + (p.liq === 'oil' ? 'oil' : 'water')], { at: [xs[i], -0.090, 0] }));
@@ -285,7 +285,7 @@
   function drawPlan(S, g) {
     const p = S.p, K0 = kit(), G = window.GL3, nar = g.w < 560;
     const sc = G.scene(S, ['plan', p.bMat, p.bM, p.bCup].join(), K => {
-      const A = window.A3; K.lab({ w: 1.3, d: 0.7 }); const th = { len: 0.185, lo: 10, hi: 90, big: 10, small: 2, w: 0.048, r: 0.004 };
+      const A = window.A3_6C; K.lab({ w: 1.3, d: 0.7 }); const th = { len: 0.185, lo: 10, hi: 90, big: 10, small: 2, w: 0.048, r: 0.004 };
       const st = [{ x: -PX, mat: A0.mat, m: A0.m, cup: A0.cup }, { x: PX, mat: p.bMat, m: p.bM, cup: p.bCup }].map(o => station(K, Object.assign(o, { r: PR, h: 0.096, th })));
       rail(K, -0.275, 0.275, 0.295, [-PX + 0.006, PX + 0.006]);
       ['A', 'B'].forEach((t, i) => A.card(K, 0.104, 0.034, [t + ': ' + (i ? MATS[p.bMat].name : MATS[A0.mat].name), g0(i ? p.bM : A0.m)], { at: [i ? PX + 0.030 : -PX - 0.030, -0.092, 0] }));
@@ -316,7 +316,7 @@
   function drawCollect(S, g) {
     const p = S.p, K0 = kit(), G = window.GL3, nar = g.w < 560, you = p.who === 'you';
     const sc = G.scene(S, ['col', p.cMat, p.cM, p.who].join(), K => {
-      const A = window.A3; K.lab({ w: 1.3, d: 0.7 }); const st = station(K, { x: CX, mat: p.cMat, m: p.cM, r: 0.052, h: 0.096, th: CTH }); rail(K, CX - 0.09, CX + 0.10, 0.33, [CX + 0.006]);
+      const A = window.A3_6C; K.lab({ w: 1.3, d: 0.7 }); const st = station(K, { x: CX, mat: p.cMat, m: p.cM, r: 0.052, h: 0.096, th: CTH }); rail(K, CX - 0.09, CX + 0.10, 0.33, [CX + 0.006]);
       const d = A.dial(K, { at: [CX - 0.106, -0.062, 0], lo: 20, hi: 120, title: 'HEATER' }); K.cable([st.ht.end, [st.ht.end[0] - 0.02, 0.01, st.ht.end[2] + 0.010], [CX - 0.075, 0.03, 0.07], [CX - 0.106, 0.02, 0.010], [CX - 0.106, -0.036, 0.02]], '#2A2F38', { r: 0.0015 });
       const w = K.meter(you ? 'STOPWATCH' : 'DATA LOGGER', { at: [CX + 0.105, -0.055, 0], w: 0.090, h: 0.056 }), cb = A.clipboard(K, { at: [0.180, 0.02, 0], w: 0.25, h: 0.335, px: 1000 });
       if (!you) K.cable([[CX + 0.03, 0.004, 0.115], [CX + 0.055, 0.03, 0.10], [CX + 0.09, 0.02, 0.02], [CX + 0.10, -0.02, 0.02]], '#2A2F38');
@@ -365,7 +365,7 @@
   function drawAnalyze(S, g) {
     const p = S.p, K0 = kit(), G = window.GL3, nar = g.w < 560, EX = nar ? 0 : 0.115, KN = known(p);
     const sc = G.scene(S, ['can', p.can, p.aM, nar].join(), K => {
-      const A = window.A3; K.lab({ w: 1.4, d: 0.75 }); const cx = nar ? 0.095 : -0.172, cg = K.group({ at: [0, nar ? -0.105 : 0, 0] }), r = 0.040, h = 0.085;
+      const A = window.A3_6C; K.lab({ w: 1.4, d: 0.75 }); const cx = nar ? 0.095 : -0.172, cg = K.group({ at: [0, nar ? -0.105 : 0, 0] }), r = 0.040, h = 0.085;
       K.lathe([[0, 0], [r - 0.002, 0], [r, 0.002], [r, h - 0.002], [r + 0.0015, h], [r - 0.001, h + 0.0015], [0, h - 0.001]], 'steel', { in: cg, at: [cx, 0, 0] }); const wrap = K.screen(0.12, 0.05, { in: cg, at: [cx, 0, 0.045], px: 512, lit: false, clear: true }); wrap.geometry.dispose(); wrap.geometry = new K.T.CylinderGeometry(r + 0.0006, r + 0.0006, 0.056, 48, 1, true, -1.25, 2.5).rotateX(Math.PI / 2).rotateZ(Math.PI * 0); wrap.position.set(cx, 0, 0.045); wrap.rotation.set(0, 0, 0);
       wrap.paint(p.can + p.aM, (x, W, H) => { x.fillStyle = '#F6EFD8'; x.fillRect(0, 0, W, H); x.fillStyle = '#B3261E'; x.fillRect(0, 0, W, H * 0.12); x.fillRect(0, H * 0.88, W, H * 0.12); x.fillStyle = '#1D2530'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = '700 ' + H * 0.34 + 'px "IBM Plex Sans",sans-serif'; x.fillText('CAN ' + p.can, W / 2, H * 0.40); x.font = '600 ' + H * 0.17 + 'px "IBM Plex Sans",sans-serif'; x.fillText(g0(p.aM) + ', sealed', W / 2, H * 0.68); });
       const ht = A.heater(K, { in: cg, tip: [cx - 0.012, 0, 0.02], h: 0.085 }), e = K.probe([cx + 0.014, 0.004, 0.03], [0.10, 0.08, 1], 0.115, { in: cg }), m = K.meter('PROBE IN THE CAN', { in: cg, at: [cx - (nar ? 0.155 : 0.098), -0.030, 0], rot: [0, 0, 0.18], w: 0.098, h: 0.060 });
@@ -432,7 +432,7 @@
 
       const FN = 260, fg = new T.BufferGeometry(), fp = new Float32Array((FN + 1) * 6), fi = []; for (let n = 0; n <= FN; n++) { const y = n < 110 ? GY * n / 110 : GY + 28 * Math.pow((n - 110) / 150, 1.8), x = coast(y), k = 1 + (y - GY > 0 ? (y - GY) * 0.55 : 0), a = k * (0.012 * Math.sin(y * 7 + 0.6) + 0.006 * Math.sin(y * 17 + 2)); fp.set([x - 0.040 * k + a, y, 0.013, x + 0.050 * k + a * 0.5 + 0.006 * k * Math.sin(y * 23), y, 0.004], n * 6); if (n < FN) fi.push(n * 2, n * 2 + 1, n * 2 + 2, n * 2 + 1, n * 2 + 3, n * 2 + 2); } fg.setAttribute('position', new T.BufferAttribute(fp, 3)); fg.setIndex(fi); const foam = K.mesh(fg, new T.MeshBasicMaterial({ color: '#F6FBFC', transparent: true, opacity: 0.85, side: T.DoubleSide, depthWrite: false }), { cast: false, order: 6 });
       const GN = 3200, grains = K.swarm(GN, 0.0075, new T.MeshBasicMaterial({ color: '#FFF3A6', toneMapped: false }), { cast: false, seg: 10 }), rain = K.swarm(70, 0.0075, new T.MeshBasicMaterial({ color: '#FFF3A6', toneMapped: false }), { cast: false, seg: 10 }), back = K.swarm(80, new T.CylinderGeometry(0.0004, 0.0085, 0.055, 10).rotateX(Math.PI / 2), new T.MeshBasicMaterial({ color: '#FFFFFF', toneMapped: false }), { cast: false });
-      const glit = K.swarm(150, new T.PlaneGeometry(1, 0.10), new T.MeshBasicMaterial({ color: '#FFF6D8', transparent: true, opacity: 0.85, depthWrite: false, toneMapped: false }), { cast: false, order: 4 }), hc = window.A3.clipboard(K, { at: [-0.20, 0.80, landAt(-0.20, 0.80) - 0.02], w: 0.26, h: 0.30, lean: 0.25, px: 512 });
+      const glit = K.swarm(150, new T.PlaneGeometry(1, 0.10), new T.MeshBasicMaterial({ color: '#FFF6D8', transparent: true, opacity: 0.85, depthWrite: false, toneMapped: false }), { cast: false, order: 4 }), hc = window.A3_6C.clipboard(K, { at: [-0.20, 0.80, landAt(-0.20, 0.80) - 0.02], w: 0.26, h: 0.30, lean: 0.25, px: 512 });
       // the sea bed: a line of shell and pebble between the water and the sand below it
       K.tube(Array.from({ length: 30 }, (_, i) => { const x = SX0 + (GX + 0.6 - SX0) * i / 29; return [x, -0.006, landAt(x, 0)]; }), 0.0055, 'matt', { steps: 90, seg: 6, m: { color: '#7A5F3C' }, cast: false });
       // things people leave on a beach
@@ -587,8 +587,8 @@
       P.clip(() => { KN.forEach((q, i) => P.area([[i - 0.32, q.slope], [i + 0.32, q.slope]], 0, g.alpha(COL[q.k], 0.75))); P.hline(sl, '#FFD36B', [5, 3]); }); KN.forEach((q, i) => P.tag(i, 0.55, q.slope.toFixed(1), '#05080F', 'center')); P.tag(-0.5, P.cfg.ymax * 0.93, 'dashed: your line, ' + sl.toFixed(1), '#FFD36B'); return;
     }
     const E = Math.min(S.ts * PWR, p.E * 1000), P = g.Plot({ xmin: 0, xmax: 110, ymin: 0, ymax: 1.2, pad: { t: 16, l: 56 }, xlabel: 'atoms in the same tiny piece of each metal', ylabel: 'J to warm 1 g by 1 °C', xticks: [0, 20, 40, 60, 80, 100], xfmt: f0, yfmt: v => v.toFixed(1) }).frame();
-    P.clip(() => { P.line([[0, 0], [110, 110 * 24.94 / TINY]], g.alpha('#E8EEF8', 0.45), 1.2, [4, 3]); if (E > 1500) METALS.forEach(k => { const r = now(S, k), q = (r.E - r.lost - (r.Th - 20) * HEATER.C - (r.T - 20) * CUPS.double.C) / (r.T - 20) / (p.m * 1000); P.dot(ATOMS[k].n, q, 6, COL[k], '#05080F'); P.tag(ATOMS[k].n + 3, q + (k === 'copper' ? -0.07 : k === 'iron' ? 0.03 : 0), MATS[k].name + ' ' + q.toFixed(2), T.text); }); });
-    P.tag(3, 1.12, E > 1500 ? 'metals: more atoms to shake, more energy for each degree' : 'the points appear once the cups have warmed', T['text-3']); if (E > 1500) P.tag(3, 1.02, 'water needs 4.2: its molecules also cling to each other', T['text-3']); if (E > 1500) P.tag(3, 0.92, 'oil needs 2.0: its long chains bend and twist as well', T['text-3']);
+    P.clip(() => { P.line([[0, 0], [110, 110 * 24.94 / TINY]], g.alpha('#E8EEF8', 0.45), 1.2, [4, 3]); if (E > 1500) METALS.forEach(k => { const r = now(S, k), q = (r.E - r.lost - (r.Th - 20) * HEATER.C - (r.T - 20) * CUPS.double.C) / (r.T - 20) / (p.m * 1000); P.dot(ATOMS[k].n, q, 6, COL[k], '#05080F'); P.tag(ATOMS[k].n + (k === 'alu' ? 6 : 3), q + (k === 'copper' ? -0.07 : k === 'iron' ? 0.03 : -0.11), MATS[k].name + ' ' + q.toFixed(2), T.text, k === 'alu' ? 'right' : 'left'); }); });
+    P.tag(3, 1.12, E > 1500 ? (g.w < 460 ? 'metals: more atoms, more energy' : 'metals: more atoms to shake, more energy for each degree') : 'the points appear once the cups have warmed', T['text-3']); if (E > 1500) P.tag(3, 1.02, g.w < 460 ? 'water 4.2: its molecules cling too' : 'water needs 4.2: its molecules also cling to each other', T['text-3']); if (E > 1500) P.tag(3, 0.92, g.w < 460 ? 'oil 2.0: its long chains bend too' : 'oil needs 2.0: its long chains bend and twist as well', T['text-3']);
   }
 
   /* ============================================================
