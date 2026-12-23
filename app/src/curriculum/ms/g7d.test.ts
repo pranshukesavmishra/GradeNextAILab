@@ -139,9 +139,24 @@ describe("7D-2 Food Webs and Energy Flow — the models", () => {
     expect(M.pyramidAnswer({ place: "channel", show: "grams", days: 10 })).toBe("animals");
     expect(M.pyramidAnswer({ place: "channel", show: "grams", days: 365 })).toBe("algae");
   });
+  it("the jar (Harvey 1950, as quoted: 4 g standing): 0.45 g a day gives 164 g in a year, 0.5 g a day empties it in three weeks", () => {
+    const at = (take: number, t: number) => M.jarAt(p({ setup: "pyramid" }), take, t);
+    expect(at(0.45, 365).got).toBeCloseTo(164.25, 1); expect(at(0.45, 365).left).toBeCloseTo(4, 6); expect(at(0.45, 365).bare).toBe(false);
+    expect(at(0.5, 365).bare).toBe(true); expect(at(0.5, 365).bareDay).toBeGreaterThan(20); expect(at(0.5, 365).bareDay).toBeLessThan(23); expect(at(0.5, 365).got).toBeLessThan(12);
+    expect(at(4, 365).got).toBeLessThan(5); expect(at(0.4, 365).got).toBeCloseTo(146, 0);
+  });
+  it("one chick for a day eats about 80, five for 16 days about 8,000, ten nests about 80,000 (Tallamy: 390 to 570 a day for a brood)", () => {
+    const n = (o: Any) => M.PREDICT.ten.answer({ p: p({ setup: "ten", ...o }) });
+    expect([n({ brood: "one", nestDays: 1 }), n({ nestDays: 2 }), n({}), n({ brood: "ten" })]).toEqual(["a", "b", "c", "d"]);
+  });
+  it("each of the four answers about the two domes is right in one of the four settings of light and food", () => {
+    const q = (light: number, food: boolean) => M.PREDICT.roles.answer({ p: p({ light, food }) });
+    expect([q(1, true), q(1, false), q(0, true), q(0, false)]).toEqual(["both", "L", "R", "none"]);
+  });
+
   it("every prediction has its answer among the options, at the ends of the controls", () => {
     const val = (f: Any, S: Any) => (typeof f === "function" ? f(S) : f);
-    const sets: Any[] = [{}, { kind: "dead", bacteria: false }, { kind: "kelp", light: 0 }, { setup: "web" }, { setup: "web", stars: true, otters: true, years: 6 }, { setup: "web", urchins: false }, { setup: "levels" }, { setup: "levels", m_whale: 1, m_otter: 2 }, { setup: "ten", leaf: 0 }, { setup: "ten", leaf: 200 }, { setup: "ten", animal: "chickadee" }, { setup: "ten", view: "nest" }, { setup: "pyramid", days: 65 }, { setup: "pyramid", place: "springs", show: "energy" }];
+    const sets: Any[] = [{}, { pair: "dead" }, { pair: "dead", bl: false }, { left: "kelp", right: "urchin", light: 0, food: true }, { setup: "web" }, { setup: "web", stars: true, otters: true, years: 6 }, { setup: "web", urchins: false }, { setup: "levels" }, { setup: "levels", m_whale: 1, m_otter: 2 }, { setup: "levels", sun: false }, { setup: "levels", lv: "dinner", m_you: 0 }, { setup: "levels", lv: "dinner", m_you: 3 }, { setup: "ten", view: "chamber", leaf: 0 }, { setup: "ten", view: "chamber", leaf: 200 }, { setup: "ten", view: "chamber", animal: "chickadee" }, { setup: "ten" }, { setup: "ten", brood: "ten" }, { setup: "ten", brood: "one", nestDays: 1 }, { setup: "pyramid" }, { setup: "pyramid", days: 5 }, { setup: "pyramid", place: "springs" }, { setup: "pyramid", pv: "tower", days: 65 }, { setup: "pyramid", pv: "tower", place: "springs", show: "energy" }];
     sets.forEach((o) => { const S = { p: p(o) }, q = M.PREDICT[S.p.setup], ids = val(q.options, S).map((x: Any) => x.v); expect(ids).toContain(q.answer(S)); expect(val(q.ask, S)).not.toMatch(/undefined|NaN|null/); expect(q.why(S)).not.toMatch(/undefined|NaN|null/); });
   });
 });
