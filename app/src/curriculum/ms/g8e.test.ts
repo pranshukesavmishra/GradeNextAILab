@@ -207,6 +207,17 @@ describe("8E-2 Seasons — the models", () => {
     near(M.sun(m.far, {}).km, 152.09, 0.05);
   });
 
+  it("sets a task after each verdict that is open at the start and can be done with the lab's own controls", () => {
+    const got = (setup: string, o: Any) => L.GOAL[setup].got(P({ setup, ...o }));
+    for (const setup of ["tilt", "angle", "hemispheres", "solstice"]) expect(got(setup, {})).toBe(false);
+    expect(got("tilt", { lean: 0 })).toBe(false);
+    expect(got("tilt", { lean: 0, stretch: 20 })).toBe(true);
+    expect(got("angle", { place: "free", lat: 64.8, date: D.dec })).toBe(true);
+    expect(got("hemispheres", { date: D.mar })).toBe(true);
+    expect(got("solstice", { place: "free", lat: 23.4, date: D.jun })).toBe(true);
+    expect(got("solstice", { place: "free", lat: 0, date: D.jun })).toBe(false);
+  });
+
   it("gives USNO's day lengths: Los Angeles 9 h 53 min and 14 h 25 min, Utqiaġvik none and all day", () => {
     const light = (lat: number, d: number) => M.dayLength(lat, M.sun(d + 0.5, {}).dec);
     near(light(34.05, D.dec), 9 + 53 / 60, 0.03);
