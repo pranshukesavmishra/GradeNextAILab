@@ -613,7 +613,7 @@
   }
   const SIDE = { hair: 1, cell: -1, germ: 1, virus: -1 }, THICK = { hair: 1, cell: 0.30, germ: 1, virus: 1 }, HALFX = { hair: 0.5, cell: 0.5, germ: 1.08, virus: 0.52 };
   function drawCut(S, g) {
-    const p = S.p, K0 = kit(), G = G3(), nar = g.w < 560, N = lastOf(S), deep = S.n >= 8, TW = nar ? 0.36 : 0.56, TY = -0.150, TH1 = nar ? 0.048 : 0.046, PZ = RP + 0.002; S._nar = nar;
+    const p = S.p, K0 = kit(), G = G3(), nar = g.w < 640, N = lastOf(S), deep = S.n >= 8, TW = nar ? 0.36 : 0.56, TY = -0.150, TH1 = nar ? 0.048 : 0.046, PZ = RP + 0.002; S._nar = nar;
     const cu = S.cu, blade = cu < 0.30 ? cu / 0.30 : cu < 0.45 ? 1 : 1 - (cu - 0.45) / 0.55, apart = clamp((cu - 0.24) / 0.30, 0, 1), grow = ease(clamp((cu - 0.54) / 0.46, 0, 1)), nn = S.n + (cu > 0.54 ? grow : 0), wide = PT.widthAt(nn), k0 = 2 * RP / wide;
     const sc = G.scene(S, ['drop', nar, p.mat, deep].join(), K => {
       const A = window.A3_6C, T = K.T; if (!deep) { K.lab({ w: 1.7, d: 0.9, at: [0, 0.12, -0.030], top: 'slate', room: 0.85 }); K.box([1.5, 0.52, 0.026], 'glass', { at: [0, 0.13, -0.0145], m: { opacity: 0.30, color: '#D7ECF5' }, bevel: 0.002 }); K.box([0.26, 0.515, 0.0015], 'paper', { at: [-0.62, 0.13, 0], bevel: 0 }); }
@@ -648,7 +648,7 @@
   const AU = 0.034, NEAR = 7.5, bump = x => { let z = 0; for (let i = Math.floor(x) - 1; i <= Math.floor(x) + 2; i++) z = Math.max(z, Math.sqrt(Math.max(0, 1 - (x - i) * (x - i)))); return z; };      // height of the needle's last atom above the row, in atom widths
   const feltSpan = S => { const f = S.felt || []; let n = 0; for (let i = 0; i < 300; i++) if (f[i]) n++; return n / 20; };
   function drawNeedle(S, g) {
-    const K0 = kit(), G = G3(), nar = g.w < 560, NX = nar ? 5 : NEAR, MW = nar ? 0.36 : 0.50, MH = nar ? 0.150 : 0.170; S._nar = nar; S.nx = clamp(S.nx, -NX, NX);
+    const K0 = kit(), G = G3(), nar = g.w < 640, NX = nar ? 5 : NEAR, MW = nar ? 0.36 : 0.50, MH = nar ? 0.150 : 0.170; S._nar = nar; S.nx = clamp(S.nx, -NX, NX);
     const sc = G.scene(S, 'needle' + nar, K => {
       const A = window.A3_6C; K.lab({ w: 1.4, d: 0.9, at: [0, 0.05, -0.12], top: 'slate', room: 0.7 }); const col = Math.ceil(NX) + 1, sw = K.swarm(700, AU / 2, 'gold', { seg: 26, m: { color: '#F0C04A', roughness: 0.28 } }); let n = 0; for (let l = 0; l < 3; l++) for (let j = -4; j <= 3; j++) for (let i = -col; i <= col; i++) sw.at(n++, (i + ((j + l * 1) & 1 ? 0.5 : 0) + (l % 3 === 2 ? 0.0 : 0)) * AU, (j * 0.866 + l * 0.577) * AU, -l * 0.816 * AU, 1); sw.done(n);
       K.box([2 * col * AU + 0.03, 8.4 * 0.866 * AU, 0.03], 'steel', { at: [0, -0.01, -2.4 * AU - 0.016], bevel: 0.003 }); const nd = K.group(); K.sphere(AU / 2, 'steel', { in: nd, m: { color: '#AEB9C6' }, seg: 30 }); K.lathe([[0, 0], [AU * 0.42, AU * 0.30], [AU * 0.62, AU * 1.1], [AU * 0.95, AU * 2.4], [AU * 1.25, AU * 3.6], [0, AU * 3.6]], 'steel', { in: nd, at: [0, 0, AU * 0.1], m: { color: '#C3CCD6' }, seg: 48 }); K.box([0.075, 0.05, 0.022], 'castIron', { in: nd, at: [0, 0, AU * 3.6 + 0.012], bevel: 0.004 }); K.rod([0, 0.02, AU * 3.6 + 0.012], [0, 0.17, AU * 3.6 + 0.012], 0.007, 'chrome', { in: nd });
@@ -675,7 +675,7 @@
   }
   const slideNote = q => [q.year ? 'sealed for a year' : { pollen: 'from pollen', stone: 'ground stone', soot: 'soot', germs: 'live germs' }[q.slide]].concat(q.year ? [{ pollen: 'from pollen', stone: 'ground stone', soot: 'soot', germs: 'germs' }[q.slide]] : []).concat([q.size + ' µm wide', q.Tw + ' °C' + (q.lamp < 100 ? ', dim' : '')]);
   function drawSpecks(S, g) {
-    const p = S.p, K0 = kit(), G = G3(), nar = g.w < 560, MX = nar ? 0 : 0.115, MW = nar ? 0.47 : 0.52, MH = nar ? 0.315 : 0.325, MZ = nar ? 0.200 : 0.070, TS = nar ? 0.104 : 0.066, TX = nar ? 0 : 0.115, TY = nar ? -0.165 : -0.115, si = SLK.indexOf(p.slide), run = S.go && S.tg > 0.4; S._nar = nar;
+    const p = S.p, K0 = kit(), G = G3(), nar = g.w < 640, MX = nar ? 0 : 0.115, MW = nar ? 0.47 : 0.52, MH = nar ? 0.315 : 0.325, MZ = nar ? 0.200 : 0.070, TS = nar ? 0.104 : 0.066, TX = nar ? 0 : 0.115, TY = nar ? -0.165 : -0.115, si = SLK.indexOf(p.slide), run = S.go && S.tg > 0.4; S._nar = nar;
     const sc = G.scene(S, 'specks' + nar, K => {
       const A = window.A3_6C; K.lab({ w: nar ? 0.95 : 1.4, d: 0.8, at: [0, 0.03, 0], top: 'wood' }); const sx = nar ? -0.165 : -0.285, sco = A.scope(K, { at: [sx, nar ? -0.06 : -0.01, 0], rot: [0, 0, nar ? 0.3 : 0.45] }), mo = A.monitor(K, { at: [MX, 0.09, 0], w: MW, h: MH, z: MZ, px: 1300 }); if (nar) sco.scale.setScalar(0.62); const kk = nar ? 0.62 : 1; K.cable([[sx, -0.01 * kk + (nar ? -0.055 : 0), 0.342 * kk], [sx + 0.02, 0.05, 0.37 * kk], [sx + 0.07, 0.12, 0.25 * kk], [sx + 0.09, 0.15, 0.03], [MX - 0.10, 0.15, 0.006], [MX, 0.14, 0.02]], '#1C2026', { r: 0.0022 });
       const cd = nar ? null : A.card(K, nar ? 0.170 : 0.150, nar ? 0.052 : 0.044, [' '], { at: nar ? [-0.020, -0.085, 0] : [sx - 0.005, -0.150, 0] }), tr = A.slideTray(K, { at: [TX, TY, 0], names: SLK.map(k => SLN[k]), cols: SLK.map(k => SLC[k]), step: TS }); const ml = K.group({ at: nar ? [0.215, -0.020, 0] : [-0.045, -0.172, 0], rot: [0, 0, 0.35] }); K.cyl(0.0042, 0.11, 'wood', { in: ml, at: [0, 0, 0.012], dir: [-1, 0, 0] }); K.lathe([[0, 0], [0.011, 0], [0.013, 0.003], [0.013, 0.033], [0.011, 0.036], [0, 0.036]], 'rubber', { in: ml, at: [0, 0.018, 0.012], dir: [0, -1, 0], m: { color: '#A5402F' } });
@@ -690,7 +690,7 @@
   }
   /* beside one speck: a ball among round water particles that really hit it. The ball moves only by the sum of their pushes */
   function drawDive(S, g) {
-    const K0 = kit(), G = G3(), nar = g.w < 560, U1 = 0.020; let M = BOX.dive; if (!M) { M = BOX.dive = BR.diveNew({ seed: 3 }); M.way = []; } { const R = window.__R; if (!R || R.playing) { BR.diveStep(M, 12); M.way.push(M.ball.d.slice()); if (M.way.length > 1500) M.way.shift(); } } if (!M.push) M.push = [0, 0, 0]; const ps = M.ps = (M.ps || [0, 0, 0]).map((v, i) => v + (M.push[i] - v) * 0.12); S._nar = nar;
+    const K0 = kit(), G = G3(), nar = g.w < 640, U1 = 0.020; let M = BOX.dive; if (!M) { M = BOX.dive = BR.diveNew({ seed: 3 }); M.way = []; } { const R = window.__R; if (!R || R.playing) { BR.diveStep(M, 12); M.way.push(M.ball.d.slice()); if (M.way.length > 1500) M.way.shift(); } } if (!M.push) M.push = [0, 0, 0]; const ps = M.ps = (M.ps || [0, 0, 0]).map((v, i) => v + (M.push[i] - v) * 0.12); S._nar = nar;
     const sc = G.scene(S, 'dive' + nar, K => {
       K.fluid('#0C2A44', '#1F5E82'); const L = M.L, R = M.ball.r, ball = K.sphere(R * U1, 'matt', { seg: 64, m: { color: '#A9ADB3', roughness: 0.95, bumpMap: K.tex.grainBump(), bumpScale: 0.6 } }), sw = K.swarm(M.N, 0.5 * U1, 'gloss', { seg: 14, m: { color: '#FFFFFF', roughness: 0.25 }, cast: false }), ar = K.arrow('#FFD54A', 0.0042, {}), A1 = new K.T.Color('#6FC0EE'), A2 = new K.T.Color('#FF9A5A'), C = new K.T.Color(); void L;
       return s => { const m = BOX.dive, l = m.L, b = m.ball, w = (v, k) => { let d = v - b.x[k]; d -= l[k] * Math.round(d / l[k]); return d; }; let n = 0; ball.material.color.set({ pollen: '#C9A64C', stone: '#A9ADB3', soot: '#4A5058', germs: '#6DB58A' }[s.p.slide]); ball.position.set(b.d[0] * U1, b.d[1] * U1, b.d[2] * U1); for (let i = 0; i < m.N; i++) { const x = w(m.x[3 * i], 0), y = w(m.x[3 * i + 1], 1), z = w(m.x[3 * i + 2], 2), d = Math.hypot(x, y, z); if (y < -0.6 && Math.hypot(x, z) < 5.4) continue; const h = clamp((b.r + 0.85 - d) / 0.35, 0, 1); sw.at(n, (x + b.d[0]) * U1, (y + b.d[1]) * U1, (z + b.d[2]) * U1, 1); sw.tint(n, C.copy(A1).lerp(A2, h)); n++; } sw.done(n);
@@ -731,7 +731,7 @@
     c.restore(); c.save(); c.strokeStyle = '#2B3340'; c.lineWidth = 6; c.beginPath(); c.arc(x, y, r + 2, 0, TAU); c.stroke(); c.strokeStyle = '#9AA6B5'; c.lineWidth = 1.5; c.stroke(); c.restore();
   }
   DRAW.phases = (S, g) => {
-    const p = S.p, K0 = kit(), G = G3(), nar = g.w < 560, B = S.B, BXX = nar ? -0.125 : -0.265, sd = nar ? -1 : -1, WX = nar ? 0.128 : 0.225, WW = nar ? 0.215 : 0.330, WZ = nar ? 0.392 : 0.300; S._nar = nar; S._bx = BXX;
+    const p = S.p, K0 = kit(), G = G3(), nar = g.w < 640, B = S.B, BXX = nar ? -0.125 : -0.265, sd = nar ? -1 : -1, WX = nar ? 0.128 : 0.225, WW = nar ? 0.215 : 0.330, WZ = nar ? 0.392 : 0.300; S._nar = nar; S._bx = BXX;
     const cap = waiting(), stt = stateIn(S), key = stt === 'gas' ? 'gas-' + p.gas : stt; let M = null;
     if (!cap) { M = readyBox(key, B.T, p.gas); tuneBox(M, B.T); const R = window.__R; if (!R || R.playing) { PH.boxRun(M, STEPS); track(S, stt, M); } else if (!S.paths[stt]) track(S, stt, M); } if (!M || M.ready) prepBoxes(10);
     const sc = G.scene(S, 'balloon' + nar + p.gas, K => {
@@ -771,7 +771,7 @@
   /* the lanes' places; on a phone each rack stands under the end of its tunnel */
   const RACE = nar => nar ? { x0: -0.215, lane: [{ y: -0.12, z: 0 }, { y: 0.10, z: 0.300 }], rack: L1 => [0.115, L1.y - 0.075, L1.z + 0.074], frame: [[-0.385, -0.24, -0.030], [0.395, 0.0, 0.535]] } : { x0: -0.360, lane: [{ y: -0.12, z: 0 }, { y: 0.10, z: 0.235 }], rack: L1 => [0.262, L1.y - 0.010, L1.z + 0.060], frame: [[-0.53, -0.2, -0.015], [0.54, 0.0, 0.44]] };
   function drawRace(S, g) {
-    const p = S.p, K0 = kit(), G = G3(), nar = g.w < 560, Y = RACE(nar), Q = lanesOf(S), mx = topSpeed(S), ot = 0.112; S._nar = nar;
+    const p = S.p, K0 = kit(), G = G3(), nar = g.w < 640, Y = RACE(nar), Q = lanesOf(S), mx = topSpeed(S), ot = 0.112; S._nar = nar;
     const sc = G.scene(S, 'race' + nar, K => {
       const A = window.A3_6C; K.lab({ w: nar ? 1.15 : 1.6, d: 0.85, at: [0, 0.06, 0], top: 'wood' }); const up = Y.lane[1].z; K.box([nar ? 1.0 : 1.32, 0.20, 0.018], 'laminate', { at: [0, Y.lane[1].y + 0.01, up - 0.009], bevel: 0.003 }); [-1, 1].forEach(q => K.box([0.02, 0.19, up - 0.018], 'laminate', { at: [q * (nar ? 0.485 : 0.645), Y.lane[1].y + 0.01, (up - 0.018) / 2], bevel: 0.003 }));
       const L1 = Y.lane.map((l, i) => { const ov = A.gasOven(K, { at: [Y.x0 - 0.098, l.y, l.z], lo: -150, hi: 500, fixed: i === 0 }), tu = A.tunnel(K, { at: [Y.x0, l.y, l.z + ot], len: TUN, z: ot }), R = Y.rack(l), rk = A.slots(K, { at: R, n: NSL, w: SLW, h: nar ? 0.150 : 0.165, lab: nar ? 0.066 : 0.054 }), sw = K.swarm(DRAWN, BALL, 'gloss', { seg: 14 }), me = K.sphere(BALL * 1.35, 'gloss', { m: { color: TAG, emissive: TAG, emissiveIntensity: 0.35 } }); return { ov, tu, rk, R, sw, me }; }); void L1;
@@ -803,7 +803,7 @@
     const gs = [...new Set(racePts(S).map(q => q.gas))]; F(big ? 0.050 : 0.042, 700); x.textAlign = 'left'; gs.forEach((k, i) => { x.fillStyle = { he: '#D9822B', ne: '#2F9E68', ar: '#4B57D6', xe: '#A544C0' }[k]; x.fillText('● ' + RA.GAS[k].name, X(-375), Y(2.72) + i * H * 0.062); });
   }
   function drawRaceGraph(S, g) {
-    const K0 = kit(), G = G3(), nar = g.w < 560, BW = nar ? 0.40 : 0.62, BH = nar ? 0.34 : 0.36; S._nar = nar;
+    const K0 = kit(), G = G3(), nar = g.w < 640, BW = nar ? 0.40 : 0.62, BH = nar ? 0.34 : 0.36; S._nar = nar;
     const sc = G.scene(S, 'raceG' + nar, K => {
       const A = window.A3_6C; K.lab({ w: 1.5, d: 0.8, top: 'wood' }); const ez = A.easel(K, { at: [0, 0.06, 0], w: BW, h: BH, z: 0.040, px: 1700 }), hs = 0.004, ru = K.group({ in: ez.board });
       K.box([1, 0.0022, 0.026], 'glass', { in: ru, at: [0, -hs, 0.013], bevel: 0, m: { opacity: 0.20, color: '#CFE6F2' } }); K.box([1, 0.0008, 0.0016], 'gloss', { in: ru, at: [0, -hs - 0.0012, 0], bevel: 0, m: { color: '#C4211B' }, cast: false }); K.box([1, 0.0006, 0.0006], 'plastic', { in: ru, at: [0, -hs - 0.0012, 0.026], bevel: 0, m: { color: '#5E6B7A' }, cast: false });
@@ -832,7 +832,7 @@
     void I;
   }
   DRAW.total = (S, g) => {
-    const p = S.p, K0 = kit(), G = G3(), nar = g.w < 560, I = iceOf(S), dn = ease(dropOf(S)) * (1 - ease(S.lift)), a = rowT(I.m.rows, S.ts), b = rowT(I.b.rows, S.ts); S._nar = nar;
+    const p = S.p, K0 = kit(), G = G3(), nar = g.w < 640, I = iceOf(S), dn = ease(dropOf(S)) * (1 - ease(S.lift)), a = rowT(I.m.rows, S.ts), b = rowT(I.b.rows, S.ts); S._nar = nar;
     const CY = -0.170, CW = nar ? 0.262 : 0.225, MX = nar ? -0.145 : MUG.x, BX = nar ? 0.135 : BWL.x;
     const sc = G.scene(S, 'ice' + nar, K => {
       const A = window.A3_6C; K.lab({ w: nar ? 1.1 : 1.6, d: 0.9, at: [0, 0.02, 0], top: 'wood' });
@@ -878,7 +878,7 @@
   function redList(M, w) { const k = w / RED.view, out = []; for (let i = 0; i < M.N; i++) { const p = [0, 1, 2].map(a => { const l = M.L[a], q = M.x[3 * i + a]; return q - l * Math.floor(q / l); }); out.push([(p[0] - RED.w / 2) * k, (p[2] - RED.d / 2) * k, (p[1] + 0.45) * k - w / 2, 0.49 * k, shade(i % 5 ? '#E4483F' : '#F0685C', p[2] / RED.d)]); } return out; }
   const signed = v => { const t = Math.abs(v).toFixed(0); return (v < 0 && t !== '0' ? '−' : '') + t; };
   function drawThermo(S, g) {
-    const p = S.p, K0 = kit(), G = G3(), nar = g.w < 560, big = p.lens === 'bulb', B = TH.bulb(p.bulb), L = 3 * B.D, VX = k => bathX(k, nar), WW = nar ? 0.30 : big ? 0.30 : 0.235, WX = nar ? 0 : big ? 0.02 : 0.265, WZ = nar || big ? 0.225 : 0.235; S._nar = nar; S.xw = S.grab ? S.xn : VX(p.bath === 'air' ? 'a' : p.bath); if (S.xn == null) S.xn = S.xw;
+    const p = S.p, K0 = kit(), G = G3(), nar = g.w < 640, big = p.lens === 'bulb', B = TH.bulb(p.bulb), L = 3 * B.D, VX = k => bathX(k, nar), WW = nar ? 0.30 : big ? 0.30 : 0.235, WX = nar ? 0 : big ? 0.02 : 0.265, WZ = nar || big ? 0.225 : 0.235; S._nar = nar; S.xw = S.grab ? S.xn : VX(p.bath === 'air' ? 'a' : p.bath); if (S.xn == null) S.xn = S.xw;
     const cap = waiting(), show = !cap && (big || !nar); if (show) { const M = redBox(S.Tb), R = window.__R; if (!R || R.playing) for (let i = 0; i < 3; i++) G6C2.md.step(M); S._list = redList(M, WW); if (S.Tb > 90 || over(S)) S.saw = true; } S._cap = cap;
     const sc = G.scene(S, ['thermo', nar, big, p.bulb, p.tube].join(), K => {
       const A = window.A3_6C, T = K.T; K.lab({ w: nar ? 0.9 : 1.4, d: 0.75, at: [0, 0.04, 0], top: 'laminate' }); const aw = big || !nar ? A.atomWindow(K, { at: [WX, 0.03, WZ], w: WW, d: WW * RED.d / RED.view, n: 400, base: 0 }) : null; if (big) return s => { aw.cap(!!s._cap); if (!s._cap) { aw.put(s._list); aw.plate('inside the bulb'); aw.marks(redTop(20) / RED.view * WW, redTop(s.Tb) / RED.view * WW); } };
