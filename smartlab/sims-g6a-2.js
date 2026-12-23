@@ -730,7 +730,7 @@
     }
     const base = [
       { label: 'Level', value: cm(V.h), unit: 'cm', flag: 'accent', hint: 'the sensor reads ' + (S.data.length ? cm(S.data[S.data.length - 1].h) : '—') + ' cm' },
-      { label: 'Stopwatch', value: V.t.toFixed(1), unit: 's', hint: V.stall != null ? 'the jet stopped at ' + V.stall.toFixed(1) + ' s' : S.ta ? 'running' : 'not started' }
+      { label: 'Stopwatch', value: V.t.toFixed(1), unit: 's', hint: V.stall != null ? 'the jet stopped at ' + V.stall.toFixed(1) + ' s' : !V.t ? (S.ta ? 'ready to go again' : 'not started') : p.setup === 'revise' && tested(S) ? 'stopped: the level has settled' : 'running' }
     ];
     if (p.setup === 'diagram') return base.concat([
       { label: 'Flow in (tap)', value: (q.qin * 1e6).toFixed(1), unit: 'mL/s', hint: p.tap ? (p.qin).toFixed(1) + ' L/min on the meter' : 'tap closed' },
@@ -752,8 +752,8 @@
     if (p.setup === 'leaves') {
       const lm = leavesModel(S), X = effects(S);
       return base.concat([
-        { label: 'Model at the 5 cm mark', value: V.t >= lm.mark ? lm.mark.toFixed(1) : '—', unit: V.t >= lm.mark ? 's' : '', flag: 'accent', hint: V.t >= lm.mark ? '' : 'the model is still draining' },
-        { label: 'Water at the 5 cm mark', value: V.h <= MARK ? X.t0.toFixed(1) : '—', unit: V.h <= MARK ? 's' : '', hint: V.h <= MARK ? 'read off the column' : 'the column is still draining' },
+        { label: 'Model at the 5 cm mark', value: V.t >= lm.mark ? lm.mark.toFixed(1) : '—', unit: V.t >= lm.mark ? 's' : '', flag: 'accent', hint: V.t >= lm.mark ? '' : V.t ? 'the model is still draining' : 'not started' },
+        { label: 'Water at the 5 cm mark', value: V.h <= MARK ? X.t0.toFixed(1) : '—', unit: V.h <= MARK ? 's' : '', hint: V.h <= MARK ? 'read off the column' : V.t ? 'the column is still draining' : 'not started' },
         { label: 'Model error', value: raced(S) ? ((lm.mark - X.t0) / X.t0 * 100).toFixed(1) : '—', unit: raced(S) ? '%' : '', flag: !raced(S) ? '' : Math.abs(lm.mark - X.t0) / X.t0 > 0.05 ? 'warn' : 'ok' },
         !q.dr.Cd || p.vena && !S.tried.vena ? { label: 'The jet’s area', value: '—', unit: '', hint: q.dr.Cd ? 'pull out the jet block to look inside the hole' : 'no jet now' } : { label: 'The jet’s area', value: (100 * (q.dr.Cd || 0)).toFixed(0), unit: '% of the hole’s', hint: 'so it is ' + (p.dmm * Math.sqrt(q.dr.Cd || 0)).toFixed(1) + ' mm wide, from a ' + p.dmm + ' mm hole' },
         { label: 'Jet speed', value: q.dr.v.toFixed(2), unit: 'm/s', hint: 'range ' + (q.dr.v * Math.sqrt(2 * (PLAT + COL.zo) / G) * 100).toFixed(0) + ' cm' }
