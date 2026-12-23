@@ -212,7 +212,7 @@
           P.clip(() => {
             S.funnel.forEach((f, i) => {
               P.bar(i, f[1], 0.34, 0, g.alpha(g.theme.bio, i === 0 ? .35 : .88));
-              P.tag(i, f[1], String(f[1]), g.theme.text, 'left', -9);
+              P.tag(i, f[1], String(f[1]), g.theme.text, 'center', -9);
             });
             P.line(S.funnel.map((f, i) => [i, f[1]]), g.alpha(g.theme.text, .45), 1.5, [4, 3]);
           });
@@ -588,9 +588,9 @@
           P.clip(() => {
             counts.forEach((list, i) => {
               P.bar(i, list.length, 0.3, 0, g.alpha(cols[types[i]], .9));
-              P.tag(i, list.length, String(list.length), g.theme.text, 'left', -9);
+              P.tag(i, list.length, String(list.length), g.theme.text, 'center', -9);
               list.forEach((ph, k) => P.tag(i, list.length - 0.55 - k * 0.62, ph.name,
-                g.theme['text-3'], 'left', 0));
+                '#E8EEF8', 'center', 0));
             });
           });
         },

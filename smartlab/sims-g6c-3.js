@@ -173,7 +173,7 @@
   /* ============================================================
      RADIATION — Leslie's cube and a thermopile
      ============================================================ */
-  const FACES = { black: { name: 'matt black paint', eps: 0.95, colour: '#16181C' }, white: { name: 'white paint', eps: 0.91, colour: '#F2F2EE' }, dull: { name: 'dull aluminium', eps: 0.20, colour: '#A8AFB8' }, shiny: { name: 'polished aluminium', eps: 0.05, colour: '#E4E9EF' } };
+  const FACES = { black: { name: 'matt black paint', eps: 0.95, line: '#B79BFF', colour: '#16181C' }, white: { name: 'white paint', eps: 0.91, line: '#FFFFFF', colour: '#F2F2EE' }, dull: { name: 'dull aluminium', eps: 0.20, line: '#45C4DE', colour: '#A8AFB8' }, shiny: { name: 'polished aluminium', eps: 0.05, line: '#FFD36B', colour: '#E4E9EF' } };
   const LESLIE = { side: 0.10, det: 4e-4, sens: 0.11 };            // a 10 cm cube; a 2 cm × 2 cm thermopile giving 0.11 mV per mW
   function leslie(o) {
     // o = { Tw (°C), face, d (m), Troom }: the face's net radiance to the detector, as a disc source seen at distance d
@@ -371,7 +371,7 @@
       K.cable([[0, -sm * 0.4, zb + 0.004], [0.004, -0.07, 0.008], [0.0, -0.09, 0.012]], '#8A2D2D');
       const mA = K.meter(MAT[p.matA].name, { at: [-wA, -0.050, 0], rot: [0, 0, 0.30], w: 0.092, h: 0.056 }), mB = K.meter(MAT[p.matB].name, { at: [wB, -0.050, 0], rot: [0, 0, -0.30], w: 0.092, h: 0.056 }), mq = K.meter('ENERGY CROSSING · ' + CONTACT[p.contact].name.toUpperCase(), { at: [0.0, -0.105, 0], w: 0.092, h: 0.044, tilt: 0.85 });
       // the energy itself: grains that cross from hot to cold, as many as the power says
-      const zt = zb + Math.max(sA, sB) + 0.013; K.keep(K.group({ at: [0, -0.012, zt] }), 0.12, 0.01, 0.018);
+      const zt = zb + Math.max(sA, sB) + 0.013;
       const n = 110, dots = K.swarm(n, 0.0017, 'glow', { m: { color: '#FF8A3C' }, cast: false, seg: 10 }), ar = K.arrow('#FF7A2E', 0.0038);
       return s => {
         const Q = runOf(s), q = rowNear(Q.rows, s.ts), on = s.ta >= JOIN, P = on ? Math.abs(q.q) : 0, f = clamp(P / 280, 0, 1), sg = q.q >= 0 ? 1 : -1, l = 0.012 + 0.078 * f;
@@ -383,9 +383,13 @@
         dots.done(vis);
         mA.show(q.TA.toFixed(1), '°C', q.TA > q.TB ? '#FFB27A' : '#8FD0FF'); mB.show(q.TB.toFixed(1), '°C', q.TB > q.TA ? '#FFB27A' : '#8FD0FF'); mq.show(!on ? '– –' : P < 0.05 ? '0.0' : (q.q >= 0 ? '→ ' : '← ') + P.toFixed(1), 'W', '#FFB27A', on ? 'joules each second' : 'not touching yet');
       };
-    }, { focus: [0, 0, 0.05], radius: 0.4, frame: [[-wA - 0.040 - (wA - 0.132) * 0.45, -0.11, 0], [wB + 0.040 + (wB - 0.132) * 0.45, 0.04, Math.max(0.115, zb + Math.max(sA, sB) + 0.03)]], view: { theta: -1.5, phi: 0.36 } });
+    }, { focus: [0, 0, 0.05], radius: 0.4, frame: [[-wA - 0.040 - (wA - 0.132) * 0.45, -0.11, 0], [wB + 0.040 + (wB - 0.132) * 0.45, 0.04, Math.max(0.115, zb + Math.max(sA, sB) + 0.03)]], refit: true, view: { theta: -1.5, phi: 0.36 } });
     G.draw(g, S, sc, { ir, bg: ir ? '#0B0524' : BG });
-    G.labels(g, S, [{ at: [xA - sA * 0.32 - apart(S), -sA / 2, zb + sA * 0.88], text: MAT[p.matA].name, sub: p.mA + ' kg · ' + r.TA.toFixed(1) + ' °C', side: 'l' }, { at: [xB + sB * 0.32 + apart(S), -sB / 2, zb + sB * 0.88], text: MAT[p.matB].name, sub: p.mB + ' kg · ' + r.TB.toFixed(1) + ' °C', side: 'r' }], { avoid: [{ x: 0, y: 0, w: g.w, h: K0.HDR }] });
+    // the arrow is the answer and the meters are the readings: no label may stand on any of them
+    const keepOff = [{ x: 0, y: 0, w: g.w, h: K0.HDR }], off = pts => { const q = pts.map(c => G.at(S, c)), x0 = Math.min(...q.map(c => c.x)) - 3, y0 = Math.min(...q.map(c => c.y)) - 2; keepOff.push({ x: x0, y: y0, w: Math.max(...q.map(c => c.x)) + 3 - x0, h: Math.max(...q.map(c => c.y)) + 2 - y0 }); };
+    [[-wA, 0.30], [wB, -0.30]].forEach(([x, a]) => off([[-1, 0], [1, 0], [-1, 1], [1, 1]].map(([i, k]) => [x + i * 0.046 * Math.cos(a), -0.050 + i * 0.046 * Math.sin(a) + k * 0.016, 0.004 + k * 0.056])));
+    if (S.ta >= JOIN && Math.abs(r.q) > 0.05) { const l = 0.012 + 0.078 * clamp(Math.abs(r.q) / 280, 0, 1), za = zb + Math.max(sA, sB) + 0.013; off([[-l, -0.012, za - 0.011], [l, -0.012, za - 0.011], [-l, -0.012, za + 0.011], [l, -0.012, za + 0.011]]); }
+    G.labels(g, S, [{ at: [xA - sA * 0.32 - apart(S), -sA / 2, zb + sA * 0.88], text: MAT[p.matA].name, sub: p.mA + ' kg · ' + r.TA.toFixed(1) + ' °C', side: sA < 0.045 ? -2.1 : 'l' }, { at: [xB + sB * 0.32 + apart(S), -sB / 2, zb + sB * 0.88], text: MAT[p.matB].name, sub: p.mB + ' kg · ' + r.TB.toFixed(1) + ' °C', side: sB < 0.045 ? -1.0 : 'r' }], { avoid: keepOff });
     const hot = r.TA > r.TB ? MAT[p.matA].name : MAT[p.matB].name, cold = r.TA > r.TB ? MAT[p.matB].name : MAT[p.matA].name;
     const P = Math.abs(r.q), gap = Math.abs(r.TA - r.TB), mid = ((r.TA + r.TB) / 2).toFixed(1), tm = metAt(S), after = tm != null && S.ts > tm + 1, rm = after ? rowNear(R.rows, tm) : r, mm = (rm.TA + rm.TB) / 2;
     K0.header(g, S.ts <= 0 ? cap(MAT[p.matA].name) + ' at ' + p.TA + ' °C and ' + MAT[p.matB].name + ' at ' + p.TB + ' °C, about to touch' : p.TA === p.TB && S.ts < 1 ? 'Both blocks are at ' + p.TA + ' °C: nothing crosses' : p.TA === p.TB && P >= 0.05 && S.ts < tm * 1.5 + 21 ? 'They began level. The room ' + (p.TA > 20 ? 'cools' : 'warms') + ' the ' + (p.TA > 20 ? cold : hot) + ' faster, so ' + P.toFixed(1) + ' W crosses' : P < 0.05 ? 'Level at ' + mid + ' °C: the flow has stopped' : after && S.ts > tm * 1.5 + 20 ? (p.TA === p.TB ? 'They began level' : 'They met near ' + mm.toFixed(0) + ' °C') + '; now both ' + (mm > 20 ? 'cool' : 'warm') + ' together to the room’s 20 °C' : gap < 1.5 ? (Math.abs(p.TA - p.TB) < 1.5 ? 'They began only ' + Math.abs(p.TA - p.TB) + ' °C apart: ' + P.toFixed(1) + ' W crosses' : 'Nearly level at ' + mid + ' °C: the flow has dropped to ' + P.toFixed(1) + ' W') : 'Energy is moving from the hotter ' + hot + ' into the cooler ' + cold + ': ' + P.toFixed(P < 10 ? 1 : 0) + ' W',
@@ -712,11 +716,11 @@
       return;
     }
     if (p.setup === 'radiation') {
-      const Kk = K.plotKey(g, FACE_ORDER.map(f => ({ c: f === 'black' ? '#8E98A6' : FACES[f].colour, label: FACES[f].name })).concat([{ c: '#FF7A45', label: 'yours', dot: true }]));
+      const Kk = K.plotKey(g, FACE_ORDER.map(f => ({ c: FACES[f].line, label: FACES[f].name })).concat([{ c: '#FF7A45', label: 'yours', dot: true }]));
       const pts = f => { const out = []; for (let T = 20; T <= 100.001; T += 2) out.push([T, leslie({ Tw: T, face: f, d: p.dist, Troom: p.Troom }).mV]); return out; };
       const ymax = leslie({ Tw: 100, face: 'black', d: p.dist, Troom: p.Troom }).mV * 1.1 + 0.05;
       const P = g.Plot({ xmin: 20, xmax: 100, ymin: Math.min(0, leslie({ Tw: 20, face: 'black', d: p.dist, Troom: p.Troom }).mV), ymax, pad: { t: Kk.t }, xlabel: 'water in the cube (°C)', ylabel: 'thermopile (mV)', xfmt: v => v.toFixed(0), yfmt: v => v.toFixed(1) }).frame();
-      P.clip(() => { FACE_ORDER.filter(f => S.seenF[f] != null).forEach(f => P.line(pts(f), f === 'black' ? '#8E98A6' : FACES[f].colour, 2)); P.dot(p.Tw, S.mv, 5, '#FF7A45', '#05080F'); });
+      P.clip(() => { FACE_ORDER.filter(f => S.seenF[f] != null).forEach(f => P.line(pts(f), FACES[f].line, 2)); P.dot(p.Tw, S.mv, 5, '#FF7A45', '#05080F'); });
       P.tag(24, ymax * 0.9, 'hotter water: the line gets steeper', T['text-3']);
       Kk.draw(P); return;
     }

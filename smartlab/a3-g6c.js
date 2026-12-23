@@ -1,6 +1,6 @@
 /* ============================================================
    A3 · GRADE 6 UNIT C — the unit's own apparatus, in GL3.
-   Each function is window.A3.<name> = (K, o) => group with a few methods.
+   Each function is window.A3_6C.<name> = (K, o) => group with a few methods.
    Real sizes in metres, Z up, the student at −Y. Nothing here computes
    science: it shows what a lab's model says.
      thermo   a tall classroom thermometer: red column, printed back plate
@@ -14,7 +14,7 @@
    ============================================================ */
 (function () {
   'use strict';
-  const A3 = window.A3 = window.A3 || {}, F = '"IBM Plex Sans",sans-serif';
+  const A3 = window.A3_6C = window.A3_6C || {}, F = '"IBM Plex Sans",sans-serif';
   const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
   const INK = '#1D2530';
 
