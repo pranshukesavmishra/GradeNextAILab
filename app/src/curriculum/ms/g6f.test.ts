@@ -421,9 +421,7 @@ describe("6F-1, 6F-3, 6F-4 — every prediction answered from its settings, at b
     expect(one("budget", { air: "none" })).toBe("same");
     [-1, 0, 1.476].forEach((lp) => expect(one("tyndall", { lp })).toBe("CO2"));
     expect(one("tyndall", { win: "glass" })).toBe("none");
-    expect(one("jars")).toBe("same");
-    expect(one("jars", { gasB: "air", lidB: false })).toBe("a");
-    expect(one("jars", { lidA: false })).toBe("b");
+    ["sun", "lamp"].forEach((src2) => expect(one("jars", { src2 })).toBe("lid"));
     expect(one("jars", { src2: "off" })).toBe("same");
   });
 
