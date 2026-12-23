@@ -52,7 +52,7 @@ export const LABS_7D: MsLab[] = [
     setups: [
       { value: "physical", label: "A fire under giants", teaches: ["D5.1"] },
       { value: "biological", label: "The stowaway", teaches: ["D5.2"] },
-      { value: "argue", label: "Who is killing the foxes?", teaches: ["D5.3"] },
+      { value: "argue", label: "Why are the foxes vanishing?", teaches: ["D5.3"] },
       { value: "succession", label: "An island is born", teaches: ["D5.4"] },
       { value: "timescales", label: "One stone, many dates", teaches: ["D5.5"] },
     ],
