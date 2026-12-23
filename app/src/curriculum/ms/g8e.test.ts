@@ -47,9 +47,13 @@ describe("8E-1 The Earth–Moon–Sun Orrery — the models", () => {
     P.filter((q: Any) => q.seen).forEach((q: Any) => expect(q.el).toBeGreaterThanOrEqual(4));
   });
 
-  it("two photographs 29 or 30 days apart show the same shape; 10 days apart they do not", () => {
-    expect(M.flags({ ...base, days: 60, flagA: 5, flagB: 35 }).same).toBe(true);
-    expect(M.flags({ ...base, days: 60, flagA: 2, flagB: 12 }).same).toBe(false);
+  it("brings the first Moon back after 29 or 30 days, and on no other day", () => {
+    for (const hour of [7, 14, 20]) for (const where of ["la", "syd"]) {
+      const p = { ...base, hour, where }, a = M.firstOf(p), good = Array.from({ length: 60 }, (_, d) => d).filter(d => M.backOf(p, d).same).map(d => d - a.d);
+      expect(a.seen).toBe(true);
+      expect(good.length).toBeGreaterThan(0);
+      for (const d of good) { expect([29, 30]).toContain(d); expect(Math.abs(M.backOf(p, a.d + d).off)).toBeLessThan(12); }
+    }
   });
 
   it("lights half the Moon's face a quarter turn from the Sun, whatever the tip; the shadow bites only at the far side", () => {
@@ -68,11 +72,44 @@ describe("8E-1 The Earth–Moon–Sun Orrery — the models", () => {
     for (const v of M.fallen(base.dm * 1000, 3600)) expect(q).toContain(v.toFixed(1));
   });
 
-  it("snaps the two rings to photographs that have a Moon in them", () => {
-    for (const hour of [7, 11, 14, 20]) for (const flagA of [1, 9, 20, 30]) {
-      const f = M.flags({ ...base, hour, flagA, flagB: 60 });
-      expect(f.a.seen && f.b.seen).toBe(true);
+  it("hangs each matched photograph and pins up the next, until all five make the month", () => {
+    const def = engine.__REG.find(d => d.id === "g8e-orrery") as Any, S: Any = { p: { ...def.params, setup: "phases", photo: "half", place: 90 } };
+    const play = (s: number) => { for (let t = 0; t < s; t += 0.05) def.step(S, 0.05); };
+    def.setup(S);
+    for (const place of [90, 47, 128, 180, 270]) { S.p.place = place; play(3); }
+    expect(Object.keys(S.hung).sort()).toEqual(["cres", "full", "gib", "half", "last"]);
+    expect(def.predict.phases.done(S)).toBe(true);
+  });
+
+  it("fires a shadow only for the months a student taps, then the rest on request; more months hit as the path is flattened", () => {
+    const def = engine.__REG.find(d => d.id === "g8e-orrery") as Any, S: Any = { p: { ...def.params, setup: "notmonthly" } };
+    const play = (s: number) => { for (let t = 0; t < s; t += 0.05) def.step(S, 0.05); };
+    def.setup(S);
+    play(20);
+    expect(Object.keys(S.stamp)).toEqual(["0"]);
+    S.p.month = 5;
+    play(3);
+    expect(Object.keys(S.stamp)).toHaveLength(2);
+    expect(def.predict.notmonthly.done(S)).toBe(false);
+    S.rest = true;
+    play(12);
+    expect(def.predict.notmonthly.done(S)).toBe(true);
+    expect(def.predict.notmonthly.answer(S)).toBe("few");
+    S.p.tip = 1;                                             // flattening the finished wave neither fires it again nor changes the question that was asked
+    play(1);
+    expect(Object.keys(S.stamp)).toHaveLength(12);
+    expect(def.predict.notmonthly.answer(S)).toBe("few");
+    expect([5.1, 4, 2, 1].map(tip => M.hitsOf({ ...base, year: 2026, who: "sun", tip }))).toEqual([2, 4, 7, 12]);
+  });
+
+  it("measures how far a pin stands from the edge of the strip: inside where it went fully dark, outside where it did not", () => {
+    for (const [ecl, lat, lon] of [["aug26", 42.34, -3.7], ["aug26", 40.42, -3.7], ["apr24", 39.77, -86.16], ["apr24", 39.1, -84.51], ["aug27", 25.69, 32.64]] as const) {
+      const p = { ...base, ecl, lat, lon };
+      expect(M.edgeKm(p).km < 0).toBe(M.local(p).full > 0);
     }
+    const cin = M.edgeKm({ ...base, ecl: "apr24", lat: 39.1, lon: -84.51 }).km;
+    expect(cin).toBeGreaterThan(5);
+    expect(cin).toBeLessThan(40);
   });
 
   it("each pinned photograph can be matched, and only from its own side", () => {
@@ -88,7 +125,7 @@ describe("8E-1 The Earth–Moon–Sun Orrery — the models", () => {
   });
 
   it("raises a 0.54 m lunar tide on an all-sea Earth, eight times as much from half as far, and nothing without a pull", () => {
-    const r = (o: Any) => M.seaRange({ ...base, ...o }).range;
+    const r = (o: Any) => M.seaRange({ ...base, sunOn: false, ...o }).range;
     near(r({ dm: 384.4 }), 0.54, 0.01);
     const k = r({ dm: 200 }) / r({ dm: 400 });
     expect(k).toBeGreaterThan(7.7);
