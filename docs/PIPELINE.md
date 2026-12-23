@@ -80,6 +80,9 @@ has happened, never a sentence the meters contradict.
   - Work the lab **as a student does**: click every tab, then change a control *after* answering the
     prediction. The guess must stay the student's own words, and the answer must fit the new setting.
   - Every prediction needs an option for "nothing happens / the same" wherever the controls allow it.
+  - No live reading inside `ask`: a value that drifts by 0.01 changes the question and throws the guess away.
+    `now` may be live (it is redrawn when its words change). A verdict once told stays; if a control can change the
+    answer, name that control in `about(S)`.
     Work the answer out from the state, never from the preset.
   - Set both sides **equal**, and set the driver **too weak**: the headline, arrow, bar and meters must agree.
   - A result once reached is never taken back: keep it, then say what follows it.
@@ -193,3 +196,5 @@ Lessons of 23 December (lead):
 - The guided steps and the worked problem follow the open tab until the student has begun one. A tab's first problem is
   therefore the first one a student sees there: it is kept shut while the tab's prediction waits, because its numbers
   often give the answer. Every tab should own at least one step and one problem.
+- On a fast clock a day-and-night scene can flash several times a second: hold one steady light instead.
+- Work done ahead for a graph runs in slices of a few milliseconds, never all in one step.
