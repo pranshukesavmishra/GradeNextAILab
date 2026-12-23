@@ -1039,8 +1039,9 @@ window.InsightLab = (function () {
     const def = R.def; if (!setupOption(def)) return; const now = String(R.S.p.setup); if (R.met === now || !(R.nodes.wt || R.nodes.prob)) return; R.met = now;
     let cur = def.params.setup; const at = (def.walkthrough || []).findIndex(st => { if (st.params && st.params.setup != null) cur = st.params.setup; return String(cur) === now; });
     if (R.nodes.wt && !R.wtBegun && at >= 0 && at !== R.wtIndex) { R.wtIndex = at; renderWalkthrough(); }
+    const over = R.probDone && !R.probKeep; if (over) { R.probBegun = R.probDone = false; R.probAnswer = null; }      // an answered problem does not follow the student to another tab
     const pt = (def.problems || []).findIndex(pr => String(pr.params && pr.params.setup != null ? pr.params.setup : def.params.setup) === now);
-    if (R.nodes.prob && !R.probBegun && (R.probNone !== (pt < 0) || pt >= 0 && pt !== R.probIndex)) { R.probNone = pt < 0; if (pt >= 0) R.probIndex = pt; renderProblems(); }
+    if (R.nodes.prob && !R.probBegun && (over || R.probNone !== (pt < 0) || pt >= 0 && pt !== R.probIndex)) { R.probNone = pt < 0; if (pt >= 0) R.probIndex = pt; renderProblems(); }
   }
 
   /* ---------------- walkthrough ---------------- */
@@ -1115,8 +1116,10 @@ window.InsightLab = (function () {
     const def = R.def, S = R.S, want = Object.assign({}, def.params, pr.params || {});
     if (Object.keys(want).every(k => S.p[k] === want[k])) return;
     Object.assign(S.p, want); S.t = 0; if (def.setup) def.setup(S);
-    hushAsk(); buildControls(R.nodes.controls); syncUI();
+    R.probKeep = true; hushAsk(); buildControls(R.nodes.controls); syncUI(); R.probKeep = false;
   }
+  /* three figures, and no zeros that claim more: 3.9 min, 12 cuts, 0.5 µm */
+  const plain3 = v => { const s = fmt(v, 3); return /×/.test(s) || !s.includes('.') ? Math.abs(v) >= 1000 && !/×/.test(s) ? Math.round(+(+v).toPrecision(3)).toLocaleString('en-US') : s : s.replace(/\.?0+$/, ''); };
   function renderProblems() {
     const host = R.nodes.prob, def = R.def;
     const ps = def.problems || [];
@@ -1145,10 +1148,10 @@ window.InsightLab = (function () {
         Math.abs(mine - truth) <= Math.abs(truth) * (pr.predict.tol == null ? 0.03 : pr.predict.tol);
       const cmp = el('div', 'prob-cmp');
       cmp.appendChild(el('div', 'prob-cell',
-        '<b>you said</b><u>' + (isFinite(mine) ? fmt(mine, 4) : '—') +
+        '<b>you said</b><u>' + (isFinite(mine) ? isHS(def) ? fmt(mine, 4) : String(mine).replace('-', '−') : '—') +
         ' ' + (pr.predict.unit || '') + '</u>'));
       cmp.appendChild(el('div', 'prob-cell' + (ok ? ' right' : ' wrong'),
-        '<b>the apparatus gives</b><u>' + fmt(truth, 4) + ' ' + (pr.predict.unit || '') + '</u>'));
+        '<b>the apparatus gives</b><u>' + (isHS(def) ? fmt(truth, 4) : plain3(truth)) + ' ' + (pr.predict.unit || '') + '</u>'));
       host.appendChild(cmp);
       host.appendChild(el('div', 'quiz-why',
         (ok ? '<b>That matches.</b> ' : '<b>Not what the apparatus does.</b> ') + pr.working));
@@ -1196,7 +1199,9 @@ window.InsightLab = (function () {
     R.probIndex = clamp(i, 0, ps.length - 1);
     R.probAnswer = null; R.probDone = false; if (apply !== false) R.probBegun = true;
     const pr = ps[R.probIndex];
-    if (apply !== false && pr && pr.params) {
+    /* Grades 3–8: turning to a problem leaves the stage and any open prediction alone. Its conditions come with "Set the apparatus"
+       or with the answer: on the stage at once, the readouts would tell it */
+    if (apply !== false && pr && pr.params && isHS(def)) {
       Object.assign(S.p, def.params, pr.params);
       if (def.setup) def.setup(S);
       hushAsk();
@@ -1206,6 +1211,15 @@ window.InsightLab = (function () {
   }
 
   /* ---------------- self-check quiz ---------------- */
+  /* the right answer must not have a place of its own: the options are mixed afresh each time a question is met. Numbers go up in
+     order instead, and an option that speaks of the others ("all of them") stays last. */
+  function mixed(opts) {
+    const txt = opts.map(o => String(o).replace(/<[^>]*>/g, '').trim()), num = txt.map(t => { const m = t.replace(/−/g, '-').replace(/(\d),(?=\d{3})/g, '$1').match(/^[^\d-]{0,8}(-?\d+(?:\.\d+)?)/); return m ? +m[1] : null; }), k = opts.map((_, i) => i);
+    const units = new Set(txt.map(t => t.replace(/[\d.,−-]+/, '#').slice(0, 14)));
+    if (num.every(v => v != null) && units.size === 1 && new Set(num).size === num.length) return k.sort((a, b) => num[a] - num[b]);
+    for (let i = k.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [k[i], k[j]] = [k[j], k[i]]; }
+    const last = i => /^(all|none|both|neither|any) (of|three|four|two)\b|^(none|all|both|neither)\b.{0,3}$|\bthe above\b/i.test(txt[i]) ? 1 : 0; return k.sort((a, b) => last(a) - last(b));
+  }
   function renderQuiz() {
     const host = R.nodes.quiz, def = R.def;
     const qs = def.quiz || [];
@@ -1215,8 +1229,9 @@ window.InsightLab = (function () {
     host.innerHTML = '';
     host.appendChild(el('div', 'quiz-q', q.q));
     const opts = el('div', 'quiz-opts');
-    q.options.forEach((o, k) => {
-      const b = el('button', 'quiz-opt', o);
+    if (R.quizPick == null || !R.quizMix || R.quizMix.length !== q.options.length) R.quizMix = mixed(q.options);
+    R.quizMix.forEach(k => {
+      const b = el('button', 'quiz-opt', q.options[k]);
       if (R.quizPick != null) {
         if (k === q.answer) b.dataset.state = 'right';
         else if (k === R.quizPick) b.dataset.state = 'wrong';
@@ -1570,6 +1585,7 @@ window.InsightLab = (function () {
     } else if ((type === 'pointerup' || type === 'pointercancel') && R.drag) {
       fire(R.drag.id, R.drag.px, R.drag.py, 0, 0, 'end');
       R.drag = null;
+      const q = R.nodes.ask; if (q && R.ask && R.ask.state === 'ask' && q.animate) q.animate([{ boxShadow: 'inset 0 0 0 2px var(--accent)' }, { boxShadow: 'inset 0 0 0 2px transparent' }], { duration: 1100, easing: 'ease-in' });      // the lab waits for a guess: say so to the hand that tried
     }
   }
 

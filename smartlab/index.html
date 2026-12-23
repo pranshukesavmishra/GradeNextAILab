@@ -428,6 +428,9 @@ input[type=range]::-moz-range-thumb{width:13px;height:13px;border-radius:50%;
 [data-level="ms"] .rail-chapter-name{font-size:12px;}
 input[type=range]::-webkit-slider-thumb{transition:transform .12s;}
 input[type=range]:hover::-webkit-slider-thumb{transform:scale(1.2);}
+@media (min-width:861px) and (max-height:840px){[data-level="ms"] .xtabs .seg{gap:5px;} [data-level="ms"] .xtabs .seg button{font-size:12.5px;padding:6px 10px;} [data-level="ms"] .main{padding-top:var(--s4);gap:var(--s4);}}
+/* a small laptop (1228 to 1320 px) keeps a stage wide enough for the full layout, not the phone's */
+@media (min-width:1121px) and (max-width:1320px){.body:has([data-level="ms"]),[data-level="ms"] .body{grid-template-columns:206px minmax(0,1fr);} [data-level="ms"] .console{grid-template-columns:minmax(0,1fr) 316px;}}
 @media (max-width:1120px){[data-level="ms"] .console{grid-template-columns:minmax(0,1fr);}}
 @media (max-width:860px){
   [data-level="ms"] .stage{max-height:none;min-height:0;}
