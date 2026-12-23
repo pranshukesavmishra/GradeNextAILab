@@ -554,7 +554,7 @@ describe("6E-2 Circulation of Air and Ocean — the runs and their predictions",
 
   it("gives the flame its due: only a very small one adds little beside the ice", () => {
     const why = (o: object) => { const s = run(Object.assign({ setup: "convection" }, o)); return (M.PREDICT.convection as unknown as { why: (s: S) => string }).why(s); };
-    expect(why({ power: 10 })).toMatch(/So small a flame adds little/); expect(why({})).toMatch(/Two things work together/); expect(why({ power: 400 })).toMatch(/Two things work together/); expect(why({ power: 50 })).toMatch(/Two things work together/);
+    expect(why({ power: 10 })).toMatch(/The ice does nearly all of it/); expect(why({})).toMatch(/Two things work together/); expect(why({ power: 400 })).toMatch(/Two things work together/); expect(why({ power: 50 })).toMatch(/Two things work together/);
   }, 60000);
 
   it("leaves white ice out of the reason when it is switched off, and offers still air when there is no wind", () => {
