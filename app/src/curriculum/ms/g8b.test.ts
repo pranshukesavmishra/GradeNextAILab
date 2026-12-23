@@ -146,3 +146,45 @@ describe("8B-2 Where the Energy Goes — the models", () => {
     expect(M.bird({ bell: 10 }).tStop).toBeGreaterThan(0); expect(M.bird({}).tStop).toBeNull();
   });
 });
+
+describe("8B-3 The Trebuchet Studio — the models", () => {
+  const M = engine.InsightLab.models["g8b-trebuchet"] as unknown as Record<string, Fn>;
+  const near = (a: number, b: number, share: number) => expect(Math.abs(a / b - 1)).toBeLessThan(share);
+  const start = { M: 1.5, split: 4, sling: 0.42, release: 40 };
+  const stores = ["left", "cwMove", "armLift", "armMove", "ballLift", "ballMove", "warm"];
+
+  it("keeps the counterweight's energy in the account at every step of the swing and the flight", () => {
+    [start, { ...start, split: 3, M: 2, release: 68.5 }, { ...start, split: 6 }].forEach((d) => {
+      const r = M.throwOne(d, -1);
+      r.rows.forEach((q: Row) => expect(Math.abs(stores.reduce((t, k) => t + q[k], 0) - r.E0)).toBeLessThan(r.E0 * 0.01));
+    });
+  });
+
+  it("throws shortest with the longest throwing side, because its counterweight hardly drops", () => {
+    const [a, b, c] = [3, 4, 6].map((split) => M.throwOne({ ...start, split }, -1, { rows: false }));
+    expect(a.x).toBeGreaterThan(b.x); expect(b.x).toBeGreaterThan(c.x);
+    near(a.drop, 0.28, 0.03); near(c.drop, 0.15, 0.04);
+    expect(a.x).toBeLessThan(2 * (1.5 / 0.04) * a.drop); // the ceiling of any trebuchet: 2 (M/m) h
+  });
+
+  it("adds 2.5 m by letting go later, with the same energy to the ball", () => {
+    const a = M.throwOne(start, -1, { rows: false }), b = M.throwOne({ ...start, release: 20 }, -1, { rows: false });
+    near(b.x - a.x, 2.5, 0.05); near(b.ballJ, a.ballJ, 0.05); expect(a.climb).toBeGreaterThan(b.climb + 10);
+  });
+
+  it("puts more of Orange's balls than Blue's into a basket both reach on average", () => {
+    const o = M.machine({ ...start, release: 20 }).odds(20, 8), b = M.machine({ M: 2, split: 3, sling: 0.42, release: 68.5 }).odds(68.5, 8);
+    near(o.mean, 8, 0.03); near(b.mean, 8, 0.05); expect(o.hit).toBeGreaterThan(0.8); expect(b.hit).toBeLessThan(0.4);
+  });
+
+  it("moves the best release when the arm changes, and cracks the axle above 250 N", () => {
+    expect(M.machine({ ...start, split: 3 }).best().r).toBeGreaterThan(M.machine(start).best().r + 5);
+    expect(M.throwOne({ ...start, split: 2, M: 2.5 }, -1).kind).toBe("crack");
+    expect(M.throwOne({ ...start, release: 90 }, -1).x).toBeLessThan(0);
+  });
+
+  it("gives different luck to every throw, and the same luck to the same throw", () => {
+    const a = M.throwMany(start, 5, { seed: 3 }), b = M.throwMany(start, 5, { seed: 3 });
+    expect(a.mean).toBe(b.mean); expect(a.spread).toBeGreaterThan(0.2); expect(a.spread).toBeLessThan(2.5);
+  });
+});

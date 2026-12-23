@@ -33,4 +33,15 @@ export const LABS_8B: MsLab[] = [
       { value: "claim", label: "“It runs for ever”", teaches: ["B4.5"] },
     ],
   },
+  {
+    id: "g8b-trebuchet", grade: 8, unit: "B", topics: ["B5"], subject: "engineering",
+    name: "The Trebuchet Studio — Model, Test, Improve",
+    setups: [
+      { value: "model", label: "Same machine, same throw?", teaches: ["B5.1"] },
+      { value: "round1", label: "Round one: where does the axle go?", teaches: ["B5.2"] },
+      { value: "modify", label: "It fell short. What next?", teaches: ["B5.3"] },
+      { value: "tradeoff", label: "Which machine do I trust?", teaches: ["B5.4"] },
+      { value: "round2", label: "Round two: the map of designs", teaches: ["B5.5"] },
+    ],
+  },
 ];
