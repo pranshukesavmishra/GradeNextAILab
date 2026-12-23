@@ -116,6 +116,15 @@ describe("6C-1 The Energy Chain Bench — the models", () => {
     for (const bm of [50, 110]) for (const bv of [3, 12]) for (const decel of [1, 6]) expect(ans("everyday", { bm, bv, decel })).toBe("brake");
     expect([ans("everyday", { device: "kettle" }), ans("everyday", { device: "phone" }), ans("everyday", { device: "phone", charger: "old" })]).toEqual(["most", "most", "half"]);
   });
+
+  it("lets every choice that brings other controls rebuild the control deck", () => {
+    const def = (engine.__REG as unknown as { id: string; params: P; controls: { when?: (S: { p: P }) => boolean; items: { key: string; type?: string; rebuild?: boolean; options?: { value: string }[]; when?: (S: { p: P }) => boolean }[] }[] }[]).find((d) => d.id === "g6c-energy-chain")!;
+    const shown = (p: P) => def.controls.flatMap((c) => (c.when && !c.when({ p }) ? [] : c.items.filter((t) => !t.when || t.when({ p })).map((t) => t.key))).join();
+    const items = def.controls.flatMap((c) => c.items), setups = items[0].options!.map((o) => o.value), changing = new Set<string>();
+    setups.forEach((setup) => ["bike", "kettle", "phone"].forEach((device) => items.slice(1).filter((t) => t.options).forEach((t) => { const k = t.options!.map((o) => shown({ ...def.params, setup, device, [t.key]: o.value })); if (new Set(k).size > 1) changing.add(t.key); })));
+    expect([...changing].sort()).toEqual(["charger", "device", "way"]);
+    changing.forEach((k) => expect(items.find((t) => t.key === k)!.rebuild).toBe(true));
+  });
 });
 
 describe("6C-2 The Particle Box — the models", () => {
