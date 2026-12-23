@@ -40,7 +40,8 @@ flashing; labels that hold still.
 1. Set up (`LANE_BRIEF.md` §0). Read `docs/PIPELINE.md`, `docs/GL3_GUIDE.md`, this file, your unit in `docs/BATCH_PLAN.md`,
    and play `g6c-heat-transfer`, `g6c-specific-heat`, `g6d-water-cycle` and `g6f-climate-record`: the last three passed.
 2. The teacher writes the sheet of lab 1 while you build the unit's shared apparatus in `smartlab/a3-g<u>.js` (`window.A3_<UNIT>`).
-3. One lab to the end of stage 7 before the next is drawn. `smartlab/held.json` is the lead's; leave it alone.
+3. **Finish before you spread.** Your main effort goes to the lab nearest to 9. Others may be modelled and sheeted meanwhile, but no
+   further lab is drawn while two drawn ones have not passed. What the critic finds in one lab is mended in all drawn labs that day. `smartlab/held.json` is the lead's; leave it alone.
 4. Commit and push to your own branch at every stage, with the stage in the message. Unpushed work is lost with the container, and
    the shared allowance can run out at any minute: push at least every half hour.
 5. When the lead says a new base is ready, merge it at your next stop: `git fetch origin claude/charming-faraday-7ofjq6 &&
@@ -48,4 +49,28 @@ flashing; labels that hold still.
 6. When a lab has nine or more on all seven lines: record the scores in `docs/labs/<u>.md`, push, and send the lead one
    message with the lab id, the commit, the scores, and any shared-code wish. The lead publishes. You never push to any branch but yours.
 
-Report scores as they are given. A lab that will not pass after three rounds goes back to its design sheet.
+Report scores as they are given. After three rounds a lab goes back to its design sheet only if a line is still at 7 or below,
+or the scores have stopped rising. At 8 and 9 and rising, go straight on to the next round with the same critic.
+
+## Before the first look
+Six labs passed in their 5th to 12th round, and most first looks give 5 to 7. Nearly the same faults come back in every unit.
+Play your lab from the first tab to the last with this list, at 1300, 1280 and 390 px, **before** any critic sees it.
+
+1. **Nothing tells before the student has guessed.** Look at the picture, headline, meters, readouts, graph, controls and labels while the question
+   is open. (Found in 6A, 6B, 6C, 6D, 6E, 6F, 7B.)
+2. **Nothing happens by itself that decides the answer.** The chisel does not strike, the months do not turn, the drop does not fall until the
+   student does it. If the lab does the thinking (sorts, crosses out, names), give that job to the student.
+3. **Every sentence is true at every setting.** One rule feeds the headline, the verdict, the picture, the meter and the graph; two rules for one
+   thing always disagree somewhere. Try zero, equal, too weak, reversed, and the last second of the run.
+4. **Every prediction can finish, in under 30 s, and each option can be the right one** at some setting the student can reach.
+5. **The comparison is fair.** Change one thing, with its untouched twin beside it, starting alike. Say what was kept the same.
+6. **The number is checked against the world, not against your own model.** One published number for each set-up, with its source, in the tests.
+   Name the place a value belongs to (deep sea or shelf, today or the peak).
+7. **Things stand on something, touch what they touch, and are the right size.** Nothing floats, cuts into its neighbour, or stands on land when it is a wave.
+   Turn the camera left, right and up. If a size is stretched, the picture says so.
+8. **Labels and meters are read on a phone.** Nothing covers the thing being taught, now or later in the run; nothing is cut at 1280 px or 390 px.
+9. **Use it wrongly.** Pull each ring after the run, while paused, and twice; press Reset half-way; change tab half-way; press Next through all the steps.
+   A score or a guess the student has made is never lost.
+10. **The why is seen.** After the result, the picture itself shows what caused it (particles, forces, flows), not only words.
+11. **Words of the grade**, short, one idea to a sentence; no name for a thing before the student has met the thing.
+12. **One picture** that makes a student call a friend over. If you cannot name it, the lab is not ready for the critic.
