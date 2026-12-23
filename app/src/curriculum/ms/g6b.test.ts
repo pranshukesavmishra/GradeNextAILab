@@ -117,9 +117,13 @@ describe("6B-1 The Microscope — the models", () => {
     expect(M.fvPH(1200)).toBeGreaterThan(6);
   });
 
-  it("sinks Volvox fastest of the colonies (Stokes: as R²), yet every colony swims faster than it would sink", () => {
-    Object.keys(M.COLONY).forEach((k) => expect(M.COLONY[k].swim).toBeGreaterThan(M.sinkSpeed(k)));
-    Object.keys(M.COLONY).filter((k) => k !== "volvox").forEach((k) => expect(M.sinkSpeed("volvox")).toBeGreaterThan(M.sinkSpeed(k)));
+  it("sinks Volvox as measured: about 190 µm/s for a colony 400 µm wide (Drescher 2009 in Pedley 2016, fig. 2: 150 to 220), smaller kinds as N^0.6 (Solari & Kessler 2006)", () => {
+    expect(M.COLONY.volvox.R).toBe(200);
+    expect(M.sinkSpeed("volvox")).toBeGreaterThan(150); expect(M.sinkSpeed("volvox")).toBeLessThan(220);
+    expect(M.COLONY.volvox.swim).toBeGreaterThan(120); expect(M.COLONY.volvox.swim).toBeLessThan(220);
+    expect(M.sinkSpeed("eudorina") / M.sinkSpeed("volvox")).toBeCloseTo(Math.pow(32 / 2016, 0.6), 6);
+    // the scaling, carried down to one cell, meets Stokes for a 10 µm cell 50 kg/m³ denser than water (2.7 µm/s) within a factor of 1.5
+    expect(2.7 / M.sinkSpeed("chlamy")).toBeLessThan(1.5); expect(2.7 / M.sinkSpeed("chlamy")).toBeGreaterThan(1 / 1.5);
     expect(M.COLONY.volvox.germ).toBeLessThan(0.01);
     expect(M.COLONY.gonium.germ).toBe(1);
   });
@@ -606,4 +610,13 @@ describe("6B — a worked problem never marks its own printed answer wrong", () 
         const said = [...pr.working.matchAll(/<b>([^<]*)<\/b>/g)].flatMap((m) => [...m[1].replace(/[,\u202f ](?=\d{3})/g, "").matchAll(/\d+(\.\d+)?/g)].map((q) => +q[0]));
         expect(said.some((v) => Math.abs(v - truth) <= Math.max(1e-9, Math.abs(truth) * tol)), `${truth} against ${said}`).toBe(true);
       }, 30_000);
+});
+
+describe("6B — every quiz question explains itself, and its right answer is not always first", () => {
+  type Lab = { id: string; quiz: { q: string; options: string[]; answer: number; why?: string }[] };
+  for (const d of (defs as unknown as Lab[]).filter((x) => x.id.startsWith("g6b-")))
+    it(d.id, () => {
+      for (const q of d.quiz) { expect(q.why, q.q).toBeTruthy(); expect(q.options[q.answer], q.q).toBeTruthy(); expect(new Set(q.options).size).toBe(q.options.length); }
+      expect(new Set(d.quiz.map((q) => q.answer)).size).toBeGreaterThan(2);
+    });
 });

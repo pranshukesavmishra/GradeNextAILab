@@ -685,10 +685,10 @@ predict: typeof window !== 'undefined' && window.A3_6B ? window.A3_6B.ask.predic
 
     quiz: [
       { q: 'Two caliper points 5 mm apart feel like one point on the back because', options: ['both press inside the same receptive field', 'the back has no receptors', 'the brain ignores the back', 'skin on the back is thicker'], answer: 0, why: 'Receptors on the back are ~25 mm apart; both points excite the same one.' },
-      { q: 'You feel a stubbed toe as a sharp pain and then a dull ache because', options: ['the signals travel in fibres of different speeds', 'the toe sends two separate injuries', 'the brain repeats the message', 'the ache comes from the heart'], answer: 0, why: 'Aδ fibres (~15 m/s) then C fibres (~1 m/s).' },
-      { q: 'In the knee-jerk reflex, the signal goes', options: ['to the spinal cord and straight back to the muscle', 'to the brain and back', 'only along the skin', 'through the heart'], answer: 0, why: 'One synapse in the spinal cord. Cut the cord above and it still works.' },
-      { q: 'With more choices to pick from, reaction time', options: ['rises by about the same amount each time the choices double', 'stays the same', 'falls', 'doubles each time one choice is added'], answer: 0, why: 'Hick’s law: time ∝ log₂(choices + 1).' },
-      { q: 'Remembering a word that was never on a list shows that memory', options: ['is rebuilt from meaning, not replayed', 'is a perfect recording', 'stores only the first word', 'cannot hold words'], answer: 0, why: 'The DRM effect: the theme “sleep” is filled in.' }
+      { q: 'You feel a stubbed toe as a sharp pain and then a dull ache because', options: ['the toe sends two separate injuries', 'the brain repeats the message', 'the signals travel in fibres of different speeds', 'the ache comes from the heart'], answer: 2, why: 'Aδ fibres (~15 m/s) then C fibres (~1 m/s).' },
+      { q: 'In the knee-jerk reflex, the signal goes', options: ['to the brain and back', 'only along the skin', 'through the heart', 'to the spinal cord and straight back to the muscle'], answer: 3, why: 'One synapse in the spinal cord. Cut the cord above and it still works.' },
+      { q: 'With more choices to pick from, reaction time', options: ['stays the same', 'rises by about the same amount each time the choices double', 'falls', 'doubles each time one choice is added'], answer: 1, why: 'Hick’s law: time ∝ log₂(choices + 1).' },
+      { q: 'Remembering a word that was never on a list shows that memory', options: ['is a perfect recording', 'stores only the first word', 'is rebuilt from meaning, not replayed', 'cannot hold words'], answer: 2, why: 'The DRM effect: the theme “sleep” is filled in.' }
     ],
 
     notes: '<p><b>Receptors</b> turn a stimulus into nerve impulses; each kind answers one stimulus (touch, pressure, vibration, heat, pain) and each covers a small patch of skin. The more receptors, the finer the sense.</p>' +

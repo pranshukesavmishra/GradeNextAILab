@@ -600,11 +600,11 @@ predict: typeof window !== 'undefined' && window.A3_6B ? window.A3_6B.ask.predic
     ],
 
     quiz: [
-      { q: 'Amylase in a 60 °C water bath stops working because', options: ['its shape is changed by the heat', 'the starch is used up', 'the molecules move too slowly', 'iodine destroys it'], answer: 0, why: 'Heat unfolds the enzyme’s active site. Watch “enzyme active” fall within seconds at 60 °C.' },
-      { q: 'After drinking a lot of water, urine becomes pale and plentiful because', options: ['less ADH is released, so the kidneys keep less water', 'the kidneys filter less', 'more ADH is released', 'water skips the kidneys'], answer: 0, why: 'Dilute blood switches ADH off; without it the collecting ducts stay shut to water.' },
-      { q: 'Air enters the lungs because', options: ['the chest’s pressure drops below the air outside', 'the lungs suck it in', 'the diaphragm pushes air in', 'the windpipe pumps it'], answer: 0, why: 'Boyle’s law: more space, lower pressure. Puncture the jar and nothing fills.' },
+      { q: 'Amylase in a 60 °C water bath stops working because', options: ['the starch is used up', 'its shape is changed by the heat', 'the molecules move too slowly', 'iodine destroys it'], answer: 1, why: 'Heat unfolds the enzyme’s active site. Watch “enzyme active” fall within seconds at 60 °C.' },
+      { q: 'After drinking a lot of water, urine becomes pale and plentiful because', options: ['the kidneys filter less', 'more ADH is released', 'water skips the kidneys', 'less ADH is released, so the kidneys keep less water'], answer: 3, why: 'Dilute blood switches ADH off; without it the collecting ducts stay shut to water.' },
+      { q: 'Air enters the lungs because', options: ['the lungs suck it in', 'the diaphragm pushes air in', 'the chest’s pressure drops below the air outside', 'the windpipe pumps it'], answer: 2, why: 'Boyle’s law: more space, lower pressure. Puncture the jar and nothing fills.' },
       { q: 'To hold a 5 kg mass with the elbow at 90°, the biceps pulls about', options: ['490 N', '49 N', '5 N', '4900 N'], answer: 0, why: 'Its tendon is ~4 cm from the elbow against the load’s 35 cm: about 9 times the weight, plus the forearm.' },
-      { q: 'A ruler falls 5 cm before being caught. The reaction time is about', options: ['0.10 s', '0.05 s', '0.50 s', '1 s'], answer: 0, why: 't = √(2 × 0.05 ÷ 9.81) ≈ 0.10 s.' }
+      { q: 'A ruler falls 5 cm before being caught. The reaction time is about', options: ['0.05 s', '0.50 s', '1 s', '0.10 s'], answer: 3, why: 't = √(2 × 0.05 ÷ 9.81) ≈ 0.10 s.' }
     ],
 
     notes: '<p><b>Digestive.</b> Enzymes speed up the breakdown of food: amylase (saliva, pancreas) cuts starch into sugar. It works fastest near body temperature and a near-neutral pH; cold slows it, heat and strong acid change its shape for good.</p>' +

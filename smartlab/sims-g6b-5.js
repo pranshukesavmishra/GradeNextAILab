@@ -612,11 +612,11 @@ predict: typeof window !== 'undefined' && window.A3_6B ? window.A3_6B.ask.predic
     ],
 
     quiz: [
-      { q: 'During exercise we breathe faster mainly because', options: ['the muscles make more CO₂', 'the blood runs out of oxygen', 'the lungs get smaller', 'the heart slows down'], answer: 0, why: 'Red cells stay almost full of oxygen in exercise. The muscles make more CO₂, and the brain responds to it.' },
-      { q: 'Which pair of systems first delivers a meal’s glucose to a muscle?', options: ['digestive and circulatory', 'respiratory and nervous', 'excretory and muscular', 'nervous and digestive'], answer: 0, why: 'The gut absorbs it; the blood carries it (via the liver) to the muscle.' },
+      { q: 'During exercise we breathe faster mainly because', options: ['the blood runs out of oxygen', 'the lungs get smaller', 'the heart slows down', 'the muscles make more CO₂'], answer: 3, why: 'Red cells stay almost full of oxygen in exercise. The muscles make more CO₂, and the brain responds to it.' },
+      { q: 'Which pair of systems first delivers a meal’s glucose to a muscle?', options: ['respiratory and nervous', 'digestive and circulatory', 'excretory and muscular', 'nervous and digestive'], answer: 1, why: 'The gut absorbs it; the blood carries it (via the liver) to the muscle.' },
       { q: 'To hold a heavy object longer, the nervous system', options: ['recruits more motor units as others tire', 'makes each fibre bigger', 'stops sending signals', 'only uses the biggest units'], answer: 0, why: 'Watch more nerve cells fire during a hold while the force stays steady.' },
-      { q: 'On a long hot ride without drinking, the kidneys', options: ['make less urine to save water', 'make more urine', 'stop working', 'turn sweat into urine'], answer: 0, why: 'ADH rises and less blood reaches the kidneys; urine output falls.' },
-      { q: 'A person with anaemia rides at the same power as a healthy friend. Their heart rate is', options: ['higher', 'lower', 'the same', 'zero'], answer: 0, why: 'Less oxygen per litre of blood: more litres must be pumped.' }
+      { q: 'On a long hot ride without drinking, the kidneys', options: ['make more urine', 'stop working', 'make less urine to save water', 'turn sweat into urine'], answer: 2, why: 'ADH rises and less blood reaches the kidneys; urine output falls.' },
+      { q: 'A person with anaemia rides at the same power as a healthy friend. Their heart rate is', options: ['lower', 'higher', 'the same', 'zero'], answer: 1, why: 'Less oxygen per litre of blood: more litres must be pumped.' }
     ],
 
     notes: '<p><b>Systems work together.</b> To exercise, the nervous system recruits muscle fibres; the muscles need oxygen and glucose; the respiratory and circulatory systems deliver them; the digestive system and liver supply the glucose; the skin gets rid of the heat; the kidneys protect the body’s water.</p>' +
