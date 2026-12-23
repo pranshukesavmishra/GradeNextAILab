@@ -151,6 +151,8 @@ describe("7C-1 The Photosynthesis Chamber — the models", () => {
     for (const nm of [540, 565]) for (const other of [435, 620, 675]) expect(work(nm)).toBeGreaterThan(4 * work(other)); for (const n of [435, 675]) expect(work(n)).toBeLessThan(0.1 * work(565));
     { const b = M.bactBands(M.bactRun(red, 18, 300), 100), g = M.bactBands(M.bactRun({ ...red, alga: "green" }, 18, 300), 100); expect(b[1]).toBeGreaterThan(5 * (b[0] + b[2])); expect(g[0] + g[2]).toBeGreaterThan(5 * g[1]); }
     expect(M.tooDim({ ...spot, bright: 5 })).toBe(true); expect(M.tooDim({ ...spot, nm: 550 })).toBe(false); expect(M.tooDim(spot)).toBe(false); expect(M.tooDim({ ...spot, bright: 5, cell: "boiled" })).toBe(false);
+    // the word "crowd" always has a crowd behind it: at least 20 of 300, at every place the ring can reach (4 lay there before the light)
+    for (const bright of [10, 20, 60]) for (let x1 = -70; x1 <= 70; x1 += 7) { const p = { ...spot, x1, bright }, a = M.spotAnswer(p), B = M.bactRun(p, 18, 300); if (a === "one") expect(B.near1).toBeGreaterThanOrEqual(20); const one = Math.abs(x1 - spot.x2) < 12; if (a === "both") expect(one ? B.near1 + B.near2 : Math.min(B.near1, B.near2)).toBeGreaterThanOrEqual(20); if (a === "none") expect(one ? B.near1 + B.near2 : Math.max(B.near1, B.near2)).toBeLessThan(20); }       // spots on one another share one crowd
     for (const o of [{ bright: 3 }, { bright: 20, nm: 550 }] as P[]) { const p = { ...spot, ...o }; expect(M.spotAnswer(p)).toBe("none"); expect(M.bactRun(p, 20).near1).toBeLessThan(10); }
   });
 
@@ -173,7 +175,7 @@ describe("7C-1 The Photosynthesis Chamber — the models", () => {
     const a = M.atomsOf({ co2: 6, water: 6, tag: "none" }); expect([a.mass.co2, a.mass.water, a.mass.sugar, a.mass.o2]).toEqual([264, 108, 180, 192]);
     const b = M.atomsOf({ co2: 6, water: 4, tag: "none" }); expect(b.sugars).toBe(0); expect(b.short).toEqual(["H"]); expect(b.in.H).toBe(8); expect(b.add).toEqual({ co2: 0, water: 2 });
     const w = M.atomsOf({ co2: 6, water: 6, tag: "water" }); expect(w.in.H).toBe(24); expect(w.waterBack).toBe(6); expect(w.o2).toBe(6); expect(w.red).toEqual({ in: 12, gas: 12, sugar: 0, water: 0 });
-    { const heavy = (w.red!.gas / (2 * w.o2)) * 0.85 + (1 - w.red!.gas / (2 * w.o2)) * 0.61; expect(heavy).toBeGreaterThanOrEqual(0.84); expect(heavy).toBeLessThanOrEqual(0.86); }        // their water 0.85 % heavy, their CO₂ at most 0.61 %, their gas 0.84 to 0.86 %
+    { const heavy = (w.red!.gas / (2 * w.o2)) * 0.85 + (1 - w.red!.gas / (2 * w.o2)) * 0.61; expect(heavy).toBeGreaterThanOrEqual(0.84); expect(heavy).toBeLessThanOrEqual(0.86); }        // this checks the counting, not nature: the model is told that the gas comes from the water. Their water 0.85 % heavy, their CO₂ at most 0.61 %, their gas 0.84 to 0.86 %
     const c = M.atomsOf({ co2: 6, water: 6, tag: "co2" }); expect(c.red!.gas).toBe(0); expect(c.red!.sugar + c.red!.water).toBe(c.red!.in);
     expect(M.atomsAnswer({ co2: 6, water: 4 })).toBe("water"); expect(M.atomsAnswer({ co2: 4, water: 6 })).toBe("co2"); expect(M.atomsAnswer({ co2: 0, water: 0 })).toBe("both"); expect(M.atomsAnswer({ co2: 6, water: 6 })).toBe("enough"); expect(M.atomsAnswer({ co2: 12, water: 12 })).toBe("enough");
   });
