@@ -1281,9 +1281,9 @@
         predict: { label: 'Times too little', unit: 'times', tol: 0.08 }, measure: S => cubeOf(S.p, 0).pet / 150,
         working: '1,470 ÷ 150 is about <b>10</b>. The air could take ten times more water than falls: a desert.' },
       { source: 'NGSS MS-ESS2-6 · using a long record', params: preset({ setup: 'build' }),
-        q: 'The rake levels 30 years of 365 days each. How many days is that?',
-        predict: { label: 'Days', unit: 'days', tol: 0.005 }, measure: () => 30 * 365,
-        working: '30 × 365 = <b>10950</b> days. Each is one post in the field.' }
+        q: 'Pull the rake over only 8 years, of 365 days each. How many days does it level?',
+        predict: { label: 'Days', unit: 'days', tol: 0.005 }, measure: () => 8 * 365,
+        working: '8 × 365 = <b>2,920</b> days. Each is one post in the field.' }
     ],
 
     walkthrough: [
