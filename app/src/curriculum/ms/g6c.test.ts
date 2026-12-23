@@ -128,52 +128,77 @@ describe("6C-1 The Energy Chain Bench — the models", () => {
 });
 
 describe("6C-2 The Particle Box — the models", () => {
-  const M = engine.InsightLab.models["g6c-particle-box"] as unknown as {
-    mdNew: (o: P) => unknown; mdStep: (m: unknown, dt: number, o?: P) => void; energy: (m: unknown) => number;
-    tempOf: (m: unknown, k?: number) => number; coordination: (m: unknown) => number;
-    syringeOf: (p: P, t: number) => { V: number; dV: number; P: number };
-    Dof: (d: number, T: number, liq: string) => number;
-    beadTracks: (d: number, T: number, liq: string, n: number, f: number, s: number) => Float64Array[];
-    perrin: (d: number, T: number, liq: string, tr: Float64Array[], lag: number) => number;
-    iceRun: (o: P) => { melt: number; Q: number };
-    thermoRun: (o: P) => { eq: number };
-    vrms3: (m: number, T: number) => number;
-  };
+  /* eslint-disable @typescript-eslint/no-explicit-any */
+  const Q = engine.InsightLab.models["g6c-particle-box"] as any, M = Q.G6C2, near = (a: number, b: number, tol: number) => expect(Math.abs(a / b - 1)).toBeLessThan(tol);
 
-  it("conserves energy in the bare molecular dynamics (velocity Verlet, no bath) to 0.5 %", () => {
-    const m = M.mdNew({ N: 100, W: 16, H: 16, T: 0.6, seed: 3, jitter: 0.1 }), E0 = M.energy(m);
-    for (let i = 0; i < 1500; i++) M.mdStep(m, 0.004);
-    expect(Math.abs((M.energy(m) - E0) / E0)).toBeLessThan(5e-3);
+  it("comes down to one particle after 70 cuts of water, 71 of gold and 60 of air, and meets hair, cell, germ and virus on the way", () => {
+    const P = M.particles;
+    near(P.count("water"), 0.05 * 0.9982 / 18.015 * 6.022e23, 1e-3); near(P.count("air"), 1.25e18, 0.01);
+    expect(["water", "gold", "air"].map((m) => P.lastCut(m))).toEqual([70, 71, 60]); expect(["water", "gold", "air"].map((m) => P.leftAt(m, P.lastCut(m)))).toEqual([1, 1, 1]);
+    expect([60, 64, 66, 68].map((n) => P.leftAt("water", n))).toEqual([1447, 90, 22, 5]);
+    expect(P.MARKS.map((q: Row) => +P.cutsTo(q.w).toFixed(1))).toEqual([17.5, 27.6, 36.5, 46.4]);
+    near(P.widthAt(0) / P.widthAt(10), 10.08, 1e-3); near(P.count("water") / P.count("air"), 1334, 0.01);
+    (["water", "gold", "air"] as const).forEach((m) => { expect(Q.heap(m).length).toBeGreaterThanOrEqual(P.leftAt(m, Q.LUMPS[m])); });      // every particle left has a place in the picture
   });
 
-  it("holds the heat bath's temperature and packs a cold crystal tighter than a hot fluid", () => {
-    const run = (T: number) => { const m = M.mdNew({ N: 120, W: 24, H: 28, T, seed: 5, andersen: 2, gravity: 0.004, jitter: 0.04 }); for (let i = 0; i < 1200; i++) M.mdStep(m, 0.005); return m; };
-    const cold = run(0.3), hot = run(1.5);
-    expect(M.tempOf(cold)).toBeGreaterThan(0.25);
-    expect(M.tempOf(cold)).toBeLessThan(0.35);
-    expect(M.coordination(cold)).toBeGreaterThan(4.8);
-    expect(M.coordination(hot)).toBeLessThan(M.coordination(cold) - 1.5);
+  it("lets the specks stray as Einstein's law says, whatever they are made of, and lets nothing but size and warmth change it", () => {
+    const B = M.brownian, base = { slide: "pollen", size: 1, Tw: 20, lamp: 100, year: false }, film = (o: P) => Q.reel({ ...base, ...o }), law = (d: number, T: number) => B.meanDist(d, T, 10);
+    near(law(1, 20), 3.7, 0.02); near(law(1, 2), 2.7, 0.03); near(law(1, 60), 5.7, 0.03); near(law(1, 20) / law(5, 20), Math.sqrt(5), 1e-6);
+    [{}, { slide: "stone" }, { slide: "soot" }, { year: true }, { lamp: 20 }, { slide: "stone", size: 5 }, { Tw: 60 }, { Tw: 2, size: 0.5 }].forEach((o: P) => { const R = film(o), l = law((o.size as number) || 1, (o.Tw as number) || 20); expect(Math.abs(R.mean - l)).toBeLessThan(3.2 * R.err); });
+    expect(film({ slide: "germs" }).mean).toBeGreaterThan(8 * law(1, 20)); expect(film({ slide: "germs", Tw: 60 }).mean).toBeLessThan(2 * law(1, 60));
+    expect(Math.abs(B.knockAt(3))).toBeLessThan(0.1);                                     // a knock is over in three seconds
   });
 
-  it("squeezes 40 mL of air to 25.3 mL under 4 kg (Boyle) and 40 mL of water by only 1.08 µL (K = 2.2 GPa)", () => {
-    expect(M.syringeOf({ fill: "air", V0: 40, load: 4, Tc: 20 }, 1e9).V).toBeCloseTo(25.30, 1);
-    expect(M.syringeOf({ fill: "water", V0: 40, load: 4, Tc: 20 }, 1e9).dV * 1000).toBeCloseTo(1.08, 2);
+  it("keeps the momentum and the energy of the particles that batter the speck", () => {
+    const D = M.brownian.diveNew({ seed: 3 }); D.bath = 0; const p = () => [0, 1, 2].map((a) => { let s = D.ball.m * D.ball.v[a]; for (let i = 0; i < D.N; i++) s += D.v[3 * i + a]; return s; }), e0 = M.md.E(D), p0 = p(); M.brownian.diveStep(D, 150);
+    near(M.md.E(D), e0, 2e-3); p().forEach((v, a) => expect(Math.abs(v - p0[a])).toBeLessThan(1e-6));
   });
 
-  it("gives a 1 µm bead in water D = kT/6πηr = 0.429 µm²/s, and Perrin's count within 5 % of 6.022 × 10²³", () => {
-    expect(M.Dof(1, 20, "water") * 1e12).toBeCloseTo(0.4286, 3);
-    const NA = M.perrin(1, 20, "water", M.beadTracks(1, 20, "water", 300, 600, 5), 300);
-    expect(Math.abs(NA / 6.022e23 - 1)).toBeLessThan(0.05);
+  it("takes the balloon from gas to liquid to ice and back, with the litre returned and every joule counted", () => {
+    const H = M.phases, B = H.balloonNew("ar"), at = (V: Row) => [V.gas, V.liquid, V.solid].map((v) => +(v * 1e6).toFixed(2)); const m0 = B.mass; near(m0 * 1e3, 1.66, 0.01);
+    let T = 0, Wl = 0; while (B.l < 0.999 && T < 100) { H.balloonStep(B, -0.05, 0.5); T += 0.5; } expect(T).toBeLessThan(25); near(at(B.V)[1], 1.19, 0.02); while (B.s < 0.999 && T < 200) { H.balloonStep(B, -0.05, 0.5); T += 0.5; if (B.l > 0.999) Wl += 0.5; } expect(Wl).toBeLessThan(8); near(at(B.V)[2], 1.02, 0.03);
+    for (let i = 0; i < 400; i++) H.balloonStep(B, 0.21, 1); near(at(B.V)[0], 1000, 0.02); expect(B.mass).toBe(m0); near(B.H - B.H0, B.heat, 1e-4);
+    const He = H.balloonNew("he"); for (let i = 0; i < 100; i++) H.balloonStep(He, -0.05, 1); near(He.V.gas * 1e6, 264, 0.01); expect(He.s + He.l).toBe(0);
+    const keep = H.balloonNew("ar"); for (let i = 0; i < 2000; i++) H.balloonStep(keep, 0.055, 1); expect(keep.l).toBeGreaterThan(0.999);      // the challenge can be done: hold the tip 5.5 cm above the liquid
   });
 
-  it("melts 219 g of ice with a 250 g mug of tea at 70 °C, and gives xenon 239 m/s to helium's 1368 at 300 K", () => {
-    expect(M.iceRun({ obj: "tea", T: 70, logm: Math.log10(0.25), ice: 1 }).melt * 1000).toBeCloseTo(219.3, 0);
-    expect(M.vrms3(4.0, 300)).toBeCloseTo(1368, -1);
-    expect(M.vrms3(131.29, 300)).toBeCloseTo(239, 0);
+  it("shows ice whose atoms stay and shake, liquid whose atoms wander, and gas that is nearly empty", () => {
+    const H = M.phases, box = (state: string, T: number) => { const b = H.boxNew({ state, T, seed: 5 }); while (!b.ready) H.boxRun(b, 200); H.mark(b); H.boxRun(b, 700); return b; }, ice = box("solid", 77.35), liq = box("liquid", 85.5);
+    near(H.tempK(ice), 77.35, 0.06); near(H.tempK(liq), 85.5, 0.06); expect(H.strayed(ice).nm).toBeLessThan(0.08); expect(H.strayed(liq).nm).toBeGreaterThan(0.12);
+    expect(H.crowd(ice).neighbours).toBeGreaterThan(11.5); expect(H.crowd(liq).neighbours).toBeGreaterThan(9); expect(H.inWindow(ice).length).toBe(784); near(H.inWindow(liq).length, 671, 0.02); near(H.expected("gas", 293.15, "ar"), 0.79, 0.03);
+    near(M.temperature.mean("ar", -195.8) / M.temperature.mean("ar", 20), Math.sqrt(77.35 / 293.15), 1e-6);
+  }, 30000);
+
+  it("races the gas's own crowd of speeds: some cold atoms win, and three points and a ruler lead to about -273 °C", () => {
+    const T = M.temperature; near(T.mean("ar", 20), 394, 0.005); near(T.mean("he", 20), 1245, 0.005); near(T.beats("ar", 20, "ar", 300), 0.30, 0.03); near(T.beats("ar", 20, "ar", 20), 0.5, 1e-9);
+    const S = (o: P) => ({ p: { ...Q.BASE(), setup: "temperature", ...o }, log: { runs: (o.runs as number) || 0 } }), L = Q.lanesOf(S({})), wins = L.A.v.reduce((a: number, v: number, i: number) => a + (v > L.B.v[i] ? 1 : 0), 0) / L.A.v.length;
+    expect(L.A.v.length).toBe(4000); near(wins, 0.30, 0.08); near(L.A.num, 1, 0.04); near(L.B.num, 573.15 / 293.15, 0.04); expect(Q.lanesOf(S({ runs: 1 })).A.v[0]).not.toBe(L.A.v[0]);
+    let bad = 0; for (let r = 0; r < 12; r++) { const pts = [-100, 300].map((TB) => { const q = Q.lanesOf(S({ runs: r * 2 + (TB > 0 ? 1 : 0), TB })); return [{ Tc: TB, value: q.B.num }, { Tc: 20, value: q.A.num }]; }).flat(), z = T.ruler(pts).zero; if (z < -290 || z > -255) bad++; } expect(bad).toBe(0);
+    const on = (rul: number[]) => ({ log: { rul, race: [-100, 20, 300].map((t) => ({ gas: "ar", T: t, num: T.number(t) })) } }), y = (t: number) => T.number(t); expect(Q.rulerZero(on([y(-385), y(530)]))).toBeCloseTo(-273.15, 0); expect(Q.rulerFits(on([y(-385), y(530)]))).toBe(true); expect(Q.rulerFits(on([1.6, 1.6]))).toBe(false);
   });
 
-  it("settles a 20 °C glass thermometer in a 1 mL drop at 80 °C at 66.6 °C", () => {
-    expect(M.thermoRun({ th: "glass", V: 1, Ts: 80, Tp0: 20, surf: "water", epsSet: 0.95 }).eq).toBeCloseTo(66.63, 1);
+  it("melts more ice with 2 litres at 20 °C than with 200 mL at 95 °C, counts every joule, and lets the mug lead first", () => {
+    const I = M.total, m = I.run({ vessel: "mug", V: 0.2, Tc: 95 }), b = I.run({ vessel: "bowl", V: 2, Tc: 20 }); near(m.end * 1000, 62, 0.02); expect(b.end).toBe(0); expect(m.at60).toBeLessThan(b.at60); const x = I.crossing(m, b); expect(x / 60).toBeGreaterThan(6); expect(x / 60).toBeLessThan(9.5);
+    for (const V of [0.1, 0.25]) for (const Tc of [5, 95]) { const r = I.run({ vessel: "mug", V, Tc }); near(r.account.water + r.account.melting, r.account.start, 1e-6); expect(r.melted).toBeLessThanOrEqual(0.3); }
+    [[1.2, 20], [0.6, 40], [0.3, 80]].forEach(([V, T]) => near(I.enough(T), V, 0.01)); near(I.could(0.2, 80), 0.2, 0.01);      // Joseph Black, 1762: water at 176 °F just melts its own weight of ice
+  });
+
+  it("makes a thermometer whose red climbs as the bulb and the tube allow, and cools a tiny drink", () => {
+    const H = M.thermometer; expect([0.1, 0.3, 1].map((v) => [0.5, 0.7, 1].map((d) => H.fits(v, d)))).toEqual([["good", "flat", "flat"], ["good", "good", "good"], ["over", "over", "good"]]); near(H.rise(0.3, 0.5) * 1000, 1.5, 0.01); near(H.overAt(1, 0.5), 37, 0.02); near(H.stillFit(100), 910, 0.002);
+    const D = H.dip({ V: 1, drink: 5, Tc: 70, T0: 20, UA: 0, tEnd: 600 }); near(D.account.gave, D.account.took, 1e-6); near(D.cools, 5.3, 0.03);
+    // the student's own scale, made on the bench: marks taken too soon give a wrong scale, patience gives the drinks' temperatures
+    const def = (engine.__REG as any[]).find((d) => d.id === "g6c-particle-box"), S: any = { p: { ...def.params, setup: "thermometer" } }; def.setup(S); const go = (bath: string, sec: number) => { S.p.bath = bath; S.xn = S.xw = 0; for (let i = 0; i < sec * 20; i++) def.step(S, 0.05); };
+    go("ice", 60); Q.writeMark(S); go("boil", 60); Q.writeMark(S); (["a", "b", "c"] as const).forEach((k) => { go(k, 60); const r = Q.ownScale(S)(Q.redH(S)); expect(Math.abs(r - Q.BATHS[k].T)).toBeLessThan(k === "c" ? 3 : 0.7); });
+  });
+
+  it("marks every prediction by the same models that draw the result, at both ends of every slider", () => {
+    const ans = (setup: string, o: P) => { const S = { p: { ...Q.BASE(), setup, ...o }, log: {} }, E = Q.PREDICT[setup], a = E.answer(S), L = typeof E.options === "function" ? E.options(S) : E.options; expect(L.map((q: P) => q.v)).toContain(a); return a; };
+    expect(["water", "gold", "air"].map((mat) => ans("particles", { mat }))).toEqual(["tens", "tens", "tens"]);
+    expect([{}, { slide: "soot" }, { year: true }, { lamp: 20 }, { Tw: 2 }, { Tw: 60 }, { size: 5 }, { size: 0.5 }, { slide: "germs" }, { slide: "germs", Tw: 60 }].map((o) => ans("brownian", o))).toEqual(["same", "same", "same", "same", "less", "more", "less", "more", "swim", "more"]);
+    expect([ans("phases", {}), ans("phases", { gas: "he" })]).toEqual(["shake", "gas"]);
+    expect([{}, { TB: 20 }, { TB: -150 }, { gB: "he", TB: 20 }, { gA: "he", TB: 300 }, { gB: "xe", TB: 500 }].map((o) => ans("temperature", o))).toEqual(["B", "same", "A", "B", "A", "A"]);
+    expect([{}, { bT: 5 }, { mV: 0.25, mT: 40, bV: 0.5, bT: 20 }, { mV: 0.25, bV: 3, bT: 95 }, { mV: 0.1, mT: 5, bV: 0.5, bT: 5 }].map((o) => ans("total", o))).toEqual(["bowl", "mug", "same", "same", "bowl"]);
+    for (const mV of [0.1, 0.25]) for (const mT of [5, 95]) for (const bV of [0.5, 3]) for (const bT of [5, 95]) ans("total", { mV, mT, bV, bT }); expect(ans("thermometer", {})).toBe("room");
   });
 });
 
