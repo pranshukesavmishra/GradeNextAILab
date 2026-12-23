@@ -13,4 +13,15 @@ export const LABS_8E: MsLab[] = [
       { value: "tides", label: "Why does the sea rise and fall?", teaches: ["E1.5"] },
     ],
   },
+  {
+    id: "g8e-seasons", grade: 8, unit: "E", topics: ["E2"], subject: "earth",
+    name: "Seasons",
+    setups: [
+      { value: "tilt", label: "Two suspects: lean or distance?", teaches: ["E2.1"] },
+      { value: "angle", label: "One square metre of Sun", teaches: ["E2.2"] },
+      { value: "hemispheres", label: "Two pins, one Earth", teaches: ["E2.3"] },
+      { value: "solstice", label: "Trace the Sun on a dome", teaches: ["E2.4"] },
+      { value: "model", label: "Build the seasons", teaches: ["E2.5"] },
+    ],
+  },
 ];

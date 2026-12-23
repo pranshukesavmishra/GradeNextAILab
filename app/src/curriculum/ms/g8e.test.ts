@@ -120,3 +120,95 @@ describe("8E-1 The Earth–Moon–Sun Orrery — the models", () => {
     for (const mkm of [350, 410]) expect(Number.isFinite(M.event({ ...base, own: true, mkm }).t)).toBe(true);
   });
 });
+
+describe("8E-2 Seasons — the models", () => {
+  const L = engine.InsightLab.models["g8e-seasons"] as Any, M = L.M(), P = L.preset, D = L.D();
+  const near = (v: number, w: number, tol: number) => expect(Math.abs(v - w)).toBeLessThanOrEqual(tol);
+
+  it("puts the Earth nearest the Sun on 3 January 2026 at 147.1 million km and farthest on 6 July at 152.1 (USNO)", () => {
+    const m = M.marks({});
+    near(m.near, M.dayOf(1, 3, 17), 0.1);
+    near(m.far, M.dayOf(7, 6, 17), 0.1);
+    near(M.sun(m.near, {}).km, 147.1, 0.05);
+    near(M.sun(m.far, {}).km, 152.09, 0.05);
+  });
+
+  it("gives USNO's day lengths: Los Angeles 9 h 53 min and 14 h 25 min, Utqiaġvik none and all day", () => {
+    const light = (lat: number, d: number) => M.dayLength(lat, M.sun(d + 0.5, {}).dec);
+    near(light(34.05, D.dec), 9 + 53 / 60, 0.03);
+    near(light(34.05, D.jun), 14 + 25 / 60, 0.03);
+    expect(light(71.29, D.dec)).toBe(0);
+    expect(light(71.29, D.jun)).toBe(24);
+    for (const lat of [0, 34, 60, -45]) near(light(lat, D.mar), 12.1, 0.2);
+  });
+
+  it("spreads one square metre of noon light over 1.02 m² in June and 1.86 m² in December in Los Angeles", () => {
+    near(L.lightOf(P({ setup: "angle", date: D.jun })).area, 1.02, 0.005);
+    const q = L.lightOf(P({ setup: "angle" }));
+    near(q.area, 1.86, 0.01);
+    near(q.flat, 439, 3);
+    near(q.flat * q.area, q.beam, 1e-6);
+  });
+
+  it("catches a third as much light in a December day as in a June one, and more at the Pole than at Quito above the air in June", () => {
+    const j = L.lightOf(P({ setup: "angle", date: D.jun })).day, d = L.lightOf(P({ setup: "angle" })).day;
+    near(j, 7.3, 0.1);
+    near(d / j, 1 / 3, 0.02);
+    const pole = L.lightOf(P({ setup: "angle", date: D.jun, lat: 90, air: false })).day, quito = L.lightOf(P({ setup: "angle", date: D.jun, lat: -0.18, air: false })).day;
+    near(pole, 12.6, 0.15);
+    near(quito, 9.2, 0.15);
+  });
+
+  it("fits today's Chicago, then all but loses its seasons without the lean: about 1.5 °C, warm end in the cold half of the year", () => {
+    near(L.gapOf(P({})).range, 27.9, 1.5);
+    const g = L.gapOf(P({ lean: 0 }));
+    expect(g.range).toBeLessThan(2.5);
+    expect(g.jan).toBeGreaterThan(g.jul);
+    expect(L.gapOf(P({ lean: 45 })).range).toBeGreaterThan(1.4 * L.gapOf(P({})).range);
+  });
+
+  it("makes both halves warm in the same month when only distance is left", () => {
+    const p = P({ lean: 0, stretch: 20 });
+    expect(L.temp(p, "chicago", 20)).toBeGreaterThan(L.temp(p, "chicago", 200) + 10);
+    expect(L.temp(p, "sydney", 20)).toBeGreaterThan(L.temp(p, "sydney", 200) + 5);
+  });
+
+  it("gives mirror pins opposite days that add up to a little over 24 hours", () => {
+    for (const lat of [10, 34, 60]) {
+      const p = P({ setup: "hemispheres", lat, south: -lat }), t = L.pinOf(p, lat).light + L.pinOf(p, -lat).light;
+      expect(t).toBeGreaterThan(24);
+      expect(t).toBeLessThan(24.8);
+    }
+    const s = L.pinOf(P({ setup: "hemispheres" }), -33.87);
+    expect(s.from).toBe("north");
+    near(s.shadow, 0.18, 0.01);
+  });
+
+  it("stands the noon Sun at 79.4° over Los Angeles in June, overhead at Quito in March, and hardly moves it round the solstice", () => {
+    near(L.trailOf(34.05, D.jun).noon, 79.4, 0.05);
+    expect(L.trailOf(-0.18, D.mar).noon).toBeGreaterThan(89);
+    near(L.trailOf(34.05, D.jun + 7).noon, L.trailOf(34.05, D.jun).noon, 0.3);
+    expect(L.trailOf(34.05, D.mar + 7).noon - L.trailOf(34.05, D.mar).noon).toBeGreaterThan(2.5);
+  });
+
+  it("matches all eight readings only when every globe leans at the board wall", () => {
+    const wall = (d: number) => P({ setup: "model", g0: d, g1: d, g2: d, g3: d });
+    expect(L.matches(wall(90))).toBe(8);
+    for (let d = 0; d < 360; d += 15) if (d !== 90) expect(L.matches(wall(d))).toBeLessThan(8);
+    expect(L.matches(P({ setup: "model" }))).toBe(2);
+    L.read(P({ setup: "model" })).forEach((q: Any) => near(q.c, 15.2, 0.1));
+  });
+
+  it("answers every prediction with one of its options, at both ends of every slider", () => {
+    const val = (f: Any, S: Any) => (typeof f === "function" ? f(S) : f);
+    const tries: Any[] = [];
+    for (const lean of [0, 10, 23.4, 45, 98]) for (const stretch of [0, 1.7, 20]) tries.push({ setup: "tilt", lean, stretch });
+    for (const lat of [-90, -34, 0, 34, 71, 90]) for (const date of [0, 79, 171, 354]) tries.push({ setup: "angle", lat, date }, { setup: "solstice", lat, date }, { setup: "hemispheres", lat: Math.abs(lat), south: -Math.abs(lat), date });
+    for (const g of [0, 90, 200]) for (const mlean of [0, 23.4, 45]) tries.push({ setup: "model", g0: g, g1: 90, g2: 10, g3: g, mlean });
+    for (const t of tries) {
+      const S = { p: P(t), hr: 24, ta: 9, adv: 366 }, q = L.PREDICT[t.setup], a = val(q.answer, S);
+      expect(val(q.options, S).map((o: Any) => o.v)).toContain(a);
+      expect(String(val(q.ask, S) + val(q.why, S))).not.toMatch(/NaN|undefined|Infinity/);
+    }
+  });
+});

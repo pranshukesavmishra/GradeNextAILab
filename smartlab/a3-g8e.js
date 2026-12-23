@@ -55,7 +55,7 @@
         float s1 = pow(seen(vW, sun, sr, o1), sk), s = s1 * seen(vW, sun, sr, o2); float cv = 0.0;
         if (ck > 0.0) { cv = texture2D(cloud, vU + vec2(drift, 0.0)).r * ck; c = mix(c, vec3(0.94), cv); }
         vec3 k = c * (mu * s * gain + amb); k += c * t1 * (1.0 - s1) * max(dot(N, L), 0.0);
-        if (ok > 0.5) { vec3 H = normalize(L + V); float w = 1.0 - texture2D(land, vU).r; k += vec3(1.0, 0.93, 0.80) * w * (1.0 - cv) * pow(max(dot(G, H), 0.0), 90.0) * 0.55 * s * step(0.0, g0); }
+        if (ok > 0.5) { vec3 H = normalize(L + V); float w = 1.0 - texture2D(land, vU).r; k += vec3(1.0, 0.93, 0.80) * w * (1.0 - cv) * (pow(max(dot(G, H), 0.0), 70.0) * 0.13 + pow(max(dot(G, H), 0.0), 700.0) * 0.30) * s * step(0.0, g0); }
         if (nk > 0.5) { float d = smoothstep(0.02, -0.16, g0); vec3 q = texture2D(night, vU).rgb; k += q * q * vec3(3.4, 2.7, 1.7) * d * (1.0 - cv * 0.7); }
         if (el > 0.0) k += c * earthlit * el * max(dot(G, normalize(-vW)), 0.0);
         float f = pow(1.0 - max(dot(G, V), 0.0), 2.6); k += air * f * smoothstep(-0.22, 0.35, g0) * (0.25 + 0.75 * s) * 0.9 + air * 0.10 * smoothstep(-0.05, 0.4, g0) * s;
