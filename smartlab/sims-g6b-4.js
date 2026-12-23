@@ -187,7 +187,7 @@
   const askKey = p => [p.setup].concat({ digestive: [p.temp, p.pH, p.enzC, p.starch, p.enz, p.boiled], excretory: [p.drink, p.kind, p.adh], circulatory: [p.hr, p.sv, p.narrow, p.slen, p.hct], respiratory: [p.model, p.pull, p.comp, p.hole], muscular: [p.mass, p.angle, p.ins, p.mode], nervous: [p.who, p.cue, p.distract, p.sleep, p.practice, p.trials, p.ruler, p.seed] }[p.setup]).join('|');
   function step(S, dt) {
     const p = S.p; { const hr = p.setup === 'circulatory' ? p.hr : 70; S.beatN = (S.beatN || 0) + dt * hr / 60; const u = S.beatN % 1; S.beat = u < 0.35 ? Math.sin(u / 0.35 * Math.PI) : 0; }
-    if (S._ask !== askKey(p)) { setup(S); return; }
+    if (S._ask !== askKey(p)) { setup(S); return; } if (window.A3_6B && window.A3_6B.ask.hold(S)) return;
     S.ran = (S.ran || 0) + dt;
     if (p.setup === 'circulatory') { S.run = (S.run || 0) + dt * 0.10 * clamp(branchFlow(p) / 250, 0.02, 3) * (0.45 + 1.6 * S.beat); return; }
     if (p.setup === 'digestive') { const q = S.amy.at(S.ts); S.cutN = (S.cutN || 0) + dt * 6 * amyRate(p, q[1], q[2]) / 0.3; }

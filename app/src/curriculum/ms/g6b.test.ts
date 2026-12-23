@@ -742,4 +742,34 @@ describe("6B-1, 6B-2, 6B-3, 6B-4, 6B-5, 6B-6 together — nothing on the screen 
     const leaf = open(d, { setup: "chloro", cexp: "leaf", pre: 1 }, 20); expect(leaf._done).toBeFalsy(); leaf.iod = 0.01; for (let i = 0; i < 60; i++) d.step(leaf, 0.05); d.readouts(leaf); expect(leaf._done).toBe(true);
     const spot = open(d, { setup: "chloro", cexp: "engelmann", light: "spot", pre: 1 }, 20); d.readouts(spot); expect(spot._done).toBeFalsy();
   });
+
+  it("one living cell: a part's job shows only to a student who has been inside it, and each loss does its own harm first", () => {
+    const d = labs.find((x) => x.id === "g6b-inside-cell")!, M2 = engine.InsightLab.models[d.id] as unknown as R;
+    const s = open(d, { setup: "living", pre: 1 }, 30); d.readouts(s); expect(s._done).toBeFalsy();
+    const go = (k: string) => { s.p.fly = k; for (let i = 0; i < 160; i++) d.step(s, 0.05); d.readouts(s); };
+    go("mito"); expect(s._done).toBeFalsy(); s.p.fly = "none"; for (let i = 0; i < 60; i++) d.step(s, 0.05); go("chl"); expect(s._done).toBe(true); expect(Object.keys(s.seen).sort()).toEqual(["chl", "mito"]);
+    const first: Record<string, number> = { wall: 0, memb: 1, nuc: 2, mito: 3, chl: 4 };
+    for (const [out, a] of Object.entries(first)) {
+      const c = open(d, { setup: "living", out, pre: 1 }, 0), Q = M2.asked(c); expect(Q.a, out).toBe(a); expect(d.readouts(c).filter((q: R) => q.value === "?").length, out).toBe(4);
+      for (let i = 0; i < 400; i++) d.step(c, 0.05); d.readouts(c); expect(c._done, out).toBe(true);
+    }
+    const L = M2.life, half = (o: string, k: string) => { for (let i = 0; i <= 400; i++) { const h = i / 400 * M2.SPAN[o]; if (L(o, h)[k] < 0.5) return h; } return Infinity; };
+    expect(half("mito", "energy") * 60).toBeLessThan(3); expect(L("mito", 1).sugar).toBe(1); // sugar is there, its energy is not
+    expect(half("chl", "sugar")).toBeCloseTo(24, 0); expect(half("chl", "energy")).toBeGreaterThan(42); // the store first, then the energy
+    expect(half("memb", "inside") * 3600).toBeLessThan(10); expect(L("nuc", 24).energy).toBeGreaterThan(0.85); expect(1 - L("nuc", 24 * 30).broken).toBeLessThan(0.1);
+  }, 60_000);
+
+  it("a change after the verdict stops the lab until the page has a new guess", () => {
+    const d = labs.find((x) => x.id === "g6b-inside-cell")!, w = engine as unknown as R, s = open(d, { setup: "wall", salt: 0.4, pre: 1 }, 60); d.readouts(s); expect(s._done).toBe(true);
+    try {
+      w.__R = { ask: { P: {}, state: "told" } }; s.p.salt = 3; d.step(s, 0.05); w.__R.ask.state = "again"; for (let i = 0; i < 100; i++) d.step(s, 0.05); expect(s.ts).toBe(0); expect(s.ran).toBe(0);
+      w.__R.ask.state = "skip"; for (let i = 0; i < 40; i++) d.step(s, 0.05); expect(s.ts).toBeGreaterThan(0); expect(s._free).toBe(true);
+    } finally { delete w.__R; }
+  });
+
+  it("no heading of a tab or a graph gives an answer before the evidence", () => {
+    const d = labs.find((x) => x.id === "g6b-inside-cell")!;
+    for (const pr of d.presets) { const s = open(d, pr.params, 0); for (const pl of d.plots) expect(String(typeof pl.title === "function" ? pl.title(s) : pl.title)).not.toMatch(/glucose out|iodine in|oxygen made$|nucleus decides/); }
+    for (const o of d.controls[0].items[0].options) expect(o.label).not.toMatch(/decides|bursts/);
+  });
 });

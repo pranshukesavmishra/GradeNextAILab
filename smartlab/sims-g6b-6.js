@@ -188,7 +188,7 @@
     if (!S.cam || S.camFor !== p.setup) { S.cam = Camera({ theta: -1.45, phi: 0.2, dist: 2, target: [0, 0, 0], fov: 0.62 }); S.cam.minDist = 0.05; S.cam.maxDist = 40; S.camFor = p.setup; }
   }
   function step(S, dt) {
-    const p = S.p; if (S._ask !== askKey(p)) { setup(S); return; } S.ts += dt;
+    const p = S.p; if (S._ask !== askKey(p)) { setup(S); return; } if (window.A3_6B && window.A3_6B.ask.hold(S)) return; S.ts += dt;
     S.ran = (S.ran || 0) + dt;
     if (p.setup === 'reflex') S.rxr = (S.rxr || 0) + dt;
     else if (p.setup === 'processing') lampStep(S, dt);

@@ -342,7 +342,7 @@
   }
   const askKey = p => [p.setup].concat({ hierarchy: [p.path, p.animal], special: [p.cell].concat({ rbc: [p.sph, p.dcap], neuron: [p.llen, p.diam, p.myelin, p.clen], root: [p.hlen, p.hden] }[p.cell]), tissues: [p.tissue].concat({ muscle: [p.freq, p.volt, p.lcsa, p.ftype], skin: [p.rh, p.airTs], tendon: [p.csaT, p.digest] }[p.tissue]), organs: [p.knock, p.pHl, p.gel, p.hco3, p.bite, p.waves], systems: [p.organ, p.act, p.pure, p.drink, p.meals, p.airT, p.mass, p.fatPct] }[p.setup]).join('|');
   function step(S, dt) {
-    const p = S.p; if (S._ask !== askKey(p)) { setup(S); return; }
+    const p = S.p; if (S._ask !== askKey(p)) { setup(S); return; } if (window.A3_6B && window.A3_6B.ask.hold(S)) return;
     S.beat = 0.5 - 0.5 * Math.cos((S.t || 0) * TAU * 1.2); S.flow = ((S.t || 0) * 0.25) % 1;
     S.ran = (S.ran || 0) + dt; S.race = Math.min(400, (S.race || 0) + dt / 2.6); if (p.setup === 'tissues' && p.tissue === 'tendon') { if (p.load / p.csaT > utsOf(p.digest)) S.snap = true; else if (p.load < 300) S.snap = false; }
     if (p.setup === 'special') S.ts += dt;

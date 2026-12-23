@@ -225,7 +225,7 @@
   const T_OF = { meal: () => 240 * 60, oxygen: () => 300, move: () => 300, balance: p => p.hours * 3600 - 10, exercise: p => RIDE0 + p.ride * 60 + 360, break: p => RIDE0 + p.ride * 60 + 360 };
   const SPEED = { meal: 600, oxygen: 15, move: 12, balance: 900, exercise: 18, break: 18 };     // seconds of the experiment per second on screen, before the time-lapse
   function step(S, dt) {
-    const p = S.p; if (S._ask !== askKey(p)) { setup(S); return; }
+    const p = S.p; if (S._ask !== askKey(p)) { setup(S); return; } if (window.A3_6B && window.A3_6B.ask.hold(S)) return;
     const r = S.R ? rowAt(S.R, S.ts) : null, hr = r ? r.HR : 70; S.beatN = (S.beatN || 0) + dt * hr / 60; const u = S.beatN % 1; S.beat = u < 0.35 ? Math.sin(u / 0.35 * Math.PI) : 0;
     const bpm = 12 + (r ? clamp(r.VE - 5, 0, 90) * 0.35 : 0); S.br = (S.br || 0) + dt * bpm / 60 * TAU; S.brN = (S.brN || 0) + dt * bpm / 60 * 0.6; S.flow = (S.flow || 0) + dt * (r ? r.CO / 6 : 1);
     S.phase = (S.phase || 0) + dt * (r && r.P > 0 ? TAU * 70 / 60 : 0); if (S.meal) S.door = (S.door || 0) + dt * (wait(S) ? 0.05 : clamp(S.meal.at(S.ts / 60).I / 30, 0.02, 2.2));
