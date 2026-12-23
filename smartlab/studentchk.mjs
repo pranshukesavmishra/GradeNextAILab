@@ -1,0 +1,55 @@
+/* studentchk.mjs — works a lab the way a student does, which no other check did until a critic did it by hand:
+     TABS     click every experiment tab: the deck must hold that experiment's own controls, and no other's;
+     OPENS    a lab with predictions opens on its first tab;
+     PREDICT  answer, run to the result, for every option: the bar keeps the words the student chose, the
+              answer is one of the options offered; then move every control: never someone else's words.
+   node studentchk.mjs [labId] [--shard 0/3]      exits 0 only when clean */
+import { launch, preview, ready } from './harness.mjs';
+const only = process.argv[2] && !process.argv[2].startsWith('-') ? process.argv[2] : null, sh = process.argv.indexOf('--shard'), [sk, sn] = sh > 0 ? process.argv[sh + 1].split('/').map(Number) : [0, 1], url = preview(), b = await launch(true); let bad = 0, preds = 0;
+const page = await b.newPage({ viewport: { width: 1300, height: 900 } }), errs = []; page.on('pageerror', e => errs.push(e.message));
+await page.goto(url); await page.waitForFunction(() => window.__R && window.__R.def); await ready(page, true);
+const ids = await page.evaluate(o => (window.__REG || []).filter(d => (!o || d.id === o) && (d.controls || []).some(g => g.items.some(i => i.key === 'setup'))).map(d => d.id), only).then(a => a.filter((x, i) => i % sn === sk));
+for (const id of ids) {
+  await page.evaluate(i => { const n = document.querySelector('.navbtn[data-sim="' + i + '"]'); if (n) n.click(); }, id);
+  await page.waitForFunction(i => window.__R.def && window.__R.def.id === i && window.__R.S, id, { timeout: 20000 });
+  const r = await page.evaluate(async () => {
+    const out = [], R = window.__R, def = R.def, frame = () => new Promise(q => requestAnimationFrame(() => q())), items = [].concat(...def.controls.map(g => (g.items || []).map(i => ({ i, g })))), su = items.find(x => x.i.key === 'setup').i;
+    const tabs = () => [...document.querySelectorAll('.xtabs button')], bar = () => R.nodes.ask, text = () => (bar().textContent || '');
+    if (def.predict && Object.keys(def.predict).length && String(def.params.setup) !== String(su.options[0].value)) out.push('OPENS    on "' + def.params.setup + '", not on its first tab "' + su.options[0].value + '"');
+    let asked = 0;
+    if (tabs().length) for (let k = 0; k < su.options.length; k++) {
+      tabs()[k].click(); await frame();
+      const S = R.S, P = S.p.setup, want = items.filter(x => x.i.key !== 'setup' && !(x.g.when && !x.g.when(S)) && !(x.i.when && !x.i.when(S))).map(x => x.i.key).sort().join(), got = [...document.querySelectorAll('.ctl')].map(c => c.dataset.key).filter(q => q && q !== 'setup').sort().join();
+      if (String(P) !== String(su.options[k].value)) out.push('TABS     tab ' + (k + 1) + ' did not open its experiment');
+      if (want !== got) out.push('TABS     "' + P + '" shows the controls [' + got + '], should be [' + want + ']');
+      if (!R.ask || !R.ask.P) continue;
+      const labels = () => { const o = R.ask.P.options; return (typeof o === 'function' ? o(R.S) : o).map(q => q.label); };
+      for (let m = 0; m < labels().length; m++) {
+        tabs()[(k + 1) % su.options.length].click(); await frame(); tabs()[k].click(); await frame();
+        const said = labels()[m], btn = [...bar().querySelectorAll('.ask-opt')][m]; if (!btn) { out.push('PREDICT  "' + P + '" did not ask'); break; }
+        btn.click(); R.playing = false; asked++;
+        if (!text().includes(said)) out.push('PREDICT  "' + P + '" did not keep the words "' + said + '"');
+        let n = 0; for (; n < 2400 && !R.ask.P.done(R.S); n++) { def.step(R.S, 0.05); R.S.t += 0.05; }
+        if (m === 0) {
+          const ans = typeof R.ask.P.answer === 'function' ? R.ask.P.answer(R.S) : R.ask.P.answer, o = typeof R.ask.P.options === 'function' ? R.ask.P.options(R.S) : R.ask.P.options;
+          if (n >= 2400) { if (!R.ask.P.now) out.push('PREDICT  "' + P + '" shows no result in two minutes at the default settings'); }   // `now` = it waits for the student to act
+          else if (!o.some(q => q.v === ans)) out.push('PREDICT  "' + P + '" answers "' + ans + '", which is not an option');
+        }
+        await frame(); await frame(); if (/undefined|NaN|\bnull\b/.test(text())) out.push('PREDICT  "' + P + '" says ' + text().slice(0, 90));
+        /* move one control after answering: the student's words, or a new question; never other words */
+        const c = [...document.querySelectorAll('.ctl')].filter(q => q.dataset.key !== 'setup'), t = c[m % Math.max(1, c.length)]; if (!t) continue;
+        const rg = t.querySelector('input[type=range]'), bs = [...t.querySelectorAll('.seg button')];
+        for (const hi of [true, false]) {
+          if (rg) { rg.value = hi ? rg.max : rg.min; rg.dispatchEvent(new Event('input', { bubbles: true })); } else if (bs.length) bs[hi ? bs.length - 1 : 0].click();
+          await frame(); await frame();
+          if (R.ask.state !== 'ask' && R.ask.P && !text().includes(said)) out.push('PREDICT  "' + P + '" after moving ' + t.dataset.key + ' the bar no longer says "' + said + '": ' + text().slice(0, 90));
+        }
+      }
+    }
+    return { out: [...new Set(out)], asked };
+  });
+  preds += r.asked; r.out.forEach(x => { bad++; console.log(x.slice(0, 9) + id + ' · ' + x.slice(9)); });
+}
+errs.forEach(e => { bad++; console.log('ERROR    ' + e); });
+console.log(bad ? `\n${bad} problem(s) in ${ids.length} labs` : `STUDENT OK — ${ids.length} labs, every tab, ${preds} predictions made and kept`);
+await b.close(); process.exit(bad ? 1 : 0);

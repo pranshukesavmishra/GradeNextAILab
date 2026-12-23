@@ -828,7 +828,9 @@ window.InsightLab = (function () {
     const apply = restructure => {
       if (it.onChange) it.onChange(S);
       if (it.restructure || restructure) { if (def.setup) def.setup(S); }
-      if (it.rebuild) buildControls(host);
+      if (it.rebuild || it.key === 'setup') {                // another experiment has other controls, always
+        buildControls(host); const on = it.key === 'setup' && R.nodes.xtabs && R.nodes.xtabs.querySelector('button[aria-pressed="true"]'); if (on) on.focus({ preventScroll: true });
+      }
       syncUI();
     };
 
@@ -1467,7 +1469,11 @@ window.InsightLab = (function () {
 
   /* ---------------- predict first ----------------
      def.predict[setup] = { ask, options: [{ v, label }], answer(S) → v, done(S), why(S) }. The lab waits,
-     asks above the stage, starts on the student's choice, and compares the two when the result shows. */
+     asks above the stage, starts on the student's choice, and compares the two when the result shows.
+     The student's words are kept as chosen. If a control changes the question (its words, its options, or
+     what `about(S)` returns), the old guess no longer answers it, so the lab asks again. */
+  const askVal = f => typeof f === 'function' ? f(R.S) : f;
+  const askSig = P => P ? [askVal(P.ask), askVal(P.options).map(o => o.v + o.label).join('|'), P.about ? askVal(P.about) : ''].join('#') : '';
   function setPlaying(on) {
     R.playing = on; if (on && R.ask && R.ask.state === 'ask') { R.ask.state = 'skip'; drawAsk(); }
     if (R.nodes.playBtn) R.nodes.playBtn.innerHTML = on ? '❚❚ Pause' : '▶ Play';
@@ -1475,7 +1481,7 @@ window.InsightLab = (function () {
   function askNow() {
     const def = R.def, host = R.nodes.ask, held = R.ask && R.ask.state === 'ask'; if (!host) return;
     const key = setupOption(def) ? String(R.S.p.setup) : '', P = def.predict[key] || (def.predict.ask ? def.predict : null);
-    R.ask = P && !window.__NO_ASK ? { key, P, state: 'ask', guess: null } : { key, P: null, state: 'off' };
+    R.ask = P && !window.__NO_ASK ? { key, P, state: 'ask', guess: null, sig: askSig(P) } : { key, P: null, state: 'off' };
     if (R.ask.P) showPlaying(false); else if (held) showPlaying(def.autoplay !== false);   // a pause the student chose stays
     drawAsk();
   }
@@ -1483,22 +1489,24 @@ window.InsightLab = (function () {
   function hushAsk() { if (!R.ask) return; R.ask = { key: setupOption(R.def) ? String(R.S.p.setup) : '', P: null, state: 'off' }; showPlaying(true); drawAsk(); }   // a guided step or a problem asks its own question
   function drawAsk() {
     const A = R.ask, host = R.nodes.ask, S = R.S; if (!host) return; host.innerHTML = ''; host.dataset.state = A.state; host.hidden = !A.P || A.state === 'skip'; if (host.hidden) return;
-    const val = f => typeof f === 'function' ? f(S) : f, opts = val(A.P.options), name = v => (opts.find(o => o.v === v) || { label: String(v) }).label;
+    const val = askVal, opts = val(A.P.options), name = v => (opts.find(o => o.v === v) || { label: String(v) }).label;
     if (A.state === 'ask') {
       host.appendChild(el('p', 'ask-q', '<b>Predict first.</b> ' + val(A.P.ask)));
       const row = el('div', 'ask-row');
-      opts.forEach(o => row.appendChild(miniBtn(o.label, () => { A.guess = o.v; A.state = 'run'; showPlaying(true); drawAsk(); }, 'ask-opt')));
+      opts.forEach(o => row.appendChild(miniBtn(o.label, () => { A.guess = o.v; A.said = o.label; A.state = 'run'; showPlaying(true); drawAsk(); }, 'ask-opt')));
       row.appendChild(miniBtn('Just run it', () => setPlaying(true), 'ask-skip')); host.appendChild(row);
-    } else if (A.state === 'run') host.appendChild(el('p', 'ask-q', 'You predicted <b>' + name(A.guess) + '</b>. ' + (val(A.P.now) || 'Watch what happens.')));
+    } else if (A.state === 'run') host.appendChild(el('p', 'ask-q', 'You predicted <b>' + A.said + '</b>. ' + (val(A.P.now) || 'Watch what happens.')));
     else {
       const right = val(A.P.answer), ok = right === A.guess; host.dataset.ok = ok ? '1' : '0';
-      host.appendChild(el('p', 'ask-q', (ok ? '<b>✓ Your prediction held: ' + name(right) + '.</b> ' : '<b>You predicted ' + name(A.guess) + '. The lab shows: ' + name(right) + '.</b> ') + (val(A.P.why) || '')));
+      host.appendChild(el('p', 'ask-q', (ok ? '<b>✓ Your prediction held: ' + name(right) + '.</b> ' : '<b>You predicted ' + A.said + '. The lab shows: ' + name(right) + '.</b> ') + (val(A.P.why) || '')));
     }
   }
   function followAsk() {                                     // each frame: has the set-up changed, has the result shown?
     const A = R.ask; if (!A) return;
     if (setupOption(R.def) && String(R.S.p.setup) !== A.key) { askNow(); return; }
-    if (A.state !== 'run' && A.state !== 'told') return;
+    if (!A.P || A.state === 'skip') return;
+    if (askSig(A.P) !== A.sig) { if (A.state === 'ask') { A.sig = askSig(A.P); drawAsk(); } else askNow(); return; }
+    if (A.state === 'ask') return;
     const d = !!A.P.done(R.S); if (d !== (A.state === 'told')) { A.state = d ? 'told' : 'run'; drawAsk(); }
   }
   /* labels with no free place on a small stage are numbered there and named here, under it */

@@ -5,7 +5,7 @@
                  bold answer in its `working` (within predict.tol, default 5 %). A problem whose
                  working has no bold number is listed for a human look.
      2. CONTROLS audit.mjs <id> (DOM click-through) and live.mjs <id> --presets (every control in every set-up and preset moves the
-                 model), plus a mount of every set-up and preset with no page error and no
+                 model), studentchk.mjs (every tab, every prediction), plus a mount of every set-up and preset with no page error and no
                  NaN / undefined / Infinity on the readouts or the equation.
      3. EYES     sheet-<id>-<k>.png (6 tiles a page): every set-up and every preset at 1500 px, and every set-up at
                  390 px, after each has run — open it and look at every tile as the founder would.
@@ -27,7 +27,7 @@ console.log(`ship ${id} — ${meta.name}: ${meta.setups.length} set-ups, ${meta.
 
 /* ---------- 2. CONTROLS, in processes of their own, while the pictures are taken ---------- */
 const sub = a => new Promise(res => { const c = spawn('node', a); let out = ''; c.stdout.on('data', d => out += d); c.stderr.on('data', d => out += d); c.on('close', status => res({ status, out })); });
-const auditing = sub(['audit.mjs', id]), living = noLive ? [] : [0, 1].map(k => sub(['live.mjs', id, '--presets', '--shard', k + '/2']));
+const auditing = sub(['audit.mjs', id]), student = sub(['studentchk.mjs', id]), living = noLive ? [] : [0, 1].map(k => sub(['live.mjs', id, '--presets', '--shard', k + '/2']));
 
 /* ---------- 1. NUMBERS ---------- */
 const nums = s => [...s.replace(/(\d),(\d{3})/g, '$1$2').replace(/−/g, '-').matchAll(/-?\d+(?:\.\d+)?(?:\s*[×x]\s*10\^?(-?\d+))?/g)]
@@ -80,6 +80,7 @@ await Promise.all([work(wideJobs, first.page), work(wideJobs, second.page).then(
 await first.page.close(); const ph = await open(b, url, id, 390, 844); errs.push(ph.errs); await work(phoneJobs, ph.page); await ph.page.close();
 [...new Set(errs.flat())].forEach(e => fail('page error: ' + e));
 
+{ const { out, status } = await student; if (status) out.split('\n').filter(l => l.trim()).forEach(l => fail('student: ' + l)); else console.log('ok       student: ' + out.trim()); }
 { const { out } = await auditing, bad = out.split('\n').filter(l => /^(ERROR|DEAD|WIRING|[A-Z]+ +)/.test(l) && !/^CLEAN/.test(l) && l.trim());
   if (/CLEAN/.test(out)) console.log('ok       audit: ' + out.trim().split('\n').pop());
   else { bad.forEach(l => fail('audit: ' + l.trim())); if (!bad.length) fail('audit: ' + out.trim().split('\n').pop()); } }

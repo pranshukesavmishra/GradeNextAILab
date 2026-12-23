@@ -76,6 +76,20 @@ has happened, never a sentence the meters contradict.
 - **Show why, not only that**: the particles, the density, the force — whatever makes the effect happen.
 - **Words for the grade.** `def.plain` says the relation in words; symbols go behind "Go deeper". No
   symbol or term above the grade in a readout, label or headline.
+- **What the second critic round taught** (check each one before you call the critic):
+  - Work the lab **as a student does**: click every tab, then change a control *after* answering the
+    prediction. The guess must stay the student's own words, and the answer must fit the new setting.
+  - Every prediction needs an option for "nothing happens / the same" wherever the controls allow it.
+    Work the answer out from the state, never from the preset.
+  - Set both sides **equal**, and set the driver **too weak**: the headline, arrow, bar and meters must agree.
+  - A result once reached is never taken back: keep it, then say what follows it.
+  - Two readings of one thing agree: a finger on a block at 12 °C cannot read 20 °C.
+  - Verbs follow the sign: warms or cools, rises or sinks, gains or loses.
+  - A magnified or exaggerated picture says so **on the picture**, in words that stay on at 390 px.
+  - Rewording a problem is not enough if the sum is above the standard's limit: ask for a reading, a
+    comparison, a graph or a design choice instead, or mark it "Stretch".
+  - The lab opens on its first tab, and the first walkthrough step is about that tab.
+  - One symbol, one meaning: a gold ring is a handle, so nothing else is a gold ring.
 
 **5 · Self-check.** `node ship.mjs <id>` → SHIP-CLEAN; look at **every tile** of every sheet; the
 orbit shots; then the type-check, tests and app build (§5). Then ask once, seriously: *what would
@@ -115,7 +129,7 @@ every lab touched, and only then asks the founder about release.
 cd smartlab && node ship.mjs <labId>
 ```
 ```bash
-cd app && (npx tsc -b --noEmit & npx vitest run & wait) && npm run build && cd ../smartlab && node sitechk.mjs   # the site loads each lab on its own: open them all
+cd app && (npx tsc -b --noEmit & npx vitest run & wait) && npm run build && cd ../smartlab && (node sitechk.mjs & node studentchk.mjs & wait)   # the site loads each lab on its own: open them all
 ```
 
 `tsc` and `vitest` must both be green, then the build. After a change to `gl3.js`, `lab-core.js`,
@@ -128,6 +142,7 @@ cd app && (npx tsc -b --noEmit & npx vitest run & wait) && npm run build && cd .
 | `./sheet.sh <id>` | every set-up in one picture, in about 25 s — the working loop |
 | `node glshot.mjs <id> --setup a,b --p '{"key":1}' --t 6 --orbit --w 390` | chosen set-ups, settings, moments, angles, phone width |
 | `node ship.mjs <id> [--no-live]` | problems, controls, every preset, phone; contact sheets |
+| `node studentchk.mjs [id]` | every tab opens its own controls; every prediction keeps the student's words (`ship` runs it) |
 | `node pageshot.mjs <id>/<setup> out.png 1440 900` | the whole page |
 | `node gl3-demo.mjs` | every kind of place GL3 can draw |
 
