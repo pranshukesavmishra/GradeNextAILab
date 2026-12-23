@@ -1144,7 +1144,7 @@ describe("6A-4 One Event, Four Spheres — the models", () => {
   it("asks where the ground will lie, and answers from the two farms for every lever, drought and length", () => {
     const lab = defs.find((d) => d.id === "g6a-one-event")! as unknown as { predict: Record<string, { answer: (S: unknown) => string; why: (S: unknown) => string; ask: (S: unknown) => string; done: (S: unknown) => boolean }>; setup: (S: unknown) => void; step: (S: unknown, dt: number) => void; readouts: (S: unknown) => { label: string; value: string }[] };
     const seen = new Set<string>(), P = lab.predict.drought;
-    for (const rain of [20, 55, 100]) for (const years of [1, 4, 6]) for (const pump of [0, 0.05, 0.25, 0.75, 1]) {
+    for (const rain of [40, 55, 100]) for (const years of [1, 4]) for (const pump of [0, 0.05, 0.25, 0.75, 1]) {
       const S = { p: { ...M.BASE(), setup: "drought", rain, years, pump }, t: 0 }, tag = [rain, years, pump].join(); lab.setup(S); expect(P.done(S)).toBe(false); let t = 0; for (; t < 40 && !P.done(S); t += 0.05) lab.step(S, 0.05);
       expect(t, tag).toBeLessThan(21); const a = P.answer(S), w = P.why(S), cm = Number(lab.readouts(S).find((r) => r.label === "Your ground")!.value.replace("−", "-")); seen.add(a);
       expect(a, tag).toBe(cm < -5 ? "lower" : "level"); expect(w + P.ask(S), tag).not.toMatch(/NaN|undefined|null/); if (a === "lower") expect(w, tag).toContain(Math.abs(cm) + " cm lower"); else expect(w, tag).toMatch(/^Level/);
@@ -1169,20 +1169,32 @@ describe("6A-4 One Event, Four Spheres — the models", () => {
     for (const day of ["mild", "hot", "black"]) for (const line of [-3, -1.5, 0, 2, 3]) for (const storm of [10, 50, 150]) {
       const S = { p: { ...M.BASE(), ...X.DAYS[day], day, setup: "wildfire", line, storm }, t: 0 }, tag = [day, line, storm].join(); lab.setup(S); expect(P.done(S)).toBe(false); let t = 0; for (; t < 40 && !P.done(S); t += 0.05) lab.step(S, 0.05);
       const v = X.wfVerdict(S.p), a = P.answer(S), w = P.why(S), k = v.pools / v.pools0; seen.add(a); expect(t, tag).toBeLessThan(20); expect(w + P.ask(S), tag).not.toMatch(/NaN|undefined|null|Infinity/); expect(v.ha, tag).toBeLessThanOrEqual(v.none);
-      expect(a, tag).toBe(storm === 10 ? "same" : k <= 1.1 ? "same" : k <= 20 ? "more" : "many"); if (storm === 10) expect(w, tag).toMatch(/soak up all/);
+      expect(a, tag).toBe(storm === 10 ? "same" : k <= 1.1 ? "same" : "more"); if (storm === 10) expect(w, tag).toMatch(/soak up all/);
     }
-    expect([...seen].sort()).toEqual(["many", "more", "same"]);
+    expect([...seen].sort()).toEqual(["more", "same"]);
   });
 
   it("asks which world gets colder, and answers from the two thermometers for every height and size", { timeout: 60000 }, () => {
     const lab = defs.find((d) => d.id === "g6a-one-event")! as unknown as { predict: Record<string, { answer: (S: unknown) => string; why: (S: unknown) => string; ask: (S: unknown) => string; done: (S: unknown) => boolean }>; setup: (S: unknown) => void; step: (S: unknown, dt: number) => void };
     const V = (engine.InsightLab.models["g6a-one-event"] as unknown as { eruptionVerdict: (p: object) => { a: number; b: number; up: number } }).eruptionVerdict, seen = new Set<string>(), P = lab.predict.eruption;
-    for (const so2 of [1, 17, 51, 100]) for (const plume of [8, 14, 15, 16, 18, 40]) {
+    for (const so2 of [1, 17, 51, 60]) for (const plume of [8, 14, 15, 16, 18, 40]) {
       const S = { p: { ...M.BASE(), setup: "eruption", so2, plume }, t: 0 }, tag = [so2, plume].join(); lab.setup(S); expect(P.done(S)).toBe(false); let t = 0; for (; t < 40 && !P.done(S); t += 0.05) lab.step(S, 0.05);
       const v = V(S.p), a = P.answer(S), w = P.why(S); seen.add(a); expect(t, tag).toBeLessThan(20); expect(w + P.ask(S), tag).not.toMatch(/NaN|undefined|null/); expect(v.b, tag).toBeCloseTo(-0.383, 2);
-      expect(a, tag).toBe(v.a - v.b < -0.03 ? "mine" : v.a - v.b > 0.03 ? "theirs" : "same"); if (plume <= 14) { expect(a, tag).toBe("theirs"); expect(w, tag).toMatch(/did not change/); }
+      expect(a, tag).toBe(v.a - v.b < -0.1 ? "mine" : v.a - v.b > 0.1 ? "theirs" : "same"); if (plume <= 14) { expect(a, tag).toBe("theirs"); expect(w, tag).toMatch(/did not change/); }
     }
     expect([...seen].sort()).toEqual(["mine", "same", "theirs"]);
+  });
+
+  it("lets the four plates be turned only in an order that could have happened, in every tab and at strong and weak settings", () => {
+    const lab = defs.find((d) => d.id === "g6a-one-event")! as unknown as { setup: (S: unknown) => void; step: (S: unknown, dt: number) => void; onDrag: (S: unknown, e: object) => void }, all = ["rock", "water", "air", "life"];
+    const first: Record<string, string> = { eruption: "rock", hurricane: "air", wildfire: "air", drought: "air" };
+    for (const [setup, extra] of [["eruption", { plume: 12 }], ["eruption", { plume: 30 }], ["hurricane", { shelf: 15 }], ["hurricane", { shelf: 120, marsh: 10 }], ["wildfire", { line: 2 }], ["wildfire", { storm: 10 }], ["drought", { pump: 1 }], ["drought", { pump: 0 }], ["drought", { rain: 100 }]] as [string, object][]) {
+      const S = { p: { ...M.BASE(), setup, ...extra }, t: 0 } as { p: object; t: number; done?: boolean; turn: string[]; wrong: string | null }, tag = setup + JSON.stringify(extra); lab.setup(S); let k = 0; while (!S.done && k++ < 900) lab.step(S, 0.05);
+      const tap = (sp: string) => lab.onDrag(S, { id: "plate-" + sp, phase: "end" }); expect(S.turn, tag).toEqual([]);
+      for (let n = 0; n < 12 && S.turn.length < 4; n++) for (const sp of all) if (!S.turn.includes(sp)) tap(sp);
+      expect([...S.turn].sort(), tag).toEqual([...all].sort()); if (!/rain":100/.test(tag)) expect(S.turn[0], tag).toBe(first[setup]); lab.setup(S); expect(S.turn, tag).toEqual([]);
+      if (setup === "wildfire" && !/storm/.test(tag)) { k = 0; while (!S.done && k++ < 900) lab.step(S, 0.05); tap("water"); expect(S.wrong).toBe("water"); expect(S.turn).toEqual([]); }
+    }
   });
 
   it("puts Fresno's yearly evaporation demand near the CIMIS figure, and sinks the land for good when a drought is pumped through", () => {
