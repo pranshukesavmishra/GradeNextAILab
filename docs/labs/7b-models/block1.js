@@ -1,0 +1,449 @@
+/* >>> model */
+/* The models of 7B-1 (no drawing).
+   Units: g, mL, s, °C, J, W, mmol, kPa unless a name says otherwise.
+   Sources, by tag:
+   [CRC] CRC Handbook of Chemistry and Physics; [NBS] NBS Tables of Chemical Thermodynamic Properties (1982), 25 °C;
+   [PC]  PubChem compound pages, read for this file; [WP] Wikipedia chemical data boxes, read for this file;
+   [EST] an estimate: no source found; chosen so that the time is one a class would recognise. */
+const M = (function () {
+  const { exp, max, min, pow, sqrt, abs, floor, ceil } = Math;       // local names: faster
+  const R = 8.314, P0 = 101.325, ROOM = 20, CW = 4.18;               // J/(mol K), kPa (1 atm), °C, J/(g K) of water
+  const VM = R * 293.15 / P0;                                         // 24.05 mL per mmol of any gas at 20 °C
+  const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+  const keep = (box, key, make) => { if (box[key]) return box[key]; const ks = Object.keys(box); if (ks.length > 80) delete box[ks[0]]; return box[key] = make(); };
+  const lerpRows = (rows, t) => {                                     // rows at equal or unequal times → every number at time t
+    const n = rows.length; if (t <= rows[0].t) return Object.assign({}, rows[0]); if (t >= rows[n - 1].t) return Object.assign({}, rows[n - 1]);
+    let a = 0, b = n - 1; while (b - a > 1) { const m = (a + b) >> 1; if (rows[m].t <= t) a = m; else b = m; }
+    const A = rows[a], B = rows[b], u = (t - A.t) / (B.t - A.t || 1), o = {};
+    for (const k in A) o[k] = typeof A[k] === 'number' ? A[k] + (B[k] - A[k]) * u : A[k];
+    return o;
+  };
+  /* vapour pressure of water, kPa: Antoine constants 8.07131, 1730.63, 233.426 (1–100 °C, mmHg); Clausius–Clapeyron above */
+  const psat = T => T <= 100 ? pow(10, 8.07131 - 1730.63 / (233.426 + T)) * 0.133322 : P0 * exp(40660 / R * (1 / 373.15 - 1 / (T + 273.15)));
+  const P_AIR = 0.5 * psat(ROOM);                                     // room air at 50 % humidity
+  const hg = T => 2501 + 1.75 * T;                                    // J/g, water vapour against liquid at 0 °C (steam tables: 2676 at 100 °C, 2538 at 20 °C)
+  const HG = hg(100), LV = HG - CW * 100;                             // 2258 J/g to boil
+  const KEV = 0.13 / 3.6;                                             // g/(m² s kPa): an open warm water surface in still air [EST, from pool-evaporation formulas]
+  const lossH = mL => 0.011 * pow(max(1, mL), 2 / 3);       // W/K, sides of an open beaker, evaporation counted apart [EST]
+
+  /* ============ 1. SUBSTANCES ============
+     rho g/cm³ · mp °C (dec: it decomposes there instead of melting) · sol g per 100 g water at 20 °C (null: is water) · mag · cond (as a solid)
+     est lists the fields that are estimates or depend on the sample. */
+  const SUB = {
+    water:   { name: 'water', f: 'H2O', col: '#DDEFF8', rho: 0.998, mp: 0, sol: null, mag: false, cond: false },                       // CRC
+    ice:     { name: 'ice', f: 'H2O', col: '#EAF5FB', rho: 0.917, mp: 0, sol: null, mag: false, cond: false },                         // CRC
+    wax:     { name: 'paraffin wax', f: 'C25H52', col: '#F1ECD8', rho: 0.90, mp: 58, sol: 0, mag: false, cond: false, est: ['rho', 'mp'] }, // a mixture: 0.88–0.92; 46–68 °C by grade
+    nacl:    { name: 'salt', f: 'NaCl', col: '#FBFBFB', rho: 2.17, mp: 801, sol: 35.9, mag: false, cond: false },                      // PC 2.17, 800.7; CRC 35.9
+    sugar:   { name: 'sugar', f: 'C12H22O11', col: '#FAF8F2', rho: 1.587, mp: 186, mpLo: 160, mpHi: 186, dec: true, sol: 204, mag: false, cond: false },     // PC 1.58–1.59, 185.5 (browns as it melts, 160–186); CRC 204
+    mg:      { name: 'magnesium', f: 'Mg', col: '#C7CDD4', rho: 1.738, mp: 650, sol: 0, mag: false, cond: true },                      // PC
+    mgcl2:   { name: 'magnesium chloride, water-free', f: 'MgCl2', col: '#F6F6F4', rho: 2.32, mp: 714, sol: 54.5, mag: false, cond: false }, // PC 2.32, 714, 54.3–54.6
+    mgcl2_6: { name: 'magnesium chloride crystals', f: 'MgCl2·6H2O', col: '#F8F8F8', rho: 1.569, mp: 117, dec: true, sol: 167, mag: false, cond: false, est: ['sol'] }, // WP; sol worked from 54.5 g water-free. THIS is what dries out of the solution
+    mgoh2:   { name: 'magnesium hydroxide', f: 'Mg(OH)2', col: '#FAFAFA', rho: 2.34, mp: 350, dec: true, sol: 0.0007, mag: false, cond: false }, // CRC 2.37, WP 2.3446
+    nahco3:  { name: 'baking soda', f: 'NaHCO3', col: '#F7F7F4', rho: 2.20, mp: 50, dec: true, sol: 9.6, mag: false, cond: false },    // PC 2.20, slow loss of CO2 from 50 °C, fast above 109
+    naac:    { name: 'sodium acetate, water-free', f: 'NaC2H3O2', col: '#F5F5F2', rho: 1.528, mp: 324, sol: 46.5, mag: false, cond: false }, // PC (46.5 against the stable trihydrate; tables also give 123 for the water-free solid)
+    naac_3:  { name: 'sodium acetate crystals', f: 'NaC2H3O2·3H2O', col: '#F7F7F5', rho: 1.45, mp: 58, sol: 77, mag: false, cond: false, est: ['sol'] },   // WP; what dries out below 58 °C
+    na2co3:  { name: 'washing soda, water-free', f: 'Na2CO3', col: '#F8F8F6', rho: 2.54, mp: 851, sol: 21.5, mag: false, cond: false }, // PC 2.54; CRC
+    fe:      { name: 'iron', f: 'Fe', col: '#7E848C', rho: 7.87, mp: 1538, sol: 0, mag: true, cond: true },                            // PC
+    cu:      { name: 'copper', f: 'Cu', col: '#B8653A', rho: 8.96, mp: 1085, sol: 0, mag: false, cond: true },                         // PC
+    feso4_7: { name: 'iron sulfate crystals', f: 'FeSO4·7H2O', col: '#B9DDA8', rho: 1.895, mp: 64, dec: true, sol: 26.5, mag: false, cond: false, est: ['sol'] }, // PC 1.895; sol read between 20.0 (10 °C) and 29.5 (25 °C)
+    cuso4_5: { name: 'blue copper sulfate crystals', f: 'CuSO4·5H2O', col: '#2F7FD9', rho: 2.286, mp: 110, dec: true, sol: 32.0, mag: false, cond: false }, // PC 2.286, "decomp above 110", 317 g/L
+    cuso4:   { name: 'dried white copper sulfate', f: 'CuSO4', col: '#EEF0EE', rho: 3.60, mp: 590, dec: true, sol: 20.3, mag: false, cond: false }, // PC
+    caco3:   { name: 'calcium carbonate', f: 'CaCO3', col: '#F4F3EE', rho: 2.71, mp: 825, dec: true, sol: 0.0013, mag: false, cond: false }, // PC: 825 °C, 0.001 %
+    cacl2:   { name: 'calcium chloride', f: 'CaCl2', col: '#F6F6F3', rho: 2.15, mp: 772, sol: 74.5, mag: false, cond: false },         // PC
+    mgo:     { name: 'magnesium oxide', f: 'MgO', col: '#F7F7F5', rho: 3.58, mp: 2825, sol: 0.0086, mag: false, cond: false },         // PC
+    s:       { name: 'sulfur', f: 'S', col: '#E9CF3A', rho: 2.07, mp: 115.2, sol: 0, mag: false, cond: false },                        // PC
+    fes:     { name: 'iron sulfide', f: 'FeS', col: '#2B2A2C', rho: 4.84, mp: 1194, sol: 0.0006, mag: false, cond: true, est: ['mag'] }, // PC/WP 4.84, 1194 (CRC 4.7, 1188). RSC: a strong magnet may tug a real, imperfect lump
+    carbon:  { name: 'carbon (char)', f: 'C', col: '#151414', rho: 1.5, mp: 3640, dec: true, sol: 0, mag: false, cond: true, est: ['rho'] }, // graphite 2.2; char is porous. Turns straight to gas
+    fe2o3:   { name: 'iron oxide (rust)', f: 'Fe2O3', col: '#9A4A26', rho: 5.24, mp: 1565, sol: 0, mag: false, cond: false },          // PC (real rust holds water and is lighter, 3.4–4)
+    caoh2:   { name: 'calcium hydroxide', f: 'Ca(OH)2', col: '#FAFAF7', rho: 2.24, mp: 580, dec: true, sol: 0.173, mag: false, cond: false }, // PC
+    na2so4:  { name: 'sodium sulfate', f: 'Na2SO4', col: '#F8F8F7', rho: 2.664, mp: 884, sol: 19.5, mag: false, cond: false },          // WP 2.664, 884; sol CRC. White filler in washing powder
+    citric:  { name: 'citric acid', f: 'C6H8O7', col: '#F9F9F8', rho: 1.665, mp: 156, sol: 145, mag: false, cond: false },             // WP: 59.2 % by mass at 20 °C
+    pp:      { name: 'white plastic (polypropylene)', f: 'C3H6', col: '#F4F5F5', rho: 0.90, mp: 165, mpLo: 130, mpHi: 171, sol: 0, mag: false, cond: false }, // WP: 0.855–0.946; melts 130–171
+    ni:      { name: 'nickel', f: 'Ni', col: '#A9A89F', rho: 8.907, mp: 1455, sol: 0, mag: true, cond: true },                         // WP
+    bcc:     { name: 'copper carbonate, basic', f: 'Cu2CO3(OH)2', col: '#6FC3B2', rho: 4.0, mp: 200, dec: true, sol: 0, mag: false, cond: false } // CRC (malachite)
+  };
+  const AW = { H: 1.008, C: 12.011, N: 14.007, O: 15.999, Na: 22.990, Mg: 24.305, Ni: 58.693, S: 32.06, Cl: 35.45, Ca: 40.078, Fe: 55.845, Cu: 63.546 }; // IUPAC
+
+  /* ============ 2. ATOMS: formulas counted, both sides ============ */
+  function count(f) {                                                 // 'CuSO4·5H2O' → {Cu:1,S:1,O:9,H:10}
+    const out = {};
+    f.split('·').forEach(part => {
+      const m = /^(\d*)(.*)$/.exec(part), k = +(m[1] || 1), st = [{}]; let t; const re = /([A-Z][a-z]?)(\d*)|(\()|(\))(\d*)/g;
+      while ((t = re.exec(m[2]))) {
+        if (t[1]) st[st.length - 1][t[1]] = (st[st.length - 1][t[1]] || 0) + +(t[2] || 1);
+        else if (t[3]) st.push({});
+        else { const g = st.pop(), q = +(t[5] || 1), b = st[st.length - 1]; for (const e in g) b[e] = (b[e] || 0) + g[e] * q; }
+      }
+      for (const e in st[0]) out[e] = (out[e] || 0) + st[0][e] * k;
+    });
+    return out;
+  }
+  const molar = f => { const c = count(f); let m = 0; for (const e in c) m += c[e] * AW[e]; return m; };
+  for (const k in SUB) SUB[k].M = molar(SUB[k].f);
+  const RX = {                                                        // [how many, formula]; left what goes in, right what comes out
+    fe_cuso4:  { L: [[1, 'Fe'], [1, 'CuSO4']], R: [[1, 'FeSO4'], [1, 'Cu']], word: 'iron + copper sulfate → iron sulfate + copper' },
+    hcl_naoh:  { L: [[1, 'HCl'], [1, 'NaOH']], R: [[1, 'NaCl'], [1, 'H2O']], word: 'hydrochloric acid + sodium hydroxide → sodium chloride + water' },
+    hcl_soda:  { L: [[1, 'HCl'], [1, 'NaHCO3']], R: [[1, 'NaCl'], [1, 'H2O'], [1, 'CO2']], word: 'hydrochloric acid + baking soda → sodium chloride + water + carbon dioxide' },
+    cacl_carb: { L: [[1, 'CaCl2'], [1, 'Na2CO3']], R: [[1, 'CaCO3'], [2, 'NaCl']], word: 'calcium chloride + sodium carbonate → calcium carbonate + sodium chloride' },
+    cu_carb:   { L: [[2, 'CuCl2'], [2, 'Na2CO3'], [1, 'H2O']], R: [[1, 'Cu2CO3(OH)2'], [4, 'NaCl'], [1, 'CO2']], word: 'copper chloride + sodium carbonate + water → basic copper carbonate + sodium chloride + carbon dioxide' },
+    cuso_carb: { L: [[2, 'CuSO4'], [2, 'Na2CO3'], [1, 'H2O']], R: [[1, 'Cu2CO3(OH)2'], [2, 'Na2SO4'], [1, 'CO2']], word: 'copper sulfate + sodium carbonate + water → basic copper carbonate + sodium sulfate + carbon dioxide' },
+    mgoh2_hcl: { L: [[1, 'Mg(OH)2'], [2, 'HCl']], R: [[1, 'MgCl2'], [2, 'H2O']], word: 'magnesium hydroxide + hydrochloric acid → magnesium chloride + water' },
+    mg_o2:     { L: [[2, 'Mg'], [1, 'O2']], R: [[2, 'MgO']], word: 'magnesium + oxygen → magnesium oxide' },
+    fe_s:      { L: [[1, 'Fe'], [1, 'S']], R: [[1, 'FeS']], word: 'iron + sulfur → iron sulfide' },
+    dehyd:     { L: [[1, 'CuSO4·5H2O']], R: [[1, 'CuSO4'], [5, 'H2O']], word: 'blue copper sulfate crystals → white copper sulfate + water' },
+    soda_vin:  { L: [[1, 'NaHCO3'], [1, 'HC2H3O2']], R: [[1, 'NaC2H3O2'], [1, 'H2O'], [1, 'CO2']], word: 'baking soda + acetic acid (in vinegar) → sodium acetate + water + carbon dioxide' },
+    mg_hcl:    { L: [[1, 'Mg'], [2, 'HCl']], R: [[1, 'MgCl2'], [1, 'H2']], word: 'magnesium + hydrochloric acid → magnesium chloride + hydrogen' },
+    fe_o2:     { L: [[4, 'Fe'], [3, 'O2']], R: [[2, 'Fe2O3']], word: 'iron + oxygen → iron oxide' }
+  };
+  const sideCount = side => { const o = {}; side.forEach(([n, f]) => { const c = count(f); for (const e in c) o[e] = (o[e] || 0) + n * c[e]; }); return o; };
+  const sideList = side => { const a = []; side.forEach(([n, f]) => { for (let i = 0; i < n; i++) { const c = count(f); for (const e in c) for (let j = 0; j < c[e]; j++) a.push({ el: e, in: f, mol: f + '#' + (i + 1) }); } }); return a; };
+  const atoms = {
+    RX, count, molar,
+    before: k => sideCount(RX[k].L), after: k => sideCount(RX[k].R),
+    /* every atom before is matched to one atom of the same element after: [{el, from, to}] ; null if any atom has no partner */
+    pairs: k => { const L = sideList(RX[k].L), Q = sideList(RX[k].R); if (L.length !== Q.length) return null; const out = []; for (const a of L) { const i = Q.findIndex(b => b.el === a.el); if (i < 0) return null; out.push({ el: a.el, from: a.mol, to: Q[i].mol }); Q.splice(i, 1); } return out; },
+    balanced: k => atoms.pairs(k) !== null && abs(atoms.massOf(RX[k].L) - atoms.massOf(RX[k].R)) < 1e-9,
+    massOf: side => side.reduce((s, [n, f]) => s + n * molar(f), 0)
+  };
+
+  /* ============ 3. TAB 1 — a beaker on a hot plate and a 25 mL tube of water hanging mouth-down in it ============
+     Three heat stores: beaker (with its water and ice), the water column still in the tube, the glass round the gas. */
+  const PLATE = 0.6, C_BEAK = 84, TUBE = 25, C_TUBE = 15, A_BEAK = 38e-4;  // share of the plate's power that arrives [EST]; 100 g and 18 g of glass × 0.84 J/(g K); m² of open water
+  const CATCH = 0.15;                                                 // share of the bubbles that rise into the tube: its mouth covers 7 %, but it hangs over the hot middle [EST]
+  /* air held by water, mL (at 0 °C, 1 atm) per L, under moist air at 1 atm: 0.79 N2 + 0.21 O2 Bunsen coefficients [CRC/Lange] × (1 − water-vapour share) */
+  const AIRSOL = [[0, 28.7], [20, 18.3], [40, 13.2], [60, 9.8], [80, 6.0], [100, 0]];
+  const airSol = T => { if (T <= 0) return 28.7; for (let i = 1; i < 6; i++) if (T <= AIRSOL[i][0]) { const a = AIRSOL[i - 1], b = AIRSOL[i]; return a[1] + (b[1] - a[1]) * (T - a[0]) / 20; } return 0; };
+  const swap = (G, dT, h, Ca, Cb) => G * dT * h / (1 + G * h * (1 / Ca + 1 / Cb));   // heat across G in time h, never past equal temperatures
+  const boil = {
+    init(o) {
+      const ice = max(0, o.ice_g || 0), water = max(5, o.water_g == null ? 160 : o.water_g), T = ice > 0 ? 0 : o.T0 == null ? ROOM : o.T0;
+      const s = { t: 0, T, ice, water, col: TUBE, Tcol: T, Ttube: T, air: 0, stm: 0, airB: airSol(T) * water / 1000 / 22.414, airC: airSol(T) * TUBE / 1000 / 22.414,
+        air_mL: 0, steam_mL: 0, gas_mL: 0, out_g: 0, smallBub: 0, boil: 0, vap_gps: 0, dry: false, Ein: 0, Elost: 0, Eout: 0 };   // air, stm, airB, airC in mmol
+      s.M0 = water + ice + TUBE; s.H0 = boil.heat(s); s.A0 = s.airB + s.airC; s.airOut = 0; return s;
+    },
+    heat: s => (C_BEAK + CW * s.water) * s.T - 334 * s.ice + CW * s.col * s.Tcol + C_TUBE * s.Ttube + s.stm * 0.018015 * HG,
+    step(s, o, dt) { const n = max(1, ceil(dt / 0.1 - 1e-9)); for (let i = 0; i < n; i++) boil._sub(s, o, dt / n); return s; },
+    _sub(s, o, h) {
+      const over = !!o.over, jk = clamp(+o.jacket || 0, 0, 1), cap = over && !s.dry ? CATCH : 0;
+      // the beaker
+      const qin = s.dry ? 0 : PLATE * clamp(o.W || 0, 0, 600) * h, ql = lossH(s.water + s.ice) * (s.T - ROOM) * h;
+      s.Ein += qin; s.Elost += ql;
+      let q = qin - ql, mv = 0;
+      let me = max(0, KEV * A_BEAK * (psat(s.T) - P_AIR)) * h; if (me > s.water * 0.5) me = 0;
+      s.water -= me; s.out_g += me; s.Eout += me * hg(s.T); q -= me * (hg(s.T) - CW * s.T);
+      const Cb = C_BEAK + CW * s.water, qc = swap(1.0, s.T - s.Tcol, h, Cb, max(0.5, CW * s.col)); q -= qc; s.Tcol += qc / max(0.5, CW * s.col); // stirring between tube and beaker, 1 W/K [EST]
+      if (s.col * CW < 0.5) { q += qc * (1 - s.col * CW / 0.5); }                         // a nearly empty tube holds almost no heat
+      if (s.ice > 0 && q > 0) { const m = min(s.ice, q / 334); s.ice -= m; s.water += m; q -= m * 334; }
+      if (q !== 0 && s.ice > 0 && q < 0) { const m = -q / 334; if (s.water > m) { s.ice += m; s.water -= m; q = 0; } }
+      s.T += q / (C_BEAK + CW * s.water);
+      if (s.T > 100) { mv = min((s.T - 100) * (C_BEAK + CW * s.water) / LV, s.water); s.T = 100; s.water -= mv; }
+      if (s.water < 2) { s.dry = true; }
+      s.vap_gps = mv / h; s.boil = clamp(mv / h * LV / (PLATE * 600), 0, 1);
+      // steam caught: it first has to heat the water in the tube, collapsing in it with a knock
+      let mc = mv * cap; const mo = mv - mc; s.out_g += mo; s.Eout += mo * HG;
+      const need = max(0, CW * s.col * (99.8 - s.Tcol) / LV), dm = min(mc, need);
+      if (dm > 0) { s.Tcol = (s.Tcol * CW * s.col + dm * HG) / (CW * (s.col + dm)); s.col += dm; mc -= dm; }
+      s.stm += mc / 0.018015;
+      // dissolved air comes out as small bubbles while the water warms; 45 s, faster once boiling scrubs it [EST]
+      const eqB = airSol(s.T) * s.water / 1000 / 22.414, eqC = airSol(s.Tcol) * s.col / 1000 / 22.414;
+      const rB = max(0, s.airB - eqB) * (1 - exp(-h / (s.boil > 0.02 ? 15 : 45))), rC = max(0, s.airC - eqC) * (1 - exp(-h / 45));
+      s.airB -= rB; s.airC -= rC; s.air += rB * cap + rC; s.airOut += rB * (1 - cap); s.smallBub = clamp(rB * 22.414 / h / 0.02, 0, 1);
+      // the glass round the gas
+      const full = s.col / TUBE, Cc = max(0.5, CW * s.col), qw = s.col > 0.05 ? swap(0.2 + 3 * full, s.Tcol - s.Ttube, h, Cc, C_TUBE) * min(1, CW * s.col / 0.5) : 0;
+      if (s.col > 0.05) s.Tcol -= qw / (CW * s.col);
+      const qr = 0.08 * (1 - jk) * (s.Ttube - ROOM) * h, qj = 2.5 * jk * s.Ttube * h;     // room air; melting ice pressed on the glass [EST]
+      s.Elost += qr + qj; s.Ttube += (qw - qr - qj) / C_TUBE;
+      // the gas: at most as much water vapour as the glass temperature allows beside the air that is there
+      const r = psat(min(s.Ttube, 100)) / P0, nsat = r > 0.998 ? Infinity : s.air * r / (1 - r);
+      const lat = 0.018015 * (HG - CW * s.Tcol);
+      if (s.stm > nsat) {
+        const d = min((s.stm - nsat) * (1 - exp(-h / 0.8)), max(0, C_TUBE * (100 - s.Ttube) / lat));   // the vapour turns to water in about a second [EST]
+        s.stm -= d; s.col += d * 0.018015; s.Ttube += d * lat / C_TUBE;
+      } else if (nsat < Infinity && s.col > 0.5) { const d = min((nsat - s.stm) * (1 - exp(-h / 3)), s.col * 5); s.stm += d; s.col -= d * 0.018015; s.Tcol -= d * lat / (CW * s.col); }
+      // level: the gas is at 1 atm; water moves in or out to make room
+      const vol = n => n * R * (s.Ttube + 273.15) / P0;
+      let V = vol(s.air + s.stm);
+      if (V > TUBE) { let x = (V - TUBE) / vol(1); const xs = min(x, s.stm); s.stm -= xs; s.out_g += xs * 0.018015; s.Eout += xs * 0.018015 * HG; x -= xs; s.air -= x; s.airOut += x; V = TUBE; }
+      let want = TUBE - V - s.col;
+      if (want < 0) { const m = -want; s.T = (s.T * (C_BEAK + CW * s.water) + CW * m * s.Tcol) / (C_BEAK + CW * (s.water + m)); s.water += m; s.col = max(0, s.col - m); if (s.T > 100) { const b = (s.T - 100) * (C_BEAK + CW * s.water) / LV; s.T = 100; s.water -= b; s.out_g += b; s.Eout += b * HG; } }
+      else if (want > 0) {
+        const m = min(want, max(0, s.water - 2)); if (m > 0) { s.Tcol = (s.Tcol * s.col + s.T * m) / (s.col + m); s.water -= m; s.col += m; }
+        if (want - m > 1e-6) { const a = (want - m) / vol(1); s.air += a; s.airOut -= a; }  // beaker too low: the mouth sucks room air
+      }
+      s.air_mL = vol(s.air); s.steam_mL = vol(s.stm); s.gas_mL = s.air_mL + s.steam_mL; s.t += h;
+    },
+    audit(s) {
+      const m = s.water + s.ice + s.col + s.stm * 0.018015 + s.out_g, dH = boil.heat(s) - s.H0, net = s.Ein - s.Elost - s.Eout;
+      return { massErr: m / s.M0 - 1, energyErr: (dH - net) / max(1000, s.Ein, abs(dH)), airErr: (s.airB + s.airC + s.air + s.airOut) / s.A0 - 1 };
+    },
+    /* the steam lens. Molecules in 1 nm³: steam 0.5977 kg/m³ and water 958.4 (100 °C) or 998.2 (20 °C) kg/m³ ÷ 18.015 × 6.022e23 [steam tables]; mean spacing = one over the cube root */
+    LENS: (() => { const per = d => d / 18.015 * 0.6022 , gap = d => 1 / Math.cbrt(per(d)); return { steam_nm: gap(0.5977), water_nm: gap(958.4), cold_nm: gap(998.2), ratio: gap(0.5977) / gap(958.4), ratioCold: gap(0.5977) / gap(998.2), inCube: (side, what) => per(what === 'steam' ? 0.5977 : what === 'hot' ? 958.4 : 998.2) * side * side * side }; })(),
+    RATIO: 998.2 / 0.5977,                                            // 1670: room taken by steam at 100 °C against the same water at 20 °C (steam tables)
+    SPACING: Math.cbrt(998.2 / 0.5977)                                // 11.9 times farther apart
+  };
+
+  /* ============ 4. TAB 2 — a nail, steel wool or copper wire hanging in blue liquid ============
+     Rate = kL × dipped area × strength: copper has to drift to the metal, and is taken at once (published cementation studies agree that drift is the slow part).
+     kL for a still tube: Sh = 0.67 Ra^¼ gives about 2×10⁻⁴ cm/s on a smooth nail; the rough copper has more area, so 5×10⁻⁴ [EST, right within a factor of about 2]. */
+  const NAILS = { nail: { d: 0.3, kL: 5e-4 }, wool: { d: 0.005, kL: 1e-3, m: 0.5 }, wire: { d: 0.1, kL: 0 } };   // cm, cm/s, g of 0.05 mm wool over 5 cm [EST]
+  const V_TUBE = 15;                                                   // mL
+  const nail = {
+    CU_SHARE: AW.Cu / SUB.cuso4_5.M,                                   // 0.2545 of the crystals by mass
+    run(o) {
+      const metal = o.metal || 'nail', g = clamp(o.g100 || 0, 0, 8), dep = clamp(o.depth_cm || 0, 0, 5);
+      return keep(nail._c, metal + g + '|' + dep, () => {
+        const X = NAILS[metal], n0 = g * V_TUBE / 100 / SUB.cuso4_5.M * 1000, N = 720, h = 10;            // mmol of copper in the liquid
+        const fe0 = metal === 'wire' || dep <= 0 ? 0 : (metal === 'nail' ? Math.PI / 4 * X.d * X.d * dep * 7.87 : X.m * dep / 5) / AW.Fe * 1000;   // mmol of iron below the line
+        const A0 = dep <= 0 ? 0 : metal === 'nail' ? Math.PI * X.d * dep + Math.PI / 4 * X.d * X.d : metal === 'wool' ? 4 * X.m * dep / 5 / (7.87 * X.d) : 0; // cm²
+        const x = new Float64Array(N + 1);
+        for (let i = 1; i <= N; i++) { let y = x[i - 1]; for (let k = 0; k < 5; k++) { const left = n0 - y, iron = fe0 - y; if (left <= 0 || iron <= 0) break; y += min(left * (1 - exp(-X.kL * A0 * sqrt(iron / fe0) / V_TUBE * h / 5)), iron); } x[i] = y; }
+        const at = t => {
+          const u = clamp(t, 0, 7200) / h, i = min(N - 1, floor(u)), y = x[i] + (x[i + 1] - x[i]) * (u - i);
+          return { cu_mg: y * AW.Cu, cuLeft_mg: (n0 - y) * AW.Cu, fe_mg: y * AW.Fe, blue: n0 > 0 ? 1 - y / n0 : 0, dmetal_mg: y * (AW.Cu - AW.Fe) };
+        };
+        return { at, cu0_mg: n0 * AW.Cu, area_cm2: A0, limit: fe0 < n0 ? 'metal' : 'copper' };
+      });
+    }, _c: {}
+  };
+
+  /* ============ 5. TAB 3 — twelve mixtures, 5 mL + 5 mL from 21.0 °C ============
+     Heats, kJ per mol, from enthalpies of formation [NBS, 25 °C]: H2O −285.83, OH⁻ −229.99, HCO3⁻ −691.99, CO3²⁻ −677.14, CO2(g) −393.51, CO2(aq) −413.80,
+     Ca²⁺ −542.83, CaCO3 −1206.92, Cu²⁺ +64.77, basic copper carbonate −1051.4 [CRC], HSO4⁻ −887.34, SO4²⁻ −909.27. */
+  const HF = { neut: -285.83 + 229.99, co2aq: -413.80 - 285.83 + 691.99, exsolve: -393.51 + 413.80, caco3: -1206.92 + 542.83 + 677.14, bcc: (-1051.4 - 413.80 - 2 * 64.77 + 2 * 677.14 + 285.83) / 2, hso4: -887.34 + 909.27 };
+  const co2Sat = T => 0.0339 * exp(20290 / R * (1 / (T + 273.15) - 1 / 298.15));   // mol/L under pure CO2 at 1 atm: Henry's constant 0.0339 at 25 °C; 0.039 at 20 °C
+  const TRAY_C = 3.3, SEE = { heat: 0.3, gas: 0.03 };                  // J/K: a 1 mm clear plastic well floor and wall (2.5 g × 1.3); thresholds: °C, mL/s over the well
+  const well = {
+    run(o) {
+      const bottle = o.bottle, wl = o.well, k = o.k || 1, salt = o.salt || 'chloride';
+      return keep(well._c, [bottle, wl, k, salt].join(), () => {
+        const n = 0.4 * k * 5, X = { q: 0, co2: 0, solid: null, rx: null, slow: 1 };   // mmol of each
+        if (bottle === 'acid' && wl === 'naoh') { X.q = HF.neut; X.rx = 'hcl_naoh'; }
+        if (bottle === 'acid' && wl === 'soda') { X.q = HF.co2aq; X.co2 = 1; X.rx = 'hcl_soda'; }
+        if (bottle === 'carb' && wl === 'cacl') { X.q = HF.caco3; X.solid = 'white'; X.rx = 'cacl_carb'; }
+        if (bottle === 'carb' && wl === 'cuso') { X.q = HF.bcc; X.solid = 'bluegreen'; X.co2 = 0.5; X.slow = 0.1; X.rx = salt === 'chloride' ? 'cu_carb' : 'cuso_carb'; }
+        /* acid + copper SULFATE is not "nothing": about half the sulfate takes up acid (HSO4⁻, pKa about 1.2 at this strength [EST]) and that takes in heat */
+        let ext = 1; if (bottle === 'acid' && wl === 'cuso' && salt === 'sulfate') { const c = 0.2 * k, K = 0.065, b = 2 * c + K; ext = (b - sqrt(b * b - 4 * c * c)) / 2 / c; X.q = HF.hso4; }
+        const sat = co2Sat(21) * 10, rows = []; let h = 0.1, t = 0; let xi = 0, D = 0, gas = 0, T = 21, Tp = 21, pk = 21, gmax = 0, E = 0;
+        for (let i = 0; t < 300.2; i++) {
+          if (t > 60) h = 0.25; if (i > 0) t += h;
+          let rate = 0; const d = (1 - xi) * (1 - exp(-h / 1.2)); if (i > 0) xi += d;         // two streams mix in a second or two [EST]
+          let q = i > 0 ? -X.q * n * ext * d : 0;                                             // J (kJ/mol × mmol)
+          if (X.co2 && i > 0) { D += X.co2 * n * d; const over = D - sat; if (over > 0) { const kg = (0.25 * clamp((D / sat - 1) / 3, 0, 1) + 0.02) * X.slow, g = over * (1 - exp(-kg * h)); D -= g; gas += g; q -= HF.exsolve * g; rate = g * VM / h; } } // bubbling speed [EST]
+          E += q; const ex = 0.35 * (T - Tp) * h, lo = 0.035 * (T - 21) * h; T += (q - ex - lo) / (10 * CW); Tp += ex / TRAY_C;   // W/K into the plastic; to the air, 20 cm² [EST]
+          if (abs(T - 21) > abs(pk - 21)) pk = T; gmax = max(gmax, rate);
+          if (t < 60 ? i % 5 === 0 : i % 10 === 0) rows.push({ t, T, bub: min(1, sqrt(rate / 10)), gas_mL: gas * VM, cloud: X.solid ? 1 - exp(-xi * n * 6) : 0, xi });
+        }
+        const dT = pk - 21, sign = X.solid ? 'solid' : gmax > SEE.gas ? 'bubbles' : dT >= SEE.heat ? 'warm' : dT <= -SEE.heat ? 'cool' : 'none';
+        return { at: t => lerpRows(rows, t), dT, sign, faint: sign === 'bubbles' && gmax < 0.5, reacts: X.rx !== null, solid: X.solid, rx: X.rx,
+          solid_mg: X.solid === 'white' ? n * SUB.caco3.M : X.solid ? n / 2 * SUB.bcc.M : 0, dTideal: -X.q * n * ext / (10 * CW), maxGas_mLps: gmax };
+      });
+    }, _c: {}
+  };
+
+  /* ============ 6. TAB 4 — look-alikes, 100 mL each, in clear plastic cups (15 J/K) ============ */
+  const CUP = 15;
+  /* liquids, cups and probe meters all stand in the room and start at ONE temperature. The probe follows its glass 3 s behind and prints 0.1 °C [EST].
+     shown(t): what the meter prints. change(t): shown now − shown at the start, so a headline can never disagree with the meter. settled: the furthest change it ever prints, and when */
+  const START = 21, LAG = 3, r1 = v => Math.round(v * 10) / 10;
+  const reader = rows => { const shown = t => r1(lerpRows(rows, t).probe), change = t => r1(shown(t) - START); let far = 0, when = 0; for (const q of rows) { const c = r1(r1(q.probe) - START); if (abs(c) > abs(far) + 1e-9) { far = c; when = q.t; } } return { shown, change, far, when }; };
+  const pair = {
+    START, LAG,
+    run(p, o) {
+      o = o || {}; const drops = clamp(o.drops == null ? 5 : o.drops, 0, 20);
+      return keep(pair._c, p + drops, () => {
+        const LOSS = lossH(100); let h = 0.25; const make = f => { h = 0.25; const s = { T: START, ext: 0, bub: 0, gas_mL: 0 }, rows = []; let pk = START, pr = START; let t = 0; for (let i = 0; t < 600; i++) { if (i) { if (t >= 60) h = 0.5; t += h; const q = f(s, h) || 0; s.T += (q - LOSS * (s.T - START) * h) / (100 * CW + CUP); pr += (s.T - pr) * (1 - exp(-h / LAG)); if (abs(s.T - START) > abs(pk - START)) pk = s.T; } if (t < 60 || i % 4 === 0) rows.push({ t, T: s.T, probe: pr, bub: s.bub, ext: s.ext, gas_mL: s.gas_mL }); } return Object.assign({ at: t => lerpRows(rows, t), dT: pk - START }, reader(rows)); };
+        let L, Q; const sat = co2Sat(START) * 100;                      // mmol of CO2 that 100 mL keeps under a CO2 atmosphere: 3.9
+        if (p === 'bubbles') {
+          const D0 = 11.4; let D = D0;                                 // fizzy water holds 6–8 g/L in the bottle, about 5 g/L (11.4 mmol in 100 mL) once poured [EST]; bubbles last minutes, 200 s [EST]
+          L = make((s, h) => { const g = (D - sat) * (1 - exp(-h / 200)); D -= g; s.gas_mL += g * VM; s.ext = (D0 - D) / (D0 - sat); s.bub = clamp(g / h / 0.04, 0, 1); return -HF.exsolve * g; });
+          const n0 = 4.2 / SUB.nahco3.M * 1000, a0 = 83; let n = n0, C = 0;   // 50 mmol; vinegar 5 % = 0.83 mol/L. ΔH to dissolved gas +10.8 (NaHCO3 −950.81, Na⁺ −240.12, acetic acid −485.76, acetate −486.01) [NBS]
+          Q = make((s, h) => { const a = a0 - (n0 - n), d = n * (1 - exp(-0.09 * a / a0 * h)); n -= d; C += d; const g = max(0, C - sat) * (1 - exp(-0.5 * h)); C -= g; s.gas_mL += g * VM; s.ext = 1 - n / n0; s.bub = clamp(g / h / 2, 0, 1); return -10.8 * d - HF.exsolve * g; }); // powder gone in about a minute [EST]
+          Object.assign(L, { dry_g: 0, gas: 'CO2' }); Object.assign(Q, { dry_g: n0 / 1000 * SUB.naac.M, dryCrystals_g: n0 / 1000 * SUB.naac_3.M, gas: 'CO2' });
+        } else if (p === 'colour') {
+          /* bromothymol blue (pKa 7.1) in water with 0.084 g of baking soda per 100 mL (1.0 mmol): each 0.05 mL drop of vinegar turns 0.042 mmol of it to dissolved CO2 (pKa 6.35) */
+          const v = drops * 0.05 * 0.83, pH = v < 0.001 ? 8.3 : v < 1 ? min(8.3, 6.35 + Math.log10((1 - v) / v)) : 4, yellow = 1 / (1 + pow(10, pH - 7.1));
+          L = make(s => { s.ext += (yellow - s.ext) * (1 - exp(-h / 2)); }); Q = make(s => { s.ext += (1 - s.ext) * (1 - exp(-h / 2)); });
+          Object.assign(L, { dry_g: 0, gas: null, pH, yellow, green: yellow > 0.25 && yellow < 0.85 }); Object.assign(Q, { dry_g: 0, gas: null, green: true });
+        } else {
+          const nS = 1 / SUB.nacl.M * 1000, nM = 1 / SUB.mgoh2.M * 1000, Hm = -466.85 - 2 * 285.83 + 924.54;   // salt +3.88 kJ/mol [CRC]; Mg(OH)2 + 2H⁺ −114.0 [NBS]; needs 34.3 mmol of acid: use 100 mL of 0.4 mol/L or more
+          L = make(s => { const d = (1 - s.ext) * (1 - exp(-h / 12)); s.ext += d; return -3.88 * nS * d; });        // stirred salt, 12 s; stirred hydroxide, 15 s [EST]
+          Q = make(s => { const d = (1 - s.ext) * (1 - exp(-h / 15)); s.ext += d; return -Hm * nM * d; });
+          Object.assign(L, { dry_g: 1, gas: null }); Object.assign(Q, { dry_g: nM / 1000 * SUB.mgcl2_6.M, gas: null });
+        }
+        return { L, R: Q, chem: p === 'colour' ? 'L' : 'R' };
+      });
+    }, _c: {},
+    /* which tool really tells which glass made a new substance */
+    splits: (p, tool) => (p === 'bubbles' && tool === 'dry') || (p === 'colour' && tool === 'paper') || (p === 'vanish' && tool === 'dry'),
+    /* do the two readings differ at all? A difference alone (thermometer) is a clue, not a decision */
+    differs(p, tool) { const r = pair.run(p); return tool === 'thermo' ? abs(r.L.dT - r.R.dT) >= 0.5 : pair.splits(p, tool); }
+  };
+
+  /* ============ 7. TAB 5 — iron and sulfur in a hard-glass tube, 30 slices along the plug ============
+     Fe + S → FeS gives out 100.0 kJ/mol [CRC]. FeS melts at 1194 °C and takes 31.5 kJ/mol to do so [CRC], which holds the glow down. */
+  const NG = 30, FE0 = 7.0, TIG = 420, DHS = 100.0e3, FUS = 31.5e3;    // the pair catches near 400–450 °C, where sulfur boils (445) [EST]
+  const cFe = 0.60, cS = 0.95, KTH = 0.010, AP = 2.27;                 // J/(g K) averaged to red heat [EST]; packed powder 1 W/(m K) in W/(cm K) [EST]; cm², 17 mm bore
+  const TAU_R = 0.8;                                                   // s a slice takes to react once lit: gives a front of 1–2 mm/s [EST]
+  const mix = (Fe, S, FeS) => { const m = Fe + S + FeS, V = Fe / SUB.fe.rho + S / SUB.s.rho + FeS / SUB.fes.rho; return { FeS_g: FeS, Fe_g: Fe, S_g: S, density: m / V, pull: Fe / m }; };
+  const glow = {
+    /* any masses, all reacted that can: g of each, and which is spare */
+    left(Fe, S) { const nF = max(0, Fe) / AW.Fe, nS = max(0, S) / AW.S, n = min(nF, nS), fe = (nF - n) * AW.Fe, s = (nS - n) * AW.S; return { FeS_g: n * SUB.fes.M, Fe_g: fe, S_g: s, spare: fe > 0.05 ? 'iron' : s > 0.05 ? 'sulfur' : 'none', feShare: nF > 0 ? (nF - n) / nF : 0, sShare: nS > 0 ? (nS - n) / nS : 0, molFeS: n, molFe: nF - n, molS: nS - n }; },
+    /* the same for a lens of about N atoms (default 60): whole iron–sulfur pairs and spare atoms in true proportion by NUMBER. done: 0..1 share reacted so far; what has not reacted stays apart */
+    blocks(Fe, S, N, done) { const nF = max(0, Fe) / AW.Fe, nS = max(0, S) / AW.S, tot = nF + nS; N = N || 60; if (!(tot > 0)) return { pairs: 0, Fe: 0, S: 0, waitFe: 0, waitS: 0 }; const f = Math.round(N * nF / tot), s = N - f, all = min(f, s), pairs = Math.round(all * (done == null ? 1 : clamp(done, 0, 1))); return { pairs, Fe: f - all, S: s - all, waitFe: all - pairs, waitS: all - pairs }; },
+    /* a spoon of the unheated mix tipped into the cylinder: mL it lifts the liquid = mass ÷ density of the mix. Use oil, or water with a drop of washing-up liquid: dry sulfur powder floats on plain water */
+    spoon(S, g) { const b = glow.before(S); g = g || 11; return { mass_g: g, rise_mL: g / b.density, density: b.density, iron_mL: g * b.pull / SUB.fe.rho, sulfur_mL: g * (1 - b.pull) / SUB.s.rho }; },
+    RATIO: AW.Fe / AW.S,                                               // 1.742 g of iron for each gram of sulfur
+    init(o) {
+      const S = clamp(o.S_g == null ? 4 : o.S_g, 0.2, 8), n = min(FE0 / AW.Fe, S / AW.S), L = (FE0 / 7.87 + S / 2.07) / 0.5 / AP;   // half the plug is air between grains [EST]
+      return { t: 0, S_g: S, n, L, H: new Float64Array(NG), x: new Float64Array(NG), G: new Float64Array(NG).fill(ROOM), Tp: new Float64Array(NG).fill(ROOM),
+        C: (FE0 * cFe + S * cS) / NG, Cg: 1.94 * L / NG, front: 0, lit: false, T: ROOM, Tfront: ROOM, tip_cm: 0, done: false, never: false, been: false, Ein: 0, Elost: 0, Erx: 0 };
+    },
+    before: S => mix(FE0, S, 0),
+    after(s) { const m = s.n * s.front; return mix(FE0 - m * AW.Fe, s.S_g - m * AW.S, m * SUB.fes.M); },
+    step(s, o, dt) { const k = max(1, ceil(dt / 0.05 - 1e-9)); for (let i = 0; i < k; i++) glow._sub(s, clamp(+o.burner || 0, 0, 1), dt / k); return s; },
+    _sub(s, b, h) {
+      const dx = s.L / NG, kG = KTH * AP / dx, U = 0.10 * dx, nc = s.n / NG, Tp = s.Tp, G = s.G, H = s.H, x = s.x; let rate = 0, Tm = -1e9, Tx = ROOM, tip = 0, sum = 0;
+      for (let i = 0; i < NG; i++) {                                    // temperature from heat content, with the melting step of FeS
+        const Hm = s.C * (1194 - ROOM), Lf = nc * x[i] * FUS; Tp[i] = ROOM + (H[i] < Hm ? H[i] : H[i] < Hm + Lf ? Hm : H[i] - Lf) / s.C;
+      }
+      for (let i = 0; i < NG; i++) {
+        if (i) { const q = kG * (Tp[i - 1] - Tp[i]) * h; H[i - 1] -= q; H[i] += q; }
+        const q = U * (Tp[i] - G[i]) * h; H[i] -= q;
+        const K = G[i] + 273.15, out = 6.3e-4 * dx * (10 * (G[i] - ROOM) + 0.8 * 5.67e-8 * (K * K * K * K - 7.386e9)) * h;   // 6.3 cm² of outside per cm: air 10 W/(m² K), and radiation
+        const f = b * 0.07 * dx * exp(-(i + 0.5) * dx / 0.9) * (1100 - G[i]) * h;      // blue flame, 1100 °C at the glass, W/K per cm, dying away over 0.9 cm [EST]
+        s.Ein += f; s.Elost += out; G[i] += (q + f - out) / s.Cg;
+        if (x[i] < 1 && Tp[i] > TIG - 60) { const d = (1 - x[i]) * (1 - exp(-h / TAU_R / (1 + exp((TIG - Tp[i]) / 12)))); x[i] += d; H[i] += d * nc * DHS; s.Erx += d * nc * DHS; rate += d; if (d / h > 0.05 && Tp[i] > Tx) Tx = Tp[i]; if (x[i] > 0.9995) x[i] = 1; }
+        if (x[i] > 0.5) tip = (i + 1) * dx; sum += x[i]; if (Tp[i] > Tm) Tm = Tp[i];
+      }
+      s.front = sum / NG; s.tip_cm = tip; s.lit = rate / h > 0.05; s.T = G[0]; s.Tfront = s.lit && Tx > ROOM ? Tx : Tm; s.Tmax = Tm;
+      if (b > 0.5) { s.been = true; s.never = false; }
+      s.done = s.front > 0.99 && !s.lit; s.never = s.been && b < 0.5 && !s.lit && !s.done && Tm < 380; s.t += h;
+    },
+    audit(s) { let E = 0; for (let i = 0; i < NG; i++) E += s.H[i] + s.Cg * (s.G[i] - ROOM); const a = glow.after(s); return { massErr: (a.FeS_g + a.Fe_g + a.S_g) / (FE0 + s.S_g) - 1, energyErr: (E - (s.Ein + s.Erx - s.Elost)) / max(1, s.Ein + s.Erx) }; }
+  };
+
+  /* ============ 8. BLUE COPPER SULFATE and its water ============
+     The dryness of air above each crystal follows from ΔG and ΔH of formation [NBS]:
+       CuSO4 −771.36/−661.8, ·H2O −1085.8/−918.11, ·3H2O −1684.31/−1399.96, ·5H2O −2279.65/−1879.745, H2O(g) −241.82/−228.57, H2O(l) −285.83 kJ/mol.
+     Steps 5→3, 3→1, 1→0: heat per water 55.9, 57.4, 72.6 kJ/mol (to vapour); they reach 1 atm at 101, 107 and 209 °C — observed losses near 100, 110 and 200 °C. */
+  const HYD = [[72.62e3, 1.383e-5 * P0], [57.44e3, 6.85e-3 * P0], [55.85e3, 1.040e-2 * P0]];          // [heat per water, vapour pressure at 25 °C in kPa] for w ≤ 1, ≤ 3, ≤ 5
+  const stepOf = w => w > 3 + 1e-9 ? 2 : w > 1 + 1e-9 ? 1 : 0;
+  const pHyd = (i, T) => HYD[i][1] * exp(HYD[i][0] / R * (1 / 298.15 - 1 / (T + 273.15)));
+  const HL = 44.01e3, KS = 0.5 * KEV;                                   // J/mol of water vapour made into liquid at 25 °C; crystals give up water half as fast as a wet surface [EST]
+  const hydHeat = w => 1000 * (w <= 1 ? w * 28.61 : w <= 3 ? 28.61 + (w - 1) * 13.43 : 55.47 + (w - 3) * 11.84);   // J/mol given out from white to w waters, liquid water added: 79.1 kJ/mol for all five
+  const colourOf = w => clamp((w - 0.3) / 3.7, 0, 1);                   // 0 white … 1 full blue; the monohydrate is nearly white [EST]
+
+  /* ============ 9. TAB 6 — a 9 cm dish under a heat lamp, N × N cells ============ */
+  const DISH = { cuso4: 12.5, wax: 12, chalk: 10, sugar: 12.5 }, A_DISH = Math.PI * 0.045 * 0.045, G_DISH = 0.3;   // g; m²; W/K from dish to room (24 W/(m² K) from both faces) [EST]
+  /* sugar: C12H22O11 holds 11 waters' worth of hydrogen and oxygen, 57.9 % of its mass; bare carbon would be 42.1 %. y = share of that water gone.
+     Rate: dy/dt = k (1 − y)^4, k = 1.6e-4 a second at 200 °C, activation energy 126.8 kJ/mol (that is the published value for sucrose darkening [search summary]); k and the slowing power 4 are [EST].
+     Landmarks from the formulas of the browning products (WP): caramelan C24H36O18 y = 0.18, caramelen C36H50O25 0.24, caramelin C125H188O80 0.30. Past that it goes black. */
+  const SUGW = 11 * 18.015 / SUB.sugar.M, sugRate = T => 1.6e-4 * exp(-126800 / R * (1 / (T + 273.15) - 1 / 473.15));
+  const CUT = { cuso4: 240, chalk: 240, sugar: 240, wax: 120 };         // °C where the bench's thermostat switches the lamp off (on again 5 °C lower)
+  const dish = {
+    CUT, SUGW,
+    /* what the lamp alone would do to wax: vapour can catch fire from 199 °C (flash point), and it lights by itself at 245 °C (Flinn and NOAA safety sheets, read as a search summary). A full lamp drives the dish to 250 °C */
+    WAX: { flash: 199, selfLight: 245 },
+    init(o) {
+      const N = o.N || 40, sample = o.sample || 'cuso4', n2 = N * N, on = new Uint8Array(n2), g = new Float64Array(n2); let cells = 0, sg = 0;
+      for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) { const x = (j + 0.5) / N * 2 - 1, y = (i + 0.5) / N * 2 - 1, r2 = x * x + y * y; if (r2 <= 1) { const k = i * N + j; on[k] = 1; cells++; g[k] = 0.08 * (1 - 2 * r2) + 0.03 * (((i * 73 + j * 179 + i * j * 31) % 17) / 8 - 1); sg += g[k]; } }
+      for (let k = 0; k < n2; k++) if (on[k]) g[k] -= sg / cells;       // the lamp is a little stronger in the middle [EST]; mean zero
+      const m0 = DISH[sample], s = { N, sample, on, g, cells, t: 0, T: ROOM, w: new Float64Array(n2), y: new Float64Array(sample === 'sugar' ? n2 : 0), gone: 0, cut: o.cut === null ? Infinity : o.cut || CUT[sample], lampOn: true, tripped: false, f: new Float64Array(n2), dT: new Float64Array(n2), m0, mass_g: m0, free_mL: 0, added_g: 0, out_g: 0, wMean: 0, Ein: 0, Elost: 0, Eout: 0, Erx: 0, peak: ROOM };
+      s.C0 = 32 + (sample === 'wax' ? 30 : 14); s.nc = sample === 'cuso4' ? m0 / SUB.cuso4_5.M / cells : 0;                       // J/K: 40 g glass dish + the sample; mol of copper sulfate in a cell
+      if (sample === 'cuso4') for (let k = 0; k < n2; k++) if (on[k]) s.w[k] = 5;
+      dish._sum(s); s.w0 = s.wMean; return s;
+    },
+    _sum(s) { let w = 0, f = 0; for (let k = 0; k < s.w.length; k++) if (s.on[k]) { w += s.w[k]; f += s.f[k]; } s.wMean = w / s.cells; s.free_mL = f / 1000; if (s.sample === 'sugar') { let y = 0; for (let k = 0; k < s.y.length; k++) y += s.y[k]; s.gone = y / s.cells; } else if (s.sample === 'cuso4') s.gone = 1 - s.wMean / 5;   // gone: share of the built-in water that has left, 0..1
+      s.mass_g = s.free_mL + (s.sample === 'cuso4' ? s.m0 - (5 - s.wMean) * s.cells * s.nc * 18.015 : s.sample === 'sugar' ? s.m0 * (1 - SUGW * s.gone) : s.m0); },
+    /* a drop of mL lands on cell (row i, column j): it fills cells outward, each taking what its powder can drink plus a thin film */
+    wet(s, i, j, mL) {
+      const N = s.N; let left = mL * 1000; s.added_g += mL; if (!(left > 0)) return s; const c0 = s.C0 / s.cells, list = [];
+      const rad = min(N, 3 + ceil(sqrt(left / 0.6 / Math.PI)));
+      for (let a = max(0, i - rad); a <= min(N - 1, i + rad); a++) for (let b = max(0, j - rad); b <= min(N - 1, j + rad); b++) if (s.on[a * N + b]) list.push([(a - i) * (a - i) + (b - j) * (b - j), a * N + b]);
+      list.sort((p, q) => p[0] - q[0] || p[1] - q[1]);
+      const pour = (k, m) => { const base = s.T + s.g[k] * (s.T - ROOM), cc = c0 + s.f[k] * CW / 1000, T = base + s.dT[k], mc = m * CW / 1000; s.dT[k] = (cc * T + mc * ROOM) / (cc + mc) - base; s.f[k] += m; left -= m; };
+      for (const [, k] of list) { if (left <= 1e-9) break; const room = max(0, (s.nc ? (5 - s.w[k]) * s.nc * 18015 : 0) + 0.6 - s.f[k]); if (room > 0) pour(k, min(left, room)); }
+      if (left > 1e-9) { const m = left / s.cells; for (let k = 0; k < s.w.length; k++) if (s.on[k]) pour(k, m); }                 // the dish floods
+      dish._sum(s); return s;
+    },
+    grind(s, i, j, r) { r = r == null ? s.N * 0.09 : r; if (s.sample !== 'chalk') return s; for (let a = max(0, floor(i - r)); a <= min(s.N - 1, i + r); a++) for (let b = max(0, floor(j - r)); b <= min(s.N - 1, j + r); b++) { const k = a * s.N + b, d = Math.hypot(a - i, b - j) / r; if (s.on[k] && d <= 1) s.w[k] = min(1, s.w[k] + 0.35 * (1 - d * d) + 0.05); } dish._sum(s); return s; },
+    step(s, o, dt) { const k = max(1, ceil(dt / 0.25 - 1e-9)); for (let i = 0; i < k; i++) dish._sub(s, clamp(+o.lamp || 0, 0, 1), dt / k); dish._sum(s); return s; },
+    _sub(s, lamp, h) {
+      if (s.T >= s.cut) { s.lampOn = false; s.tripped = true; } else if (s.T < s.cut - 5) s.lampOn = true; if (!s.lampOn) lamp = 0;
+      const { w, f, dT, on, g, cells, nc } = s, n = w.length, Ac = A_DISH / cells, c0 = s.C0 / cells, qin = G_DISH * 230 * lamp * h, qout = G_DISH * (s.T - ROOM) * h; let q = qin - qout, back = 0;
+      s.Ein += qin; s.Elost += qout; const eSet = exp(-h / 12), eDrink = 1 - exp(-h / 2.5), cu = s.sample === 'cuso4', M = 18.015; let peak = s.T;   // a warm spot fades in 12 s; powder drinks in 2.5 s [EST]
+      for (let k = 0; k < n; k++) {
+        if (!on[k]) continue;
+        const base = s.T + g[k] * (s.T - ROOM); let Tc = base + dT[k];
+        if (f[k] > 0) {
+          let cc = c0 + f[k] * CW / 1000;
+          if (cu && w[k] < 5 && Tc < 105) { const d = min((5 - w[k]) * eDrink, f[k] / 1000 / M / nc), Q = (hydHeat(w[k] + d) - hydHeat(w[k])) * nc; w[k] = min(5, w[k] + d); f[k] = max(0, f[k] - d * nc * M * 1000); Tc += Q / cc; s.Erx += Q; s.Eout += d * nc * M * CW * (Tc - ROOM); }
+          let m = max(0, KEV * Ac * (psat(min(Tc, 100)) - P_AIR)) * h; if (Tc > 100) m += (Tc - 100) * cc / LV;            // above 100 °C it flashes to steam
+          m = min(m, f[k] / 1000); f[k] -= m * 1000; if (f[k] < 1e-6) { s.out_g += f[k] / 1000; f[k] = 0; }
+          s.out_g += m; s.Eout += m * (hg(Tc) - CW * ROOM); Tc -= m * (hg(Tc) - CW * Tc) / cc; dT[k] = Tc - base;
+        } else if (cu) {
+          const i = stepOf(w[k]), up = w[k] < 5 && (w[k] === 3 || w[k] === 1) ? i + 1 : i; let d = 0;
+          const p = pHyd(i, Tc); if (p > P_AIR) { if (w[k] > 0) d = -min(KS * Ac * (p - P_AIR) * h / M / nc, w[k] - (i === 2 ? 3 : i === 1 ? 1 : 0)); }
+          else if (w[k] < 5 && pHyd(up, Tc) < P_AIR) d = min(KS * Ac * (P_AIR - pHyd(up, Tc)) * h / M / nc, (up === 2 ? 5 : up === 1 ? 3 : 1) - w[k]);
+          if (d) { const H = HYD[d < 0 ? i : up][0]; w[k] += d; q += d * nc * H; s.Erx += d * nc * H; s.out_g -= d * nc * M; }
+        }
+        if (dT[k]) { const cc = c0 + f[k] * CW / 1000, fl = dT[k] * (1 - eSet); dT[k] -= fl; back += fl * cc; if (abs(dT[k]) < 1e-3) { back += dT[k] * cc; dT[k] = 0; } if (base + dT[k] > peak) peak = base + dT[k]; }
+        if (s.sample === 'wax') { const d = (clamp((base - 56) / 4, 0, 1) - w[k]) * (1 - exp(-h / 4)); if (d) { w[k] += d; q -= d * 200 * s.m0 / cells; s.Erx -= d * 200 * s.m0 / cells; } }    // melts over 56–60 °C, 200 J/g
+        else if (s.sample === 'sugar' && base > 110) { const a = 1 - s.y[k]; s.y[k] = 1 - pow(pow(a, -3) + 3 * sugRate(base) * h, -1 / 3); w[k] = 1 - exp(-s.y[k] / 0.12); }                    // w: how dark, 0 white … 1 black; caramel brown at y 0.1–0.2, black by about 0.35 [EST]
+      }
+      let ft = 0; for (let k = 0; k < n; k++) ft += f[k];
+      s.T += (q + back) / (s.C0 + ft * CW / 1000); s.peak = peak; s.t += h;
+    },
+    audit(s) { let E = 0, f = 0; for (let k = 0; k < s.w.length; k++) if (s.on[k]) { const cc = s.C0 / s.cells + s.f[k] * CW / 1000; E += cc * (s.T + s.g[k] * (s.T - ROOM) + s.dT[k] - ROOM); f += s.f[k]; }
+      const lostCook = s.sample === 'sugar' ? s.m0 * SUGW * s.gone : 0;
+      return { massErr: (s.mass_g + s.out_g + lostCook) / (s.m0 + s.added_g) - 1, energyErr: (E - (s.Ein + s.Erx - s.Elost - s.Eout)) / max(500, s.Ein) }; },
+    blue: colourOf
+  };
+
+  /* ============ 10. TAB 7 — four cases, the table, the tests ============ */
+  const hash = (a, b, c) => { let x = (a + 1) * 73856093 ^ (b + 1) * 19349663 ^ (c + 1) * 83492791; for (let i = 0; i < 3; i++) { x = Math.imul(x ^ (x >>> 16), 0x45d9f3b); } return ((x ^ (x >>> 16)) >>> 0) / 4294967296; };
+  const noise = (a, b, c) => clamp((hash(a, b, c) + hash(a, b, c + 101) + hash(a, b, c + 211) - 1.5) * 2, -1.8, 1.8);        // spread about 1: repeatable, not random
+  /* twelve rows. Every density has a near-twin that another test tells apart: 2.71/2.66, 2.17/2.24, 3.58/3.60, 8.96/8.91, 1.59/1.67; sugar's melting has the plastic's */
+  const table = ['caco3', 'na2so4', 'nacl', 'caoh2', 'sugar', 'citric', 'pp', 'mgo', 'cuso4', 'cu', 'ni', 'fe2o3'].map(k => { const s = SUB[k], m = s.mp < 300; return { key: k, name: s.name, density: s.rho, dissolves_g: s.sol, dissolves: s.sol > 2, melts: m, melt_C: m ? s.mp : null, melt_lo: m ? s.mpLo || s.mp : null, melt_hi: m ? s.mpHi || s.mp : null, col: s.col, hue: k === 'cu' || k === 'fe2o3' ? 'red-brown' : k === 'ni' ? 'grey' : 'white' }; });
+  const cases = [null, { solid: 'caco3', dried: 'nacl', story: 'chalk', reacted: true }, { solid: 'mgo', story: 'burn', reacted: true }, { solid: 'cu', story: 'nail', reacted: true }, { solid: 'sugar', story: 'dry', reacted: false }];
+  const STORIES = {
+    chalk: { ins: ['calcium chloride', 'sodium carbonate'], solid: 'caco3', dried: 'nacl', rx: 'cacl_carb', reacts: true },
+    burn:  { ins: ['magnesium', 'oxygen'], solid: 'mgo', rx: 'mg_o2', reacts: true },
+    nail:  { ins: ['iron', 'copper sulfate'], solid: 'cu', rx: 'fe_cuso4', reacts: true },
+    dry:   { ins: ['sugar', 'water'], solid: 'sugar', rx: null, reacts: false },
+    green: { ins: ['sodium carbonate', 'copper sulfate'], solid: 'bcc', rx: 'cuso_carb', reacts: true }        // fits no case
+  };
+  /* sample on the balance, g (0.1 g steps): about 1 or 2 mL, all there is in the dish */
+  const GRAMS = { caco3: 5.5, nacl: 4.5, mgo: 7.3, cu: 9.4, sugar: 1.7 }, BAR = 10;
+  /* the n-th measurement of a case's solid. sample: 'solid' or, in case 1, 'dried' (what the clear liquid leaves).
+     density: the oil is read to 0.1 mL before and after, so the rise is good to ±0.1 mL. melt: the steel bar is read to ±10 °C. dissolve: 2 g stirred into 100 mL of water */
+  function measure(c, test, n, sample) {
+    n = n | 0; const key = sample === 'dried' && cases[c].dried ? cases[c].dried : cases[c].solid, S = SUB[key], id = c * 10 + (sample === 'dried' ? 1 : 0);
+    if (test === 'look') return { value: S.col, col: S.col, hue: table.find(q => q.key === key).hue };
+    if (test === 'melt') return key === 'sugar' ? { value: Math.round(174 + 3 * noise(id, n, 1)), melts: true, browns: true, plus_minus: BAR } : { value: null, melts: false, above_C: 300, plus_minus: BAR };
+    if (test === 'dissolve') { const v = S.sol * (1 + 0.03 * noise(id, n, 2)); return { value: v < 0.05 ? 0 : Math.round(v * 10) / 10, dissolves: S.sol > 2, spoon_g: 2, perWater_mL: 100 }; }
+    const m = GRAMS[key], start = 5 + Math.floor(hash(id, n, 3) * 10) / 100, V = m / S.rho, from = Math.round(start * 10) / 10, to = Math.round((start + V) * 10) / 10, rise = Math.round((to - from) * 10) / 10;
+    return { value: m / rise, mass_g: m, from_mL: from, to_mL: to, rise_mL: rise, plus_minus_mL: 0.1, lo: m / (rise + 0.1), hi: m / (rise - 0.1) };
+  }
+  /* does this evidence REALLY rule out this row? readings: {look: 1, melt: n, dissolve: n, density: n} (the run number of each test done; leave out what was not done), sample: 'solid'|'dried'
+     → {ok: true|false, by: the test, why: a sentence}. ok false: crossing it out is not yet earned */
+  function allowed(c, readings, key, sample) {
+    const Q = table.find(q => q.key === key), N = Q.name[0].toUpperCase() + Q.name.slice(1), rd = readings || {}, no = (by, why) => ({ ok: true, by, why });
+    if (rd.look) { const m = measure(c, 'look', 1, sample); if (m.hue !== Q.hue) return no('look', N + ' is ' + Q.hue + '. This is ' + m.hue + '.'); }
+    if (rd.dissolve) { const m = measure(c, 'dissolve', rd.dissolve, sample); if (m.dissolves !== Q.dissolves) return no('dissolve', m.dissolves ? N + ' would stay at the bottom. This dissolved.' : N + ' would dissolve. This stayed at the bottom.'); }
+    if (rd.melt) { const m = measure(c, 'melt', rd.melt, sample); if (!m.melts && Q.melts) return no('melt', N + ' melts on the bar. This did not, up to 300 °C.'); if (m.melts && !Q.melts) return no('melt', N + ' does not melt below 300 °C. This did.'); if (m.melts && (m.value > Q.melt_hi + BAR || m.value < Q.melt_lo - BAR)) return no('melt', N + ' melts near ' + Q.melt_C + ' °C. This went at about ' + m.value + ' °C.'); }
+    if (rd.density) { const m = measure(c, 'density', rd.density, sample), V = m.mass_g / Q.density, d = 0.1 + 0.05 / Q.density; if (abs(V - m.rise_mL) > d + 1e-9) return no('density', m.mass_g.toFixed(1) + ' g of ' + Q.name + ' would lift the oil ' + V.toFixed(1) + ' mL. This lifted it ' + m.rise_mL.toFixed(1) + ' mL.'); }
+    const done = ['look', 'dissolve', 'melt', 'density'].filter(k => rd[k]); return { ok: false, by: null, why: done.length ? 'Every test so far still fits ' + Q.name + '. Try another test.' : 'No test done yet.' };
+  }
+  const rulesOut = (c, test, n, sample) => table.map(q => q.key).filter(k => allowed(c, { [test]: n || 1 }, k, sample).ok);       // the rows one reading can cross out
+  const remaining = (c, readings, sample) => table.map(q => q.key).filter(k => !allowed(c, readings, k, sample).ok);              // the rows still standing
+  const agrees = (key, test, m) => { const S = SUB[key]; if (test === 'density') return abs(m.mass_g / S.rho - m.rise_mL) <= 0.1 + 0.05 / S.rho; if (test === 'dissolve') return m.dissolves === (S.sol > 2); if (test === 'melt') return m.melts ? S.mp < 300 && m.value <= (S.mpHi || S.mp) + BAR && m.value >= (S.mpLo || S.mp) - BAR : S.mp > 300; const v = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)), a = v(m.value), b = v(S.col); return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) < 45; };
+  /* claim: a substance key ('caco3') or a story key ('chalk'). ok when every property agrees; misses names those that do not */
+  function fits(c, claim, sample) {
+    const st = STORIES[claim], key = st ? (sample === 'dried' ? st.dried || st.solid : st.solid) : claim, misses = [], matches = [];
+    ['look', 'melt', 'dissolve', 'density'].forEach(t => (agrees(key, t, measure(c, t, 0, sample)) ? matches : misses).push(t));
+    return { ok: misses.length === 0, misses, matches };
+  }
+
+  return { SUB, AW, HF, VM, boil, nail, well, pair, glow, dish, cases, table, measure, allowed, rulesOut, remaining, fits, STORIES, atoms, psat, co2Sat, hydHeat };
+})();
