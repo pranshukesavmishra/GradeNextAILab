@@ -2,71 +2,265 @@ import { describe, expect, it } from "vitest";
 import { engine } from "./engine";
 
 describe("6E-1 Climate from Weather — the models", () => {
-  type St = { name: string; lat: number; kg: string; T: number[]; P: number[]; wet: number };
-  type Stats = { MAT: number; MAP: number; T: number[]; P: number[]; wetDays: number };
+  type A = ArrayLike<number>;
+  type St = { name: string; lat: number; kg: string; T: number[]; P: number[]; sdM: number[]; sdD: number[]; W: number[] };
+  type Pile = { balls: { T: number; y: number; d: number; freak: boolean }[]; meanBefore: number; mean: number; shift: number; shiftFreak: number; sd: number };
+  type Soil = { pet: number[]; aet: number[]; run: number[]; snow: A; water: A; wet: A; green: A; pond: A; cap: number; thawCm: number; petYear: number; aetYear: number; runYear: number; change: number };
+  type Zone = { code: string; big: string; cover: string; dryLine: number };
+  type Clim = { T: number[]; P: number[] };
+  type CP = { mx?: number; h?: number; wind?: string; wspeed?: number; lat?: number; month?: number | string };
+  type Land = { nx: number; ny: number; z: A; T: A; rain: A; vapour: A; land: boolean[]; dryShare: number; wetShare: number; aridShare: number; budget: { in: number; out: number; evap: number; rain: number } };
   const M = engine.InsightLab.models["g6e-climate"] as unknown as {
-    STATIONS: Record<string, St>; SK: string[];
-    koppen: (T: number[], P: number[], lat: number) => { code: string; Pth: number; MAP: number };
-    stats: (k: string, a: number, b: number, seed: number, trend: number) => Stats;
-    harmonics: (T: number[]) => unknown; seasonal: (H: unknown, f: number) => number;
+    STATIONS: Record<string, St>; SK: string[]; REAL_FITS: Record<string, Record<string, number>>;
+    genYear: (k: string, y: number, seed: number, trend?: number) => { T: A; X: A; N: A; P: A; y: number };
+    snowpack: (k: string, y: number, seed: number) => A; monthly: (day: A) => number[]; dayCurve: (T: number[]) => A; sdOf: (a: number[]) => number;
+    stats: (k: string, a: number, b: number, seed: number, trend?: number) => { MAT: number; MAP: number; T: number[]; P: number[]; wetDays: number };
+    pile: (o: { town?: string; n?: number; warm?: number; freakT?: number; freakN?: number; seed?: number }) => Pile;
+    tiltTarget: (p: Pile, pivot: number) => number;
+    field: (o: { town: string; seed: number }) => { rows: A[]; months: number[][] };
+    rake: (o: { town: string; seed: number; from?: number; n?: number }) => { day: A; month: number[] };
+    fits: (o: { town: string; seed: number; from?: number; n?: number; tol?: number }) => { year: number; ok: boolean; bad: number; worst: { m: number; diff: number } }[];
+    gap: (a: number[], b: number[]) => { gap: number; m: number };
+    makeClimate: (o: { mean: number; range: number; rain: number; season?: number }) => Clim;
+    soilYear: (o: { T: number[]; P: number[]; lat: number; depth?: number }) => Soil;
+    koppen: (T: number[], P: number[], lat: number) => { code: string; Pth: number };
+    zoneOf: (T: number[], P: number[], lat: number) => Zone; zoneAt: (o: { mean: number; range: number; rain: number }) => Zone;
+    plantsOf: (T: number[], P: number[], lat?: number, depth?: number) => Record<string, number>; latOf: (m: number) => number;
+    country: (p: CP) => Land; dryChange: (a: CP, b: CP) => { from: number; to: number; change: number; word: string };
+    slice: (c: Land, row: number) => { x: number[]; z: number[]; T: number[]; rain: number[]; vapour: number[]; land: boolean[] };
+    crestAt: (y: number, mx: number) => number;
   };
-  const mean = (a: number[]) => a.reduce((s, v) => s + v, 0) / a.length;
-  const sum = (a: number[]) => a.reduce((s, v) => s + v, 0);
+  const sum = (a: A) => { let s = 0; for (let i = 0; i < a.length; i++) s += a[i]; return s; };
+  const mean = (a: A) => sum(a) / a.length;
+  const seeds = [1, 2, 3, 4, 5, 6, 7, 8];
+  const count = (town: string, tol: number, seed: number) => M.fits({ town, seed, from: 0, n: 30, tol }).filter((f) => f.ok).length;
 
-  it("runs the Köppen–Geiger key (Peel et al. 2007) on twelve stations' 1991–2020 normals and gets each published class", () => {
+  /* ---------- the towns and the weather generator ---------- */
+  it("puts thirteen towns' 1991–2020 averages (NOAA NCEI, Met Office, MSS, IMD, BoM) in their published zones", () => {
+    expect(M.SK.length).toBe(13);
+    for (const k of M.SK) { const s = M.STATIONS[k]; expect(M.koppen(s.T, s.P, s.lat).code, s.name).toBe(s.kg); }
+    const Z = (k: string) => { const s = M.STATIONS[k]; return M.zoneOf(s.T, s.P, s.lat); };
+    expect(M.SK.map((k) => k + ":" + Z(k).cover).sort()).toEqual(["chicago:broadleaf", "denver:steppe", "dv:desert", "fairbanks:conifer", "london:broadleaf",
+      "miami:rainforest", "mumbai:savanna", "sac:scrub", "sf:scrub", "singapore:rainforest", "stlouis:broadleaf", "sydney:broadleaf", "utq:tundra"]);
+    expect(["dv", "chicago", "utq", "london", "miami"].map((k) => Z(k).big)).toEqual(["dry", "coldwinter", "polar", "mild", "tropical"]);
+    // Denver under its dry line, 10 x (2 x 10.6 + 28) mm
+    expect(Z("denver").dryLine).toBeGreaterThan(sum(M.STATIONS.denver.P));
+  });
+
+  it("keeps San Francisco (14.3 °C) and St Louis (14.1 °C) level on the yearly beam but far apart in spread", () => {
+    const a = M.STATIONS.sf, b = M.STATIONS.stlouis;
+    expect(Math.abs(mean(a.T) - mean(b.T))).toBeLessThan(0.3);
+    expect(Math.max(...b.T) - Math.min(...b.T)).toBeGreaterThan(4 * (Math.max(...a.T) - Math.min(...a.T)));
+  });
+
+  it("writes days that return the averages they came from, wet days included, the same for the same seed", () => {
     for (const k of M.SK) {
-      const s = M.STATIONS[k];
-      expect(M.koppen(s.T, s.P, s.lat).code, s.name).toBe(s.kg);
+      const s = M.STATIONS[k], r = seeds.map((q) => M.stats(k, 1991, 2020, q));
+      expect(Math.abs(mean(r.map((v) => v.MAT)) - mean(s.T)), s.name).toBeLessThan(0.15);
+      // rain comes on few days, so a mean over N wet days still wanders by about 1.6/sqrt(N): allow four times that (Death Valley 13 %, Miami 4 %)
+      expect(Math.abs(mean(r.map((v) => v.MAP)) / sum(s.P) - 1), s.name).toBeLessThan(4 * 1.6 / Math.sqrt(sum(s.W) * 30 * seeds.length));
     }
-    expect(M.SK.length).toBe(12);
-  });
+    for (const k of M.SK) M.monthly(M.dayCurve(M.STATIONS[k].T)).forEach((v, m) => expect(Math.abs(v - M.STATIONS[k].T[m]), k + m).toBeLessThan(0.02));
+    const Y = M.genYear("chicago", 1997, 3);
+    expect(Y.T[10]).toBe(M.genYear("chicago", 1997, 3).T[10]);
+    for (let d = 0; d < 365; d++) { expect(Y.X[d]).toBeGreaterThan(Y.N[d]); expect(Y.P[d]).toBeGreaterThanOrEqual(0); }
+    expect(Math.min(...Array.from(M.snowpack("chicago", 1997, 3)))).toBe(0);
+  }, 40000);
 
-  it("makes each month of the seasonal curve average exactly to that month's normal", () => {
-    const T = M.STATIONS.chicago.T, H = M.harmonics(T);
-    const days = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
-    let d0 = 0;
-    days.forEach((n, m) => {
-      let s = 0; for (let i = 0; i < 1000; i++) s += M.seasonal(H, (d0 + (i + 0.5) / 1000 * n) / 365);
-      expect(s / 1000).toBeCloseTo(T[m], 0);
-      d0 += n;
-    });
-  });
-
-  it("generates thirty years of days that reproduce the normals they were tuned to, and keep the published class", () => {
-    for (const k of M.SK) {
-      const s = M.STATIONS[k], r = M.stats(k, 1991, 2020, 1, 0);
-      expect(Math.abs(r.MAT - mean(s.T)), s.name).toBeLessThan(0.3);
-      expect(Math.abs(r.MAP / sum(s.P) - 1), s.name).toBeLessThan(0.1);
-      expect(M.koppen(r.T, r.P, s.lat).code, s.name).toBe(s.kg);
+  it("spreads single months between years as measured: Chicago January 2.7 °C, July 1.6 °C (NOAA normals), Singapore 0.4–0.7 °C (MSS)", () => {
+    const sd = (town: string, m: number) => Math.sqrt(mean(seeds.concat([9, 10, 11, 12]).map((seed) => M.sdOf(M.field({ town, seed }).months.map((r) => r[m])) ** 2)));
+    for (const k of ["chicago", "singapore", "london", "mumbai", "utq"]) for (const m of [0, 3, 6, 9]) {
+      const r = sd(k, m) / M.STATIONS[k].sdM[m];
+      expect(r, k + m).toBeGreaterThan(0.75); expect(r, k + m).toBeLessThan(1.3);
     }
+    expect(sd("chicago", 0)).toBeGreaterThan(1.4 * sd("chicago", 6));
   });
 
-  it("settles a mean as 1/√N: Chicago's single years scatter by about 0.65 °C, thirty years to about 0.12 °C", () => {
-    const one: number[] = [];
-    for (let y = 1961; y <= 2020; y++) one.push(M.stats("chicago", y, y, 1, 0).MAT);
-    const m = mean(one), sd = Math.sqrt(one.reduce((q, v) => q + (v - m) ** 2, 0) / (one.length - 1));
-    expect(sd).toBeGreaterThan(0.5);
-    expect(sd).toBeLessThan(0.9);
-    const thirty = [1, 2, 3, 4, 5, 6, 7, 8].map((seed) => M.stats("chicago", 1991, 2020, seed, 0).MAT);
-    const m30 = mean(thirty), sd30 = Math.sqrt(thirty.reduce((q, v) => q + (v - m30) ** 2, 0) / (thirty.length - 1));
-    expect(sd30).toBeLessThan(sd / 2.5);
+  /* ---------- set-up 1: the beam ---------- */
+  it("moves 930 January days by 0.02 °C with one 15 °C day, and 3 days by several degrees", () => {
+    for (const seed of seeds) {
+      const b = M.pile({ town: "chicago", n: 930, freakT: 15, freakN: 1, seed }), a = M.pile({ town: "chicago", n: 3, freakT: 15, freakN: 1, seed });
+      expect(b.shift).toBeGreaterThan(0.017); expect(b.shift).toBeLessThan(0.023);
+      expect(b.shift).toBeCloseTo((15 - b.meanBefore) / 931, 9);
+      expect(a.shift).toBeGreaterThan(3); expect(a.shift).toBeLessThan(8);
+    }
+    expect(mean(seeds.map((seed) => M.pile({ n: 3, freakN: 1, freakT: 15, seed }).shift))).toBeCloseTo(4.9, 0);
   });
 
-  it("shows a 2 °C-a-century trend as a 0.6 °C step between the 1961–90 and 1991–2020 normals", () => {
-    const d = M.stats("chicago", 1991, 2020, 1, 2).MAT - M.stats("chicago", 1961, 1990, 1, 2).MAT;
-    expect(d).toBeGreaterThan(0.45);
-    expect(d).toBeLessThan(0.75);
+  it("levels the beam only at the average, moves it 2 °C when every ball moves 2 °C, and lets one ball own an empty beam", () => {
+    const p = M.pile({ town: "chicago", n: 930, seed: 1 }), w = M.pile({ town: "chicago", n: 930, seed: 1, warm: 2 });
+    expect(p.balls.length).toBe(930);
+    expect(p.balls.reduce((s, b) => s + (b.T - p.mean), 0)).toBeCloseTo(0, 6);
+    expect(M.tiltTarget(p, p.mean)).toBe(0);
+    expect(M.tiltTarget(p, p.mean - 1)).toBeCloseTo(1, 9); expect(M.tiltTarget(p, p.mean + 1)).toBeCloseTo(-1, 9);
+    expect(w.shift).toBeCloseTo(2, 9); expect(w.sd).toBeCloseTo(p.sd, 9);
+    const one = M.pile({ n: 1, freakN: 100, freakT: 30, seed: 1 });
+    expect(one.mean).toBeGreaterThan(29);
+    expect(M.pile({ n: 1, seed: 1 }).sd).toBe(0);
+    expect(M.pile({ n: 930, freakN: 1, freakT: -35, seed: 1 }).shift).toBeLessThan(0);
   });
 
-  it("puts Denver under its dry line, 10 × (2 × 10.46 + 28) = 489 mm, and Mumbai's monsoon test at 100 − 2349/25 = 6 mm", () => {
-    const D = M.STATIONS.denver, K = M.koppen(D.T, D.P, D.lat);
-    expect(K.Pth).toBeCloseTo(489.2, 0);
-    expect(K.code).toBe("BSk");
-    const Mu = M.STATIONS.mumbai, Km = M.koppen(Mu.T, Mu.P, Mu.lat);
-    expect(100 - Km.MAP / 25).toBeCloseTo(6.06, 1);
-    const Mi = M.STATIONS.miami;
-    expect(M.koppen(Mi.T, Mi.P.map((v) => v * 0.9), Mi.lat).code).toBe("Aw");
+  /* ---------- set-up 2: the field and the rake ---------- */
+  it("finds no Chicago year within 1 °C in every month, and about two in three in Singapore (the real record: 0 and 20 of 30)", () => {
+    expect(M.REAL_FITS.chicago[1]).toBe(0); expect(M.REAL_FITS.singapore[1]).toBe(20);
+    for (const s of seeds) { expect(count("chicago", 1, s)).toBe(0); expect(count("singapore", 1, s)).toBeGreaterThan(9); }
+    expect(Math.abs(mean(seeds.map((s) => count("singapore", 1, s))) - 20)).toBeLessThan(4);
+    expect(Math.abs(mean(seeds.map((s) => count("chicago", 4, s))) - M.REAL_FITS.chicago[4])).toBeLessThan(5);
+    expect(Math.abs(mean(seeds.map((s) => count("chicago", 5, s))) - M.REAL_FITS.chicago[5])).toBeLessThan(5);
   });
+
+  it("rakes one year into itself, thirty years into a ribbon about five times steadier", () => {
+    const F = M.field({ town: "chicago", seed: 1 }), one = M.rake({ town: "chicago", seed: 1, from: 6, n: 1 });
+    expect(F.rows.length).toBe(30); expect(F.rows[0].length).toBe(365);
+    for (let d = 0; d < 365; d += 7) expect(one.day[d]).toBeCloseTo(F.rows[6][d], 9);
+    expect(M.fits({ town: "chicago", seed: 1, from: 6, n: 1, tol: 0.5 })[6].ok).toBe(true);
+    let two = 0, n = 0, rib = 0;
+    for (const s of seeds) { const f = M.field({ town: "chicago", seed: s }).months; for (let i = 1; i < 30; i++) { two += M.gap(f[i], f[i - 1]).gap; n++; } rib += M.gap(M.rake({ town: "chicago", seed: s }).month, M.rake({ town: "chicago", seed: s + 50 }).month).gap / 8; }
+    expect(two / n).toBeGreaterThan(4.5); expect(two / n).toBeLessThan(7.5);
+    expect(two / n / rib).toBeGreaterThan(3.5); expect(two / n / rib).toBeLessThan(8);
+    const f = M.fits({ town: "chicago", seed: 1, tol: 1 });
+    for (const v of f) { expect(v.ok).toBe(v.bad === 0); expect(v.ok).toBe(Math.abs(v.worst.diff) <= 1); }
+  });
+
+  /* ---------- set-ups 3 and 5: soil, plants, zones ---------- */
+  it("loses no water in the soil: rain = evaporation + runoff + change of store within 1 %, at every end of every slider", () => {
+    for (const m of [-20, -11, 0, 12, 30]) for (const range of [0, 25, 45]) for (const rain of [20, 500, 4000]) for (const season of [-1, 0, 1]) for (const depth of [5, 150]) {
+      const c = M.makeClimate({ mean: m, range, rain, season }), s = M.soilYear({ ...c, lat: M.latOf(m), depth }), at = [m, range, rain, season, depth].join();
+      expect(sum(c.P), at).toBeCloseTo(rain, 6);
+      expect(Math.abs(rain - s.aetYear - s.runYear - s.change) / rain, at).toBeLessThan(0.01);
+      expect(Math.abs(s.change) / rain, at).toBeLessThan(0.01);                    // the same year over and over
+      expect(sum(s.aet), at).toBeCloseTo(s.aetYear, 6);
+      expect(s.aetYear, at).toBeLessThanOrEqual(s.petYear + 1e-6);
+      for (const a of [s.wet, s.green, s.pond]) for (let d = 0; d < 365; d += 5) { expect(a[d]).toBeGreaterThanOrEqual(0); expect(a[d]).toBeLessThanOrEqual(1); }
+      for (let d = 0; d < 365; d += 5) { expect(s.water[d]).toBeGreaterThanOrEqual(0); expect(s.water[d]).toBeLessThanOrEqual(s.cap + 1e-9); }
+    }
+  }, 40000);
+
+  it("dries up what the air can: about 1,450 mm at 24 °C, about 110 mm on tundra, inside FAO-56 table 2 and the 70–190 mm measured in Alaska", () => {
+    const hot = M.makeClimate({ mean: 24, range: 10, rain: 150 }), h = M.soilYear({ ...hot, lat: M.latOf(24) });
+    expect(h.petYear).toBeGreaterThan(1350); expect(h.petYear).toBeLessThan(1550);           // FAO-56: 4–6 mm a day near 20 °C in the dry subtropics
+    const U = M.STATIONS.utq, u = M.soilYear({ T: U.T, P: U.P, lat: U.lat });
+    expect(u.aetYear).toBeGreaterThan(70); expect(u.aetYear).toBeLessThan(190);               // Vourlitis & Oechel 1997, in Liljedahl et al. 2011
+    expect(u.thawCm).toBeGreaterThan(19); expect(u.thawCm).toBeLessThan(62);                  // thawed layer at Barrow, 1995–2009
+    const c = M.makeClimate({ mean: -11, range: 28, rain: 150 }), t = M.soilYear({ ...c, lat: M.latOf(-11) });
+    expect(t.petYear).toBeGreaterThan(60); expect(t.petYear).toBeLessThan(150);
+    expect(150 / h.petYear).toBeLessThan(0.12); expect(150 / t.petYear).toBeGreaterThan(1);
+  });
+
+  it("turns the same 500 mm brown or green by season: winter rain a brown August, summer rain a green one, and early spring the other way round", () => {
+    const run = (season: number, depth: number) => { const c = M.makeClimate({ mean: 12, range: 22, rain: 500, season }); return M.monthly(M.soilYear({ ...c, lat: 40, depth }).green); };
+    const A = run(-1, 100), B = run(1, 100);
+    expect(A[7]).toBeLessThan(0.1); expect(B[7]).toBeGreaterThan(0.8);
+    expect(A[2]).toBeGreaterThan(B[2] + 0.25); expect(A[3]).toBeGreaterThan(B[3] + 0.5);
+    expect(A[0]).toBeLessThan(0.2); expect(B[0]).toBeLessThan(0.2);
+    expect(run(1, 5)[7]).toBeLessThan(0.4);                                                    // 5 cm of soil holds almost nothing
+    const c = M.makeClimate({ mean: 12, range: 22, rain: 500, season: -1 }), s = M.soilYear({ ...c, lat: 40, depth: 100 });
+    expect(s.run[0] + s.run[1]).toBeGreaterThan(50); expect(sum(s.run.slice(4, 9))).toBeLessThan(1);
+  });
+
+  it("makes 150 mm a year a bare desert at 24 °C and wet moss with pools at −11 °C", () => {
+    const h = M.makeClimate({ mean: 24, range: 10, rain: 150 }), c = M.makeClimate({ mean: -11, range: 28, rain: 150 });
+    const H = M.plantsOf(h.T, h.P), C = M.plantsOf(c.T, c.P);
+    expect(M.zoneAt({ mean: 24, range: 10, rain: 150 }).cover).toBe("desert"); expect(M.zoneAt({ mean: -11, range: 28, rain: 150 }).cover).toBe("tundra");
+    expect(H.sand).toBeGreaterThan(0.9); expect(H.moss + H.pond).toBeLessThan(0.02);
+    expect(C.moss).toBeGreaterThan(0.8); expect(C.pond).toBeGreaterThan(0.3); expect(C.sand).toBeLessThan(0.1);
+    expect(M.zoneAt({ mean: -11, range: 10, rain: 150 }).cover).toBe("ice");                    // no month above 0 °C
+  });
+
+  it("lets the plants agree with the zone, thin out with half the rain, and stay between 0 and 1", () => {
+    const LEAD: Record<string, string> = { rainforest: "tropical", savanna: "grass", desert: "sand", steppe: "grass", scrub: "scrub", broadleaf: "broadleaf", conifer: "conifer", tundra: "moss", ice: "ice" };
+    for (const m of [-20, -10, 0, 10, 20, 30]) for (const range of [0, 20, 45]) for (const rain of [20, 150, 600, 4000]) {
+      const c = M.makeClimate({ mean: m, range, rain }), z = M.zoneOf(c.T, c.P, M.latOf(m)), d = M.plantsOf(c.T, c.P);
+      for (const k in d) { expect(d[k]).toBeGreaterThanOrEqual(0); expect(d[k]).toBeLessThanOrEqual(1); }
+      const growing = Object.entries(d).filter(([k]) => !["sand", "pond", "ice"].includes(k)).sort((a, b) => b[1] - a[1])[0];
+      if (z.cover === "desert") expect(d.sand).toBeGreaterThan(0.6); else if (z.cover === "ice") expect(d.ice).toBe(1); else expect(d[LEAD[z.cover]], [m, range, rain].join()).toBeGreaterThanOrEqual(growing[1] - 1e-9);
+    }
+    const oak = M.makeClimate({ mean: 10, range: 20, rain: 800 }), half = M.makeClimate({ mean: 10, range: 20, rain: 400 });
+    expect(M.plantsOf(half.T, half.P).broadleaf).toBeLessThan(M.plantsOf(oak.T, oak.P).broadleaf - 0.2);
+    expect(M.plantsOf(oak.T, oak.P, 40, 5).broadleaf).toBeLessThan(0.1);
+  });
+
+  /* ---------- set-up 4: the invented country ---------- */
+  it("keeps the books of the air: vapour in + evaporation = rain + vapour out, for every wind, height and latitude", () => {
+    for (const p of [{ mx: 0, h: 2 }, { mx: 1, h: 4, wind: "E", wspeed: 2 }, { h: 0, lat: 10 }, { wspeed: 0, lat: 70 }, { mx: 0.3, h: 3, month: 6 }] as CP[]) {
+      const c = M.country(p), b = c.budget;
+      expect(c.z.length).toBe(72 * 44);
+      expect(Math.abs(b.in + b.evap - b.rain - b.out) / b.rain).toBeLessThan(1e-6);
+      for (let k = 0; k < c.rain.length; k += 13) { expect(c.rain[k]).toBeGreaterThanOrEqual(0); expect(c.rain[k]).toBeLessThan(15000); expect(c.vapour[k]).toBeGreaterThan(0); expect(c.vapour[k]).toBeLessThan(70); }
+    }
+    const y = M.country({ mx: 0.2 }); let s = 0; for (let m = 0; m < 12; m++) s += M.country({ mx: 0.2, month: m }).rain[1500];
+    expect(s).toBeCloseTo(y.rain[1500], 4);
+  });
+
+  it("comes out near Oregon at 45° with a 2 km range by the west coast: Newport 1,709 mm and Redmond 215 mm (NOAA normals 1991–2020)", () => {
+    const c = M.country({ mx: 0, h: 2, lat: 45, wind: "W" }); let wet = 0, dry = 0, n = 0;
+    for (let j = 16; j < 28; j++) {
+      const s = M.slice(c, j), cr = M.crestAt((j + 0.5) / 44, 0), at = (x: number) => { const i = x / 3000 * 72 - 0.5, k = Math.floor(i); return s.rain[k] * (1 - i + k) + s.rain[k + 1] * (i - k); };
+      wet += at(cr - 180); dry += at(cr + 52); n++;                                            // Newport lies 180 km west of the crest, Redmond 52 km east
+    }
+    expect(wet / n).toBeGreaterThan(1200); expect(wet / n).toBeLessThan(2300);
+    expect(dry / n).toBeGreaterThan(130); expect(dry / n).toBeLessThan(320);
+  });
+
+  it("dries the country when the mountains go to the windy coast, and waters it when they go to the far one or are planed flat", () => {
+    for (const lat of [35, 40, 45]) {
+      const mid = { mx: 0.5, h: 2, wind: "W", lat };
+      expect(M.dryChange(mid, { ...mid, mx: 0 }).word).toBe("grows"); expect(M.dryChange(mid, { ...mid, mx: 0 }).change).toBeGreaterThan(0.3);
+      expect(M.dryChange(mid, { ...mid, mx: 1 }).word).toBe("shrinks");
+      expect(["shrinks", "allwet"]).toContain(M.dryChange(mid, { ...mid, h: 0 }).word);
+      expect(M.dryChange(mid, mid).word).toBe("same");
+    }
+    let last = 1; for (const mx of [0, 0.25, 0.5, 0.75, 1]) { const d = M.country({ mx, h: 2 }).dryShare; expect(d).toBeLessThan(last); last = d; }
+  });
+
+  it("does nothing when flat mountains are moved, mirrors with the wind, and rains only near the coasts without wind", () => {
+    const a = M.country({ mx: 0.1, h: 0 }), b = M.country({ mx: 0.9, h: 0 });
+    for (let k = 0; k < a.rain.length; k += 7) { expect(a.rain[k]).toBe(b.rain[k]); expect(a.T[k]).toBe(b.T[k]); }
+    for (const mx of [0, 0.5, 1]) expect(Math.abs(M.country({ mx, h: 2, wind: "W" }).dryShare - M.country({ mx: 1 - mx, h: 2, wind: "E" }).dryShare)).toBeLessThan(0.05);
+    const s = M.slice(M.country({ h: 0, wspeed: 0 }), 22), inner = s.rain.slice(26, 46), first = s.land.indexOf(true);
+    expect(Math.max(...inner)).toBeLessThan(0.3 * s.rain[first]);
+    expect(Math.max(...inner)).toBeLessThan(200);
+  });
+
+  it("gets 6.5 °C colder per kilometre up, colder and drier towards the pole, with wider seasons inland", () => {
+    const hi = M.country({ mx: 0.5, h: 3 }), lo = M.country({ mx: 0.5, h: 0 });
+    let k = 0; for (let i = 0; i < hi.z.length; i++) if (hi.z[i] > hi.z[k]) k = i;
+    expect((lo.T[k] - hi.T[k]) / ((hi.z[k] - lo.z[k]) / 1000)).toBeCloseTo(6.5, 6);
+    expect(hi.z[k]).toBeGreaterThan(2600); expect(hi.z[k]).toBeLessThan(3200);
+    const N = M.country({ h: 0, lat: 60 }), S = M.country({ h: 0, lat: 20 });
+    expect(mean(N.T)).toBeLessThan(mean(S.T) - 15); expect(mean(N.vapour)).toBeLessThan(0.5 * mean(S.vapour));
+    const J = M.slice(M.country({ h: 0, month: 6 }), 22), W = M.slice(M.country({ h: 0, month: 0 }), 22);
+    expect(J.T[55] - W.T[55]).toBeGreaterThan(1.4 * (J.T[9] - W.T[9]));
+  });
+});
+
+describe("6E-1 Climate from Weather — the runs and their predictions", () => {
+  type S = { p: Record<string, unknown>; stage?: string; ta?: number; flag0?: number | null; flag1?: number | null; mf?: number };
+  const M = engine.InsightLab.models["g6e-climate"] as unknown as {
+    preset: (o: object) => Record<string, unknown>; setup: (s: S) => void; step: (s: S, dt: number) => void; moved: (s: S) => number; allFit: (s: S) => number; nSeen: (s: S) => number;
+    PREDICT: Record<string, { answer: (s: S) => string; done: (s: S) => boolean }>;
+  };
+  const run = (o: object) => { const S: S = { p: M.preset(o) }; M.setup(S); return S; };
+  const go = (S: S, secs: number) => { for (let t = 0; t < secs; t += 0.05) M.step(S, 0.05); };
+
+  it("levels the beam, lets the freak day fall, and levels it again", () => {
+    const S = run({}); go(S, 12); expect(S.stage).toBe("level");
+    S.p.pivot = -4.4; go(S, 12); expect(S.stage).toBe("told");
+    expect((S.flag1 as number) - (S.flag0 as number)).toBeGreaterThan(0.01); expect((S.flag1 as number) - (S.flag0 as number)).toBeLessThan(0.03);
+    const Q = run({ n: 3 }); go(Q, 6); expect(Q.stage).toBe("level"); Q.p.pivot = Math.round((Q as unknown as { mean0: number }).mean0 * 10) / 10; go(Q, 6); expect(Q.stage).toBe("fell");
+    Q.p.pivot = Math.round(((Q.flag0 as number) + M.moved(Q)) * 10) / 10; go(Q, 4); expect(Q.stage).toBe("told"); expect(M.moved(Q)).toBeGreaterThan(3);
+  });
+
+  it("answers each prediction from the state: at the start, at the other end, and when nothing can happen", () => {
+    const a = (k: string, o: object) => M.PREDICT[k].answer(run(Object.assign({ setup: k }, o)));
+    expect(a("weathervsclimate", {})).toBe("tiny"); expect(a("weathervsclimate", { n: 3 })).toBe("five"); expect(a("weathervsclimate", { freakN: 0, n: 3 })).toBe("tiny");
+    expect(a("build", {})).toBe("none"); expect(["half", "most"]).toContain(a("build", { place: "singapore" })); expect(a("build", { tol: 5 })).not.toBe("none");
+    expect(a("graphs", {})).toBe("B"); expect(a("graphs", { seA: 1, seB: -1 })).toBe("A"); expect(a("graphs", { seA: 0, seB: 0 })).toBe("same");
+    expect(a("maps", {})).toBe("up"); expect(a("maps", { h: 0 })).toBe("same"); expect(a("maps", { wind: "E" })).toBe("up"); expect(a("maps", { mx: 0.04 })).toBe("same");
+    expect(a("zones", {})).toBe("dw"); expect(a("zones", { aT: -11, aP: 150, bT: 24, bP: 150 })).toBe("wd"); expect(a("zones", { bT: 24, bP: 150 })).toBe("dd"); expect(a("zones", { aT: 25, aP: 3000 })).toBe("ww");
+  });
+
+  it("carries the glass through all thirty years", () => { const S = run({ setup: "build" }); go(S, 45); expect(M.nSeen(S)).toBe(30); expect(M.PREDICT.build.done(S)).toBe(true); expect(M.allFit(S)).toBe(0); });
 });
 
 describe("6E-2 Circulation of Air and Ocean — the models", () => {
