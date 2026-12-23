@@ -101,6 +101,7 @@ table{border-collapse:collapse;}
 .rail-title{font-family:var(--mono);font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--text-2);}
 .rail-count{margin-left:auto;font-family:var(--mono);font-size:10px;color:var(--text-3);}
 .rail-chapter{display:flex;flex-direction:column;gap:3px;}
+.rail-all{align-self:flex-start;color:var(--text-2);}
 .rail-chapter-name{font-size:10.5px;color:var(--text-3);padding:0 0 2px 10px;
   border-left:1px solid var(--line);margin-left:3px;}
 .navbtn{display:flex;flex-direction:column;gap:2px;width:100%;text-align:left;
@@ -179,6 +180,7 @@ table{border-collapse:collapse;}
 .ctlgroup-name{font-family:var(--mono);font-size:9.5px;letter-spacing:.14em;
   text-transform:uppercase;color:var(--text-3);}
 .ctl{display:flex;flex-direction:column;gap:5px;}
+.ctl-off>:not(.ctl-why){opacity:.45;} .ctl-off button,.ctl-off input{cursor:not-allowed;} .ctl-why{font-size:12px;color:var(--text-2);}
 .ctl-top{display:flex;align-items:baseline;gap:var(--s2);}
 .ctl-label{font-size:12px;color:var(--text-2);flex:1;min-width:0;}
 .ctl-label i{font-family:var(--math);font-style:italic;color:var(--text);font-size:13px;}
@@ -426,6 +428,9 @@ input[type=range]::-moz-range-thumb{width:13px;height:13px;border-radius:50%;
 [data-level="ms"] .rail-chapter-name{font-size:12px;}
 input[type=range]::-webkit-slider-thumb{transition:transform .12s;}
 input[type=range]:hover::-webkit-slider-thumb{transform:scale(1.2);}
+@media (min-width:861px) and (max-height:840px){[data-level="ms"] .xtabs .seg{gap:5px;} [data-level="ms"] .xtabs .seg button{font-size:12.5px;padding:6px 10px;} [data-level="ms"] .main{padding-top:var(--s4);gap:var(--s4);}}
+/* a small laptop (1228 to 1320 px) keeps a stage wide enough for the full layout, not the phone's */
+@media (min-width:1121px) and (max-width:1320px){.body:has([data-level="ms"]),[data-level="ms"] .body{grid-template-columns:206px minmax(0,1fr);} [data-level="ms"] .console{grid-template-columns:minmax(0,1fr) 316px;}}
 @media (max-width:1120px){[data-level="ms"] .console{grid-template-columns:minmax(0,1fr);}}
 @media (max-width:860px){
   [data-level="ms"] .stage{max-height:none;min-height:0;}
@@ -447,6 +452,9 @@ input[type=range]:hover::-webkit-slider-thumb{transform:scale(1.2);}
 .askbar + .stage{border-radius:0 !important;}
 .ask-q{margin:0;font-family:var(--sans);font-size:14.5px;line-height:1.45;color:var(--text);flex:1 1 280px;}
 .ask-was{flex-basis:100%;color:var(--text-2);}
+button.ask-was{display:block;width:100%;min-width:0;text-align:left;padding:0;border:0;background:none;font:inherit;font-size:13px;line-height:1.45;cursor:pointer;}
+button.ask-was:disabled{cursor:default;color:var(--text-2);opacity:1;}
+.ask-line{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 .ask-was + .ask-q{flex-basis:100%;}
 .ask-row{display:flex;flex-wrap:wrap;gap:7px;}
 .mbtn.ask-opt{font-size:13.5px !important;padding:8px 14px;border-radius:9px;color:var(--text);border:1px solid var(--accent);background:color-mix(in oklab,var(--accent) 16%,var(--ink-800));}
@@ -541,6 +549,7 @@ input[type=range]:hover::-webkit-slider-thumb{transform:scale(1.2);}
 <script src="sims-biology.js"></script>
 <script src="sims-biology2.js"></script>
 <!-- unit 6A: art-g6a*.js first, then sims-g6a-N.js in lab order -->
+<script src="a3-g6a.js"></script>
 <script src="sims-g6a-1.js"></script>
 <script src="sims-g6a-2.js"></script>
 <script src="sims-g6a-3.js"></script>
@@ -584,10 +593,12 @@ input[type=range]:hover::-webkit-slider-thumb{transform:scale(1.2);}
 <script src="sims-g6d-6.js"></script>
 <!-- end 6D -->
 
-<!-- unit 6E: art-g6e*.js first, then sims-g6e-N.js in lab order -->
-<script src="art-g6e.js"></script>
-<script src="art-g6e-life.js"></script>
-<script src="art-g6e-gene.js"></script>
+<!-- unit 6E: a3-g6e*.js first, then sims-g6e-N.js in lab order -->
+<script src="a3-g6e.js"></script>
+<script src="a3-g6e-air.js"></script>
+<script src="a3-g6e-life.js"></script>
+<script src="a3-g6e-grow.js"></script>
+<script src="a3-g6e-kin.js"></script>
 <script src="sims-g6e-1.js"></script>
 <script src="sims-g6e-2.js"></script>
 <script src="sims-g6e-3.js"></script>
@@ -603,9 +614,11 @@ input[type=range]:hover::-webkit-slider-thumb{transform:scale(1.2);}
 <script src="sims-g6f-4.js"></script>
 <!-- end 6F -->
 
-<!-- unit 7A: art-g7a*.js first, then sims-g7a-N.js in lab order -->
-<script src="art-g7a.js"></script>
+<!-- unit 7A: a3-g7a.js first, then sims-g7a-N.js in lab order -->
+<script src="a3-g7a.js"></script>
+<script src="a3-g7a-2.js"></script>
 <script src="sims-g7a-1.js"></script>
+<script src="sims-g7a-2.js"></script>
 <!-- end 7A -->
 
 <!-- unit 7B: art-g7b*.js first, then sims-g7b-N.js in lab order -->
@@ -622,15 +635,27 @@ input[type=range]:hover::-webkit-slider-thumb{transform:scale(1.2);}
 <!-- end 7D -->
 
 <!-- unit 7E: art-g7e*.js first, then sims-g7e-N.js in lab order -->
+<script src="a3-g7e.js"></script>
+<script src="sims-g7e-1.js"></script>
+<script src="sims-g7e-2.js"></script>
+<script src="sims-g7e-3.js"></script>
 <!-- end 7E -->
 
 <!-- unit 7F: art-g7f*.js first, then sims-g7f-N.js in lab order -->
 <!-- end 7F -->
 
 <!-- unit 8A: art-g8a*.js first, then sims-g8a-N.js in lab order -->
+<script src="a3-g8a.js"></script>
+<script src="sims-g8a-1.js"></script>
+<script src="sims-g8a-2.js"></script>
+<script src="sims-g8a-3.js"></script>
 <!-- end 8A -->
 
 <!-- unit 8B: art-g8b*.js first, then sims-g8b-N.js in lab order -->
+<script src="a3-g8b.js"></script>
+<script src="sims-g8b-1.js"></script>
+<script src="sims-g8b-2.js"></script>
+<script src="sims-g8b-3.js"></script>
 <!-- end 8B -->
 
 <!-- unit 8C: art-g8c*.js first, then sims-g8c-N.js in lab order -->
@@ -643,7 +668,17 @@ input[type=range]:hover::-webkit-slider-thumb{transform:scale(1.2);}
 <script src="sims-g8c-3.js"></script>
 <!-- end 8C -->
 
-<!-- unit 8D: art-g8d*.js first, then sims-g8d-N.js in lab order -->
+<!-- unit 8D: a3-g8d.js first, then sims-g8d-N.js in lab order -->
+<script src="a3-g8d.js"></script>
+<script src="sims-g8d-1.js"></script>
+<script src="a3-g8d-2.js"></script>
+<script src="sims-g8d-2.js"></script>
+<script src="a3-g8d-3.js"></script>
+<script src="sims-g8d-3.js"></script>
+<script src="a3-g8d-4.js"></script>
+<script src="sims-g8d-4.js"></script>
+<script src="a3-g8d-5.js"></script>
+<script src="sims-g8d-5.js"></script>
 <!-- end 8D -->
 
 <!-- unit 8E: art-g8e*.js first, then sims-g8e-N.js in lab order -->

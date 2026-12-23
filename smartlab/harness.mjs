@@ -40,3 +40,13 @@ export async function open(b, url, id, width, height, low) {
   await page.waitForFunction(i => window.__R && window.__R.def && window.__R.def.id === i, id, { timeout: 120000 }).catch(() => {});
   await ready(page, low); return { page, errs };
 }
+/* does what the lab measures, m, agree with the bold answer printed in a problem's working? The answer is the last bold run
+   that holds a number; "a–b" is a range */
+const SUP = '⁰¹²³⁴⁵⁶⁷⁸⁹', nums = s => [...s.replace(/⁻/g, '-').replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹]/g, c => SUP.indexOf(c)).replace(/(\d)[,\u2009\u202f ](?=\d{3}(?!\d))/g, '$1').replace(/−/g, '-').matchAll(/-?\d+(?:\.\d+)?(?:\s*[×x]\s*10\^?(-?\d+))?/g)]
+  .map(m => { let v = parseFloat(m[0]); if (m[1]) v *= Math.pow(10, +m[1]); return v; });
+const scale = s => /billion/i.test(s) ? 1e9 : /million/i.test(s) ? 1e6 : /thousand/i.test(s) ? 1e3 : 1;
+export function printed(bold, m, tol) {
+  const ans = bold.map(s => ({ s, v: nums(s).map(v => v * scale(s)) })).filter(x => x.v.length).pop(); if (!ans) return { ans: null, ok: true };
+  const lo = Math.min(...ans.v.slice(0, 2)), hi = Math.max(...ans.v.slice(0, 2));
+  return { ans, ok: (ans.v.length >= 2 && /[–-]|to/.test(ans.s) ? m >= lo * (1 - tol) - 1e-12 && m <= hi * (1 + tol) + 1e-12 : false) || ans.v.some(v => Math.abs(m - v) <= Math.abs(v) * tol + 1e-12) };
+}
