@@ -1237,6 +1237,8 @@
     };
     return { xticks, xfmt };
   }
+  /* a level line on a whole row of pixels: crisp, and the same every time it is drawn */
+  const level = (P, v, c, dash) => P.hline(P.invY(Math.round(P.Y(v)) + 0.5), c, dash);
   function historyPlot(S, g) {
     const H = S.hist, th = g.theme, p = S.p;
     if (!H.length) return;
@@ -1272,8 +1274,8 @@
         const a = Math.max(X(off), x0), b = Math.min(X(on + 24), x1);
         if (b > a) { g.ctx.fillStyle = 'rgba(10,16,30,.55)'; g.ctx.fillRect(P.X(a), P.y1, P.X(b) - P.X(a), P.y0 - P.y1); }
       }
-      if (p.graph === 'o2') { P.hline(2.5, g.alpha(th.crit, .55), [4, 3]); P.hline(1.3, g.alpha(th.crit, .9), [2, 2]); }
-      if (p.graph === 'heat') { P.hline(p.setT, g.alpha(th.accent, .6), [4, 3]); P.hline(p.roomT, g.alpha(th['text-3'], .7), [2, 3]); }
+      if (p.graph === 'o2') { level(P, 2.5, g.alpha(th.crit, .55), [4, 3]); level(P, 1.3, g.alpha(th.crit, .9), [2, 2]); }
+      if (p.graph === 'heat') { level(P, p.setT, g.alpha(th.accent, .6), [4, 3]); level(P, p.roomT, g.alpha(th['text-3'], .7), [2, 3]); }
       if (tS < t0h) P.vline(X(t0h), g.alpha(th['text-2'], .55), [2, 3]);
       series.forEach(([k, col], i) => P.line(vis.map(h => [X(h.t), h[k]]), col, i === 0 ? 2 : 1.5, k === 'sat' ? [5, 4] : null));
     });
