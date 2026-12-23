@@ -464,7 +464,7 @@ function reinVerdict(R) {
     { value: 'scarcity', label: 'Reindeer on an island', teaches: ['D1.4'] },
     { value: 'competition', label: 'Two kinds, one food', teaches: ['D1.5'] }
   ];
-  const BASE = { setup: 'limits', CA: 10, NA: 5, PA: 0, CB: 10, NB: 5, PB: 1, disk: 3, startA: 2, startB: 200, foodA: 1, foodB: 1, vol: 5, y0: 2012, y1: 2014, rain: true, line: true, from: 1963, land: 29, rule: 0, hard: true, sx: .5, sy: -.2, partner: 'aurelia', n1: 2, n2: 2, bact: 1, yeast: 0 };
+  const BASE = { setup: 'limits', CA: 10, NA: 20, PA: 0, CB: 10, NB: 5, PB: 1, disk: 3, startA: 2, startB: 200, foodA: 1, foodB: 1, vol: 5, y0: 2012, y1: 2014, rain: true, line: true, from: 1944, land: 29, rule: 0, hard: true, sx: .5, sy: -.2, partner: 'aurelia', n1: 2, n2: 2, bact: 1, yeast: 0 };
   const preset = o => Object.assign({}, BASE, o);
   const ELKN = elkRun(1978, 2023).map(r => r.elk), COMPD = 30, CAPD = 16, WK = LAKE.weeks;
   const loadOf = (p, k) => ({ C: p['C' + k], N: p['N' + k], P: p['P' + k] }), sideOf = L => ({ c: L.C, n: L.N, p: L.P });
@@ -535,7 +535,7 @@ function reinVerdict(R) {
   const compAnswer = p => { const e = compEnd(p), a = e.s >= 1, b = e.l >= 1; return a && b ? 'both' : a ? 's' : b ? 'l' : 'none'; };
   const foodSaid = p => [p.bact ? scoop(p.bact) + ' of bacteria' : '', p.yeast ? scoop(p.yeast) + ' of yeast' : ''].filter(Boolean).join(' and ') || 'none';
   function compWhy(p) {
-    const e = compEnd(p), a = compAnswer(p), g1 = p.partner === 'bursaria' ? 'green' : 'small'; if (a === 'none') return p.bact + p.yeast < .01 ? 'Without food nobody lasts.' : 'There was too little of a food that these two can eat.';
+    const e = compEnd(p), a = compAnswer(p), g1 = p.partner === 'bursaria' ? 'green' : 'small'; if (!p.n1 && !p.n2) return 'Nobody was put in, so nobody was born.'; if (a === 'none') return p.bact + p.yeast < .01 ? 'Without food nobody lasts.' : 'There was too little of a food that these two can eat.';
     if (!p.n1 || !p.n2) return 'Only one kind was put in, so nobody shared its food.'; if (a === 'both') return 'They eat mostly <b>different</b> foods: the green kind takes the yeast on the bottom, the large kind the bacteria. Each has a limit of its own.';
     if (a === 's') return 'Nobody fought. ' + (g1 === 'small' ? 'The small kind can live on less food. It ate what the large kind needed' : 'There was little of the food that the large kind can eat') + (e.ll ? ', and by day ' + e.ll + ' fewer than one large animal was left in a sample.' : '.'); return 'There was almost none of the food that the ' + g1 + ' kind eats, so only the large kind could stay.';
   }
@@ -555,7 +555,7 @@ function reinVerdict(R) {
   const PACE = { limits: w => w < 5 ? .25 : 2.5, capacity: d => d < 7 ? .7 : 1.4, competition: d => d < 18 ? 1 : 2 };      // weeks, days, days a second: slow while the change is there to be watched
   const dataPace = p => (Y1(p) - Y0(p)) / clamp((Y1(p) - Y0(p)) * 1.1, 8, 24), scarPace = (p, t) => {      // years a second. The winter in which most of them starve is slow, so that it can be watched
     const y = p.from + t, u = y - Math.floor(y), v = scarVer(p), bad = p.from === 1963 && Math.floor(y) === 1963 || v.worstDrop > .5 && Math.floor(y) === v.worstYear - 1;
-    if (bad) return u < .3 ? .2 : u < .7 ? .04 : .3; return p.from === 1963 ? (scarEndY(p) === 1966 ? .6 : 2) : t < 8 ? 1.4 : 2.2;
+    if (bad) return u < .3 ? .2 : u < .7 ? .04 : .3; if (v.worstDrop > .5 && y > v.worstYear + 2 && scarEndY(p) === 1994) return 5; return p.from === 1963 ? (scarEndY(p) === 1966 ? .6 : 2) : t < 8 ? 1.4 : 2.2;
   };
   function step(S, dt) {
     const p = S.p; S.ta += dt; const ease = (a, b, tau) => a + (b - a) * (1 - Math.exp(-dt / tau));
@@ -577,7 +577,7 @@ function reinVerdict(R) {
     if (p.setup === 'capacity') { const v = { day: S.ts, done: S.ts >= CAPD }; ['A', 'B'].forEach(k => { const T = S.T[k], d = T.days, a = d.length > 1 ? d[d.length - 2].kind[0].sample : S.sm[k], b = d[d.length - 1].kind[0].sample, l = parLast(T).kind[0]; v[k] = { n: S.sm[k], food: S.sm['f' + k], scoops: p['food' + k], start: p['start' + k], dir: b > a * 1.04 ? 1 : b < a * .96 ? -1 : 0, births: l.births * T.take, died: l.deaths * T.take, out: l.removed * T.take, lost: (l.deaths + l.removed) * T.take, tube: S.sm[k] / T.take }; }); return v; }
     if (p.setup === 'competition') {
       const g1 = compKinds(p)[0], m = S.sm, day = S.ts, done = S.ts >= COMPD, a = Math.round(m[1][0]), b = Math.round(m[1][1]), d = f0(day), v = { day, done, tube: m.map(q => ({ s: q[0], l: q[1], food: q[2], yeast: q[3] })) };
-      v.head = day < .02 ? 'Each kind in a tube of its own, and both in the middle. All three get the same food' : done ? 'Day ' + d + ': in the middle tube there are ' + a + ' ' + g1 + ' and ' + b + ' large in a sample' : b < 1 && p.n2 ? 'Day ' + d + ': the large kind is gone from the middle tube, though it does well alone' : a < 1 && p.n1 ? 'Day ' + d + ': the ' + g1 + ' kind is gone from the middle tube' : 'Day ' + d + ': together there are ' + a + ' ' + g1 + ' and ' + b + ' large in a sample';
+      v.head = day < .02 ? 'Each kind in a tube of its own, and both in the middle. All three get the same food' : done ? 'Day ' + d + ', together: ' + a + ' ' + g1 + ', ' + b + ' large' : b < 1 && p.n2 ? 'Day ' + d + ': the large kind is gone from the middle tube, though it does well alone' : a < 1 && p.n1 ? 'Day ' + d + ': the ' + g1 + ' kind is gone from the middle tube' : 'Day ' + d + ': together there are ' + a + ' ' + g1 + ' and ' + b + ' large in a sample';
       v.sub = 'food each day: ' + foodSaid(p) + ' · a sample is half a millilitre (0.5 mL) · animals drawn larger than their water'; return v;
     }
     if (p.setup === 'data') {
@@ -595,7 +595,7 @@ function reinVerdict(R) {
   function onDrag(S, e) {
     const p = S.p, set = (k, v) => { if (p[k] !== v) { p[k] = v; setup(S); } };
     if (/^sack/.test(e.id)) {
-      const i = +e.id[4], near = [POND.X.A, -.4, .05]; if (e.phase === 'end') { const m = G3().at(S, [0, -.98, 0]), f = SACK[i].k, max = { C: 10, N: 20, P: 4 }[f]; if (e.y < m.y + 14 && S.carry) { const k = f + (e.x < m.x ? 'A' : 'B'); p[k] = Math.min(max, p[k] + 1); } S.carry = null; } else S.carry = { i, at: under(S, e.x, e.y, near) }; return;
+      const i = +e.id[4], near = S.narrow ? [-.84, -.9, .16] : [POND.X.A, -.4, .05]; if (e.phase === 'end') { const m = G3().at(S, [0, S.narrow ? -1.62 : -.98, 0]), f = SACK[i].k, max = { C: 10, N: 20, P: 4 }[f]; if (e.y < m.y + 14 && S.carry) { const k = f + (e.x < m.x ? 'A' : 'B'); p[k] = Math.min(max, p[k] + 1); } S.carry = null; } else S.carry = { i, at: under(S, e.x, e.y, near) }; return;
     }
     if (e.phase === 'start') { S.pull = 0; S.v0 = Object.assign({}, p); return; } if (e.phase !== 'move') return; S.pull -= e.dy;
     if (e.id === 'disk') { const x = POND.X.A - .02; p.disk = Math.round(along(S, [x, -.985, 0], [x, -.985, -10 * POND.dz], e) * 20) / 2; }
@@ -635,7 +635,30 @@ function reinVerdict(R) {
     const H = (x, y) => { const e = shore(x, y); return e > 0 ? -.33 * Math.pow(a.smooth(0, .60, e), .8) - .004 : .015 + .10 * a.smooth(0, .5, -e) * (.3 + 1.2 * a.fbm(x * 1.7 + 7, y * 1.7, 4)); };
     return { shore, H };
   }
+  const real226 = p => [p.CA, p.NA, p.PA, p.CB, p.NB, p.PB].join() === '10,5,0,10,5,1';
+  /* what the headline says about the two halves */
+  function lakeHead(v) { const gr = (k, n) => v[k].isGreen ? n + ' half is green' : '', w = 'Week ' + fmt(v.week) + ': '; return v.week < .05 ? 'One lake, two halves, a curtain between. Nothing has been added yet' : v.A.isGreen && v.B.isGreen ? w + 'both halves have turned green' : gr('A', 'the left') || gr('B', 'the right') ? w + (gr('A', 'the left') || gr('B', 'the right')) + ', the other is clear' : v.week >= 20 ? 'Twenty weeks of sacks, and neither half is green' : w + 'sacks go in, the algae are being counted'; }
+  /* a phone shows one picture: the lake from above, the sacks for each half, and three large sacks to drag */
+  function drawLimitsPhone(S, g) {
+    const G = G3(), a = A(), v = S.v, p = S.p, SX = [-1.02, 0, 1.02], SY = -2.02;
+    const sc = G.scene(S, 'lakeN', K => {
+      K.sky({ elevation: 50, azimuth: 220, clouds: .4, r: 60 }); const r = a.rng(5), { shore, H } = lakeLand(a), W = 4.4, D = 5.4;
+      a.land(K, W, D, H, (x, y, z, s) => { const n = a.fbm(x * 5, y * 5, 4), m = a.fbm(x * 30, y * 30, 3); let c = a.mixc(a.hex('#5C6B3A'), a.hex('#7D7A4E'), n); c = a.mixc(c, a.hex('#A39A90'), a.smooth(.03, .005, z) * .8); return c.map(q => q * (.75 + .5 * m)); }, { nx: 200, at: [0, -1.4] });
+      const wat = {}; [['A', -2.2, 0], ['B', 0, 2.2]].forEach(([k, x0, x1]) => { wat[k] = a.murk(K, [{ p: [[x0, -1.75, 0], [x1, -1.75, 0], [x1, .5, 0], [x0, .5, 0]], d: [0, 0, 0, 0], n: [0, 0, 1] }]); });
+      K.box([.016, 1.75, .03], 'plastic', { at: [0, -.62, .008], m: { color: '#D9B62A' }, bevel: 0 }); for (let i = 0; i < 22; i++) K.sphere(.026, 'gloss', { at: [0, -1.46 + i * .08, .014], m: { color: '#F2D24A' }, seg: 12 });
+      const n = 620, t = a.many(K, n, a.spruce(K)); let i = 0; for (let k = 0; k < 20000 && i < n; k++) { const x = (r() - .5) * W * .98, y = -.7 + (r() - .5) * 3.9, z = H(x, y); if (z < .022 || shore(x, y) > -.06 || y < -1.62) continue; const s = .12 + .10 * r(); t.at(i, x, y, z - .004, [s * 1.1, s * 1.1, s * 1.25]); t.tint(i, ['#DDEBC8', '#FFFFFF', '#C8DCC0'][i % 3]); i++; } t.done(i);
+      const boat = {}, load = {}; ['A', 'B'].forEach(k => { boat[k] = a.skiff(K, { L: .52 }); load[k] = a.many(K, 34, a.sack(K), { in: boat[k] }); });
+      K.box([3.2, .62, .05], 'wood', { at: [0, SY, .165] }); const big = a.many(K, 3, a.sack(K)); SX.forEach((x, q) => { big.at(q, x, SY, .19, .46, turnZ(K, Math.PI / 2 + .06 * (q - 1))); big.tint(q, SACK[q].col); }); big.done(); const ghost = a.many(K, 1, a.sack(K));
+      const path = (k, t) => { const c = k === 'A' ? [-.86, -1.06] : [.84, -1.06], w = t * .16 + (k === 'A' ? 0 : 2); return [c[0] + .34 * Math.cos(w), c[1] + .20 * Math.sin(w), Math.atan2(.20 * Math.cos(w), -.34 * Math.sin(w))]; };
+      return s => { const q = s.v, t = s.ta || 0; ['A', 'B'].forEach(k => { wat[k].set(q[k].green); wat[k].step(t); const b = path(k, t); boat[k].position.set(b[0], b[1], .014); boat[k].rotation.set(0, 0, b[2]); boat[k].updateMatrixWorld(); const L = q.load[k]; let m = 0; SACK.forEach(f => { for (let e = 0; e < Math.round(L[f.k]) && m < 34; e++) { const lay = Math.floor(m / 6), cx = m % 6; load[k].at(m, -.10 + (cx % 3) * .062, (cx < 3 ? -.034 : .034) * (1 - lay * .06), .020 + lay * .0165, .064, null); load[k].tint(m, f.col); m++; } }); load[k].done(m); }); const gh = s.carry; ghost.at(0, gh ? gh.at[0] : 0, gh ? gh.at[1] : 0, gh ? .16 : -9, gh ? .34 : 0, null); if (gh) ghost.tint(0, SACK[gh.i].col); ghost.done(); };
+    }, { radius: 2.4, focus: [0, -.8, 0], frame: [[-1.62, -2.62, 0], [1.62, .34, .10]], view: { theta: -Math.PI / 2, phi: 1.02 } });
+    G.draw(g, S, sc, { bg: '#8DB2D8' }); const L = [], c = g.ctx; SX.forEach((x, i) => { G.handle(g, S, [x, SY, .26], 'sack' + i, { r: 21 }); });
+    ['A', 'B'].forEach((k, i) => { const q = G.at(S, [i ? .84 : -.84, .14, .02]); c.save(); c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = '700 12.5px "IBM Plex Sans",sans-serif'; c.fillStyle = 'rgba(9,13,23,.86)'; c.beginPath(); c.roundRect(q.x - 52, q.y - 12, 104, 20, 6); c.fill(); c.fillStyle = '#F3F6FF'; c.fillText(i ? 'right half' : 'left half', q.x, q.y - 1.5); c.font = '700 11.5px "IBM Plex Sans",sans-serif'; SACK.forEach((f, j) => { const y = q.y + 19 + j * 19; c.fillStyle = f.col; c.beginPath(); c.roundRect(q.x - 52, y - 8.5, 104, 17, 4); c.fill(); c.fillStyle = j === 1 ? '#FFFFFF' : '#1D232C'; c.fillText(fmt(v.load[k][f.k]) + ' ' + f.name, q.x, y + .5); }); c.restore(); });
+    SX.forEach((x, i) => L.push({ at: [x, SY - .26, .19], text: SACK[i].name, side: 'b' })); G.labels(g, S, L); kit().header(g, lakeHead(v), real226(p) ? 'sacks a week, as in 1973 · Lake 226, Ontario' : 'sacks a week · our own test, a model of Lake 226');
+  }
+  const turnZ = (K, z) => new K.T.Quaternion().setFromAxisAngle(new K.T.Vector3(0, 0, 1), z);
   function drawLimits(S, g) {
+    S.narrow = nar(g); if (S.narrow) return drawLimitsPhone(S, g);
     const G = G3(), a = A(), v = S.v, p = S.p;
     const sc = G.scene(S, 'lake', K => {
       K.sky({ elevation: 46, azimuth: 220, clouds: .4, r: 60 }); const { W, D, X, PX, PY, PZ } = POND, r = a.rng(5), { shore, H } = lakeLand(a);
@@ -681,10 +704,8 @@ function reinVerdict(R) {
     if (!N) L.push({ at: [-1.27, -1.36, .07], text: 'a drop from the left', sub: 'magnified', side: 't' }, { at: [1.27, -1.36, .07], text: 'a drop from the right', sub: 'magnified', side: 't' });
     if (N) POND.PX.forEach((x, i) => L.push({ at: [x, POND.PY - .15, POND.PZ - .06], text: SACK[i].name, side: 'b' }));
     G.labels(g, S, L);
-    if (N) ['A', 'B'].forEach(k => { const q = G.at(S, [POND.X[k] * 1.04, .02, .02]), c = g.ctx; c.save(); c.font = '700 11px "IBM Plex Sans",sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; SACK.forEach((f, i) => { const x = q.x + (i - 1) * 30; c.fillStyle = f.col; c.beginPath(); c.roundRect(x - 13, q.y - 9, 26, 18, 4); c.fill(); c.strokeStyle = '#1D232C'; c.lineWidth = 1; c.stroke(); c.fillStyle = i === 1 ? '#FFFFFF' : '#1D232C'; c.fillText(fmt(v.load[k][f.k]), x, q.y + .5); }); c.restore(); });      // a phone: the week's sacks, in the colours of the pallets
-    const gr = (k, n) => v[k].isGreen ? n + ' half is green' : '';
-    const h = v.week < .05 ? 'One lake, two halves, a curtain between. Nothing has been added yet' : v.A.isGreen && v.B.isGreen ? 'Both halves have turned green' : gr('A', 'The left') || gr('B', 'The right') || (v.week >= 20 ? 'Twenty weeks of sacks, and neither half is green' : 'Week ' + fmt(v.week) + ': sacks go in, the algae are being counted');
-    kit().header(g, h, 'Lake 226, Ontario · depth drawn 9 times too deep · trees and boats drawn large · disk at ' + fmt(p.disk, 1) + ' m');
+    const h = lakeHead(v);
+    kit().header(g, h, (real226(p) ? 'the real sacks of 1973, Lake 226, Ontario' : 'our own test, in a model of Lake 226, Ontario') + ' · depth drawn 9 times too deep · trees and boats drawn large · disk at ' + fmt(p.disk, 1) + ' m');
   }
 
   /* ---------------- 2 · two tubes, two drops ---------------- */
@@ -746,11 +767,10 @@ function reinVerdict(R) {
     }, { radius: 2.4, focus: [0, 0, .05], frame: [[-1.55, -1.20, 0], [1.55, 1.35, .16]], frameN: [[-1.55, -1.0, 0], [1.55, 1.15, .12]], view: { theta: -Math.PI / 2, phi: .62 } });
     G.draw(g, S, sc, { bg: '#A9C8E6' });
     const N = nar(g), L = [], fz = .37;
-    [['from', p.y0], ['to', p.y1]].forEach(([id, y]) => G.handle(g, S, [colX(y), HEAD.fence, fz], id, { r: N ? 12 : 14 }));
+    const fa = N ? [colX(p.y0), HEAD.fence - .34, .10] : [colX(p.y0), HEAD.fence, fz], ta = [colX(p.y1), HEAD.fence, N ? fz + .10 : fz]; if (N) { const q = G.at(S, fa), w = G.at(S, [colX(p.y0), HEAD.fence, .12]), z = G.at(S, ta), u = G.at(S, [colX(p.y1), HEAD.fence, .12]), c = g.ctx; c.save(); c.lineWidth = 2; [[q, w, '#A9CFFF'], [z, u, '#FFB3A4']].forEach(([m, n, col]) => { c.strokeStyle = col; c.beginPath(); c.moveTo(m.x, m.y); c.lineTo(n.x, n.y); c.stroke(); }); c.restore(); } G.handle(g, S, fa, 'from', { r: 14 }); G.handle(g, S, ta, 'to', { r: 14 });
     const val = y => ELKN[y - 1978] == null ? 'nobody counted' : ELKN[y - 1978] + ' elk';
-    L.push({ at: [colX(p.y0), HEAD.fence, fz], text: p.y0 + (v.now >= p.y0 ? ': ' + val(p.y0) : ''), side: 'l', r: 8, colour: '#A9CFFF' }); L.push({ at: [colX(p.y1), HEAD.fence, fz], text: p.y1 + (v.done ? ': ' + val(p.y1) : ''), side: 'r', r: 8, colour: '#FFB3A4' });
+    L.push({ at: fa, text: p.y0 + (v.now >= p.y0 ? ': ' + val(p.y0) : ''), side: 'l', r: 8, colour: '#A9CFFF' }); L.push({ at: ta, text: p.y1 + (v.done ? ': ' + val(p.y1) : ''), side: 'r', r: 8, colour: '#FFB3A4' });
     if (p.rain) L.push({ at: [1.40, -1.24, N ? .56 : .40], text: N ? (v.known ? 'rain ' + fmt(v.inches) + ' in' : 'no rain record') : 'rain this year', sub: N ? '' : v.rainSaid, side: N ? 't' : 'l', r: N ? 0 : 30 }); if (p.line) L.push({ at: [colX(1990), .62, .10], text: N ? '1 elk here = 25' : 'the herd, lined up by year', sub: N ? '' : 'here one elk stands for 25', side: N ? 't' : 'l' });
-    if (N) [1980, 2000, 2020].forEach(y => L.push({ at: [colX(y), HEAD.fence - .02, .20], text: String(y), side: 'b' }));
     G.labels(g, S, L);
     kit().header(g, v.head, N ? 'every elk is drawn, 5 times too big · Tomales Point, California' : v.sub);
   }
@@ -771,7 +791,7 @@ function reinVerdict(R) {
       const sh = K.group({ at: [-1.62, -.98, .0], rot: [0, 0, .35] }); K.extrude([[-.13, -.034], [.09, -.038], [.17, 0], [.09, .038], [-.13, .034]], .038, 'gloss', { in: sh, at: [0, 0, -.008], m: { color: '#33424E' } }); K.box([.10, .046, .040], 'plaster', { in: sh, at: [-.055, 0, .050] }); K.cyl(.010, .045, 'gloss', { in: sh, at: [-.06, 0, .066], m: { color: '#C24A34' } }); K.cyl(.003, .11, 'steel', { in: sh, at: [.06, 0, .02] });
       const B = K.group({ at: [-1.05, -1.36, .02] }), bs = .52, bd = .28; K.box([bs, bd, .15], 'soil', { in: B, at: [0, 0, .075], bevel: .004 }); K.box([bs + .05, bd + .05, .022], 'wood', { in: B, at: [0, 0, -.010], m: { color: '#7C5D3E' } }); const nb = 330, bl = a.many(K, nb, a.cushion(K, 2), { in: B }), bp = a.scatter(nb, bs * .96, bd * .94, () => true, 5), rk = a.many(K, 26, a.cushion(K, 1), { in: B, m: { map: K.tex.stone(), roughness: 1 } }); bp.slice(0, 26).forEach((q, i) => { rk.at(i, q[0], q[1], .150, [.05, .042, .022]); rk.tint(i, '#8E8880'); }); rk.done(); const sn = K.box([bs * .99, bd * .98, 1], 'matt', { in: B, at: [0, 0, .15], bevel: 0, m: { color: '#F6FAFE', roughness: .9, transparent: true, opacity: .62 } });
       const rl = K.screen(.030, .20, { in: B, at: [bs / 2 + .022, -bd / 2, .25], rot: [Math.PI / 2, 0, 0], px: 96, lit: false, side: K.T.DoubleSide }); rl.paint('c', (c, w, h) => { c.fillStyle = '#FFF9E6'; c.fillRect(0, 0, w, h); c.fillStyle = '#1D232C'; c.font = '700 ' + w * .55 + 'px "IBM Plex Sans",sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; for (let q = 0; q <= 16; q += 2) { const y = h - q / 16 * h; c.fillRect(0, y - 1.5, q % 4 ? w * .3 : w * .5, 3); if (q % 4 === 0 && q && q < 16) c.fillText(q, w * .70, y); } });
-      const pin = K.group(); K.cyl(.004, .20, 'wood', { in: pin, at: [0, 0, .02], m: { color: '#B98A54' } }); K.extrude([[-.016, 0], [.016, 0], [.014, .040], [0, .052], [-.014, .040]].map(q => [q[0], -q[1]]), .003, 'steel', { in: pin, at: [0, 0, .045], rot: [Math.PI / 2, 0, 0] }); K.rod([-.018, 0, .22], [.018, 0, .22], .0045, 'wood', { in: pin });
+      K.rod([-bs / 2 + .03, -bd / 2 - .012, .150], [-bs / 2 + .03, -bd / 2 - .012, .150 + REIN.depth0 * .0125], .0065, 'gloss', { in: B, m: { color: '#D8432E' } }); K.box([.10, .004, .012], 'gloss', { in: B, at: [-bs / 2 + .08, -bd / 2 - .012, .150 + REIN.depth0 * .0125], bevel: 0, m: { color: '#D8432E' } }); const pin = K.group(); K.cyl(.004, .20, 'wood', { in: pin, at: [0, 0, .02], m: { color: '#B98A54' } }); K.extrude([[-.016, 0], [.016, 0], [.014, .040], [0, .052], [-.014, .040]].map(q => [q[0], -q[1]]), .003, 'steel', { in: pin, at: [0, 0, .045], rot: [Math.PI / 2, 0, 0] }); K.rod([-.018, 0, .22], [.018, 0, .22], .0045, 'wood', { in: pin });
       /* the herd's tally pole, with the hunters' mark */
       const P = K.group({ at: [I.px, I.py, .0] }), ph = .62; K.box([.085, .020, ph + .05], 'wood', { in: P, at: [0, .012, ph / 2 + .02], m: { color: '#E9E0CB' } }); const ps = K.screen(.080, ph, { in: P, at: [0, 0, ph / 2 + .02], rot: [Math.PI / 2, 0, 0], px: 128, lit: false }); ps.paint('p', (c, w, h) => { c.fillStyle = '#FAF6EA'; c.fillRect(0, 0, w, h); c.fillStyle = '#1D232C'; c.font = '700 ' + w * .27 + 'px "IBM Plex Sans",sans-serif'; c.textAlign = 'left'; c.textBaseline = 'middle'; for (let q = 0; q <= 7; q++) { const y = h - q * 1000 / 7200 * h; c.fillRect(0, y - 1.5, w * .16, 3); if (q) c.fillText(q + ',000', w * .20, y); } }); const pc = K.cyl(.009, 1, 'gloss', { in: P, at: [.030, -.010, .02], bevel: 0, m: { color: '#C2402E' } }), pm = K.box([.12, .008, .010], 'gloss', { in: P, at: [0, -.016, 0], bevel: 0, m: { color: '#2F7FE0' } });
       return s => {
@@ -783,7 +803,7 @@ function reinVerdict(R) {
     }, { radius: 2.4, focus: [0, 0, 0], frame: [[-1.50, -1.42, 0], [1.50, .80, .22]], frameN: [[-1.74, -1.42, 0], [1.66, .80, .25]], view: { theta: -1.57, phi: nar(g) ? .92 : .60 } });
     G.draw(g, S, sc, { bg: '#AFC3D3' });
     const N = nar(g), L = []; G.handle(g, S, [p.sx, p.sy, .29], 'shovel', { r: N ? 12 : 14 }); G.handle(g, S, [ISL.px, ISL.py - .02, .02 + .62 * p.rule / 7200], 'rule', { r: N ? 11 : 13 });
-    L.push({ at: [-.92, -1.50, .22], text: 'lichen here: ' + fmt(v.hereCm, 1) + ' cm', sub: N ? '' : 'ground under the shovel, cut out and enlarged' + (v.snowCm > .5 ? ' · snow on top' : ''), side: 'r' });
+    L.push({ at: [-.92, -1.50, .22], text: 'lichen here: ' + fmt(v.hereCm, 1) + ' of 10 cm', sub: N ? '' : 'ground under the shovel, enlarged · red mark: 1944' + (v.snowCm > .5 ? ' · snow on top' : ''), side: 'r', r: N ? 0 : 22 });
     L.push({ at: [ISL.px, ISL.py, .02 + .62 * clamp(v.n / 7200, 0, 1)], text: fmt(v.n) + ' reindeer', sub: N ? '' : 'every one is drawn', side: 'l', r: 14, colour: '#FFB3A4' });
     L.push({ at: [ISL.px, ISL.py - .02, .02 + .62 * p.rule / 7200], text: p.rule ? 'hunt down to ' + fmt(p.rule) : 'no hunting', sub: N ? '' : p.rule ? 'every autumn; calves then add to the summer count' : 'pull the ring up to set a rule', side: 'l', r: 8, colour: '#A9CFFF' });
     if (v.bones > 600 && !N) L.push({ at: [.55, -.35, .08], text: 'bones of the starved', side: 't' });
@@ -897,12 +917,13 @@ function reinVerdict(R) {
   L.register({
     id: 'g7d-populations', grade: 7, unit: '7D', topics: ['D1'], subject: 'biology', chapter: 'Matter and Energy in Ecosystems',
     name: 'Populations and Limits', exams: ['NGSS MS-LS2-1', 'NGSS MS-LS2-A', 'CAST'], weight: 'Unit anchor', is3D: true, bloom: false, autoplay: true,
-    stageHint: S => ({ limits: 'Drag a sack from the dock to either half · pull the disk down', capacity: 'Gold rings: animals at the start, food each day', data: 'Drag the two flags along the fence', scarcity: 'Gold rings: the shovel and the hunters’ rule', competition: 'Gold rings: how many of each kind to start with' })[S.p.setup] + ' · drag to turn',
+    stageHint: S => ({ limits: 'Drag a sack to either half' + (S.narrow ? '' : ' · pull the disk down'), capacity: 'Gold rings: animals at the start, food each day', data: 'Drag the two flags along the fence', scarcity: 'Gold rings: the shovel and the hunters’ rule', competition: 'Gold rings: how many of each kind to start with' })[S.p.setup] + ' · drag to turn',
     lede: 'How many living things can one place hold? Cut <b>a real lake</b> in two and feed each half something different. Dive into a drop of pond water where animals crowd until the <b>food runs short</b>. Read forty years of counts of a wild herd in California. Try to keep <b>reindeer alive on a lonely island</b> for fifty years. Then put two kinds on one food, and see who is left.',
     predict: PREDICT, plain: S => PLAIN[S.p.setup],
     params: preset({}),
     presets: [
-      { name: 'The real experiment of 1973', params: preset({}) },
+      { name: 'Our own test: 30 sacks against 16', params: preset({}) },
+      { name: 'The real experiment of 1973', params: preset({ NA: 5 }) },
       { name: 'A flood of nitrogen, both sides', params: preset({ NA: 20, NB: 20, PB: 0 }) },
       { name: 'Phosphorus in both halves', params: preset({ NA: 7, PA: 1, NB: 7, PB: 1 }) },
       { name: 'Four times the phosphorus on the right', params: preset({ NA: 7, PA: 1, NB: 20, PB: 4 }) },
@@ -914,8 +935,8 @@ function reinVerdict(R) {
       { name: 'The dry years 1987 to 1992', params: preset({ setup: 'data', y0: 1987, y1: 1992 }) },
       { name: '2002 to 2003, the usual rain', params: preset({ setup: 'data', y0: 2002, y1: 2003 }) },
       { name: 'The whole record', params: preset({ setup: 'data', y0: 1978, y1: 2023 }) },
-      { name: 'Winter is coming, 1963', params: preset({ setup: 'scarcity' }) },
-      { name: 'From the landing, no hunting', params: preset({ setup: 'scarcity', from: 1944 }) },
+      { name: 'From the landing, no hunting', params: preset({ setup: 'scarcity' }) },
+      { name: 'Winter is coming, 1963', params: preset({ setup: 'scarcity', from: 1963 }) },
       { name: 'Hunt down to 300', params: preset({ setup: 'scarcity', from: 1944, rule: 300 }) },
       { name: 'Hunt down to 2,000', params: preset({ setup: 'scarcity', from: 1944, rule: 2000 }) },
       { name: 'Only 5 reindeer land', params: preset({ setup: 'scarcity', from: 1944, land: 5 }) },
@@ -957,12 +978,14 @@ function reinVerdict(R) {
       { source: 'NGSS MS-LS2-1 · CAST pattern: sharing a food', params: preset({ setup: 'competition' }), q: 'A day’s food can feed 240 small animals or 60 large ones. 120 small ones already live in the tube. How many large ones can the rest of the food feed?', predict: { label: 'Large ones', unit: 'animals', tol: .01 }, measure: () => 60 * (1 - 120 / 240), working: '120 of 240 small animals use half of the food. The other half feeds half of 60, which is <b>30</b> large animals. As the small kind goes on growing, even that is taken.' }
     ],
     walkthrough: [
-      { title: 'Why add them to both?', ask: 'Look at the sacks on the two boats. Both halves get the same sugar and the same nitrogen. Why not give them to one half only?', reveal: '<b>So that only one thing differs: the phosphorus.</b> That makes it a fair test. Whatever happens in one half and not in the other must come from that one difference. Now predict, and press Play.', params: preset({}) },
+      { title: 'More sacks, more green?', ask: 'The left half gets 30 sacks a week, the right half only 16. Will the left half turn greener?', reveal: '<b>No, it stays clear.</b> Only the right half got phosphorus, the one thing this lake was short of. The other sacks lie in the water unused.', params: preset({}) },
+      { title: 'The real experiment', ask: 'In 1973 both halves got the same sugar and the same nitrogen. Only the right half also got phosphorus. Why did the scientists not give sugar and nitrogen to one half only?', reveal: '<b>So that only one thing differed: the phosphorus.</b> That makes it a fair test. Whatever happens in one half and not in the other must come from that one difference.', params: preset({ NA: 5 }) },
       { title: 'One missing thing', ask: 'Both halves of the lake now get 20 sacks of nitrogen a week, and no phosphorus. Will all that nitrogen turn the lake green?', reveal: '<b>No. Both halves stay clear.</b> Nitrogen was not the missing thing. Now drag <b>one</b> sack of phosphorus onto the right half and press Reset.', params: preset({ NA: 20, NB: 20, PB: 0 }) },
       { title: 'From above and from below', ask: 'Tube A starts with 2 animals in a sample, tube B with 200. Both get one scoop of food a day. What will happen to tube B?', reveal: '<b>It shrinks</b>, until its number fits the food. Tube A climbs to the same number. That number is the <b>carrying capacity</b>.', params: preset({ setup: 'capacity' }) },
       { title: 'Room or food?', ask: 'These two tubes hold twice as much water, but the food is the same as before. Will each tube now hold twice as many animals?', reveal: '<b>No.</b> The same food keeps about the same number alive in the whole tube, so each sample holds half as many. Food sets the limit here, not room.', params: preset({ setup: 'capacity', vol: 10 }) },
       { title: 'Break a claim', ask: 'Someone says: “Dry years always shrink a herd.” The flags stand at 1987 and 1992, five mostly dry years. Did the herd shrink?', reveal: '<b>No, it grew from 82 to 205.</b> One good counterexample breaks an “always”. Now drag the flags to 2002 and 2003. The rain was close to usual, and still the herd fell.', params: preset({ setup: 'data', y0: 1987, y1: 1992 }) },
       { title: 'Borrowed food', ask: 'The herd lands in 1944 with nobody hunting. Lichen grows back very slowly. In 1957 the herd is large and healthy. Is it safe?', reveal: '<b>No.</b> Watch the block of ground: more lichen is eaten each year than grows back. The herd is full of life while its food is running out.', params: preset({ setup: 'scarcity', from: 1944 }) },
+      { title: 'Winter is coming', ask: 'It is the summer of 1963. The island carries about 6,200 reindeer, and the lichen is almost gone. Do you think half of them will live through the hard winter?', reveal: '<b>Fewer than 1 in 100 did.</b> By 1966 only about 42 were alive. The herd had long been too large; the winter only brought the end quickly.', params: preset({ setup: 'scarcity', from: 1963 }) },
       { title: 'A quiet loss', ask: 'The large kind gets a head start: 50 against 2. Will that save it?', reveal: '<b>No, it is only lost later.</b> The small kind can live on less food. It goes on splitting when the large kind no longer can.', params: preset({ setup: 'competition', n1: 2, n2: 50 }) }
     ],
     quiz: [

@@ -19,7 +19,8 @@ describe("7D-1 Populations and Limits — the models", () => {
     expect(lake(0, 0, 0).A).toBeLessThan(5);
     expect(M.LAKE_REAL.sacksPerWeek.n).toBeCloseTo(5, 0);
     expect(M.LAKE_REAL.sacksPerWeek.p).toBeCloseTo(1, 0);
-    expect(["CA", "NA", "PA", "CB", "NB", "PB"].map((k) => p({})[k])).toEqual([10, 5, 0, 10, 5, 1]); // the first set-up is the real one
+    expect(M.lakeAnswer(p({}))).toBe("B"); // 30 sacks without phosphorus against 16 with it
+    expect(M.lakeAnswer(p({ NA: 5 }))).toBe("B"); // the real sacks of 1973
   });
   it("the scarcest thing rules: 20 sacks of nitrogen do nothing without phosphorus, and the books balance", () => {
     expect(lake(10, 20, 0).A / lake(0, 0, 0).A).toBeCloseTo(1, 2);
