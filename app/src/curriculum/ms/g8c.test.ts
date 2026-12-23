@@ -262,7 +262,7 @@ type Row = { turns: number; current: number; core: string; cells: number };
 interface Magnets {
   blockB: (b: Blk, x: number, y: number, z: number, out?: number[]) => V3; blocksB: (b: Blk[], x: number, y: number, z: number, out?: number[]) => V3; blockForce: (a: Blk | Blk[], b: Blk) => Bf;
   cutBar: (c: number[], L?: number) => Piece[]; barPiece: (x: number, l: number) => Piece; faceStrength: (l: number) => number; strengthAt: (w: string, d: number) => number; pieceStep: (p: Piece[], i: number, dt: number) => Piece; barForce: (g: number, unlike?: boolean) => number;
-  THINGS: { id: string; magnetic: boolean; keeps: boolean; massg: number }[]; pullOn: (t: string, h: number, s?: string, T?: number) => number; jumpHeight: (t: string, s?: string, T?: number) => number;
+  THINGS: { id: string; magnetic: boolean; keeps: boolean; massg: number }[]; pullOn: (t: string, h: number, s?: string, T?: number, m?: number) => number; shareOf: (t: string, h: number, s?: string, T?: number) => number; jumpHeight: (t: string, s?: string, T?: number) => number;
   alignStart: (n?: number, seed?: number) => Align; alignStep: (s: Align, H: number, T: number, Tc: number, hard: boolean, dt: number) => Align; alignHit: (s: Align) => Align; clipsHeld: (m: number) => number;
   wireShape: (b: number, t: number, n?: number) => V3[]; wireB: (p: V3[], I: number, x: number, y: number, z: number, out?: number[]) => V3; compassAngle: (I: number, d: number) => number; driftSpeed: (I: number, d: number) => number; heatStart: () => Heat; heatStep: (s: Heat, I: number, dt: number) => Heat;
   circuit: (p: P) => { I: number; R: number; len: number; power: number; short: boolean }; tipStrength: (p: P) => number; remanent: (p: P) => number; clips: (B: number) => number; smokeStart: () => Heat; smokeStep: (s: Heat, p: P, dt: number) => Heat;
@@ -306,10 +306,12 @@ describe("8C-2 Magnets and Electromagnets — the models", () => {
   });
 
   describe("2 materials", () => {
-    it("lifts iron, steel and nickel only: the nail jumps from 2 cm; coin, copper, gold and can never", () => {
+    it("lifts iron, steel and nickel only: the nail jumps from 1.7 cm with a tenth of it in step; coin, copper, gold and can never", () => {
       for (const t of W.THINGS) { const h = W.jumpHeight(t.id); if (t.magnetic) { expect(h).toBeGreaterThan(0.01); expect(h).toBeLessThan(0.03); } else { expect(h).toBe(0); expect(Math.abs(W.pullOn(t.id, 0.01))).toBeLessThan(0.01 * t.massg * 0.00981); } }
-      expect(W.THINGS.filter((t) => t.magnetic).map((t) => t.id)).toEqual(["nail", "needle", "tin", "nickel"]); expect(W.jumpHeight("nail")).toBeCloseTo(0.02, 3);
-      expect(W.pullOn("nail", 0.15)).toBeLessThan(1e-6);
+      expect(W.THINGS.filter((t) => t.magnetic).map((t) => t.id)).toEqual(["nail", "needle", "tin", "nickel"]); expect(W.jumpHeight("nail")).toBeCloseTo(0.0173, 3); expect(W.shareOf("nail", W.jumpHeight("nail"))).toBeCloseTo(0.11, 2);
+      expect(W.pullOn("nail", 0.15)).toBeLessThan(1e-5); expect(W.pullOn("nail", 0.003)).toBeLessThan(0.6 * W.pullOn("nail", 0));
+      // the pull follows the share in step: half the share, half the pull; and heat takes both together
+      expect(W.pullOn("nail", 0, "none", 20, 0.4) / W.pullOn("nail", 0, "none", 20, 0.8)).toBeCloseTo(0.5, 6); for (const T of [400, 608, 740]) expect(W.pullOn("nail", 0, "none", T) / W.pullOn("nail", 0)).toBeCloseTo(W.shareOf("nail", 0, "none", T) / W.shareOf("nail", 0), 6); expect(W.pullOn("nail", 0, "none", 740)).toBeLessThan(0.5 * W.pullOn("nail", 0));
     });
     it("pulls through card, glass and copper as if they were not there, hardly through steel; lets go at 770 and 354 °C", () => {
       for (const s of ["card", "glass", "copper"]) expect(W.pullOn("nail", 0.01, s)).toBe(W.pullOn("nail", 0.01)); expect(W.pullOn("nail", 0.01, "steel") / W.pullOn("nail", 0.01)).toBeLessThan(0.05);
@@ -342,9 +344,9 @@ describe("8C-2 Magnets and Electromagnets — the models", () => {
 
   describe("4 build", () => {
     const at = (turns: number, o: P = {}) => { const c = W.circuit({ turns, cells: 1, knob: 1, hold: 0, ...o }); return { ...c, B: W.tipStrength({ turns, I: c.I, core: "iron" }) }; };
-    it("sets the honest trap: 2.3, 1.8 and 1.25 A for 50, 100 and 200 turns, so 1.6 times and then 1.4 times, not double", () => {
-      expect(at(50).I).toBeCloseTo(2.3, 1); expect(at(100).I).toBeCloseTo(1.8, 1); expect(at(200).I).toBeCloseTo(1.25, 1); expect(at(50, { cells: 4 }).I).toBeCloseTo(3.9, 1);
-      expect(at(100).B / at(50).B).toBeCloseTo(1.57, 1); expect(at(200).B / at(100).B).toBeCloseTo(1.39, 1); expect(at(50, { cells: 4 }).B / at(50).B).toBeLessThan(2); expect(at(0).B).toBe(0); expect(at(50, { cells: 0 }).B).toBe(0);
+    it("sets the honest trap: 3.2, 2.3 and 1.5 A for 50, 100 and 200 turns, so 1.5 times and then 1.3 times, not double", () => {
+      expect(at(50).I).toBeCloseTo(3.17, 1); expect(at(100).I).toBeCloseTo(2.31, 1); expect(at(200).I).toBeCloseTo(1.48, 1); expect(at(50, { cells: 4 }).I).toBeCloseTo(7.2, 1);
+      expect(at(100).B / at(50).B).toBeCloseTo(1.45, 1); expect(at(200).B / at(100).B).toBeCloseTo(1.28, 1); expect(at(50, { cells: 4 }).B / at(50).B).toBeLessThan(2.5); expect(at(0).B).toBe(0); expect(at(50, { cells: 0 }).B).toBe(0);
     });
     it("gives 1, 2, 4 when the current is held, a straight line; iron 15 times a straw, aluminium no better", () => {
       const h = [50, 100, 200].map((t) => at(t, { hold: 1 })); for (const q of h) expect(q.I).toBe(1); expect(h[1].B / h[0].B).toBeCloseTo(2, 2); expect(h[2].B / h[0].B).toBeCloseTo(4, 1); expect(at(200, { hold: 1.5 }).short).toBe(true);
@@ -353,9 +355,9 @@ describe("8C-2 Magnets and Electromagnets — the models", () => {
       const keep = (core: string) => W.clips(W.remanent({ turns: 200, I: 1, core })); expect([keep("iron"), keep("steel"), keep("straw")]).toEqual([0, 1, 0]);
       expect(W.clips(0.03) / W.clips(0.015)).toBeGreaterThan(3);                                                           // lift goes with strength squared
     });
-    it("smokes on a straw in about a minute; the bolt soaks up the heat", () => {
-      const run = (core: string, turns = 50, I = 3.9, T = 300) => { const s = W.smokeStart(); while (s.t < T && !s.open) W.smokeStep(s, { turns, I, core }, 0.05); return s; };
-      expect(run("straw").smoke).toBe(true); expect(run("straw").t).toBeLessThan(120); expect(run("iron").smoke).toBe(false); expect(run("iron").T).toBeGreaterThan(50); expect(run("iron", 50, 0).T).toBeCloseTo(20, 9);
+    it("can be over-driven: a straw coil smokes in half a minute with 3 cells, the bolt soaks up the heat and lasts two minutes with 4; one or two cells are safe on iron", () => {
+      const run = (core: string, turns: number, cells: number, T = 400) => { const I = W.circuit({ turns, cells }).I, s = W.smokeStart(); while (s.t < T && !s.smoke) W.smokeStep(s, { turns, I, core }, 0.05); return s; };
+      expect(run("straw", 100, 3).t).toBeLessThan(40); const b = run("iron", 200, 4); expect(b.smoke).toBe(true); expect(b.t).toBeGreaterThan(80); expect(b.t).toBeLessThan(180); for (const n of [50, 100, 200]) for (const c of [1, 2]) expect(run("iron", n, c).smoke).toBe(false); expect(run("iron", 50, 0).T).toBeCloseTo(20, 9);
     });
     it("knows a fair row from an unfair one, and names what else moved", () => {
       const r = (turns: number, current: number, core = "iron", cells = 1): Row => ({ turns, current, core, cells }), R = [r(50, 1), r(100, 1.01), r(100, 1.8), r(200, 1, "straw"), r(50, 2, "iron", 2)];
@@ -558,7 +560,8 @@ describe("8C — the labs as a student plays them", () => {
   });
   it("8C-1: tags are set by tapping the cards, and the covers come off only when all three are tagged", () => {
     const lab = labOf("g8c-electric-force"), S = start(lab, { ...lab.params, setup: "attract" }), tap = (id: string) => { lab.onDrag(S, { id, phase: "start", x: 0, y: 0, dx: 0, dy: 0 }); lab.onDrag(S, { id, phase: "end", x: 0, y: 0, dx: 0, dy: 0 }); };
-    tap("tagA"); expect(S.p.tagA).toBe("+"); tap("tagA"); expect(S.p.tagA).toBe("-"); tap("tagA"); expect(S.p.tagA).toBe("0"); tap("tagA"); expect(S.p.tagA).toBe("+"); tap("covers"); expect(S.p.covers).toBe("on"); tap("tagB"); tap("tagC"); tap("covers"); expect(S.p.covers).toBe("off");
+    tap("tagA"); expect(S.p.tagA).toBe("+"); tap("tagA"); expect(S.p.tagA).toBe("-"); tap("tagA"); expect(S.p.tagA).toBe("0"); tap("tagA"); expect(S.p.tagA).toBe("+"); tap("covers"); expect(S.p.covers).toBe("on"); tap("tagB"); tap("tagC"); tap("covers"); expect(S.p.covers).toBe("on");                              // a guess is not a test
+    for (const k of ["A", "B", "C"]) for (const w of [40, -40]) { S.p.ball = k; S.p.wand = w; S.p.wd = 9; run(lab, S, 14); S.p.wd = 25; run(lab, S, 3); } tap("covers"); expect(S.p.covers).toBe("off");
   });
   it("8C-1: the leap onto the wand is slowed, and still ends stuck", () => {
     const lab = labOf("g8c-electric-force"), S = start(lab, { ...lab.params, setup: "attract", wd: 4 }); let slow = 0; for (let i = 0; i < 300; i++) { lab.step(S, 1 / 30); if (S.slow4) slow++; } expect((S.hg as Hang).stuck).toBe(true); expect(slow).toBeGreaterThan(8); expect(slow).toBeLessThan(90);

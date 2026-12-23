@@ -124,17 +124,19 @@
 
   /* ---------------------------------------------------------------- 2 · materials
      The strong magnet of this set-up: a 13 mm N42 cube, its N end down. A thing becomes a magnet in its field: J = B/D, no more than the metal can hold
-     (D = how much its own new ends fight back, set by shape: 1/2 for a nail lying across, 1/3 for a cube). Pull = J x volume x slope of B / mu0.
+     (D = how much its own new ends fight back, set by shape: 1/3 for a cube; for a nail standing along the field hardly any, 0.02 with the iron's own
+     unwillingness, estimate). Pull = J x volume x slope of B / mu0; on a nail that is J x its end's area x (B at the near end - B at the far end) / mu0.
+     share = J over the most the metal can hold = the share of its tiny magnets in step. The page shows that share, and the pull is worked out from it.
      Tins: half the pull on a perfect mirror sheet of iron, since the wall is only 0.2 mm (estimate). */
   const STRONG = { l: 0.013, w: 0.013, h: 0.013, J: 1.30 };
   const THINGS = [
-    { id: "nail", name: "Iron nail", material: "soft iron", magnetic: true, keeps: false, Tc: 770, massg: 1.9, Js: 2.15, D: 0.5, rho: 7870, size: 0.0025, s: 0.35 },
-    { id: "needle", name: "Hard steel needle", material: "hard steel", magnetic: true, keeps: true, Tc: 770, massg: 0.16, Js: 1.9, D: 0.5, rho: 7850, size: 0.0008, s: 0.35 },
+    { id: "nail", name: "Iron nail", material: "soft iron", magnetic: true, keeps: false, Tc: 770, massg: 7.9, Js: 2.15, D: 0.02, rho: 7870, len: 0.080, dia: 0.0040, size: 0.080, s: 0.35 },
+    { id: "needle", name: "Hard steel needle", material: "hard steel", magnetic: true, keeps: true, Tc: 770, massg: 1.1, Js: 1.9, D: 0.02, rho: 7850, len: 0.055, dia: 0.0018, size: 0.055, s: 0.35 },
     { id: "tin", name: "Food tin", material: "steel", magnetic: true, keeps: false, Tc: 770, massg: 50, Js: 2.1, rho: 7850, size: 0.0002, wall: true, s: 0.35 },
     { id: "can", name: "Drinks can", material: "aluminium", magnetic: false, keeps: false, Tc: null, massg: 13, chi: 2.1e-5, rho: 2700, size: 0.066 },
     { id: "copper", name: "Copper pipe", material: "copper", magnetic: false, keeps: false, Tc: null, massg: 40, chi: -9.6e-6, rho: 8960, size: 0.015 },
     { id: "gold", name: "Gold ring", material: "gold", magnetic: false, keeps: false, Tc: null, massg: 4, chi: -3.4e-5, rho: 15500, size: 0.003 },
-    { id: "nickel", name: "Nickel block", material: "nickel", magnetic: true, keeps: false, Tc: 354, massg: 8.9, Js: 0.61, D: 1 / 3, rho: 8900, size: 0.010, s: 0.15 },
+    { id: "nickel", name: "Nickel rod", material: "nickel", magnetic: true, keeps: false, Tc: 354, massg: 8.7, Js: 0.61, D: 0.02, rho: 8900, len: 0.050, dia: 0.0050, size: 0.050, s: 0.15 },
     { id: "coin", name: "US five-cent coin", material: "3/4 copper, 1/4 nickel", magnetic: false, keeps: false, Tc: null, massg: 5.0, chi: 1e-4, rho: 8900, size: 0.00195 },   // [U]; chi estimate
   ];   // Js, chi: handbook values from memory; masses of our own things: estimates, except the coin
   const thingOf = (t) => (typeof t === "object" ? t : THINGS.find((o) => o.id === t) || THINGS[0]);
@@ -142,17 +144,24 @@
   function orderAt(T, Tc, s) {                                         // 0..1: how much of the crowd is still in step at T °C [K]
     if (!Tc) return 0; const t = (T + 273.15) / (Tc + 273.15); return t >= 1 ? 0 : Math.cbrt(1 - s * Math.pow(t, 1.5) - (1 - s) * Math.pow(t, 2.5));
   }
-  // N on the thing, + = up to the magnet; h = metres from the magnet's face to the nearest skin of the thing
-  function pullOn(thing, h, sheetName, T) {
-    const o = thingOf(thing), z = Math.max(h, 5e-4), through = SHEETS[sheetName || "none"], v = o.massg / 1000 / o.rho; let f = 0;
+  const THICK = { none: 0, card: 0.001, glass: 0.003, copper: 0.001, steel: 0.005 };                  // m: how near the thing can get
+  const RODB = {};                                                     // mean of B over a rod that hangs under the magnet, T
+  function meanB(o, z) { const k = o.id + Math.round(z * 1e5); if (RODB[k] !== undefined) return RODB[k]; let s1 = 0, a = z; const n = 24, r = Math.pow((z + o.len) / z, 1 / n); for (let i = 0; i < n; i++) { const b = a * r; s1 += (onAxis(STRONG, a) + 4 * onAxis(STRONG, (a + b) / 2) + onAxis(STRONG, b)) / 6 * (b - a); a = b; } return (RODB[k] = s1 / o.len); }
+  // 0..1: the share in step that the magnet asks for, h metres above the thing's skin
+  function shareOf(thing, h, sheetName, T) {
+    const o = thingOf(thing); if (!o.magnetic) return 0; const z = Math.max(h, 5e-4), k = sqrt(SHEETS[sheetName || "none"]), top = orderAt(num(T, 20), o.Tc, o.s);
+    return Math.min(top, o.wall ? k * onAxis(STRONG, z) / 0.35 : k * (o.len ? meanB(o, z) : onAxis(STRONG, z + o.size / 2)) / o.D / o.Js);      // tin: 0.35 T fills the thin wall (estimate)
+  }
+  // N on the thing, + = up to the magnet, when a share m of its tiny magnets is in step (left out: the share the magnet asks for)
+  function pullOn(thing, h, sheetName, T, m) {
+    const o = thingOf(thing), z = Math.max(h, 5e-4), k = SHEETS[sheetName || "none"], v = o.massg / 1000 / o.rho;
+    if (!o.magnetic) { let f = 0; for (let i = 0; i < 4; i++) { const q = z + (i + 0.5) / 4 * o.size; f += o.chi * onAxis(STRONG, q) * v / 4 * (onAxis(STRONG, q - 1e-4) - onAxis(STRONG, q + 1e-4)) / 2e-4 / MU0; } return f * k; }
+    const w = shareOf(o, h, sheetName, T); if (m === undefined) m = w; const J = m * o.Js;
     if (o.wall) {                                                      // the pull of a magnet on its own mirror image
-      const a = { x: 0, y: 0, z: 0, l: STRONG.l, w: STRONG.w, h: STRONG.h, ang: 0, J: STRONG.J }, b = Object.assign({}, a, { x: STRONG.l + 2 * z }); f = 0.5 * -blockForce(a, b, 3).fx;
-      const k = orderAt(num(T, 20), o.Tc, o.s) / orderAt(20, o.Tc, o.s); f *= k * (2 - k);
-    } else for (let i = 0; i < 4; i++) {                               // four slices through its height
-      const q = z + (i + 0.5) / 4 * o.size, B = onAxis(STRONG, q), dB = (onAxis(STRONG, q - 1e-4) - onAxis(STRONG, q + 1e-4)) / 2e-4;
-      const J = o.magnetic ? Math.min(B / o.D, o.Js * orderAt(num(T, 20), o.Tc, o.s)) : o.chi * B; f += J * v / 4 * dB / MU0;
+      const a = { x: 0, y: 0, z: 0, l: STRONG.l, w: STRONG.w, h: STRONG.h, ang: 0, J: STRONG.J }, b = Object.assign({}, a, { x: STRONG.l + 2 * z }); return w > 0 ? 0.5 * -blockForce(a, b, 3).fx * k * Math.min(1.5, m / w) * (w < 1 ? orderAt(num(T, 20), o.Tc, o.s) : 1) : 0;
     }
-    return f * through;
+    if (o.len) return J * v / o.len * (onAxis(STRONG, z) - onAxis(STRONG, z + o.len)) / MU0 * sqrt(k);
+    let f = 0; for (let i = 0; i < 4; i++) { const q = z + (i + 0.5) / 4 * o.size; f += J * v / 4 * (onAxis(STRONG, q - 1e-4) - onAxis(STRONG, q + 1e-4)) / 2e-4 / MU0; } return f * sqrt(k);
   }
   function jumpHeight(thing, sheetName, T) {                           // m: the gap at which the pull equals its weight; 0 = it never jumps
     const o = thingOf(thing), W = o.massg / 1000 * G, key = o.id + "|" + sheetName + "|" + num(T, 20); if (o.id && JH[key] !== undefined) return JH[key];
@@ -165,7 +174,7 @@
   }
   /* the crowd inside: n patches, each with its share of the metal `a`, the way its atoms point `th` (0 = along the magnet's field) and a place x, y in the window.
      In a field the patches that agree grow and the others shrink, but a wall between patches sticks until pushed hard enough, then jumps: that is `pin`.
-     Soft iron: weak pins. Hard steel: strong ones, so it takes more to line up and stays lined up. (Schematic: real patches are 0.01 to 0.1 mm, estimate) */
+     Soft iron: weak pins. Hard steel: a little harder to line up, and its walls stick hard on the way back, so it stays lined up. (Schematic: real patches are 0.01 to 0.1 mm, estimate) */
   function alignStart(n, seed) {
     n = n || 150; const r = rng(num(seed, 1) + 77), P = [], cols = Math.ceil(sqrt(n)); let sum = 0;
     for (let i = 0; i < n; i++) { const a0 = 0.5 + r(); sum += a0; P.push({ x: ((i % cols) + 0.15 + 0.7 * r()) / cols, y: (Math.floor(i / cols) + 0.15 + 0.7 * r()) / Math.ceil(n / cols), a0, a: 0, th: 0, L: 0, pin: 0.5 + r() }); }
@@ -174,16 +183,18 @@
     const s = { t: 0, patches: P, m: 0, order: 1, jumps: 0, k: 0, seed: num(seed, 1) }; return netOf(s);
   }
   function netOf(s) { let c = 0, q = 0, sum = 0; s.patches.forEach((p) => { sum += p.a = p.a0 * Math.exp(p.L); }); s.patches.forEach((p) => { p.a /= sum; c += p.a * Math.cos(p.th); q += p.a * Math.sin(p.th); }); s.dir = Math.atan2(q, c); s.m = Math.hypot(c, q) * s.order; return s; }
-  // H -1..1, 1 = touching the strong magnet; m = net line-up 0..1; order = how much the heat has left of it; jumps = walls that let go this step (for the sound)
+  // how hard the patches must be asked, so that a share R of them ends up in step (Fisher's formula for arrows in a plane)
+  const askFor = (R) => { R = clamp(R, 0, 0.95); return R < 0.53 ? 2 * R + R * R * R + 5 / 6 * Math.pow(R, 5) : R < 0.85 ? -0.4 + 1.39 * R + 0.43 / (1 - R) : 1 / (R * R * R - 4 * R * R + 3 * R); };
+  // H 0..1 = the share the magnet asks for (of those the heat has left); m = net line-up 0..1; order = how much the heat has left of it; jumps = walls that let go this step (for the sound)
   function alignStep(s, H, T, Tc, hard, dt) {
-    const r = rng(s.seed * 131 + (++s.k)), ord = orderAt(T, Tc, 0.35), pin0 = (hard ? 2.5 : 0.4) * ord, chance = 1 - Math.exp(-dt / 0.12); s.jumps = 0; s.order = ord; s.t += dt;
+    const r = rng(s.seed * 131 + (++s.k)), ord = orderAt(T, Tc, 0.35), K = Math.sign(H) * askFor(Math.abs(H)), pin0 = (hard ? 2.5 : 0.05) * ord, chance = 1 - Math.exp(-dt / 0.12); s.jumps = 0; s.order = ord; s.t += dt;
     s.patches.forEach((p) => {
       if (ord === 0) { p.L *= Math.exp(-dt / 0.1); p.th += (r() - 0.5) * 12 * sqrt(dt); p.th -= TAU * Math.round(p.th / TAU); return; }                 // too hot: every way at once
-      const want = 7 * clamp(H, -1, 1) * Math.cos(p.th), off = want - p.L, pin = pin0 * p.pin; if (Math.abs(off) > pin && r() < chance) { p.L = want - Math.sign(off) * pin * 0.95; s.jumps++; }
+      const want = K * Math.cos(p.th), off = want - p.L, pin = (hard && want * p.L >= 0 && Math.abs(want) > Math.abs(p.L) ? 0.3 * ord : pin0) * p.pin; if (Math.abs(off) > pin && r() < chance) { p.L = want - Math.sign(off) * pin * 0.95; s.jumps++; }
     });
     return netOf(s);
   }
-  function alignHit(s) { s.patches.forEach((p) => { p.L *= 0.35; }); return netOf(s); }               // one hammer blow shakes most walls back (estimate)
+  function alignHit(s) { s.patches.forEach((p) => { p.L *= 0.28; }); return netOf(s); }               // one hammer blow shakes most walls back (estimate)
   const clipsHeld = (m) => Math.floor(8 * m * m + 0.5);                // pull goes with strength squared; 8 clips at best: estimate
 
   /* ---------------------------------------------------------------- 3 · current
@@ -233,12 +244,12 @@
   }
 
   /* ---------------------------------------------------------------- 4 · build
-     Cells 1.5 V, 0.3 ohm each inside; 0.15 ohm of leads and meter; 0.4 mm copper wound evenly along a bolt 7 cm by 8 mm, 160 turns to a layer, 20 cm of tails. */
-  const BOLT = { L: 0.07, d: 0.008, wire: 0.0004, emf: 1.5, r: 0.3, lead: 0.15, tails: 0.20, layer: 160 };
+     Cells 1.5 V, big D cells, 0.12 ohm each inside (usual size; estimate); 0.15 ohm of leads and meter; 0.4 mm copper wound evenly along a bolt 7 cm by 8 mm, 160 turns to a layer, 20 cm of tails. */
+  const BOLT = { L: 0.07, d: 0.008, wire: 0.0004, emf: 1.5, r: 0.12, lead: 0.15, tails: 0.20, layer: 160 };
   function wireLen(turns) { let s = BOLT.tails, k = 0; while (turns > 0) { const n = Math.min(turns, BOLT.layer); s += n * Math.PI * (BOLT.d + BOLT.wire * (1 + 2 * k)); turns -= n; k++; } return s; }
-  // p = {turns, cells 0..4, knob 0..1 (1 = all the way up: nothing added; 0 = 10 ohm added), hold A or 0, off}
+  // p = {turns, cells 0..6, knob 0..1 (1 = all the way up: nothing added; 0 = 10 ohm added), hold A or 0, off}
   function circuit(p) {
-    const turns = Math.max(0, Math.round(num(p.turns, 0))), cells = clamp(num(p.cells, 1), 0, 4), len = wireLen(turns), Rw = RHOCU(20) * len / (Math.PI * BOLT.wire * BOLT.wire / 4), V = BOLT.emf * cells;
+    const turns = Math.max(0, Math.round(num(p.turns, 0))), cells = clamp(num(p.cells, 1), 0, 6), len = wireLen(turns), Rw = RHOCU(20) * len / (Math.PI * BOLT.wire * BOLT.wire / 4), V = BOLT.emf * cells;
     const least = BOLT.r * cells + BOLT.lead + Rw, hold = num(p.hold, 0); let R = least + 10 * (1 - clamp(num(p.knob, 1), 0, 1)), I = p.off || !turns ? 0 : V / R, short = false;     // no turns yet: nothing joined up
     if (hold > 0 && I > 0) { if (V / least >= hold) { I = hold; R = V / hold; } else { I = V / least; R = least; short = true; } }                                                  // short: these cells cannot push that much
     return { I, R, len, power: V * I, coil: Rw, inWire: I * I * Rw, short };
@@ -258,7 +269,7 @@
   const smokeStart = () => ({ t: 0, T: 20, Tcore: 20, smoke: false, open: false });
   function smokeStep(s, p, dt) {
     const turns = num(p.turns, 0), A = Math.PI * BOLT.wire * BOLT.wire / 4, len = Math.max(0.01, wireLen(turns) - BOLT.tails), Cc = 8960 * 385 * A * len, solid = p.core && p.core !== "straw";
-    const wide = Math.min(BOLT.L, Math.max(turns, 1) * 0.00043), S = Math.PI * 0.0088 * wide, Cb = solid ? (p.core === "alu" ? 8.5 : 12.6) : 0.5, n = Math.max(1, Math.ceil(dt / 0.02)), h = dt / n;      // J/K of bolt; wound tight
+    const S = Math.PI * 0.0088 * Math.min(BOLT.L, Math.max(turns, 1) * 0.0012), Cb = solid ? (p.core === "alu" ? 8.5 : 12.6) : 0.5, n = Math.max(1, Math.ceil(dt / 0.02)), h = dt / n;      // J/K of bolt; the turns are spread along it, each feeds the 1.2 mm nearest to it
     for (let i = 0; i < n; i++) {
       const P = s.open || !turns ? 0 : p.I * p.I * RHOCU(s.T) * len / A, to = 300 * S * (s.T - s.Tcore), air = 15 * S * (s.T - 20), air2 = 15 * (solid ? 2.4e-3 : 5e-4) * (s.Tcore - 20);
       s.T += (P - to - air) / Cc * h; s.Tcore += (to - air2) / Cb * h; if (s.T >= 155) s.smoke = true; if (s.T >= 180) s.open = true;
@@ -374,7 +385,7 @@
 
   window.G8C_M2 = {
     MU0, G, rng, blockB, blocksB, blockForce, BAR, CUBE, PLATE, STRONG, cutBar, barPiece, faceStrength, strengthAt, pieceStep, pieceMass, barForce,
-    THINGS, SHEETS, orderAt, pullOn, jumpHeight, alignStart, alignStep, alignHit, clipsHeld,
+    THINGS, SHEETS, THICK, orderAt, shareOf, pullOn, jumpHeight, alignStart, alignStep, alignHit, clipsHeld,
     LOOP, wireShape, wireB, straightB, compassAngle, driftSpeed, heatStart, heatStep,
     BOLT, CORES, circuit, wireLen, tipStrength, remanent, clips, smokeStart, smokeStep, fairness, CRANE, crane, carStart, carStep,
     EARTH, magneticPole, POLES, earthField, kmBetween, walkStart, stepWalk, BOAT, boatStart, boatForce, boatStep, windDensity, standoff, kpOf, auroraLat, spaceField, edgeAt, insideField, coreTemps, REVERSAL,
