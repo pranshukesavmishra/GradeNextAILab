@@ -743,7 +743,7 @@ if (e.id === 'you' && e.phase !== 'end') { const q = u.onPlane(cam, e.x, e.y, [0
   L.register({
     id: 'g8e-orbits', grade: 8, unit: '8E', topics: ['E3'], subject: 'earth', chapter: 'Space Systems and Deep Time',
     name: 'Orbits, from a Cannon to the Galaxy', exams: ['NGSS MS-ESS1-2', 'CAST'], weight: 'Core model', is3D: true, autoplay: true, bloom: false,
-    stageHint: S => ({ station: 'Gold ring: the apple · drag to turn', holding: 'Gold ring: move the Moon', falling: 'Gold rings: speed and aim', sunmass: 'Drag to turn the view', small: 'Gold rings: place it, flick it', galaxy: 'Gold rings: carry yourself out, and up' })[S.p.setup],
+    stageHint: S => ({ station: 'Gold ring: the apple · drag to turn', holding: S.free ? 'Drag to turn the view' : 'Gold ring: move the ' + nameHold(S.p)[0], falling: 'Gold rings: speed and aim', sunmass: 'Drag to turn the view', small: S.let ? 'Drag to turn the view' : 'Gold rings: place it, flick it', galaxy: 'Gold rings: carry yourself out, and up' })[S.p.setup],
     lede: 'Fire <b>Newton’s cannon</b> a little faster each time, until a ball comes back round behind you. Take the tower away from under a cabin 400 km up and watch the scales. Switch off the pull on the Moon. Make Jupiter so heavy that it lights up. Throw a comet, and carry a pin called <b>You</b> through the Milky Way. One idea explains them all: things keep moving, and gravity bends their paths.',
     predict: PREDICT, skipWord: S => ['falling', 'holding', 'small'].includes((S || window.__R.S).p.setup) ? 'Skip the guess' : 'Just run it', plain: S => typeof PLAIN[S.p.setup] === 'function' ? PLAIN[S.p.setup](S) : PLAIN[S.p.setup], params: preset({}),
     presets: [
