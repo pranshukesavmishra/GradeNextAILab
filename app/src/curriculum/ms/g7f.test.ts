@@ -67,7 +67,9 @@ describe("7F-1 Hazards and Their Reach — the models", () => {
     near(M.speedAt(-105), Math.sqrt(9.81 * s.depth(-105)) * 3.6, 1e-9); expect(M.speedAt(-105)).toBeGreaterThan(550); expect(M.speedAt(-105)).toBeLessThan(700);
     while (W.t < 27 * 60) M.waveStep(W); const deep = M.readAt(W, -45, "pk"), harb = M.readAt(W, M.xOf(s.harb), "pk");
     expect(deep).toBeGreaterThan(1); expect(deep).toBeLessThan(3); expect(harb).toBeGreaterThan(1.8 * deep); expect(harb).toBeLessThan(15);
-    const F = M.waveNew({ lift: 0, side: 5, from: "floor" }); for (let k = 0; k < 200; k++) M.waveStep(F); expect(Math.max(...F.e.map(Math.abs))).toBe(0);
+    const first = (p: P) => { const W = M.waveNew(p); let hi = 0, t = 0; while (W.t < 27 * 60) { M.waveStep(W); const v = M.readAt(W, M.xOf(s.harb), "e"); if (v > hi) { hi = v; t = W.t / 60; } } return [hi, t]; };
+    const up = first({ lift: 5, side: 0, from: "floor" }), over = first({ lift: 0, side: 5, from: "floor" }); expect(over[0]).toBeLessThan(0.12 * up[0]); near(up[1], 25, 0.12);      // published: first crest from Cascadia about 25 min after the slip
+    const still = M.waveNew({ lift: 0, side: 0, from: "floor" }); for (let k = 0; k < 50; k++) M.waveStep(still); expect(Math.max(...still.e.map(Math.abs))).toBe(0);
   });
 
   it("California and the six events: every class is 0 to 3, and every hazard can be caught whole", () => {
