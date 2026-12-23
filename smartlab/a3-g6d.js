@@ -241,4 +241,21 @@
     /* 0 day … 1 night: the ground goes dark and its towns light up; a band of dusk lies along the horizon ahead and to the right */
     m.night = v => { U.ng.value = clamp(v, 0, 1); const L = K.sc.sun; if (L._k0 == null) L._k0 = L.intensity; L.intensity = L._k0 * (1 - 0.72 * U.ng.value); return m; }; return m;
   };
+
+  /* the cloud over your head, seen from the ground: a layer that thickens and darkens. .set({ cover 0…1, dark 0…1, rain 0…1,
+     t, e, n: how far it has drifted }); it also dims the Sun that lights the scene, as a real layer does */
+  A3.overcast = (K, o) => {
+    o = Object.assign({ r: 43, sun: [0, 0, 1] }, o); const T = K.T, U = { cv: { value: 0.2 }, dk: { value: 0 }, rn: { value: 0 }, off: { value: new T.Vector2() }, sun: { value: o.sky ? o.sky.sunDir : new T.Vector3(...o.sun) }, day: { value: 1 } };
+    const m = new T.Mesh(new T.SphereGeometry(o.r, 48, 32), new T.ShaderMaterial({ side: T.BackSide, transparent: true, depthWrite: false, toneMapped: false, uniforms: U, vertexShader: 'varying vec3 vD; void main(){ vD = (modelMatrix * vec4(position, 1.0)).xyz - cameraPosition; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: `precision highp float; varying vec3 vD; uniform float cv, dk, rn, day; uniform vec2 off; uniform vec3 sun; float hs(vec2 p){ p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x * 7.13 + p.y * 3.7); } float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hs(i), hs(i + vec2(1, 0)), f.x), mix(hs(i + vec2(0, 1)), hs(i + vec2(1, 1)), f.x), f.y); }
+        float fb(vec2 p, float w){ float s = 0.0, a = 0.5, q = 0.0; for (int i = 0; i < 6; i++) { float k = clamp(1.7 - w, 0.0, 1.0); s += a * mix(0.5, n(p), k); q += a; a *= 0.52; p = mat2(0.8, 0.6, -0.6, 0.8) * p * 2.07 + 13.1; w *= 2.07; } return s / q; }
+        void main(){ vec3 d = normalize(vD); float z = d.z; vec3 fogc = mix(vec3(0.70, 0.75, 0.80), vec3(0.42, 0.46, 0.51), dk) * mix(0.10, 1.0, day); if (z < 0.004) { float k = rn * 0.80 * smoothstep(-0.30, 0.0, z); gl_FragColor = vec4(fogc, k); return; }
+          vec2 p = d.xy / (z + 0.045) * 1.25 + off; float w = 0.010 / (z + 0.02), a = fb(p, w), b = fb(p + normalize(sun.xy + 1e-4) * 0.30, w), edge = 0.74 - 0.60 * cv, den = smoothstep(edge, edge + mix(0.13, 0.30, cv), a), lay = smoothstep(0.55, 1.0, cv); den = max(den, lay * 0.985);
+          float g0 = max(dot(d, sun), 0.0), lum = clamp(0.62 + (a - b) * 2.6 + 0.25 * (1.0 - den), 0.25, 1.15), base = mix(mix(1.02, 0.80, den), 0.62, lay); vec3 c = vec3(0.93, 0.96, 1.0) * mix(base * (0.62 + 0.42 * lum), (0.46 + 0.62 * a) * (1.0 - 0.52 * dk), max(lay, dk)); c = mix(c, c * vec3(0.82, 0.90, 1.02), dk * 0.6);
+          float lowS = smoothstep(0.35, 0.05, sun.z); c += vec3(1.0, 0.62, 0.34) * pow(g0, 3.0) * 0.34 * lowS * (1.0 - dk * 0.8); c += vec3(1.0, 0.95, 0.85) * pow(g0, 24.0) * 0.30 * (1.0 - lay); c = mix(fogc, c, smoothstep(0.0, mix(0.10, 0.34, rn), z)); c *= mix(0.10, 1.0, day);
+          gl_FragColor = vec4(c, max(den * smoothstep(0.0, 0.05, z), max(rn * 0.9, lay * 0.97) * smoothstep(0.30, 0.0, z))); }` }));
+    m.renderOrder = -9; m.frustumCulled = false; K.root.add(m); m.u = U;
+    m.set = s => { U.cv.value = clamp(s.cover, 0, 1); U.dk.value = clamp(s.dark || 0, 0, 1); U.rn.value = clamp(s.rain || 0, 0, 1); U.off.value.set(s.e || 0, s.n || 0); if (s.day != null) U.day.value = clamp(s.day, 0, 1); const L = K.sc.sun; if (L._k0 == null) L._k0 = L.intensity; L.intensity = L._k0 * (1 - 0.88 * sm(0.45, 0.95, U.cv.value)) * (s.day == null ? 1 : 0.04 + 0.96 * U.day.value); return m; };
+    return m;
+  };
 })();
