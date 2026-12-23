@@ -8,3 +8,4 @@ app/src/sims/**/_*.test.ts
 smartlab/node_modules/
 smartlab/_preview*.html
 smartlab/*.png
+smartlab/_shots/
