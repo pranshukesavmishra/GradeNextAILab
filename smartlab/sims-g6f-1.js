@@ -776,7 +776,7 @@
       P.clip(() => {
         P.hline(0, 'rgba(201,212,234,.35)');
         const pts = rows.filter(r => r.y >= 1850).map(r => [r.y, R.T[r.y - 1750]]);
-        P.line(pts, 'rgba(255,138,128,.25)', 1.5); P.line(pts.filter(q => q[0] <= S.year), '#FF8A80', 2.4);
+        if (!window.A3.ask.late(S)) P.line(pts, 'rgba(255,138,128,.25)', 1.5); P.line(pts.filter(q => q[0] <= S.year), '#FF8A80', 2.4);
         HADCRUT.forEach(([y, v]) => P.dot(y, v, 4, '#FFD66B', '#0B0F18'));
         P.vline(S.year, 'rgba(255,255,255,.4)', [3, 3]);
       });
@@ -786,7 +786,7 @@
     const Kk = K.plotKey(g, items), t1 = p.kick === 'orbit' ? 5 : 4, pts = R.pts.filter(q => q[0] >= 0.03), ys = pts.flatMap(q => [q[1], q[2]]), lo = Math.min(0, ...ys), hi = Math.max(0.05, ...ys);
     const lab = v => ({ '-1': '0.1', 0: '1', 1: '10', 2: '100', 3: '1k', 4: '10k', 5: '100k' })[Math.round(v)] || '';
     const P = g.Plot({ xmin: -1.5, xmax: t1, ymin: lo - (hi - lo) * 0.08, ymax: hi + (hi - lo) * 0.12, pad: { t: Kk.t }, xlabel: 'years after the push', ylabel: '°C', xticks: [-1, 0, 1, 2, 3, 4, 5].filter(v => v <= t1), xfmt: lab, yfmt: v => v.toFixed(Math.abs(hi - lo) < 0.2 ? 2 : 1) }).frame();
-    P.clip(() => { P.hline(0, 'rgba(201,212,234,.35)'); const lg = q => [Math.log10(q[0]), q[1]]; P.line(pts.map(q => [Math.log10(q[0]), q[2]]), '#8FB4FF', 2); P.line(pts.map(lg), 'rgba(255,138,92,.3)', 1.4); P.line(pts.filter(q => q[0] <= S.tk).map(lg), '#FF8A5C', 2.5); P.vline(S.logt, 'rgba(255,255,255,.4)', [3, 3]); });
+    P.clip(() => { P.hline(0, 'rgba(201,212,234,.35)'); const lg = q => [Math.log10(q[0]), q[1]]; P.line(pts.filter(q => q[0] <= S.tk).map(q => [Math.log10(q[0]), q[2]]), '#8FB4FF', 2); if (!window.A3.ask.late(S)) P.line(pts.map(lg), 'rgba(255,138,92,.3)', 1.4); P.line(pts.filter(q => q[0] <= S.tk).map(lg), '#FF8A5C', 2.5); P.vline(S.logt, 'rgba(255,255,255,.4)', [3, 3]); });
     Kk.draw(P);
   }
   const JARBAR = {};
@@ -864,24 +864,24 @@
     if (p.setup === 'budget') {
       const o = budgetOpts(p), f = fluxes(o, S.B.T);
       return [
-        { label: 'Sunlight arriving S₀/4', value: f.Q.toFixed(1), unit: 'W/m²', hint: 'S₀ spread over the whole sphere' },
-        { label: 'Reflected α·S₀/4', value: f.reflected.toFixed(1), unit: 'W/m²', hint: 'albedo ' + f.A.ap.toFixed(3) },
-        { label: 'Absorbed', value: f.asr.toFixed(1), unit: 'W/m²', flag: 'accent' },
-        { label: 'Heat to space (1 − ε/2)σT⁴', value: f.olr.toFixed(1), unit: 'W/m²', hint: 'ε = ' + f.E.e.toFixed(3) },
-        { label: 'Imbalance in − out', value: (f.N >= 0 ? '+' : '') + f.N.toFixed(2), unit: 'W/m²', flag: Math.abs(f.N) < 0.05 ? 'ok' : 'warn' },
+        { label: 'Sunlight arriving', value: f.Q.toFixed(1), unit: 'W/m²', hint: 'spread over the whole Earth, day and night' },
+        { label: 'Sent straight back', value: f.reflected.toFixed(1), unit: 'W/m²', hint: (f.A.ap * 100).toFixed(0) + ' % of the sunlight' },
+        { label: 'Sunlight kept', value: f.asr.toFixed(1), unit: 'W/m²', flag: 'accent' },
+        { label: 'Heat to space', value: f.olr.toFixed(1), unit: 'W/m²', hint: 'infrared light' },
+        { label: 'In minus out', value: (f.N >= 0 ? '+' : '') + f.N.toFixed(2), unit: 'W/m²', flag: Math.abs(f.N) < 0.05 ? 'ok' : 'warn' },
         { label: 'Surface temperature', value: (S.B.T - 273.15).toFixed(2), unit: '°C', flag: 'accent', hint: 'settles at ' + cdeg(S.Teq) },
-        { label: 'Temperature seen from space', value: (f.Te - 273.15).toFixed(1), unit: '°C', hint: '(OLR/σ)^¼' },
-        { label: 'Greenhouse effect σT⁴ − OLR', value: f.G.toFixed(0), unit: 'W/m²' },
-        { label: 'Response time C/λ', value: respTime(o, S.B.T).toFixed(1), unit: 'years', hint: 'the ocean’s ' + p.mix + ' m must warm too' },
-        { label: 'Clouds: sunlight / heat', value: f.cloudSW.toFixed(0) + ' / +' + f.cloudLW.toFixed(0), unit: 'W/m²', hint: 'net ' + (f.cloudSW + f.cloudLW).toFixed(0) }
+        { label: 'Temperature seen from space', value: (f.Te - 273.15).toFixed(1), unit: '°C', hint: 'colder, from high in the air' },
+        { label: 'Heat held back', value: f.G.toFixed(0), unit: 'W/m²' },
+        { label: 'Time to respond', value: respTime(o, S.B.T).toFixed(1), unit: 'years', hint: 'the ocean’s ' + p.mix + ' m must warm too' },
+        { label: 'Clouds: cool / warm by', value: f.cloudSW.toFixed(0) + ' / +' + f.cloudLW.toFixed(0), unit: 'W/m²', hint: 'net ' + (f.cloudSW + f.cloudLW).toFixed(0) }
       ];
     }
     if (p.setup === 'tyndall') {
       const T = S.tube, g2 = GASES[p.gas];
       return [
         { label: 'Gas', value: g2.f, hint: g2.name },
-        { label: 'Amount u = p·L', value: (T.u * 1000).toFixed(1), unit: 'atm·mm' },
-        { label: 'Radiation through the windows', value: (T.reach * 100).toFixed(1), unit: '%', hint: p.win === 'glass' ? 'glass stops beyond 2.7 µm' : 'rock salt passes to 16 µm' },
+        { label: 'Gas the heat must cross', value: (T.u * 1000).toFixed(1), unit: 'atm·mm' },
+        { label: 'Heat the windows let in', value: (T.reach * 100).toFixed(1), unit: '%', hint: p.win === 'glass' ? 'glass stops beyond 2.7 µm' : 'rock salt passes to 16 µm' },
         { label: 'Stopped by the gas', value: (T.frac * 100).toFixed(2), unit: '%', flag: 'accent' },
         { label: 'Galvanometer', value: S.needle.toFixed(1), unit: '°' },
         { label: 'Thermopile', value: T.mV.toFixed(3), unit: 'mV' },
@@ -892,12 +892,12 @@
       const rA = S.JA.a - 273.15 - JAR.room, rB = S.JB.a - 273.15 - JAR.room;
       return [
         { label: 'Time', value: (S.JA.t / 60).toFixed(1), unit: 'min', hint: 'time-lapse ×' + p.pace },
-        { label: 'Light on the cards', value: (p.src2 === 'sun' ? 1000 : p.src2 === 'lamp' ? lampI(p.dist, p.watts) : 0).toFixed(0), unit: 'W/m²', hint: p.src2 === 'lamp' ? '∝ 1/d²' : '' },
+        { label: 'Light on the cards', value: (p.src2 === 'sun' ? 1000 : p.src2 === 'lamp' ? lampI(p.dist, p.watts) : 0).toFixed(0), unit: 'W/m²', hint: p.src2 === 'lamp' ? 'twice as far, a quarter as bright' : '' },
         { label: 'Jar A air', value: (S.JA.a - 273.15).toFixed(2), unit: '°C', hint: '+' + rA.toFixed(2) },
         { label: 'Jar B air', value: (S.JB.a - 273.15).toFixed(2), unit: '°C', hint: '+' + rB.toFixed(2) },
-        { label: 'B − A', value: (rB - rA >= 0 ? '+' : '') + (rB - rA).toFixed(2), unit: '°C', flag: 'accent' },
+        { label: 'B − A', value: sg(rB - rA, 2), unit: '°C', flag: 'accent' },
         { label: 'Card A / card B', value: (S.JA.b - 273.15).toFixed(1) + ' / ' + (S.JB.b - 273.15).toFixed(1), unit: '°C' },
-        { label: 'Heat-trapping of B’s gas ε', value: gasEps(p.gasB, S.JB.b, JAR.path).toFixed(3), hint: 'over the 22 cm of the jar' }
+        { label: 'Heat rays B’s gas stops', unit: '%', value: (gasEps(p.gasB, S.JB.b, JAR.path) * 100).toFixed(1), hint: 'over the 22 cm of the jar' }
       ];
     }
     if (p.setup === 'feedback') {
@@ -907,8 +907,8 @@
         { label: 'Global mean', value: m.toFixed(2), unit: '°C', flag: 'accent', hint: (m - S.base.mean >= 0 ? '+' : '') + (m - S.base.mean).toFixed(2) + ' from the start' },
         { label: 'Ice edge', value: iceEdge(T).toFixed(1), unit: '°', hint: 'where it is −10 °C' },
         { label: 'Equator / pole', value: T[0].toFixed(1) + ' / ' + T[EBM.N - 1].toFixed(1), unit: '°C' },
-        { label: 'CO₂ push 5.35 ln(C/280)', value: (5.35 * Math.log(p.fco2 / 280)).toFixed(2), unit: 'W/m²' },
-        { label: 'Warming for 2 × CO₂', value: fbLedger(S).toFixed(2), unit: '°C', hint: 'with these parts working' }
+        { label: 'Extra heat held by CO₂', value: (5.35 * Math.log(p.fco2 / 280)).toFixed(2), unit: 'W/m²' },
+        { label: 'Warming for 2 × CO₂', later: true, value: fbLedger(S).toFixed(2), unit: '°C', hint: 'with these parts working' }
       ];
     }
     if (p.setup === 'causes') {
@@ -920,7 +920,7 @@
         { label: 'Human push', value: (F.co2Fossil + F.co2Cement + F.co2Land + F.ch4 + F.n2o + F.other + F.aerosol + F.albedo).toFixed(2), unit: 'W/m²', flag: 'accent' },
         { label: 'Model warming', value: sg(C.T, 2), unit: '°C', flag: 'accent' },
         { label: 'Measured (decade)', value: lerpT(HADCRUT, S.year).toFixed(2), unit: '°C', hint: 'HadCRUT5' },
-        { label: 'Model 2011–2020', value: meanYears(S.run.rows, S.run.T, 2011, 2020).toFixed(2), unit: '°C', hint: 'measured 1.09' }
+        { label: 'Model 2011–2020', later: true, value: meanYears(S.run.rows, S.run.T, 2011, 2020).toFixed(2), unit: '°C', hint: 'measured 1.09' }
       ];
     }
     const R = S.kick, now = kickAt(R, S.tk);
@@ -929,8 +929,8 @@
       { label: 'Push now', value: now[3].toFixed(2), unit: 'W/m²' },
       { label: 'Upper ocean & air', value: now[1].toFixed(3), unit: '°C', flag: 'accent' },
       { label: 'Deep ocean', value: now[2].toFixed(3), unit: '°C' },
-      { label: 'Biggest change', value: R.peak.toFixed(3), unit: '°C', hint: 'after ' + ago(R.peakT) },
-      { label: 'Fastest rate', value: R.maxRate.toFixed(2), unit: '°C/century' }
+      { label: 'Biggest change', later: true, value: R.peak.toFixed(3), unit: '°C', hint: 'after ' + ago(R.peakT) },
+      { label: 'Fastest rate', later: true, value: R.maxRate.toFixed(2), unit: '°C/century' }
     ];
   }
   function equation(S) {
@@ -1033,7 +1033,7 @@
       { group: 'Set-up', items: [
         { key: 'setup', type: 'select', label: 'Experiment', restructure: true, rebuild: true, options: SETUPS } ] },
       { group: 'The Sun and the planet', when: is('budget'), items: [
-        { key: 'S0', label: 'Sunlight at the Earth’s distance <i>S</i>₀', min: 500, max: 2700, step: 1, unit: 'W/m²', restructure: R_ },
+        { key: 'S0', label: 'Sunlight at the Earth’s distance', min: 500, max: 2700, step: 1, unit: 'W/m²', restructure: R_ },
         { key: 'cloud', label: 'Cloud cover', min: 0, max: 100, step: 1, unit: '%', restructure: R_ },
         { key: 'ice', label: 'Ice and snow cover', min: 0, max: 100, step: 0.5, unit: '%', restructure: R_ },
         { key: 'land', type: 'select', label: 'The land is', restructure: R_, options: [{ value: 'today', label: 'as today' }, { value: 'forest', label: 'all forest' }, { value: 'crops', label: 'all farmland' }, { value: 'desert', label: 'all desert' }] } ] },
@@ -1108,7 +1108,7 @@
       { title: S => ({ budget: 'The surface warming to its balance', tyndall: 'The cube’s radiation, and what the gas takes', jars: 'The two jars, minute by minute', feedback: 'Temperature from the equator to the pole', causes: 'The model against the thermometers', timescales: 'After the push, on a clock of powers of ten' })[S.p.setup],
         draw: (S, g) => window.A3.ask.plot(S, g, () => plot1(S, g)) },
       { title: S => ({ budget: 'In and out against temperature: they cross at the balance', tyndall: S.p.land2 === 'gwp' ? 'How long each gas stays, and how much it warms' : 'Every gas, from a trace to a full tube', jars: 'What decides the jar’s warming', feedback: 'Turn the Sun down, then up: two climates for one Sun', causes: 'What caused the warming of 2010–2019', timescales: 'How long, and how big: changes in the record' })[S.p.setup],
-        draw: (S, g) => window.A3.ask.plot(S, g, () => plot2(S, g)) }
+        draw: (S, g) => window.A3.ask.plot(S, g, () => plot2(S, g), true) }
     ],
     readouts: S => hush(S, readouts(S)), equation: S => held(S) ? 'predict first' : equation(S), eqNote: S => held(S) ? '' : EQ_NOTE(S),
 

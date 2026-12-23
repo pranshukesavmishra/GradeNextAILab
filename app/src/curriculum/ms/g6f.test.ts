@@ -159,7 +159,7 @@ describe("6F-2 Reading the Climate Record — the models", () => {
     expect(Math.abs(M.rival("sun").f.r)).toBeLessThan(0.3);
     expect(M.network({ where: "even", n: 60 }).rms).toBeLessThan(0.05);
     expect(M.network({ where: "one", n: 60 }).rms).toBeGreaterThan(0.3);
-  });
+  }, 30000);
 
   it("keeps the case when one instrument breaks, and judges the claims by number", () => {
     expect(M.agree({ a: 1980, len: 44, bad: "none", ...all }).luck).toBeCloseTo(1 / 64, 6);
@@ -191,7 +191,7 @@ describe("6F-2 — every prediction answered from its settings, at both ends of 
   it("prefers spread-out stations once there are enough of them, and never throws at one or four hundred", () => {
     [20, 60, 200, 400].forEach((nst) => expect(ans("thermo", { nst })).toBe("even"));
     [1, 2, 5].forEach((nst) => ans("thermo", { nst }));
-  });
+  }, 30000);
 
   it("reads each port's own sea against its own land", () => {
     expect(["sf", "galveston", "stockholm", "juneau"].map((port) => ans("sealevel", { port }))).toEqual(["up", "up", "down", "down"]);

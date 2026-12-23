@@ -189,8 +189,10 @@
       try { drawIt(); } finally { K0.header = h0; G.scene = s0; G.labels = l0; }
     },
     /* the page around the stage says nothing either */
-    hush: (S, list) => A3.ask.held(S) ? list.map(r => ({ label: r.label, value: '?' })) : list,
-    plot: (S, g, draw) => { if (!A3.ask.held(S)) return draw(); const c = g.ctx; c.save(); c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = 'rgba(150,170,210,.25)'; c.font = '700 64px ' + SANS; c.fillText('?', g.w / 2, g.h / 2 - 18); c.fillStyle = '#A9B6D3'; c.font = '500 13px ' + SANS; c.fillText('Predict first. The graph appears with your answer.', g.w / 2, g.h / 2 + 32, g.w - 20); c.restore(); }
+    late: S => ['ask', 'run'].includes(A3.ask.state(S)),
+    /* a readout marked `later` tells the end of the story: it waits for the student's test */
+    hush: (S, list) => A3.ask.held(S) ? list.map(r => ({ label: r.label, value: '?' })) : A3.ask.late(S) ? list.map(r => r.later ? { label: r.label, value: '—', hint: 'after your test' } : r) : list,
+    plot: (S, g, draw, end) => { const h = A3.ask.held(S); if (!h && !(end && A3.ask.late(S))) return draw(); const c = g.ctx; c.save(); c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = 'rgba(150,170,210,.25)'; c.font = '700 64px ' + SANS; c.fillText('?', g.w / 2, g.h / 2 - 18); c.fillStyle = '#A9B6D3'; c.font = '500 13px ' + SANS; c.fillText(h ? 'Predict first. The graph appears with your answer.' : 'This graph shows the whole answer. It appears when your test is done.', g.w / 2, g.h / 2 + 32, g.w - 20); c.restore(); }
   };
   /* inside a lab stage: meters and monitors show "?" while the question is open. Their second line is left out: it is too small to read, and the readouts carry it. */
   function veilKit(K) {
