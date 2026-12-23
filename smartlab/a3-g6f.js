@@ -1,11 +1,11 @@
 /* ============================================================
    A3 · GRADE 6 UNIT F — GL3 apparatus and places for the climate labs.
-   window.A3.<name> = (K, o) => group. Sizes in metres unless a landscape
+   window.A3_6F.<name> = (K, o) => group. Sizes in metres unless a landscape
    says otherwise. Read with docs/GL3_GUIDE.md.
    ============================================================ */
 (function () {
   'use strict';
-  const A3 = (window.A3 = window.A3 || {}), TAU = Math.PI * 2, clamp = (v, a, b) => v < a ? a : v > b ? b : v, lerp = (a, b, t) => a + (b - a) * t;
+  const A3 = (window.A3_6F = window.A3_6F || {}), TAU = Math.PI * 2, clamp = (v, a, b) => v < a ? a : v > b ? b : v, lerp = (a, b, t) => a + (b - a) * t;
   const SANS = '"IBM Plex Sans",sans-serif', MONO = '"IBM Plex Mono",monospace';
   const rng = seed => { let a = seed | 0; return () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; };
   const hash2 = (i, j) => { let t = (Math.imul(i, 374761393) + Math.imul(j, 668265263)) | 0; t = Math.imul(t ^ t >>> 13, 1274126177); return ((t ^ t >>> 16) >>> 0) / 4294967296; };
@@ -49,7 +49,7 @@
   /* a flat monitor on a foot; .paint(key, fn) */
   A3.monitor = (K, o) => {
     const g = K.group(o), w = o.w || .24, h = o.h || .15, b = K.group({ in: g, at: [0, 0, h / 2 + .03] }); b.rotation.x = -.10; K.box([w + .012, .014, h + .012], 'plastic', { in: b, m: { color: '#1B1F26' }, bevel: .004 });
-    const s = K.screen(w, h, { in: b, at: [0, -.0077, 0], rot: [Math.PI / 2, 0, 0], px: o.px || 1024 }); K.box([.03, .012, .06], 'aluminium', { in: g, at: [0, .02, .03], bevel: .003 }); K.box([w * .5, .10, .006], 'aluminium', { in: g, at: [0, .025, .003], bevel: .002 }); K.keep(b, w, .02, h); g.paint = (k, fn) => VEIL && !o.open ? s.paint('?veil', (x, W, H) => { x.fillStyle = '#0C1420'; x.fillRect(0, 0, W, H); x.fillStyle = '#4A5F85'; x.font = '700 ' + H * .6 + 'px ' + SANS; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('?', W / 2, H * .54); }) : s.paint(k, fn); g.face = b; return g;
+    const s = K.screen(w, h, { in: b, at: [0, -.0077, 0], rot: [Math.PI / 2, 0, 0], px: o.px || 1024 }); K.box([.03, .012, .06], 'aluminium', { in: g, at: [0, .02, .03], bevel: .003 }); K.box([w * .5, .10, .006], 'aluminium', { in: g, at: [0, .025, .003], bevel: .002 }); K.keep(b, w, .02, h); g.paint = (k, fn) => VEIL && !o.open ? s.paint('?veil', (x, W, H) => { x.fillStyle = '#0C1420'; x.fillRect(0, 0, W, H); x.fillStyle = '#4A5F85'; x.font = '700 ' + H * .6 + 'px ' + SANS; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('?', W / 2, H * .54); }) : s.paint(k, (x, W, H) => { x.textAlign = 'left'; fn(x, W, H); }); g.face = b; return g;
   };
 
   /* layered ground on the cut faces of a K.terrain block: topsoil, then beds of rock that wander a little */
@@ -145,7 +145,7 @@
   };
   /* a nest box with its front swung away, moss, cup and room for chicks */
   A3.nestBox = (K, o) => {
-    const g = K.group(o), w = .13, d = .13, h = .22, m = { color: '#C9A27A' }; K.box([w, .012, h], 'wood', { in: g, at: [0, d / 2, h / 2], m }); [-1, 1].forEach(s => K.box([.012, d, h], 'wood', { in: g, at: [s * w / 2, 0, h / 2], m })); K.box([w + .01, d + .01, .012], 'wood', { in: g, at: [0, 0, .004], m }); K.box([w + .05, d + .06, .014], 'wood', { in: g, at: [0, -.01, h + .012], rot: [.16, 0, 0], m: { color: '#8F6B4A' } }); const f = K.group({ in: g, at: [-w / 2 - .006, -d / 2, 0], rot: [0, 0, -1.95] }); const pl = new K.T.Shape(); pl.moveTo(0, .01); pl.lineTo(w, .01); pl.lineTo(w, h); pl.lineTo(0, h); pl.closePath(); const ho = new K.T.Path(); ho.absarc(w / 2, h * .74, .016, 0, TAU); pl.holes.push(ho); K.mesh(new K.T.ExtrudeGeometry(pl, { depth: .012, bevelEnabled: false }).rotateX(Math.PI / 2), 'wood', { in: f, at: [0, .012, 0], m });
+    const g = K.group(o), w = .13, d = .13, h = .22, m = { color: '#C9A27A' }; K.box([w, .012, h], 'wood', { in: g, at: [0, d / 2, h / 2], m }); [-1, 1].forEach(s => K.box([.012, d, h], 'wood', { in: g, at: [s * w / 2, 0, h / 2], m })); K.box([w + .01, d + .01, .012], 'wood', { in: g, at: [0, 0, .004], m }); K.box([w + .05, d + .06, .014], 'wood', { in: g, at: [0, -.01, h + .012], rot: [.16, 0, 0], m: { color: '#8F6B4A' } }); const f = K.group({ in: g, at: [w / 2 + .006, -d / 2, 0], rot: [0, 0, 2.55] }); f.scale.x = -1; const pl = new K.T.Shape(); pl.moveTo(0, .01); pl.lineTo(w, .01); pl.lineTo(w, h); pl.lineTo(0, h); pl.closePath(); const ho = new K.T.Path(); ho.absarc(w / 2, h * .74, .016, 0, TAU); pl.holes.push(ho); K.mesh(new K.T.ExtrudeGeometry(pl, { depth: .012, bevelEnabled: false }).rotateX(Math.PI / 2), 'wood', { in: f, at: [0, .012, 0], m });
     const r = rng(4), n = 360, ms = K.swarm(n, new K.T.CylinderGeometry(.0009, .0009, .035, 4), 'matt', { in: g, m: { color: '#FFFFFF' } }), q = new K.T.Quaternion(), e = new K.T.Euler(); for (let i = 0; i < n; i++) { const a = r() * TAU, R = .034 + r() * .022, z = .014 + r() * .045; e.set(Math.PI / 2 + (r() - .5) * .8, (r() - .5) * .9, a); q.setFromEuler(e); ms.at(i, Math.cos(a) * R, Math.sin(a) * R, z, 1, q); ms.tint(i, ['#5E7A34', '#7A8F44', '#B59B6A', '#8C7248'][i % 4]); } ms.done(); K.lathe([[0, .022], [.022, .026], [.034, .042], [.040, .062], [.046, .062], [.056, .03], [.056, .010], [0, .010]], 'matt', { in: g, m: { color: '#6E6038', bumpMap: K.tex.soil(), bumpScale: 4 } }); g.floor = .030; return g;
   };
   /* a spiny lizard, nose to +x, s = body length without the tail */
