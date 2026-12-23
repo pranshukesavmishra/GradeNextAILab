@@ -319,7 +319,7 @@
     cell: 'rbc', sph: 0, dcap: 4, transit: 0.75, llen: 0, diam: 10, myelin: true, clen: 100, hlen: 0.7, hden: 100,
     tissue: 'muscle', freq: 1, volt: 8, lcsa: Math.log10(0.2), ftype: 'fast', strips: 0, rh: 40, airTs: 22, load: 2000, csaT: 60, digest: false,
     pHl: 2, gel: 150, hco3: 3, bite: 8, waves: 3, knock: 'none', lapse: 900,
-    organ: 'lungs', act: 'rest', pure: false, drink: true, meals: true, airT: 22, mass: 70, fatPct: 17, say: ''
+    organ: 'lungs', act: 'rest', pure: false, drink: true, meals: true, airT: 22, mass: 70, fatPct: 17
   };
   const SETUP_DEFAULTS = { hierarchy: {}, special: {}, tissues: {}, organs: { lapse: 900 }, systems: {} };
   function preset(o) { return Object.assign({}, BASE, SETUP_DEFAULTS[o.setup || BASE.setup] || {}, o, { pre: 1, auto: 0 }); }   // auto: only the page's own first settings take a tab's defaults; a problem or a preset keeps what it says
@@ -330,12 +330,12 @@
   function setup(S) {
     S._places = null;                                   // a fresh start: the labels find their places again
     const p = S.p, first = S._lastSetup === undefined, fresh = p.pre;
-    if (first ? p.auto && p.setup !== BASE.setup : (!p.pre && S._lastSetup !== p.setup)) Object.assign(p, SETUP_DEFAULTS[p.setup] || {}, { say: '' });
-    p.pre = 0; p.auto = 0; S._lastSetup = p.setup; const newSetup = S._lastS !== p.setup; S._lastS = p.setup; if (window.A3_6B) window.A3_6B.quiz.sync(S, askKey(p), fresh || newSetup); S.race = 0; S.snap = false;     // a new question: a new prediction
+    if (first ? p.auto && p.setup !== BASE.setup : (!p.pre && S._lastSetup !== p.setup)) Object.assign(p, SETUP_DEFAULTS[p.setup] || {});
+    p.pre = 0; p.auto = 0; S._lastSetup = p.setup; const newSetup = S._lastS !== p.setup; S._lastS = p.setup; if (window.A3_6B) window.A3_6B.ask.sync(S, askKey(p), fresh || newSetup); S.race = 0; S.snap = false;     // a new question: a new prediction
     if (p.setup === 'hierarchy') p.zoom = clamp(p.zoom, ZMIN[p.path], ZMAX[p.path]);
     S.ts = 0; S.hist = []; S._lastRec = -1; S.beat = 0; S.flow = 0;
     S.meal = null; S.bodyR = null; S.lt = 0;
-    if (p.setup === 'tissues') { S.trace = []; S.tw = 0; S.reading = 0; }
+    if (p.setup === 'tissues') { S.trace = []; S.tw = 0; S.reading = tewl(p.strips, p.rh, p.airTs); if (fresh || newSetup) { if (p.tissue === 'skin' || S._goal == null) { S._goal = p.strips || 20; p.strips = 0; S.reading = tewl(0, p.rh, p.airTs); } S.snap = false; if (p.load / p.csaT > utsOf(p.digest)) p.load = 0; } }
     if (p.setup === 'organs') { const E = effective(p); S.meal = mealRun(p.bite, E.waves, E.muscle, 7); S.mealNormal = mealRun(p.bite, 3, 1, 7); }
     if (p.setup === 'systems') { S.bodyR = bodyRun(p); S.lt = 0; }
     if (!S.cam || S.camFor !== p.setup) { S.cam = Camera({ theta: -1.45, phi: 0.2, dist: 2, target: [0, 0, 0], fov: 0.62 }); S.cam.minDist = 0.05; S.cam.maxDist = 80; S.camFor = p.setup; }
@@ -344,7 +344,7 @@
   function step(S, dt) {
     const p = S.p; if (S._ask !== askKey(p)) { setup(S); return; }
     S.beat = 0.5 - 0.5 * Math.cos((S.t || 0) * TAU * 1.2); S.flow = ((S.t || 0) * 0.25) % 1;
-    if (wait(S)) { S.ran = 0; return; } S.ran = (S.ran || 0) + dt; S.race = Math.min(400, (S.race || 0) + dt / 2.6); if (p.setup === 'tissues' && p.tissue === 'tendon') { if (p.load / p.csaT > utsOf(p.digest)) S.snap = true; else if (p.load < 300) S.snap = false; }
+    S.ran = (S.ran || 0) + dt; S.race = Math.min(400, (S.race || 0) + dt / 2.6); if (p.setup === 'tissues' && p.tissue === 'tendon') { if (p.load / p.csaT > utsOf(p.digest)) S.snap = true; else if (p.load < 300) S.snap = false; }
     if (p.setup === 'special') S.ts += dt;
     else if (p.setup === 'tissues') {
       if (p.tissue === 'muscle') {
@@ -371,7 +371,7 @@
   const g3 = () => window.A3_6B ? window.A3_6B.GL() : null, a3 = () => window.A3_6B, uni = (a, b, u) => a.map((x, i) => x + (b[i] - x) * u);
 
   /* ---------- the question of each set-up, and what counts as its evidence (A3.quiz) ---------- */
-  const Q = S => a3() && S._lastS === S.p.setup ? a3().quiz.get(S, question, evidence) : null, said = S => S.p.say === '' || S.p.say == null ? -1 : +S.p.say, wait = S => { const A = Q(S); return !!A && said(S) < 0; };
+  const Q = S => a3() && S._lastS === S.p.setup ? a3().ask.get(S, question, evidence) : null, said = S => S.ran > 0 ? 0 : -1, wait = S => { const A = Q(S); return !!A && said(S) < 0; };
   const levelNow = p => { const Z = zoomAt(p.path, p.zoom); return Z.t > 0.5 && Z.b ? Z.i + 1 : Z.i; };
   const failBand = t => t == null ? 4 : t < 90 ? 0 : t < 3420 ? 1 : t < 172800 ? 2 : 3;
   function question(S) {
@@ -384,11 +384,11 @@
     }
     if (p.setup === 'tissues') {
       if (p.tissue === 'muscle') { const k = peakForce(p) / Math.max(1e-12, peakForce(Object.assign({}, p, { freq: 0.5 }))); return p.freq >= 2 ? { q: 'One shock gives one twitch. How hard will it pull at ' + p.freq + ' shocks a second?', o: ['the same', 'up to twice', 'more than twice'], a: k < 1.1 ? 0 : k <= 2 ? 1 : 2, k } : { q: 'One shock at ' + p.volt.toFixed(1) + ' volts. Will every fibre in the muscle pull?', o: ['nearly all', 'some of them', 'none'], a: recruit(p.volt) > 0.9 ? 0 : recruit(p.volt) > 0.05 ? 1 : 2, k }; }
-      if (p.tissue === 'skin') { const n = p.strips || 20, k = tewl(n, p.rh, p.airTs) / tewl(0, p.rh, p.airTs); return { q: 'Pull off ' + n + ' strips of tape, each with a few dead cells. How much faster will water leak out?', o: ['no faster', 'under twice', 'more than twice'], a: k < 1.1 ? 0 : k <= 2 ? 1 : 2, n, k }; }
+      if (p.tissue === 'skin') { const n = S._goal || 20, k = tewl(n, p.rh, p.airTs) / tewl(0, p.rh, p.airTs); return { q: 'Pull off ' + n + ' strips of tape, each with a few dead cells. How much faster will water leak out?', o: ['no faster', 'under twice', 'more than twice'], a: k < 1.1 ? 0 : k <= 2 ? 1 : 2, n, k }; }
       const m = utsOf(p.digest) * p.csaT / 687; return { q: 'How many people can hang from a tendon ' + p.csaT + ' mm² thick' + (p.digest ? ', its collagen eaten away,' : '') + ' before it snaps?', o: ['less than one', '1 to 5', '6 or more'], a: m < 1 ? 0 : m < 5.5 ? 1 : 2, m };
     }
     if (p.setup === 'organs') { const E = effective(p), B = barrier(E.pHl, E.gel, E.hco3); if (p.knock === 'muscle' || p.bite > 11) return { q: (p.knock === 'muscle' ? 'The stomach’s muscle is switched off.' : 'The food was swallowed in ' + p.bite + ' mm lumps.') + ' Will the meal be out of it in 4 hours?', o: ['yes', 'no, some is stuck'], a: S.meal && S.meal.left4h > 0.1 ? 1 : 0, meal: 1 }; return { q: { none: 'The stomach is full of acid. Does the acid reach its own lining?', acid: 'The acid makers are switched off. Does any acid reach the lining?', mucus: 'Aspirin thins the slime. Will acid reach the lining now?', blood: 'The blood supply is cut. Will acid reach the lining now?' }[p.knock], o: ['no, it stays safe', 'yes, it burns'], a: B.surfH > 0 ? 1 : 0 }; }
-    if (p.organ === 'none') return null; const ff = firstFail(S.bodyR), t = ff ? S.bodyR.fails[ff] : null; return { q: { heart: 'The heart stops.', lungs: 'The lungs stop.', liver: 'The liver stops.', kidneys: 'The kidneys stop.', gut: 'The stomach and gut stop.', skin: 'The sweat glands stop.' }[p.organ] + ' How long until the body fails' + (p.act === 'rest' ? '?' : ', ' + ACT[p.act].name + '?'), o: ['seconds', 'minutes', 'hours', 'days or weeks', 'never'], a: failBand(t), t, ff };
+    const ff = firstFail(S.bodyR), t = ff ? S.bodyR.fails[ff] : null; return { q: { none: 'Every organ works.', heart: 'The heart stops.', lungs: 'The lungs stop.', liver: 'The liver stops.', kidneys: 'The kidneys stop.', gut: 'The stomach and gut stop.', skin: 'The sweat glands stop.' }[p.organ] + ' How long until the body fails' + (p.act === 'rest' ? '?' : ', ' + ACT[p.act].name + '?'), o: ['seconds', 'minutes', 'hours', 'days or weeks', 'never'], a: failBand(t), t, ff };
   }
   function evidence(S, A) {
     const p = S.p, r = S.ran || 0;
@@ -400,8 +400,8 @@
   }
 
   /* ---------- the layout: the scene fills the stage, a round window floats on its right ---------- */
-  const lay = g => a3().lay(g, 1);
-  const rim = (g, Ly, t, b) => a3().rim(g, Ly, 0, t, b), wide = (f, Ly) => a3().wide(f, Ly), av = (S, Ly) => a3().quiz.avoid(S, Ly, Q(S)), box = Ly => ({ x: Ly.c[0][0] - Ly.R, y: Ly.c[0][1] - Ly.R, w: 2 * Ly.R, h: 2 * Ly.R }), near = b => [0.5, 1, 2, 5, 10, 20, 50, 100, 200, 500, 1000].reduce((u, v) => Math.abs(Math.log(v / b)) < Math.abs(Math.log(u / b)) ? v : u, 1);
+  const lay = g => a3().lay(g, 1, { over: 1 });
+  const rim = (g, Ly, t, b) => a3().rim(g, Ly, 0, t, b), wide = (f, Ly) => a3().wide(f, Ly), av = (S, Ly) => a3().ask.avoid(S, Ly, Q(S)), box = Ly => ({ x: Ly.c[0][0] - Ly.R, y: Ly.c[0][1] - Ly.R, w: 2 * Ly.R, h: 2 * Ly.R }), near = b => [0.5, 1, 2, 5, 10, 20, 50, 100, 200, 500, 1000].reduce((u, v) => Math.abs(Math.log(v / b)) < Math.abs(Math.log(u / b)) ? v : u, 1);
   const hole = (S, g, Ly, o) => a3().porthole(S, g, Object.assign({ cx: Ly.c[0][0], cy: Ly.c[0][1], R: Ly.R }, o));
 
   /* ---------- 1 · the dive: each level a scene of its own, the one above it in the window ---------- */
@@ -436,7 +436,7 @@
       G.labels(g, S, [{ at: h, text: 'pull to thicken it', sub: Ly.nar ? '' : p.diam + ' µm across', side: 't', r: 14, colour: '#FFD36B' }, { at: [-1.0, -0.1, 0.24], text: 'one long cell', sub: live ? (u >= 1 ? 'there in ' + fmtMs(t1) : 'on its way') : lenT(Lm) + ' long', side: Ly.nar ? 't' : 'b' }, { at: [Ly.nar ? 0.15 : -0.45, -0.05, Ly.nar ? -0.56 : -0.40], text: Ly.nar ? 'a chain of short cells' : 'a chain of ' + sci(nCells(Lm, p.clen)) + ' short cells', sub: live ? 'got ' + Math.max(0.1, Math.min(100, u / k * 100)).toFixed(u / k > 0.1 ? 0 : 1) + ' % of the way' : 'a gap between each two', side: 'b' }, !Ly.nar && { at: [0.98, -0.1, 0.60], text: 'muscle', sub: 'pulls when the signal comes', side: 't' }], { rect, avoid: av(S, Ly) });
       hole(S, g, Ly, { id: 'syn', key: 'syn', bg: '#0E1C28', cam: { theta: -1.46, phi: 0.16, dist: 3.0, target: [0.10, 0, 0] }, scene: { focus: [0, 0, 0], radius: 1.1, env: 0.6, key: 2.4 }, build: K => { K.fluid('#33566A', '#0B1822'); const c = a3().synapse(K); return s => c.step(s.t || 0); } }); rim(g, Ly, 'at every gap: messengers cross, 0.5 ms'); return;
     }
-    const sc = G.scene(S, 'root', K => { K.fluid('#6A4C34', '#1C120B'); const c = a3().rootHairs(K); S._rt = c; return s => c.set(s.p.hlen, s.p.hden, s.p.say === '' ? 0 : s.ts || 0); }, { id: 'root', focus: [0, 0, 0], radius: 2, env: 0.55, key: 2.6, light: [-0.4, -0.9, 0.7], frame: wide([[-1.32, -0.2, -1.05 - Math.max(0, p.hlen - 0.7) * 0.5], [1.32, 0.2, 1.42 + Math.max(0, p.hlen - 0.7) * 1.35]], Ly), view: { theta: -1.44, phi: 0.18 } }); G.draw(g, S, sc, { rect, bg: '#1C120B' }); const h = [0.2, -0.05, 0.25 + Math.max(0.05, p.hlen)], A = rootArea(p.hlen, p.hden); G.handle(g, S, h, 'hlen', { r: 13 });
+    const sc = G.scene(S, 'root', K => { K.fluid('#6A4C34', '#1C120B'); const c = a3().rootHairs(K); S._rt = c; return s => c.set(s.p.hlen, s.p.hden, s.ran > 0 ? s.ts || 0 : 0); }, { id: 'root', focus: [0, 0, 0], radius: 2, env: 0.55, key: 2.6, light: [-0.4, -0.9, 0.7], frame: wide([[-1.32, -0.2, -1.05 - Math.max(0, p.hlen - 0.7) * 0.5], [1.32, 0.2, 1.42 + Math.max(0, p.hlen - 0.7) * 1.35]], Ly), view: { theta: -1.44, phi: 0.18 } }); G.draw(g, S, sc, { rect, bg: '#1C120B' }); const h = [0.2, -0.05, 0.25 + Math.max(0.05, p.hlen)], A = rootArea(p.hlen, p.hden); G.handle(g, S, h, 'hlen', { r: 13 });
     G.labels(g, S, [{ at: h, text: p.hden < 5 ? 'pull out hairs' : 'pull the hairs', sub: Ly.nar ? '' : p.hden < 5 ? 'it has none' : p.hlen.toFixed(2) + ' mm long', side: 't', r: 14, colour: '#FFD36B' }, { at: [-0.7, -0.25, 0], text: 'a root', sub: Ly.nar ? '' : 'half a millimetre thick', side: 'l', r: 20 }, !Ly.nar && { at: [1.0, 0.0, -0.75], text: 'a grain of soil', sub: 'wet with water', side: 'b' }], { rect, avoid: av(S, Ly) });
     hole(S, g, Ly, { id: 'hair', key: 'hair', bg: '#2A1C12', cam: { theta: -1.46, phi: 0.22, dist: 3.3, target: [0.12, 0, 0.03] }, scene: { focus: [0, 0, 0], radius: 1.2, env: 0.6, key: 2.4 }, build: K => { K.fluid('#7A5A3E', '#20140C'); const c = a3().hairCell(K); return s => c.step(s.t || 0); } }); rim(g, Ly, 'one hair is one cell, drawn out');
   }
@@ -482,28 +482,29 @@
   }
 
   function drawStage(S, g) {
-    const p = S.p, K = kit(), ctx = g.ctx; if (!K || !g3() || !a3() || g.w < 160 || g.h < 160) return; const Ly = lay(g, S), A = Q(S); ctx.fillStyle = '#07090E'; ctx.fillRect(0, 0, g.w, g.h);
-    ({ hierarchy: drawDive, special: drawSpecial, tissues: drawTissue, organs: drawStomach, systems: drawBody })[p.setup](S, g, Ly); a3().quiz.pills(S, g, Ly, A); const H = headerOf(S); K.header(g, H[0], H[1]);
+    const p = S.p, K = kit(), ctx = g.ctx; if (S._ask !== askKey(p)) setup(S); if (!K || !g3() || !a3() || g.w < 160 || g.h < 160) return; const Ly = lay(g, S), A = Q(S); ctx.fillStyle = '#07090E'; ctx.fillRect(0, 0, g.w, g.h);
+    ({ hierarchy: drawDive, special: drawSpecial, tissues: drawTissue, organs: drawStomach, systems: drawBody })[p.setup](S, g, Ly); a3().ask.pills(S, g, Ly, A); const H = headerOf(S); K.header(g, H[0], H[1]);
   }
 
   /* ============================================================
      THE HEADLINE — the question, the watching, then the finding with its number
      ============================================================ */
+  const ttl = S => ({ hierarchy: 'From a living thing down to a molecule', special: { rbc: 'A red blood cell and a narrow capillary', neuron: 'A long nerve cell against a chain of short ones', root: 'A root and its hairs' }[S.p.cell], tissues: { muscle: 'A muscle wired to a shock box', skin: 'Skin, layer by layer', tendon: 'An Achilles tendon in a pulling machine' }[S.p.tissue], organs: 'A stomach, its front taken away', systems: 'One body, every organ at work' })[S.p.setup];
   function headerOf(S) {
-    const p = S.p, A = Q(S), k = said(S), join = (...a) => a.filter(Boolean).join(' · '), done = S._done, mine = !A || !done || S._free ? '' : k === A.a ? 'you predicted it' : 'you said “' + A.o[k] + '”', you = k >= 0 && A && !S._free ? 'you said “' + A.o[k] + '”' : '';
-    if (p.setup === 'hierarchy') { const i = levelNow(p), lv = PATHS[p.path][i], now = lv.name.replace(/^[^:]*: /, ''), an = ANIMALS[p.animal]; if (k < 0) return [A.q, join('you are at: ' + now, 'answer, then drag the ring down')]; if (!done) return ['Go deeper: drag the ring down the ladder', join('you are at: ' + now, you)]; if (p.path === 'human' && p.animal !== 'human') return [an.name[0].toUpperCase() + an.name.slice(1) + ' has ' + (an.kg > 70 ? sci(an.kg / 70) + ' times as many cells as you' : sci(70 / an.kg) + ' times fewer cells than you'), join(mine, 'the size hardly changes: its red cells are ' + an.rbc + ' µm wide, ours 7.8')]; return [(i < 3 ? 'You can see an organ; its tissues need a microscope' : now[0].toUpperCase() + now.slice(1) + ', ' + lenT(lv.size) + (lv.size >= 0.4 ? ' tall' : ' across')), join(mine, 'seen with ' + lv.inst.split(' (')[0].split(';')[0], i ? (lv.inUp > 1 ? sci(lv.inUp) + ' ' : '') + lv.up : '')]; }
+    const p = S.p, A = Q(S), k = said(S), join = (...a) => a.filter(Boolean).join(' · '), done = S._done, mine = '', you = '';
+    if (p.setup === 'hierarchy') { const i = levelNow(p), lv = PATHS[p.path][i], now = lv.name.replace(/^[^:]*: /, ''), an = ANIMALS[p.animal]; if (k < 0) return [ttl(S), join('you are at: ' + now, 'answer, then drag the ring down')]; if (!done) return ['Go deeper: drag the ring down the ladder', join('you are at: ' + now, you)]; if (p.path === 'human' && p.animal !== 'human') return [an.name[0].toUpperCase() + an.name.slice(1) + ' has ' + (an.kg > 70 ? sci(an.kg / 70) + ' times as many cells as you' : sci(70 / an.kg) + ' times fewer cells than you'), join(mine, 'the size hardly changes: its red cells are ' + an.rbc + ' µm wide, ours 7.8')]; return [(i < 3 ? 'You can see an organ; its tissues need a microscope' : now[0].toUpperCase() + now.slice(1) + ', ' + lenT(lv.size) + (lv.size >= 0.4 ? ' tall' : ' across')), join(mine, 'seen with ' + lv.inst.split(' (')[0].split(';')[0], i ? (lv.inUp > 1 ? sci(lv.inUp) + ' ' : '') + lv.up : '')]; }
     if (p.setup === 'special') {
-      if (p.cell === 'rbc') { const sh = rbcShape(p.sph); if (k < 0) return [A.q, 'nothing flows until you answer · its skin cannot stretch, only bend']; if (!done) return ['The blood flows: watch it squeeze in', you]; return [sh.tube > p.dcap ? 'Stuck: ' + (p.sph > 0.3 ? 'a cell this round' : 'even a folded disc') + ' needs ' + sh.tube.toFixed(1) + ' µm' : (sh.D <= p.dcap ? 'It slips through without folding, and fills ' : 'It folds and slips through, and fills ') + Math.round(loaded(sh, p.transit) * 100) + ' % with oxygen', join(mine, p.sph > 0.3 ? 'a ball has no spare skin to fold' : sh.tube > p.dcap ? 'its skin can bend but not stretch' : 'a disc has skin to spare: it could pass ' + sh.tube.toFixed(1) + ' µm')]; }
-      if (p.cell === 'neuron') { const Lm = Math.pow(10, p.llen), a = oneCell(Lm, p.diam, p.myelin), b = chainTime(Lm, p.diam, p.myelin, p.clen); if (k < 0) return [A.q, 'the signals wait for your answer']; if (!done) return ['Off they go, slowed down so you can see', you]; return ['One long cell: ' + fmtMs(a) + '. The chain: ' + fmtMs(b) + ', ' + Math.round(b / a) + ' times as long', join(mine, 'every gap costs half a millisecond')]; }
-      const R = rootArea(p.hlen, p.hden); if (k < 0) return [A.q, A.bald ? 'one changed gene, and its skin cells stay flat' : join(Math.round(R.n) + ' hairs on each centimetre', p.hlen.toFixed(2) + ' mm long')]; if (!done) return ['Water soaks in through every bit of surface', you]; if (A.bald) { const H = rootArea(0.7, 100); return ['Bald, it drinks ' + uptake(p.hlen, p.hden).toFixed(2) + ' µL an hour; with hairs, ' + uptake(0.7, 100).toFixed(2), join(mine, 'hairs give ' + (H.total / H.base).toFixed(1) + ' times the surface')]; } return ['The hairs give it ' + (R.total / R.base).toFixed(1) + ' times the surface, and ' + (R.total / R.base).toFixed(1) + ' times the water', join(mine, uptake(p.hlen, p.hden).toFixed(2) + ' µL an hour for each centimetre')];
+      if (p.cell === 'rbc') { const sh = rbcShape(p.sph); if (k < 0) return [ttl(S), 'nothing flows until you answer · its skin cannot stretch, only bend']; if (!done) return ['The blood flows: watch it squeeze in', you]; return [sh.tube > p.dcap ? 'Stuck: ' + (p.sph > 0.3 ? 'a cell this round' : 'even a folded disc') + ' needs ' + sh.tube.toFixed(1) + ' µm' : (sh.D <= p.dcap ? 'It slips through without folding, and fills ' : 'It folds and slips through, and fills ') + Math.round(loaded(sh, p.transit) * 100) + ' % with oxygen', join(mine, p.sph > 0.3 ? 'a ball has no spare skin to fold' : sh.tube > p.dcap ? 'its skin can bend but not stretch' : 'a disc has skin to spare: it could pass ' + sh.tube.toFixed(1) + ' µm')]; }
+      if (p.cell === 'neuron') { const Lm = Math.pow(10, p.llen), a = oneCell(Lm, p.diam, p.myelin), b = chainTime(Lm, p.diam, p.myelin, p.clen); if (k < 0) return [ttl(S), 'the signals wait for your answer']; if (!done) return ['Off they go, slowed down so you can see', you]; return ['One long cell: ' + fmtMs(a) + '. The chain: ' + fmtMs(b) + ', ' + Math.round(b / a) + ' times as long', join(mine, 'every gap costs half a millisecond')]; }
+      const R = rootArea(p.hlen, p.hden); if (k < 0) return [ttl(S), A.bald ? 'one changed gene, and its skin cells stay flat' : join(Math.round(R.n) + ' hairs on each centimetre', p.hlen.toFixed(2) + ' mm long')]; if (!done) return ['Water soaks in through every bit of surface', you]; if (A.bald) { const H = rootArea(0.7, 100); return ['Bald, it drinks ' + uptake(p.hlen, p.hden).toFixed(2) + ' µL an hour; with hairs, ' + uptake(0.7, 100).toFixed(2), join(mine, 'hairs give ' + (H.total / H.base).toFixed(1) + ' times the surface')]; } return ['The hairs give it ' + (R.total / R.base).toFixed(1) + ' times the surface, and ' + (R.total / R.base).toFixed(1) + ' times the water', join(mine, uptake(p.hlen, p.hden).toFixed(2) + ' µL an hour for each centimetre')];
     }
     if (p.setup === 'tissues') {
-      if (p.tissue === 'muscle') { if (k < 0) return [A.q, 'the muscle waits for your answer']; if (!done) return ['Shocks go down the nerve: watch the gauge', join(you, 'shown at a quarter of its speed')]; return p.freq < 2 ? ['The shock reached ' + Math.round(recruit(p.volt) * 100) + ' in 100 fibres: a pull of ' + fmtN(peakForce(p)), join(mine, 'a weak shock reaches few fibres')] : ['At ' + p.freq + ' shocks a second it pulls ' + fmtN(peakForce(p)) + ', ' + A.k.toFixed(1) + ' times one twitch', join(mine, A.k > 1.3 ? 'each twitch starts before the last has ended' : 'each twitch has time to end')]; }
-      if (p.tissue === 'skin') { const a = tewl(0, p.rh, p.airTs), b = tewl(p.strips, p.rh, p.airTs); if (k < 0) return [A.q, 'whole skin leaks ' + a.toFixed(1) + ' g of water from each square metre an hour']; if (!done) return p.strips < A.n ? ['Pull up the tape: ' + p.strips + ' of ' + A.n + ' strips', you] : ['The meter is settling…', you]; return [p.strips + ' strips off: ' + b.toFixed(1) + ' g an hour, ' + (b / a).toFixed(1) + ' times whole skin', join(mine, layersLeft(p.strips).toFixed(0) + ' of 16 dead layers left to hold water in')]; }
-      const st = p.load / p.csaT, br = S.snap || st > utsOf(p.digest); if (k < 0) return [A.q, 'answer, then pull until it breaks']; if (!done) return ['Pull harder: ' + Math.round(p.load).toLocaleString('en-US') + ' N, the weight of ' + (p.load / 687).toFixed(1) + ' people', join(you, br ? '' : 'stretched ' + (strainOf(st, p.digest) * 100).toFixed(1) + ' %')]; return ['It snaps at ' + Math.round(utsOf(p.digest) * p.csaT).toLocaleString('en-US') + ' N: the weight of ' + A.m.toFixed(1) + ' people', join(mine, p.digest ? 'without its collagen it is weak' : 'its cells made the collagen that carries the load')];
+      if (p.tissue === 'muscle') { if (k < 0) return [ttl(S), 'the muscle waits for your answer']; if (!done) return ['Shocks go down the nerve: watch the gauge', join(you, 'shown at a quarter of its speed')]; return p.freq < 2 ? ['The shock reached ' + Math.round(recruit(p.volt) * 100) + ' in 100 fibres: a pull of ' + fmtN(peakForce(p)), join(mine, 'a weak shock reaches few fibres')] : ['At ' + p.freq + ' shocks a second it pulls ' + fmtN(peakForce(p)) + ', ' + A.k.toFixed(1) + ' times one twitch', join(mine, A.k > 1.3 ? 'each twitch starts before the last has ended' : 'each twitch has time to end')]; }
+      if (p.tissue === 'skin') { const a = tewl(0, p.rh, p.airTs), b = tewl(p.strips, p.rh, p.airTs); if (k < 0) return [ttl(S), 'whole skin leaks ' + a.toFixed(1) + ' g of water from each square metre an hour']; if (!done) return p.strips < A.n ? ['Pull up the tape: ' + p.strips + ' of ' + A.n + ' strips', you] : ['The meter is settling…', you]; return [p.strips + ' strips off: ' + b.toFixed(1) + ' g an hour, ' + (b / a).toFixed(1) + ' times whole skin', join(mine, layersLeft(p.strips).toFixed(0) + ' of 16 dead layers left to hold water in')]; }
+      const st = p.load / p.csaT, br = S.snap || st > utsOf(p.digest); if (k < 0) return [ttl(S), 'answer, then pull until it breaks']; if (!done) return ['Pull harder: ' + Math.round(p.load).toLocaleString('en-US') + ' N, the weight of ' + (p.load / 687).toFixed(1) + ' people', join(you, br ? '' : 'stretched ' + (strainOf(st, p.digest) * 100).toFixed(1) + ' %')]; return ['It snaps at ' + Math.round(utsOf(p.digest) * p.csaT).toLocaleString('en-US') + ' N: the weight of ' + A.m.toFixed(1) + ' people', join(mine, p.digest ? 'without its collagen it is weak' : 'its cells made the collagen that carries the load')];
     }
-    if (p.setup === 'organs') { const E = effective(p), B = barrier(E.pHl, E.gel, E.hco3), M = S.meal; if (k < 0) return [A.q, A.meal ? 'only bits smaller than 2 mm can leave' : 'answer first · then drag the slime thicker or thinner']; if (!done) return A.meal ? ['Squeezing and grinding: ' + fmtH(S.ts) + ' of 4 h', join(you, Math.round(M.at(S.ts / 60) * 100) + ' % has left')] : ['Acid soaks down into the slime…', you]; if (A.meal) return [M.left4h > 0.1 ? 'After 4 hours ' + Math.round(M.left4h * 100) + ' % is still in there' : 'Nearly all out: half was gone in ' + M.t50.toFixed(0) + ' min', join(mine, 'the muscle grinds food until bits under 2 mm can pass')]; return [B.surfH > 0 ? 'Acid gets through: the lining is at pH ' + B.pHs.toFixed(1) + ', an ulcer can start' : 'Safe: the acid is stopped ' + B.xf.toFixed(0) + ' µm above the lining, which stays at pH ' + B.pHs.toFixed(1), join(mine, B.surfH > 0 ? 'too little slime or too little of the blood’s antacid' : 'the slime holds an antacid the blood brings')]; }
-    if (!A) return ['Every organ at work. Switch one off', 'tap a gold ring on the body']; const R = S.bodyR; if (k < 0) return [A.q, join(ORGANS[p.organ].what, 'tap another ring to choose')]; if (!done) return ['Time so far: ' + fmtDur(Math.pow(10, S.lt)), join(you, 'the clock speeds up as it goes')]; return A.ff ? ['Without ' + ORGANS[p.organ].name + ': ' + DANGER.find(d => d.k === A.ff).failName + ' after ' + fmtDur(A.t), join(mine, { heart: 'the brain holds only seconds of oxygen', lungs: 'the body holds a few minutes of oxygen', liver: 'the blood holds about an hour of sugar', kidneys: 'waste builds up in the blood', gut: 'no water gets in', skin: 'the heat cannot get out' }[p.organ])] : ['Nothing fails in 120 days: the others cover for it', mine];
+    if (p.setup === 'organs') { const E = effective(p), B = barrier(E.pHl, E.gel, E.hco3), M = S.meal; if (k < 0) return [ttl(S), A.meal ? 'only bits smaller than 2 mm can leave' : 'answer first · then drag the slime thicker or thinner']; if (!done) return A.meal ? ['Squeezing and grinding: ' + fmtH(S.ts) + ' of 4 h', join(you, Math.round(M.at(S.ts / 60) * 100) + ' % has left')] : ['Acid soaks down into the slime…', you]; if (A.meal) return [M.left4h > 0.1 ? 'After 4 hours ' + Math.round(M.left4h * 100) + ' % is still in there' : 'Nearly all out: half was gone in ' + M.t50.toFixed(0) + ' min', join(mine, 'the muscle grinds food until bits under 2 mm can pass')]; return [B.surfH > 0 ? 'Acid gets through: the lining is at pH ' + B.pHs.toFixed(1) + ', an ulcer can start' : 'Safe: the acid is stopped ' + B.xf.toFixed(0) + ' µm above the lining, which stays at pH ' + B.pHs.toFixed(1), join(mine, B.surfH > 0 ? 'too little slime or too little of the blood’s antacid' : 'the slime holds an antacid the blood brings')]; }
+    if (!A) return ['Every organ at work. Switch one off', 'tap a gold ring on the body']; const R = S.bodyR; if (k < 0) return [ttl(S), join(ORGANS[p.organ].what, 'tap another ring to choose')]; if (!done) return ['Time so far: ' + fmtDur(Math.pow(10, S.lt)), join(you, 'the clock speeds up as it goes')]; return A.ff ? ['Without ' + ORGANS[p.organ].name + ': ' + DANGER.find(d => d.k === A.ff).failName + ' after ' + fmtDur(A.t), join(mine, { heart: 'the brain holds only seconds of oxygen', lungs: 'the body holds a few minutes of oxygen', liver: 'the blood holds about an hour of sugar', kidneys: 'waste builds up in the blood', gut: 'no water gets in', skin: 'the heat cannot get out' }[p.organ])] : p.organ === 'none' ? ['Nothing fails: every organ does its part', 'tap a gold ring to switch one off'] : ['Nothing fails in 120 days', 'the others cover for it'];
   }
 
   /* ============================================================
@@ -512,7 +513,7 @@
   /* a graph drawn from the model would give the answer away: it waits for the evidence */
   const early = S => { const p = S.p; return !!Q(S) && !S._done && !S._free; };
   function plot1(S, g) {
-    if (early(S)) return a3().quiz.hold(g);
+    if (early(S)) return a3().ask.hold(g);
     const p = S.p, K = kit();
     if (p.setup === 'hierarchy') {
       const P0 = PATHS[p.path], Z = zoomAt(p.path, p.zoom), Kk = K.plotKey(g, [{ c: '#FFD66B', label: 'one of it', box: true }, { c: 'rgba(143,180,255,.8)', label: 'the field you are looking at', dash: [4, 3] }]);
@@ -576,7 +577,7 @@
   }
   const DCOL = { brain: '#FF6A9A', sat: '#FF8A80', glu: '#FFD66B', temp: '#FFB35C', water: '#8FD4FA', K: '#C89BFF', urea: '#9FE0B8', fat: '#E8C890' };
   function plot2(S, g) {
-    if (early(S)) return a3().quiz.hold(g);
+    if (early(S)) return a3().ask.hold(g);
     const p = S.p, K = kit();
     if (p.setup === 'hierarchy') {
       const N = ['mouse', 'cat', 'goat', 'human', 'horse', 'elephant'], Kk = K.plotKey(g, [{ c: '#FF8A80', label: 'width of a red cell', box: true }, { c: '#FFD66B', label: 'number of cells', box: true }]);
@@ -667,7 +668,7 @@
   }
 
   function equation(S) {
-    const p = S.p, E = early(S) ? a3().quiz.blank(L.E) : L.E;
+    const p = S.p, E = early(S) ? a3().ask.blank(L.E) : L.E;
     if (p.setup === 'hierarchy') { const a = ANIMALS[p.animal]; return E.v('N') + E.sub('cells') + ' ' + E.op('=') + ' 3.72×10¹³ × ' + E.frac(E.n(a.kg, 'kg'), E.n(70, 'kg')) + ' ' + E.op('=') + ' ' + E.n(sci(cellsIn(a.kg)), '') + '   ·   field ' + E.op('=') + ' 10<sup>' + p.zoom.toFixed(2) + '</sup> m ' + E.op('=') + ' ' + E.n(lenT(Math.pow(10, p.zoom)), ''); }
     if (p.setup === 'special') {
       if (p.cell === 'rbc') { const sh = rbcShape(p.sph); return E.v('V') + ' ' + E.op('=') + ' ' + E.frac(E.v('r') + E.v('A'), '2') + ' − ' + E.frac('2π' + E.v('r') + '³', '3') + ' → ' + E.v('d') + E.sub('min') + ' ' + E.op('=') + ' 2' + E.v('r') + ' ' + E.op('=') + ' ' + E.n(sh.tube.toFixed(2), 'µm') + '   ·   loaded ' + E.op('=') + ' 1 − Σ' + E.frac('8', '(2n+1)²π²') + E.v('e') + '<sup>−(2n+1)²π²Dt/4z²</sup> ' + E.op('=') + ' ' + E.n(Math.round(loaded(sh, p.transit) * 100), '%'); }
@@ -685,7 +686,7 @@
     return 'first to fail ' + E.op('=') + ' the store that runs out soonest: ' + E.v('t') + ' ' + E.op('=') + ' ' + E.frac('store', 'rate of loss') + ' ' + E.op('→') + ' ' + (ff ? DANGER.find(d => d.k === ff).failName + ' at ' + fmtDur(R.fails[ff]) : 'none in 120 days');
   }
   const EQ_NOTE = S => {
-    if (early(S)) return a3().quiz.NOTE;
+    if (early(S)) return a3().ask.NOTE;
     const p = S.p;
     if (p.setup === 'hierarchy') return 'The count assumes every mammal is built from cells of about the same size, so the number scales with mass. The census of a 70 kg adult (Bianconi et al. 2013) is 3.72 × 10¹³ cells — 71 % of them red blood cells. An elephant’s cells are not bigger than a mouse’s: there are about 200 000 times as many.';
     if (p.setup === 'special') return p.cell === 'rbc' ? 'Oxygen gets into a red cell through its faces; each part of the cell fills in a time set by the square of its thickness. D here is the lab’s one assumed constant — the effective speed of the oxygen front while haemoglobin is soaking it up. What does not depend on D: the disc fills about 4 times faster than a sphere of the same volume, and only a cell with spare membrane can fold into a 3 µm tube.' : p.cell === 'neuron' ? 'A signal is fast inside one cell and slow at every gap between cells (a synapse costs about 0.5 ms). That is why the cells that carry signals far are a metre long rather than a chain of ordinary cells.' : 'Water enters a root through its surface. Root hairs are single cells grown sideways: they cost the plant very little volume and multiply the surface several times.';
@@ -700,8 +701,7 @@
   function onPointer() { return false; }
   function onDrag(S, e) {
     const p = S.p, id = e.id, st = e.phase === 'start', G = g3(), span = (a, b) => { const A = G.at(S, a), B = G.at(S, b); return Math.max(4, Math.hypot(A.x - B.x, A.y - B.y)); };
-    if (id.indexOf('say-') === 0) { if (!st) return; const again = id === 'say-x' || said(S) >= 0, n = p.strips; p.say = again ? '' : id.slice(4); p.pre = 1; const t = S.t; setup(S); S.t = t; if (!again) { S._Q = question(S); if (p.tissue === 'skin' && p.setup === 'tissues') { p.strips = 0; S.reading = tewl(0, p.rh, p.airTs); } if (p.tissue === 'tendon' && p.setup === 'tissues' && p.load / p.csaT > utsOf(p.digest)) p.load = 0; } return; }
-    if (id.indexOf('org-') === 0) { if (st) { p.organ = id.slice(4); p.say = ''; p.pre = 1; setup(S); } return; }
+    if (id.indexOf('org-') === 0) { if (st) { p.organ = id.slice(4); p.pre = 1; setup(S); } return; }
     if (id === 'zoom') { if (S._lad) p.zoom = clamp(S._lad(e.y), ZMIN[p.path], ZMAX[p.path]); }
     else if (id === 'dcap') p.dcap = Math.round(clamp((S._dc = (st || S._dc == null ? p.dcap : S._dc) + 2 * e.dy / span([0, 0, 0], [0, 0, 1])), 2, 8) * 10) / 10;
     else if (id === 'diam') p.diam = Math.round(clamp((S._dm = (st || S._dm == null ? p.diam : S._dm) - e.dy * 0.12), 0.5, 20) * 2) / 2;
@@ -727,7 +727,7 @@
     is3D: true,
     autoplay: true,
     bloom: 0.06,
-    stageHint: 'Answer first · then test it with the gold rings',
+    stageHint: 'Drag or tap the gold rings',
     lede: 'Zoom from a whole body to a single <b>molecule</b> and count each level: 3.72 × 10¹³ cells make you, and an elephant’s are no bigger. See why a red cell is a <b>disc</b> and a nerve cell a metre long — the same genes, different ones switched on. ' +
       'Make <b>tissues</b> work: shock a muscle until its pulls add up, peel skin away layer by layer, pull a tendon until it tears. Open the <b>stomach</b> wall and knock each layer out. Then switch off one <b>organ</b> and time what fails first.',
 
@@ -813,7 +813,8 @@
     readouts,
     equation,
     eqNote: EQ_NOTE,
-    plain: S => S._lastS !== S.p.setup || Q(S) && !S._done && !S._free ? 'You will find the idea here once you have seen what happens.' : ({ hierarchy: 'molecules build organelles, organelles build cells, then tissues, organs, systems and a whole living thing', special: 'a cell’s shape fits its job: a disc folds through, a long nerve has no gaps to cross, hairs add surface', tissues: 'many cells of one kind working together do what one cell cannot', organs: 'an organ needs all its tissues: slime protects, glands make acid, muscle grinds, blood supplies', systems: 'the first organ to matter is the one the body has the least store of: oxygen, then heat, then water, then food' })[S.p.setup],
+predict: typeof window !== 'undefined' && window.A3_6B ? window.A3_6B.ask.predict(SETUPS.map(o => o.value), { Q, why: S => S._done ? headerOf(S)[1] : '', now: S => { const p = S.p, A = Q(S); return p.setup === 'hierarchy' ? 'Drag the gold ring down the ladder.' : p.setup === 'tissues' && p.tissue === 'skin' ? p.strips < A.n ? 'Pull the tape on the stage: ' + p.strips + ' of ' + A.n + ' strips.' : 'Let the meter settle.' : p.setup === 'tissues' && p.tissue === 'tendon' ? 'Pull the gold ring up until it snaps.' : ''; } }) : null,
+    plain: S => S._lastS !== S.p.setup ? '' : ({ hierarchy: 'molecules build organelles, organelles build cells, then tissues, organs, systems and a whole living thing', special: 'a cell’s shape fits its job: a disc folds through, a long nerve has no gaps to cross, hairs add surface', tissues: 'many cells of one kind working together do what one cell cannot', organs: 'an organ needs all its tissues: slime protects, glands make acid, muscle grinds, blood supplies', systems: 'the first organ to matter is the one the body has the least store of: oxygen, then heat, then water, then food' })[S.p.setup],
 
     problems: [
       { source: 'CAST pattern · scale and proportion', params: preset({ setup: 'hierarchy', path: 'human', animal: 'mouse' }),

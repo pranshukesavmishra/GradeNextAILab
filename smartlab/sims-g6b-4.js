@@ -163,7 +163,7 @@
     hr: 70, sv: 70, narrow: 0, slen: 1, hct: 45,
     model: 'jar', pull: 3, comp: 'normal', hole: false, rate: 12,
     mass: 5, angle: 90, ins: 4, mode: 'hold',
-    cue: 'sight', distract: false, sleep: 8, practice: 1, trials: 10, ruler: 30, seed: 1, who: 'me', say: ''
+    cue: 'sight', distract: false, sleep: 8, practice: 1, trials: 10, ruler: 30, seed: 1, who: 'me'
   };
   const SETUP_DEFAULTS = { digestive: {}, excretory: {}, circulatory: {}, respiratory: {}, muscular: {}, nervous: {} };
   function preset(o) { return Object.assign({}, BASE, SETUP_DEFAULTS[o.setup || BASE.setup] || {}, o, { pre: 1, auto: 0 }); }   // auto: only the page's own first settings take a tab's defaults; a problem or a preset keeps what it says
@@ -174,8 +174,8 @@
   function setup(S) {
     S._places = null;                                   // a fresh start: the labels find their places again
     const p = S.p, first = S._lastSetup === undefined, fresh = p.pre;
-    if (first ? p.auto && p.setup !== BASE.setup : (!p.pre && S._lastSetup !== p.setup)) Object.assign(p, SETUP_DEFAULTS[p.setup] || {}, { say: '' });
-    p.pre = 0; p.auto = 0; S._lastSetup = p.setup; const newSetup = S._lastS !== p.setup; S._lastS = p.setup; if (window.A3_6B) window.A3_6B.quiz.sync(S, askKey(p), fresh || newSetup); S.run = 0; S.beatN = 0; S.cutN = 0; S.mine = []; S.me = { st: 'ready', w: 1.9, tf: 0 }; S._mr = rng(77 + p.seed * 31);     // a new question: a new prediction
+    if (first ? p.auto && p.setup !== BASE.setup : (!p.pre && S._lastSetup !== p.setup)) Object.assign(p, SETUP_DEFAULTS[p.setup] || {});
+    p.pre = 0; p.auto = 0; S._lastSetup = p.setup; const newSetup = S._lastS !== p.setup; S._lastS = p.setup; if (window.A3_6B) window.A3_6B.ask.sync(S, askKey(p), fresh || newSetup); S.run = 0; S.beatN = 0; S.cutN = 0; S.mine = []; S.me = { st: 'ready', w: 1.9, tf: 0 }; S._mr = rng(77 + p.seed * 31);     // a new question: a new prediction
     if (p.model && p.pull > RESP[p.model].maxPull) p.pull = RESP[p.model].maxPull;
     S.ts = 0; S.amy = null; S.kid = null; S.trials = null; S.spiro = []; S._lastRec = -1;
     if (p.setup === 'digestive') S.amy = amyRun(p);
@@ -188,7 +188,7 @@
   function step(S, dt) {
     const p = S.p; { const hr = p.setup === 'circulatory' ? p.hr : 70; S.beatN = (S.beatN || 0) + dt * hr / 60; const u = S.beatN % 1; S.beat = u < 0.35 ? Math.sin(u / 0.35 * Math.PI) : 0; }
     if (S._ask !== askKey(p)) { setup(S); return; }
-    if (wait(S)) { S.ran = 0; return; } S.ran = (S.ran || 0) + dt;
+    S.ran = (S.ran || 0) + dt;
     if (p.setup === 'circulatory') { S.run = (S.run || 0) + dt * 0.10 * clamp(branchFlow(p) / 250, 0.02, 3) * (0.45 + 1.6 * S.beat); return; }
     if (p.setup === 'digestive') { const q = S.amy.at(S.ts); S.cutN = (S.cutN || 0) + dt * 6 * amyRate(p, q[1], q[2]) / 0.3; }
     if (p.setup === 'nervous' && p.who === 'me') { const m = S.me; if (m.st === 'ready') { m.w -= dt; if (m.w <= 0) { m.st = 'falling'; m.tf = 0; } } else if (m.st === 'falling') { m.tf += dt; if (0.5 * g0 * m.tf * m.tf > p.ruler / 100 + 0.05) { m.last = { t: m.tf, d: 0.5 * g0 * m.tf * m.tf }; S.mine.push(m.last); m.st = 'missed'; m.w = 1.9; } } else { m.w -= dt; if (m.w <= 0) { m.st = 'ready'; m.tf = 0; m.w = 1.2 + 2.2 * S._mr(); } } return; }
@@ -209,7 +209,7 @@
   const g3 = () => window.A3_6B ? window.A3_6B.GL() : null, a3 = () => window.A3_6B;
 
   /* ---------- the question of each bench, and what counts as its evidence (A3.quiz) ---------- */
-  const Q = S => a3() && S._lastS === S.p.setup ? a3().quiz.get(S, question, evidence) : null, said = S => S.p.say === '' || S.p.say == null ? -1 : +S.p.say, wait = S => { const A = Q(S); return !!A && said(S) < 0; };
+  const Q = S => a3() && S._lastS === S.p.setup ? a3().ask.get(S, question, evidence) : null, said = S => S.ran > 0 ? 0 : -1, wait = S => { const A = Q(S); return !!A && said(S) < 0; };
   const extraOf = p => { const a = kidneyRun(p).at(240).urine, b = kidneyRun(Object.assign({}, p, { kind: 'none' })).at(240).urine; return { a, b, share: p.kind === 'none' ? 0 : (a - b) / (p.drink * 1000) }; };
   const ruined = S => { const p = S.p; return p.boiled || Math.abs(p.pH - ENZ[p.enz].opt) > 2.5 || S.amy.at(T_END)[2] < 0.1; };        // stopped for good, or only slow?
   function question(S) {
@@ -219,7 +219,7 @@
     if (p.setup === 'circulatory') { const f = branchFlow(p) / branchFlow(p, 0); return p.narrow < 5 ? { q: 'This heart beats ' + p.hr + ' times a minute. How much blood does it pump in one minute?', o: ['about a cup', 'half a litre', '3 litres or more'], a: 2, f } : { q: 'A fatty lump closes ' + p.narrow + ' % of this heart artery’s width. How much blood still gets through?', o: ['nearly all', 'about half', 'very little'], a: f > 0.8 ? 0 : f > 0.33 ? 1 : 2, f }; }
     if (p.setup === 'respiratory' && p.comp !== 'normal' && !p.hole) { const k = boyle(p, p.pull).vb / Math.max(1e-9, boyle(Object.assign({}, p, { comp: 'normal' }), p.pull).vb), who = p.model === 'jar' ? 'balloons' : 'lungs'; return { q: 'These ' + who + ' are ' + p.comp + '. With the same pull, how much air comes in, next to healthy ' + who + '?', o: ['the same', 'less', 'more'], a: k < 0.95 ? 1 : k > 1.05 ? 2 : 0, k }; }
     if (p.setup === 'respiratory') return p.model === 'jar' ? { q: p.hole ? 'There is a hole in the jar. Pull the rubber sheet down: what will the balloons do?' : 'Pull the rubber sheet down. What will the two balloons do?', o: ['fill with air', 'stay flat', 'shrink'], a: p.hole ? 1 : 0 } : { q: p.hole ? 'A hole lets air in round the lungs. The chest still moves: do the lungs fill?' : 'What makes air go into real lungs?', o: p.hole ? ['yes, as before', 'no, they stay small'] : ['the lungs suck', 'the chest grows', 'the nose blows'], a: 1 };
-    if (p.setup === 'muscular') { const A = armForces(p), k = A.bic / Math.max(1, A.load); return p.mass < 0.5 ? null : p.mode === 'push' ? { q: 'You push down on a scale with your hand. Which muscle does the work?', o: ['the biceps, in front', 'the triceps, behind', 'both the same'], a: 1, k } : { q: 'You hold ' + p.mass + ' kg in your hand, elbow at ' + p.angle + '°. How hard does the biceps pull?', o: ['less than that', 'the same', 'many times more'], a: k < 0.8 ? 0 : k < 1.6 ? 1 : 2, k }; }
+    if (p.setup === 'muscular') { const A = armForces(p), k = A.bic / Math.max(1, A.load); return p.mass < 0.5 ? { q: p.mode === 'push' ? 'Your hand rests on the scale and presses with nothing. What does the muscle behind do?' : 'Your hand is empty, elbow at ' + p.angle + '°. What does the biceps do?', o: ['it rests', 'it still pulls'], a: p.mode === 'push' ? 0 : 1, empty: 1 } : p.mode === 'push' ? { q: 'You push down on a scale with your hand. Which muscle does the work?', o: ['the biceps, in front', 'the triceps, behind', 'both the same'], a: 1, k } : { q: 'You hold ' + p.mass + ' kg in your hand, elbow at ' + p.angle + '°. How hard does the biceps pull?', o: ['less than that', 'the same', 'many times more'], a: k < 0.8 ? 0 : k < 1.6 ? 1 : 2, k }; }
     const T = S.trials, m = p.who === 'me' ? null : T.filter(t => t.caught), md = m ? m.reduce((u, t) => u + t.d, 0) / Math.max(1, m.length) : 0, miss = m ? T.length - m.length : 0; return p.who === 'me' ? { q: 'Your turn: a ruler will drop between the fingers. How far will it fall before you tap?', o: ['under 5 cm', '5 to ' + p.ruler + ' cm', 'over ' + p.ruler + ' cm: missed'], a: 1, me: 1 } : { q: (p.distract ? 'Now they are texting too. ' : p.sleep < 6 ? 'They slept only ' + p.sleep + ' hours. ' : '') + 'How far does the ruler fall before this person ' + (p.cue === 'sight' ? 'sees it and ' : p.cue === 'sound' ? 'hears a clap and ' : 'feels a tap and ') + 'catches it?', o: ['under 5 cm', '5 to ' + p.ruler + ' cm', 'often right through'], a: miss > T.length * 0.3 ? 2 : md < 0.05 ? 0 : 1 };
   }
   function evidence(S, A) {
@@ -232,8 +232,8 @@
     if (p.who === 'me') { const M = S.mine || []; if (M.length < 3) return false; const d = M.reduce((u, t) => u + t.d, 0) / M.length; A.a = d < 0.05 ? 0 : d <= p.ruler / 100 ? 1 : 2; return true; }
     return S.ts >= TRIAL_T * Math.min(5, S.trials.length);
   }
-  const lay = g => a3().lay(g, 1);
-  const rim = (g, Ly, t, b) => a3().rim(g, Ly, 0, t, b), wide = (f, Ly) => a3().wide(f, Ly), av = (S, Ly) => a3().quiz.avoid(S, Ly, Q(S)), box = Ly => ({ x: Ly.c[0][0] - Ly.R, y: Ly.c[0][1] - Ly.R, w: 2 * Ly.R, h: 2 * Ly.R });
+  const lay = g => a3().lay(g, 1, { over: 1 });
+  const rim = (g, Ly, t, b) => a3().rim(g, Ly, 0, t, b), wide = (f, Ly) => a3().wide(f, Ly), av = (S, Ly) => a3().ask.avoid(S, Ly, Q(S)), box = Ly => ({ x: Ly.c[0][0] - Ly.R, y: Ly.c[0][1] - Ly.R, w: 2 * Ly.R, h: 2 * Ly.R });
   const hole = (S, g, Ly, o) => a3().porthole(S, g, Object.assign({ cx: Ly.c[0][0], cy: Ly.c[0][1], R: Ly.R }, o));
   const GOLD = '#FFD36B', BAD = '#FF9A8A';
 
@@ -293,19 +293,20 @@
   }
 
   function drawStage(S, g) {
-    const p = S.p, K = kit(), ctx = g.ctx; if (!K || !g3() || !a3() || g.w < 160 || g.h < 160) return; const Ly = lay(g, S), A = Q(S); ctx.fillStyle = '#07090E'; ctx.fillRect(0, 0, g.w, g.h);
-    ({ digestive: drawDigest, excretory: drawKidney, circulatory: drawFlow, respiratory: drawLung, muscular: drawArm, nervous: drawRuler })[p.setup](S, g, Ly); a3().quiz.pills(S, g, Ly, A); const H = headerOf(S); K.header(g, H[0], H[1]);
+    const p = S.p, K = kit(), ctx = g.ctx; if (S._ask !== askKey(p)) setup(S); if (!K || !g3() || !a3() || g.w < 160 || g.h < 160) return; const Ly = lay(g, S), A = Q(S); ctx.fillStyle = '#07090E'; ctx.fillRect(0, 0, g.w, g.h);
+    ({ digestive: drawDigest, excretory: drawKidney, circulatory: drawFlow, respiratory: drawLung, muscular: drawArm, nervous: drawRuler })[p.setup](S, g, Ly); a3().ask.pills(S, g, Ly, A); const H = headerOf(S); K.header(g, H[0], H[1]);
   }
 
+  const ttl = S => ({ digestive: 'Spit and starch in a warm bath', excretory: 'A kidney, and four hours of urine', circulatory: S.p.narrow < 5 ? 'The heart and one of its own arteries' : 'A heart artery with a fatty lump', respiratory: S.p.model === 'jar' ? 'Two balloons in a jar' : 'A real chest', muscular: 'The elbow and its two muscles', nervous: 'The ruler-drop test' })[S.p.setup];
   function headerOf(S) {
-    const p = S.p, A = Q(S), k = said(S), join = (...a) => a.filter(Boolean).join(' · '), done = S._done, mine = !A || !done || S._free ? '' : k === A.a ? 'you predicted it' : 'you said “' + A.o[k] + '”', you = k >= 0 && A && !S._free ? 'you said “' + A.o[k] + '”' : '';
-    if (p.setup === 'digestive') { const e = S.amy.end, now = S.amy.at(S.ts); if (k < 0) return [A.q, 'nothing is mixed until you answer']; if (!done) return [fmtT(S.ts) + ': ' + Math.round(now[1] / p.starch * 100) + ' % of the starch is left', join(you, 'watch the drops in the tile')]; return isFinite(e) ? ['All the starch was sugar after ' + fmtT(e) + ' at ' + p.temp + ' °C', join(mine, 'at body heat: ' + fmtT(A.ref))] : [p.temp > 50 || p.boiled ? 'Heat ruined the amylase: ' + Math.round(now[1] / p.starch * 100) + ' % of the starch is still there' : 'After 30 minutes ' + Math.round(now[1] / p.starch * 100) + ' % of the starch is still there', join(mine, p.temp > 50 || p.boiled ? 'its shape is lost, and cooling will not bring it back' : p.temp < 20 ? 'cold only slows it: warm it and it works again' : 'the acid stops it working')]; }
-    if (p.setup === 'excretory') { const c = S.kid.at(S.ts / 60); if (k < 0) return [A.q, 'answer first · then collect it for 4 hours']; if (!done) return [fmtH(S.ts / 60) + ': ' + c.urine.toFixed(0) + ' mL collected, ' + c.V.toFixed(1) + ' mL a minute', join(you, c.Uosm < 200 ? 'pale and watery' : c.Uosm > 600 ? 'dark and strong' : 'yellow')]; if (p.kind === 'none') return ['In 4 hours: ' + c.urine.toFixed(0) + ' mL of urine', join(mine, p.adh === 'none' ? 'without ADH the water doors stay shut and water is lost' : 'the kidney saved the water')]; return [Math.round(clamp(A.E.share, 0, 2) * 100) + ' % of the drink came out as extra urine: ' + Math.max(0, A.E.a - A.E.b).toFixed(0) + ' mL', join(mine, p.kind === 'saline' ? 'salt water does not thin the blood, so ADH keeps it in' : p.adh === 'max' ? 'ADH held the water in' : A.E.share < 1 / 3 ? 'too little to thin the blood much, so the body keeps most of it' : 'thin blood stops ADH, the doors shut, the water leaves')]; }
-    if (p.setup === 'circulatory') { const f = branchFlow(p) / branchFlow(p, 0); if (k < 0) return [A.q, 'the blood waits for your answer']; if (!done) return ['Watch the blood cells crowd through', you]; return p.narrow < 5 ? ['It pumps ' + cardiacOut(p).toFixed(1) + ' litres a minute: ' + p.hr + ' beats of ' + p.sv + ' mL', join(mine, 'all your blood goes round in ' + (5 / cardiacOut(p) * 60).toFixed(0) + ' s')] : [(f < 0.01 ? 'Less than 1' : Math.round(f * 100)) + ' % still gets through with ' + p.narrow + ' % of the width closed', join(mine, f > 0.8 ? 'a short lump hides well: no pain yet' : 'past about 70 %, the flow falls fast', p.hr > 100 ? 'and the heart needs more now' : '')]; }
-    if (p.setup === 'respiratory') { const B = boyle(p, p.pull); if (k < 0) return [A.q, p.model === 'jar' ? 'the sheet waits for your answer' : 'the chest waits for your answer']; if (!done) return ['Down… and up. Watch the ' + (p.model === 'jar' ? 'balloons and the pressure' : 'ribs, the diaphragm and the lungs'), you]; return p.hole ? ['No air goes in: it leaks through the hole and the pressure stays the same', join(mine, 'the lungs cannot suck')] : p.comp !== 'normal' ? [(B.vb * 1000).toFixed(0) + ' mL comes in; healthy ones would take ' + (boyle(Object.assign({}, p, { comp: 'normal' }), p.pull).vb * 1000).toFixed(0) + ' mL', join(mine, p.comp === 'stiff' ? 'stiff ones are hard to stretch, so each breath is small' : 'floppy ones stretch too easily, and do not spring back well')] : ['More room, less pressure: ' + (B.vb * 1000).toFixed(0) + ' mL of outside air pushes in', join(mine, 'the pressure falls by ' + Math.abs(B.dP).toFixed(0) + ' Pa', 'the lungs do not suck')]; }
-    if (p.setup === 'muscular') { const F = armForces(p); if (!A && p.mode === 'push') return ['Nothing pressed: the triceps rests', 'add some weight to push with']; if (!A) return ['An empty hand: the biceps still holds up the forearm, ' + Math.round(F.bic) + ' N', 'put a load in the hand']; if (k < 0) return [A.q, 'the muscles wait for your answer']; if (!done) return ['The muscle shortens and thickens…', you]; return p.mode === 'push' ? ['The triceps pulls ' + Math.round(F.tri) + ' N; the biceps rests', join(mine, 'muscles only pull, so every joint has a pair')] : ['The biceps pulls ' + Math.round(F.bic) + ' N, ' + (F.bic / F.load).toFixed(1) + ' times the weight', join(mine, 'it holds the bone ' + p.ins + ' cm from the elbow; the load is 35 cm out')]; }
-    if (p.who === 'me') { const M = S.mine || []; if (k < 0) return [A.q, 'answer, then get ready to tap']; if (!done) return ['Watch the ruler. Tap the ring the moment it moves', join('catch ' + Math.min(3, M.length + 1) + ' of 3', M.length ? 'last: ' + (M[M.length - 1].d * 100).toFixed(1) + ' cm' : you)]; const d = M.reduce((u, t) => u + t.d, 0) / M.length, t = M.reduce((u, q) => u + q.t, 0) / M.length; return ['You take about ' + t.toFixed(2) + ' s: the ruler falls ' + (d * 100).toFixed(0) + ' cm', join(mine, M.length + ' tries', 'most people: 0.20 to 0.30 s by tapping')]; }
-    const T = S.trials, c = T.filter(t => t.caught), md = c.reduce((u, t) => u + t.d, 0) / Math.max(1, c.length); if (k < 0) return [A.q, 'the ruler waits for your answer']; if (!done) return ['Drop ' + (dropState(S).k + 1) + ', shown four times slower than life', you]; return ['Caught at ' + (md * 100).toFixed(1) + ' cm on average: ' + tOfD(md).toFixed(2) + ' s to react', join(mine, (T.length - c.length) + ' of ' + T.length + ' missed', p.distract ? 'a busy brain decides more slowly' : p.sleep < 6 ? 'a tired brain decides more slowly' : 'most of that time is the brain deciding')];
+    const p = S.p, A = Q(S), k = said(S), join = (...a) => a.filter(Boolean).join(' · '), done = S._done, mine = '', you = '';
+    if (p.setup === 'digestive') { const e = S.amy.end, now = S.amy.at(S.ts); if (k < 0) return [ttl(S), 'nothing is mixed until you answer']; if (!done) return [fmtT(S.ts) + ': ' + Math.round(now[1] / p.starch * 100) + ' % of the starch is left', join(you, 'watch the drops in the tile')]; return isFinite(e) ? ['All the starch was sugar after ' + fmtT(e) + ' at ' + p.temp + ' °C', join(mine, 'at body heat: ' + fmtT(A.ref))] : [p.temp > 50 || p.boiled ? 'Heat ruined the amylase: ' + Math.round(now[1] / p.starch * 100) + ' % of the starch is still there' : 'After 30 minutes ' + Math.round(now[1] / p.starch * 100) + ' % of the starch is still there', join(mine, p.temp > 50 || p.boiled ? 'its shape is lost, and cooling will not bring it back' : p.temp < 20 ? 'cold only slows it: warm it and it works again' : 'the acid stops it working')]; }
+    if (p.setup === 'excretory') { const c = S.kid.at(S.ts / 60); if (k < 0) return [ttl(S), 'answer first · then collect it for 4 hours']; if (!done) return [fmtH(S.ts / 60) + ': ' + c.urine.toFixed(0) + ' mL collected, ' + c.V.toFixed(1) + ' mL a minute', join(you, c.Uosm < 200 ? 'pale and watery' : c.Uosm > 600 ? 'dark and strong' : 'yellow')]; if (p.kind === 'none') return ['In 4 hours: ' + c.urine.toFixed(0) + ' mL of urine', join(mine, p.adh === 'none' ? 'without ADH the water doors stay shut and water is lost' : 'the kidney saved the water')]; return [Math.round(clamp(A.E.share, 0, 2) * 100) + ' % of the drink came out as extra urine: ' + Math.max(0, A.E.a - A.E.b).toFixed(0) + ' mL', join(mine, p.kind === 'saline' ? 'salt water does not thin the blood, so ADH keeps it in' : p.adh === 'max' ? 'ADH held the water in' : A.E.share < 1 / 3 ? 'too little to thin the blood much, so the body keeps most of it' : 'thin blood stops ADH, the doors shut, the water leaves')]; }
+    if (p.setup === 'circulatory') { const f = branchFlow(p) / branchFlow(p, 0); if (k < 0) return [ttl(S), 'the blood waits for your answer']; if (!done) return ['Watch the blood cells crowd through', you]; return p.narrow < 5 ? ['It pumps ' + cardiacOut(p).toFixed(1) + ' litres a minute: ' + p.hr + ' beats of ' + p.sv + ' mL', join(mine, 'all your blood goes round in ' + (5 / cardiacOut(p) * 60).toFixed(0) + ' s')] : [(f < 0.01 ? 'Less than 1' : Math.round(f * 100)) + ' % still gets through with ' + p.narrow + ' % of the width closed', join(mine, f > 0.8 ? 'a short lump hides well: no pain yet' : 'past about 70 %, the flow falls fast', p.hr > 100 ? 'and the heart needs more now' : '')]; }
+    if (p.setup === 'respiratory') { const B = boyle(p, p.pull); if (k < 0) return [ttl(S), p.model === 'jar' ? 'the sheet waits for your answer' : 'the chest waits for your answer']; if (!done) return ['Down… and up. Watch the ' + (p.model === 'jar' ? 'balloons and the pressure' : 'ribs, the diaphragm and the lungs'), you]; return p.hole ? ['No air goes in: it leaks through the hole and the pressure stays the same', join(mine, 'the lungs cannot suck')] : p.comp !== 'normal' ? [(B.vb * 1000).toFixed(0) + ' mL comes in; healthy ones would take ' + (boyle(Object.assign({}, p, { comp: 'normal' }), p.pull).vb * 1000).toFixed(0) + ' mL', join(mine, p.comp === 'stiff' ? 'stiff ones are hard to stretch, so each breath is small' : 'floppy ones stretch too easily, and do not spring back well')] : ['More room, less pressure: ' + (B.vb * 1000).toFixed(0) + ' mL of outside air pushes in', join(mine, 'the pressure falls by ' + Math.abs(B.dP).toFixed(0) + ' Pa', 'the lungs do not suck')]; }
+    if (p.setup === 'muscular') { const F = armForces(p);  if (k < 0) return [ttl(S), 'the muscles wait for your answer']; if (!done) return ['The muscle shortens and thickens…', you]; if (A.empty) return p.mode === 'push' ? ['Nothing pressed: the triceps rests', 'add some weight to push with'] : ['An empty hand: the biceps still pulls ' + Math.round(F.bic) + ' N', 'the forearm itself has weight, and something must hold it up']; return p.mode === 'push' ? ['The triceps pulls ' + Math.round(F.tri) + ' N; the biceps rests', join(mine, 'muscles only pull, so every joint has a pair')] : ['The biceps pulls ' + Math.round(F.bic) + ' N, ' + (F.bic / F.load).toFixed(1) + ' times the weight', join(mine, 'it holds the bone ' + p.ins + ' cm from the elbow; the load is 35 cm out')]; }
+    if (p.who === 'me') { const M = S.mine || []; if (k < 0) return [ttl(S), 'answer, then get ready to tap']; if (!done) return ['Watch the ruler. Tap the ring the moment it moves', join('catch ' + Math.min(3, M.length + 1) + ' of 3', M.length ? 'last: ' + (M[M.length - 1].d * 100).toFixed(1) + ' cm' : you)]; const d = M.reduce((u, t) => u + t.d, 0) / M.length, t = M.reduce((u, q) => u + q.t, 0) / M.length; return ['You take about ' + t.toFixed(2) + ' s: the ruler falls ' + (d * 100).toFixed(0) + ' cm', join(mine, M.length + ' tries', 'most people: 0.20 to 0.30 s by tapping')]; }
+    const T = S.trials, c = T.filter(t => t.caught), md = c.reduce((u, t) => u + t.d, 0) / Math.max(1, c.length); if (k < 0) return [ttl(S), 'the ruler waits for your answer']; if (!done) return ['Drop ' + (dropState(S).k + 1) + ', shown four times slower than life', you]; return ['Caught at ' + (md * 100).toFixed(1) + ' cm on average: ' + tOfD(md).toFixed(2) + ' s to react', join(mine, (T.length - c.length) + ' of ' + T.length + ' missed', p.distract ? 'a busy brain decides more slowly' : p.sleep < 6 ? 'a tired brain decides more slowly' : 'most of that time is the brain deciding')];
   }
 
   /* ============================================================
@@ -315,7 +316,7 @@
   const mine4 = p => p.setup === 'nervous' && p.who === 'me', triesOf = S => mine4(S.p) ? (S.mine || []).map(m => ({ t: m.t, d: m.d, caught: m.d <= S.p.ruler / 100 })) : S.trials;   // the student’s own tries, never someone else’s
   const early = S => { const p = S.p; return !!Q(S) && !S._done && !S._free && !(mine4(p) && said(S) >= 0); };
   function plot1(S, g) {
-    if (early(S)) return a3().quiz.hold(g);
+    if (early(S)) return a3().ask.hold(g);
     const p = S.p, K = kit();
     if (p.setup === 'digestive') {
       const A = S.amy, Kk = K.plotKey(g, [{ c: '#FFD66B', label: 'starch left' }, { c: '#8FD4FA', label: 'enzyme active', dash: [4, 3] }, { c: '#C9D4EA', label: 'samples', dot: true }]);
@@ -360,7 +361,7 @@
     Kk.draw(P);
   }
   function plot2(S, g) {
-    if (early(S)) return a3().quiz.hold(g);
+    if (early(S)) return a3().ask.hold(g);
     const p = S.p, K = kit();
     if (p.setup === 'digestive') {
       if (!S._tcurve || S._tcurve.key !== JSON.stringify([p.pH, p.enzC, p.starch, p.enz, p.boiled])) { const pts = []; for (let T = 0; T <= 75; T += 2.5) { pts.push([T, speedPct(Object.assign({}, p, { temp: T }))]); } S._tcurve = { key: JSON.stringify([p.pH, p.enzC, p.starch, p.enz, p.boiled]), pts }; }
@@ -422,7 +423,7 @@
   }
 
   function equation(S) {
-    const p = S.p, E = early(S) ? a3().quiz.blank(L.E) : L.E;
+    const p = S.p, E = early(S) ? a3().ask.blank(L.E) : L.E;
     if (p.setup === 'digestive') return E.v('rate') + ' ' + E.op('=') + ' ' + E.v('V') + ' × 2<sup>(' + E.v('T') + '−37)/10</sup> × ' + E.frac(E.v('S'), E.v('K') + E.sub('m') + ' + ' + E.v('S')) + ' × ' + E.v('a') + '(' + E.v('t') + ') ' + E.op('=') + ' 0.3 × ' + Math.pow(Q10, (p.temp - 37) / 10).toFixed(2) + ' × ' + E.frac(p.starch.toFixed(1), (AMY_KM + p.starch).toFixed(1)) + ' × ' + p.enzC.toFixed(1) + ' ' + E.op('=') + ' ' + E.n(amyRate(p, p.starch, p.boiled ? 0 : 1).toFixed(3), '% /min');
     if (p.setup === 'excretory') { const c = S.kid.at(S.ts / 60); return E.v('V') + E.sub('urine') + ' ' + E.op('=') + ' ' + E.frac('solute to excrete', E.v('U') + E.sub('osm')) + ' ' + E.op('=') + ' ' + E.frac(E.n('0.6', 'mOsm/min'), E.n(c.Uosm.toFixed(0), 'mOsm/kg')) + ' ' + E.op('=') + ' ' + E.n(c.V.toFixed(2), 'mL/min') + ',   ' + E.v('U') + E.sub('osm') + ' ' + E.op('=') + ' 50 + 1150 × ' + E.frac('ADH', 'ADH + 0.6'); }
     if (p.setup === 'circulatory') return E.v('Q') + ' ' + E.op('=') + ' ' + E.frac('Δ' + E.v('P'), E.v('R')) + ',  ' + E.v('R') + ' ' + E.op('=') + ' ' + E.frac('8' + E.v('ηL'), 'π' + E.v('r') + '⁴') + ' ' + E.op('→') + ' ' + E.v('R') + E.sub('narrowed') + ' ' + E.op('=') + ' ' + E.frac(E.v('R') + E.sub('0'), '(1 − ' + (p.narrow / 100).toFixed(2) + ')⁴') + ' ' + E.op('=') + ' ' + E.n(poiseuilleRatio(p).toFixed(1), '×') + ' ' + E.op('→') + ' ' + E.n(branchFlow(p).toFixed(0), 'mL/min');
@@ -432,7 +433,7 @@
     return E.v('d') + ' ' + E.op('=') + ' ½' + E.v('gt') + '²  →  ' + E.v('t') + ' ' + E.op('=') + ' √(' + E.frac('2' + E.v('d'), E.v('g')) + ') ' + E.op('=') + ' √(' + E.frac('2 × ' + md.toFixed(3) + ' m', '9.81 m/s²') + ') ' + E.op('=') + ' ' + E.n(Math.round(tOfD(md) * 1000), 'ms');
   }
   const EQ_NOTE = S => {
-    if (early(S)) return a3().quiz.NOTE;
+    if (early(S)) return a3().ask.NOTE;
     const p = S.p;
     if (p.setup === 'digestive') return 'Two things happen at once as the bath warms: molecules collide faster (the rate doubles every 10 °C) and the enzyme’s folded shape starts to fall apart (faster every degree past ~45 °C). The “optimum” is where the two cross — for a 10-minute test it sits near body temperature. Cold slows the enzyme; heat destroys it.';
     if (p.setup === 'excretory') return 'The kidneys filter 180 L of plasma a day and take back all but about 1.5 L. What they keep is set by ADH: low blood strength (after drinking water) means little ADH, and the collecting ducts stay closed to water. Saline adds salt with the water, so the blood’s strength hardly changes — and little urine follows.';
@@ -448,7 +449,6 @@
   function onPointer() { return false; }
   function onDrag(S, e) {
     const p = S.p, id = e.id, st = e.phase === 'start', G = g3(), span = (a, b) => { const A = G.at(S, a), B = G.at(S, b); return Math.max(4, Math.hypot(A.x - B.x, A.y - B.y)); };
-    if (id.indexOf('say-') === 0) { if (!st) return; p.say = id === 'say-x' || said(S) >= 0 ? '' : id.slice(4); p.pre = 1; const t = S.t; setup(S); S.t = t; return; }
     if (id === 'catch') { if (st && S.me) { const m = S.me; if (m.st === 'falling') { const t = m.tf, d = 0.5 * g0 * t * t; m.last = { t, d }; S.mine.push(m.last); m.st = d > p.ruler / 100 ? 'missed' : 'caught'; m.w = 1.9; } else if (m.st === 'ready' && m.w < 1.2) { m.st = 'early'; m.w = 1.4; } } return; }
     if (id === 'temp') { S._td = clamp((st || S._td == null ? p.temp : S._td) + (e.dx - e.dy) * 0.4, 0, 80); p.temp = Math.round(S._td); }
     else if (id === 'drink') { S._dk = clamp((st || S._dk == null ? p.drink : S._dk) - e.dy / span([0, 0, 0], [0, 0, 0.36]) * 2, 0.2, 2); p.drink = Math.round(S._dk * 10) / 10; }
@@ -472,7 +472,7 @@
     is3D: true,
     autoplay: true,
     bloom: 0.06,
-    stageHint: 'Answer first · then test it with the gold rings',
+    stageHint: 'Drag or tap the gold rings',
     lede: 'Six systems, six classic experiments on one bench. Time <b>amylase</b> cutting starch in a water bath and find its optimum. Drink a litre and collect your <b>urine</b> every half hour. Pump blood through a <b>narrowed artery</b> and watch r⁴ at work. ' +
       'Pull the sheet of the <b>bell-jar lung</b> — then puncture it. Hang a load on the <b>forearm lever</b>. Drop a ruler between your fingers and turn the catch into a <b>reaction time</b>.',
 
@@ -553,7 +553,8 @@
     readouts,
     equation,
     eqNote: EQ_NOTE,
-    plain: S => S._lastS !== S.p.setup || Q(S) && !S._done && !S._free ? 'You will find the idea here once you have seen what happens.' : ({ digestive: 'speed of digestion = how warm × how well the enzyme keeps its shape', excretory: 'too much water → less ADH → fewer water doors → more urine, until the body is back to normal', circulatory: 'blood pumped each minute = beats each minute × blood in each beat', respiratory: 'more room in the chest → lower pressure → outside air pushes in', muscular: 'pull × its distance from the elbow = weight × its distance from the elbow', nervous: 'time to react = signal in + deciding + signal out; the longer it takes, the further the ruler falls' })[S.p.setup],
+predict: typeof window !== 'undefined' && window.A3_6B ? window.A3_6B.ask.predict(SETUPS.map(o => o.value), { Q, why: S => S._done ? headerOf(S)[1] : '', now: S => mine4(S.p) ? 'Tap the gold ring the moment the ruler moves: try ' + Math.min(3, (S.mine || []).length + 1) + ' of 3.' : '' }) : null,
+    plain: S => S._lastS !== S.p.setup ? '' : ({ digestive: 'speed of digestion = how warm × how well the enzyme keeps its shape', excretory: 'too much water → less ADH → fewer water doors → more urine, until the body is back to normal', circulatory: 'blood pumped each minute = beats each minute × blood in each beat', respiratory: 'more room in the chest → lower pressure → outside air pushes in', muscular: 'pull × its distance from the elbow = weight × its distance from the elbow', nervous: 'time to react = signal in + deciding + signal out; the longer it takes, the further the ruler falls' })[S.p.setup],
 
     problems: [
       { source: 'CAST pattern · analysing data', params: preset({ setup: 'digestive', temp: 27 }),

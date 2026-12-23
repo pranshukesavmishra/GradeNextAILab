@@ -190,7 +190,7 @@
     carbs: 75, food: 'drink', diab: 'none', insulin: false, walkW: 0, walkAt: 30, walkMin: 30,
     gas: 'co2', power: 120, fit: 'untrained', age: 15, mass: 60, airT: 20, rh: 50, drink: 0, ride: 6, fault: 'anaemia',
     mus: 'hand', force: 30, fatigue: true, loss: 0, reinn: false, seed: 1,
-    lapse: 1, hours: 2, say: ''
+    lapse: 1, hours: 2
   };
   const SETUP_DEFAULTS = { meal: {}, oxygen: { power: 0 }, move: {}, balance: { airT: 32, rh: 50, power: 80, drink: 0 }, exercise: { power: 100 }, break: { power: 100, fault: 'anaemia' } };
   function preset(o) { return Object.assign({}, BASE, SETUP_DEFAULTS[o.setup || BASE.setup] || {}, o, { pre: 1, auto: 0 }); }   // auto: only the page's own first settings take a tab's defaults; a problem or a preset keeps what it says
@@ -208,8 +208,8 @@
   function setup(S) {
     S._places = null;                                   // a fresh start: the labels find their places again
     const p = S.p, first = S._lastSetup === undefined, fresh = p.pre;
-    if (first ? p.auto && p.setup !== BASE.setup : (!p.pre && S._lastSetup !== p.setup)) Object.assign(p, SETUP_DEFAULTS[p.setup] || {}, { say: '' });
-    p.pre = 0; p.auto = 0; S._lastSetup = p.setup; const newSetup = S._lastS !== p.setup; S._lastS = p.setup; if (window.A3_6B) window.A3_6B.quiz.sync(S, askKey(p), fresh || newSetup); S.beatN = 0; S.beat = 0; S.br = 0; S.brN = 0; S.flow = 0; S.door = 0;     // a new question: a new prediction
+    if (first ? p.auto && p.setup !== BASE.setup : (!p.pre && S._lastSetup !== p.setup)) Object.assign(p, SETUP_DEFAULTS[p.setup] || {});
+    p.pre = 0; p.auto = 0; S._lastSetup = p.setup; const newSetup = S._lastS !== p.setup; S._lastS = p.setup; if (window.A3_6B) window.A3_6B.ask.sync(S, askKey(p), fresh || newSetup); S.beatN = 0; S.beat = 0; S.br = 0; S.brN = 0; S.flow = 0; S.door = 0;     // a new question: a new prediction
     S.ts = 0; S.R = null; S.Rh = null; S.meal = null; S.hold = null; S.phase = 0;
     const pr = PROTO[p.setup];
     if (pr) {
@@ -229,7 +229,7 @@
     const r = S.R ? rowAt(S.R, S.ts) : null, hr = r ? r.HR : 70; S.beatN = (S.beatN || 0) + dt * hr / 60; const u = S.beatN % 1; S.beat = u < 0.35 ? Math.sin(u / 0.35 * Math.PI) : 0;
     const bpm = 12 + (r ? clamp(r.VE - 5, 0, 90) * 0.35 : 0); S.br = (S.br || 0) + dt * bpm / 60 * TAU; S.brN = (S.brN || 0) + dt * bpm / 60 * 0.6; S.flow = (S.flow || 0) + dt * (r ? r.CO / 6 : 1);
     S.phase = (S.phase || 0) + dt * (r && r.P > 0 ? TAU * 70 / 60 : 0); if (S.meal) S.door = (S.door || 0) + dt * (wait(S) ? 0.05 : clamp(S.meal.at(S.ts / 60).I / 30, 0.02, 2.2));
-    if (wait(S)) { S.ran = 0; return; } S.ran = (S.ran || 0) + dt;
+    S.ran = (S.ran || 0) + dt;
     S.ts = Math.min(T_OF[p.setup](p), S.ts + dt * SPEED[p.setup] * (p.lapse || 1));
   }
   const now = S => S.R ? rowAt(S.R, S.ts) : null;
@@ -239,8 +239,8 @@
      ============================================================ */
   const g3 = () => window.A3_6B ? window.A3_6B.GL() : null, a3 = () => window.A3_6B, GOLD = '#FFD36B', BAD = '#FF9A8A';
   const askKey = p => [p.setup].concat({ meal: [p.carbs, p.food, p.diab, p.insulin, p.walkW, p.walkAt, p.walkMin], oxygen: [p.gas, p.mass], move: [p.force, p.mus, p.fatigue, p.loss, p.reinn, p.seed], balance: [p.airT, p.rh, p.drink, p.hours, p.power, p.fit, p.age, p.mass], exercise: [p.power, p.fit, p.age, p.mass, p.ride], break: [p.power, p.fit, p.age, p.mass, p.ride, p.fault] }[p.setup]).join('|');
-  const said = S => S.p.say !== '' && S.p.say != null ? +S.p.say : -1;
-  const ready = S => S._lastS === S.p.setup && !!({ meal: S.meal, move: S.hold }[S.p.setup] || S.R), Q = S => a3() && ready(S) ? a3().quiz.get(S, question, evidence) : null, wait = S => { const A = Q(S); return !!A && said(S) < 0; }, early = S => !!Q(S) && !S._done && !S._free;
+  const said = S => S.ran > 0 ? 0 : -1;
+  const ready = S => S._lastS === S.p.setup && !!({ meal: S.meal, move: S.hold }[S.p.setup] || S.R), Q = S => a3() && ready(S) ? a3().ask.get(S, question, evidence) : null, wait = S => { const A = Q(S); return !!A && said(S) < 0; }, early = S => !!Q(S) && !S._done && !S._free;
   const FOODQ = { drink: 'drink', bread: 'eat', pasta: 'eat' }, WHO = { none: '', type2: ' You have type 2 diabetes.', type1: ' You have type 1 diabetes.' };
   const SAYF = { anaemia: 'This rider’s blood carries less oxygen', asthma: 'This rider’s airways are squeezed narrow', artery: 'An artery to this rider’s leg is partly blocked', dehyd: 'This rider is 2 litres short of water', heart: 'This rider’s heart pushes out less blood each beat' };
   const stopOf = R => { const e = R && R[R.length - 1]; return e && e.stop ? e.stopT : Infinity; }, mid = (p, S) => Math.round(Math.min(RIDE0 + 180, RIDE0 + p.ride * 60 - 5, S ? Math.min(stopOf(S.R), stopOf(S.Rh)) - 3 : Infinity));
@@ -263,8 +263,8 @@
   /* ============================================================
      THE STAGE
      ============================================================ */
-  const lay = g => a3().lay(g, 1);
-  const rim = (g, Ly, t, b) => a3().rim(g, Ly, 0, t, b), wide = (f, Ly) => a3().wide(f, Ly), av = (S, Ly) => a3().quiz.avoid(S, Ly, Q(S)), box = Ly => ({ x: Ly.c[0][0] - Ly.R, y: Ly.c[0][1] - Ly.R, w: 2 * Ly.R, h: 2 * Ly.R });
+  const lay = g => a3().lay(g, 1, { over: 1 });
+  const rim = (g, Ly, t, b) => a3().rim(g, Ly, 0, t, b), wide = (f, Ly) => a3().wide(f, Ly), av = (S, Ly) => a3().ask.avoid(S, Ly, Q(S)), box = Ly => ({ x: Ly.c[0][0] - Ly.R, y: Ly.c[0][1] - Ly.R, w: 2 * Ly.R, h: 2 * Ly.R });
   const hole = (S, g, Ly, o) => a3().porthole(S, g, Object.assign({ cx: Ly.c[0][0], cy: Ly.c[0][1], R: Ly.R }, o));
   const fmtClock = s => s < 60 ? s.toFixed(0) + ' s' : s < 3600 ? Math.floor(s / 60) + ' min ' + String(Math.floor(s % 60)).padStart(2, '0') : Math.floor(s / 3600) + ' h ' + String(Math.floor(s % 3600 / 60)).padStart(2, '0') + ' min';
   const lph = r => r.sweat / 2430 * 3.6, FOG = ['#51647E', '#121A26'], LIT = { env: 0.62, key: 2.4, light: [-0.5, -0.9, 0.8] };
@@ -318,20 +318,21 @@
     const dry = p.setup === 'balance' ? clamp(0.30 + (1 - r.pv) * 5, 0.2, 1) : clamp(0.30 + (1 - r.pv) * 5, 0.2, 1); S._du = { doors: dry, t: S.t || 0, conc: dry }; const cam = hole(S, g, Ly, { id: 'duct', key: 'duct', bg: '#2A1814', cam: { theta: -1.5, phi: 0.10, dist: 3.5, target: [0.06, 0, 0] }, scene: Object.assign({ radius: 1.4 }, wet), build: K => { K.fluid('#7A4A48', '#1E1014'); const c = a3().kidneyDuct(K); return s => c.set(s._du); } }); if (!Ly.nar) G.labels(g, S, [{ at: [0, -0.2, -0.3], text: 'urine on its way out', side: 'b', r: 26 }, { at: [0.42, -0.1, 0.4], text: 'water doors', sub: dry > 0.6 ? 'nearly all open: water is saved' : 'some open', side: 't' }], { cam, rect: box(Ly) }); rim(g, Ly, 'in the kidney: ' + r.urine.toFixed(0) + ' mL of urine so far');
   }
   function drawStage(S, g) {
-    const p = S.p, K = kit(), ctx = g.ctx; if (!K || !g3() || !a3() || g.w < 160 || g.h < 160) return; const Ly = lay(g), A = Q(S); ctx.fillStyle = '#07090E'; ctx.fillRect(0, 0, g.w, g.h);
-    ({ meal: drawMeal, oxygen: drawGas, move: drawHold }[p.setup] || drawRide)(S, g, Ly); a3().quiz.pills(S, g, Ly, A); const H = headerOf(S); K.header(g, H[0], H[1]);
+    const p = S.p, K = kit(), ctx = g.ctx; if (S._ask !== askKey(p)) setup(S); if (!K || !g3() || !a3() || g.w < 160 || g.h < 160) return; const Ly = lay(g), A = Q(S); ctx.fillStyle = '#07090E'; ctx.fillRect(0, 0, g.w, g.h);
+    ({ meal: drawMeal, oxygen: drawGas, move: drawHold }[p.setup] || drawRide)(S, g, Ly); a3().ask.pills(S, g, Ly, A); const H = headerOf(S); K.header(g, H[0], H[1]);
   }
 
   /* the headline: the question, then what is happening, then what was found */
+  const ttl = S => ({ meal: 'A meal on its way to the muscles', oxygen: 'Breathing through a mask', move: 'One arm, one weight', balance: 'A long ride in the heat', exercise: 'Rest, ride, recover', break: 'A ride with one thing wrong' })[S.p.setup];
   function headerOf(S) {
-    const p = S.p, A = Q(S), k = said(S), done = !A || S._done, join = (...a) => a.filter(Boolean).join(' · '), mine = !A || k < 0 || !done || S._free ? '' : k === A.a ? 'you predicted it' : 'you said “' + A.o[k] + '”', you = k >= 0 && A && !S._free ? 'you said “' + A.o[k] + '”' : '';
-    if (p.setup === 'meal') { const M = S.meal, r = M.at(S.ts / 60), m = S.ts / 60; if (k < 0) return [A.q, 'blood sugar now: ' + r.G.toFixed(1) + ' · it waits for your answer']; if (!done) return ['Blood sugar ' + r.G.toFixed(1) + ', ' + m.toFixed(0) + ' minutes after eating', join(you, 'follow the yellow dots: gut, liver, heart, muscles')]; const walk = p.walkW > 0 ? 'the walk burned some of it' : ''; return [M.g2h >= 7.8 ? 'At 2 hours the sugar is still ' + M.g2h.toFixed(1) + (M.g2h >= 11.1 ? ': a doctor would say diabetes' : ': higher than it should be') : 'It rose to ' + M.peak.G.toFixed(1) + ' and came back to ' + M.g2h.toFixed(1) + ' by 2 hours', join(mine, p.diab === 'type1' && !p.insulin ? 'no insulin, so the muscle cells’ doors stay shut' : p.diab === 'type2' ? 'the cells hardly listen to insulin' : 'insulin let the muscles and liver take it in', walk)]; }
-    if (p.setup === 'oxygen') { const r = now(S), r0 = rowAt(S.R, 10), re = rowAt(S.R, 290); if (k < 0) return [A.q, 'breathing now: ' + r.VE.toFixed(1) + ' litres of air a minute']; if (!done) return [(S.ts < GAS0 ? 'Room air first: ' : 'Breathing ' + GN[p.gas] + ': ') + r.VE.toFixed(1) + ' litres a minute', join(you, 'watch the lungs, the bag and the blood')]; return ['Breathing went from ' + r0.VE.toFixed(1) + ' to ' + re.VE.toFixed(1) + ' litres a minute', join(mine, p.gas === 'co2' ? 'the brain feels even a little extra CO₂' : p.gas === 'hypox' ? 'the blood’s oxygen fell to ' + re.pao2.toFixed(0) + ', yet the brain hardly noticed' : p.gas === 'o2' ? 'extra oxygen changes nothing: CO₂ is what counts' : 'CO₂ stays steady, so breathing does too')]; }
-    if (p.setup === 'move') { const r = holdNow(S), f = S.hold.fail; if (k < 0) return [A.q, 'the weight waits for your answer']; if (!done) return ['Holding for ' + fmtClock(S.ts) + ': ' + r.n + ' of ' + MU.N + ' nerve cells firing', join(you, 'tired fibres pull less, so the brain calls up more')]; return [f == null ? 'Still holding after 5 minutes' : 'The arm gave way after ' + fmtClock(f), join(mine, f == null ? 'at this weight the fibres hardly tire' : (p.loss > 0 ? 'every nerve cell left was firing, and there were no more to call' : 'every nerve cell was firing, and there were no more to call'))]; }
+    const p = S.p, A = Q(S), k = said(S), done = !A || S._done, join = (...a) => a.filter(Boolean).join(' · '), mine = '', you = '';
+    if (p.setup === 'meal') { const M = S.meal, r = M.at(S.ts / 60), m = S.ts / 60; if (k < 0) return [ttl(S), 'blood sugar now: ' + r.G.toFixed(1) + ' · it waits for your answer']; if (!done) return ['Blood sugar ' + r.G.toFixed(1) + ', ' + m.toFixed(0) + ' minutes after eating', join(you, 'follow the yellow dots: gut, liver, heart, muscles')]; const walk = p.walkW > 0 ? 'the walk burned some of it' : ''; return [M.g2h >= 7.8 ? 'At 2 hours the sugar is still ' + M.g2h.toFixed(1) + (M.g2h >= 11.1 ? ': a doctor would say diabetes' : ': higher than it should be') : 'It rose to ' + M.peak.G.toFixed(1) + ' and came back to ' + M.g2h.toFixed(1) + ' by 2 hours', join(mine, p.diab === 'type1' && !p.insulin ? 'no insulin, so the muscle cells’ doors stay shut' : p.diab === 'type2' ? 'the cells hardly listen to insulin' : 'insulin let the muscles and liver take it in', walk)]; }
+    if (p.setup === 'oxygen') { const r = now(S), r0 = rowAt(S.R, 10), re = rowAt(S.R, 290); if (k < 0) return [ttl(S), 'breathing now: ' + r.VE.toFixed(1) + ' litres of air a minute']; if (!done) return [(S.ts < GAS0 ? 'Room air first: ' : 'Breathing ' + GN[p.gas] + ': ') + r.VE.toFixed(1) + ' litres a minute', join(you, 'watch the lungs, the bag and the blood')]; return ['Breathing went from ' + r0.VE.toFixed(1) + ' to ' + re.VE.toFixed(1) + ' litres a minute', join(mine, p.gas === 'co2' ? 'the brain feels even a little extra CO₂' : p.gas === 'hypox' ? 'the blood’s oxygen fell to ' + re.pao2.toFixed(0) + ', yet the brain hardly noticed' : p.gas === 'o2' ? 'extra oxygen changes nothing: CO₂ is what counts' : 'CO₂ stays steady, so breathing does too')]; }
+    if (p.setup === 'move') { const r = holdNow(S), f = S.hold.fail; if (k < 0) return [ttl(S), 'the weight waits for your answer']; if (!done) return ['Holding for ' + fmtClock(S.ts) + ': ' + r.n + ' of ' + MU.N + ' nerve cells firing', join(you, 'tired fibres pull less, so the brain calls up more')]; return [f == null ? 'Still holding after 5 minutes' : 'The arm gave way after ' + fmtClock(f), join(mine, f == null ? 'at this weight the fibres hardly tire' : (p.loss > 0 ? 'every nerve cell left was firing, and there were no more to call' : 'every nerve cell was firing, and there were no more to call'))]; }
     const r = now(S);
-    if (p.setup === 'balance') { const e = rowAt(S.R, p.hours * 3600 - 10); if (k < 0) return [A.q, join(p.power + ' W', p.rh + ' % humidity', 'the ride waits for your answer')]; if (!done) return [fmtClock(S.ts) + ': ' + wl(r.water), join(you, r.stop ? (r.stop === 'hot' ? 'too hot: the rider has stopped' : 'worn out: the rider has stopped') : 'heart ' + r.HR.toFixed(0) + ' a minute', 'body ' + r.temp.toFixed(1) + ' °C')]; if (e.stop) return ['The rider had to stop after ' + fmtClock(e.stopT) + ': ' + (e.stop === 'hot' ? '40 °C inside' : 'no strength left'), join(mine, wl(rowAt(S.R, e.stopT).water) + ' by then', e.stop === 'hot' ? p.rh > 70 ? 'in damp air sweat cannot dry, so the heat stays in' : 'the muscles made heat faster than sweat could carry it off' : 'too hard a pace to keep up')]; return [(A.fin ? 'Yes, all ' + p.hours + ' h: ' : 'After ' + p.hours + ' h: ') + wl(e.water) + ', and a body at ' + e.temp.toFixed(1) + ' °C', join(mine, e.water < -0.05 ? 'the kidneys let the extra water go: ' + e.urine.toFixed(0) + ' mL of urine' : e.temp > 39 ? 'in damp air sweat hardly dries, so the heat stays in' : 'the kidneys made only ' + e.urine.toFixed(0) + ' mL of urine to save water')]; }
-    if (p.setup === 'break') { const m = mid(p, S), e = rowAt(S.R, m), h = rowAt(S.Rh, m); if (k < 0) return [A.q, 'tap another gold ring for a different trouble']; if (!done) return [S.ts < RIDE0 ? 'Resting: the ride starts in a moment' : 'Riding: heart ' + r.HR.toFixed(0) + ', a healthy one ' + rowAt(S.Rh, S.ts).HR.toFixed(0), join(you, r.stop ? 'worn out: this rider has stopped' : '')]; return ['Heart ' + e.HR.toFixed(0) + ' a minute; the healthy rider’s, ' + h.HR.toFixed(0), join(mine, { anaemia: 'thin blood must go round faster to bring the same oxygen', heart: 'smaller beats, so it needs more of them', dehyd: 'less water, less blood in each beat', asthma: 'the heart cannot help here: CO₂ builds up to ' + e.paco2.toFixed(0) + ' instead of 40', artery: 'the leg gets too little blood, so its muscles tire and burn' }[p.fault])]; }
-    const e = rowAt(S.R, mid(p, S)), r0 = rowAt(S.R, 10); if (k < 0) return [A.q, join(p.age + ' years old', FIT[p.fit].name, 'the ride waits for your answer')]; if (!done) return [(S.ts < RIDE0 ? 'Resting' : 'Riding at ' + r.P + ' W') + ': heart ' + r.HR.toFixed(0) + ', breathing ' + r.VE.toFixed(0) + ' litres a minute', you]; if (p.power < 5) return ['No work, no change: the heart stays at ' + e.HR.toFixed(0), join(mine, 'turn the knob to make the legs work')]; return ['The heart went from ' + r0.HR.toFixed(0) + ' to ' + e.HR.toFixed(0) + ' beats a minute', join(mine, 'the leg muscles used ' + (e.vo2 / r0.vo2).toFixed(0) + ' times the oxygen', r.stop ? 'too hard to keep up: the rider stopped after ' + fmtClock(r.stopT - RIDE0) : S.ts > RIDE0 + p.ride * 60 ? 'now it is recovering' : '')];
+    if (p.setup === 'balance') { const e = rowAt(S.R, p.hours * 3600 - 10); if (k < 0) return [ttl(S), join(p.power + ' W', p.rh + ' % humidity', 'the ride waits for your answer')]; if (!done) return [fmtClock(S.ts) + ': ' + wl(r.water), join(you, r.stop ? (r.stop === 'hot' ? 'too hot: the rider has stopped' : 'worn out: the rider has stopped') : 'heart ' + r.HR.toFixed(0) + ' a minute', 'body ' + r.temp.toFixed(1) + ' °C')]; if (e.stop) return ['The rider had to stop after ' + fmtClock(e.stopT) + ': ' + (e.stop === 'hot' ? '40 °C inside' : 'no strength left'), join(mine, wl(rowAt(S.R, e.stopT).water) + ' by then', e.stop === 'hot' ? p.rh > 70 ? 'in damp air sweat cannot dry, so the heat stays in' : 'the muscles made heat faster than sweat could carry it off' : 'too hard a pace to keep up')]; return [(A.fin ? 'Yes, all ' + p.hours + ' h: ' : 'After ' + p.hours + ' h: ') + wl(e.water) + ', and a body at ' + e.temp.toFixed(1) + ' °C', join(mine, e.water < -0.05 ? 'the kidneys let the extra water go: ' + e.urine.toFixed(0) + ' mL of urine' : e.temp > 39 ? 'in damp air sweat hardly dries, so the heat stays in' : 'the kidneys made only ' + e.urine.toFixed(0) + ' mL of urine to save water')]; }
+    if (p.setup === 'break') { const m = mid(p, S), e = rowAt(S.R, m), h = rowAt(S.Rh, m); if (k < 0) return [ttl(S), 'tap another gold ring for a different trouble']; if (!done) return [S.ts < RIDE0 ? 'Resting: the ride starts in a moment' : 'Riding: heart ' + r.HR.toFixed(0) + ', a healthy one ' + rowAt(S.Rh, S.ts).HR.toFixed(0), join(you, r.stop ? 'worn out: this rider has stopped' : '')]; return ['Heart ' + e.HR.toFixed(0) + ' a minute; the healthy rider’s, ' + h.HR.toFixed(0), join(mine, { anaemia: 'thin blood must go round faster to bring the same oxygen', heart: 'smaller beats, so it needs more of them', dehyd: 'less water, less blood in each beat', asthma: 'the heart cannot help here: CO₂ builds up to ' + e.paco2.toFixed(0) + ' instead of 40', artery: 'the leg gets too little blood, so its muscles tire and burn' }[p.fault])]; }
+    const e = rowAt(S.R, mid(p, S)), r0 = rowAt(S.R, 10); if (k < 0) return [ttl(S), join(p.age + ' years old', FIT[p.fit].name, 'the ride waits for your answer')]; if (!done) return [(S.ts < RIDE0 ? 'Resting' : 'Riding at ' + r.P + ' W') + ': heart ' + r.HR.toFixed(0) + ', breathing ' + r.VE.toFixed(0) + ' litres a minute', you]; if (p.power < 5) return ['No work, no change: the heart stays at ' + e.HR.toFixed(0), join(mine, 'turn the knob to make the legs work')]; return ['The heart went from ' + r0.HR.toFixed(0) + ' to ' + e.HR.toFixed(0) + ' beats a minute', join(mine, 'the leg muscles used ' + (e.vo2 / r0.vo2).toFixed(0) + ' times the oxygen', r.stop ? 'too hard to keep up: the rider stopped after ' + fmtClock(r.stopT - RIDE0) : S.ts > RIDE0 + p.ride * 60 ? 'now it is recovering' : '')];
   }
 
   /* ============================================================
@@ -344,7 +345,7 @@
     Kk.draw(P); return P;
   }
   function plot1(S, g) {
-    const p = S.p; if (early(S)) return a3().quiz.hold(g);
+    const p = S.p; if (early(S)) return a3().ask.hold(g);
     if (p.setup === 'meal') {
       const M = S.meal, ref = mealRun(Object.assign({}, p, { diab: 'none', walkW: 0 })), m = S.ts / 60;
       const P = timePlot(S, g, [{ c: 'rgba(201,212,234,.5)', label: 'healthy, no walk', dash: [4, 3], w: 1.3, pts: ref.out.filter((_, i) => i % 4 === 0).map(q => [q.m, q.G]) }, { c: '#FFD66B', label: 'glucose, mmol/L', pts: M.out.filter((q, i) => i % 2 === 0 && q.m <= m).map(q => [q.m, q.G]) }, { c: '#6AA8FF', label: 'insulin, on its own scale', pts: M.out.filter((q, i) => i % 4 === 0 && q.m <= m).map(q => [q.m, q.I / 10]) }], 240, 'minutes after eating', Math.max(12, ...M.out.map(q => q.G)) * 1.1, 'mmol/L');
@@ -365,7 +366,7 @@
     timePlot(S, g, [{ c: '#FF8A80', label: 'heart rate', pts: pick(q => q.HR) }, { c: '#8FD4FA', label: 'litres breathed', pts: pick(q => q.VE) }, { c: 'rgba(201,212,234,.35)', label: 'riding', dash: [2, 3], w: 1.2, pts: pick(q => q.P > 0 ? 30 : 0, true) }], T, 's', 220, 'a minute');
   }
   function plot2(S, g) {
-    const p = S.p, K = kit(); if (early(S)) return a3().quiz.hold(g);
+    const p = S.p, K = kit(); if (early(S)) return a3().ask.hold(g);
     if (p.setup === 'meal') {
       if (!S._mland || S._mland.key !== [p.carbs, p.diab, p.insulin, p.walkW, p.walkAt, p.walkMin].join('|')) S._mland = { key: [p.carbs, p.diab, p.insulin, p.walkW, p.walkAt, p.walkMin].join('|'), v: Object.keys(FOOD).map(f => mealRun(Object.assign({}, p, { food: f }))) };
       const Kk = K.plotKey(g, [{ c: '#FFD66B', label: 'glucose drink' }, { c: '#FFB35C', label: 'white bread' }, { c: '#9FE0B8', label: 'pasta' }]);
@@ -444,14 +445,14 @@
     return out;
   }
   function equation(S) {
-    const p = S.p, E = early(S) ? a3().quiz.blank(L.E) : L.E;
+    const p = S.p, E = early(S) ? a3().ask.blank(L.E) : L.E;
     if (p.setup === 'meal') { const r = S.meal.at(S.ts / 60); return E.v('V') + E.frac('d' + E.v('G'), 'd' + E.v('t')) + ' ' + E.op('=') + ' gut + liver − brain − muscle(insulin) ' + E.op('=') + ' ' + E.n(r.Ra.toFixed(2), '') + ' + ' + E.n(r.HGO.toFixed(3), '') + ' − ' + E.n(r.uptake.toFixed(3), '') + ' g/min ' + E.op('→') + ' ' + E.n(r.G.toFixed(2), 'mmol/L'); }
     if (p.setup === 'move') { const H = S.hold, r = H.out[clamp(Math.round(S.ts / 0.5), 0, H.out.length - 1)]; return E.v('F') + ' ' + E.op('=') + ' Σ ' + E.v('P') + E.sub('i') + ' × gain(' + E.v('f') + E.sub('i') + ') × fresh' + E.sub('i') + ',  ' + E.v('f') + E.sub('i') + ' ' + E.op('=') + ' 8 Hz + 0.6 Hz/% × (drive − threshold' + E.sub('i') + ') ≤ 35 Hz  →  ' + E.n(r.F.toFixed(1), '% max') + ' from ' + E.n(r.n, '') + ' units'; }
     const r = now(S);
     return E.v('V̇O₂') + ' ' + E.op('=') + ' ' + E.v('HR') + ' × ' + E.v('SV') + ' × (' + E.v('C') + E.sub('a') + ' − ' + E.v('C') + E.sub('v') + ') ' + E.op('=') + ' ' + E.n(r.HR.toFixed(0), '/min') + ' × ' + E.n(r.SV.toFixed(0), 'mL') + ' × ' + E.n((r.vo2 / r.CO * 1000).toFixed(0), 'mL/L') + ' ' + E.op('=') + ' ' + E.n(r.vo2.toFixed(2), 'L/min') + ';   breathing ' + E.op('=') + ' 1.3 × ' + E.frac('863 × V̇CO₂', '40') + ' + 2 × (PaCO₂ − 40) ' + E.op('=') + ' ' + E.n(r.VE.toFixed(1), 'L/min');
   }
   const EQ_NOTE = S => {
-    if (early(S)) return a3().quiz.NOTE;
+    if (early(S)) return a3().ask.NOTE;
     const p = S.p;
     if (p.setup === 'meal') return 'Glucose from the gut goes first to the liver (the portal vein), then round the body. Insulin from the pancreas lets muscle and fat take it in and tells the liver to store it. A walk uses glucose without needing insulin. Constants are tuned to the classic 75 g test: in health, back under 7.8 mmol/L at 2 hours.';
     if (p.setup === 'move') return 'The brain grades force two ways: recruiting more motor units (always the small ones first) and firing them faster. A tired unit pulls less, so to hold the same force more units are recruited — the EMG grows while the force stays the same, until there are none left to add.';
@@ -467,8 +468,7 @@
   const NEXTGAS = { air: 'co2', co2: 'hypox', hypox: 'o2', o2: 'co2' };
   function onDrag(S, e) {
     const p = S.p, id = e.id, st = e.phase === 'start', G = g3(), span = (a, b) => { const A = G.at(S, a), B = G.at(S, b); return Math.max(4, Math.hypot(A.x - B.x, A.y - B.y)); };
-    if (id.indexOf('say-') === 0) { if (!st) return; p.say = id === 'say-x' || said(S) >= 0 ? '' : id.slice(4); p.pre = 1; const t = S.t; setup(S); S.t = t; return; }
-    if (id.indexOf('flt-') === 0) { if (st) { p.fault = id.slice(4); p.say = ''; p.pre = 1; setup(S); } return; }
+    if (id.indexOf('flt-') === 0) { if (st) { p.fault = id.slice(4); p.pre = 1; setup(S); } return; }
     if (id === 'gas') { if (st) p.gas = NEXTGAS[p.gas]; return; }
     if (id === 'carbs') { S._cb = clamp((st || S._cb == null ? p.carbs : S._cb) - e.dy / span([0, 0, 1], [0, 0, 1.13]) * 150, 10, 150); p.carbs = Math.round(S._cb / 5) * 5; }
     else if (id === 'force') { S._fc = clamp((st || S._fc == null ? p.force : S._fc) + e.dy * 0.35, 5, 95); p.force = Math.round(S._fc); }
@@ -491,7 +491,7 @@
     is3D: true,
     autoplay: true,
     bloom: 0.06,
-    stageHint: 'Answer first · then test it with the gold rings',
+    stageHint: 'Drag or tap the gold rings',
     lede: 'One body, worked out second by second. Drink a <b>glucose</b> load and follow it from gut to blood to muscle. Breathe a little <b>CO₂</b>, then thin air, and find what really drives breathing. ' +
       'Hold a weight while the brain calls up more and more <b>muscle fibres</b>. Ride for two hours in the <b>heat</b>. Then ride, rest and recover with every system on one timeline — and <b>break</b> one to watch the others cover for it.',
 
@@ -560,7 +560,8 @@
     readouts,
     equation,
     eqNote: EQ_NOTE,
-    plain: S => !ready(S) || Q(S) && !S._done && !S._free ? 'You will find the idea here once you have seen what happens.' : ({ meal: 'blood sugar = what comes in from gut and liver − what the muscles and brain take out', oxygen: 'more CO₂ in the blood → the brain orders more breathing', move: 'force = how many fibres are called up × how fresh they are', balance: 'water in the body = what you drink − sweat − urine', exercise: 'oxygen delivered = beats × blood in each beat × oxygen in the blood', break: 'when one part does less, another must do more, until it reaches its own limit' })[S.p.setup],
+predict: typeof window !== 'undefined' && window.A3_6B ? window.A3_6B.ask.predict(SETUPS.map(o => o.value), { Q, why: S => S._done ? headerOf(S)[1] : '', now: () => '' }) : null,
+    plain: S => !ready(S) ? '' : ({ meal: 'blood sugar = what comes in from gut and liver − what the muscles and brain take out', oxygen: 'more CO₂ in the blood → the brain orders more breathing', move: 'force = how many fibres are called up × how fresh they are', balance: 'water in the body = what you drink − sweat − urine', exercise: 'oxygen delivered = beats × blood in each beat × oxygen in the blood', break: 'when one part does less, another must do more, until it reaches its own limit' })[S.p.setup],
 
     problems: [
       { source: 'CAST pattern · systems and system models', params: preset({ setup: 'exercise', power: 120, fit: 'untrained', age: 15, mass: 60, ride: 6 }),
