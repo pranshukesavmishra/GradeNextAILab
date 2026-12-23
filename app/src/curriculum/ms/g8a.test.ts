@@ -456,7 +456,7 @@ describe.skipIf(!engine.InsightLab.models["g8a-collisions"])("8A-3 Collisions an
   type Front = string | { strength: number; length: number };
   const M = engine.InsightLab.models["g8a-collisions"] as unknown as {
     JOB: { P: string; Q: string; R: string }; BLOCK: Record<string, { F: number }>; SUM: Record<string, (...a: number[]) => number>;
-    throwStart: (p: P) => Shot; throwStep: (S: Shot, p: P, dt: number) => Shot; throwEnd: (p: P) => { v: number; gains: number[]; ball: number; first: number }; throwStroke: (p: P) => number;
+    throwWays: (p: P) => { ball: string; cart: string }; throwStart: (p: P) => Shot; throwStep: (S: Shot, p: P, dt: number) => Shot; throwEnd: (p: P) => { v: number; gains: number[]; ball: number; first: number }; throwStroke: (p: P) => number;
     trainForces: (p: P) => { F: number; a: number; grip: number; slip: boolean; pull: number[] }; trainPairs: (p: P) => Pair[]; lassoOf: (p: P, which?: string) => Lasso;
     coupleStart: (p: P) => { t: number; x: number; v: number; rim: number }; coupleStep: (S: { t: number; x: number; v: number; rim: number }, p: P, dt: number) => { t: number; x: number; v: number; rim: number };
     ramStart: (p: P) => Ram; ramStep: (S: Ram, p: P, dt: number) => Ram; ramEnd: (p: P) => RamEnd;
@@ -476,6 +476,15 @@ describe.skipIf(!engine.InsightLab.models["g8a-collisions"])("8A-3 Collisions an
   const clean = (o: unknown): boolean => typeof o === "number" ? !Number.isNaN(o) : o && typeof o === "object" ? Object.values(o).every(clean) : true;
   const mps = (mph: number) => mph * 0.44704;
   const area = (t: number[], F: number[]) => t.reduce((s, q, i) => i ? s + (F[i] + F[i - 1]) / 2 * (q - t[i - 1]) : 0, 0);
+
+  it("names the two directions of the push the same way everywhere, and never back or forward when it is aimed down", () => {
+    type Lab = { id: string; readouts: (S: unknown) => { label: string; unit: string }[]; predict: Record<string, { ask: (S: unknown) => string }> };
+    const def = ((engine as unknown as { __REG?: Lab[] }).__REG || (globalThis as unknown as { __REG?: Lab[] }).__REG || []).find((d) => d.id === "g8a-collisions") as Lab; expect(def, "the lab itself is loaded").toBeTruthy();
+    for (const taim of [0, 15, 30, 45, 60, 75, 90]) {
+      const w = M.throwWays({ ...gun, taim }); expect([w.ball, w.cart]).toEqual(taim <= 15 ? ["back", "forward"] : taim <= 60 ? ["back and down", "forward and up"] : ["down", "up"]);
+      { const p = { ...gun, setup: "throw", taim }, S = { p, T: M.throwStart(p) }; const text = def.readouts(S).map((q) => q.unit).join(" ") + def.predict.throw.ask(S); if (taim > 60) expect(text).not.toMatch(/back|forward/); else expect(text).toMatch(/back/); }
+    }
+  });
 
   it("drives the cart to 8.3 m/s with ten balls and no air: every ball and the cart push each other equally, and the pushes sum to nought", () => {
     const e = M.throwEnd(gun); expect(e.v).toBeCloseTo(8.28, 2); expect(e.gains[0]).toBeCloseTo(100 / 145, 9); expect(e.gains[9]).toBe(1); expect(e.ball).toBe(20); expect(e.first).toBe(145);
