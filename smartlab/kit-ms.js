@@ -62,6 +62,8 @@
     if (narrow && ctx.measureText(line).width > mw) { ctx.font = '700 13px "IBM Plex Sans Condensed","IBM Plex Sans",sans-serif'; wrapText(ctx, line, 14, 8, mw, 16, 2); ctx.restore(); return; }   // a phone: the whole finding on two lines rather than half of it on one
     ctx.fillText(fitText(ctx, line, mw), 14, 9);
     ctx.fillStyle = '#B4C0DC';
+    /* a phone shows fewer facts, never half a sentence */
+    const whole = t => { while (t && narrow && t.includes(' · ')) { ctx.font = '500 10px "IBM Plex Sans",sans-serif'; if (ctx.measureText(t).width <= mw) break; t = t.slice(0, t.lastIndexOf(' · ')); } return t; }; sub1 = whole(sub1); sub2 = whole(sub2);
     if (sub1) shrink(narrow ? 11 : 12.5, narrow ? 9.5 : 10.5, '500 #px "IBM Plex Sans",sans-serif', sub1);
     if (sub1) ctx.fillText(fitText(ctx, sub1, mw), 14, 31);
     if (sub2) { shrink(narrow ? 10.5 : 11.5, 9.5, '500 #px "IBM Plex Sans",sans-serif', sub2); ctx.fillStyle = '#8E9CC0'; ctx.fillText(fitText(ctx, sub2, mw), 14, 44); }

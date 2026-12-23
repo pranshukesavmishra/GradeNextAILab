@@ -410,11 +410,11 @@
   function irColour(u) { u = clamp(u, 0, 1); for (let i = 1; i < IRAMP.length; i++) if (u <= IRAMP[i][0]) { const a = IRAMP[i - 1], b = IRAMP[i]; return new T.Color(a[1]).lerp(new T.Color(b[1]), (u - a[0]) / (b[0] - a[0])); } return new T.Color(IRAMP[6][1]); }
   /* aim the camera so the box o.frame = [[x0,y0,z0],[x1,y1,z1]] fills the stage below the headline,
      whatever the screen's shape. Runs when the set-up or the shape of the stage changes, and never
-     again: after that the camera is the student's. o.view = { theta, phi } is the home angle. */
+     again: after that the camera is the student's. o.frameN is a tighter box for a phone. o.view = { theta, phi } is the home angle. */
   function fit(S, cam, o, r) {
     const id = (o.id || (S.p && S.p.setup) || '') + '|' + Math.round(Math.log(r.w / r.h) * 5); if (cam._fit === id) return; cam._fit = id;
     if (o.view) { cam.theta = o.view.theta; cam.phi = o.view.phi; }
-    const [a, b] = o.frame, P = []; for (let i = 0; i < 8; i++) P.push([i & 1 ? b[0] : a[0], i & 2 ? b[1] : a[1], i & 4 ? b[2] : a[2]]);
+    const [a, b] = r.w < 640 && o.frameN || o.frame, P = []; for (let i = 0; i < 8; i++) P.push([i & 1 ? b[0] : a[0], i & 2 ? b[1] : a[1], i & 4 ? b[2] : a[2]]);
     cam.target = [0, 1, 2].map(i => (a[i] + b[i]) / 2); const nar = r.w < 640, x0 = r.w * (nar ? 0.03 : 0.07), x1 = r.w - x0, y0 = (nar ? 62 : 66), y1 = r.h - (nar ? 26 : 40);
     cam.dist = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) * 2;
     for (let k = 0; k < 14; k++) {

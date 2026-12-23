@@ -226,6 +226,40 @@ describe("6C-3 The Heat Transfer Bench — the models", () => {
     expect(X.Tideal).toBeCloseTo(50.21, 2);
     expect(Math.abs(e.lostH - e.gainC - e.toRoom)).toBeLessThan(1e-6 * e.lostH);
   });
+
+  /* what the critic found by hand: the prediction bar must be right at every setting, not only the first */
+  type Pr = { answer: unknown; options: unknown; why: unknown };
+  const def = engine.__REG.find((d) => d.id === "g6c-heat-transfer") as unknown as { params: P; predict: Record<string, Pr>; setup: (S: unknown) => void };
+  const ask = (p: P) => {
+    const S = { p: { ...def.params, ...p }, t: 0 } as Record<string, unknown>; def.setup(S);
+    const q = def.predict[p.setup as string], v = (f: unknown) => (typeof f === "function" ? f(S) : f);
+    return { answer: v(q.answer) as string, options: (v(q.options) as { v: string }[]).map((o) => o.v), why: v(q.why) as string };
+  };
+
+  it("predicts nothing where nothing happens: equal blocks, and wax that cannot melt", () => {
+    expect(ask({ setup: "direction", TA: 50, TB: 50 }).answer).toBe("none");
+    expect(ask({ setup: "direction", TA: 10, TB: 80 }).answer).toBe("heat");
+    expect(ask({ setup: "conduction", Tb: 60, wax: 63 }).answer).toBe("none");
+    expect(ask({ setup: "conduction" }).answer).toBe("copper");
+  });
+
+  it("always answers with one of the options it offered", () => {
+    const all: P[] = [{ setup: "convection", pos: "top" }, { setup: "convection", pos: "centre", liq: "glycerol" }, { setup: "radiation" }];
+    for (const TA of [-20, 20, 100]) for (const TB of [-20, 20, 100]) all.push({ setup: "direction", TA, TB });
+    for (const mat1 of ["copper", "steel", "glass"]) for (const mat2 of ["foam", "glass", "steel"]) all.push({ setup: "materials", mat1, mat2 });
+    for (const add of ["cold", "iron", "alu"]) for (const cup of ["foam", "glass", "steel"]) all.push({ setup: "equilibrium", add, cup, mH: 0.3, mC: 0.05 });
+    all.forEach((p) => { const r = ask(p); expect(r.options).toContain(r.answer); expect(r.why).not.toMatch(/undefined|NaN/); });
+  });
+
+  it("reaches equilibrium in every cup, so the lab can keep the result: iron in the steel mug meets at 65.6 °C, the water down 14 °C", () => {
+    for (const add of ["cold", "iron", "granite"]) for (const cup of ["foam", "glass", "steel"]) {
+      expect((M.mixRun({ mH: 0.3, TH: 80, add, mC: 0.05, TC: 20, cup, tEnd: 900 }) as unknown as { tEq: number | null }).tEq).not.toBeNull();
+    }
+    const r = M.mixRun({ mH: 0.1, TH: 80, add: "iron", mC: 0.2, TC: 20, cup: "steel", tEnd: 900 }) as unknown as { tEq: number; rows: { t: number; TH: number; TC: number }[] };
+    const at = r.rows.filter((q) => q.t <= r.tEq).pop() as { TH: number; TC: number };
+    expect((at.TH + at.TC) / 2).toBeCloseTo(65.6, 0);
+    expect(80 - at.TH).toBeGreaterThan(12);
+  });
 });
 
 describe("6C-4 The Specific Heat Investigation — the models", () => {

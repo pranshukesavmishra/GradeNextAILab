@@ -42,7 +42,7 @@ for (const id of ids) {
         for (const hi of [true, false]) {
           if (rg) { rg.value = hi ? rg.max : rg.min; rg.dispatchEvent(new Event('input', { bubbles: true })); } else if (bs.length) bs[hi ? bs.length - 1 : 0].click();
           await frame(); await frame();
-          if (R.ask.state !== 'ask' && R.ask.P && !text().includes(said)) out.push('PREDICT  "' + P + '" after moving ' + t.dataset.key + ' the bar no longer says "' + said + '": ' + text().slice(0, 90));
+          if (R.ask.state !== 'ask' && R.ask.state !== 'again' && R.ask.P && !text().includes(said)) out.push('PREDICT  "' + P + '" after moving ' + t.dataset.key + ' the bar no longer says "' + said + '": ' + text().slice(0, 90));
         }
       }
     }
