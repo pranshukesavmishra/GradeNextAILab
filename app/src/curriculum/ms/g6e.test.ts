@@ -264,75 +264,220 @@ describe("6E-1 Climate from Weather — the runs and their predictions", () => {
 });
 
 describe("6E-2 Circulation of Air and Ocean — the models", () => {
-  type P = Record<string, unknown>;
+  type A = ArrayLike<number>;
+  type Tank = { T: Float64Array; t: number; in: number; ice: Record<string, number>; at: (x: number, z: number) => [number, number]; tAt: (x: number, z: number) => number };
+  type TP = { burner?: number; power?: number; burner2?: boolean; place2?: number; ice?: string; top?: boolean; fluid?: string };
+  type Cells = { n: number; edges: { N: number[]; S: number[] }; rises: (l: number) => number; cloud: (l: number) => number; dry: (l: number) => number; wind: (l: number, h?: number) => { east: number; north: number }; jet: number; reach: number };
+  type CP = { day?: number; dT?: number; sunLat?: number };
+  type Throw = { straight: number[][]; onDisc: number[][]; exit: number; friendAngle: number; miss: number; side: string };
+  type BP = { rpm: number; speed: number; aim?: number; from?: string };
+  type Sink = { way: string; by: string; degIn10s: number; degIn10sPole: number; times: number; secPerTurnAtHole: number };
+  type Sea = { uAt: (x: number, y: number) => [number, number]; psiAt: (x: number, y: number) => number; fast: number; at: number[]; transport: number; sverdrup: number | null; delta: number | null; width: number; H: number; L: number };
+  type OP = { tauS?: number; tauN?: number; land?: string; turn?: boolean; width?: number };
+  type W2 = { SL: number; TL: number; SR: number; TR: number };
+  type Gate = { c: Float64Array; t: number; rhoL: number; rhoR: number; front: number; dives: string; cabbel: number; mixAt: (x: number, z: number) => number };
+  type EP = { air?: number; sea?: number; sun?: number; iceAlb?: boolean; hand?: number };
+  type Planet = { T: Float64Array; mean: number; tEq: number; t35: number; t65: number; iceN: number; iceS: number; flow: (l: number) => { air: number; sea: number; hand: number; total: number }; sunIn: (l: number) => number; out: (l: number) => number; at: (l: number) => number };
   const M = engine.InsightLab.models["g6e-circulation"] as unknown as {
-    rhoSW: (S: number, T: number) => number; freezeT: (S: number) => number; lockSpeed: (a: number, b: number, H: number) => number;
-    hadleyLat: (dayH: number, dT: number) => number; cellsOf: (p: P) => { n: number; phH: number }; uM: (Om: number, lat: number) => number; OMEGA: number;
-    crossing: (p: P) => { miss: number; t: number }; rossby: (k: string) => number; coriolisF: (lat: number) => number;
-    stommel: (p: P) => { sverdrup: number | null; delta: number | null }; boundary: (m: unknown) => { vmax: number; at: number; transport: number };
-    ebmSteady: (p: P) => Float64Array; ebmSummary: (T: Float64Array, D: number) => { mean: number; eq: number; pole: number; peak: number; peakLat: number };
-    convRun: (p: P, secs: number) => { umax: number; Tl: number; Tr: number };
+    rhoSW: (S: number, T: number) => number; freezeT: (S: number) => number; bottle: (S: number, T: number) => number;
+    tankStart: (p: TP) => Tank; tankStep: (K: Tank, p: TP, dt: number) => Tank; tankBooks: (K: Tank) => { stored: number; in: number; lost: number; toIce: number; error: number };
+    tankStats: (K: Tank) => { rms: number; max: number; floor: number; mean: number }; tankLoops: (K: Tank) => number; floorFlow: (K: Tank, a: number, b: number) => number; cubeMass: (K: Tank, x: number, z?: number) => number;
+    cells: (p: CP) => Cells; balloon: (p: CP, lat0: number) => number[][];
+    throwBall: (p: BP) => Throw; leadAngle: (p: BP) => number | null; sink: (p: { stir: number; hemi: string; minutes: number; R?: number; H?: number; lat?: number }) => Sink; storm: (p: { lat: number }) => { degPerDay: number; way: string };
+    ocean: (p: OP) => Sea; advect: (O: Sea, x: number, y: number, d: number) => [number, number]; loopTime: (O: Sea, share: number) => { years: number | null; km: number };
+    gateStart: (p: W2) => Gate; gateStep: (D: Gate, p: W2, dt: number) => Gate; gateFronts: (D: Gate) => { floor: number; top: number; gone: number };
+    tower: (l: { S: number; T: number; name: string }[]) => { names: string[]; rho: number[]; turnsOver: boolean }; freezeTop: (S: number, T: number, f: number) => { S: number; T: number; iceS: number; heavier: number };
+    ebmStart: (p: EP) => Planet; ebmStep: (E: Planet, p: EP, y: number) => Planet; ebmSettled: (p: EP) => Planet;
+    floorDye: (p: TP) => { key: string }; bandsChange: (a: CP, b: CP) => { key: string; from: number; to: number }; crowdAnswer: (p: OP) => { key: string }; gateAnswer: (p: W2) => { key: string; cabbel: number }; heatAnswer: (p: EP) => { key: string };
   };
+  const sum = (a: A) => { let s = 0; for (let i = 0; i < a.length; i++) s += a[i]; return s; };
+  const runTank = (p: TP, secs: number) => { const K = M.tankStart(p); for (let t = 0; t < secs; t += 0.5) M.tankStep(K, p, 0.5); return K; };
 
-  it("reproduces the UNESCO equation of state: 1023.343 kg/m³ at 35 g/kg and 25 °C, fresh water densest near 4 °C, seawater freezing at −1.92 °C", () => {
-    expect(M.rhoSW(35, 25)).toBeCloseTo(1023.343, 3);
-    expect(M.rhoSW(0, 4)).toBeCloseTo(999.975, 3);
-    expect(M.rhoSW(0, 4)).toBeGreaterThan(M.rhoSW(0, 2));
-    expect(M.rhoSW(0, 4)).toBeGreaterThan(M.rhoSW(0, 6));
-    expect(M.freezeT(35)).toBeCloseTo(-1.922, 3);
+  it("turns two wheels with the burner in the middle, and the floor water creeps TOWARD the burner", () => {
+    const p = { burner: 0.5, power: 200, ice: "ends" }, K = runTank(p, 150);
+    expect(M.tankLoops(K)).toBe(2);
+    expect(M.floorDye(p).key).toBe("toward");
+    expect(M.floorDye({ ...p, power: 0, ice: "none" }).key).toBe("stays");
+    expect(M.floorDye({ ...p, top: true, ice: "below" }).key).toBe("stays");
+    expect(M.cubeMass(K, 0.03)).toBeGreaterThan(M.cubeMass(K, 0.3) + 0.004);
+    expect(M.cubeMass(K, 0.3)).toBeGreaterThan(124); expect(M.cubeMass(K, 0.3)).toBeLessThan(125);
+  }, 20000);
+
+  it("runs its plume at the laboratory's 1.8 F^(1/3) (Rouse, Yih & Humphreys 1952), about 18 mm/s for 200 W", () => {
+    for (const W of [50, 400]) {
+      const p = { burner: 0.5, power: W, ice: "none" }, K = runTank(p, 30); let w = 0, n = 0;
+      for (let t = 0; t < 120; t += 0.5) { M.tankStep(K, p, 0.5); let m = 0; for (let x = 0.22; x <= 0.38; x += 0.005) m = Math.max(m, K.at(x, 0.1)[1]); w += m; n++; }
+      const lab = 1.8 * Math.cbrt(9.81 * 2.2e-4 * W / (4.18e6 * 0.1));
+      expect(w / n / lab).toBeGreaterThan(0.75); expect(w / n / lab).toBeLessThan(1.3);
+    }
+  }, 20000);
+
+  it("stands almost still when heated on top, stands quite still unheated, and runs slower in syrup", () => {
+    const go = (o: TP) => M.tankStats(runTank({ burner: 0.5, power: 200, ice: "none", ...o }, 200));
+    const low = go({}), top = go({ top: true, ice: "below" }), off = go({ power: 0 }), syr = go({ fluid: "syrup" });
+    expect(top.rms).toBeLessThan(0.25 * low.rms); expect(top.floor).toBeLessThan(0.05 * low.floor);
+    expect(off.max).toBe(0);
+    expect(syr.rms).toBeLessThan(0.6 * low.rms); expect(syr.rms).toBeGreaterThan(0.1 * low.rms);
+  }, 20000);
+
+  it("keeps the tank's heat books: in = stored + lost + ice, never below 0 °C or above 100 °C", () => {
+    for (const p of [{ burner: 0, power: 400, ice: "right" }, { burner: 0.5, power: 400, burner2: true, place2: 1, ice: "below" }, { burner: 0.5, power: 0, ice: "ends" }]) {
+      const K = runTank(p, 240), b = M.tankBooks(K);
+      expect(Math.abs(b.error)).toBeLessThan(1e-6 * (b.in + b.toIce));
+      for (const T of K.T) { expect(T >= 0 && T <= 100).toBe(true); }
+      for (const k in K.ice) { expect(K.ice[k]).toBeGreaterThanOrEqual(0); }
+    }
+  }, 20000);
+
+  it("gives Earth three loops with edges near 30° and 60°, trades from the east, westerlies from the west, mirrored in the south", () => {
+    const c = M.cells({ day: 24, dT: 50, sunLat: 0 });
+    expect(c.n).toBe(3); expect(c.edges.N[1]).toBeCloseTo(30, 0); expect(c.edges.N[2]).toBeCloseTo(60, 0);
+    expect(c.wind(15).east).toBeLessThan(-3); expect(c.wind(15).north).toBeLessThan(0);
+    expect(c.wind(45).east).toBeGreaterThan(3); expect(c.wind(45).north).toBeGreaterThan(0); expect(c.wind(75).east).toBeLessThan(0);
+    for (const l of [10, 21, 38, 50, 75]) { expect(c.wind(-l).east).toBeCloseTo(c.wind(l).east, 9); expect(c.wind(-l).north).toBeCloseTo(-c.wind(l).north, 9); }
+    expect(c.dry(30)).toBeCloseTo(1, 6); expect(c.cloud(0)).toBeCloseTo(1, 6); expect(c.rises(90)).toBeCloseTo(-1, 6);
   });
 
-  it("runs a lock-exchange front at ½√(g′H): 11.4 cm/s for fresh against 35 g/kg water 20 cm deep", () => {
-    expect(M.lockSpeed(M.rhoSW(35, 20), M.rhoSW(0, 20), 0.2)).toBeCloseTo(0.1142, 3);
+  it("widens the first loop as whole-planet simulations do (Kaspi & Showman 2015: ×1.8 at a quarter of Earth's turning, ×0.5 at four times), one loop for a slow day", () => {
+    const r = (day: number) => M.cells({ day }).reach / 30;
+    expect(r(96)).toBeGreaterThan(1.5); expect(r(96)).toBeLessThan(2.2); expect(r(6)).toBeGreaterThan(0.4); expect(r(6)).toBeLessThan(0.65);
+    expect(M.bandsChange({ day: 24 }, { day: 240 })).toMatchObject({ key: "fewer", from: 3, to: 1 });
+    expect(M.bandsChange({ day: 24 }, { day: 10 }).key).toBe("more");
+    for (let day = 6; day <= 4800; day *= 1.3) for (const dT of [0, 5, 50, 80]) for (const sunLat of [-23, 0, 23]) {
+      const c = M.cells({ day, dT, sunLat }); expect(dT ? c.n % 2 : c.n).toBe(dT ? 1 : 0); expect(c.n).toBeLessThanOrEqual(7);
+      for (let l = -90; l <= 90; l += 15) { const w = c.wind(l); expect(Math.hypot(w.east, w.north)).toBeLessThan(dT ? 13 : 1e-12); }
+    }
   });
 
-  it("puts Earth's Hadley edge at 28.8° (Held & Hou 1980), halves it for a 12 h day, and reaches the pole on a slow planet", () => {
-    expect(M.hadleyLat(24, 96)).toBeCloseTo(28.8, 0);
-    expect(M.hadleyLat(12, 96) / M.hadleyLat(24, 96)).toBeCloseTo(0.5, 2);
-    expect(M.cellsOf({ dayH: 24, dT: 96, sunLat: 0 }).n).toBe(3);
-    expect(M.cellsOf({ dayH: 2400, dT: 96, sunLat: 0 }).n).toBe(1);
-    expect(M.uM(M.OMEGA, 30)).toBeCloseTo(134, 0);
-    expect(M.coriolisF(45)).toBeCloseTo(1.031e-4, 6);
+  it("carries a balloon from the equator to about 30° on the upper wind, eastward, and home along the ground", () => {
+    const b = M.balloon({ day: 24, dT: 50 }, 0), top = b.reduce((m, q) => (q[0] > m[0] ? q : m));
+    expect(top[0]).toBeGreaterThan(24); expect(top[0]).toBeLessThan(30); expect(top[1]).toBeGreaterThan(90);
+    expect(b[b.length - 1][0]).toBeLessThan(6); expect(b[b.length - 1][2]).toBeLessThan(0.3);
+    expect(Math.max(...M.balloon({ day: 240, dT: 50 }, 0).map((q) => q[0]))).toBeGreaterThan(75);
   });
 
-  it("bends a straight puck path on a turning disc by RΩt (18.4 cm at 10 rpm, 1 m/s) and not at all on a still one", () => {
-    const c = M.crossing({ rpm: 10, sense: "ccw", speed: 1, aim: 0 });
-    expect(Math.abs(c.miss)).toBeCloseTo(0.30 * (10 * 2 * Math.PI / 60) * c.t, 3);
-    expect(c.miss).toBeLessThan(0);
-    expect(M.crossing({ rpm: 10, sense: "cw", speed: 1, aim: 0 }).miss).toBeGreaterThan(0);
-    expect(Math.abs(M.crossing({ rpm: 0, sense: "ccw", speed: 1, aim: 0 }).miss)).toBeLessThan(1e-9);
-    expect(M.rossby("sink")).toBeGreaterThan(1000);
-    expect(M.rossby("gyre")).toBeLessThan(0.01);
+  it("throws straight in the air and curved on the disc: 4 turns a minute, 3 m/s, the friend is 24° on and the ball lands behind", () => {
+    const r = M.throwBall({ rpm: 4, speed: 3, aim: 0 });
+    expect(r.exit).toBeCloseTo(1, 9); expect(r.friendAngle).toBeCloseTo(24, 6); expect(r.miss).toBeCloseTo(3 * 24 * Math.PI / 180, 6); expect(r.side).toBe("behind");
+    for (const q of r.straight) expect(Math.abs(q[1])).toBeLessThan(1e-12);
+    // on the disc the path obeys a = 2 v × Ω + Ω² r
+    const d = r.onDisc, O = 4 * 2 * Math.PI / 60, h = d[1][2] - d[0][2], k = 30, vx = (d[k + 1][0] - d[k - 1][0]) / 2 / h, ay = (d[k + 1][1] - 2 * d[k][1] + d[k - 1][1]) / h / h;
+    expect(ay).toBeCloseTo(-2 * O * vx + O * O * d[k][1], 3);
+    expect(M.throwBall({ rpm: -4, speed: 3, aim: 0 }).side).toBe("behind"); expect(M.throwBall({ rpm: 0, speed: 3, aim: 0 }).side).toBe("hit");
+    expect(M.leadAngle({ rpm: 4, speed: 3 })).toBeCloseTo(24, 6);
+    for (const p of [{ rpm: 10, speed: 10, from: "edge" }, { rpm: -6, speed: 4, from: "edge" }, { rpm: 5, speed: 5, from: "middle" }]) expect(M.throwBall({ ...p, aim: M.leadAngle(p) as number }).side).toBe("hit");
   });
 
-  it("intensifies the gyre on the west only with β (Stommel 1948) and carries Sverdrup's 18.4 Sv", () => {
-    const base = { width: 6000, logR: -6, tau: 0.1 };
-    const W = M.stommel({ ...base, beta: 1 }), B = M.boundary(W);
-    expect((W.sverdrup ?? 0) / 1e6).toBeCloseTo(18.39, 1);
-    expect(B.transport / ((W.sverdrup ?? 1) / 1e6)).toBeGreaterThan(0.85);
-    expect(B.at).toBeLessThan(200e3);
-    expect(B.vmax).toBeGreaterThan(0);
-    const B0 = M.boundary(M.stommel({ ...base, beta: 0 }));
-    expect(Math.abs(B.vmax)).toBeGreaterThan(2 * Math.abs(B0.vmax));
-    expect(W.delta).toBeCloseTo(50e3, -3);
+  it("drains a sink the way it was stirred; only a day of rest lets the Earth win, one turn in 3-4 s at the hole (Shapiro 1962)", () => {
+    for (const hemi of ["N", "S"]) { expect(M.sink({ stir: 2, hemi, minutes: 2 })).toMatchObject({ way: "anticlockwise", by: "stir" }); expect(M.sink({ stir: -2, hemi, minutes: 2 })).toMatchObject({ way: "clockwise", by: "stir" }); }
+    const tub = { stir: -1, minutes: 1440, R: 0.914, H: 0.152, lat: 42.36 }, s = M.sink({ ...tub, hemi: "N" });
+    expect(s).toMatchObject({ way: "anticlockwise", by: "earth" }); expect(M.sink({ ...tub, hemi: "S" }).way).toBe("clockwise");
+    expect(s.secPerTurnAtHole).toBeGreaterThan(3); expect(s.secPerTurnAtHole).toBeLessThan(4);
+    expect(s.degIn10sPole).toBeCloseTo(0.042, 3); expect(M.sink({ stir: 0, hemi: "N", minutes: 5 }).by).toBe("chance");
+    expect(M.storm({ lat: 45 }).degPerDay).toBeCloseTo(255.3, 0); expect(M.storm({ lat: 0 }).degPerDay).toBe(0); expect(M.storm({ lat: -30 }).way).toBe("clockwise");
   });
 
-  it("balances the planet's energy (North 1975): a 15 °C world moving ~5 PW poleward near 35°, a 56 °C equator without transport", () => {
-    const s = M.ebmSummary(M.ebmSteady({ Dt: 0.55, S0: 1361, iceAlb: true }), 0.55);
-    expect(s.mean).toBeGreaterThan(14); expect(s.mean).toBeLessThan(17);
-    expect(s.peak).toBeGreaterThan(4.5); expect(s.peak).toBeLessThan(6);
-    expect(s.peakLat).toBeGreaterThan(30); expect(s.peakLat).toBeLessThan(40);
-    const s0 = M.ebmSummary(M.ebmSteady({ Dt: 0, S0: 1361, iceAlb: true }), 0);
-    expect(Math.abs(s0.eq - (340.25 * (1 + 0.482 / 2) * (1 - 0.24) - 203.3) / 2.09)).toBeLessThan(0.5);
+  it("makes a Gulf Stream only where the planet's turning varies: about 1.5 m/s (Archer 2017: 1.6 ± 0.35) and 100 km wide, on the west", () => {
+    const O = M.ocean({}), S = M.ocean({ turn: false }), mid = O.H / 2, at = (o: Sea, x: number) => Math.abs(o.uAt(x, mid)[1]);
+    expect(O.fast).toBeGreaterThan(1); expect(O.fast).toBeLessThan(2); expect(O.at[0]).toBeLessThan(50e3);
+    let w = 0; while (at(O, w) > at(O, 100) * Math.exp(-2)) w += 2000; expect(w).toBeGreaterThan(60e3); expect(w).toBeLessThan(150e3);
+    expect(at(O, 1e4)).toBeGreaterThan(30 * at(O, O.width - 1e4)); expect(at(S, 1e4) / at(S, S.width - 1e4)).toBeCloseTo(1, 1);
+    expect(O.transport / (O.sverdrup as number)).toBeGreaterThan(0.8); expect(O.transport / (O.sverdrup as number)).toBeLessThan(1);
+    const L = M.loopTime(O, 0.5); expect(L.years as number).toBeGreaterThan(5); expect(L.years as number).toBeLessThan(14); expect(L.km).toBeGreaterThan(8000);
+    const c = M.ocean({ land: "none" }); expect(c.transport).toBeGreaterThan(130); expect(c.transport).toBeLessThan(180); // Drake Passage 134-173 (Donohue 2016)
   });
 
-  it("drives a convection cell that runs faster with more heat, and still turns over in syrup, more slowly", () => {
-    const p = { ice: false, heatAt: "end", fluid: "water", waterT: 20 };
-    const a = M.convRun({ ...p, power: 30 }, 60), b = M.convRun({ ...p, power: 120 }, 60), s = M.convRun({ ...p, power: 120, fluid: "syrup" }, 60);
-    expect(b.umax).toBeGreaterThan(a.umax);
-    expect(s.umax).toBeGreaterThan(0);
-    expect(s.umax).toBeLessThan(b.umax);
-    expect(b.Tl).toBeGreaterThan(20);
+  it("neither makes nor loses water in the ocean, keeps ducks inside, and turns round when the winds do", () => {
+    for (const p of [{}, { tauS: -2, tauN: 2 }, { width: 2000 }, { width: 10000, turn: false }, { land: "west" }, { land: "none", tauS: 2 }]) {
+      const O = M.ocean(p); let q: [number, number] = [0.1 * O.width, 0.2 * O.H]; const s0 = O.psiAt(...q);
+      for (let d = 0; d < 1500; d += 5) { q = M.advect(O, q[0], q[1], 5); expect(q[0] >= 0 && q[0] <= O.L && q[1] >= 0 && q[1] <= O.H).toBe(true); }
+      expect(Math.abs(O.psiAt(...q) - s0)).toBeLessThan(0.05 * O.transport * 1e6);
+      expect(O.fast).toBeLessThan(3);
+    }
+    const a = M.ocean({}).uAt(1e4, 2.5e6)[1], b = M.ocean({ tauS: -1, tauN: -1 }).uAt(1e4, 2.5e6)[1];
+    expect(a).toBeGreaterThan(0.5); expect(b).toBeCloseTo(-a, 9); expect(M.ocean({ tauS: 0, tauN: 0 }).fast).toBe(0);
+    expect(M.crowdAnswer({}).key).toBe("loop"); expect(M.crowdAnswer({ land: "none" }).key).toBe("round"); expect(M.crowdAnswer({ tauS: 0, tauN: 0 }).key).toBe("stays");
+  });
+
+  it("reproduces the UNESCO equation of state: 1023.343 at 35 g/kg and 25 °C, heaviest fresh water at 4 °C, sea water freezing at −1.92 °C", () => {
+    expect(M.rhoSW(35, 25)).toBeCloseTo(1023.343, 3); expect(M.bottle(0, 4)).toBeCloseTo(999.975, 3);
+    expect(M.rhoSW(0, 4)).toBeGreaterThan(M.rhoSW(0, 2)); expect(M.rhoSW(0, 4)).toBeGreaterThan(M.rhoSW(0, 6)); expect(M.freezeT(35)).toBeCloseTo(-1.922, 3);
+    const f = M.freezeTop(35, 0, 0.2); expect(0.8 * f.S + 0.2 * f.iceS).toBeCloseTo(35, 9); expect(f.heavier).toBeGreaterThan(5); expect(f.T).toBeLessThan(-1.922);
+    const t = M.tower([{ S: 35, T: 25, name: "a" }, { S: 0, T: 5, name: "b" }, { S: 35, T: 2, name: "c" }, { S: 0, T: 40, name: "d" }]); expect(t.names.join("")).toBe("cabd"); expect(t.turnsOver).toBe(true);
+  });
+
+  it("sends warm salty water under cold fresh water at 0.4-0.5 √(g′H) (Benjamin 1968), and keeps every gram of salt", () => {
+    for (const p of [{ SL: 35, TL: 25, SR: 0, TR: 5 }, { SL: 0, TL: 20, SR: 35, TR: 20 }]) {
+      const D = M.gateStart(p), s0 = sum(D.c); let a: number[] | null = null;
+      while (M.gateFronts(D).gone < 0.2 && D.t < 10) { M.gateStep(D, p, 1 / 60); const g = M.gateFronts(D).gone; if (!a && g > 0.08) a = [D.t, g]; }
+      const v = (M.gateFronts(D).gone - (a as number[])[1]) / (D.t - (a as number[])[0]) / (2 * D.front);
+      expect(v).toBeGreaterThan(0.38); expect(v).toBeLessThan(0.52);
+      expect(sum(D.c)).toBeCloseTo(s0, 6); for (const c of D.c) { expect(c > -1e-9 && c < 1 + 1e-9).toBe(true); }
+      expect(M.gateFronts(D).floor > 0.3).toBe(p.SL > p.SR);
+    }
+  }, 20000);
+
+  it("lets neither dive when both weigh the same, though the mixture is a little heavier than both", () => {
+    const p = { SL: 35, TL: 25, SR: 29.5, TR: 5 }, D = M.gateStart(p);
+    expect(M.gateAnswer(p).key).toBe("neither"); expect(D.cabbel).toBeGreaterThan(0.3); expect(D.cabbel).toBeLessThan(0.7);
+    for (let t = 0; t < 30; t += 0.05) M.gateStep(D, p, 0.05);
+    expect(M.gateFronts(D).gone).toBeLessThan(0.03);
+    expect(M.gateAnswer({ SL: 38.4, TL: 13, SR: 36.2, TR: 13 }).key).toBe("left"); expect(M.gateAnswer({ SL: 0, TL: 20, SR: 35, TR: 20 }).key).toBe("right");
+  }, 20000);
+
+  it("settles at today's planet: 14-15 °C, ice near 70°, 5-6 PW near 35° with 78 % by air (Trenberth & Caron 2001), sea 1.8 PW at 24° (Ganachaud & Wunsch 2000)", () => {
+    const E = M.ebmSettled({}), F = E.flow(35);
+    expect(E.mean).toBeGreaterThan(14); expect(E.mean).toBeLessThan(15.3); expect(E.iceN).toBeGreaterThan(65); expect(E.iceN).toBeLessThan(73); expect(E.iceS).toBeCloseTo(-E.iceN, 6);
+    expect(F.total).toBeGreaterThan(5); expect(F.total).toBeLessThan(6); expect(F.air / F.total).toBeCloseTo(0.78, 2);
+    expect(E.flow(24).sea).toBeGreaterThan(1.55); expect(E.flow(24).sea).toBeLessThan(2.11); expect(E.flow(17).sea / E.flow(17).total).toBeCloseTo(0.5, 1);
+    let net = 0; for (let i = 0; i < 2000; i++) { const l = Math.asin(-1 + (i + 0.5) / 1000) * 180 / Math.PI; net += (E.sunIn(l) - E.out(l)) / 2000; } expect(Math.abs(net)).toBeLessThan(0.5);
+  });
+
+  it("with both taps shut bakes the equator to 56 °C and brings ice to 46-48° in about 40 years, and gives today back when they open", () => {
+    const E = M.ebmStart({}), was = [E.tEq, E.t35, E.t65], shut = { air: 0, sea: 0 };
+    M.ebmStep(E, shut, 10); expect(E.tEq).toBeLessThan(50); M.ebmStep(E, shut, 30);
+    expect(E.tEq).toBeGreaterThan(54); expect(E.tEq).toBeLessThan(57); expect(E.iceN).toBeGreaterThan(45); expect(E.iceN).toBeLessThan(49);
+    expect(Math.abs(E.t35 - was[1])).toBeLessThan(4); expect(E.t65).toBeLessThan(was[2] - 40);
+    expect(M.heatAnswer(shut).key).toBe("apart"); M.ebmStep(E, {}, 150); expect(Math.abs(E.tEq - was[0])).toBeLessThan(0.5); expect(E.iceN).toBeGreaterThan(66);
+    expect(M.ebmSettled({ sea: 0 }).iceN).toBeGreaterThan(M.ebmSettled({ air: 0 }).iceN + 10);
+  });
+
+  it("stays sound at every corner of the heat controls, and never freezes over while the Sun is as today", () => {
+    for (const air of [0, 3]) for (const sea of [0, 3]) for (const sun of [0.9, 1, 1.1]) for (const hand of [0, 15]) for (const iceAlb of [true, false]) {
+      const E = M.ebmSettled({ air, sea, sun, hand, iceAlb });
+      for (const T of E.T) { expect(T > -90 && T < 90).toBe(true); }
+      if (sun === 1) expect(E.iceN).toBeGreaterThan(40);
+      expect(E.flow(35).hand).toBeCloseTo(hand / 2, 1);
+    }
+    const back = [0, 4, 8, 11, 15].map((hand) => M.ebmSettled({ air: 0, sea: 0, hand }).iceN); for (let i = 1; i < back.length; i++) expect(back[i]).toBeGreaterThan(back[i - 1]);
+    expect(back[3]).toBeGreaterThan(65);
+  });
+});
+
+describe("6E-2 Circulation of Air and Ocean — the runs and their predictions", () => {
+  type S = { p: Record<string, unknown>; [k: string]: unknown };
+  const M = engine.InsightLab.models["g6e-circulation"] as unknown as {
+    preset: (o: object) => Record<string, unknown>; setup: (s: S) => void; step: (s: S, dt: number) => void;
+    PREDICT: Record<string, { answer: (s: S) => string; done: (s: S) => boolean }>;
+  };
+  const run = (o: object) => { const S: S = { p: M.preset(o) }; M.setup(S); return S; };
+  const go = (S: S, secs: number) => { for (let t = 0; t < secs; t += 0.05) M.step(S, 0.05); };
+  const a = (k: string, o: object) => M.PREDICT[k].answer(run(Object.assign({ setup: k }, o)));
+
+  it("answers each prediction from the state, at the start, at the ends and when nothing can happen", () => {
+    expect(a("convection", {})).toBe("toward"); expect(a("convection", { top: true, ice: "below" })).toBe("stays"); expect(a("convection", { power: 0, ice: "none" })).toBe("stays");
+    expect(a("cells", { day: 240 })).toBe("fewer"); expect(a("cells", { day: 10 })).toBe("more"); expect(a("cells", { dT: 0 })).toBe("none");
+    expect(a("coriolis", {})).toBe("behind"); expect(a("coriolis", { rpm: 0 })).toBe("hit"); expect(a("coriolis", { aim: 29 })).toBe("hit"); expect(a("coriolis", { rpm: -8 })).toBe("behind");
+    expect(a("currents", {})).toBe("loop"); expect(a("currents", { land: "none" })).toBe("round"); expect(a("currents", { tauS: 0, tauN: 0 })).toBe("stays");
+    expect(a("density", {})).toBe("left"); expect(a("density", { SR: 29.5, TR: 5 })).toBe("neither"); expect(a("density", { SL: 35, TL: 2, SR: 35, TR: 2, frz: 30 })).toBe("right");
+    expect(a("heat", {})).toBe("apart");
+  }, 30000);
+
+  it("reaches each result as the student would", () => {
+    const c = run({ setup: "cells" }); go(c, 1); expect(M.PREDICT.cells.done(c)).toBe(false); c.p.day = 240; go(c, 14); expect(M.PREDICT.cells.done(c)).toBe(true);
+    const t = run({ setup: "coriolis" }); go(t, 8); expect(M.PREDICT.coriolis.done(t)).toBe(true);
+    const h = run({ setup: "heat" }); go(h, 2); expect(M.PREDICT.heat.done(h)).toBe(false); h.p.air = 0; h.p.sea = 0; go(h, 17); expect(M.PREDICT.heat.done(h)).toBe(true);
+    const d = run({ setup: "density" }); d.p.gate = true; go(d, 10); expect(M.PREDICT.density.done(d)).toBe(true);
   }, 30000);
 });
 
