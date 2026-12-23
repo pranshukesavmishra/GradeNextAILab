@@ -67,4 +67,33 @@
     for (let i = 0; i < 10; i++) { const s = K.group({ in: g, at: [0, 0, -0.127 + i * 0.0112] }); K.cyl(0.021, 0.0106, 'brass', { in: s, bevel: 0.0009 }); K.box([0.021, 0.0042, 0.0110], 'castIron', { in: s, at: [0.0112, 0, 0.0054], rot: [0, 0, 0], bevel: 0 }); s.rotation.z = i * 1.9; sl.push(s); }
     g.set = n => { sl.forEach((s, i) => { s.visible = i < n; }); return g; }; return g;
   };
+
+  /* a flexible line with real thickness: n points, .set(i => [x, y, z]) or .set([[x,y,z],…]) every frame. Twist: a
+     two-colour lay that shows it is a rope (o.lay = pitch in points). Same buffers always, so it costs no memory */
+  A.flex = (K, n, r, m, o) => {
+    o = o || {}; const T = K.T, q = o.seg || 8, P = new Float32Array(n * (q + 1) * 3), N = new Float32Array(n * (q + 1) * 3), C = o.lay ? new Float32Array(n * (q + 1) * 3) : null, I = [];
+    for (let i = 0; i < n - 1; i++) for (let j = 0; j < q; j++) { const a = i * (q + 1) + j, b = a + q + 1; I.push(a, b, a + 1, b, b + 1, a + 1); }
+    if (C) { const c1 = new T.Color(o.c1 || '#D9B27C'), c2 = new T.Color(o.c2 || '#A97A45'); for (let i = 0; i < n; i++) for (let j = 0; j <= q; j++) { const u = ((i / o.lay + j / q) % 0.3334) * 3, c = u < 0.78 ? c1 : c2, k = 3 * (i * (q + 1) + j); C[k] = c.r; C[k + 1] = c.g; C[k + 2] = c.b; } }
+    const G = new T.BufferGeometry(); G.setAttribute('position', new T.BufferAttribute(P, 3).setUsage(T.DynamicDrawUsage)); G.setAttribute('normal', new T.BufferAttribute(N, 3).setUsage(T.DynamicDrawUsage)); if (C) G.setAttribute('color', new T.BufferAttribute(C, 3)); G.setIndex(I);
+    const me = K.mesh(G, m || 'rubber', Object.assign({}, o, { m: Object.assign(C ? { vertexColors: true, color: '#FFFFFF' } : {}, o.m) })); me.frustumCulled = false;
+    const pts = Array.from({ length: n }, () => [0, 0, 0]), rr = typeof r === 'function' ? r : () => r;
+    me.set = f => {
+      for (let i = 0; i < n; i++) pts[i] = typeof f === 'function' ? f(i, i / (n - 1)) : f[i];
+      let ux = 0, uy = 0, uz = 1;                                 // a frame carried along the line, so the lay never flips
+      for (let i = 0; i < n; i++) {
+        const a = pts[i ? i - 1 : 0], b = pts[i < n - 1 ? i + 1 : n - 1], c = pts[i]; let tx = b[0] - a[0], ty = b[1] - a[1], tz = b[2] - a[2]; const l = Math.hypot(tx, ty, tz) || 1; tx /= l; ty /= l; tz /= l;
+        let d = ux * tx + uy * ty + uz * tz; ux -= d * tx; uy -= d * ty; uz -= d * tz; let h = Math.hypot(ux, uy, uz); if (h < 1e-4) { ux = tz; uy = tx; uz = ty; d = ux * tx + uy * ty + uz * tz; ux -= d * tx; uy -= d * ty; uz -= d * tz; h = Math.hypot(ux, uy, uz) || 1; } ux /= h; uy /= h; uz /= h;
+        const wx = ty * uz - tz * uy, wy = tz * ux - tx * uz, wz = tx * uy - ty * ux, R = rr(i / (n - 1));
+        for (let j = 0; j <= q; j++) { const e = j / q * TAU, ca = Math.cos(e), sa = Math.sin(e), k = 3 * (i * (q + 1) + j), nx = ux * ca + wx * sa, ny = uy * ca + wy * sa, nz = uz * ca + wz * sa; N[k] = nx; N[k + 1] = ny; N[k + 2] = nz; P[k] = c[0] + nx * R; P[k + 1] = c[1] + ny * R; P[k + 2] = c[2] + nz * R; }
+      }
+      G.attributes.position.needsUpdate = G.attributes.normal.needsUpdate = true; return me;
+    };
+    return me;
+  };
+
+  /* a long steel spring lying along X: coils at centre(u) = [x, y, z] for u in 0…1, radius r. .set(centre) */
+  A.spring = (K, coils, r, wire, o) => {
+    o = Object.assign({ per: 14, seg: 6 }, o); const n = coils * o.per + 1, f = A.flex(K, n, wire, o.mat || 'steel', o), put = f.set;
+    f.coil = c => put((i, u) => { const p = c(u), a = u * coils * TAU; return [p[0], p[1] + Math.cos(a) * r, p[2] + Math.sin(a) * r]; }); return f;
+  };
 })();
