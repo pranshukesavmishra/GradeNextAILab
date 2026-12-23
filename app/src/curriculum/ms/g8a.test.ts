@@ -90,7 +90,7 @@ describe("8A-1 The Motion Track — the models", () => {
   });
 
   it("passes the two points that problem 3 names: 28 m at 9 s and 76 m at 21 s", () => {
-    for (const [t, z] of [[9, 28], [21, 76]]) expect(M.liftStep(M.liftStart(), { ...prog, v1: 4, v2: 0, v3: -3 }, t).z).toBeCloseTo(z, 0);
+    for (const [t, z] of [[9, 28], [21, 76]]) expect(M.liftStep(M.liftStart(prog), { ...prog, v1: 4, v2: 0, v3: -3 }, t).z).toBeCloseTo(z, 0);
   });
 
   it("runs the lift's three legs at their own slopes; the gentle start moves the end by less than 13 m", () => {
