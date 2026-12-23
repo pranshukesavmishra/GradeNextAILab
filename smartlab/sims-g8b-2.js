@@ -368,7 +368,7 @@
     K0.header(g, P.ph === 'up' ? 'Winding up: ' + f0(R.E0 * P.y / Math.max(0.01, p.hd)) + ' J stored' : P.ph === 'hold' ? f0(R.E0) + ' J of stored energy, whatever helmet it wears' : P.ph === 'fall' ? 'Falling: ' + P.v.toFixed(1) + ' m/s' : P.ph === 'crush' ? 'Foam crushed ' + (r.x * 1000).toFixed(1) + ' mm, pushing with ' + kN(r.F) : !end ? 'It has stopped' : (R.pass ? 'Same ' + f0(R.E0) + ' J, peak ' + kN(R.Fmax) + ': it passes' : p.T === 0 ? 'No foam: ' + kN(R.Fmax) + ', it fails. The metal had to stop in almost no distance' : R.flat ? 'Squashed flat with ' + f0(R.spare) + ' J still to go: ' + kN(R.Fmax) + ', it fails' : 'Crushed only ' + (R.crush * 1000).toFixed(1) + ' mm: ' + kN(R.Fmax) + ', it fails'),
       end && p.worn === 'used' && !R.pass ? 'its foam was used up by the first drop: that is why a helmet is thrown away after one crash' : 'limit ' + kN(R.limitF) + ', 300 times the headform’s weight · foam strengths are estimates' + (P.ph === 'crush' ? ' · 700 times slower' : ''));
   }
-  function safetyDrag(S, e) { if (e.id !== 'head') return; const G = gl(), z0 = PZ + RH + S.p.T / 1000 + 0.05, a = G.at(S, [0, -0.10, z0]), z = G.at(S, [0, -0.10, z0 + 1]), h = clamp(Math.round((e.y - a.y) / (z.y - a.y) * 20) / 20, 0.5, 2); if (e.phase === 'start') { S.lift = Math.max(0.5, saPhase(S).y); S.moved = false; } if (e.phase === 'move') { S.lift = h; S.moved = true; } if (e.phase === 'end') { const m = S.moved; if (m) S.p.hd = S.lift; S.lift = null; if (m) { if (!S.t) S.t = 1e-3; setup(S); S.ta = UPT; } } }
+  function safetyDrag(S, e) { if (e.id !== 'head') return; const G = gl(), z0 = PZ + RH + S.p.T / 1000 + 0.05, a = G.at(S, [0, -0.10, z0]), z = G.at(S, [0, -0.10, z0 + 1]), h = clamp(Math.round((e.y - a.y) / (z.y - a.y) * 20) / 20, 0.5, 2); if (e.phase === 'start') { S.lift = Math.max(0.5, saPhase(S).y); S.moved = false; } if (e.phase === 'move') { S.lift = h; S.moved = true; } if (e.phase === 'end') { const m = S.moved; if (m) S.p.hd = S.lift; S.lift = null; if (m) { if (!S.t) S.t = 1e-3; setup(S); S.ta = UPT; S.trig = true; } } }
 
   /* ============================================================
      CONSERVED — falling weights stir water (Joule, 1850)
@@ -450,7 +450,7 @@
     K0.header(g, S.lift != null ? 'Held ' + cmH(S.lift) + ' up' : hold ? 'The ball is held ' + cmH(p.hb) + ' up' : end ? 'Every bounce kept ' + f0(k * 100) + ' % of the height' + (S.seen.warm ? '. The rest is warmth in the ball and the floor' : '. Where is the rest?') : nb === 0 ? 'Falling from ' + cmH(p.hb) : 'Bounce ' + nb + ': top at ' + cmH(R.tops[nb] || 0),
       hold ? 'drag the ball to a height, and the yellow peg to your guess' : 'a flash every ' + Math.max(STROBE, R.tEnd / 260).toFixed(2) + ' s · shown at half speed' + (p.ball === 'tennis' ? ' · tennis rule: from 254 cm it must come back to 135–147 cm' : ''));
   }
-  function bounceDrag(S, e) { const G = gl(), br = BLOOK[S.p.ball][1], y0 = e.id === 'peg' ? 0.82 : -0.02, a = G.at(S, [0, y0, 0]), z = G.at(S, [0, y0, 1]), h = (e.y - a.y) / (z.y - a.y); if (e.id === 'peg' && e.phase === 'move') S.peg = clamp(Math.round(h * 100) / 100, 0.02, 3); if (e.id === 'ball') { if (e.phase === 'start') { S.lift = S.p.hb; S.moved = false; } if (e.phase === 'move') { S.lift = clamp(Math.round((h - br) * 20) / 20, 0.5, 3); S.moved = true; } if (e.phase === 'end') { const m = S.moved; if (m) S.p.hb = S.lift; S.lift = null; if (m) { if (!S.t) S.t = 1e-3; setup(S); S.ta = HB0 * 0.6; } } } }
+  function bounceDrag(S, e) { const G = gl(), br = BLOOK[S.p.ball][1], y0 = e.id === 'peg' ? 0.82 : -0.02, a = G.at(S, [0, y0, 0]), z = G.at(S, [0, y0, 1]), h = (e.y - a.y) / (z.y - a.y); if (e.id === 'peg' && e.phase === 'move') S.peg = clamp(Math.round(h * 100) / 100, 0.02, 3); if (e.id === 'ball') { if (e.phase === 'start') { S.lift = S.p.hb; S.moved = false; } if (e.phase === 'move') { S.lift = clamp(Math.round((h - br) * 20) / 20, 0.5, 3); S.moved = true; } if (e.phase === 'end') { const m = S.moved; if (m) S.p.hb = S.lift; S.lift = null; if (m) { if (!S.t) S.t = 1e-3; setup(S); S.ta = HB0 * 0.6; S.trig = true; } } } }
 
   /* ============================================================
      MULTISTEP — one block sinks, a chain of machines lifts its twin
@@ -696,13 +696,30 @@
      THE RUN AND THE REGISTRATION
      ============================================================ */
   const HOTTABS = ['converted', 'elastic', 'crash', 'bounce', 'multistep', 'dissipation'];
+  /* THE RELEASE. A student who has made a guess starts each experiment with their own hand; without a guess it starts itself.
+     hold = the stage second at which everything is ready and waits; at = where the ring is; word = what it does */
+  const REL = {
+    converted: { hold: 0.7, at: S => [conPhase(S).x1 - 0.015, -0.03, CTY + 0.030], word: 'let the carts go', now: 'The carts are ready. Let them go.' },
+    crash: { hold: 1.1, at: S => [(crPhase(S).nose - 1.2) * HS, -0.85 * HS, 1.0 * HS], word: 'let the car go', now: 'The car is ready. Let it go.' },
+    safety: { hold: UPT + WAITS - 0.03, at: S => [-0.16, -0.10, PZ + RH + S.p.T / 1000 + S.p.hd + 0.14], word: 'let it drop', now: 'The headform hangs ready. Let it drop.' },
+    conserved: { hold: 0.86, at: () => [-PX, -0.05, JOULE.fall + 0.10], word: 'let the weights go', now: 'The weights are wound up. Let them go.' },
+    bounce: { hold: HB0 - 0.03, at: S => [BX0 + 0.42, -0.02, S.p.hb], word: 'let it fall', now: 'Set your yellow peg if you like. Then let the ball fall.' },
+    multistep: { hold: CH0 - 0.03, at: () => [-TX * MS, -0.09, 1.25 * MS], word: 'let the brake off', now: 'The brake is on. Let it off.' },
+    dissipation: { hold: DP - 0.03, at: S => [-0.46 - (S.p.disc > 0.5 ? 0.17 : 0.10), -0.305, FZ + 0.12], word: 'pull the brake', now: 'The flywheel is turning. Pull the brake.' },
+    claim: { hold: 0.78, at: S => S.p.what === 'bird' ? [0.012, -0.03, 0.976] : [WHEEL.R * 0.72, -0.03, WZ + WHEEL.R * 0.72], word: S => S.p.what === 'bird' ? 'tip the bird' : 'give it one push', now: S => S.p.what === 'bird' ? 'Its head is wet. Tip it once.' : 'Give the wheel its one push.' }
+  };
+  const armed = S => { const A = typeof window !== 'undefined' && window.__R && window.__R.ask, r = REL[S.p.setup]; return !!r && !S.trig && S.lift == null && S.ta <= r.hold + 1e-9 && !!A && A.state === 'run' && !(S.p.setup === 'multistep' && !chRun(S).works); };
+  const ready = S => armed(S) && S.ta >= REL[S.p.setup].hold - 1e-6, val2 = (v, S) => typeof v === 'function' ? v(S) : v;
+  /* while the experiment waits for the hand, the words above the stage say so */
+  Object.keys(REL).forEach(k => { const P = PREDICT[k], was = P.now; P.now = S => armed(S) ? val2(REL[k].now, S) : val2(was, S) || ''; });
+  function goRing(S, g) { if (!ready(S)) return; const r = REL[S.p.setup], at = r.at(S); gl().handle(g, S, at, 'go', { r: 14 }); gl().labels(g, S, [{ at, text: val2(r.word, S), side: 't', r: 18, colour: '#FFD36B' }]); }
   function setup(S) {
-    const p = S.p, fresh = !S.t || S.runFor !== p.setup; S.ta = 0; S.lift = null; S.hold = false; S.peak = 0; S.found = {}; S.vis = null; S.spinA = 0; S.counted = false; S.seen = { warm: false }; if (fresh) { S.tested = {}; S.runs = S.runFor === p.setup ? [] : (S.runs || []); S.peg = null; }
+    const p = S.p, fresh = !S.t || S.runFor !== p.setup; S.ta = 0; S.trig = false; S.lift = null; S.hold = false; S.peak = 0; S.found = {}; S.vis = null; S.spinA = 0; S.counted = false; S.seen = { warm: false }; if (fresh) { S.tested = {}; S.runs = S.runFor === p.setup ? [] : (S.runs || []); S.peg = null; }
     const cond = p.T + '|' + p.hd; if (S.condT !== cond) { S.condT = cond; S.tested = {}; } S.runFor = p.setup;
     if (!S.cam || S.camFor !== p.setup) { S.cam = Camera({ theta: -1.45, phi: 0.3, dist: 0.9, target: [0, 0, 0.05], fov: 0.72 }); S.cam.minDist = 0.15; S.cam.maxDist = 14; S.camFor = p.setup; S.cam2 = null; }
   }
   function step(S, dt) {
-    if (S.lift != null || S.hold || waits()) return; S.ta = (S.ta || 0) + dt; const p = S.p, D = DONE[p.setup](S); if (p.view === 'ir' && (D || p.setup === 'bounce' || p.setup === 'elastic' && elaPhase(S).ph !== 'in' || p.setup === 'dissipation' && S.ta > DP + 1)) S.seen.warm = true;
+    if (S.lift != null || S.hold || waits()) return; const was = S.ta || 0; if (armed(S) && was + dt >= REL[S.p.setup].hold) { S.ta = REL[S.p.setup].hold; return; } S.ta = was + dt; const p = S.p, D = DONE[p.setup](S); if (p.view === 'ir' && (D || p.setup === 'bounce' || p.setup === 'elastic' && elaPhase(S).ph !== 'in' || p.setup === 'dissipation' && S.ta > DP + 1)) S.seen.warm = true;
     if (p.setup === 'safety' && D && p.worn === 'new') S.tested[p.foam] = saRun(S).Fmax;
     if (p.setup === 'claim' && p.what === 'wheel') { const r = rowAt(clRun(S), clT(S)); if (clT(S) > 0) S.spinA = (S.spinA || 0) + dt * Math.min(9, Math.sqrt(2 * Math.max(0, r.KE) / clRun(S).I) * Math.min(2, clRate(S))); if (D && !S.counted) { S.counted = true; S.runs = (S.runs || []).concat([[BEARING[p.bearing].name.split(' ')[0] + (p.air === 'out' ? ', no air' : '') + ', ' + p.n + ' × ' + f0(p.arm * 100) + ' cm', clRun(S).turns]]).slice(-6); } }
   }
@@ -714,7 +731,7 @@
   L.register({
     id: 'g8b-energy-goes', grade: 8, unit: '8B', topics: ['B3', 'B4'], subject: 'physics', chapter: 'Energy in Moving Systems',
     name: 'Where the Energy Goes — Collisions and Conservation', exams: ['NGSS MS-PS3-2', 'NGSS MS-PS3-5', 'CAST'], weight: 'Core model', is3D: true, autoplay: true,
-    stageHint: S => hot(S) ? 'Warmth' : is('converted', 'crash', 'safety', 'conserved', 'multistep', 'dissipation')(S) ? cap(HINT[S.p.setup]) : 'Drag to look around · scroll to zoom · ' + HINT[S.p.setup], predict: PREDICT, plain: S => PLAIN[S.p.setup],
+    stageHint: S => hot(S) ? 'Warmth' : is('converted', 'crash', 'safety', 'conserved', 'multistep', 'dissipation')(S) ? cap(HINT[S.p.setup]) : 'Drag to look around · scroll to zoom · ' + HINT[S.p.setup], predict: PREDICT, skipWord: 'Skip the guess', plain: S => PLAIN[S.p.setup],
     lede: 'Something was moving, and now it is still. Where did the energy go? Be the detective: freeze a <b>crash</b>, put a <b>thermal camera</b> on the wreck, drop a <b>helmet</b>, stir water the way <b>Joule</b> did in 1850, and test a wheel that is said to run <b>for ever</b>. Your account is closed only when every joule is found.',
     params: preset({}),
     presets: [
@@ -750,7 +767,7 @@
       { group: 'The wheel', when: wheel, items: [r0('n', 'Weights', 4, 12, 1, '', f0), r0('arm', 'Arm length', 0.05, 0.15, 0.01, '', v => f0(v * 100) + ' cm'), sel('bearing', 'Bearing', [['plain', 'Plain'], ['ball', 'Ball'], ['magnetic', 'Magnetic']]), sel('air', 'Air', [['in', 'In the room'], ['out', 'Pumped out']]), r0('push', 'One push', 2, 20, 1, 'J', f0), sel('lamp', 'Generator and lamp', [['off', 'Off'], ['on', 'On']])] },
       { group: 'The bird', when: S => S.p.setup === 'claim' && S.p.what === 'bird', items: [sel('bell', 'Glass bell', [['off', 'Off'], ['on', 'Over bird and water']])] }
     ],
-    setup, step, drawStage(S, g) { DRAW[S.p.setup](S, g); }, onDrag(S, e) { const f = DRAG[S.p.setup]; if (f) f(S, e); }, bloom: false,
+    setup, step, drawStage(S, g) { DRAW[S.p.setup](S, g); goRing(S, g); }, onDrag(S, e) { if (e.id === 'go') { if (e.phase === 'start') S.trig = true; return; } const f = DRAG[S.p.setup]; if (f) f(S, e); }, bloom: false,
     plots: [{ title: S => T1[S.p.setup], draw(S, g) { PLOT1[S.p.setup](S, g); } }, { title: S => T2[S.p.setup], draw(S, g) { PLOT2[S.p.setup](S, g); } }],
     readouts, equation, eqNote: S => EQ_NOTE[S.p.setup],
     problems: [
