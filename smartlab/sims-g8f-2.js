@@ -1437,7 +1437,8 @@
   const LK = { w: .60, d: .30, mud: .095, water: .22, bench: 0, by: -.34 };
   function drawFormation(S, g) {
     const p = S.p, K0 = kit(), G = window.GL3, A = window.A3_8F, nar = S._nar = g.w < K0.NARROW, tall = S._tall = g.h > g.w * .85, Gt = gates(p);
-    const sc = G.scene(S, 'lake' + p.part + nar + (tall ? 'T' : 'W'), K => {
+    const SLAB = S.ta > RUN[3] - .4;      // the slab is open: the bench is the whole stage
+    const sc = G.scene(S, 'lake' + p.part + nar + (tall ? 'T' : 'W') + (SLAB ? 'S' : ''), K => {
       const T = K.T; K.fluid('#2C5F74', '#0C1A22');
       const rockM = { color: '#8A7F6C', roughness: .96, map: K.tex.stone(), bumpMap: K.tex.stone(), bumpScale: 2 };
       K.box([LK.w, LK.d, .11], 'matt', { at: [0, LK.d * .2, -.055 - .002], m: rockM, bevel: .004 });
@@ -1447,18 +1448,20 @@
       const brk = K.screen(LK.w, .055, { at: [0, -LK.d * .3 - .006, LK.water * .78], rot: [Math.PI / 2, 0, 0], px: 1200, lit: false, clear: true });
       brk.paint('b', (x, W, H) => { x.strokeStyle = '#DCE8F4'; x.lineWidth = 3; x.beginPath(); for (let i = 0; i <= 60; i++) { const u = i / 60 * W, v = H * (.42 + .16 * (i % 2)); i ? x.lineTo(u, v) : x.moveTo(u, v); } x.stroke(); x.fillStyle = '#DCE8F4'; x.font = '700 ' + H * .36 + 'px ' + A.SANS; x.textAlign = 'center'; x.fillText('20 m of water · drawn broken', W / 2, H * .88); });
       /* what settles is what the student chose: a fish, a shell, or a jellyfish with no hard parts at all */
-      let fish; if (p.part === 'shell') fish = A.shell(K, { s: .044 });
-      else if (p.part === 'jelly') { fish = K.group(); K.sphere(.046, 'liquid', { in: fish, m: { color: '#DCEAF2', transparent: true, opacity: .50, roughness: .25 } }); fish.scale.set(1, 1, .30); }
-      else fish = A.knightia(K, { len: .10 });
+      let fish; if (p.part === 'shell') fish = A.shell(K, { s: .088 });
+      else if (p.part === 'jelly') { fish = K.group(); K.sphere(.092, 'liquid', { in: fish, m: { color: '#DCEAF2', transparent: true, opacity: .50, roughness: .25 } }); fish.scale.set(1, 1, .30); }
+      else fish = A.knightia(K, { len: .20 });
       const bits = K.swarm(14, new T.SphereGeometry(.004, 8, 6), 'matt', { m: { color: '#C9B48A' } });
       const bz = -.015; K.box([.42, .26, .022], 'wood', { at: [LK.bench, LK.by, bz - .012], m: { color: '#7A5E3C' }, bevel: .004 });
       const slab = [0, 1].map(() => { const h = K.group(); K.box([.30, .19, .028], 'matt', { in: h, at: [LK.bench, LK.by, bz + .014], m: { color: '#9C907A', roughness: .95, map: K.tex.stone(), bumpMap: K.tex.stone(), bumpScale: 2.4 }, bevel: .003 }); return h; });
       const inRock = p.part === 'shell' ? A.shell(K, { in: slab[1], s: .044, at: [LK.bench, LK.by, bz + .030], m: { color: '#4E4330', roughness: .9 } })
         : p.part === 'jelly' ? (() => { const q = K.group({ in: slab[1], at: [LK.bench, LK.by, bz + .030] }); K.plane(.075, .060, 'matt', { in: q, m: { color: '#5A5340', roughness: .95 } }); return q; })()
         : A.knightia(K, { in: slab[1], len: .10, at: [LK.bench, LK.by, bz + .030], flat: 1, m: { color: '#4E4330', roughness: .9 }, boneColour: '#2A2218' });
-      const ham = A.hammer(K, { at: [LK.bench + .26, LK.by - .06, bz + .02], rot: [1.25, 0, .9], len: .22 });
-      const MP = tall ? [[-.115, .33, .002], [.115, .33, .002]] : [[-.33, -.30, .002], [.40, -.30, .002]];
-      const clock = K.meter('', { at: MP[0], w: .20, h: .105, tilt: .30 }), dep = K.meter('', { at: MP[1], w: .20, h: .105, tilt: .30 });
+      const ham = A.hammer(K, { at: [LK.bench + .20, LK.by - .085, bz + .030], rot: [1.52, 0, .78], len: .20 });
+      const MP = SLAB ? [[LK.bench - .125, LK.by + .105, .002], [LK.bench + .125, LK.by + .105, .002]] : tall ? [[-.115, .33, .002], [.115, .33, .002]] : [[-.33, -.30, .002], [.40, -.30, .002]];
+      const MW = SLAB ? .13 : .20, MH = SLAB ? .068 : .105;
+      MP.forEach(q => K.cyl(.006, Math.max(.004, q[2] + .055), 'steel', { at: [q[0], q[1], (q[2] + .055) / 2 - .002], m: { color: '#8A96A4' } }));
+      const clock = K.meter('', { at: [MP[0][0], MP[0][1], MP[0][2] + .055], w: MW, h: MH, tilt: .30 }), dep = K.meter('', { at: [MP[1][0], MP[1][1], MP[1][2] + .055], w: MW, h: MH, tilt: .30 });
       return s => {
         const p2 = s.p, G2 = gates(p2), yr = Math.pow(10, p2.years) * clamp(sm(RUN[2], RUN[3], s.ta), 0, 1), MG = M2.mudGauge(p2, yr), m2 = MG.sceneHeight;
         const h = Math.max(.004, m2); mud.scale.z = h; mud.position.z = -h / 2; lam.scale.y = h; lam.position.z = -h / 2;
@@ -1472,19 +1475,21 @@
         clock.show(yr >= 1000 ? (yr / 1000).toFixed(yr < 1e4 ? 1 : 0) + 'k' : yr.toFixed(0), '', '#FFD9A0', 'of ' + Math.pow(10, p2.years).toLocaleString('en'));
         dep.show(MG.text, MG.unit, MG.capped ? '#FFC65C' : '#9FD8E8', MG.sub);
       };
-    }, { radius: .6, focus: [.02, tall ? -.10 : -.14, .04], light: [-.4, -.8, 1], frame: tall ? [[-.33, -.50, -.08], [.33, .40, .24]] : [[-.52, -.46, -.08], [.56, .18, .24]], view: { theta: -1.55, phi: .50 } });
+    }, { radius: .6, focus: SLAB ? [LK.bench, LK.by - .02, .012] : [.02, tall ? -.10 : -.14, .04], light: [-.4, -.8, 1], refit: true,
+      frame: SLAB ? [[LK.bench - .19, LK.by - .17, -.02], [LK.bench + .19, LK.by + .14, .07]]
+        : tall ? [[-.33, -.50, -.08], [.33, .40, .24]] : [[-.52, -.46, -.08], [.56, .18, .24]], view: { theta: -1.55, phi: SLAB ? .72 : .50 } });
     G.draw(g, S, sc, { bg: '#16242E' });
     const L2 = [];
     if (S.ta < RUN[3] - .5) L2.push({ at: [-.03, 0, .016], text: p.part === 'jelly' ? 'a jellyfish, 10 cm' : p.part === 'shell' ? 'a shell, 4 cm' : 'Knightia, 10 cm', sub: nar ? null : p.part === 'jelly' ? 'no hard parts at all' : p.part === 'shell' ? 'a clam shell, all hard part' : 'a real fish of Fossil Lake, Wyoming', side: 't' });
     const MGN = M2.mudGauge(p, Math.pow(10, p.years));
-    if (!nar) L2.push({ at: [.10, -LK.d * .3, -.03], text: 'the mud, layer by layer', sub: p.rate + ' mm a year' + (Math.abs(p.rate - VARVE) < 1e-9 ? ', counted between two ash beds' : ', as you set it'), side: 'b' });
+    if (!nar && !SLAB) L2.push({ at: [.10, -LK.d * .3, -.03], text: 'the mud, layer by layer', sub: p.rate + ' mm a year' + (Math.abs(p.rate - VARVE) < 1e-9 ? ', counted between two ash beds' : ', as you set it'), side: 'b' });
     if (MGN.capped) L2.push({ at: [0, 0, LK.water * .55], text: 'the lake has filled', sub: nar ? null : MGN.sayShort || 'the mud has reached the surface: the clock runs on, the gauge does not', side: 't', colour: '#FFC65C', key: 7 });
-    if (S.ta > RUN[3] - .4) L2.push({ at: [LK.bench, LK.by, .035], text: Gt.all ? 'the fish, in the rock' : Gt.covered ? 'the slab broke across it' : 'the slab: nothing in it', sub: Gt.all ? 'bone for bone, 52 million years after it died' : null, side: 'b', tells: true });
+    if (SLAB) L2.push({ at: [LK.bench, LK.by - .085, .018], text: Gt.all ? 'the ' + (p.part === 'jelly' ? 'jellyfish' : p.part === 'shell' ? 'shell' : 'fish') + ', in the rock' : Gt.covered ? 'the slab broke across it' : 'the slab: nothing in it', sub: Gt.all ? 'bone for bone, 52 million years after it died' : null, side: 'b', tells: true });
     G.labels(g, S, L2); G.handle(g, S, [-.03, 0, S.ta < 1 ? p.drop / 20 * LK.water + .02 : .035], 'drop');
     const PART = p.part === 'jelly' ? 'jellyfish' : p.part === 'shell' ? 'shell' : 'fish', SPY = Math.round(Math.pow(10, p.years) / (RUN[3] - RUN[2])).toLocaleString('en');
     K0.header(g, S.ta < RUN[1] ? (nar ? 'A dead ' + PART + ' settles to the lake floor' : 'A dead ' + PART + ' settles to the floor of the lake') : !Gt.down ? (nar ? 'It floats back up and is taken to pieces' : 'Gas from decay has floated it back to the surface, where the waves and the birds take it to pieces') : S.ta < RUN[3] ? (nar ? 'On the airless bottom the mud buries it' : 'On the airless bottom it lies still while the mud stacks a hair a year') : Gt.all ? (nar ? 'The slab opens: the ' + PART + ' is in the rock' : 'The hammer opens the slab along a layer: the fish is in the rock, bone for bone') : Gt.covered ? (nar ? 'The slab breaks across the ' + PART : 'The rock is too coarse to split along a layer: the slab breaks across the fish') : 'The hammer opens the slab: nothing but mud',
-      nar ? 'left meter: years since it died · right: mud over it · 1 s = about ' + SPY + ' years'
-      : 'the meters read years since it died and the mud over it · 1 second = about ' + SPY + ' years · the water is drawn broken; nothing else is exaggerated');
+      nar ? 'the block is 30 cm of lake floor at twice life size · 1 s = about ' + SPY + ' years'
+      : 'the meters read years since it died and the mud over it · 1 second = about ' + SPY + ' years · 30 cm of lake floor at twice life size');
   }
 
   /* ============================================================
