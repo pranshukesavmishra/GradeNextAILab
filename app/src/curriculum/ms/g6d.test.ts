@@ -506,7 +506,7 @@ describe("6D-3 The Weather Station — the models", () => {
 
 describe("6D-3 The Weather Station — the lab as a student runs it", () => {
   type St = P & { p: P; ta: number; fin: { a: string; w: string; p: P } | null };
-  const M = engine.InsightLab.models["g6d-weather-station"] as unknown as { setup: (S: St) => void; step: (S: St, dt: number) => void; preset: (p: P) => P; OPEN: Record<string, number[]>; answerOf: (d: string, h: number) => string;
+  const M = engine.InsightLab.models["g6d-weather-station"] as unknown as { setup: (S: St) => void; step: (S: St, dt: number) => void; preset: (p: P) => P; VISITS: Record<string, number[]>; answerOf: (d: string, h: number) => string; weatherDay: (d: string, h: number) => { el: number };
     PREDICT: Record<string, { ask: (S: St) => string; options: { v: string }[] | ((S: St) => { v: string }[]); about: (S: St) => string; answer: (S: St) => string; done: (S: St) => boolean; why: (S: St) => string }> };
   const start = (o: P): St => { const S = { p: M.preset(o) } as St; M.setup(S); return S; };
   const run = (o: P, secs = 60): St => { const S = start(o); for (let t = 0; t < secs && !S.fin; t += 0.05) M.step(S, 0.05); return S; };
@@ -515,7 +515,7 @@ describe("6D-3 The Weather Station — the lab as a student runs it", () => {
   it("gives every experiment an answer that is one of its options, at usual, extreme and nothing-happens settings, whether or not the student predicts", () => {
     const cases: [P, string][] = [
       [{}, "lot"], [{ place: "shade" }, "same"], [{ place: "screen", wind: 0.2, sun: 1000 }, "same"], [{ sun: 0, wind: 8 }, "same"], [{ bulb: "white" }, "bit"], [{ air: 0, sun: 1000, wind: 0.2 }, "lot"],
-      [{ setup: "barometer" }, "dip"], [{ setup: "barometer", d: 1200 }, "still"], [{ setup: "barometer", Pc: 1015 }, "still"], [{ setup: "barometer", Pc: 1032 }, "bump"], [{ setup: "barometer", Pc: 960, d: 0 }, "dip"], [{ setup: "barometer", job: "hill" }, "stay"], [{ setup: "barometer", job: "hill", H: 0 }, "still"], [{ setup: "barometer", job: "hill", H: 500 }, "stay"],
+      [{ setup: "barometer" }, "dip"], [{ setup: "barometer", d: 1200 }, "still"], [{ setup: "barometer", Pc: 1015 }, "still"], [{ setup: "barometer", Pc: 1032 }, "bump"], [{ setup: "barometer", Pc: 960, d: 0 }, "dip"], [{ setup: "barometer", job: "hill" }, "stay"], [{ setup: "barometer", job: "hill", H: 10 }, "still"], [{ setup: "barometer", job: "hill", H: 500 }, "stay"],
       [{ setup: "humidity" }, "many"], [{ setup: "humidity", rh: 90, cubes: 3 }, "once"], [{ setup: "humidity", rh: 100, cubes: 1 }, "once"], [{ setup: "humidity", rh: 10, cubes: 16 }, "never"], [{ setup: "humidity", tool: "whirl" }, "stop"], [{ setup: "humidity", tool: "whirl", rh: 100 }, "same"],
       [{ setup: "precipitation" }, "same"], [{ setup: "precipitation", w: 5 }, "same"], [{ setup: "precipitation", shape: "funnel", h: 0.7 }, "deeper"], [{ setup: "precipitation", shape: "funnel", h: 0.7, fall: 305 }, "deeper"], [{ setup: "precipitation", snow: true, gust: 5, h: 1.5 }, "less"], [{ setup: "precipitation", snow: true }, "same"],
       [{ setup: "wind" }, "away"], [{ setup: "wind", u: 0 }, "nowhere"], [{ setup: "wind", u: 1, from: 337.5 }, "away"], [{ setup: "wind", u: 15, from: 90 }, "away"], [{ setup: "station" }, "coming"], [{ setup: "station", day: "B" }, "fine"]];
@@ -525,12 +525,14 @@ describe("6D-3 The Weather Station — the lab as a student runs it", () => {
     }
   });
 
-  it("asks and answers at each visit of all four days, and never tells the answer in the question", () => {
-    for (const day of ["A", "B", "C", "D"]) for (let visit = 1; visit <= 9; visit++) { const S = run({ setup: "station", day, visit }), h = S.h0 as number; expect(M.OPEN[day]).toContain(h); expect(S.fin!.a).toBe(M.answerOf(day, h)); expect(words(S)).toMatch(/needle/); expect(M.PREDICT.station.ask(S)).not.toMatch(/rain on|pouring|cleared|front/i); }
+  it("asks and answers at each visit of all four days, and never tells the answer in the question", () => { expect([...new Set(["A", "B", "C", "D"].flatMap((d) => M.VISITS[d].map((h) => M.answerOf(d, h))))].sort()).toEqual(["cleared", "coming", "fine", "pour"]);
+    for (const day of ["A", "B", "C", "D"]) for (let visit = 1; visit <= M.VISITS[day].length; visit++) { const S = run({ setup: "station", day, visit }), h = S.h0 as number; expect(h).toBe(M.VISITS[day][visit - 1]); expect(M.weatherDay(day, h).el).toBeGreaterThan(-1.5); expect(S.fin!.a).toBe(M.answerOf(day, h)); expect(words(S)).toMatch(/needle/); expect(M.PREDICT.station.ask(S)).not.toMatch(/rain on|pouring|cleared|front/i); }
   });
 
-  it("keeps a verdict once it is given: carrying the thermometer on, more ice, another launch change neither the question nor the answer", () => {
-    for (const [o, then] of [[{}, { place: "shade", wind: 8 }], [{ setup: "barometer", job: "hill" }, { H: 0 }], [{ setup: "humidity" }, { cubes: 16 }], [{ setup: "wind" }, { spot: 270 }]] as [P, P][]) {
+  it("offers a new question when the thermometer is carried on after its answer", () => { const S = run({}), Q = M.PREDICT.temperature, was = Q.about(S); S.p.place = "shade"; expect(Q.about(S)).not.toBe(was); expect(Q.answer(S)).toBe("lot"); });
+
+  it("keeps a verdict once it is given: more fan, more ice, another launch change neither the question nor the answer", () => {
+    for (const [o, then] of [[{}, { wind: 8 }], [{ setup: "barometer", job: "hill" }, { H: 0 }], [{ setup: "humidity" }, { cubes: 16 }], [{ setup: "wind" }, { spot: 270 }]] as [P, P][]) {
       const S = run(o), Q = M.PREDICT[String(S.p.setup)], was = [Q.ask(S), Q.about(S), Q.answer(S), Q.why(S)]; Object.assign(S.p, then); for (let t = 0; t < 8; t += 0.05) M.step(S, 0.05); expect(Q.done(S)).toBe(true); expect([Q.ask(S), Q.about(S), Q.answer(S), Q.why(S)]).toEqual(was);
     }
   });
