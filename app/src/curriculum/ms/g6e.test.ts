@@ -557,6 +557,15 @@ describe("6E-2 Circulation of Air and Ocean — the runs and their predictions",
     expect(why({ power: 10 })).toMatch(/The ice does nearly all of it/); expect(why({})).toMatch(/Two things work together/); expect(why({ power: 400 })).toMatch(/Two things work together/); expect(why({ power: 50 })).toMatch(/Two things work together/);
   }, 60000);
 
+  it("says straight up only of dye that lies over a flame, and close to today only of a planet that stays so", () => {
+    for (const power of [20, 200, 400]) for (const dyeX of [0.05, 0.13, 0.9]) expect(a("convection", { power, dyeX })).not.toBe("up");
+    expect(a("convection", { power: 200, dyeX: 0.5 })).toBe("up");
+    for (const handTo of [10, 11, 12]) {
+      const s = run({ setup: "heat", plan: "hand", air: 0, sea: 0, handTo }); s.p.hand = handTo; go(s, 60); const E = s.E as { tEq: number; t65: number }, was = s.was as number[];
+      if (/stays close to today/.test((M.PREDICT.heat as unknown as { why: (s: S) => string }).why(s))) expect(Math.max(Math.abs(E.tEq - was[0]), Math.abs(E.t65 - was[2]))).toBeLessThan(3.5);
+    }
+  }, 60000);
+
   it("leaves white ice out of the reason when it is switched off, and offers still air when there is no wind", () => {
     const s = run({ setup: "heat", plan: "shut", airTo: 1, seaTo: 0, iceAlb: false, sun: 97 }); go(s, 24);
     expect((M.PREDICT.heat as unknown as { why: (s: S) => string }).why(s)).not.toMatch(/white ice grows|White ice melts/);
