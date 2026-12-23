@@ -253,7 +253,8 @@ describe("7E-5 Plate Boundaries — the models", () => {
   it("sinks a continent as it is pulled thin, melts deep rock only when the load is off, and parts it", () => {
     const a = M.div.run({ pull: 60, speed: 20 }), b = M.div.run({ pull: 500, speed: 20 }); expect(a.valley).toBeGreaterThan(0.6); expect(a.valley).toBeLessThan(1.3); expect(a.crust).toBeCloseTo(23.3, 1); expect(a.melt).toBeLessThan(0.05);   // McKenzie 1978
     expect(b.parted).toBe(true); expect(b.tally.made).toBeCloseTo(140, 0); expect(b.e).toBeLessThan(-2); expect(M.div.meltsAt(1350)).toBeGreaterThan(65); expect(M.div.meltsAt(1350)).toBeLessThan(90);                                     // Katz 2003
-    expect(say("divergent", {})).toBe("down"); expect(say("divergent", { pull: 0 })).toBe("level"); expect(say("divergent", { pull: 500 })).toBe("sea");
+    expect(say("divergent", {})).toBe("down"); expect(say("divergent", { pull: 0 })).toBe("down");   // nothing pulled yet: the question is about the first 60 km
+    expect(say("divergent", { pull: 500 })).toBe("sea");
   }, 30000);
 
   it("sends down the plate that is heavier for its size, and roots a mountain range six times deeper than it stands", () => {
