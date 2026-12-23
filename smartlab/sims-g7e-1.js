@@ -52,10 +52,10 @@
       const H_AIR = 40, H_SEA = 2500;               // W/m2 K, wind and boiling sea water: estimate
       const MELT = {
         // dark: liquidus 1200, solidus 980 C (Kilauea Iki: solid at about 980); latent 320 kJ/kg (Turcotte & Schubert)
-        dark: { T0: 1200, Tl: 1200, Ts: 980, L: 3.2e5, water: 0, g0: 9e-6, i0: 0.12, n: 1.9, m: 0.7, eref: 1.7 },
+        dark: { T0: 1200, Tl: 1200, Ts: 980, L: 3.2e5, water: 0, g0: 7e-5, i0: 4.5, n: 1.9, m: 0.7, eref: 1.7 },
         // pale: 850 C is where a melt with 4 % water begins to set; without its water it begins about 175 C higher
         // (Westrich, Stockman & Eichelberger 1988, Inyo). Latent 270 kJ/kg: estimate.
-        pale: { T0: 850, Tl: 850, Ts: 680, L: 2.7e5, water: 4, g0: 6e-6, i0: 5e-4, n: 1.9, m: 0.8, eref: 4.8 }
+        pale: { T0: 850, Tl: 850, Ts: 680, L: 2.7e5, water: 4, g0: 1.5e-5, i0: 2.2e-2, n: 1.9, m: 0.93, eref: 4.8 }
       };
       // Stiffness, log10 of Pa s. Pale: Hess & Dingwell 1996, T in kelvin, w = water in % by weight.
       const visPale = (TK, w) => { const l = Math.log(w); return -3.545 + 0.833 * l + (9601 - 2368 * l) / Math.max(1, TK - 195.7 - 32.25 * l); };
@@ -212,18 +212,352 @@
       }
       const setTime = p => run(p).setAt;                         // seconds until the heart is solid
       const table = (o = {}) => [1, 10, 100, 1000].map(th => { const B = run({ melt: o.melt || 'dark', depth: o.depth === undefined ? 6 : o.depth, thick: th, medium: 'air' }); return { thick: th, size: B.size, glass: B.glass, years: B.setAt / YR }; });
-      // The shared clock: elapsed = END x (watched/25)^8. 1 s watched = seconds, 3 s = half a day, 7 s = a year, 17 s = 1,000 years.
-      const END = 1.4e12, POW = 8;
+      // The shared clock: elapsed = END x (watched/25)^8. It reaches 1 minute at about 1.2 s, 1 day at 2.9 s, 1 year at 6.1 s, 1,000 years at 14.4 s.
+      const END = 2.6e12, POW = 8;
       function clock(tau) { const s = Math.max(0, tau) / 25, t = END * Math.pow(s, POW); return { t, rate: END * POW * Math.pow(s, POW - 1) / 25 }; }
       const unclock = t => 25 * Math.pow(Math.max(0, t) / END, 1 / POW);   // watched seconds at which an elapsed time is reached
       const heat = B => { let e = 0; for (let i = 0; i < N; i++) e += RHO * B.dx * (CP * B.T[i] - MELT[B.melt].L * B.Xc[i]); return e; };   // J/m2, half sheet
       return { N, WIN, MELT, start, step, run, setTime, table, clock, unclock, rates, heat, rockT, isOpen, viscosity: (melt, T, w) => melt === 'dark' ? visDark(T + 273.15) : visPale(T + 273.15, w || 4) };
     })();
 
-    return { YR, MYR, rockT, ig };
+    /* ================= 2. SEDIMENTARY =================
+       One square centimetre of core, so 1 cm of thickness = 1 cm3. Each cup is grains + glue + water, bottom to top. */
+    const sed = (function () {
+      // p0, c: gaps at the surface and how fast they close with depth in km: gaps = p0 x e^(-c z).
+      //   mud 0.63, 0.51 and sand 0.49, 0.27: Sclater & Christie 1980 (shale, sandstone). gravel, shells: estimate.
+      // D grain size mm. tau: Myr to settle to its new gaps. flow: how much ground water gets through (sand = 1): estimate.
+      // self: share of the grain faces free to take new quartz.
+      const CUP = {
+        gravel: { p0: 0.40, c: 0.20, D: 10, tau: 0.03, flow: 1.3, self: 1 },
+        sand: { p0: 0.49, c: 0.27, D: 0.25, tau: 0.05, flow: 1, self: 1 },
+        mud: { p0: 0.63, c: 0.51, D: 0.004, tau: 0.6, flow: 0.01, self: 0 },
+        shells: { p0: 0.55, c: 0.35, D: 3, tau: 0.1, flow: 1.2, self: 0 }
+      };
+      const GRAIN = 2.65, GLUE = { lime: 2.71, silica: 2.65, iron: 4.2, plain: 2.65 };   // g/cm3 (iron glue: goethite about 4.2)
+      const DEEP = 10;                                           // cm of settled cup
+      const target = (kind, z) => CUP[kind].p0 * Math.exp(-CUP[kind].c * z);   // Athy's law
+      // New quartz on sand: 1.98e-22 x 10^(0.022 T) mol per cm2 per s (Walderhaug 1996); 22.7 cm3 per mol
+      const quartz = T => 1.98e-22 * Math.pow(10, 0.022 * T) * 22.7 * MYR;     // cm of quartz per Myr
+      function start(cups) {
+        const L = cups.map(k => { const c = CUP[k], g = DEEP * (1 - c.p0); return { kind: k, g, g0: g, glue: 0, glueOwn: 0, w: DEEP * c.p0, w0: DEEP * c.p0, glueGrams: 0 }; });
+        const C = { t: 0, layers: L, out: 0, depth: 0, water: 'plain', T: T_TOP, broughtIn: 0 };
+        L.forEach(tell); C.total = DEEP * L.length; return C;
+      }
+      function step(C, h, dtMyr) {
+        const z = clamp(h.depth, 0, 6), T = C.T = rockT(z), wat = h.water || 'plain'; C.depth = z; C.water = wat;
+        let left = Math.max(0, dtMyr);
+        while (left > 1e-12) {
+          const dt = Math.min(left, 0.02); left -= dt; C.t += dt;
+          for (const l of C.layers) {
+            const c = CUP[l.kind], th = l.g + l.glue + l.w;
+            // 1 squeezing: gaps close towards Athy's value and never open again; a glued frame holds them open
+            const gapAll = (l.w + l.glue) / th, want = target(l.kind, z), lock = 1 - smooth(0.02, 0.10, l.glue / l.w0);
+            if (gapAll > want && lock > 0) {
+              const p = want + (gapAll - want) * Math.exp(-dt * lock / c.tau), v = l.g * p / (1 - p);   // gaps + glue left
+              const o = Math.min(l.w, l.w + l.glue - v); if (o > 0) { l.w -= o; C.out += o; }
+            }
+            // 2 glue. Its rate follows the gaps still open, because new mineral needs a free face and moving water
+            const open = l.w / l.w0, face = 6 / (c.D / 10) * l.g / th;         // cm2 of grain face per cm3
+            // own glue: grain corners dissolve and set in the gaps. Nothing is added; the grains lose what the gaps gain
+            let own = c.self * quartz(T) * face * l.w / (l.w + l.glue + 1e-9) * th * dt;
+            if (l.kind === 'shells') own = 0.002 * z * l.w / (l.w + l.glue + 1e-9) * th * dt;         // shells dissolve and set again more easily: estimate
+            own = Math.min(own, l.w); l.g -= own; l.glue += own; l.glueOwn += own; l.w -= own; C.out += own;
+            // glue brought by the water. Time to fill: estimate, set so that glued sandstone takes some millions of years
+            let r = 0;
+            if (wat === 'lime') r = 0.22 * (0.5 + 0.5 * Math.min(1, T / 60)) * (l.kind === 'shells' ? 1.4 : 1);
+            else if (wat === 'silica') r = 0.02 + 0.10 * smooth(20, 90, T);
+            else if (wat === 'iron') r = 0.12 * Math.max(0, 1 - l.glue / (0.22 * l.w0));   // iron coats the grains, then the gaps stay open
+            const inn = Math.min(l.w, r * c.flow * open * l.w * dt * (l.kind === 'gravel' ? 0.7 : 1));
+            l.glue += inn; l.w -= inn; C.out += inn;
+            if (inn > 0) { C.broughtIn += inn * GLUE[wat]; l.glueGrams += inn * GLUE[wat]; }
+          }
+        }
+        C.layers.forEach(tell); C.total = C.layers.reduce((s, l) => s + l.thick, 0); return C;
+      }
+      // Strength when wet, MPa. Mud: 2.922 x gaps^-0.96 (Horsrud 2001, shales), brought to zero at 55 % gaps because loose mud
+      // has none (estimate). Grains: grows with glue^2.2, about 0.5 MPa at 2 % of the rock (tests on sands glued by lime need
+      // over 3 % by weight for 0.5 MPa) and about 80 MPa at 20 % (hard sandstone): the power is an estimate.
+      function strength(l) {
+        const th = l.g + l.glue + l.w, gap = l.w / th, sh = l.glue / th;
+        const pack = l.kind === 'mud' ? 2.922 * Math.pow(Math.max(gap, 0.03), -0.96) * Math.pow(clamp((0.55 - gap) / 0.35, 0, 1), 2) : 0;
+        const g = 2700 * Math.pow(sh, 2.2); return { pack, glue: g / (1 + g / 200) };   // no rock here passes about 200 MPa
+      }
+      const NEED = 0.5;                                          // MPa a wet layer needs to stand after one rinse: estimate
+      function stands(l) { const s = strength(l); return { stands: s.pack + s.glue >= NEED, why: s.pack >= NEED ? 'packed' : s.pack + s.glue >= NEED ? 'glue' : 'neither' }; }
+      function tell(l) {
+        const s = strength(l), a = stands(l); l.thick = l.g + l.glue + l.w; l.gaps = 100 * l.w / l.thick;
+        l.cement = 100 * l.glue / l.w0;                          // % of the first gaps now filled with glue
+        l.cementNow = 100 * l.glue / (l.glue + l.w);             // % of the gaps of today that hold glue
+        l.strength = s.pack + s.glue; l.stands = a.stands; l.why = a.why; l.lost = DEEP - l.thick; l.D = CUP[l.kind].D; return l;
+      }
+      function run(cups, h, tMyr) { const C = start(cups); return step(C, h, tMyr); }
+      const table = (kinds = ['mud', 'sand']) => [0, 1, 2, 3, 4, 5, 6].map(z => ({ z, gaps: kinds.map(k => 100 * target(k, z)) }));
+      return { CUP, DEEP, GRAIN, start, step, run, stands, strength, target, quartz, table };
+    })();
+
+    /* ================= 3. METAMORPHIC =================
+       A 10 cm block with flat beds (angle 0). The push direction is `angle` degrees up from the beds: 0 = from left and right,
+       along the beds; 90 = straight down on them. Flat strain: what the block loses along the push it gains across it. */
+    const met = (function () {
+      const ROCK = {
+        // soft: how easily it creeps against quartz sandstone (limestone and mudstone are weaker: estimate). melt: C where melting begins.
+        // mudstone: wet melting and mica breakdown at 660 to 700 C. sandstone: quartz with water, about 1080 C (Kennedy et al. 1962).
+        // limestone: above 1200 C (estimate). d0: first grain, mm.
+        mudstone: { soft: 4, melt: 700, full: 1000, d0: 0.004, flat: true },
+        limestone: { soft: 4, melt: 1250, full: 1400, d0: 0.03, flat: false },
+        sandstone: { soft: 1, melt: 1080, full: 1500, d0: 0.25, flat: false }
+      };
+      const PUSH = { none: [0, 0], gentle: [25, 0.03], strong: [70, 0.0718] };    // [uneven stress in MPa, fastest shortening per Myr the jaws allow]: estimate
+      const RHO = 2800, G = 9.81, NF = 80, D2 = Math.PI / 180;
+      const gpa = z => RHO * G * z * 1000 / 1e9;                 // 40 km = 1.1 GPa
+      // Creep of wet quartz rock: rate per s = 10^-11.2 x stress^4 x water pressure x exp(-135000/RT), MPa (Hirth, Teyssier & Dunlap 2001)
+      const creep = (S, T, z) => Math.pow(10, -11.2) * S ** 4 * Math.max(10, 9.81 * z) * Math.exp(-135000 / (RG * (T + 273.15))) * MYR;
+      // Grain growth: d^3 grows as K e^(-Q/RT) t. Q = 210 kJ/mol fitted to hand specimens: slate too fine to see (0.02 mm at 315 C),
+      // schist near 1 mm (500 C), gneiss a few mm (650 C), all after 10 million years: estimate
+      const GROW = { mudstone: [3.4, 210e3], limestone: [9, 190e3], sandstone: [0.6, 190e3] };   // mm3 per 10 Myr at 550 C; J/mol
+      const grow = (rock, T) => { const g = GROW[rock]; return g[0] / 10 * Math.exp(-g[1] / RG * (1 / (T + 273.15) - 1 / 823.15)); };
+      function start(p) {
+        const Q = { rock: ROCK[p.rock] ? p.rock : 'mudstone', t: 0, F: [1, 0, 0, 1], flakes: new Float64Array(NF), fresh: new Uint8Array(NF), regrown: 0, strain: 0, work: 0,
+          peak: T_TOP, d3: 0, bands: 0, T: T_TOP, P: 0, depth: 0, angle: 0, squeeze: 'none', extra: 0 };
+        // Mud flakes settle at every angle, a little flatter than chance: angles from the beds, -90 to 90
+        for (let i = 0; i < NF; i++) { const u = (i + 0.5) / NF * 180 - 90; Q.flakes[i] = u - 10 * Math.sin(2 * u * D2); }
+        Q.d3 = ROCK[Q.rock].d0 ** 3; return tell(Q);
+      }
+      // the same well mixed order every time: flake i regrows when the share of new flakes passes rank(i)
+      const rank = i => ((i * 0.6180339887498949) % 1);
+      function step(Q, h, dtMyr) {
+        const z = clamp(h.depth || 0, 0, 40), T = rockT(z) + clamp(h.extra || 0, 0, 500), R = ROCK[Q.rock], [S, vmax] = PUSH[h.squeeze || 'none'], ang = clamp(h.angle || 0, 0, 90);
+        Q.depth = z; Q.T = T; Q.P = gpa(z); Q.angle = ang; Q.squeeze = h.squeeze || 'none'; Q.extra = h.extra || 0;
+        let left = Math.max(0, dtMyr);
+        while (left > 1e-12) {
+          const dt = Math.min(left, 0.05); left -= dt; Q.t += dt;
+          let e = 0; if (S > 0) { const c = R.soft * creep(S, T, z); e = 1 / (1 / c + 1 / vmax); }   // rock creeps no faster than it can, nor faster than the jaws close
+          Q.rate = e;
+          if (e > 0) {                                           // shorten along p, lengthen across it
+            const de = e * dt, a = ang * D2, c = Math.cos(a), s = Math.sin(a), k = Math.exp(-de), m = Math.exp(de);
+            const A = k * c * c + m * s * s, B = (k - m) * c * s, D = k * s * s + m * c * c, F = Q.F;
+            Q.F = [A * F[0] + B * F[2], A * F[1] + B * F[3], B * F[0] + D * F[2], B * F[1] + D * F[3]]; Q.strain += de;
+            // flakes turn as thin plates carried by the flow (Jeffery, very thin plate = March); angle from the direction of stretching
+            // plus regrowth: new flakes grow lying across the push, from about 200 C
+            const lie = ang + 90, g = 2.2 * de * smooth(180, 400, T) + 0.08 * dt * smooth(380, 550, T); if (R.flat) Q.regrown += (1 - Q.regrown) * (1 - Math.exp(-g));
+            for (let i = 0; i < NF; i++) {
+              const d = (Q.flakes[i] - lie) * D2, tn = Math.tan(d) * Math.exp(-2 * de * 0.99); let n = Math.atan(tn);
+              if (R.flat && rank(i) < Q.regrown) { Q.fresh[i] = 1; n += (rank(i * 7 + 3) * 0.24 - 0.12 - n) * (1 - Math.exp(-dt / 0.15)); }
+              Q.flakes[i] = wrap(n / D2 + lie);
+            }
+          }
+          // How far the rock has changed: minerals follow the heat with a lag of about 0.5 Myr, and never change back
+          if (T > 200 && T > Q.peak) Q.peak += (T - Math.max(Q.peak, 200)) * (1 - Math.exp(-dt / 0.5)) + Math.max(0, 200 - Q.peak);
+          if (T > 200) Q.d3 += grow(Q.rock, T) * dt;
+          if (R.flat && T > 560) Q.bands = Math.min(1, Q.bands + e * dt * 4 * smooth(560, 640, T));   // pale and dark minerals part while the rock flows
+        }
+        return tell(Q);
+      }
+      const wrap = a => { while (a > 90) a -= 180; while (a <= -90) a += 180; return a; };
+      function tell(Q) {
+        const R = ROCK[Q.rock], [a, b, c, d] = Q.F;
+        // the once round spot: F F' gives its axes
+        const p = a * a + b * b, q = a * c + b * d, r = c * c + d * d, m = (p + r) / 2, k = Math.hypot((p - r) / 2, q);
+        Q.long = Math.sqrt(m + k); Q.short = Math.sqrt(Math.max(1e-9, m - k)); Q.tilt = k < 1e-6 ? 0 : wrap(Math.atan2(2 * q, p - r) / 2 / D2);   // tilt of the long axis from the first beds' line
+        Q.volume = a * d - b * c; Q.beds = wrap(Math.atan2(c, a) / D2);          // the angle the old beds have now
+        let x = 0, y = 0; for (const f of Q.flakes) { x += Math.cos(2 * f * D2); y += Math.sin(2 * f * D2); }
+        Q.order = Math.hypot(x, y) / NF; Q.lie = wrap(Math.atan2(y, x) / 2 / D2);   // how lined up the flakes are, 0 to 1, and which way they lie
+        Q.grain = Math.min(Math.cbrt(Q.d3), 8); const T = Q.peak;
+        Q.melt = clamp((Q.T - R.melt) / (R.full - R.melt), 0, 1); Q.melted = Math.max(Q.melted || 0, Q.melt);
+        Q.oldBeds = Q.melted > 0 ? 0 : 1 - (R.flat ? smooth(220, 540, T) : smooth(300, 600, T)) * 0.97;
+        const lined = R.flat && Q.order >= 0.45;
+        let g = 'unchanged';
+        if (Q.melted > 0.002) g = 'melting';
+        else if (Q.rock === 'limestone') g = Q.grain > 0.15 && T > 250 ? 'marble' : 'unchanged';
+        else if (Q.rock === 'sandstone') g = T > 300 && Q.d3 > R.d0 ** 3 * 1.05 ? 'quartzite' : 'unchanged';
+        else if (T >= 200 && lined) g = T < 400 ? 'slate' : T >= 600 && Q.bands > 0.35 ? 'gneiss' : 'schist';
+        else if (T >= 350) g = 'baked';                          // heat with no uneven push: hornfels, hard and even all round
+        Q.grade = g; Q.quality = g === 'gneiss' ? 'bands' : g === 'melting' || !lined ? 'lumps' : Q.order >= 0.65 && g !== 'unchanged' ? 'sheets' : 'poor';
+        Q.splits = Q.quality === 'lumps' ? null : Q.lie;          // angle of the split, from the first beds' line
+        return Q;
+      }
+      // What the chisel does. angle: the split plane, from the beds as they lie now. way: along or across the old layers.
+      // With slanting jaws the old beds turn too, so the split keeps its angle to the jaws and to level, not to the beds.
+      function split(Q) {
+        if (Q.melted > 0.002) return { kind: 'melting', angle: null, way: null, why: 'part of it is melt' };
+        if (Q.splits === null) return { kind: 'lumps', angle: null, way: null, why: ROCK[Q.rock].flat ? (Q.squeeze === 'none' ? 'no uneven push' : 'too cold or too little squeezing') : 'no flat flakes to line up' };
+        const d = Math.abs(wrap(Q.splits - Q.beds));
+        return { kind: Q.quality, angle: Q.splits, fromBeds: d, fromLevel: Math.abs(Q.splits), way: d < 12 ? 'along' : d > 65 ? 'across' : 'slanting', why: 'flakes lie across the push' };
+      }
+      function run(p) { return step(start(p), p, p.t === undefined ? 10 : p.t); }
+      return { ROCK, start, step, split, run, gpa, creep };
+    })();
+
+    /* ================= 4. IDENTIFY ================= */
+    const idn = (function () {
+      // [name, made, colour group, density of our stone, range found for that rock, nail scratches it, fizzes, window pattern, grain mm]
+      // Density ranges g/cm3: LibreTexts (gneiss, marble, slate, shale, sandstone), Victoria stone fact sheet (basalt, granite, rhyolite, limestone).
+      // Our nine are chosen inside the ranges. A steel nail is about 5.5 on Mohs' scale: calcite 3 and clay 2 to 3 are scratched; feldspar 6, quartz 7 are not.
+      const RAW = [
+        ['rhyolite', 'melted', 'white', 2.5, 2.4, 2.6, false, false, 'locked', 0.05],
+        ['limestone', 'laid', 'white', 2.7, 2.3, 2.7, true, true, 'grains', 0.5],
+        ['marble', 'squeezed', 'white', 2.7, 2.6, 2.75, true, true, 'locked', 2],
+        ['basalt', 'melted', 'black', 2.8, 2.7, 3.0, false, false, 'locked', 0.2],
+        ['shale', 'laid', 'black', 2.5, 2.06, 2.67, true, false, 'grains', 0.004],
+        ['slate', 'squeezed', 'black', 2.8, 2.7, 2.84, 'borderline', false, 'lined', 0.02],
+        ['granite', 'melted', 'pink', 2.7, 2.5, 2.8, false, false, 'locked', 5],
+        ['sandstone', 'laid', 'pink', 2.5, 2.0, 2.6, false, false, 'grains', 0.3],
+        ['gneiss', 'squeezed', 'pink', 2.7, 2.59, 2.84, false, false, 'lined', 3]
+      ];
+      const ROCKS = RAW.map(r => ({ name: r[0], made: r[1], colour: r[2], density: r[3], range: [r[4], r[5]], nail: r[6], fizz: r[7], window: r[8], grain: r[9] }));
+      const MADE = ['melted', 'laid', 'squeezed'];
+      const READ = { colour: r => r.colour, weight: r => r.density.toFixed(1), window: r => r.window, acid: r => r.fizz, nail: r => r.nail === true || r.nail === 'borderline' };
+      // The best any rule can do: stones with the same reading must go in the same tray, so each reading earns its fullest tray.
+      // Slate gives an honest "maybe" to the nail; it is counted as scratched, and then as not scratched, and the worse count is kept.
+      function best(clue) {
+        const keys = clue.split('+'), one = nail => {
+          const g = {}; for (const r of ROCKS) { const k = keys.map(c => c === 'nail' && r.nail === 'borderline' ? nail : READ[c](r)).join('|'); (g[k] = g[k] || { melted: 0, laid: 0, squeezed: 0 })[r.made]++; }
+          return Object.values(g).reduce((s, o) => s + Math.max(...MADE.map(m => o[m])), 0);
+        };
+        return Math.min(one(true), one(false));
+      }
+      // Weight again, for any nine stones of these kinds (each rock spread evenly over its range, read to 0.1): expected number right
+      function bestWeightRange() {
+        const g = {}; for (const r of ROCKS) { const n = 200; for (let i = 0; i < n; i++) { const k = (r.range[0] + (r.range[1] - r.range[0]) * (i + 0.5) / n).toFixed(1); (g[k] = g[k] || { melted: 0, laid: 0, squeezed: 0 })[r.made] += 1 / n; } }
+        return Object.values(g).reduce((s, o) => s + Math.max(...MADE.map(m => o[m])), 0);
+      }
+      // Count the stones a student has in the right tray: trays = { name: 'melted'|'laid'|'squeezed' }
+      const count = trays => ROCKS.reduce((s, r) => s + (trays[r.name] === r.made ? 1 : 0), 0);
+      return { ROCKS, MADE, CLUES: ['colour', 'weight', 'window', 'window+acid', 'window+nail', 'acid', 'nail'], best, bestWeightRange, count, chance: 3 };
+    })();
+
+    /* ================= 5. ENERGY =================
+       A slice 600 km wide. Land 0 to 300 (crest at 100), shelf 300 to 360, slope to the trench at 420, deep floor to 600 sliding in.
+       Lifting: crust is thickened by the closing plates, in step with inside heat. Wearing: grows with sunlight (rain), height and
+       steepness. The crust floats, so 6 m of rock added or worn off moves the ground by only 1 m. */
+    const wld = (function () {
+      const DX = 5, N = 121, CREST = 100, SHORE = 300, EDGE = 360, TRENCH = 420, HILL = 384;
+      const FLOAT = 1 - 2750 / 3300;                             // crust 2750 on mantle 3300 kg/m3: 1/6 of a change in thickness shows
+      const V0 = 50;                                             // km per Myr = 5 cm a year at 100 % heat (plates: 2 to 10 cm a year)
+      const WEAR = 0.0185, STEEP = 0.02;                         // per Myr, and slope: set so that mean wear is about 0.06 mm a year (59 m per Myr from worn craters, Earth Surf. Dynam. 7, 459, 2019)
+      const HMAX = 6000;                                         // m, crust is too weak to carry a wide range much higher (Tibet about 5,000): estimate
+      const FAN = 40, SCRAPE = 0.4, ONSHELF = 0.06, OOZE = 0.005; // km reach of trench sand; top share scraped off; share kept by the shelf; km/Myr of deep sea mud: estimates
+      const HEAT_TW = 47, SUN_TW = 173000;                       // Davies & Davies 2010; sunlight arriving at Earth
+      const LAVA = 0.2;                                          // share of melt that reaches the open air (most sets underground): estimate
+      const X = new Float64Array(N); for (let i = 0; i < N; i++) X[i] = i * DX;
+      const base = x => {                                        // today's surface, m
+        if (x <= SHORE) return 3180 * Math.exp(-(((x - CREST) / 38) ** 2)) + 290 * (1 - x / SHORE);
+        if (x <= EDGE) return -130 * (x - SHORE) / (EDGE - SHORE);
+        if (x <= TRENCH) return -130 - 6870 * smooth(EDGE + 20, TRENCH, x) - 200 * (x - EDGE) / 60;
+        return -7200 + 2200 * smooth(TRENCH, TRENCH + 70, x);
+      };
+      const B0 = X.map(base);
+      const slabY = x => { const s = TRENCH - x; return -7.2 - 103 * Math.pow(Math.max(0, s) / 320, 1.5); };   // km, top of the sinking plate: 110 km down under the crest
+      const land = W => { let s = 0, n = 0; for (let i = 0; X[i] < SHORE; i++) { s += Math.max(0, W.h[i]); n++; } return s / n; };
+      function wearInto(h, sun, E) {
+        for (let i = 0; i < N; i++) {
+          if (h[i] <= 0 || X[i] >= TRENCH) { E[i] = 0; continue; }
+          let g = 0; for (let j = Math.max(0, i - 6); j <= Math.min(N - 1, i + 6); j++) if (j !== i) { const d = (h[i] - Math.max(0, h[j])) / (Math.abs(i - j) * DX * 1000); if (d > g) g = d; }
+          E[i] = WEAR * sun * h[i] * (1 + g / STEEP);            // m of rock per Myr
+        }
+      }
+      function start(p) {
+        const W = { t: 0, X, h: new Float64Array(N), sand: new Float64Array(N), lift: new Float64Array(N), wear: new Float64Array(N), U0: new Float64Array(N), root: new Float64Array(N),
+          worn: 0, onShelf: 0, accreted: 0, under: 0, off: 0, raised: 0, passport: [], sun: 1, heat: 1, seq: 0, end: false };
+        for (let i = 0; i < N; i++) W.h[i] = B0[i];
+        wearInto(W.h, 1, W.U0);                                  // the world starts in balance: lifting equals wearing at 100 % and 100 %
+        let flux = 0; for (let i = 0; i < N; i++) flux += W.U0[i] * DX / 1000;   // km2 of slice per Myr
+        for (let i = 0; i < N; i++) if (X[i] >= TRENCH) W.sand[i] = flux * (1 - ONSHELF) / V0 * Math.exp(-(X[i] - TRENCH) / FAN);
+        W.sand0 = sum(W.sand); W.first = Float64Array.from(W.sand);
+        let x = clamp(p.x, 0, 595), z = Math.max(0, p.z || 0); if (x < CREST) x = CREST;   // the slice shows the seaward rivers, so drops behind the crest go on the crest
+        const c = W.c = { x, y: 0, below: z, mode: 'rock', home: '', above: 0 };
+        if (x < SHORE) { if (z < 0.05) c.below = 0.05; }
+        else if (x <= EDGE + 5) c.mode = 'shelf'; else if (x < TRENCH) c.mode = 'shelf'; else if (z > 0.6) c.mode = 'slab'; else c.mode = 'floor';
+        stats(W); place(W);
+        const g = W.h[idx(x)]; stamp(W, c.mode === 'shelf' ? (z > 0.1 ? 'buried' : x < SHORE + 10 ? 'beach' : 'shelf') : c.mode === 'floor' ? 'deep sea floor' : c.mode === 'slab' ? 'buried' : z > 8 ? 'squeezed' : z > 0.3 ? 'buried' : g > 1000 ? 'peak' : 'river', null);
+        if (c.mode === 'rock' && c.home === 'river') { c.mode = 'river'; c.below = 0; }
+        if (c.home === 'beach') { c.mode = 'beach'; c.wait = 0.5; }
+        return W;
+      }
+      const sum = a => { let s = 0; for (const v of a) s += v * DX; return s; }, idx = x => clamp(Math.round(x / DX), 0, N - 1);
+      const at = (a, x) => { const f = clamp(x / DX, 0, N - 1.001), i = Math.floor(f); return a[i] + (a[i + 1] - a[i]) * (f - i); };
+      const stamp = (W, home, paidBy, also) => { if (W.c.home === home) return; W.c.home = home; W.passport.push({ t: W.t, home, paidBy, also: also || null, x: W.c.x }); };
+      // Which of many equal grains ours is: a fixed even sequence, so the same drop always tells the same story
+      const lot = W => { W.seq++; return (0.13 + W.seq * 0.6180339887) % 1; };
+      const place = W => { const c = W.c; if (c.mode === 'slab' || c.mode === 'melt' || c.mode === 'wedge') c.below = Math.max(0, at(W.h, c.x) / 1000 - c.y); else c.y = at(W.h, c.x) / 1000 - c.below; };
+
+      function step(W, k, dtMyr) {
+        const heat = clamp(k.heat === undefined ? 100 : k.heat, 0, 200) / 100, sun = clamp(k.sun === undefined ? 100 : k.sun, 0, 150) / 100;
+        W.heat = heat; W.sun = sun; W.v = V0 * heat;
+        let left = Math.max(0, dtMyr);
+        while (left > 1e-9) {
+          const dt = Math.min(left, 0.05); left -= dt; W.t += dt;
+          const { h, wear, lift, sand, U0 } = W; wearInto(h, sun, wear); let q = 0;
+          // 1 ground: lifting against wearing; what is worn off goes to the sea
+          const acc = SCRAPE * Math.min(W.sandIn || 0, 1e9);     // km2 per Myr scraped off last slice of time
+          for (let i = 0; i < N; i++) {
+            let u = 0; if (U0[i] > 0 && X[i] <= SHORE) { const b = B0[i], r = 1 - (b / HMAX) ** 4; u = U0[i] * heat * Math.max(0, 1 - (Math.max(0, h[i]) / HMAX) ** 4) / r; }
+            if (X[i] > EDGE - 40 && X[i] < TRENCH) u += 1000 * acc * Math.exp(-(((X[i] - HILL) / 22) ** 2)) / (22 * 1.7725) * (X[i] < TRENCH - 5 ? 1 : 0);   // the scraped pile thickens the outer edge
+            lift[i] = u; const e = Math.min(wear[i], h[i] > 0 ? h[i] / FLOAT / dt * 0.5 : 0); wear[i] = e;
+            h[i] += FLOAT * (u - e) * dt; q += e * DX / 1000; W.raised += u * DX / 1000 * dt;
+          }
+          W.worn += q * dt; W.flux = q;
+          // 2 sea: a little stays on the shelf, the rest runs down to the trench and spreads out as a fan
+          const keep = q * ONSHELF * dt; W.onShelf += keep; W.shelfRate = q * ONSHELF / (EDGE - SHORE);   // km per Myr
+          let put = q * (1 - ONSHELF) * dt, ws = 0; const v = W.v, i0 = idx(TRENCH), reach = FAN + 110 * clamp((h[i0] + 6500) / 3000, 0, 1); W.reach = reach;   // a filled trench lets sand run further out
+          for (let i = i0; i < N; i++) { rm[i] = Math.exp(-(X[i] - TRENCH) / reach) * room(W, i); ws += rm[i]; } W.fan = ws > 0 ? put / dt / ws / DX : 0;
+          if (ws > 1e-6) for (let i = i0; i < N; i++) sand[i] += put / DX * rm[i] / ws; else W.off += put;
+          // 3 the sea floor carries its sand to the trench
+          let inn = 0; if (v > 0) { const cr = v * dt / DX; inn = sand[i0] * cr * DX; for (let i = i0; i < N; i++) sand[i] += cr * ((i < N - 1 ? sand[i + 1] : 0) - sand[i]); }
+          W.sandIn = inn / dt; W.accreted += SCRAPE * inn; W.under += (1 - SCRAPE) * inn;
+          for (let i = i0; i < N; i++) h[i] = B0[i] + 440 * (sand[i] - W.first[i]);                   // sand is lighter than mantle: the floor sinks under it, 0.44 shows
+          crystal(W, dt, heat, sun, v);
+        }
+        stats(W); return W;
+      }
+      const rm = new Float64Array(N), room = (W, i) => clamp((-200 - W.h[i]) / 1500, 0, 1);
+      function crystal(W, dt, heat, sun, v) {
+        const c = W.c, x = c.x, hx = at(W.h, x);
+        if (c.mode === 'rock') {
+          c.below -= at(W.wear, x) * dt / 1000;                  // uncovered at the speed the ground above is worn away
+          if (c.scraped && hx > 0) { c.scraped = 0; stamp(W, 'scraped on to land', 'heat'); }                  // the scraped pile has risen out of the sea
+          const T = rockT(c.below) + (Math.abs(x - CREST) < 40 ? 150 * Math.min(1, heat) : 0);              // hot rock rises under the crest
+          if (T > 715 && heat > 0) { c.mode = 'melt'; stamp(W, 'melted', 'heat'); }
+          else if (c.below <= 0) { c.below = 0; c.mode = 'river'; c.wait = 0; if (c.home !== 'peak' && c.home !== 'lava' && hx > 1000 && c.x < SHORE) stamp(W, 'peak', 'heat', 'sun'); stamp(W, 'river', 'sun'); }
+          else if (c.below < 0.3 && hx > 1000 && x < SHORE && c.home !== 'lava') stamp(W, 'peak', 'heat', 'sun');   // lifted by heat, uncovered by rain
+        } else if (c.mode === 'river') {                         // 100 km per Myr with its long rests in river plains: estimate
+          const d = 100 * sun * dt; c.x += d; c.below = 0; if (at(W.h, c.x) <= 0 || (x < SHORE && c.x >= SHORE)) { c.mode = 'beach'; c.wait = 0.5; stamp(W, 'beach', 'sun'); }
+        } else if (c.mode === 'beach') { c.wait -= dt * sun; if (c.wait <= 0) { if (x < EDGE && lot(W) < ONSHELF) c.mode = 'drift', c.to = SHORE + 30; else c.mode = 'drift', c.to = TRENCH + 8; } }
+        else if (c.mode === 'drift') {                           // waves and undersea slides
+          c.x += 60 * Math.max(0.3, sun) * dt; c.below = 0; if (c.x > SHORE + 5 && c.home === 'beach' && c.x < EDGE) stamp(W, 'shelf', 'sun');
+          if (c.x >= c.to) { c.x = c.to; if (c.to < EDGE) c.mode = 'shelf'; else { c.mode = 'floor'; const s = at(W.sand, c.x); c.above = lot(W) * s; c.below = 0; stamp(W, 'deep sea floor', 'sun'); } }
+        } else if (c.mode === 'shelf') { c.below += (W.shelfRate || 0) * dt; if (c.below > 0.1) stamp(W, 'buried', 'sun'); if (x > EDGE - 5 && hx > 0) c.mode = 'rock'; }
+        else if (c.mode === 'floor') {                           // rides the sliding floor while mud and trench sand settle on it
+          const s0 = Math.exp(-(x - TRENCH) / (W.reach || FAN)) * room(W, idx(x)) * (W.fan || 0) * dt; c.above += s0; c.below += s0 + OOZE * dt * Math.min(1, sun);
+          if (c.below > 0.1) stamp(W, 'buried', 'sun');
+          c.x -= v * dt; if (c.x <= TRENCH) { c.x = TRENCH; const s = at(W.sand, TRENCH); place(W); c.mode = s > 0.05 && c.above < SCRAPE * s ? 'wedge' : 'slab'; }
+        } else if (c.mode === 'wedge') {                         // scraped off: pushed up into the outer hills, never deeper than about 3 km
+          const d = 0.2 * v * dt; c.x = Math.max(HILL, x - d); const gd = 3 * smooth(TRENCH, HILL, c.x), yt = at(W.h, c.x) / 1000 - Math.max(0.2, gd); c.y += clamp(yt - c.y, -d, d);
+          if (c.x <= HILL && Math.abs(yt - c.y) < 0.05) { c.mode = 'rock'; c.below = at(W.h, HILL) / 1000 - c.y; c.scraped = 1; }
+        } else if (c.mode === 'slab') {
+          const dy = slabY(x - 0.5) - slabY(x), k = 0.5 / Math.hypot(0.5, dy), y0 = c.y - slabY(x); c.x = Math.max(CREST, x - v * dt * k); c.y = slabY(c.x) + y0;
+          const dp = at(W.h, c.x) / 1000 - c.y; if (dp > 15) stamp(W, 'squeezed', 'heat'); if (c.x <= CREST) { c.mode = 'melt'; stamp(W, 'melted', 'heat'); }
+        } else if (c.mode === 'melt') {
+          if (c.goal === undefined) c.goal = lot(W) < LAVA ? 0 : 7;                                            // most melt sets about 7 km down
+          if (heat <= 0) { c.mode = 'rock'; place(W); c.below = hx / 1000 - c.y; stamp(W, 'set underground', null); c.goal = undefined; }
+          else { c.y += 50 * dt; const b = hx / 1000 - c.y; if (b <= c.goal) { c.mode = 'rock'; c.below = Math.max(c.goal, 0.02); stamp(W, c.goal ? 'set underground' : 'lava', 'heat'); c.goal = undefined; } }
+        }
+        place(W);
+      }
+      function stats(W) {
+        W.mean = land(W); let u = 0, e = 0, n = 0; for (let i = 0; X[i] < SHORE; i++) { u += W.lift[i]; e += W.wear[i]; n++; } W.meanLift = u / n / 1000; W.meanWear = e / n / 1000;   // mm of rock a year
+        W.crest = W.h[idx(CREST)]; W.hill = W.h[idx(HILL)]; for (let i = 0; i < N; i++) W.root[i] = 35 + W.h[i] / FLOAT / 1000;   // km of crust under each place
+        W.v = V0 * W.heat; W.stuck = W.heat === 0 && ['floor', 'shelf', 'slab', 'wedge'].includes(W.c.mode);
+      }
+      // Two easy sums a student can check: Sun against inside heat, and mean land height over wear with and without floating up
+      const facts = { ratio: SUN_TW / HEAT_TW, plain: 840 / 0.05 / 1000, floating: 840 / 0.05 / 1000 / FLOAT };   // Myr
+      function run(p, tMyr = 200) { const W = start(p); step(W, p, tMyr); return W; }
+      return { DX, N, X, CREST, SHORE, EDGE, TRENCH, HILL, FLOAT, HEAT_TW, SUN_TW, start, step, run, facts, slabY, base };
+    })();
+
+    return { YR, MYR, rockT, ig, sed, met, idn, wld };
   })();
 
-  if (!M1.sed) M1.sed = { start: cups => ({ t: 0, waterOut: 0, layers: cups.map(k => ({ kind: k, thick: 10, gaps: { mud: 63, sand: 49, gravel: 40, shells: 55 }[k], cement: 0, stands: false, why: 'nothing holds the grains' })) }), step(C, o, d) { C.t += d; let w = 0; C.layers.forEach(l => { const a = { mud: 0.63, sand: 0.49, gravel: 0.40, shells: 0.55 }[l.kind], c = { mud: 0.51, sand: 0.27, gravel: 0.2, shells: 0.5 }[l.kind], f = a * Math.exp(-c * o.depth); l.total = f * 100; l.thick = 10 * (1 - a) / (1 - f); l.cement = l.kind === 'mud' || o.water === 'plain' ? 0 : Math.min(95, 12 * C.t); l.gaps = f * 100 * (1 - l.cement / 100); l.stands = l.cement > 25 || (l.kind === 'mud' && f < 0.3); l.why = l.cement > 25 ? 'glued by new mineral' : l.stands ? 'flakes packed tight' : 'no glue between its grains'; w += (10 - l.thick) * 105; }); C.waterOut = w; return C; } };
   /* ============================================================
      1 · ONE LADLE OF MELT, TWO HOMES
      ============================================================ */
@@ -299,6 +633,108 @@
   const clockSay = s => s < 90 ? [s.toFixed(0), 'seconds'] : s < 5400 ? [(s / 60).toFixed(0), 'minutes'] : s < 1.7 * DAY ? [(s / 3600).toFixed(0), 'hours'] : s < 1.4 * YR ? [(s / DAY).toFixed(0), 'days'] : [fmtN(+(s / YR).toPrecision(3)), 'years'];
 
   /* ============================================================
+     4 · NINE STONES, ONE CLUE
+     ============================================================ */
+  const TRAYS = [{ v: 'melted', name: 'MELTED', sub: 'cooled from melt', x: -0.420, c: '#FF9A5A' }, { v: 'laid', name: 'LAID DOWN', sub: 'grains, then glue', x: -0.165, c: '#F0D28C' }, { v: 'squeezed', name: 'SQUEEZED', sub: 'changed while solid', x: 0.090, c: '#9FC8FF' }];
+  const CLUE = { colour: { name: 'colour', short: 'colour' }, weight: { name: 'weight for its size', short: 'weight' }, window: { name: 'how the grains fit', short: 'the window' }, acid: { name: 'a drop of weak acid', short: 'acid' }, 'window+acid': { name: 'the window and the acid', short: 'window + acid' }, 'window+nail': { name: 'the window and a steel nail', short: 'window + nail' } };
+  const SKIN = { rhyolite: 'rhyolite', limestone: 'paleLime', marble: 'marble', basalt: 'basalt', shale: 'blackshale', slate: 'blackslate', granite: 'granite', sandstone: 'pinkstone', gneiss: 'pinkgneiss' };
+  const WIDE = { rhyolite: 2, limestone: 6, marble: 15, basalt: 3, shale: 0.1, slate: 0.2, granite: 25, sandstone: 3, gneiss: 25 };
+  const ORDER = ['granite', 'slate', 'limestone', 'basalt', 'marble', 'sandstone', 'gneiss', 'rhyolite', 'shale'];      // the places on the rack: colours and makings well mixed
+  const hasClue = (p, k) => p.clue.split('+').includes(k);
+  const slotAt = i => [-0.420 + (i % 3) * 0.255 - 0.034, 0.170 - Math.floor(i / 3) * 0.122, 0.140 - Math.floor(i / 3) * 0.070];
+  const traySlot = (t, i) => [TRAYS[t].x + ((i % 3) - 1) * 0.076 - 0.010, -0.180 - Math.floor(i / 3) * 0.052, 0.010];
+  function idnSetup(S) { S.run = (S.run || 0) + 1; S.tray = {}; S.pos = {}; S.sel = S.sel || 'granite'; S.held = null; S.scores = S.scores || {}; S.counted = false; S.mine = false; S.cT = 0; ORDER.forEach((n, i) => { S.pos[n] = slotAt(i).slice(); }); S.plan = bestPlan(S.p.clue); }
+  /* the best rule for a clue: stones that read alike must share a tray, and each reading takes its fullest tray */
+  function bestPlan(clue) { const R = M1.idn.ROCKS, read = r => clue.split('+').map(c => ({ colour: r.colour, weight: r.density.toFixed(1), window: r.window, acid: r.fizz, nail: r.nail !== false })[c]).join('|'), G = {}; R.forEach(r => { const k = read(r); (G[k] = G[k] || []).push(r); }); const o = {}; Object.keys(G).forEach(k => { const n = {}; G[k].forEach(r => { n[r.made] = (n[r.made] || 0) + 1; }); const b = Object.keys(n).sort((a, c) => n[c] - n[a])[0]; G[k].forEach(r => { o[r.name] = b; }); }); return o; }
+  const placed = S => ORDER.filter(n => S.tray[n]).length;
+  function idnStep(S, dt) {
+    if (S.p.hand === 'lab' && !S.counted) { const k = Math.floor((S.ta - 0.8) / 0.75); for (let i = 0; i <= Math.min(k, 8); i++) { const n = ORDER[i]; if (!S.tray[n]) { S.tray[n] = S.plan[n]; S.sel = n; } } }
+    const fill = [0, 0, 0]; ORDER.forEach((n, i) => { let to = slotAt(i); if (S.tray[n]) { const t = TRAYS.findIndex(q => q.v === S.tray[n]); to = traySlot(t, fill[t]++); } if (S.held === n) return; const P = S.pos[n], u = 1 - Math.exp(-dt * 9), far = Math.hypot(to[0] - P[0], to[1] - P[1]); P[0] += (to[0] - P[0]) * u; P[1] += (to[1] - P[1]) * u; P[2] += (to[2] + Math.min(0.10, far * 0.5) - P[2]) * u; });
+    if (placed(S) === 9 && !S.held) { S.cT += dt; if (S.cT > 0.7 && !S.counted) { S.counted = true; const c = M1.idn.count(S.tray); S.last = c; S.scores[S.p.clue] = Math.max(S.scores[S.p.clue] || 0, c); } } else { S.cT = 0; S.counted = false; }
+  }
+  function drawIdentify(S, g) {
+    const p = S.p, K0 = kit(), G = window.GL3, A = window.A3_7E, R = M1.idn.ROCKS, by = n => R.find(r => r.name === n);
+    const sc = G.scene(S, 'identify', K => {
+      const T = K.T; K.lab({ w: 1.7, d: 0.95 });
+      for (let r = 0; r < 3; r++) K.box([0.78, 0.118, Math.max(0.004, 0.140 - r * 0.070)], 'wood', { at: [-0.165, 0.170 - r * 0.122, Math.max(0.004, 0.140 - r * 0.070) / 2 - 0.0002], bevel: 0.002, m: { color: '#D8B48C' } });
+      TRAYS.forEach(t => { const q = K.group({ at: [t.x, -0.215, 0] }); K.box([0.245, 0.150, 0.006], 'plastic', { in: q, at: [0, 0, 0.003], m: { color: '#2C3644', roughness: 0.6 }, bevel: 0.002 }); [[0, -0.076, 0.245, 0.005], [0, 0.076, 0.245, 0.005], [-0.122, 0, 0.005, 0.15], [0.122, 0, 0.005, 0.15]].forEach(([x, y, w, d]) => K.box([w, d, 0.020], 'plastic', { in: q, at: [x, y, 0.010], m: { color: '#2C3644', roughness: 0.6 }, bevel: 0.0015 })); const f = K.screen(0.225, 0.046, { in: q, at: [0, -0.0945, 0.018], rot: [Math.PI / 2 - 0.5, 0, 0], px: 768 }); K.box([0.235, 0.004, 0.050], 'plastic', { in: q, at: [0, -0.0915, 0.0165], rot: [-0.5, 0, 0], m: { color: '#10151D' }, bevel: 0.001 }); f.paint('t', (x, w, h) => { x.fillStyle = '#10151D'; x.fillRect(0, 0, w, h); x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = t.c; x.font = '700 ' + h * 0.50 + 'px "IBM Plex Sans",sans-serif'; x.fillText(t.name, w / 2, h * 0.32); x.fillStyle = '#DCE4F2'; x.font = '600 ' + h * 0.30 + 'px "IBM Plex Sans",sans-serif'; x.fillText(t.sub, w / 2, h * 0.78); }); });
+      const st = {}, sl = {}, fz = {}, sc2 = {}; ORDER.forEach((n, i) => { const flat = n === 'slate' || n === 'shale'; const r = A.rock(K, SKIN[n], { size: 0.045, seed: i * 3 + 5, dim: flat ? [1, 0.8, 0.5] : [1, 0.85, 0.78], res: 256, detail: 34, layer: i }); r.rotation.z = i * 1.3; st[n] = r; sl[n] = A.slide(K, 0.031, n, i + 1, WIDE[n]); fz[n] = K.puffs(10, { spread: 0.012, rise: 0.022, size: 0.012, alpha: 0.75, life: 0.9, seed: i + 3 }); sc2[n] = K.rod([-0.014, 0, 0], [0.014, 0, 0.004], 0.0007, 'glow', { m: { color: '#F4F6F8' }, cast: false }); });
+      const win = A.scope(K, { at: [0.470, 0.06, 0], h: 0.315, r: 0.150, n: 480, mm: 10, tilt: 0.38 }), bal = K.balance({ at: [0.300, -0.190, 0], rot: [0, 0, 0.0] }); bal.scale.setScalar(0.78);
+      // the board where every clue keeps its count
+      const bd = K.group({ at: [0.490, -0.205, 0] }), scr = K.screen(0.215, 0.135, { in: bd, at: [0, -0.0034, 0.070], rot: [Math.PI / 2 - 0.42, 0, 0], px: 900 }); K.box([0.227, 0.006, 0.146], 'plastic', { in: bd, at: [0, 0.0012, 0.0705], rot: [-0.42, 0, 0], m: { color: '#EDEAE1' }, bevel: 0.002 }); K.box([0.16, 0.05, 0.006], 'plastic', { in: bd, at: [0, 0.02, 0.003], m: { color: '#EDEAE1' } }); K.keep(scr, 0.19, 0.118, 0.01);
+      return s => {
+        const c = s.p.clue, w = hasClue(s.p, 'window'), ac = hasClue(s.p, 'acid'), nl = hasClue(s.p, 'nail'); ORDER.forEach(n => { const P = s.pos[n], r = by(n), q = st[n], t = !!s.tray[n], k = t && s.held !== n ? 0.62 : 1; q.scale.setScalar(k); q.position.set(P[0], P[1], P[2] + q.low * k); sl[n].visible = w; sl[n].scale.setScalar(k); sl[n].position.set(P[0] + 0.066 * k * (t ? 0.62 : 1), P[1] - (t ? 0.012 : 0.022), P[2]); sl[n].mat.U.light.value = s.p.light === 'crystal' ? 1 : 0; sl[n].mat.U.turn.value = sl[n].mat.U.turn.b0 == null ? (sl[n].mat.U.turn.b0 = sl[n].mat.U.turn.value) : sl[n].mat.U.turn.b0 + s.p.turn * Math.PI / 180; const top = P[2] + q.low * k * 1.55; fz[n].visible = ac && r.fizz; fz[n].position.set(P[0], P[1] - 0.006, top); fz[n].step(s.ta); sc2[n].visible = nl && r.nail !== false; sc2[n].position.set(P[0], P[1] - 0.036 * k, P[2] + q.low * k * 1.35); });
+        const n = s.sel, key = n + '|' + w; if (win.key !== key) { win.key = key; if (w) { win.P.W = win.mat.U.W.value = WIDE[n]; win.q = A.slice(win.P, n, ORDER.indexOf(n) + 1); win.ruler(WIDE[n]); } else { win.P.clear(); win.q = { R: -1, Rb: -1, gap: 0, glue: 0, turn: 0 }; } win.print(w ? 'STONE ' + (ORDER.indexOf(n) + 1) + ', SAWN THIN' : 'WINDOW NOT IN USE', w ? 'this circle is ' + WIDE[n] + ' mm of it' : 'the clue today: ' + CLUE[c].short); } win.sync(Object.assign({}, win.q, { turn: win.q.turn + s.p.turn * Math.PI / 180, light: s.p.light === 'crystal' ? 1 : 0, hot: 20 }));
+        const wt = hasClue(s.p, 'weight'); bal.show(wt ? by(n).density.toFixed(1) : '–', wt ? 'g / cm³' : '');
+        scr.paint(JSON.stringify(s.scores) + c + s.counted, (x, W, H) => { x.fillStyle = '#0A1612'; x.fillRect(0, 0, W, H); x.textBaseline = 'middle'; x.fillStyle = '#CFE8DC'; x.font = '700 ' + H * 0.105 + 'px "IBM Plex Sans",sans-serif'; x.textAlign = 'left'; x.fillText('IN THE RIGHT TRAY', W * 0.05, H * 0.10); const L = ['colour', 'weight', 'window', 'acid', 'window+acid', 'window+nail']; L.forEach((k, i) => { const y = H * (0.25 + i * 0.128), on = k === c; if (on) { x.fillStyle = 'rgba(255,211,107,.16)'; x.fillRect(0, y - H * 0.06, W, H * 0.12); } x.fillStyle = on ? '#FFD36B' : '#A9C6BA'; x.font = '600 ' + H * 0.10 + 'px "IBM Plex Sans",sans-serif'; x.textAlign = 'left'; x.fillText(CLUE[k].short, W * 0.05, y); x.textAlign = 'right'; x.fillStyle = s.scores[k] == null ? '#54685F' : '#7CF0B0'; x.fillText(s.scores[k] == null ? '–' : s.scores[k] + ' of 9', W * 0.95, y); }); });
+      };
+    }, { radius: 0.8, focus: [0, 0, 0.1], frame: [[-0.535, -0.30, 0.0], [0.60, 0.05, 0.40]], view: { theta: -1.57, phi: 0.50 } });
+    G.draw(g, S, sc, { bg: '#141A24' });
+    const nar = g.w < K0.NARROW, LB = []; ORDER.forEach((n, i) => { const r = by(n), P = S.pos[n], bits = []; if (S.counted) { const ok = S.tray[n] === r.made; LB.push({ at: [P[0], P[1], P[2] + 0.045], text: (ok ? '✓ ' : '✗ ') + n, side: 't', colour: ok ? '#7CF0B0' : '#FF9A8A' }); return; } if (hasClue(p, 'weight')) bits.push(r.density.toFixed(1)); if (hasClue(p, 'acid') && r.fizz) bits.push('fizzes'); if (hasClue(p, 'nail') && r.nail !== false) bits.push('scratched'); LB.push({ at: [P[0], P[1], P[2] + 0.062], text: String(i + 1) + (bits.length ? ' · ' + bits.join(' · ') : ''), side: 't' }); });
+    if (!S.counted || !nar) G.labels(g, S, LB, { avoid: TRAYS.map(t => A.cardRect(S, 0.235, 0.05, [t.x, -0.305, 0.018])) }); ORDER.forEach(n => { const P = S.pos[n], q = G.at(S, [P[0], P[1], P[2] + 0.030]); if (!q.ok) return; if (S.sel === n) G.handle(g, S, [P[0], P[1], P[2] + 0.030], 'stone-' + n, { r: nar ? 14 : 27 }); else g.handle(q.x, q.y, nar ? 13 : 26, 'stone-' + n); });
+    const k = placed(S), tried = Object.keys(S.scores).length;
+    K0.header(g, S.counted ? (S.p.hand === 'lab' ? 'The best this clue can do' : 'Your trays') + ': ' + S.last + ' of 9 stones in the right tray, using ' + CLUE[p.clue].name : k ? k + ' of 9 stones placed, using only ' + CLUE[p.clue].name : 'Nine stones: how was each one made? The only clue you may use is ' + CLUE[p.clue].name,
+      S.counted ? 'blind guessing would get about 3' + ' · now try another clue, and compare the counts' : 'drag each stone to a tray · its name stays hidden until all nine are placed' + (tried ? ' · ' + tried + ' clue' + (tried > 1 ? 's' : '') + ' tried' : ''));
+  }
+
+  /* ============================================================
+     3 · PUSH FROM THE SIDE
+     ============================================================ */
+  const MROCK = { mudstone: 'mudstone', limestone: 'limestone', sandstone: 'sandstone' };
+  const GRADE = { baked: 'baked, hard and even', unchanged: 'unchanged', slate: 'slate', schist: 'schist', gneiss: 'gneiss', marble: 'marble', quartzite: 'quartzite', melting: 'part melted' };
+  const DOWN = 2.4, SQZ = 15, UP = 1.6, MYRS = 10;
+  function metPhase(S) { const t = S.ta; return { down: clamp(t / DOWN, 0, 1), sq: clamp((t - DOWN) / SQZ, 0, 1), up: clamp((t - DOWN - SQZ) / UP, 0, 1), tap: clamp((t - DOWN - SQZ - UP) / 0.9, 0, 1), open: clamp((t - DOWN - SQZ - UP - 0.6) / 2.2, 0, 1), done: t > DOWN + SQZ + UP + 2.8 }; }
+  const homeM = p => ({ depth: p.mdepth, extra: p.extra, squeeze: p.squeeze, angle: p.aim });
+  function metSetup(S) { S.run = (S.run || 0) + 1; S.met = M1.met.start({ rock: S.p.rock }); S.hist = []; }
+  function metStep(S, dt) { const F = metPhase(S); if (F.down < 1 || F.up > 0) return; M1.met.step(S.met, homeM(S.p), dt / SQZ * MYRS); const l = S.hist[S.hist.length - 1]; if (!l || S.ta - l[0] > 0.12) S.hist.push([S.ta, S.met.t, S.met.order, S.met.short, S.met.grain]); }
+  const metEnd = p => { const k = JSON.stringify([p.rock, homeM(p)]); if (metEnd.k === k) return metEnd.v; const Q = M1.met.start({ rock: p.rock }); for (let i = 0; i < 100; i++) M1.met.step(Q, homeM(p), MYRS / 100); metEnd.k = k; return (metEnd.v = Q); };
+  /* the window: each flake as the model turned it; the lighter grains lie between them */
+  function metWindow(q, S) {
+    const A = window.A3_7E, Q = S.met, mud = Q.rock === 'mudstone', key = S.run + '|' + Math.round(Q.order * 40) + '|' + Math.round(Q.grain * 60) + '|' + Q.grade + '|' + Math.round(Q.melt * 12); if (q.key === key || (q.at0 != null && S.ta > q.at0 && S.ta - q.at0 < 0.16)) return; q.key = key; q.at0 = S.ta; const P = q.P; P.clear(); P.W = q.mat.U.W.value = 10;
+    const gn = Q.grade === 'gneiss' || Q.grade === 'melting', big = clamp(Q.grain, 0.05, 3), m = Math.round(clamp(mud ? 26 / Math.pow(1 + big * 3.0, 0.55) : 34 / Math.pow(1 + big * 5, 0.62), 8, 30)), pa = (Q.lie - 90) * Math.PI / 180, cp = Math.cos(pa), spn = Math.sin(pa);
+    for (let a = 0; a < m; a++) for (let b = 0; b < m; b++) { const h = k => A.hash(a, b, 60 + k), x = ((b + 0.5 * (a % 2) + 0.7 * (h(1) - 0.5) + 0.25) / m - 0.5) * 11.6, y = ((a + 0.5 + 0.7 * (h(2) - 0.5)) / m - 0.5) * 11.6, i = (a * m + b) % Q.flakes.length, band = Math.sin((x * cp + y * spn) * 1.55 + 1.2 * A.noise(x * 0.35 + 9, y * 0.35, 5)) > 0.05; let kd, lg, an = h(4);
+      if (mud) { const fl = gn ? (band ? h(6) < 0.88 : h(6) < 0.05) : h(6) < 0.80; kd = fl ? (Q.grade === 'unchanged' ? 7 : Q.grade === 'slate' || Q.grade === 'baked' ? (h(8) < 0.5 ? 7 : 8) : h(8) < 0.55 ? 8 : 3) : (h(8) < 0.6 ? 0 : 2); lg = fl ? 4.6 : 1 + 0.9 * Q.order; an = fl || Q.order > 0.5 ? Q.flakes[i] / 180 : an; if (Q.grade === 'schist' && h(9) > 0.985) { P.stamp(x, y, -0.62, 0, 1, 0.5, 10, 0.4, 3); continue; } }
+      else { kd = Q.rock === 'limestone' ? (Q.grade === 'unchanged' && h(8) < 0.3 ? 11 : 6) : 0; lg = Q.rock === 'limestone' && kd === 11 ? 3 : 1 + 0.4 * (1 - Q.short); an = kd === 11 ? h(4) : an; }
+      P.stamp(x, y, (h(3) - 0.5) * 0.10, an, lg, kd === 0 || kd === 6 ? 0.7 : 1, kd, h(7), 5); }
+    q.sync({ R: Q.melt > 0.01 ? P.reach(1 - Q.melt) : 1e5, Rb: 1e5, gap: 0, hot: 20 + (Q.melt > 0.01 ? Q.T : 0), light: S.p.light === 'crystal' ? 1 : 0, turn: (mud && Q.order > 0.12 ? Math.PI / 4 - Q.lie * Math.PI / 180 : 0.4) + S.p.turn * Math.PI / 180 });
+    const mm = mud ? (Q.grade === 'unchanged' || Q.grade === 'slate' ? 0.5 : Q.grade === 'baked' ? 2 : 10) : 10; q.ruler(mm); q.print(Q.grade === 'unchanged' ? Q.rock.toUpperCase() : 'IT WAS ' + Q.rock.toUpperCase(), 'this circle is ' + mm + ' mm of it');
+  }
+  const BX = 0.0, BZ = 0.272, BR = 0.099, BD = 0.085, RR = 0.236, CX = -0.460, CH = 0.44, CZ = 0.012;
+  const depZ = d => CZ + CH - 0.012 - d / 40 * (CH - 0.024);
+  function drawMetamorphic(S, g) {
+    const p = S.p, K0 = kit(), G = window.GL3, A = window.A3_7E, Q = S.met, F = metPhase(S);
+    const sc = G.scene(S, 'met' + p.rock, K => {
+      const T = K.T; K.lab({ w: 1.7, d: 0.95, top: 'slate', room: 0.75 });
+      // a column of the crust, 40 km tall, with the block on its way down
+      const col = K.group({ at: [CX, 0.02, 0] }); K.box([0.150, 0.11, 0.012], 'wood', { in: col, at: [0, 0, 0.006], bevel: 0.003 }); A.crustColumn(K, 0.118, 0.085, CH, { in: col, at: [0, 0, CZ] });
+      A.card(K, 0.046, CH - 0.004, (x, w, h) => { x.fillStyle = '#17212E'; x.textAlign = 'center'; x.textBaseline = 'middle'; for (let i = 0; i <= 8; i++) { const y = h * (0.022 + i / 8 * 0.956); x.fillStyle = '#17212E'; x.font = '700 ' + w * 0.36 + 'px "IBM Plex Sans",sans-serif'; if (i % 2 === 0) x.fillText(i * 5 + (i ? '' : ' km'), w * 0.5, clamp(y, w * 0.2, h - w * 0.2), w * 0.8); x.fillRect(w * 0.86, y - 2, w * 0.14, 4); } }, { at: [CX - 0.090, -0.02, CZ + CH / 2], px: 200 });
+      const mini = K.group({ at: [CX, -0.030, depZ(0)] }); K.box([0.026, 0.020, 0.020], 'stone', { in: mini, m: { color: '#C9BFA8' }, bevel: 0.002 }); const cage = K.cyl(0.0012, 1, 'chrome', { at: [CX, -0.030, 0.4], bevel: 0 }); K.rod([CX, 0.02, CH + 0.055], [CX, -0.030, CH + 0.055], 0.004, 'steel'); K.cyl(0.004, 0.05, 'steel', { at: [CX, 0.02, CH + 0.008] });
+      // the press: a ring with degree marks, two rams that turn round it
+      const ring = K.group({ at: [BX, 0.03, BZ] }); K.mesh(new T.TorusGeometry(RR, 0.014, 20, 120).rotateX(Math.PI / 2), 'castIron', { in: ring, m: { color: '#46505C', roughness: 0.45 } }); const tk = K.swarm(72, new T.BoxGeometry(0.0016, 0.002, 0.010), 'glow', { in: ring, m: { color: '#E8EDF4' }, cast: false }), qq = new T.Quaternion(), ay = new T.Vector3(0, 1, 0); for (let i = 0; i < 72; i++) { const a = i / 72 * TAU; qq.setFromAxisAngle(ay, a); tk.at(i, Math.sin(a) * RR, -0.0142, Math.cos(a) * RR, i % 6 ? 0.55 : 1, qq); } tk.done();
+      K.box([0.16, 0.14, 0.018], 'castIron', { at: [BX, 0.03, 0.009], bevel: 0.004 }); [-1, 1].forEach(q => K.rod([BX + q * 0.055, 0.03, 0.015], [BX + q * 0.105, 0.03, BZ - 0.21], 0.010, 'castIron')); K.contact(0.16, { at: [BX, 0.03, 0.0] });
+      const arm = K.group({ at: [BX, 0.0, BZ] }), rams = [-1, 1].map(q => { const r = K.group({ in: arm, rot: [0, q > 0 ? Math.PI / 2 : -Math.PI / 2, 0] }); K.cyl(0.026, 0.050, 'steel', { in: r, at: [0, 0.02, RR - 0.052], m: { color: '#C79A3E', metalness: 0.6, roughness: 0.35 } }); const pis = K.group({ in: r }); K.cyl(0.0135, 0.075, 'chrome', { in: pis, at: [0, 0.0, 0.012] }); K.box([0.115, 0.070, 0.014], 'steel', { in: pis, at: [0, 0, 0.007], bevel: 0.003 }); return pis; });
+      const block = A.squeezed(K, { at: [BX, 0.0, BZ], r: BR, d: BD, rock: p.rock }), arrows = [0, 1].map(() => K.arrow('#FF9A4A', 0.0052));
+      const win = A.scope(K, { at: [0.455, 0.0, 0], h: 0.330, r: 0.140, n: 448, mm: 10 }), th = K.meter('BLOCK', { at: [0.325, -0.175, 0], w: 0.115, h: 0.068 }), tm = K.meter('TIME DOWN THERE', { at: [0.475, -0.175, 0], w: 0.130, h: 0.068 });
+      const chis = K.group({ at: [BX, -0.01, BZ + 0.2] }); K.lathe([[0, 0], [0.0008, 0], [0.0062, 0.030], [0.0066, 0.034], [0.0066, 0.092], [0.0085, 0.096], [0.0085, 0.102], [0, 0.104]], 'steel', { in: chis, seg: 8 }).scale.set(1.5, 0.7, 1);
+      return s => {
+        const Q = s.met, F = metPhase(s), a = s.p.aim * Math.PI / 180, d = s.p.mdepth * F.down * (1 - F.up), push = s.p.squeeze === 'none' ? 0 : s.p.squeeze === 'gentle' ? 0.5 : 1, act = push * clamp(F.down * 3 - 2, 0, 1) * (F.up > 0 ? 0 : 1);
+        block.show({ Q, F, t: s.ta }); mini.position.z = depZ(d); cage.position.z = depZ(d); cage.scale.z = Math.max(0.01, CH + 0.055 - depZ(d)); arm.rotation.y = -a; const face = block.rim(a), back = push ? 0.003 + (0.150 - face) * F.up : 0.030; rams.forEach(r => { r.position.z = face + back; });
+        arrows.forEach((r, i) => { const q = i ? 1 : -1, u = [Math.cos(a) * q, Math.sin(a) * q], L0 = RR + 0.088, L1 = RR + 0.088 - 0.066 * act; r.visible = act > 0; if (act > 0) r.set([BX + u[0] * L0, -0.02, BZ + u[1] * L0], [BX + u[0] * L1, -0.02, BZ + u[1] * L1]); });
+        metWindow(win, s); const Tn = F.down < 1 ? 15 + (homeT(s.p) - 15) * F.down : F.up > 0 ? lerp(homeT(s.p), 15, F.up) : homeT(s.p); th.show(Tn.toFixed(0), '°C', Tn > 600 ? '#FF7A4A' : Tn > 200 ? '#FFD36B' : '#7CF0B0', d.toFixed(0) + ' km down'); tm.show(Q.t.toFixed(1), 'million yr', '#8FD0FF', F.up > 0 ? 'lifted out' : '');
+        const ta = s.p.tap * Math.PI / 180, ux = Math.cos(ta), uz = Math.sin(ta), rr = block.rim(ta), hit = F.tap > 0 && F.tap < 0.55 ? Math.abs(Math.sin(F.tap * 11)) : 0; chis.visible = F.up > 0.4 && F.open < 0.35; chis.position.set(BX + ux * (rr + 0.004 + 0.02 * hit), -0.028, BZ + uz * (rr + 0.004 + 0.02 * hit)); chis.quaternion.setFromUnitVectors(new T.Vector3(0, 0, 1), new T.Vector3(ux, 0, uz));
+      };
+    }, { radius: 0.8, focus: [0, 0, 0.2], env: 0.66, key: 2.7, frame: [[-0.56, -0.17, 0.0], [0.585, -0.05, 0.515]], view: { theta: -1.57, phi: 0.20 } });
+    G.draw(g, S, sc, { bg: '#141A24' });
+    const nar = g.w < K0.NARROW, a = p.aim * Math.PI / 180, LB = [], d = p.mdepth * F.down * (1 - F.up); LB.push({ at: [CX + 0.014, -0.04, depZ(d)], text: d.toFixed(0) + ' km down', side: 'r', colour: '#FFC56B' });
+    if (!nar) { if (F.up <= 0) LB.push({ at: [BX + BR * (-0.20 * Q.F[0] + 0.22 * Q.F[1]), -0.05, BZ + BR * (-0.20 * Q.F[2] + 0.22 * Q.F[3])], text: 'a pale spot, round at the start', sub: 'now ' + (20 * Q.short).toFixed(0) + ' mm by ' + (20 * Q.long).toFixed(0) + ' mm', side: 2.3, r: 88 }); if (F.open >= 1) LB.push({ at: [BX, -0.06, BZ + 0.05], text: { sheets: 'it opens in sheets', bands: 'it breaks along its bands', poor: 'it splits badly', lumps: 'it breaks in lumps' }[Q.quality], side: 't', r: 60 }); }
+    G.labels(g, S, LB); G.handle(g, S, [CX, -0.045, depZ(p.mdepth)], 'mdepth'); if (p.squeeze !== 'none' && F.up <= 0) G.handle(g, S, [BX + Math.cos(a) * (RR + 0.012), -0.02, BZ + Math.sin(a) * (RR + 0.012)], 'aim');
+    const T1 = homeT(p), gr = GRADE[Q.grade];
+    K0.header(g, F.open > 0.6 ? { sheets: 'One tap, and it opens in flat sheets, lying across the push', bands: 'It breaks along pale and dark bands, lying across the push', poor: 'It splits badly: its flakes are only partly lined up', lumps: 'It breaks in lumps: nothing in it is lined up' }[Q.quality] + (Q.grade === 'melting' ? '. Part of it had melted' : '') : F.up > 0 ? 'Lifted out and cooled: now the chisel' : F.down < 1 ? 'Going down: a block of ' + p.rock + ' with a round pale spot in it' : Q.grade === 'melting' ? 'Too hot: at ' + T1.toFixed(0) + ' °C the block has begun to melt' : Q.t < 0.3 ? 'At ' + T1.toFixed(0) + ' °C, ' + p.mdepth + ' km down: solid, and ' + (p.squeeze === 'none' ? 'pressed evenly from every side' : 'pushed from two sides') : Q.grade === 'unchanged' ? 'At ' + T1.toFixed(0) + ' °C it is not hot enough: after ' + Q.t.toFixed(1) + ' million years nothing has changed' : p.rock === 'mudstone' ? (p.squeeze === 'none' ? 'Solid all the time: new crystals grow, but they point every way' : 'Solid all the time: its flakes are turning to lie across the push') : 'Solid all the time: its crystals rebuild, larger and locked together',
+      'bedding lies flat · ' + (p.squeeze === 'none' ? 'no sideways push' : p.squeeze + ' push, ' + p.aim + '° from the beds') + ' · ' + (F.down < 1 ? 'the ring holds a close-up of the block' : Q.t.toFixed(1) + ' million years of ' + MYRS));
+  }
+  const homeT = p => 15 + 25 * p.mdepth + p.extra;
+
+  /* ============================================================
      2 · POUR, BURY, GLUE
      ============================================================ */
   const CUPS = { gravel: { name: 'gravel', loose: 'looseGravel', rock: 'conglomerate', mm: 40, c: '#D98A6A' }, sand: { name: 'sand', loose: 'looseSand', rock: 'sandstone', mm: 2, c: '#F0D28C' }, mud: { name: 'mud', loose: 'looseMud', rock: 'shale', mm: 0.05, c: '#A9A6B8' }, shells: { name: 'shells', loose: 'looseShells', rock: 'limestone', mm: 20, c: '#F6EAD6' } };
@@ -306,6 +742,7 @@
   const cupsOf = p => [p.c1, p.c2, p.c3, p.c4].filter(c => c && c !== 'none');
   const POUR = 1.15, SINK = 2.2, AGE = 13, OUT = 2.6;                   // seconds of watching: one cup, the burial, the ages, the core sliding out
   function sedPhase(S) { const n = S.cups.length, t = S.ta, a = n * POUR, b = a + SINK, c = b + AGE; return { n, poured: clamp(t / POUR, 0, n), bury: clamp((t - a) / SINK, 0, 1), age: clamp((t - b) / AGE, 0, 1), out: clamp((t - c - 0.6) / OUT, 0, 1), rinse: clamp((t - c - 0.6 - OUT) / 1.8, 0, 1), done: t > c + 0.6 + OUT + 1.8 }; }
+  const outML = C => C.out * Math.PI * 25, WHY = { packed: 'its flakes are packed tight', glue: 'new mineral glues its grains', neither: 'nothing holds its grains' };      // a tube 10 cm across
   function sedSetup(S) { S.run = (S.run || 0) + 1; S.cups = cupsOf(S.p); S.sed = M1.sed.start(S.cups); S.myr = 0; S.hist = []; }
   function sedStep(S, dt) {
     const p = S.p, F = sedPhase(S), C = S.sed; if (F.out > 0) return; const depth = p.depth * F.bury;
@@ -315,14 +752,14 @@
   const sedEnd = p => { const k = JSON.stringify([cupsOf(p), p.depth, p.water, p.ages]); if (sedEnd.k === k) return sedEnd.v; const C = M1.sed.start(cupsOf(p)); M1.sed.step(C, { depth: p.depth, water: p.water }, 1e-5); for (let i = 0; i < 60; i++) M1.sed.step(C, { depth: p.depth, water: p.water }, p.ages / 60); sedEnd.k = k; return (sedEnd.v = C.layers.map(l => ({ kind: l.kind, thick: l.thick, gaps: l.gaps, cement: l.cement, stands: l.stands, why: l.why }))); };
   /* the window on one layer: grains pressed closer as the gaps close, then new mineral growing out from every grain */
   function sedWindow(q, S, i) {
-    const A = window.A3_7E, l = S.sed.layers[i]; if (!l) return; const ph = Math.round(l.gaps * (1 + l.cement / 100 * 0) * 1), kd = l.kind, tot = clamp((l.total == null ? l.gaps / Math.max(0.05, 1 - l.cement / 100) : l.total), 2, 80), key = S.run + '|' + i + '|' + kd + '|' + Math.round(tot * 1.2);
+    const A = window.A3_7E, l = S.sed.layers[i]; if (!l) return; const kd = l.kind, tot = clamp(100 * (l.glue + l.w) / l.thick, 2, 80), key = S.run + '|' + i + '|' + kd + '|' + Math.round(tot * 1.2);
     if (q.key !== key && S.ta - (q.at0 || -9) > 0.18 || q.lay !== S.run + '|' + i) { q.key = key; q.at0 = S.ta; q.lay = S.run + '|' + i; const P = q.P; P.clear(); P.W = q.mat.U.W.value = 10; const flat = clamp(1 - tot / 63, 0, 0.85), sq = 1 - 0.32 * clamp(1 - tot / 50, 0, 1);
       const put = (n, long, sq2, kindF, r, sd, lay) => { const m = Math.ceil(Math.sqrt(n)); for (let a = 0; a < m; a++) for (let b = 0; b < m; b++) { const h = k => A.hash(a, b, sd + k), x = ((b + 0.5 * (a % 2) + 0.30 * (h(1) - 0.5) + 0.25) / m - 0.5) * 11.4, y = ((a + 0.5 + 0.30 * (h(2) - 0.5)) / m - 0.5) * 11.4, rr = r * (0.72 + 0.55 * h(3)); P.stamp(x, y, -rr, lay ? lay(h(4)) : h(4), long * (0.8 + 0.5 * h(5)), sq2, kindF(h(6)), h(7), rr * 2.2); } };
       if (kd === 'sand') put(150, 1.15, 0.25, u => u < 0.72 ? 0 : u < 0.86 ? 1 : u < 0.97 ? 2 : 3, 0.48, 11); else if (kd === 'gravel') put(56, 1.35, 0.12, () => 12, 0.80, 21); else if (kd === 'mud') put(900, 5.5 - 0.5 * flat, 0.8, u => u < 0.9 ? 7 : 0, 0.15, 31, u => (u - 0.5) * (1 - flat * 0.92)); else put(90, 3.4, 0.05, u => u < 0.86 ? 11 : 6, 0.42, 41, u => (u - 0.5) * (0.9 - 0.5 * flat)); q.base = P.reach(1 - tot / 100); void sq; q.cem = -1; }
-    const cem = clamp(l.cement / 100, 0, 1); if (q.cem !== cem) { q.cem = cem; q.top = cem > 0.004 ? q.P.reach(1 - tot / 100 * (1 - cem)) : q.base; }
-    q.sync({ R: q.top, Rb: q.base, gap: 1, glue: WATERS[S.p.water].kind === 0 && l.selfGlue === false ? 0 : WATERS[S.p.water].kind, light: S.p.light === 'crystal' ? 1 : 0, hot: 20, turn: S.p.turn * Math.PI / 180 }); q.print(CUPS[kd].name.toUpperCase() + ' · CUP ' + (i + 1), 'this circle is ' + CUPS[kd].mm + ' mm of it');
+    const cem = clamp(l.cementNow / 100, 0, 1); if (q.cem !== cem) { q.cem = cem; q.top = cem > 0.004 ? q.P.reach(1 - tot / 100 * (1 - cem)) : q.base; }
+    q.sync({ R: q.top, Rb: q.base, gap: 1, glue: l.glueOwn > 0.5 * l.glue ? (kd === 'shells' ? 6 : 0) : WATERS[S.p.water].kind, light: S.p.light === 'crystal' ? 1 : 0, hot: 20, turn: S.p.turn * Math.PI / 180 }); q.ruler(CUPS[kd].mm); q.print(CUPS[kd].name.toUpperCase() + ' · CUP ' + (i + 1), 'this circle is ' + CUPS[kd].mm + ' mm of it');
   }
-  const TB = { x: 0.0, r: 0.054, h: 0.375, z0: 0.055 }, LZ = 0.075, CM = LZ / 10, SHX = -0.455, TRY = -0.20, TRX = -0.09;   // CM: metres of bench for each centimetre of layer
+  const TB = { x: 0.0, r: 0.054, h: 0.40, z0: 0.055 }, LZ = 0.082, CM = LZ / 10, SHX = -0.455, TRY = -0.20, TRX = -0.09;   // CM: metres of bench for each centimetre of layer
   const DISC = 0.0135;
   const SHELF = ['gravel', 'sand', 'mud', 'shells'];
   function drawSedimentary(S, g) {
@@ -330,7 +767,7 @@
     const sc = G.scene(S, 'sed' + S.cups.join(), K => {
       const T = K.T; K.lab({ w: 1.7, d: 0.95 }); const base = K.group({ at: [TB.x, 0, 0] });
       // the tube in its press: base plate, two columns, a crosshead, a porous piston under kilometres of rock
-      K.box([0.21, 0.17, 0.040], 'castIron', { in: base, at: [0, 0.01, 0.020], bevel: 0.006 }); K.cyl(TB.r + 0.012, 0.016, 'steel', { in: base, at: [0, 0, 0.040] }); [-1, 1].forEach(q => K.cyl(0.0065, 0.485, 'chrome', { in: base, at: [q * 0.088, 0.045, 0.038] })); K.box([0.225, 0.030, 0.022], 'castIron', { in: base, at: [0, 0.045, 0.525], bevel: 0.004 });
+      K.box([0.21, 0.17, 0.040], 'castIron', { in: base, at: [0, 0.01, 0.020], bevel: 0.006 }); K.cyl(TB.r + 0.012, 0.016, 'steel', { in: base, at: [0, 0, 0.040] }); [-1, 1].forEach(q => K.cyl(0.0065, 0.505, 'chrome', { in: base, at: [q * 0.088, 0.045, 0.038] })); K.box([0.225, 0.030, 0.022], 'castIron', { in: base, at: [0, 0.045, 0.545], bevel: 0.004 });
       const tube = K.group({ in: base }); K.lathe([[TB.r + 0.0045, TB.z0], [TB.r + 0.0045, TB.z0 + TB.h], [TB.r + 0.0005, TB.z0 + TB.h], [TB.r + 0.0005, TB.z0]], 'glass', { in: tube, order: 6, m: { opacity: 0.06 } }); const tape = K.screen(0.016, TB.h, { in: tube, at: [0, -TB.r - 0.006, TB.z0 + TB.h / 2], rot: [Math.PI / 2, 0, 0], px: 96, clear: true, lit: false, order: 7 });
       tape.paint('t', (x, w, h) => { x.fillStyle = 'rgba(250,250,244,.88)'; x.fillRect(0, 0, w, h); x.fillStyle = '#1B2430'; for (let i = 0; i <= 50; i++) { const y = h - i * CM / TB.h * h; if (y < 0) break; x.fillRect(0, y - 1.5, i % 5 ? w * 0.28 : w * 0.45, 3); if (i % 10 === 0 && i) { x.font = '700 38px "IBM Plex Sans",sans-serif'; x.textAlign = 'right'; x.textBaseline = 'middle'; x.fillText(String(i), w * 0.98, y); } } }); tape.position.x = TB.r * 0.72; tape.position.y = -TB.r * 0.76; tape.rotation.y = 0;
       const wat = K.cyl(TB.r - 0.0005, 1, 'liquid', { in: base, at: [0, 0, TB.z0], bevel: 0, order: 3, m: { color: WATERS.plain.c, opacity: 0.26 } });
@@ -356,32 +793,81 @@
         piston.position.z = F.bury > 0 ? lerp(up + 0.06, zt, clamp(F.bury * 1.6, 0, 1)) : up + 0.06; piston.visible = F.bury > 0 && out < 1; const nk = s.p.depth * clamp(F.bury * 1.3 - 0.3, 0, 1); km.forEach((q, i) => { const f = clamp(nk - i, 0, 1); q.visible = f > 0.05; q.scale.z = Math.max(0.05, f); });
         // the cup being poured
         const ip = Math.min(F.n - 1, Math.floor(F.poured)), pouring = F.poured < F.n && s.ta > 0; hand.visible = pouring; const u = F.poured - ip, col = pouring ? CUPS[s.cups[ip]].c : '#FFFFFF'; if (pouring) { const lift = clamp(u * 5, 0, 1), tip = clamp((u - 0.15) * 4, 0, 1); hand.position.set(TB.x - 0.075 + 0.0 * lift, 0, TB.z0 + TB.h + 0.035 + 0.03 * lift); hand.rotation.set(0, tip * 1.9, 0); let n = 0; for (let i = 0; i < 260; i++) { const f = (A.hash(i, 1, 3) + s.ta * 1.9) % 1, zz = lerp(TB.z0 + TB.h + 0.05, TB.z0 + z, f); if (u < 0.18 || u > 0.97) continue; const a = A.hash(i, 2, 3) * TAU, rr = Math.sqrt(A.hash(i, 3, 3)) * TB.r * 0.75 * Math.min(1, f * 3); fall.at(n, TB.x + Math.cos(a) * rr, Math.sin(a) * rr, zz, s.cups[ip] === 'gravel' ? 1.9 : s.cups[ip] === 'mud' ? 0.45 : 1); fall.tint(n++, col); } fall.done(n); } else fall.done(0);
-        jug.fill(0.012 + 0.16 * clamp((C.waterOut || 0) / 1400, 0, 1), '#8CC4E4', 0.5); bl.fill(0.082, w.c, s.p.water === 'plain' ? 0.30 : 0.62); lab2.paint(s.p.water, (x, W, H) => { x.fillStyle = '#F6F4EC'; x.fillRect(0, 0, W, H); x.fillStyle = '#1B2430'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = '700 ' + H * 0.30 + 'px "IBM Plex Sans",sans-serif'; const [a, b] = w.name.split(' '); x.fillText(a, W / 2, H * 0.33, W * 0.94); x.fillText(b, W / 2, H * 0.68); });
+        jug.fill(0.012 + 0.16 * clamp(outML(C) / 1500, 0, 1), '#8CC4E4', 0.5); bl.fill(0.082, w.c, s.p.water === 'plain' ? 0.30 : 0.62); lab2.paint(s.p.water, (x, W, H) => { x.fillStyle = '#F6F4EC'; x.fillRect(0, 0, W, H); x.fillStyle = '#1B2430'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = '700 ' + H * 0.30 + 'px "IBM Plex Sans",sans-serif'; const [a, b] = w.name.split(' '); x.fillText(a, W / 2, H * 0.33, W * 0.94); x.fillText(b, W / 2, H * 0.68); });
         // the core on its tray: what is rock stays a drum, what is not slumps when it is rinsed
-        const Lc = C.layers.map(l => l.thick * CM), tot = Lc.reduce((a, b) => a + b, 0); let x0 = -tot / 2 - 0.0; core.visible = out > 0; core.position.set(lerp(TB.x - 0.0, TRX, slid), lerp(-0.02, TRY, slid), 0); parts.forEach((q, i) => { const l = C.layers[i], hh = Lc[i], gap = 0.012 * F.rinse, st = l.stands, sl = clamp(F.rinse * 1.5 - 0.15, 0, 1); q.g1.position.set(x0 + (i - (parts.length - 1) / 2) * gap, 0, 0.008); q.rock.visible = st; q.solid.visible = !st && sl < 0.98; q.hs.visible = !st && sl > 0.02; [q.rock, q.solid].forEach(d => { d.scale.set(1, 1, hh / LZ); d.position.set(0, 0, (TB.r - 0.002) * (st ? 1 : 1 - 0.75 * sl)); }); if (!st) { q.solid.scale.x = 1 - 0.75 * sl; } q.hs.position.set(hh / 2, 0, 0); q.hs.scale.set((0.55 + 0.45 * sl) * clamp(hh / 0.075, 0.6, 1.15), 0.62 + 0.20 * sl, 0.3 + 0.7 * sl); x0 += hh; });
+        const Lc = C.layers.map(l => l.thick * CM), tot = Lc.reduce((a, b) => a + b, 0); let x0 = -tot / 2 - 0.0; core.visible = out > 0; core.position.set(lerp(TB.x - 0.0, TRX, slid), lerp(-0.02, TRY, slid), 0); parts.forEach((q, i) => { const l = C.layers[i], hh = Lc[i], gap = 0.02 * F.rinse, st = l.stands, sl = clamp(F.rinse * 1.5 - 0.15, 0, 1); q.g1.position.set(x0 + (i - (parts.length - 1) / 2) * gap, 0, 0.008); q.rock.visible = st; q.solid.visible = !st && sl < 0.98; q.hs.visible = !st && sl > 0.02; [q.rock, q.solid].forEach(d => { d.scale.set(1, 1, hh / LZ); d.position.set(0, 0, (TB.r - 0.002) * (st ? 1 : 1 - 0.75 * sl)); }); if (!st) { q.solid.scale.x = 1 - 0.75 * sl; } q.hs.position.set(hh / 2, 0, 0); q.hs.scale.set((0.55 + 0.45 * sl) * clamp(hh / 0.075, 0.6, 1.15), 0.62 + 0.20 * sl, 0.3 + 0.7 * sl); x0 += hh; });
         const wet = F.rinse > 0 && F.rinse < 1; can.visible = out > 0.5; let n2 = 0; if (wet) for (let i = 0; i < 200; i++) { const f = (A.hash(i, 5, 3) + s.ta * 2.2) % 1; rose.at(n2++, TRX + (A.hash(i, 6, 3) - 0.5) * (0.04 + 0.40 * f), TRY + 0.02 + (A.hash(i, 7, 3) - 0.5) * (0.03 + 0.07 * f), 0.27 - f * 0.22); } rose.done(n2);
         const lk = clamp(s.p.look, 1, Math.max(1, F.n)) - 1; if (F.poured > lk + 0.5) sedWindow(win, s, lk); else { win.P.clear(); win.lay = null; win.sync({ R: -1, gap: 1, light: s.p.light === 'crystal' ? 1 : 0 }); win.print('CUP ' + (lk + 1), 'not poured yet'); }
         const l = C.layers[lk]; gm.show(F.poured > lk + 0.9 && l ? l.gaps.toFixed(0) : '–', '%', '#8FD0FF', l ? 'of the ' + CUPS[l.kind].name : ''); tm.show(s.myr.toFixed(1), 'million yr', '#FFD36B', 'under ' + (s.p.depth * F.bury).toFixed(1) + ' km of rock');
       };
-    }, { radius: 0.8, focus: [0, 0, 0.2], frame: [[-0.555, -0.17, 0.0], [0.575, -0.05, 0.505]], view: { theta: -1.57, phi: 0.30 } });
+    }, { radius: 0.8, focus: [0, 0, 0.2], frame: [[-0.555, -0.17, 0.0], [0.575, -0.05, 0.52]], view: { theta: -1.57, phi: 0.30 } });
     G.draw(g, S, sc, { bg: '#141A24' });
     const nar = g.w < K0.NARROW, LB = []; let z = TB.z0; const wide = !nar;
     if (F.out <= 0) C.layers.forEach((l, i) => { const h = l.thick * CM * clamp(F.poured - i, 0, 1); if (F.poured > i + 0.6) LB.push({ at: [TB.x - TB.r, -0.01, z + h / 2], text: CUPS[l.kind].name + (F.bury > 0 ? '  ' + l.thick.toFixed(1) + ' cm' : ''), side: 'l', colour: CUPS[l.kind].c }); z += h; });
-    else { const Lc = C.layers.map(l => l.thick * CM), tot = Lc.reduce((a, b) => a + b, 0); let x = TRX - tot / 2; C.layers.forEach((l, i) => { if (F.rinse > 0.75) LB.push({ at: [x + Lc[i] / 2 + (i - (Lc.length - 1) / 2) * 0.012, TRY - 0.03, l.stands ? 0.10 : 0.035], text: l.stands ? CUPS[l.kind].name + ': rock' : CUPS[l.kind].name + ': falls apart', sub: wide ? l.why : null, side: 't', colour: CUPS[l.kind].c }); x += Lc[i]; }); }
+    else { const Lc = C.layers.map(l => l.thick * CM), tot = Lc.reduce((a, b) => a + b, 0); let x = TRX - tot / 2; C.layers.forEach((l, i) => { if (F.rinse > 0.75) LB.push({ at: [x + Lc[i] / 2 + (i - (Lc.length - 1) / 2) * 0.02, TRY - 0.03, l.stands ? 0.10 : 0.035], text: CUPS[l.kind].name + (l.stands ? ': rock' : ': loose'), side: 't', colour: CUPS[l.kind].c }); x += Lc[i]; }); }
     if (wide && F.out <= 0) SHELF.forEach((c, i) => LB.push({ at: i < 2 ? [SHX - 0.035 + i * 0.14, 0.055, 0.25] : [SHX - 0.035 + (i - 2) * 0.14, -0.06, 0.095], text: CUPS[c].name, side: 't' }));
     if (wide && F.bury > 0.6 && F.out <= 0 && p.depth > 0) LB.push({ at: [TB.x + TB.r, 0, z + 0.012 + DISC * 0.6 * p.depth], text: p.depth.toFixed(1) + ' km of rock above', sub: 'each disc stands for 1 km', side: 'r' });
-    if (wide && F.age > 0.05 && F.out <= 0) LB.push({ at: [TB.x + 0.135, 0.02, 0.06], text: 'water squeezed out', sub: (C.waterOut || 0).toFixed(0) + ' mL', side: 'r' });
+    if (wide && F.age > 0.05 && F.out <= 0) LB.push({ at: [TB.x + 0.135, 0.02, 0.06], text: 'water squeezed out', sub: outML(C).toFixed(0) + ' mL', side: 'r' });
     G.labels(g, S, LB);
     if (F.out <= 0) { SHELF.forEach((c, i) => { const at = i < 2 ? [SHX - 0.035 + i * 0.14, 0.02, 0.19] : [SHX - 0.035 + (i - 2) * 0.14, -0.08, 0.035]; G.handle(g, S, at, 'cup-' + c, { r: 11 }); }); G.handle(g, S, [TB.x, -0.02, F.bury > 0 ? z + 0.012 + DISC * p.depth : TB.z0 + TB.h + 0.075], 'bury'); }
     const st = C.layers.filter(l => l.stands), names = a => a.map(l => CUPS[l.kind].name).filter((v, i, q) => q.indexOf(v) === i).join(' and ');
     K0.header(g, F.rinse > 0.75 ? (st.length === C.layers.length ? 'Every layer stands: the whole core has turned to rock' : st.length ? 'The ' + names(st) + ' stands as rock; the ' + names(C.layers.filter(l => !l.stands)) + ' ' + (C.layers.filter(l => !l.stands).map(l => l.kind).filter((v, i, q) => q.indexOf(v) === i).some(k => k === 'shells') || C.layers.filter(l => !l.stands).map(l => l.kind).filter((v, i, q) => q.indexOf(v) === i).length > 1 ? 'fall' : 'falls') + ' apart' : 'Nothing stands: this core was never rock') : F.out > 0 ? 'The core slides out, and is rinsed once' : F.age > 0 ? 'Under ' + p.depth.toFixed(1) + ' km of rock: ' + CUPS[C.layers[look].kind].name + ' has ' + C.layers[look].gaps.toFixed(0) + ' % gaps left' : F.bury > 0 ? 'Going down: the weight of the rock above squeezes the water out' : F.poured > 0 ? 'Pouring cup ' + Math.min(F.n, Math.floor(F.poured) + 1) + ' of ' + F.n + ': the first one poured lies at the bottom' : 'An empty tube of sea water, and ' + F.n + ' cups to pour',
       S.myr.toFixed(1) + ' million years of ' + p.ages + ' · ' + WATERS[p.water].name + ' in the gaps · rock at ' + (15 + 25 * p.depth).toFixed(0) + ' °C');
   }
-  const SETUPS = [{ value: 'igneous', label: 'One melt, two homes', teaches: ['E1.1'] }, { value: 'sedimentary', label: 'Pour, bury, glue', teaches: ['E1.2'] }];
-  const BASE = { setup: 'igneous', dA: 0, tA: 5, dB: 6, tB: 1000, melt: 'pale', medium: 'air', lift: 0, light: 'crystal', turn: 0, c1: 'sand', c2: 'mud', c3: 'sand', c4: 'shells', depth: 2, water: 'plain', ages: 10, look: 1 };
+
+  /* ============================================================
+     5 · ONE CRYSTAL, TWO ENGINES
+     ============================================================ */
+  const CUTT = 12, WLDEND = 200;                                      // million years before the change; the length of a run
+  const HOMES = { peak: 'on a peak', river: 'in a river', beach: 'on a beach', shelf: 'on the sea shelf', 'deep sea floor': 'on the deep sea floor', buried: 'buried', squeezed: 'squeezed deep down', melted: 'melted', 'set underground': 'set underground', lava: 'poured out as lava', 'scraped on to land': 'scraped on to land' };
+  const PACE = { rock: 9, river: 0.9, beach: 0.5, drift: 0.8, shelf: 9, floor: 1.0, wedge: 1.2, slab: 1.1, melt: 0.7 };
+  const cutOn = (p, t) => p.cut !== 'none' && t >= CUTT, driveOf = (p, t) => ({ heat: p.cut === 'heat' && t >= CUTT ? 0 : p.heat, sun: p.cut === 'sun' && t >= CUTT ? 0 : p.sun });
+  function wldSetup(S) { S.run = (S.run || 0) + 1; S.wld = M1.wld.start({ x: S.p.px, z: S.p.pz }); M1.wld.step(S.wld, driveOf(S.p, 0), 1e-6); S.pace = 1; S.path = [[S.wld.c.x, S.wld.c.below]]; S.hist = [[0, S.wld.mean, 0]]; S.wt = 0; }
+  function wldStep(S, dt) {
+    if (S.ta < 1.4) return; const W = S.wld, p = S.p; if (W.t >= WLDEND) { S.wt += dt; return; } const want = W.stuck || (W.c.mode === 'slab' && !W.heat) ? 11 : W.t < CUTT && p.cut !== 'none' && W.c.mode === 'rock' ? 4 : PACE[W.c.mode] || 4; S.pace += (want - S.pace) * Math.min(1, dt * 2.5); S.wt += dt; let left = Math.min(S.pace * dt, WLDEND - W.t);
+    while (left > 1e-9) { const d = Math.min(left, 0.25); M1.wld.step(W, driveOf(p, W.t), d); left -= d; } const L = S.path[S.path.length - 1]; if (Math.hypot(W.c.x - L[0], (W.c.below - L[1]) * 2) > 2.5) S.path.push([W.c.x, W.c.below]); if (S.path.length > 900) S.path.splice(0, 300);
+    const h = S.hist[S.hist.length - 1]; if (W.t - h[0] > 0.8) S.hist.push([W.t, W.mean, W.meanWear]);
+  }
+  const wldEnd = p => { const k = JSON.stringify([p.px, p.pz, p.heat, p.sun, p.cut]); if (wldEnd.k === k) return wldEnd.v; const W = M1.wld.start({ x: p.px, z: p.pz }), h0 = W.mean; let t = 0; while (t < CUTT + 100) { M1.wld.step(W, driveOf(p, t + 1e-6), 1); t += 1; } wldEnd.k = k; return (wldEnd.v = { h0, h: W.mean, stuck: W.stuck, mode: W.c.mode, homes: W.passport.map(q => q.home) }); };
+  const EB = { w: 1.62, d: 0.62, ex: 9, deep: 120 }, SUNP = [-0.62, 0.05], PAY = { sun: '#FFD34D', heat: '#FF6B4A' };
+  function drawEnergy(S, g) {
+    const p = S.p, K0 = kit(), G = window.GL3, A = window.A3_7E, W = S.wld, D = driveOf(p, W.t), sunZ = v => 0.13 + 0.17 * v / 150, SH = [0.70, -EB.d / 2 - 0.05];
+    const sc = G.scene(S, 'energy', K => {
+      const T = K.T, B = window.A3_6D, sky = K.sky({ elevation: 40, azimuth: 215, clouds: 0, haze: 0.5 }), back = B.backdrop(K), E = A.slice600(K, EB); void back;
+      // the marked crystal: a red garnet that shines, its halo, and the path it has taken
+      const gem = K.group(), gg = new T.OctahedronGeometry(0.0155, 0); K.mesh(gg, 'gloss', { in: gem, m: { color: '#FF1F3A', emissive: '#FF1030', emissiveIntensity: 0.9, roughness: 0.1, flatShading: true } }); const halo = K.glow('#FF5A6A', 0.10, { in: gem, alpha: 0.85 }); const path = Array.from({ length: 4 }, () => K.track(900, '#FFD9DE', { alpha: 0.95 }));
+      const cl = B.cloud(K, { at: [E.X(110), 0.0, 0.115], size: [0.62, 0.52, 0.13], ns: 0.26, dens: 34, u: { amt: 1 }, shape: 'vec2 q = p.xy / (sz.xy * 0.5); float r = 1.0 - dot(q, q); if (r <= 0.0 || amt < 0.02) return 0.0; return min(1.0, r * 1.6) * (0.30 + 0.75 * amt) * smoothstep(0.0, 0.02, p.z) * smoothstep(1.0, 0.25, p.z / (sz.z * (0.35 + 0.65 * r)));' }), rain = B.rain(K, 320, { at: [E.X(110), 0], w: 0.40, d: 0.42, z1: 0.14, z0: 0.0, len: 0.022, r: 0.0008, alpha: 0.7 });
+      const halo2 = (() => { const h = new T.Sprite(new T.SpriteMaterial({ map: K.tex.puff(), color: '#FFE9AE', transparent: true, depthWrite: false })); h.scale.setScalar(0.24); h.renderOrder = 1; K.root.add(h); return h; })(), disc = K.sphere(0.034, 'glow', { m: { color: '#FFF6D8' }, cast: false });
+      const lift = [60, 100, 145].map(x => ({ x, a: K.arrow('#FF5A3A', 0.0055) })), wear = [72, 128, 190].map(x => ({ x, a: K.arrow('#FFD34D', 0.0045) })), plate = K.arrow('#FFFFFF', 0.0042), erup = K.puffs(18, { at: [E.X(100), 0.02, 0.05], spread: 0.014, rise: 0.12, size: 0.05, alpha: 0.42, life: 3.2, color: '#D8D2CC' });
+      // the passport: every home the crystal has had, stamped with what paid for the move
+      const pw = 1.62, phh = 0.165, pass = K.group({ at: [0, -EB.d / 2 - 0.02, -EB.deep * E.s - 0.10] }); K.box([pw, 0.006, phh], 'plastic', { in: pass, m: { color: '#EFE8D6', roughness: 0.8 }, bevel: 0.002 }); const ps = K.screen(pw, phh, { in: pass, at: [0, -0.0036, 0], rot: [Math.PI / 2, 0, 0], px: 2600, lit: true });
+      // the lever for the Earth's own heat
+      const kn = K.group({ at: [SH[0], SH[1], 0] }); void kn; E.sunDir = sky;
+      let lt = 0;
+      return s => {
+        const W = s.wld, D = driveOf(s.p, W.t), c = W.c, dt = Math.max(0, s.ta - lt); lt = s.ta; W.heat = D.heat / 100; W.sun = D.sun / 100; E.show(W, s.ta, dt);
+        const el = D.sun <= 0 ? -8 : 12 + 32 * D.sun / 150, li = 0.25 + 0.75 * clamp((el + 6) / 26, 0, 1); sky.sun(el, 215); back.set(clamp((el + 7) / 30, 0, 1)); K.sc.scene.environmentIntensity = Math.max(0.34, K.sc.scene.environmentIntensity * 1); const sz = sunZ(s.p.sun); halo2.position.set(SUNP[0], SUNP[1], sz); disc.position.set(SUNP[0], SUNP[1], sz); disc.visible = halo2.visible = D.sun > 0; halo2.material.opacity = 0.3 + 0.6 * D.sun / 150;
+        const am = clamp(D.sun / 100, 0, 1.2); cl.visible = am > 0.02; cl.u.amt = am * 0.9; cl.sunTo(sky.dir); cl.u.lit.setRGB(li, li, li); cl.u.shd.setRGB(0.55 * li, 0.61 * li, 0.70 * li); cl.drift(s.ta * 0.02, 0, 0); rain.step(s.ta, am * 0.85, 0.35, 0.05); erup.emit = D.heat > 0 ? 0.35 + 0.65 * Math.min(1, D.heat / 100) : 0; erup.position.z = E.top(W)(100); erup.step(s.ta);
+        const yF = -EB.d / 2 - 0.016, z = E.Zof(W, c.x, c.below); gem.position.set(E.X(c.x), yF, z + (c.below < 0.05 ? 0.010 : 0)); gem.rotation.set(s.ta * 0.9, s.ta * 1.3, 0); halo.material.opacity = 0.7 + 0.3 * Math.sin(s.ta * 4); const pts = s.path.map(q => [E.X(q[0]), yF + 0.006, E.Zof(W, q[0], q[1])]); path.forEach((q, i) => q.set(pts.map(r => [r[0] + (i % 2) * 0.0012, r[1], r[2] + (i > 1 ? 0.0012 : 0)])));
+        const tm = E.top(W); lift.forEach(q => { const u = W.lift[Math.round(q.x / 5)] || 0, l = clamp(u / 550, 0, 1.6) * 0.075; q.a.visible = l > 0.004; if (q.a.visible) q.a.set([E.X(q.x), yF, tm(q.x) - 0.018 - l], [E.X(q.x), yF, tm(q.x) - 0.018]); }); wear.forEach(q => { const u = W.wear[Math.round(q.x / 5)] || 0, l = clamp(u / 350, 0, 1.6) * 0.055; q.a.visible = l > 0.004; const s1 = q.x < 100 ? -1 : 1; if (q.a.visible) { const x1 = E.X(q.x) + s1 * l * 1.2; q.a.set([E.X(q.x), yF, tm(q.x) + 0.022], [x1, yF, tm(q.x + s1 * l * 1.2 / E.s) + 0.016]); } });
+        const v = D.heat / 100; plate.visible = v > 0.02; if (v > 0.02) plate.set([E.X(560), yF, -0.100], [E.X(560) - 0.10 * v, yF, -0.100]);
+        const P = W.passport; ps.paint(s.run + '|' + P.length, (x, w, h) => { x.fillStyle = '#EFE8D6'; x.fillRect(0, 0, w, h); x.fillStyle = '#5A4630'; x.textBaseline = 'middle'; x.textAlign = 'left'; x.font = '700 ' + h * 0.15 + 'px "IBM Plex Sans",sans-serif'; x.fillText('THE CRYSTAL’S PASSPORT', h * 0.12, h * 0.12); x.textAlign = 'right'; x.font = '600 ' + h * 0.135 + 'px "IBM Plex Sans",sans-serif'; x.fillText('yellow stamp: moved by the Sun’s energy · red stamp: moved by heat from inside the Earth', w - h * 0.12, h * 0.12); const n = 8, L = P.slice(-n), cw = (w - h * 0.2) / n; L.forEach((q, i) => { const X = h * 0.1 + i * cw, c = q.paidBy ? PAY[q.paidBy] : '#C9BFA8'; x.fillStyle = c; x.globalAlpha = 0.92; x.beginPath(); x.roundRect(X + 6, h * 0.24, cw - 12, h * 0.68, 18); x.fill(); x.globalAlpha = 1; x.strokeStyle = 'rgba(60,40,20,.55)'; x.lineWidth = 4; x.setLineDash([12, 8]); x.beginPath(); x.roundRect(X + 14, h * 0.28, cw - 28, h * 0.60, 12); x.stroke(); x.setLineDash([]); x.fillStyle = '#23180C'; x.textAlign = 'center'; x.font = '700 ' + h * 0.165 + 'px "IBM Plex Sans",sans-serif'; const W2 = HOMES[q.home].split(' '); let a = '', b = ''; W2.forEach(t => { if (!b && x.measureText(a + ' ' + t).width < cw - 50) a = (a + ' ' + t).trim(); else b = (b + ' ' + t).trim(); }); x.fillText(a, X + cw / 2, h * (b ? 0.40 : 0.48), cw - 40); if (b) x.fillText(b, X + cw / 2, h * 0.57, cw - 40); x.font = '600 ' + h * 0.14 + 'px "IBM Plex Mono",monospace'; x.fillText(i === 0 && P.length <= n ? 'start' : q.t.toFixed(q.t < 10 ? 1 : 0) + ' Myr', X + cw / 2, h * 0.76); }); });
+      };
+    }, { radius: 1.1, focus: [0, 0, 0], frame: [[-0.81, -0.31, -0.50], [0.81, 0.10, 0.30]], view: { theta: -1.57, phi: 0.20 } });
+    G.draw(g, S, sc, {});
+    const nar = g.w < K0.NARROW, s = EB.w / 600, X = km => (km / 600 - 0.5) * EB.w, zt = km => { const f = clamp(km / 5, 0, 119.99), i = Math.floor(f); return lerp(W.h[i], W.h[i + 1], f - i) / 1000 * s * EB.ex; }, yF = -EB.d / 2 - 0.016, LB = [], c = W.c;
+    LB.push({ at: [X(c.x), yF, zt(c.x) - c.below * s], text: 'the marked crystal', sub: nar ? null : HOMES[c.home] || '', side: c.below > 40 ? 'r' : 't', colour: '#FFB3BD', r: 8 });
+    if (!nar) { LB.push({ at: [X(100), yF, -0.028 + zt(100) - 0.02], text: D.heat > 0 ? 'lifted ' + W.meanLift.toFixed(2) + ' mm a year' : 'nothing lifts it now', side: 'l', colour: '#FF9A84', r: 40 }, { at: [X(190), yF, zt(190) + 0.02], text: D.sun > 0 ? 'worn ' + W.meanWear.toFixed(2) + ' mm a year' : 'no rain: nothing wears it', side: 't', colour: '#FFE08A' }, { at: [X(540), yF, -0.115], text: D.heat > 0 ? 'the sea floor slides under the land' : 'the sea floor has stopped', sub: D.heat > 0 ? (5 * D.heat / 100).toFixed(0) + ' cm a year' : null, side: 'b' }, { at: [X(100), yF, -7.5 * s + zt(100)], text: D.heat > 0 ? 'melted rock' : 'the melt has set', side: 'r', colour: '#FFC08A', r: 34 }); }
+    G.labels(g, S, LB); if (p.cut !== 'sun' || W.t < CUTT) G.handle(g, S, [SUNP[0], SUNP[1], sunZ(p.sun)], 'sunE', { r: 17 }); if (S.ta < 1.6 || W.t < 1 || true) G.handle(g, S, [X(c.x), yF, zt(c.x) - c.below * s], 'gem', { r: 15 });
+    const cutS = p.cut === 'heat' ? 'heat from inside the Earth' : 'the Sun', off = cutOn(p, W.t), h0 = S.hist[0][1];
+    K0.header(g, W.t <= 0 ? 'One red crystal, ' + HOMES[c.home] + ': where will it be in 200 million years?' : off && W.t < CUTT + 4 ? 'Now ' + cutS + ' is switched off' : off && p.cut === 'heat' ? 'With no heat from inside, nothing lifts the land: its mean height has gone from ' + h0.toFixed(0) + ' m to ' + W.mean.toFixed(0) + ' m' : off ? 'With no Sun there is no rain and no river: nothing wears down, and the crystal is ' + HOMES[c.home] : 'After ' + W.t.toFixed(W.t < 10 ? 1 : 0) + ' million years the crystal is ' + HOMES[c.home],
+      W.t.toFixed(0) + ' of 200 million years · mean height of the land ' + W.mean.toFixed(0) + ' m · ' + S.pace.toFixed(S.pace < 3 ? 1 : 0) + ' million years pass each second · land and sea floor drawn 9 times too tall');
+  }
+  const SETUPS = [{ value: 'igneous', label: 'One melt, two homes', teaches: ['E1.1'] }, { value: 'sedimentary', label: 'Pour, bury, glue', teaches: ['E1.2'] }, { value: 'metamorphic', label: 'Push from the side', teaches: ['E1.3'] }, { value: 'identify', label: 'Nine stones, one clue', teaches: ['E1.4'] }, { value: 'energy', label: 'One crystal, two engines', teaches: ['E1.5'] }];
+  const BASE = { setup: 'igneous', dA: 0, tA: 5, dB: 6, tB: 1000, melt: 'pale', medium: 'air', lift: 0, light: 'crystal', turn: 0, c1: 'sand', c2: 'mud', c3: 'sand', c4: 'shells', depth: 2, water: 'plain', ages: 10, look: 1, rock: 'mudstone', mdepth: 12, extra: 0, squeeze: 'strong', aim: 0, tap: 90, clue: 'colour', hand: 'me', px: 100, pz: 0, heat: 100, sun: 100, cut: 'heat' };
   const preset = o => Object.assign({}, BASE, o);
-  function setup(S) { S.cam = S.cam || Camera({ theta: -1.57, phi: 0.2, dist: 2, fov: 0.62 }); S.ta = 0; ({ igneous: igSetup, sedimentary: sedSetup })[S.p.setup](S); }
-  function step(S, dt) { S.ta += dt; ({ igneous: igStep, sedimentary: sedStep })[S.p.setup](S, dt); }
-  const drawStage = (S, g) => ({ igneous: drawIgneous, sedimentary: drawSedimentary })[S.p.setup](S, g);
+  function setup(S) { S.cam = S.cam || Camera({ theta: -1.57, phi: 0.2, dist: 2, fov: 0.62 }); S.ta = 0; ({ igneous: igSetup, sedimentary: sedSetup, metamorphic: metSetup, identify: idnSetup, energy: wldSetup })[S.p.setup](S); }
+  function step(S, dt) { S.ta += dt; ({ igneous: igStep, sedimentary: sedStep, metamorphic: metStep, identify: idnStep, energy: wldStep })[S.p.setup](S, dt); }
+  const drawStage = (S, g) => ({ igneous: drawIgneous, sedimentary: drawSedimentary, metamorphic: drawMetamorphic, identify: drawIdentify, energy: drawEnergy })[S.p.setup](S, g);
   L.register({ id: 'g7e-rock-cycle', grade: 7, unit: '7E', topics: ['E1'], subject: 'earth', name: 'The Rock Cycle Machine', chapter: 'Earth’s Materials and Moving Plates', exams: ['NGSS MS-ESS2-1', 'CAST'], is3D: true, bloom: false, autoplay: true, params: preset({}), presets: [], controls: [{ group: 'Set-up', items: [{ key: 'setup', type: 'select', label: 'Experiment', restructure: true, rebuild: true, options: SETUPS }] }], setup, step, drawStage, onDrag() {}, plots: [], readouts: () => [], equation: () => '', problems: [], walkthrough: [], quiz: [], notes: '' });
 })(window.InsightLab);
