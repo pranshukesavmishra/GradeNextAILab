@@ -912,7 +912,7 @@
       const slab = [0, 1].map(() => { const h = K.group(); K.box([.30, .19, .028], 'matt', { in: h, at: [LK.bench, LK.by, bz + .014], m: { color: '#9C907A', roughness: .95, map: K.tex.stone(), bumpMap: K.tex.stone(), bumpScale: 2.4 }, bevel: .003 }); return h; });
       const inRock = A.knightia(K, { in: slab[1], len: .10, at: [LK.bench, LK.by, bz + .030], flat: 1, m: { color: '#4E4330', roughness: .9 }, boneColour: '#2A2218' });
       const ham = A.hammer(K, { at: [LK.bench + .26, LK.by - .06, bz + .02], rot: [1.25, 0, .9], len: .22 });
-      const clock = K.meter('YEARS SINCE IT DIED', { at: [.42, -.22, .002], w: .19, h: .10, tilt: .35 }), dep = K.meter('MUD OVER THE FISH', { at: [.42, .06, .002], w: .19, h: .10, tilt: .35 });
+      const clock = K.meter('YEARS SINCE IT DIED', { at: [-.33, -.30, .002], w: .20, h: .105, tilt: .30 }), dep = K.meter('MUD OVER THE FISH', { at: [.40, -.30, .002], w: .20, h: .105, tilt: .30 });
       return s => {
         const p2 = s.p, G2 = gates(p2), yr = Math.pow(10, p2.years) * clamp(sm(RUN[2], RUN[3], s.ta), 0, 1), m2 = Math.min(LK.mud, mudOver(p2, yr));
         const h = Math.max(.004, m2); mud.scale.z = h; mud.position.z = -h / 2; lam.scale.y = h; lam.position.z = -h / 2;
@@ -922,16 +922,16 @@
         fish.rotation.x = up > .5 ? Math.PI : 0; fish.rotation.z = -.1 + up * .3;
         let nb = 0; if (up > .8) { for (let i = 0; i < 14; i++) { const t2 = (s.ta - RUN[2]) * .5 + i / 14; bits.at(nb, -.03 + (hsh(i, 1, 2) - .5) * .22 * t2, (hsh(i, 2, 2) - .5) * .12, LK.water - .012 - t2 * .01 * hsh(i, 3, 2), 1); nb++; } } bits.done(nb);
         const sh = s.ta > RUN[3] - .5; slab.forEach(q => { q.visible = sh; }); ham.visible = sh; inRock.visible = G2.all;
-        slab[0].position.z = s.split * .12; slab[0].position.y = -s.split * .09; ham.rotation.y = sh && s.split < .4 ? Math.sin(s.ta * 11) * .45 : 0;
+        slab[0].position.z = s.split * .105; slab[0].position.y = -s.split * .135; slab[0].rotation.x = -s.split * .62; ham.rotation.y = sh && s.split < .4 ? Math.sin(s.ta * 11) * .45 : 0;
         clock.show(yr >= 1000 ? (yr / 1000).toFixed(yr < 1e4 ? 1 : 0) + 'k' : yr.toFixed(0), '', '#FFD9A0', 'of ' + Math.pow(10, p2.years).toLocaleString('en'));
         dep.show((m2 * 100).toFixed(1), 'cm', '#9FD8E8', M2.laminaePairs(m2, VARVE).toLocaleString('en') + ' layers');
       };
-    }, { radius: .6, focus: [.02, -.14, .04], light: [-.4, -.8, 1], frame: [[-.36, -.52, -.10], [.56, .20, .24]], view: { theta: -1.55, phi: .52 } });
+    }, { radius: .6, focus: [.02, -.14, .04], light: [-.4, -.8, 1], frame: [[-.52, -.46, -.08], [.56, .18, .24]], view: { theta: -1.55, phi: .50 } });
     G.draw(g, S, sc, { bg: '#16242E' });
     const L2 = [];
     if (S.ta < RUN[3] - .5) L2.push({ at: [-.03, 0, .016], text: p.part === 'jelly' ? 'a jellyfish, 10 cm' : p.part === 'shell' ? 'a shell, 4 cm' : 'Knightia, 10 cm', sub: nar ? null : 'a real fish of Fossil Lake, Wyoming', side: 't' });
     if (!nar) L2.push({ at: [.10, -LK.d * .3, -.03], text: 'the mud, layer by layer', sub: VARVE + ' mm a year, counted between two ash beds', side: 'b' });
-    if (S.ta > RUN[3] - .4) L2.push({ at: [LK.bench, LK.by, .04], text: Gt.all ? 'the slab, split open' : 'the slab: nothing in it', side: 't' });
+    if (S.ta > RUN[3] - .4) L2.push({ at: [LK.bench, LK.by, .035], text: Gt.all ? 'the fish, in the rock' : Gt.covered ? 'the slab broke across it' : 'the slab: nothing in it', sub: Gt.all ? 'bone for bone, 52 million years after it died' : null, side: 'b', tells: true });
     G.labels(g, S, L2); G.handle(g, S, [-.03, 0, S.ta < 1 ? p.drop / 20 * LK.water + .02 : .035], 'drop');
     K0.header(g, S.ta < RUN[1] ? 'A dead ' + (p.part === 'jelly' ? 'jellyfish' : p.part === 'shell' ? 'shell' : 'fish') + ' settles to the floor of the lake' : !Gt.down ? 'Gas from decay has floated it back to the surface, where the waves and the birds take it to pieces' : S.ta < RUN[3] ? 'On the airless bottom it lies still while the mud stacks a hair a year' : Gt.all ? 'The hammer opens the slab along a layer: the fish is in the rock, bone for bone' : Gt.covered ? 'The rock is too coarse to split along a layer: the slab breaks across the fish' : 'The hammer opens the slab: nothing but mud',
       '1 second = about ' + Math.round(Math.pow(10, p.years) / (RUN[3] - RUN[2])).toLocaleString('en') + ' years · the water is drawn broken; nothing else is exaggerated · how many of 1,000 reach a hammer is an estimate');
