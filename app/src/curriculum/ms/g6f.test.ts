@@ -325,6 +325,11 @@ describe("6F-4 The Mitigation Studio — the models", () => {
     const r = M.street({ white: 4, trees: 0, road: "asphalt" });
     expect(r.S.black - r.S.white).toBeGreaterThan(23);
     expect(r.S.black - r.S.white).toBeLessThan(31);
+    // Krayenhoff et al. 2021 (Environ. Res. Lett. 16, 053007), 146 studies: 0.2–0.6 °C for 0.10 of neighbourhood albedo, about 0.3 °C for 0.10 of canopy
+    const bare = M.street({ white: 0, trees: 0, road: "asphalt" }).air, per = (o: P, tenths: number) => (bare - M.street({ white: 0, trees: 0, road: "asphalt", ...o }).air) / tenths;
+    [per({ white: 8 }, (0.72 * 8 * 180) / 640), per({ road: "pale" }, (0.27 * 2300) / 640)].forEach((v) => { expect(v).toBeGreaterThan(0.2); expect(v).toBeLessThan(0.6); });
+    expect(per({ trees: 22 }, (22 * 38) / 640)).toBeGreaterThan(0.15);
+    expect(per({ trees: 22 }, (22 * 38) / 640)).toBeLessThan(0.5);
     const lim = { goal: 36, gshade: 0.2, budget: 80, wlim: 1500 };
     expect(M.judge(lim, { white: 8, trees: 21, road: "asphalt" }).pass).toBe(true);
     expect(M.judge(lim, { white: 0, trees: 0, road: "asphalt" }).pass).toBe(false);

@@ -1,0 +1,305 @@
+/* ============================================================
+   GRADE 6 · UNIT D · WATER, ATMOSPHERE AND WEATHER
+   6D-5  Unequal Heating
+   (D5.1 Angle of sunlight and latitude; D5.2 Land versus water heating
+    rates; D5.3 Altitude; D5.4 Albedo; D5.5 Day, night and the combined
+    pattern)
+
+     angle     — one beam of sunlight 200 km wide, laid down anywhere on the
+                 turning Earth at noon: the ground it lights, the air it
+                 crosses, a black plate lying in it, and a whole day's sun.
+     landwater — a beach cut open: dry sand and water of any depth through a
+                 day and a night, solved in layers from the skin down.
+     altitude  — a climb with a thermometer, a bottle and a bag of beach air.
+     albedo    — powder written on snow, five days of sun, the snow that melts
+                 away; and six tiles on a town square.
+     combined  — the ground of the whole Earth, hour by hour, in any month,
+                 from each place's sun, surface, height, cloud and air.
+   Registration and every model load without a page (the tests run them in a
+   bare VM); only the drawing uses window.GL3, A3, EARTH and KITMS.
+
+   Where a number comes from (pages marked * were opened and read):
+     [S2]*  Stull, Practical Meteorology, ch. 2 (UBC, open text), table 2-5: sunlight thrown back, %
+     [J]*   Jerlov 1976, light left at each depth, as tabled and fitted in Geofizika 39 (2022), 121-148, tables 3 and 7
+     [P]*   Painter et al. 2007, Geophys. Res. Lett. 34, L12502: dust on the snow of the San Juan Mountains
+     [NCEP]* NCEP/NCAR Reanalysis, monthly means 1991-2020, NOAA PSL, Boulder: air at 2 m, ground temperature, cloud, height
+     [BM]*  NASA Blue Marble and Natural Earth, through data-earth.js: land or sea, and what covers the land
+     [LST]* NASA Earth Observatory, "Land Surface Temperature & Vegetation"; "Iran's Lut Desert"; "Where is the hottest place on Earth?"
+     [EPA]* EPA, Reducing Urban Heat Islands: Compendium of Strategies, Cool Pavements
+     [KL]*  a review of Kilimanjaro, PMC10936801 (24 °C at 700 m, -7 °C at the summit)
+     "textbook" = a standard relation or property; "estimate" = no source was opened, a believable value was chosen
+   ============================================================ */
+(function (L) {
+  'use strict';
+  const { clamp, TAU, Camera } = L;
+  const kit = () => window.KITMS;
+
+  const RAD = Math.PI / 180, SIG = 5.670e-8, S0 = 1361, G0 = 9.81, CP = 1005, RD = 287.05, LV = 2.45e6, LF = 334000, DAY = 86400, REARTH = 6371, AU = 149.6e6;      // W/(m²·K⁴); W/m² above the air at the mean distance; m/s²; J/(kg·K); J/(kg·K); J/kg to evaporate; J/kg to melt; s; km; km
+  const es = T => 611.21 * Math.exp((18.678 - T / 234.5) * (T / (257.14 + T)));                          // Pa of vapour that full air holds at T °C (Buck 1981, 1996 constants)
+  const K4 = T => { const k = T + 273.15; return k * k * k * k; }, K3 = T => { const k = T + 273.15; return k * k * k; };
+  const near = (rows, x, step, x0) => { const f = clamp((x - x0) / step, 0, rows.length - 1), i = Math.min(rows.length - 2, Math.floor(f)), u = f - i, a = rows[i], b = rows[i + 1], o = {}; for (const k in a) o[k] = typeof a[k] === 'number' ? a[k] + (b[k] - a[k]) * u : a[k].map((v, j) => v + (b[k][j] - v) * u); return o; };      // a record between two rows
+  /* runs are solved once and kept. work: a run done in slices, a few each frame (true when ready); the result is the same whatever the slices */
+  const KEPT = new Map(), JOBS = new Map(), store = (key, v) => { if (KEPT.size > 300) KEPT.delete(KEPT.keys().next().value); KEPT.set(key, v); JOBS.delete(key); };
+  function work(key, make, slices) { if (KEPT.has(key)) return true; if (!JOBS.has(key)) { if (JOBS.size > 20) JOBS.clear(); JOBS.set(key, make()); } const g = JOBS.get(key); for (let i = 0; i < slices; i++) { const r = g.next(); if (r.done) { store(key, r.value); return true; } } return false; }
+  const kept = (key, make) => { work(key, make, Infinity); return KEPT.get(key); }, keep = (key, f) => { if (!KEPT.has(key)) store(key, f()); return KEPT.get(key); };
+  /* a prediction must not sit on a border: the nearest value in the list (for p[name]) at which `clear` says yes */
+  const nudge = (p, name, list, clear) => list.slice().sort((a, b) => Math.abs(a - p[name]) - Math.abs(b - p[name])).find(v => clear(Object.assign({}, p, { [name]: v })));
+
+  /* ============================================================
+     THE SUN
+     ============================================================ */
+  const DATES = { mar: { day: 80, name: '21 March' }, jun: { day: 172, name: '21 June' }, sep: { day: 266, name: '23 September' }, dec: { day: 355, name: '21 December' } };      // day of the year, 1 January = 1
+  const midMonth = m => 15.2 + 30.42 * m;                                                                // m: 0 January … 11 December
+  /* where the Sun stands over the Earth: the Astronomical Almanac's short formula, good to a hundredth of a degree (textbook) */
+  function sunOf(day) { const n = day + 9496, g = (357.528 + 0.9856003 * n) * RAD, l = (280.460 + 0.9856474 * n + 1.915 * Math.sin(g) + 0.020 * Math.sin(2 * g)) * RAD; return { decl: Math.asin(Math.sin(23.439 * RAD) * Math.sin(l)) / RAD, r: 1.00014 - 0.01671 * Math.cos(g) - 0.00014 * Math.cos(2 * g) }; }      // degrees north; distance in units of the mean
+  const decl = day => sunOf(day).decl, sunlight0 = day => S0 / sunOf(day).r ** 2;                         // W/m², facing the Sun, above the air
+  const sunHeight = (lat, day, hour = 12) => { const d = decl(day) * RAD, f = lat * RAD; return Math.asin(clamp(Math.sin(f) * Math.sin(d) + Math.cos(f) * Math.cos(d) * Math.cos((hour - 12) / 24 * TAU), -1, 1)) / RAD; };      // degrees above the horizon, by the Sun's own clock
+  const airMass = e => e <= 0 ? Infinity : 1 / (Math.sin(e * RAD) + 0.50572 * Math.pow(e + 6.07995, -1.6364));      // how many times the straight-down path the light goes through the air (Kasten & Young 1989)
+  const airLeaves = (e, P = 1) => e <= 0 ? 0 : Math.pow(0.7, Math.pow(airMass(e) * P, 0.678));            // share of a beam that a clear sky lets through (Meinel & Meinel 1976); P: the air above, as a share of sea level's (scaling by pressure: textbook)
+  const levelSun = (e, P = 1) => S0 * airLeaves(e, P) * Math.sin(Math.max(0, e) * RAD);                    // W/m² of the beam on level ground
+  const SKYGLOW = 1.1;                                                                                    // a tenth more comes from the blue sky (textbook, about; more than that when the Sun is low)
+  /* a day's sunlight above the air, as a 24-hour average, W/m² (daily insolation formula, textbook) */
+  function daySun(lat, day) { const s = sunOf(day), f = clamp(lat, -89.999, 89.999) * RAD, d = s.decl * RAD, h = Math.acos(clamp(-Math.tan(f) * Math.tan(d), -1, 1)); return S0 / (s.r * s.r) / Math.PI * (h * Math.sin(f) * Math.sin(d) + Math.cos(f) * Math.cos(d) * Math.sin(h)); }
+  const daySunMJ = (lat, day) => daySun(lat, day) * DAY / 1e6;                                             // the same as MJ on each m² in the day: easier to say in Grade 6
+  const dayLength = (lat, day) => 24 / Math.PI * Math.acos(clamp(-Math.tan(clamp(lat, -89.999, 89.999) * RAD) * Math.tan(decl(day) * RAD), -1, 1));      // hours
+
+  /* ============================================================
+     ANGLE — p: { lat °N, day, air: true | false }
+     ============================================================ */
+  const BEAM = { km: 200, low: 10 };                                                                      // width of the square beam; it is let down only where the noon Sun is at least 10° high. A beam 1,000 km wide would half miss the round Earth beyond 67°
+  const spread = e => 1 / Math.sin(e * RAD);                                                              // ground lit, compared with straight under the Sun
+  const latRange = day => { const d = decl(day), a = 90 - BEAM.low; return [Math.max(-90, Math.ceil(d - a)), Math.min(90, Math.floor(d + a))]; };      // where the beam may be put down
+  const beamState = p => { const e = sunHeight(p.lat, p.day); return e <= 0 ? 'night' : e < BEAM.low - 1e-9 ? 'low' : 'lands'; };      // night: the Sun does not rise there that day; low: the beam would slide past the Earth's edge
+  /* the lit patch on the round Earth, for the drawing: south and north edge (°, along the meridian of noon), length km, and the part of the beam that misses */
+  function patch(p, km = BEAM.km) { const d = decl(p.day), z = p.lat - d, off = REARTH * Math.sin(z * RAD), a = off - km / 2, b = off + km / 2, f = x => Math.asin(clamp(x / REARTH, -1, 1)) / RAD, s = d + f(a), n = d + f(b); return { south: s, north: n, long: (n - s) * RAD * REARTH, wide: km, misses: clamp((Math.max(0, b - REARTH) + Math.max(0, -REARTH - a)) / km, 0, 1) }; }
+  /* a day in the life of the beam: W/m² facing the Sun above the air, what reaches the ground, and what each level m² gets */
+  function beamAt(p) { const e = sunHeight(p.lat, p.day), up = sunlight0(p.day), thru = p.air === false ? 1 : airLeaves(e); return { height: e, spread: e > 0 ? spread(e) : Infinity, airPaths: p.air === false ? 0 : airMass(e), through: e > 0 ? thru : 0, each: e > 0 ? up * thru * Math.sin(e * RAD) : 0, beam: up * thru }; }
+  const airAtSea = (lat, day) => { const Z = zoneAir(), y = clamp((90 - lat) / 6 - 0.5, 0, 28.999), r = Math.floor(y), at = r => wave(Z, r, (day - 15.2) / 30.42, 5); return at(r) + (at(r + 1) - at(r)) * (y - r); };      // °C: the usual air at sea level for a latitude, averaged right round the Earth, from the map further down [NCEP]
+  /* a thin black plate on foam, at rest: sunlight kept = heat handed to the air + heat glow lost − glow got from the sky */
+  const PLATE = { a: 0.05, eps: 0.95, h: 14, sky: 0.8 };                                                  // h W/(m²·K) in a light wind, sky: how strongly a clear sky glows (both estimates)
+  function plateTemp(p, snow = false) { const b = beamAt(p), Ta = airAtSea(p.lat, p.day), air = p.air !== false, sun = (1 - (snow ? 0.85 : PLATE.a)) * b.each, h = air ? PLATE.h : 0, sky = air ? PLATE.sky : 0; let lo = -273.15, hi = 250; for (let k = 0; k < 50; k++) { const m = (lo + hi) / 2; if (sun + PLATE.eps * SIG * (sky * K4(Ta) - K4(m)) + h * (Ta - m) > 0) lo = m; else hi = m; } return snow ? Math.min(0, lo) : lo; }      // °C; snow: clean snow in its place, which never passes 0
+  const SPREADCUTS = [1.085, 1.85, 2.7], SPREADWORDS = { same: 'About the same', more: 'Up to 1¾ times as much', twice: 'About 2 to 2½ times as much', three: 'About 3 times as much, or more' };
+  const angleAnswer = p => { if (beamState(p) !== 'lands') return beamState(p); const r = spread(sunHeight(p.lat, p.day)); return r < SPREADCUTS[0] ? 'same' : r < SPREADCUTS[1] ? 'more' : r < SPREADCUTS[2] ? 'twice' : 'three'; };
+  const angleClear = p => beamState(p) !== 'lands' || SPREADCUTS.every(c => Math.abs(spread(sunHeight(p.lat, p.day)) / c - 1) > 0.012);      // false: too near a border to ask
+  const askLat = p => nudge(p, 'lat', Array.from({ length: 181 }, (_, i) => i - 90), q => beamState(q) === 'lands' && angleClear(q));      // the nearest whole latitude that can be asked about
+  const POLE = 90, dayAnswer = p => { const a = daySun(POLE, p.day), b = daySun(0, p.day); return Math.abs(a - b) < 0.05 * Math.max(a, b) ? 'same' : a > b ? 'pole' : 'equator'; }, dayClear = p => Math.abs(Math.abs(daySun(POLE, p.day) / daySun(0, p.day) - 1) - 0.05) > 0.015;
+  const nearer = REARTH / AU * 100;                                                                       // %: how much nearer the Sun the equator is than a pole in March
+  const SETTLE = 3, angleDone = t => t >= SETTLE, dayDone = hour => hour >= 24 - 1e-9;                     // s for the beam to settle once let go; the whole-day run ends after one turn of the Earth
+
+  /* ============================================================
+     COLUMNS — ground, water or snow in thin layers, solved so that no step can blow up
+     ============================================================ */
+  /* one step. T: °C in each layer; dz m; rc J/(m³·K); k W/(m·K), or a function (i) giving the W/(m²·K) between layer i and the next;
+     src: W/m² taken in by each layer; F, dF: the net gain at the surface and how it changes with the surface's own temperature. Returns the surface's change */
+  const A1 = new Float64Array(64), B1 = new Float64Array(64);
+  function colStep(T, dz, rc, link, src, F, dF, dt) {
+    const n = T.length, t0 = T[0]; let below = link(0), above = 0, c = rc[0] * dz[0] / dt, den = c - dF + below; A1[0] = below / den; B1[0] = (c * T[0] + F - dF * t0 + src[0]) / den;
+    for (let i = 1; i < n; i++) { above = below; below = i < n - 1 ? link(i) : 0; c = rc[i] * dz[i] / dt; den = c + above + below - above * A1[i - 1]; A1[i] = below / den; B1[i] = (c * T[i] + src[i] + above * B1[i - 1]) / den; }
+    T[n - 1] = B1[n - 1]; for (let i = n - 2; i >= 0; i--) T[i] = A1[i] * T[i + 1] + B1[i]; return T[0] - t0;
+  }
+  const between = (dz, k) => { const g = new Float64Array(dz.length - 1); for (let i = 0; i < g.length; i++) g[i] = 2 / (dz[i] / k[i] + dz[i + 1] / k[i + 1]); return g; };
+  const layers = (first, grow, n, most = 9) => Array.from({ length: n }, (_, i) => Math.min(most, first * grow ** i));
+  const depthsOf = dz => { let z = 0; return dz.map(d => { const m = z + d / 2; z += d; return m; }); };
+  const readAt = (T, zs, z) => { if (z <= zs[0]) return T[0]; for (let i = 1; i < zs.length; i++) if (z <= zs[i]) return T[i - 1] + (T[i] - T[i - 1]) * (z - zs[i - 1]) / (zs[i] - zs[i - 1]); return T[zs.length - 1]; };      // a thermometer at depth z m
+
+  /* ============================================================
+     LANDWATER — p: { depth m, cloud eighths 0-8, wet: false | true }. A beach at 35° N on 21 June
+     ============================================================ */
+  const BEACH = { lat: 35, day: 172, air: 22, swing: 4, vapour: 1700, start: 21, wind: 3, pre: 4, dt: 300, from: 6, to: 30 };      // °C, ± °C between day and night, Pa (dew point 15 °C), °C of sea and ground four days before, m/s; days of the same weather before the clock starts (all estimates for a mild beach)
+  const DRY = { a: 0.35, k: 0.30, rc: 1.28e6, c: 830 }, WET = { a: 0.20, k: 2.2, rc: 2.9e6, c: 1480 };      // a: share of sunlight thrown back (dunes 20-45 %, sandy soil 20-25 % [S2]); W/(m·K); J/(m³·K); J/(kg·K) (textbook)
+  const SEA = { a: 0.07, c: 4186, rc: 4.18e6, R: 0.37, k1: 0.42, k2: 2.99, eps: 0.96 };                    // light left at depth z: R·e^(−k1·z) + (1 − R)·e^(−k2·z), coastal water of type 5, fitted to table 3 of [J] (its table 7 prints the two shares the other way round, which does not give its own table 3); about 7 % thrown back (deep water 5-20 % [S2])
+  const DEPTHS = [0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5];                                                  // m: the depths that the sea floor clicks to
+  const cloudCut = n => 1 - 0.75 * Math.pow(n / 8, 3.4);                                                  // Kasten & Czeplak 1980: a full cover still lets a quarter through
+  const beachSun = (p, h) => SKYGLOW * levelSun(sunHeight(BEACH.lat, BEACH.day, h)) * cloudCut(p.cloud);      // W/m² on the level at hour h
+  const beachAir = (p, h) => BEACH.air + BEACH.swing * (1 - 0.6 * p.cloud / 8) * Math.cos((h - 15) / 24 * TAU);
+  const skyGlow = p => { const e = 1.24 * Math.pow(BEACH.vapour / 100 / (BEACH.air + 273.15), 1 / 7), c = p.cloud / 8; return e + (1 - e) * 0.84 * c; };      // Brutsaert 1975, with cloud (textbook)
+  const RHO = 1.2, qOf = e => 0.622 * e / 101325;
+  function sandColumn(wet) { const S = wet ? WET : DRY, dz = layers(0.003, 1.25, 20); return { dz, zs: depthsOf(dz), rc: dz.map(() => S.rc), g: between(dz, dz.map(() => S.k)), T: new Float64Array(20).fill(BEACH.start) }; }
+  function waterColumn(D) {                                                                               // the water, then 1.3 m of wet sand under it; moving water hands 300 W/(m²·K) to its floor (estimate)
+    const w = []; let left = D, d = Math.min(0.01, D / 2); while (left > 1e-9) { const x = left < d * 1.6 ? left : d; w.push(x); left -= x; d = Math.min(D / 6, d * 1.35); }
+    const nw = w.length, dz = w.concat(layers(0.01, 1.3, 14)), zs = depthsOf(dz), rc = dz.map((_, i) => i < nw ? SEA.rc : WET.rc), g = between(dz, dz.map((_, i) => i < nw ? 0.6 : WET.k)); g[nw - 1] = 1 / (1 / 300 + dz[nw] / 2 / WET.k); const kz = [], light = []; let z = 0;
+    const L0 = x => SEA.R * Math.exp(-SEA.k1 * x) + (1 - SEA.R) * Math.exp(-SEA.k2 * x), u = Math.sqrt(1.2 / 1000 * 1.3e-3) * BEACH.wind;      // u: how hard the wind stirs, m/s
+    for (let i = 0; i < nw; i++) { light.push(L0(z) - L0(z + w[i])); z += w[i]; kz.push(0.4 * u * z * Math.max(0, 1 - z / D) + 1e-5); }
+    return { nw, dz, zs, rc, g, kz, light, floor: L0(D), T: new Float64Array(dz.length).fill(BEACH.start) };
+  }
+  function* beachGen(p) {
+    const S = sandColumn(p.wet), W = waterColumn(p.depth), Sx = p.wet ? WET : DRY, eS = skyGlow(p), dt = BEACH.dt, n0 = new Float64Array(20), sw = new Float64Array(W.dz.length), out = [], q = { sand: { sun: 0, sky: 0, air: 0, vap: 0 }, sea: { sun: 0, sky: 0, air: 0, vap: 0 } };      // J/m² since the clock started: kept from the Sun, lost to the sky, to the air, into vapour
+    const heat = (C) => { let s = 0; for (let i = 0; i < C.T.length; i++) s += C.rc[i] * C.dz[i] * C.T[i]; return s; }, begin = Math.round(BEACH.pre * DAY / dt), total = begin + Math.round((BEACH.to - BEACH.from) * 3600 / dt); let h0 = [0, 0];
+    const link = i => { if (i >= W.nw - 1) return W.g[i]; const K = W.T[i] < W.T[i + 1] - 1e-9 ? 2e-2 : W.kz[i] * 0.3; return W.g[i] + SEA.rc * K / ((W.dz[i] + W.dz[i + 1]) / 2); };      // m²/s: cool water over warm sinks and stirs; warm over cool resists (estimates)
+    const take = (C, Q, abs, src, ln, eps, h, wetness) => {
+      const t = C.T[0], Ta = take.Ta, ir = eps * SIG * (K4(t) - eS * K4(Ta)), sens = h * (t - Ta), x = wetness * h / CP * LV, vap = x * (qOf(es(t)) - qOf(BEACH.vapour)), dir = 4 * eps * SIG * K3(t), dv = x * qOf(es(t + 0.5) - es(t - 0.5));
+      const d = colStep(C.T, C.dz, C.rc, ln, src, abs - ir - sens - vap, -(dir + h + dv), dt); Q.sun += take.sun * dt; Q.sky += (ir + dir * d) * dt; Q.air += (sens + h * d) * dt; Q.vap += (vap + dv * d) * dt;
+    };
+    for (let k = 0; k <= total; k++) {
+      const hour = BEACH.from + (k - begin) * dt / 3600;
+      if (k === begin) { for (const a of [q.sand, q.sea]) for (const j in a) a[j] = 0; h0 = [heat(S), heat(W)]; }
+      if (k >= begin && (k - begin) % 2 === 0) { const s = beachSun(p, hour), Ta = beachAir(p, hour); out.push({ hour, sand: S.T[0], sea: W.T[0], air: Ta, sun: s, sandT: Array.from(S.T), seaT: Array.from(W.T), sandE: [q.sand.sun, q.sand.sky, q.sand.air, q.sand.vap, heat(S) - h0[0]], seaE: [q.sea.sun, q.sea.sky, q.sea.air, q.sea.vap, heat(W) - h0[1]] }); }
+      if (k === total) break;
+      const mid = hour + dt / 7200, s = beachSun(p, mid); take.Ta = beachAir(p, mid);
+      take.sun = (1 - Sx.a) * s; const rise = S.T[0] - take.Ta; take(S, q.sand, take.sun, n0, i => S.g[i], 0.95, 6 + (rise > 0 ? 2.5 * Math.cbrt(rise) : 0), p.wet ? 0.7 : 0);      // W/(m²·K): a light wind, and more when hot air rises (estimate)
+      const down = (1 - SEA.a) * s; let kept = 0; for (let i = 0; i < W.nw; i++) { sw[i] = down * W.light[i]; kept += sw[i]; } sw[W.nw] = down * W.floor * (1 - WET.a); take.sun = kept + sw[W.nw];
+      take(W, q.sea, 0, sw, link, SEA.eps, RHO * CP * 1.5e-3 * BEACH.wind + (W.T[0] > take.Ta ? 2 * Math.cbrt(W.T[0] - take.Ta) : 0), 1); if (k % 200 === 199) yield;
+    }
+    return { rows: out, sandZ: S.zs, seaZ: W.zs, nw: W.nw };
+  }
+  const beachKey = p => 'b' + p.depth + '|' + p.cloud + '|' + !!p.wet, prepareBeach = (p, slices = 1) => work(beachKey(p), () => beachGen(p), slices), beachRun = p => kept(beachKey(p), () => beachGen(p));
+  const beachAt = (p, hour) => near(beachRun(p).rows, hour, 1 / 6, BEACH.from);                            // the whole beach at an hour from 6 to 30
+  const sandAt = (p, hour, z) => readAt(beachAt(p, hour).sandT, beachRun(p).sandZ, z);                    // °C at z m down in the sand
+  const seaAt = (p, hour, z) => { const R = beachRun(p), T = beachAt(p, hour).seaT; return z < p.depth ? readAt(T.slice(0, R.nw), R.seaZ.slice(0, R.nw), z) : readAt(T.slice(R.nw), R.seaZ.slice(R.nw), z); };                       // °C at z m down in the water, and on into its floor
+  const swingOf = (p, who) => { const v = beachRun(p).rows.map(r => r[who]); return Math.max(...v) - Math.min(...v); };
+  const NIGHT = 27, touch = p => { const r = beachAt(p, NIGHT); return r.sea - r.sand; };                 // 3 in the morning: water less sand, °C
+  const beachAnswer = p => { const d = touch(p); return Math.abs(d) < 1 ? 'same' : d > 0 ? 'water' : 'sand'; }, beachClear = p => Math.abs(Math.abs(touch(p)) - 1) > 0.25, askDepth = p => nudge(p, 'depth', DEPTHS, beachClear);
+  const breeze = (p, hour) => { const r = beachAt(p, hour), d = r.sand - r.sea; return Math.abs(d) < 1 ? 0 : 4 * Math.tanh(d / 15); };      // m/s the smoke drifts: + from sea to land, − from land to sea. The direction follows the warmer side; the speed is an estimate
+  const beachDone = hour => hour >= BEACH.to - 1e-9;
+
+  /* ============================================================
+     ALTITUDE — p: { mountain, T0 °C at sea level 5-35 }
+     ============================================================ */
+  const LAPSE = 6.5, BAGLAPSE = G0 / CP * 1000;                                                           // °C per km: the usual air (U.S. Standard Atmosphere, textbook); air that rises alone and dry, 9.8
+  const MOUNTAINS = { hill: { name: 'a hill', h: 100 }, whitney: { name: 'Mount Whitney', h: 4421 }, kilimanjaro: { name: 'Kilimanjaro', h: 5895 }, everest: { name: 'Mount Everest', h: 8849 } };      // m above the sea
+  const top = p => MOUNTAINS[p.mountain].h, airAt = (p, z) => p.T0 - LAPSE * z / 1000, freezeAt = p => p.T0 / LAPSE * 1000;      // °C at z m; m where the bottle begins to freeze
+  const pressAt = (p, z) => Math.pow((airAt(p, z) + 273.15) / (p.T0 + 273.15), G0 / (RD * LAPSE / 1000));      // the air above, as a share of that at sea level (textbook)
+  const hPaAt = (p, z) => 1013.25 * pressAt(p, z);
+  const bagSize = (p, z) => (airAt(p, z) + 273.15) / (p.T0 + 273.15) / pressAt(p, z);                      // how many times its size at the beach: a soft thin bag, as cold as the air round it
+  /* the same bag wrapped so that no heat gets in: the cost of pushing the air aside, for each kg */
+  function bagAlone(p, z) { const T = p.T0 - BAGLAPSE * z / 1000, K0 = p.T0 + 273.15, r = Math.pow((T + 273.15) / K0, CP / RD); return { T, P: r, size: (T + 273.15) / K0 / r, push: (CP - RD) * (p.T0 - T) }; }      // push: J of work done on the air outside by each kg, all paid from the bag's own heat
+  const sunUp = (p, z, e = 60) => levelSun(e, pressAt(p, z));                                              // W/m²: sunlight on level ground at height z, with less air above it
+  const summitT = p => airAt(p, top(p)), WARMER = 1;                                                       // °C within which it is "about the same"
+  const climbAnswer = p => { const d = summitT(p) - p.T0; return d > WARMER ? 'warmer' : d > -WARMER ? 'same' : summitT(p) > 0 ? 'cooler' : 'freezing'; };
+  const climbClear = p => Math.abs(p.T0 - summitT(p) - WARMER) > 0.3 && Math.abs(summitT(p)) > 1, askT0 = p => nudge(p, 'T0', Array.from({ length: 31 }, (_, i) => 5 + i), climbClear);
+  function flagScore(p, flag) { const f = freezeAt(p), hit = f <= top(p); return { freezes: hit ? f : null, miss: hit ? flag - f : null, verdict: !hit ? 'never' : Math.abs(flag - f) <= 300 ? 'right' : flag > f ? 'high' : 'low' }; }      // miss in m, + too high; within 300 m (2 °C) counts as right
+  const climbDone = (z, p) => z >= top(p) - 1e-6;
+
+  /* ============================================================
+     ALBEDO — p: { powder: 'soot' | 'sand' | 'chalk', full: true | false, sun W/m² at noon 0-1000, air °C }
+     ============================================================ */
+  const SNOW = { a: 0.85, old: 0.70, ages: 40, rho: 400, c: 2100, k: 0.45, deep: 1.5, eps: 0.98, h: 8, sky: 0.78, rh: 0.7, days: 5, dt: 300, from: 6 };      // a: clean and new (fresh 75-95 % [S2], 0.85 [P]); old: after ages kg/m² have melted (old 35-70 % [S2]; the rate is an estimate); kg/m³, settled (estimate); J/(kg·K); W/(m·K); m deep; W/(m²·K) in a light wind, sky's glow and damp of the air (estimates)
+  const POWDERS = { soot: { full: 0.45, light: 0.62 }, sand: { full: 0.55, light: 0.68 }, chalk: { full: null, light: null } };      // share thrown back: dusty snow fell to 0.40-0.46 by the end of melt [P]; soot and sand on fresh snow are estimates; chalk is as white as the snow it lies on
+  const whiteOf = (powder, full, melted) => { const c = SNOW.old + (SNOW.a - SNOW.old) * Math.exp(-melted / SNOW.ages), q = powder && POWDERS[powder][full ? 'full' : 'light']; return q ? Math.min(c, q) : c; };
+  const snowSun = (p, h) => { const x = ((h % 24) + 24) % 24; return x > 6 && x < 18 ? p.sun * Math.sin((x - 6) / 12 * Math.PI) : 0; };
+  /* the snow under one square metre. The layers ride down with the surface as it melts; the water runs down and freezes again in the first layers cold enough, the rest leaves at 0 °C */
+  function* snowGen(p, powder, full) {
+    const dz = layers(0.01, 1.35, 11), rest = SNOW.deep - dz.reduce((a, b) => a + b, 0); dz.push(rest); const n = dz.length, rc = new Array(n).fill(SNOW.rho * SNOW.c), T = new Float64Array(n).fill(Math.min(0, p.air / 2 - 1)), dt = SNOW.dt, src = new Float64Array(n), rows = [];
+    const E = { sun: 0, sky: 0, air: 0, vap: 0 }, heat = () => { let s = 0; for (let i = 0; i < n; i++) s += rc[i] * dz[i] * T[i]; return s; }, begin = 2 * DAY / dt, total = begin + SNOW.days * DAY / dt, ev = SNOW.rh * es(p.air); let melted = 0, ran = 0, h0 = 0; const g = between(dz, dz.map(() => SNOW.k));      // two days without sun first
+    for (let k = 0; k <= total; k++) {
+      const hour = SNOW.from + (k - begin) * dt / 3600, a = whiteOf(powder, full, melted);
+      if (k === begin) {  for (const j in E) E[j] = 0; h0 = heat(); }
+      if (k >= begin && (k - begin) % 6 === 0) rows.push({ day: (k - begin) * dt / DAY, down: melted / SNOW.rho * 100, melted, ran, frozeAgain: melted - ran, white: a, T: T[0], sun: snowSun(p, hour), E: [E.sun, E.sky, E.air, E.vap, heat() - h0, ran * LF] });      // down: cm that the surface has sunk; E in J/m²: kept from the Sun, lost to the sky, to the air, by vapour, stored, carried off by melting
+      if (k === total) break; if (k % 250 === 249) yield;
+      const s = k < begin ? 0 : snowSun(p, hour + dt / 7200), abs = (1 - a) * s, t = T[0], ir = SNOW.eps * SIG * (K4(t) - SNOW.sky * K4(p.air)), dir = 4 * SNOW.eps * SIG * K3(t), sens = SNOW.h * (t - p.air), x = SNOW.h / CP * (LV + LF), vap = x * (qOf(es(t)) - qOf(ev)), dv = x * qOf(es(t + 0.5) - es(t - 0.5));
+      const F = abs - ir - sens - vap, dF = -(dir + SNOW.h + dv), ln = i => g[i], was = T.slice(); let d = colStep(T, dz, rc, ln, src, F, dF, dt), q = 0;
+      if (T[0] > 0) { const b = was.reduce((v, x, i) => v + rc[i] * dz[i] * x, 0); T.set(was); d = -t; colStep(T, dz, rc, ln, src, -1e9 * t, -1e9, dt); T[0] = 0; for (let i = 1; i < n; i++) T[i] = Math.min(0, T[i]); q = Math.max(0, (F + dF * d) * dt - heat() + b); }      // the surface is held at 0 °C, and what is left over melts it
+      E.sun += abs * dt; E.sky += (ir + dir * d) * dt; E.air += (sens + SNOW.h * d) * dt; E.vap += (vap + dv * d) * dt;
+      if (q > 0 && k >= begin) {
+        const m = q / LF, dh = m / SNOW.rho; melted += m; let w = m;
+        for (let i = 0; i < n && w > 0; i++) { const can = -T[i] * rc[i] * dz[i] / LF, f = Math.min(w, can); T[i] = Math.min(0, T[i] + f * LF / (rc[i] * dz[i])); w -= f; } ran += w;
+        const last = dz[n - 1]; for (let i = 0; i < n - 1; i++) T[i] += (T[i + 1] - T[i]) * dh / dz[i]; dz[n - 1] = last - dh; g[n - 2] = 2 / (dz[n - 2] / SNOW.k + dz[n - 1] / SNOW.k);
+      }
+    }
+    return rows;
+  }
+  const snowKey = (p, w, full) => 's' + (w && w !== 'chalk' ? w + !!full : 'clean') + '|' + p.sun + '|' + p.air, snowJob = (p, w) => [snowKey(p, w, p.full), () => snowGen(p, w && w !== 'chalk' ? w : null, !!p.full)];
+  const prepareSnow = (p, slices = 1) => work(...snowJob(p, null), slices) && work(...snowJob(p, p.powder), slices), snowRun = p => ({ clean: kept(...snowJob(p, null)), written: kept(...snowJob(p, p.powder)) });
+  const snowAt = (p, day) => { const r = snowRun(p), c = near(r.clean, day, 1 / 48, 0), w = near(r.written, day, 1 / 48, 0); return { clean: c, written: w, carved: w.down - c.down }; };      // carved: cm that the writing lies below the clean snow
+  const LEVEL = 1, snowAnswer = p => { const d = snowAt(p, SNOW.days).carved; return d > LEVEL ? 'lower' : d < -LEVEL ? 'higher' : 'level'; }, snowClear = p => Math.abs(Math.abs(snowAt(p, SNOW.days).carved) - LEVEL) > 0.4, askSun = p => nudge(p, 'sun', Array.from({ length: 21 }, (_, i) => i * 50), snowClear);      // within 1 cm counts as level
+  const snowDone = day => day >= SNOW.days - 1e-9;
+
+  /* the square: thin tiles lying on foam, so that none can lose heat to the ground. p: { tiles: [four names], sun, air °C, rh %, minutes } */
+  const TILES = {
+    white: { name: 'white paint', a: 0.75, eps: 0.92, C: 2.5e4 }, sand: { name: 'dry sand', a: 0.35, eps: 0.92, C: 2.5e4 }, grass: { name: 'living grass', a: 0.23, eps: 0.97, C: 3.0e4, wet: 70 }, stone: { name: 'pale stone', a: 0.30, eps: 0.93, C: 2.5e4 },
+    asphalt: { name: 'asphalt', a: 0.10, eps: 0.95, C: 2.5e4 }, water: { name: 'water', a: 0.07, eps: 0.96, C: 4.18e4, wet: 0 }      // a: asphalt 5-15, sand 20-45, green grass 26, deep water 5-20, stones 20-30 % [S2]; white paint a little weathered (estimate); C J/(m²·K): 1 to 2 cm thick (water 1 cm); wet: how hard it is for water to get out, s/m: 0 from open water, 70 from short grass (FAO-56, textbook)
+  };
+  const SQUARE = { h: 14, sky: 0.8, sun: 900, air: 28, rh: 35, mins: 180 };                                // W/(m²·K), a breeze of about 2 m/s; a clear summer noon in a dry place, the Sun held still (estimates)
+  function tileLoss(k, T, p) { const S = TILES[k], ra = 1.2 * CP / SQUARE.h, vap = S.wet == null ? 0 : LV / 461.5 / 273.15 * (es(T) - p.rh / 100 * es(p.air)) * 273.15 / (p.air + 273.15) / (ra + S.wet); return { sky: S.eps * SIG * (K4(T) - SQUARE.sky * K4(p.air)), air: SQUARE.h * (T - p.air), vap }; }      // W/m²; vap below 0 is dew
+  const tileSum = (k, T, p) => { const l = tileLoss(k, T, p); return l.sky + l.air + l.vap; };
+  const tileEnd = (k, p) => { let lo = -80, hi = 200; for (let i = 0; i < 50; i++) { const m = (lo + hi) / 2; if ((1 - TILES[k].a) * p.sun > tileSum(k, m, p)) lo = m; else hi = m; } return (lo + hi) / 2; };      // °C at rest
+  function tileRun(k, p) { return keep('t' + k + p.sun + '|' + p.air + '|' + p.rh, () => { const S = TILES[k], out = [], dt = 20; let T = p.air, kept = 0, lost = 0; for (let i = 0; i <= SQUARE.mins * 3; i++) { if (i % 3 === 0) out.push({ min: i / 3, T, kept, lost }); const f = tileSum(k, T, p), g = (tileSum(k, T + 0.5, p) - tileSum(k, T - 0.5, p)), a = (1 - S.a) * p.sun, d = (a - f) / (S.C / dt + g); kept += a * dt; lost += (f + g * d) * dt; T += d; } return out; }); }      // J/m²
+  const tileAt = (k, p, min) => near(tileRun(k, p), min, 1, 0).T;
+  const TILESETS = [['water', 'white', 'sand', 'asphalt'], ['water', 'grass', 'stone', 'asphalt'], ['white', 'sand', 'stone', 'asphalt'], ['grass', 'sand', 'stone', 'asphalt']];      // never white paint and grass without water: they end within 1 °C
+  const tileAnswer = p => p.sun <= 0 ? 'none' : p.tiles.slice().sort((a, b) => tileEnd(a, p) - tileEnd(b, p))[0];
+  const tileGap = p => { const v = p.tiles.map(k => tileEnd(k, p)).sort((a, b) => a - b); return v[1] - v[0]; }, tileClear = p => p.sun <= 0 || tileGap(p) > 2;      // °C between the coolest and the next
+  const tileDone = min => min >= SQUARE.mins - 1e-9;
+
+  /* ============================================================
+     COMBINED — p: { month 0-11, hour 0-24 at longitude 0 }. The whole Earth, in cells of 6° by 6°
+     ============================================================ */
+  const MAP = {
+    type: 'oooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooiiiiiiiiiiiioooooooooooooooooooooooooooooooooooooooooooiooooiioooiiiiiiiooooooooooooooooooiiiiooooooooooooootttffttiiiiiiiiiooiiiiioooooootffoootttttiiittttittttttttooffggggsffsssiooiioooioooooooogfffffffffffffgfffffggsssssssooooooosgfffffgoosssoooooooooooofoffffffffffffffggfggooosoooooooooooofgggfffffgffooooooooffffffffggggggggggffgffffooooooooooooooofggsgfffffoooooooooooggfffofgossssssddddsgffoooooooooooooooogsssgffffooooooooooosoooogsssoddssddssddgoooooooooooooooooooodddgfffoooooooooooodddooooddddddssdsggggooooooooooooooooooooossgoooooooooooooodddddddddddddddssgffffooooooooooooooooooooooggooooooooooooodddddddddddddoossggffooooooooooooooooooooooooooofooooooooooodddddddddsdoooogoooggooooooooooooooooooooooooooooofffoooooooofggggggggdoooooooooooooooooooooooooooooooooooooooffffooooooooooffffgssoooooooofoofoooooooooooooooooooooooooooffffffooooooooofffggoooooooooooooooofooooooooooooooooooooooofffffffoooooooofffffoooooooooooooooooooooooooooooooooooooooooffffffooooooooggfffooooooooooooooggooooooooooooooooooooooooodffffooooooooodsgfogooooooooooossssdgooooooooooooooooooooooodfffooooooooooodsoooooooooooooosssddsfooooooooooooooooooooooggfooooooooooooggooooooooooooooggosssoooooooooooooooooooooooggoooooooooooooooooooooooooooooooooooooooooooooooooooooooooogooooooooooooooooooooooooooooooooooooooooooooooooooooooooooogooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooioooooooooooooooooiiiiooiiiiiiiiiiiiioooooooooooiiiiiiiiiiiiooooooooiiiiiiiiiiiiiiiiiiiiiiiiiiiiiioooooooiiiiiiiiiiiiiiiooiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiioooiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii',
+    mean: '888888888877665555566666666677788888999999999999999999988888999998766689963779;=>>??>=;9;?CECBAA@AA@@?>=;;;;:::::::::999>=;;;99999;9:99:;:??EGHHGECELQTVUQQQPPNHFDB@?@@?>=>==>>>==;=DFEFFFFEEDBA@>=>?@@>FKJIKLNSUXZ[WSRSTROKIHFFFEEFDDCBDDBABEEENMMNPRSSQOLKHFCBBDEEQKLPY[ZZ]]^YVVTSSRQPNNMLLKKKJJGFIIJIKLLMWVVVX[ZZWWVTQMKHHJKLRWWY]_aba__]][YXWVUUTSRRRRRQPPNLLLQSRUWWYYZZ[]^a]^_^ZVTRPQRSTV]abcddcbb__^][[ZZYYYXXWYXXVVSRQRTWVXYY^^_aabcdddfgfa]][ZZ[^]dihhhhfeeeeccedcdbbcdcabca_]YXW[YZ[[]^hggghhhhggmmmieddeknonnnmllkikkllijijjhkjljnmmljgdbbfeghhhhhnnnnnnmljinstokjlrrrrrqqpponlqqpooooqstutsrrusrnigjmnpqppoootsssrqponmmswsuvtvvuuutssrqouvvtsrrswxyyyxwvssurmmquttuuutttwvvuttsrqqruxvwxxxwwwvvutsqvyyyxwwwz{}{ywxxxwvwtsvwxxxxxxxwwxwwvvvuuvvwxywuwyxxxxwwvuutxz{{z{||}}}xwxyyxyywvwyyzzzzyyyxxyyyxxxxxxxxyyyyxwwwwxxxxwwwxwxxxzzzz{|xxyzyyzzyxyzxzzzzzzzyyzyyxxxwwwvvvvvwwvvuvuvxxxxxxwxxvwwxyzyxyzzzzzzwxwwzzz{{{{zzzzzyyxxwwvuutttsroutuuuwxxwwvvvvvvwwyxxyyzzzzzzywxwxyvxz{{{{z{zzzzyyxwwvuutsrnvuuvwxwwwvvuttuwxyzxxxxyyyyyyyxxyyyywvyzz{{yyyyyyxxwvutsrqpofxvwwwuwvtsrqqpzyywwwvwwwwwwwwwxyyxxxwxxxyyvvvvvvvvvutsrqpnnmuututtuutsqpomvywtwuuuuuttssssuwxxwwtuuuuuqqqqqqrrrrrqqponlknqpprrrrrqponmkutqtssrrqqpppooqssrrrqprqqqmlllllllmmmmmllkjhklkmnmmmmmlllkknpponnmmlllkkkkllkkkllnonmmihhggggggggggffffdehfjihhgffeeefilkjjiiihggffeeefgffgggjjihhddccbbbaaaaaaaaaa^abadba_^^][[[[]^^][ZZ^_^_^_^^___aaabcdcd_c^^^^^]]][[[[[[[[[YZ[ZYXVUUUUSSTTSSTUUTUUUUTUWWVVVWYZZZ[]]^][XWVUTSTUVWWWXXXXXXWVUSRPOOPONNMMNOPQQQQQRQPPRRRRSSTTTTSUUWYXPONMMMNOPQRRRRRSRQPMJGFFEEFEFFFGGGHIIIHGGFFFGHHIIJLLLKKIJKMO>?@ABBDDDEFFFGFEFF@A?=:===>>>??>>>=:8@;9:88@?>=;>>>=99::49==1258899?=;=??=:9:96/3301683:76640./.,+,/25640.+*,+)*-../3185.+**/368:;;94/04662*%,16::61-,,,+)%$$&(*+*)()+,++**+,.037252223333322210/../12222210/.-,++***********++,,,+**)((()*,-/01',
+    cos: '55555554444433222223333333344445555555556666666666665555444455545543234564112356666666679=BDBA@?>>>>=;:877776655555555458766654554556543469;=;989:=BINONNLLMMNMGCA=97653345667777667;>;65345443112014658BA:9?CJMNNNNJCADJID?=:744200--,+---.1367DD>8:>=:85222137:79AKHALNNLMNNMGAB;:;987655331//,+&%*,/0479>NMKIJLLHB=85325;?78>KNNNNNOONLLGBE;987665433443000-+-;DHAJMMNNNNNNNNLD?:6446778;BLNNNNNNMJFB?>;9853323246643/-,-.8ILKNNNNNNNNNNNNE?;:77;99=FKLNONNNNMIDCB>>B@::12477520.-.007GKMNNNNNMMMNNNOOH=;;:;==AKMMNNNNNNNJCJKJEB?=;C78>>::97545?CIFLMNNNNMMMMNNOOPOG?>?ABDLMMNNNNNOOOJA>@IIJJ>9:;;=B?=;=>;=GJILMNNNNNNNNOOOPPPPOHEFKLLNNNNOOOOPPNC?>?@@@B@>AAA@BDDFEEBCJMMMNNNNNNOOPPPPPPPPPPNLMNOOOOOPPPPPPICBAABBBDHCAGNMJHJKLIILMNNNNOOOOOPPPPPPPPPPPPPONOPPPPPPPQQPPMJHHGHIHKLHJOOOOMOOONMNOOOOOPPPPPPPPPPPPOOOPOOOOOPPQPPPPPPPPQQPPPOPQQPMOPPPPOPPOONOOPPPPPPPPPPPPPPPPPPPPPPPPQPQQQQPPPPPQQRRRQQQQRSQPPPPPPPPPOOPPPPPPPPPPPPPPPPPPPPPPPPPQQQQQQQQQQPQQQRRRSPPPQSRQQPPPPPPPPQQQRQQQQQQPPQQQQQPPPPPPPOOPQRRRQPOPSQPPPPPQSQPQSSRRRRRRQQPPQRRRSSRRRQQQQQQQQQQQQQQQPPPPPRSTSQPQSQQQPPQQRUUUUTRRRRRRRRQQQQRSVVUSSRRRRRRRRRRRRRRQQQQQQQSVVUTSRRRRQQQQRX[YVSTSRRRRRRRQQQX^__]XSSRRRSSRRRRRRRRRRRRRRRRX[XVSRSSSSRRRRV_]USSSSSSSRRRRQR_babb_WSSSSSSSSRRRSSSSSSSSSRS]^ZUSRRSSSSSRRSYWRSSSSSSSSSSRRQXXVY__USSSSSSSSSSSSSSSSSSSSSU^^WSSRRRRRRRRRRSRRRRRRRRRRRRRRRRRRRTUSSSSTSRRRRRRRRRRRRRRRRTZUTSSRRRRQQQQQQQRRRRRQQQQQQQQQRRRRRRRRRRTSRRRRRRRRRRRRRRRRRSWSSSRRRRQQQQQQQQQQQQQQQQQQQQQRRQQQQRRRRQRRRRRRRRRRQQQQQQRRRRSRRRSSSTRSTTTTSRQQQQQQQQRRRQQQQQQQRRRRRRQRTTUUVUSSRRQQRRRRSSTUX]^_aa_a__^]][ZYWWYZ[^_]]ZYYXWVVVWXZZYWUhgfedcaaa_^_^]^__^adeghhhihhgedccddccceffecbdfgggffgiihgghhisqnljifdeffeedfghiknmnqplfcbegghknnnopnljhfgnqrssttrqolifgjpsvwuokhffeeegjiggimstpmiedfiloppppqsssqpoopqrqppppponligefhnggggghhhiiijkllkjjiiiiijjklmnoppqqqqqqqpppppppqrrrrqpnmkjihg',
+    sin: '@@@@@@@@@@@@@??????@@@@@@AAAAAAAAAAAAAAAAAAAAAAAAAAAA@@@@@@@@?????????@@@?>=>?@AABBBBBBCDEGFB?=;===>?>;=>>@@@??>>>?@@@@@:768:;=>>==>>;:98446?EHIFEDBFJJJHDEDDEC?::9:;==;;;;;;==;====5-/:>===98898655342(,BIJGFFGHHJJGDCCC?=::=??????====>=::;=>=529CEEDCA?;:960)(-1/>GHHIKJKJIHEB?BA@AAAA@@@@???>>==?>>=;=?;DB@BEEFFCB@>;94-)056AGGIIJJKJGDBD?DCCBBBBAAAAA@????>=13::>CDFFEEEEEEFDBA>=:857889@EHIIJIHGFGFFEECBAAABBBABAA?@?@=65?@BEFDDDDDDDDEDA???>;;;:79;CGHHHGGEFDDDC>AB@FFFECCEDCA@A@;78>?@BCBBAAABCEGFBA@CBCC@@BDDEEFFFGGDBAABCA??>GJDDHGGEGFE9;8;=>?@AABBBCDEGHIJGDHGGGGFEDEEEEFFGHGEFFBCCBDACJIFIDFEEHHF9@BBA@AAABGGHHIJKKKJHFNLFGJHHHHHHHHIIIGHHIIHGGFGEIMNSTMJJMIGDFEEEEFFGGKKKLLMMLKJJGOQKLKKKKKKKKKJIHIJKLKJHHIMKMOOZ[TRTPKKLKKKKKKKKKMMMMMMLLLLLMNPRRNMMMMLLKJIGQWVUTQRORQNOSRQYUPQUSNONNNMMMMMMMNNNNNNNNOPPQRRQRPRTRNMLLLLLRXYZYYYYYVRSSRRSRQRRQOOOOOOONNNNNOOOPPQQRSSTUUUUTQQQRPOPPPQSUUVUTSTTWUSTSRQRRRRQPPPPPPPPPPPOOPPQQQRSSTUVWXYZZUPPPPOLPTUVWXXXVPQPNSUTSRRRRRRRQQQRSRQQQPPPPQQRRRSSSSTTUVWY]ZOONMKKNTTUVWY[ZQMKJPWVUTTTSSSTTTSSSTSTSRRQQSSSSSTTTTTTTUVWZ]UPMKKLSUUVWXYZZNIHIOTUWWWVVTTTUVUTOMRTUUTTTVVVVVVVVVVVVVVWWXZSOLMPVXXXXXXYYSLKOVQWWWXXWWVUUWXUSRQPVVVVVXXXXXXXXXXXXXXXXWXUQRSXYYZZZYYXXVUOTWVWXXYXXXWVVWZWUUVRTWWWXYZYYYYYYYZZZZZZZYWYTVYYYYZZZZYXXWWVXXXXYYZZZZYXWWXWWVVVWXXXYYYZZYYYYYYYZZZZZYXZW]ZZYYXXXXXXWVVWWXWXWXXXXXWWWWWWXWVXXXXXYXWXXXXWWWWWWWWWWWWWZZYYXXWWVVUUUUUUUVVWXWWVUTSSSSTTUUUVVVVWXVVUUUUTTTTTTUUUUUUWWVVWWVVVUUUUUTTTTUUUUUUUUTTTTTTSSSTTTTTTUTUUUUUUTTSSSSSTTTTUUUUWWXZYY[]^_^[WVVVVVVVWXUUUUUUUUUUUUUTSTZZZ[]^]ZXVUUUUUVWXYWUVY]_bdfiklmllkjkjhhgffeca]^][[YYZZZZ[][cbbbcdddbaa___abda[UTTVX[_cddcdcbdedaYUSQQRSRQQQRRRRQQRTVZac][ZZZYXWVUUUUUTTTTTSTSSTUVVTRRSSQPPONNNNNOQQONMMMMMMMMMNOSX[OPPQRRSSTTTTRRRRRQQPOPPQRRRQPOOOONMMLLMMMLLLLMMLLLLLMMNOPPPPPPPPPQQQQPPPPOOPPPPPPPPPOOONNNNNMMMMMMMMNNNNNMMMLLLLLMMNNOOP',
+    cos2: 'eeeccddeffedXXV[cdddc]STUSUVVURSPQVUQRPMMLWZ]YUTUTONNORSSTUUVUTUUUSQQPPPWWWVVVTSRRSMLMSSVVWWVTSSRRRRSSSTTUTRQTWURRRRRRSRQPQLOPOSTTTSSRQPQQSTTUSTSQORRQPNNNONPPPQQPPPOOPQRQQPPPQRQQQRQOLKJQRSQNLNPPPQRQNNRPPOPPPOOMLLLJIHPQQQLKLMPQQNNNOOQKLOOPMKJNNNKLMNOONLNNMNNOOOMLLJJMNLMLLKKKKKKKMLLIJKKKLJJKOLMKJJJIHHINLKNHHIHIKNMKJJJIIHJNNKLLPNNLLLKKLLMOMOOOOOOOOOMNPPNOOOOMOPONOPNNOONLONNKKPMLLLKOJGFHNKKNLJKMKGEKMMJIIJMQMMNKHNLKLLMNQNOONPNOOOQQPPV^cee_dfgfdcdeggec^bca__accbbeaehgilnpruvvtqmjkqtuwwvwwvtqnjpnkihhhhkpnkjklolheegkquwwwxz{{{zxwwxyyxxy{{{ywtpmjlkkkkkllmmnoprrponnnmnnopqrtuwxxyyyyyyyxxwvvvwwxxyyxwutrpnml',
+    sin2: 'TSSRQQQQQRRRRRONSSRQRSYZZXVXWVUUSV[ZVVSNLLLRRQRWXWQRVY___^]^]]ZYYYXVUSRQYXWVXZVWXZ[TFFQWWUSTSTUWWXZ[[]][[[[ZZ[[[YYYUUWWTTUWRMPMSPQQRRSRSSTUVWXZZZYZVXYUTSRQNOQSSRRQQPPQQQQQQQQRUSTTUTTTVSWZ[YTQQONQSTRQQSTQPPRSTSRRQQQPTUXYZURPPQWSSTTRPUWSUUTRPOUWTURRQWVSSSQOOORWXXVROOTNQWVTQOPPOPPONNLHJQRRRPPNNRSSQPPOONOPQLFFKNPQPLKKLMMMLLMOLQRRSPPNNOMNOQPPPPPOPQQQSROPOPPPPPPRQQPPPQQRTURNPSQMNQQTTQONNMLNLLQQRSSPMMNPPNOOMNSQQRQPRQRSROPTQRRQQQRSRUSRQMMNNOPPQQQRRSSRRRQLKKLLLKJJJJJLKJJJJJKJIIIKMNONMMLMNOOMMMMMMFGHIJJJJJIIJJJIIIKLKJIHGFFGGGFFFGHIIHHGGHHHHHHHIIJJIIIIIIIIIIHHHGHHIIIIIIIIIHHHGGGGGGGGGGGGGGGGFFFFFFEEEEFFGHHH',
+    cloud: '??FLMID?:9?GJIFC=NV>>GXZWTKNMMNNNMNKHIMMRQRHDGTUXXZ[[ZZ_VWbV[YOYZSTUXYVTRUXYZRUSRSONPXGZRRSVZYZ[Y]][^]YaWZTNaQ]Y[baag]WUSSQRUWYTTVWVXWVVXY[ZZXYXZWW^ZSQNOPRUVUU[XTRPRTQSQQPORQRSUPULQOTVZUPLKILNQSRNONPNQPHGGKNICCECFHMRSFHFFKPQTIFGGJ@@GCD??>@CDEDDFOSTC@=99=99?@HPJJQOOINJ=867631/594347@CDKOWZ[VV@A=;75225:@79HLMQ][YHLIECAFFGIJU^_gbZa][ZZ^Z_aQrpkikljhbUVkhqrsqpkjhg[SfenpnkfZY]ZQMabcc]UQQMIJKJKRX[[AFCBLDDFDCGACMU?DBDDA?BMEEIFMJJKDEJLMURXM=CDFMBBONRXB?JKWMJQ_dYLNYXI839E:19JK:776?>.,?L3/CD44@E8,1>>=?FOUO;-+5JSI05DOI2)(/=6-*)*-14541,*.6;6.+,5>525@7;>@@?>:73/--.06AKOMG?720.-,-.3=GKG?8778:>AFOY_ZM=0*(&%%&)-1',
+    cc: 'DGLQRPMIGHKTLMIHGPUJMTWXTPJKJKOOPPRQMMPOOKUPPSXQQSXWYWY^PO[P][LXUQUWXTOJIJMNMIOPNPNPLRNRNSQRVUUWTVWVYXT^PYRJYAUTUTRSVTQNNNLOTQPSRQSSVSRRVVZWYVSOOKIS^USPQPRUSPOTTQMMMOQUUWVUWSXRQEPBLEICLgbVVRPSSPPQNQPU^U[aabVSNECAA@=AbZWLNLKHMWhbe[elpURMGDC?=YSMMKFEYW]gideiVTA?23@>:UIP]YXWZ]]]]ac[UG;70/1799IE^YVRRPQONQMLP3+))33FKD@@?;:67=3358LGI9996675;:4RONMGIJMJGCVSWTTVWVX[_eOPaaabejbjlrr[ijpstcw{}ykqmYiksrjtvpnXcghgbIVYcamU[]Z[__GLJQ[NTSTYCHMSXOQUYNSXZ]^^aYY[ZXQRRTRLKQWVSVQRPLOSYYVZ^ZYVSUW^ZY]cddfh]TUXTSSSQQPMNQRTTOQWYXRRVUTTVXUTSSTVXXWUUVXYZ]]Z[]YWTSRSQPPOPQRTUUUTTUUTQMLMOPPPPPPQQRSUX[^[YXWWWWVVUUVWXWUTSSSSTTT',
+    cs: 'FGIKLLKJJJKNJIHEIPVNKKOPNLFGFFGHHIKJFHJIGELMOMLMNOLMPOPOKLPLOMHLLIHIKLKFJIHHIILKIJJHDIMMKKMMLLLMLMNMMLLOLNJHPHNLNNOOMJMNNNMIFKLKMNNNNLKKKKLLMLLLLKMOSSUSRONMLOOPNNNNPRSSSRQPPMOMNKNJMLNOO[[WYVTRQQRPOQTVYX[][[VUSRQOPPPP[YVSTUTRQRZ]_[cfh[_XURQNNTMLPRPNPQSY]^be^XPQKLONPMGMOQQSUWVURX]YVPJD?A@GUXFFKIJIMMMJILTSP8;63?GE=A@???=;BLD7?GMOL@>;>CEFKLCRUSUHIINMIELMUUVY]cMLLNQPXYXWZbdPLLWaXZZY]YUTY^caeWUWYWXXZZaed][]^UTUU[Yea[WWXXRRRUTWXTSTPPRUWXXTQSRRRRSVVUVVWWWWVUSSTUUSUWSRPPPPNNPQPPPQTTROPRQORSQPRSSRXXXWVWWWVTSQNQUSRPQUUSRRRSSRQQQPONNOPPPONOPQQQQRSSTUUUUUUVVVVUTSSSRQRSTUVVUTSSSSSTTTTTSRRRRRRRQQPONMNPQQQQQRRST',
+    height: ',-,,/37::60*$(*5FRUN>,$%%%(*,*(&&&&%%%%%&(2KPB/)&%$%$$$&,,*)&(,,+(%&()($&,0466-)**($%%=*+%$%$%%&&$$$%*,+,))+/72.,+)%*54.,,)%(*)$%&%%%(&%$%&+,-3400.)4;3.*)(%*,)%$$))((%%%$(()**9;A571.*,&,:B8-*(()&+/,,)(+%%+3=8>C;75*+(+@EE.(&*%.)25=,*AZELPR?8,+7=,%%%2.)-->8:CIu}xmC0%*=+*+,0-())0-*0/*)3GCN;,*16%))-0/.-*+2(&*+%)3.*$))),).0,12*&(+)(*((+--./A/3(,((.,042&&))$$%%$+,2:-*7(&))+*/458*I*),/(6762)&%L7(,/174+*&(+*&(I,%,5:*,,(%)&:&$--&&%%)1$.(-7AC7:CEFFB@ACD?50/230--/21,+.@HNSY[YWVVUSNGFOZ__^ZXWWUROMJ@&*-159>BFGD=2*&+,-2:ENRTUWZ]___aa_abdedb_]ZXVSQNJD:JHGEEDEEGHIJKJIHFEDDEFHJLNPQRRSSTTUVWXYZZZYXXWVVVVWWWWVUSQOL'
+  };
+  /* MAP, row by row from 87° N, from 177° W: what covers each cell [BM]: o sea, d desert, s dry land (steppe, scrub, savanna), g grass and fields, f forest, t tundra, i ice.
+     mean, cos, sin, cos2, sin2: the usual temperature through the year; for land the air at 2 m brought down to sea level at 6.5 °C per km, for sea its surface [NCEP]; the last two, and
+     cloud (%) through the year and height (m, smoothed over some 200 km), for land cells only [NCEP]. One letter is one step of 1/87 of each range; fit to the twelve months: 0.5 °C on land, 1.1 °C at sea */
+  const GRID = { rows: 30, cols: 60, deg: 6 }, NC = GRID.rows * GRID.cols;
+  const LETTER = (() => { const o = {}; let n = 0; for (let c = 35; c < 127; c++) if (![39, 92, 96, 60].includes(c)) o[String.fromCharCode(c)] = n++; return o; })();
+  const unpack = (s, lo, hi) => Float32Array.from(s, c => lo + LETTER[c] / 87 * (hi - lo));
+  const EARTHMAP = (() => { const full = s => { const a = new Float32Array(NC); let j = 0; for (let i = 0; i < NC; i++) if (MAP.type[i] !== 'o') a[i] = s[j++]; return a; }; return { T: [unpack(MAP.mean, -32, 32), unpack(MAP.cos, -27, 27), unpack(MAP.sin, -13, 13), full(unpack(MAP.cos2, -9, 9)), full(unpack(MAP.sin2, -9, 9))], cloud: [full(unpack(MAP.cloud, 0, 88)), full(unpack(MAP.cc, -28, 28)), full(unpack(MAP.cs, -28, 28))], height: full(unpack(MAP.height, 0, 5280)) }; })();
+  const cellOf = (lat, lon) => clamp(Math.floor((90 - lat) / 6), 0, 29) * 60 + Math.floor((((lon + 180) % 360) + 360) % 360 / 6) % 60, latOf = i => 87 - 6 * Math.floor(i / 60), lonOf = i => -177 + 6 * (i % 60);
+  const wave = (a, i, m, n) => { const w = (m + 0.5) / 12 * TAU; return a[0][i] + a[1][i] * Math.cos(w) + a[2][i] * Math.sin(w) + (n > 3 ? a[3][i] * Math.cos(2 * w) + a[4][i] * Math.sin(2 * w) : 0); };
+  /* a: share of sunlight thrown back [S2]; hold: how hard the ground is to warm, √(k·ρ·c), J/(m²·K·√s) (textbook); h: W/(m²·K) handed to the air; swing: ± °C of the air from day to night at full sun; wet: share of the net
+     sunlight and glow that goes into vapour; more: added to it as the sky clouds over, the sign of the rainy season; sky: glow of a clear sky. h, swing, wet, more and sky are estimates */
+  const COVER = {
+    d: { name: 'desert', a: 0.32, hold: 900, h: 14, swing: 8, wet: 0.04, more: 0.2, sky: 0.76 }, s: { name: 'dry grass and scrub', a: 0.22, hold: 1100, h: 17, swing: 7, wet: 0.12, more: 0.9, sky: 0.78 },
+    g: { name: 'grass and fields', a: 0.20, hold: 1400, h: 20, swing: 5.5, wet: 0.45, more: 0.5, sky: 0.82 }, f: { name: 'forest', a: 0.13, hold: 1500, h: 32, swing: 4.5, wet: 0.68, more: 0.2, sky: 0.84 },
+    t: { name: 'tundra', a: 0.18, hold: 1500, h: 18, swing: 4, wet: 0.55, more: 0.2, sky: 0.8 }, i: { name: 'ice', a: 0.80, hold: 600, h: 14, swing: 2.5, wet: 0, more: 0, sky: 0.74 }, o: { name: 'sea', a: 0.07 }
+  };
+  const SNOWA = { d: 0.7, s: 0.7, g: 0.65, f: 0.3, t: 0.75, i: 0.8 }, MIXED = 8;                            // whiteness when snow lies (old snow 35-70, fresh 75-95 % [S2]; under trees less, estimate); m of sea that wind and waves stir in a day (estimate)
+  /* what a cell is like in a month */
+  function cellIn(i, month, o) { const type = MAP.type[i], z = EARTHMAP.height[i], T = wave(EARTHMAP.T, i, month, type === 'o' ? 3 : 5) - LAPSE * z / 1000; return Object.assign({ type, lat: latOf(i), lon: lonOf(i), z, air: T, ice: type === 'i' || type === 'o' && (T < -3 || EARTHMAP.T[0][i] < -9), cloud: type === 'o' ? 60 : clamp(wave(EARTHMAP.cloud, i, month, 3), 0, 95) }, o); }
+  /* the ground of one cell through its day, 48 half hours by the Sun's own clock. The day repeats: the heat that goes in by day comes out by night */
+  const HALF = 48, DS = 1800;
+  function groundDay(c, month) {
+    const day = midMonth(month), out = new Float32Array(HALF), P = pressAt({ T0: 15 }, c.z), cut = 1 - 0.6 * c.cloud / 100, sun = new Float32Array(HALF), d = decl(day) * RAD, f = c.lat * RAD, A = Math.sin(f) * Math.sin(d), Bc = Math.cos(f) * Math.cos(d); let mean = 0, peak = 0;      // cut: the FAO-56 rule for a month's cloud, a little eased
+    for (let j = 0; j < HALF; j++) { sun[j] = SKYGLOW * levelSun(Math.asin(clamp(A + Bc * Math.cos((j + 0.5 - 24) / 48 * TAU), -1, 1)) / RAD, P) * cut; mean += sun[j] / HALF; peak = Math.max(peak, sun[j]); }
+    const seaIce = c.type === 'o' && c.ice, S = COVER[seaIce ? 'i' : c.type], share = Math.min(1, peak / 900), info = { sun, cloud: c.cloud, a: S.a, air: c.air, evap: 0, books: null };
+    if (c.type === 'o' && !seaIce) { let e = 0; const s = []; for (let j = 0; j < HALF; j++) { s.push(e); e += (1 - S.a) * (sun[j] - mean) * DS / (SEA.rc * MIXED); } const m = s.reduce((x, y) => x + y, 0) / HALF; for (let j = 0; j < HALF; j++) out[j] = c.air + s[j] - m; return Object.assign(info, { T: out }); }
+    const white = c.type === 'i' || seaIce || c.air < -2, a = info.a = c.whiteness != null ? c.whiteness : white ? SNOWA[seaIce ? 'i' : c.type] : S.a, wet = info.evap = white ? 0 : clamp(S.wet + S.more * Math.max(0, c.cloud - 30) / 100, 0, 0.85), hold = white ? 700 : S.hold, h = S.h * (0.4 + 0.6 * P), cc = c.cloud / 100, sky = (S.sky + (1 - S.sky) * 0.75 * cc) * (0.55 + 0.45 * P);      // thin air high up carries less heat and glows less (estimate)
+    const w1 = TAU / (hold * Math.sqrt(DAY)), w2 = TAU / DAY, amp = S.swing * share; let T = c.air, Td = c.air, books;
+    for (let day2 = 0; day2 < 6; day2++) {
+      let sum = 0; books = { sun: 0, sky: 0, air: 0, vap: 0, melt: 0, ground: 0 };                         // W/m², the day's average
+      for (let j = 0; j < HALF; j++) {
+        const Ta = c.air + amp * Math.cos((j + 1 - 30) / 48 * TAU), hh = T > Ta ? h : h * 0.6, ir = 0.96 * SIG * (K4(T) - sky * K4(Ta)), dir = 4 * 0.96 * SIG * K3(T), sens = hh * (T - Ta), net = (1 - a) * sun[j] - ir, v = net > 0 ? wet : 0;
+        const F = net * (1 - v) - sens, dF = -dir * (1 - v) - hh; let n = (T / DS + w1 * (F - dF * T) + w2 * Td) / (1 / DS + w2 - w1 * dF), melt = 0; if (white && n > 0) { melt = F - dF * T - ((-T) / DS - w2 * Td) / w1; n = 0; }
+        const D = n - T, nw = net - dir * D; books.sun += (1 - a) * sun[j] / HALF; books.sky += (ir + dir * D) / HALF; books.air += (sens + hh * D) / HALF; books.vap += v * nw / HALF; books.melt += melt / HALF; books.ground += (nw * (1 - v) - sens - hh * D - melt) / HALF; T = n; out[j] = T; sum += T / HALF;
+      }
+      Td += (sum - Td) * 1.25;
+    }
+    return Object.assign(info, { T: out, books });
+  }
+  /* all cells of a month: 48 temperatures each. Work it in slices with prepareEarth; earthOf finishes it at once */
+  function* earthGen(month) { const T = new Float32Array(NC * HALF); for (let i = 0; i < NC; i++) { T.set(groundDay(cellIn(i, month), month).T, i * HALF); if (i % 20 === 19) yield; } return T; }
+  const prepareEarth = (month, slices = 2) => work('e' + month, () => earthGen(month), slices), earthOf = month => kept('e' + month, () => earthGen(month));
+  const zoneAir = () => keep('zone', () => EARTHMAP.T.map(a => Float32Array.from({ length: GRID.rows }, (_, r) => { let s = 0; for (let c = 0; c < 60; c++) s += a[r * 60 + c] / 60; return s; })));      // the temperature waves of each latitude, averaged right round
+  const sunClock = (lon, hour) => (((hour + lon / 15) % 24) + 24) % 24, noonLon = hour => ((((12 - hour) * 15 + 180) % 360) + 360) % 360 - 180;      // the Sun's own time at a longitude; the longitude where it is noon
+  const cellT = (E, i, clock) => { const x = (clock * 2 - 1 + HALF) % HALF, j = Math.floor(x), u = x - j; return E[i * HALF + j] * (1 - u) + E[i * HALF + (j + 1) % HALF] * u; };      // row j holds the end of half hour j
+  /* the ground at any point, °C: the four cells round it that are of the same kind, land or sea. land: true or false from the fine map (EARTH.landAt); left out, the coarse one is used */
+  function groundAt(p, lat, lon, land) {
+    const E = earthOf(p.month), i0 = cellOf(lat, lon), dry = land == null ? MAP.type[i0] !== 'o' : land, y = clamp((90 - lat) / 6 - 0.5, 0, 29), x = (((lon + 180) % 360) + 360) % 360 / 6 - 0.5, r = Math.min(28, Math.floor(y)), q = Math.floor(x), v = y - r, u = x - q, clock = sunClock(lon, p.hour); let s = 0, w = 0;
+    for (let a = 0; a < 2; a++) for (let b = 0; b < 2; b++) { const i = (r + a) * 60 + (q + b + 60) % 60; if ((MAP.type[i] !== 'o') !== dry) continue; const g = (a ? v : 1 - v) * (b ? u : 1 - u) + 1e-6; s += g * cellT(E, i, clock); w += g; }
+    if (w) return s / w; return dry ? cellT(E, landNear(lat, lon), clock) : cellT(E, i0, clock);
+  }
+  const NEARLAND = new Map();
+  function landNear(lat, lon) { const k = cellOf(lat, lon); if (NEARLAND.has(k)) return NEARLAND.get(k); let best = k, d = 1e9; if (MAP.type[k] === 'o') for (let i = 0; i < NC; i++) if (MAP.type[i] !== 'o') { const dx = Math.abs(((lonOf(i) - lon + 540) % 360) - 180) * Math.cos(lat * RAD), e = Math.hypot(latOf(i) - lat, dx); if (e < d) { d = e; best = i; } } if (d > 15 && d < 1e9) best = k; NEARLAND.set(k, best); return best; }      // a small island takes the nearest land within 15°, else the sea round it
+  /* the card under a pin: the four causes, and the cloud and damp that work with them; effect: °C by which each one changes this ground now, against the same place with that one cause taken away */
+  function pinCard(p, lat, lon, land) {
+    const i = land === false ? cellOf(lat, lon) : land ? landNear(lat, lon) : cellOf(lat, lon), c = cellIn(i, p.month), g = groundDay(c, p.month), clock = sunClock(lon, p.hour), at = G => cellT(G.T, 0, clock), now = at(g), sea = MAP.type[i] === 'o', e = sunHeight(lat, midMonth(p.month), clock), flat = cellIn(i, p.month, { z: 0, air: c.air + LAPSE * c.z / 1000 }), dark = Object.assign({}, c, { whiteness: 0.1 });
+    return { T: now, sunHeight: Math.max(0, e), noonHeight: Math.max(0, sunHeight(lat, midMonth(p.month))), sun: g.sun[Math.floor(clock * 2) % HALF], cover: COVER[c.ice ? 'i' : c.type].name, water: sea, height: c.z, thrown: g.a, cloud: c.cloud, evap: g.evap, clock, day: Array.from(g.T), effect: { height: sea ? 0 : now - at(groundDay(flat, p.month)), thrown: sea ? 0 : now - at(groundDay(dark, p.month)) } };
+  }
+  const HOTWORDS = { equator: 'On the equator', north: 'In dry land north of the equator', south: 'In dry land south of it', mountains: 'On the highest mountains' };
+  const kindOf = i => EARTHMAP.height[i] >= 3000 ? 'mountains' : Math.abs(latOf(i)) <= 3 ? 'equator' : latOf(i) > 0 ? 'north' : 'south';      // equator: within 6° of it
+  /* the hottest and coldest ground of a month over a whole turn of the Earth, and the best of each answer */
+  const extremes = month => keep('x' + month, () => { const E = earthOf(month), o = { hot: { T: -99 }, cold: { T: 99 }, best: { equator: -99, north: -99, south: -99, mountains: -99 } }; for (let i = 0; i < NC; i++) for (let j = 0; j < HALF; j++) { const T = E[i * HALF + j], k = kindOf(i), at = () => ({ T, lat: latOf(i), lon: lonOf(i), cell: i, clock: ((j + 1) / 2) % 24, type: MAP.type[i] }); if (MAP.type[i] !== 'o' || k === 'equator') o.best[k] = Math.max(o.best[k], T); if (T > o.hot.T) o.hot = at(); if (T < o.cold.T) o.cold = at(); } return o; });
+  const huntAnswer = p => { const b = extremes(p.month).best; return Object.keys(b).sort((x, y) => b[y] - b[x])[0]; };
+  const huntGap = p => { const v = Object.values(extremes(p.month).best).sort((a, b) => b - a); return v[0] - v[1]; }, huntClear = p => huntGap(p) > 2;      // °C between the best answer and the next
+  /* how good a pin is: °C short of the hottest (or above the coldest) ground there is at this moment */
+  function pinScore(p, lat, lon, land, cold) { const E = earthOf(p.month); let m = cold ? 99 : -99; for (let i = 0; i < NC; i++) { const t = cellT(E, i, sunClock(lonOf(i), p.hour)); m = cold ? Math.min(m, t) : Math.max(m, t); } const T = groundAt(p, lat, lon, land); return { T, off: Math.max(0, cold ? T - m : m - T) }; }
+  const RECORDS = { hot: [{ T: 80.8, lat: 30.5, lon: 58.8, name: 'Lut Desert, Iran' }, { T: 80.8, lat: 31, lon: -113.5, name: 'Sonoran Desert, Mexico' }], cold: [{ T: -98, lat: -80, lon: 70, name: 'East Antarctica' }] };      // °C of bare ground seen from space, 2002-2019 [LST]; the cold one from the paper of Scambos et al. 2018 (seen only in search summaries). Places of the pins are rough
+  const huntDone = turned => turned >= 24 - 1e-9;                                                          // hours the Earth has been turned since the start
