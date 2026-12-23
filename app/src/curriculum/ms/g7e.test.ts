@@ -16,7 +16,7 @@ describe("7E-1 The Rock Cycle Machine — the models", () => {
     idn: { ROCKS: { name: string; made: string; density: number }[]; best: (c: string) => number; count: (t: P) => number };
     wld: { start: (p: P) => World; step: (w: World, k: P, t: number) => World; facts: { ratio: number } };
     bestPlan: (c: string) => P;
-    igEnd: (p: P, k: string) => { size: number; glass: boolean; t: number };
+    igEnd: (p: P, k: string) => { size: number; glass: boolean; t: number; dry?: boolean };
     PREDICT: Record<string, { answer: (S: { p: P }) => string }>; BASE: P;
   };
   const YR = 3.156e7, home = (depth: number, medium = "air") => ({ depth, medium });
