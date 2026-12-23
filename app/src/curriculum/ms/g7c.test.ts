@@ -19,7 +19,7 @@ describe("7C-1 The Photosynthesis Chamber — the models", () => {
     leaf: (o: P) => Leaf;
     roomStart: (p: P) => Room; roomStep: (R: Room, p: P, h: number) => Room; roomRun: (p: P, h: number) => Room; roomAnswer: (p: P) => string; roomNeed: (p: P) => number | null;
     ribbonAt: (x: number, z: number, nm?: number) => number; spotSource: (p: P, k: number) => Spot; o2At: (p: P, x: number, y: number, z: number, t?: number) => number; probeAt: (p: P, k: number, t?: number) => number;
-    bactStart: (p: P, n?: number) => Bact; bactStep: (B: Bact, p: P, dt: number) => Bact; bactRun: (p: P, s: number, n?: number) => Bact; bactBands: (B: Bact, w?: number) => number[]; spotAnswer: (p: P) => string; odOf: (nm: number) => number;
+    bactStart: (p: P, n?: number) => Bact; bactStep: (B: Bact, p: P, dt: number) => Bact; bactRun: (p: P, s: number, n?: number) => Bact; bactBands: (B: Bact, w?: number) => number[]; spotAnswer: (p: P) => string; rainAnswer: (p: P) => string; tooDim: (p: P) => boolean; odOf: (nm: number) => number;
     SPOT0: P; CELL: Record<string, number>; GAS: Record<string, number>; SLIDE: Record<string, number>;
     atomsOf: (p: P) => Atoms; atomsAnswer: (p: P) => string;
     leafNow: (p: P) => Now; leafAnswer: (p: P) => string | null; leafAsk: (p: P) => string | null; poreG: (w: number) => number;
@@ -87,7 +87,7 @@ describe("7C-1 The Photosynthesis Chamber — the models", () => {
   });
 
   it("answers the room question at equal, none and extreme settings, and dry or dark plants hardly help", () => {
-    expect(M.roomAnswer(room)).toBe("higher"); expect(M.roomAnswer({ ...room, leaf: 0 })).toBe("higher"); expect(M.roomAnswer({ ...room, leaf: 20 })).toBe("same"); expect(M.roomAnswer({ ...room, leaf: 40 })).toBe("same");
+    expect(M.roomAnswer(room)).toBe("higher"); expect(M.roomAnswer({ ...room, leaf: 0 })).toBe("higher"); expect(M.roomAnswer({ ...room, leaf: 20 })).toBe("same"); expect(M.roomAnswer({ ...room, leaf: 40 })).toBe("lower");
     expect(M.roomAnswer({ ...room, leaf: 40, lamp: 0 })).toBe("higher"); expect(M.roomAnswer({ ...room, leaf: 40, watered: false })).toBe("higher"); expect(M.roomAnswer({ ...room, leaf: 40, hours: 0 })).toBe("higher");
     expect(M.roomAnswer({ ...room, leaf: 0, person: false })).toBe("same"); expect(M.roomAnswer({ ...room, leaf: 5, person: false })).toBe("lower");
     const dry = M.roomRun({ ...room, leaf: 10, watered: false }, 24).in, wet = M.roomRun({ ...room, leaf: 10 }, 24).in; expect(dry).toBeLessThan(0.1 * wet);
@@ -137,6 +137,9 @@ describe("7C-1 The Photosynthesis Chamber — the models", () => {
   it("answers the spot question from the oxygen made, and the swimmers agree with it", () => {
     expect(M.spotAnswer(spot)).toBe("one"); expect(M.spotAnswer({ ...spot, x1: spot.x2, x2: spot.x1 })).toBe("two"); expect(M.spotAnswer({ ...spot, x2: 70 })).toBe("both"); expect(M.spotAnswer({ ...spot, x1: 57.5 })).toBe("none"); expect(M.spotAnswer({ ...spot, x2: spot.x1 })).toBe("both");
     for (const o of [{ bright: 100 }, { bright: 20 }, { nm: 440 }, { nm: 660 }, { nm: 480 }] as P[]) { const p = { ...spot, ...o }, B = M.bactRun(p, 20); expect(M.spotAnswer(p)).toBe("one"); expect(B.near1).toBeGreaterThan(5 * Math.max(1, B.near2)); }
+    // a rainbow too dim to wake anything draws no crowd; dim light and green light are told apart
+    expect(M.rainAnswer({ ...spot, rainbow: true, bright: 5 })).toBe("none"); expect(M.bactRun({ ...spot, rainbow: true, bright: 5 }, 18, 300).up).toBe(0); expect(M.rainAnswer({ ...spot, rainbow: true, bright: 100 })).toBe("ends");
+    expect(M.tooDim({ ...spot, bright: 5 })).toBe(true); expect(M.tooDim({ ...spot, nm: 550 })).toBe(false); expect(M.tooDim(spot)).toBe(false); expect(M.tooDim({ ...spot, bright: 5, cell: "boiled" })).toBe(false);
     for (const o of [{ bright: 3 }, { bright: 20, nm: 550 }] as P[]) { const p = { ...spot, ...o }; expect(M.spotAnswer(p)).toBe("none"); expect(M.bactRun(p, 20).near1).toBeLessThan(10); }
   });
 
