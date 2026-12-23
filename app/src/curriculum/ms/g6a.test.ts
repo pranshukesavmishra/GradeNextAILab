@@ -1141,6 +1141,17 @@ describe("6A-4 One Event, Four Spheres — the models", () => {
     expect(at(1)).toEqual(at(true)); expect(at(0)).toEqual(at(false));
   });
 
+  it("asks where the ground will lie, and answers from the two farms for every lever, drought and length", () => {
+    const lab = defs.find((d) => d.id === "g6a-one-event")! as unknown as { predict: Record<string, { answer: (S: unknown) => string; why: (S: unknown) => string; ask: (S: unknown) => string; done: (S: unknown) => boolean }>; setup: (S: unknown) => void; step: (S: unknown, dt: number) => void; readouts: (S: unknown) => { label: string; value: string }[] };
+    const seen = new Set<string>(), P = lab.predict.drought;
+    for (const rain of [20, 55, 100]) for (const years of [1, 4, 6]) for (const pump of [0, 0.05, 0.25, 0.75, 1]) {
+      const S = { p: { ...M.BASE(), setup: "drought", rain, years, pump }, t: 0 }, tag = [rain, years, pump].join(); lab.setup(S); expect(P.done(S)).toBe(false); let t = 0; for (; t < 40 && !P.done(S); t += 0.05) lab.step(S, 0.05);
+      expect(t, tag).toBeLessThan(21); const a = P.answer(S), w = P.why(S), cm = Number(lab.readouts(S).find((r) => r.label === "Your ground")!.value.replace("−", "-")); seen.add(a);
+      expect(a, tag).toBe(cm < -5 ? "lower" : "level"); expect(w + P.ask(S), tag).not.toMatch(/NaN|undefined|null/); if (a === "lower") expect(w, tag).toContain(Math.abs(cm) + " cm lower"); else expect(w, tag).toMatch(/^Level/);
+    }
+    expect([...seen].sort()).toEqual(["level", "lower"]);
+  });
+
   it("puts Fresno's yearly evaporation demand near the CIMIS figure, and sinks the land for good when a drought is pumped through", () => {
     let e0 = 0; for (let m = 0; m < 12; m++) e0 += M.et0Month(m, 0);
     expect(e0).toBeGreaterThan(1350);

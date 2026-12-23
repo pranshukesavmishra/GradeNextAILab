@@ -229,7 +229,7 @@
     so2: 17, plume: 34, band: 'tropics',
     sst: 28.5, rmax: 40, speed: 5, shelf: 'wide', marsh: 10,
     temp: 35, rh: 15, wind: 30, dry: 9, windFrom: 'west', ignite: 'west', storm: 50,
-    rain: 55, warm: 1, years: 4, pump: true
+    rain: 55, warm: 1, years: 4, pump: 0.75
   };
   function preset(o) { return Object.assign({}, BASE, o); }
   const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -348,16 +348,16 @@
   };
   const homeFor = (su, narrow) => { const h = HOMES[su]; return narrow ? Object.assign({}, h, { dist: h.dist * 1.3 }) : h; };
   function setup(S) {
-    const p = S.p, home = homeFor(p.setup, !!S._narrow);
+    const p = S.p, home = isNew(p) ? { theta: -1.5708, phi: 0.09, dist: 24, target: [0, 0, -2], fov: 0.55, min: 4, max: 60 } : homeFor(p.setup, !!S._narrow);
     if (!S.cam || S.camFor !== p.setup) {
       S.cam = Camera(Object.assign({}, home, { target: home.target.slice() }));
       S.cam.minDist = home.min; S.cam.maxDist = home.max; S.camFor = p.setup; S._narrowCam = !!S._narrow;
     }
-    S.seed = 20260925; S.ta = 0;
+    S.seed = 20260925; S.ta = 0; S.done = false; S.after = 0; S.res = null;
     S.te = 0;                                                    // eruption: years since
     S.th = HU_T0;                                                // hurricane: hours to landfall
     S.tw = 0;                                                    // wildfire: the scripted clock, s
-    S.td = 0;                                                    // drought: years
+    S.td = DR_T0;                                                    // drought: years
     S._block = null;
     if (p.setup === 'eruption') eruptionOf(S);
     if (p.setup === 'hurricane') hurricaneOf(S);
@@ -370,7 +370,7 @@
     if (p.setup === 'eruption') S.te = Math.min(ER_YEARS, S.te + dt * erRate(S.te));
     else if (p.setup === 'hurricane') S.th = Math.min(HU_T1, S.th + dt);
     else if (p.setup === 'wildfire') S.tw = Math.min(94, S.tw + dt);
-    else S.td = Math.min(10, S.td + dt * 0.25);
+    else { const e = dryEnd(p); if (S.td < e) S.td = Math.min(e, S.td + dt * (e - DR_T0) / 20); if (S.td >= e) { if (!S.done) { const V = droughtVerdict(p), k = [p.rain, p.warm, p.years].join(), u = pc(pumpOf(p)); if (S.drKey !== k) { S.drKey = k; S.drLog = []; } S.drLog = S.drLog.filter(q => q.u !== u).concat([{ u, sub: V.sub * 100, crop: V.crop * 100 }]); } S.done = true; S.after += dt; } }
   }
 
   /* ============================================================
@@ -817,8 +817,122 @@
     ];
   }
 
+  /* ============================================================
+     THE NEW STAGES — drawn in GL3 (docs/GL3_GUIDE.md)
+     ============================================================ */
+  const SANS = '"IBM Plex Sans",sans-serif';
+  const text = (x, s, a, b, font, col, al) => { x.font = font; x.fillStyle = col; x.textAlign = al || 'left'; x.textBaseline = 'middle'; x.fillText(s, a, b); };
+  const chip = (g, x, y, a, col, fs) => { const c = g.ctx; fs = fs || 12.5; c.save(); c.font = '700 ' + fs + 'px ' + SANS; const w = c.measureText(a).width + 14; x = clamp(x, w / 2 + 4, g.w - w / 2 - 4); c.fillStyle = 'rgba(9,13,23,.90)'; c.beginPath(); c.roundRect(x - w / 2, y - fs * 0.8, w, fs * 1.6, 5); c.fill(); text(c, a, x, y + 0.5, c.font, col, 'center'); c.restore(); };
+  const h1 = i => { const v = Math.sin(i * 127.1 + 3.7) * 43758.5453; return v - Math.floor(v); };
+  const mixH = (a, b, u) => { const A = parseInt(a.slice(1), 16), B = parseInt(b.slice(1), 16), f = k => Math.round(((A >> k) & 255) + (((B >> k) & 255) - ((A >> k) & 255)) * clamp(u, 0, 1)); return '#' + ((1 << 24) + (f(16) << 16) + (f(8) << 8) + f(0)).toString(16).slice(1); };
+  const isNew = p => p.setup === 'drought';
+  /* four brass-framed plates, one for each sphere: "?" until the verdict, then each turns to its own number, in the order it moved */
+  const SPHERES = { rock: ['ROCK AND SOIL', '#F0C48A'], water: ['WATER', '#8FD0FF'], air: ['AIR', '#CFE3F2'], life: ['LIVING THINGS', '#A9E37C'] };
+  function dials(K, o) {
+    const g = K.group({ at: o.at }), n = 4, w = o.w / n - o.gap, h = o.h, P = [];
+    for (let i = 0; i < n; i++) { const u = K.group({ in: g, at: [(i - 1.5) * (w + o.gap), 0, h / 2], rot: [-0.10, 0, 0] }); K.box([w + 0.10, 0.10, h + 0.10], 'brass', { in: u, at: [0, 0.06, 0], bevel: 0.03 }); const s = K.screen(w, h, { in: u, at: [0, 0.004, 0], rot: [Math.PI / 2, 0, 0], px: 720, lit: false }); s.material.toneMapped = false; P.push(s); }
+    return { show(list, k) { list.forEach((q, i) => { const on = i < k, S1 = SPHERES[q.sphere]; P[i].paint([q.sphere, q.big, q.small, on].join('|'), (x, W, H) => { x.fillStyle = on ? '#14202E' : '#26303B'; x.fillRect(0, 0, W, H); const fit = (s, y, px, col) => { x.font = '700 ' + px + 'px ' + SANS; while (x.measureText(s).width > W * 0.93 && px > 24) { px -= 3; x.font = '700 ' + px + 'px ' + SANS; } text(x, s, W / 2, y, x.font, col, 'center'); }; fit((on ? (i + 1) + ' · ' : '') + S1[0], H * 0.19, H * 0.20, S1[1]); if (on) { fit(q.big, H * 0.52, H * 0.34, '#FFFFFF'); fit(q.small, H * 0.83, H * 0.19, '#C9D6E4'); } else fit('?', H * 0.62, H * 0.5, '#6E7C8C'); }); }); } };
+  }
+
+  /* ---------------- drought: two farms on the same valley floor, the earth under them cut open ---------------- */
+  const DRY0 = 2, DR_T0 = 1, dryEnd = p => Math.min(10, DRY0 + p.years + 4), DEEP = -6.5;    // the run starts with one normal year; underground, 1 unit = 10 m
+  const pumpOf = p => p.pump === true ? 1 : +p.pump || 0;
+  function twinOf(S) { const p = S.p, key = [p.rain, p.warm, p.years].join('|'); if (S._tw && S._tw.key === key) return S._tw; const rows = droughtRun({ rain: p.rain, warm: p.warm, years: p.years, pump: 0 }); return (S._tw = { key, rows, years: Array.from({ length: 10 }, (_, y) => yearOf(rows, y)) }); }
+  function droughtVerdict(p) {
+    const at = pump => { const r = droughtRun({ rain: p.rain, warm: p.warm, years: p.years, pump }).filter(q => q.t < dryEnd(p)), e = r[r.length - 1], d = r.filter(q => q.dr && q.need > 0), sum = k => d.reduce((a, q) => a + q[k], 0); return { sub: e.sub, low: -Math.min(...r.map(q => q.head)), end: -e.head, crop: d.length ? sum('got') / sum('need') : 1 }; };
+    const a = at(pumpOf(p)), b = at(0), gap = a.sub - b.sub; return { ans: gap > 0.05 ? 'lower' : gap < -0.05 ? 'higher' : 'level', sub: a.sub, low: a.low, end: a.end, crop: a.crop, crop0: b.crop, noDry: b.crop > 0.995 };
+  }
+  // the layers from the bottom up: sand holds the water, clay is the sponge that is squeezed. Clay loses exactly what the ground sinks
+  const LAYERS = [['sand', 1.0], ['clay', 0.9], ['sand', 0.9], ['clay', 0.9], ['sand', 0.9], ['clay', 0.9], ['sand', 0.6], ['soil', 0.4]];
+  const TILE = {};
+  function tile(kind) {
+    if (TILE[kind]) return TILE[kind]; const c = document.createElement('canvas'); c.width = 1200; c.height = 170; const x = c.getContext('2d'), base = { sand: '#CDAF7C', wet: '#5F93A8', clay: '#7A6A5C', soil: '#5B4029' }[kind]; x.fillStyle = base; x.fillRect(0, 0, 1200, 170);
+    if (kind === 'clay') { for (let i = 0; i < 420; i++) { x.fillStyle = h1(i) > 0.5 ? 'rgba(160,146,132,.35)' : 'rgba(52,42,36,.35)'; x.fillRect(h1(i + 9) * 1200 - 60, h1(i + 19) * 170, 60 + 160 * h1(i + 29), 1.5 + 2.5 * h1(i + 39)); } for (let i = 0; i < 260; i++) { x.fillStyle = 'rgba(120,175,200,.55)'; x.beginPath(); x.ellipse(h1(i + 60) * 1200, h1(i + 70) * 170, 4 + 6 * h1(i + 80), 2 + 2 * h1(i + 90), 0, 0, TAU); x.fill(); } }
+    else if (kind === 'soil') { for (let i = 0; i < 1500; i++) { x.fillStyle = h1(i) > 0.5 ? 'rgba(210,180,140,.16)' : 'rgba(20,12,6,.24)'; x.fillRect(h1(i + 9) * 1200, h1(i + 19) * 170, 5, 3); } }
+    else for (let i = 0; i < 2600; i++) { const r = 3 + 5.5 * h1(i + 29), a = h1(i), wet = kind === 'wet'; x.fillStyle = (wet ? ['#C9B48A', '#B9A57E', '#D8C49A', '#A8997A'] : ['#E2CB9B', '#C6A671', '#D6BB88', '#B2935F'])[Math.floor(a * 4)]; x.beginPath(); x.ellipse(h1(i + 9) * 1200, h1(i + 19) * 170, r, r * 0.8, a * 3, 0, TAU); x.fill(); x.strokeStyle = wet ? 'rgba(30,84,110,.55)' : 'rgba(90,64,30,.28)'; x.lineWidth = 1; x.stroke(); }
+    return (TILE[kind] = c);
+  }
+  /* the cut face: w wide from the surface at −sub down to DEEP; head is the water level below its old place, in metres */
+  const WATER0 = -1.15, waterZ = head => WATER0 + head / 10;
+  function paintCut(x, W, H, sub, head, names) {
+    const Z = z => H * (0 - z) / (0 - DEEP), shrink = clamp(1 - sub / 2.7, 0.2, 1); x.clearRect(0, 0, W, H); let z = DEEP; const wz = waterZ(head) , tag = [];
+    LAYERS.forEach(([k, t], li) => { const th = k === 'clay' ? t * shrink : t, a = Z(z + th), b = Z(z), T1 = k === 'sand' ? tile('sand') : tile(k); x.drawImage(T1, 0, 0, 1200, 170, 0, a, W, b - a + 1); if (k === 'sand') { const top = Math.min(z + th, wz - (z > wz ? 99 : 0)); if (top > z) { const ya = Z(top), f = (top - z) / th; x.drawImage(tile('wet'), 0, 170 * (1 - f), 1200, 170 * f, 0, ya, W, b - ya + 1); x.fillStyle = 'rgba(40,130,180,.30)'; x.fillRect(0, ya, W, b - ya); } } x.strokeStyle = 'rgba(30,20,12,.35)'; x.lineWidth = 2; x.beginPath(); for (let i = 0; i <= 40; i++) x.lineTo(i / 40 * W, a + 2.5 * Math.sin(i * 0.9 + li * 2)); x.stroke(); tag.push([k, (a + b) / 2, b - a]); z += th; });
+    if (names) { const f = names; tag.forEach(([k, y, h], i) => { if (i === 0) text(x, 'sand full of water', W * 0.17, y, '700 ' + f + 'px ' + SANS, '#FFFFFF'); if (i === 1 || i === 5) text(x, i === 5 ? 'clay, a wet sponge' : 'clay', W * 0.17, y, '700 ' + Math.min(f, h * 0.8) + 'px ' + SANS, '#F6E7D2'); }); }
+  }
+  const drGeo = tiny => tiny ? { w: 5.2, gap: 0.5, x: [-2.85, 2.85], lev: -5.85, pipe: 1.75 } : { w: 8.4, gap: 0.6, x: [-4.5, 4.5], lev: -9.35, pipe: 3.1 };
+  const FY = -2, LEV = { y: -2.3, z0: -1.9, h: 3.0 };
+  function drawDroughtNew(S, g) {
+    const p = S.p, K0 = kit(), G = window.GL3, A = window.A3_6A, tiny = g.w < 480, L1 = drGeo(tiny), D = droughtOf(S), W2 = twinOf(S), t = S.td, r = drAt(D, Math.min(t, dryEnd(p) - 0.01)), q = drAt(W2, Math.min(t, dryEnd(p) - 0.01)), V = S.done ? droughtVerdict(p) : null; S._tiny = tiny;
+    const sc = G.scene(S, 'drought' + (tiny ? 'p' : ''), K => {
+      const T = K.T, hw = L1.w / 2; K.sky({ elevation: 48, azimuth: 215, haze: 0.42, clouds: 0.30, r: 90 });
+      // the valley floor behind and beside the farms, with hills far off
+      const n3 = A.noise3, cw = 120, cd = 76, hz = (x, y) => y > 30 ? 3.4 * Math.pow((y - 30) / 40, 1.3) * (0.6 + 0.8 * n3(x * 0.07, y * 0.07, 4)) : 0; K.terrain(cw, cd, 150, 100, (a, b) => hz((a - 0.5) * cw, (b - 0.5) * cd + 40), (a, b) => { const x = (a - 0.5) * cw, y = (b - 0.5) * cd + 40, f = Math.floor(x / 9) * 7 + Math.floor(y / 7) * 13, c = ['#B79F62', '#8F9A50', '#C4AE74', '#A7924F', '#7F9148'][Math.floor(h1(f) * 5)]; return y > 32 ? mixH('#A58D5C', '#7D7A56', n3(x * 0.2, y * 0.2, 2)) : mixH(c, '#8A7444', 0.35 * n3(x * 1.3, y * 1.3, 3)); }, { at: [0, 40, 0], cast: false });
+      // the cliff on both sides and between the farms: the same layers, never squeezed
+      const side = (x0, x1) => { const s = K.screen(x1 - x0, -DEEP, { at: [(x0 + x1) / 2, FY, DEEP / 2], rot: [Math.PI / 2, 0, 0], px: Math.round(clamp((x1 - x0) * 90, 128, 2000)), lit: false }); s.paint('c', (x, W, H) => { x.save(); const u = W / (x1 - x0) * 8.4; for (let i = 0; i * u < W; i++) { x.save(); x.translate(i * u, 0); x.beginPath(); x.rect(0, 0, u + 1, H); x.clip(); paintCut(x, u, H, 0, 0, 0); x.restore(); } x.restore(); x.fillStyle = 'rgba(30,24,18,.34)'; x.fillRect(0, 0, W, H); }); return s; };
+      const e0 = L1.x[0] - hw, e1 = L1.x[1] + hw; side(e0 - 14, e0); side(e1, e1 + 14); side(L1.x[0] + hw, L1.x[1] - hw); K.box([60, 14, 0.2], 'matt', { at: [0, FY - 7, DEEP - 0.12], cast: false, bevel: 0, m: { color: '#6B5C48', roughness: 1 } }); [-1, 1].forEach(s => K.box([16, 4.02, 0.02], 'matt', { at: [(s < 0 ? e0 - 8 : e1 + 8), 0.01, -0.011], cast: false, bevel: 0, m: { color: '#A08B55', roughness: 1 } })); K.box([L1.gap + 0.02, 4.02, 0.02], 'matt', { at: [0, 0.01, -0.011], bevel: 0, m: { color: '#A08B55', roughness: 1 } });
+      // behind and beside a sunken field stands the old earth
+      L1.x.forEach(cx => { const w = K.screen(L1.w, 2.4, { at: [cx, 1.99, -1.2], rot: [Math.PI / 2, 0, 0], px: 900, lit: false }); w.paint('b', (x, W, H) => { paintCut(x, W, H * -DEEP / 2.4, 0, 0, 0); x.fillStyle = 'rgba(24,18,12,.42)'; x.fillRect(0, 0, W, H); }); [-1, 1].forEach(q => K.box([0.02, 3.98, 2.4], 'matt', { at: [cx + q * (hw + 0.005), 0, -1.2], cast: false, bevel: 0, m: { color: '#6B5234', roughness: 1 } })); });
+      // corn: a stalk with arching leaves and a tassel
+      const corn = (() => { const V = [], N = [], C = [], tri = (a, b, c, k) => { const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]], m = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], l = Math.hypot(...m) || 1; V.push(...a, ...b, ...c); for (let i = 0; i < 3; i++) { N.push(m[0] / l * 0.5, m[1] / l * 0.5, 0.75); C.push(k, k, k); } }; for (let i = 0; i < 9; i++) { const a = i * 2.5, z = 0.10 + i * 0.095, l = 0.34 - 0.012 * i, ca = Math.cos(a), sa = Math.sin(a), P = (f, w) => [ca * l * f - sa * w, sa * l * f + ca * w, z + 0.24 * f - 0.36 * f * f]; [[0, 0.35], [0.35, 0.7], [0.7, 1]].forEach(([f0, f1], j) => { const w0 = 0.030 * (1 - f0 * f0), w1 = 0.030 * (1 - f1 * f1); tri(P(f0, w0), P(f0, -w0), P(f1, w1), 0.7 + 0.15 * j); tri(P(f0, -w0), P(f1, -w1), P(f1, w1), 0.7 + 0.15 * j); }); } [0, 2.1, 4.2].forEach(a => { const b = a + 2.1, R = 0.016; tri([Math.cos(a) * R, Math.sin(a) * R, 0], [Math.cos(b) * R, Math.sin(b) * R, 0], [0, 0, 1.12], 0.8); }); const q = new T.BufferGeometry(); q.setAttribute('position', new T.BufferAttribute(new Float32Array(V), 3)); q.setAttribute('normal', new T.BufferAttribute(new Float32Array(N), 3)); q.setAttribute('color', new T.BufferAttribute(new Float32Array(C), 3)); return q; })();
+      const farm = L1.x.map((cx, k) => {
+        const u = K.group({ at: [cx, 0, 0] }), nx = tiny ? 15 : 24, ny = 6, n = nx * ny; K.box([L1.w, 4, 0.5], 'matt', { in: u, at: [0, 0, -0.25], bevel: 0, m: { color: '#6E5536', roughness: 1 } }); const cr = K.swarm(n, corn, 'matt', { in: u, m: { color: '#FFFFFF', roughness: 0.9, vertexColors: true, side: T.DoubleSide } });
+        for (let j = 0; j < ny; j++) K.box([L1.w * 0.70, 0.20, 0.09], 'matt', { in: u, at: [L1.w * 0.10, -1.0 + j * 0.50, 0.03], cast: false, bevel: 0.03, m: { color: '#5F4629', roughness: 1 } });
+        // the well: a pump on a slab, its pipe going down the cut face, and a ditch it fills
+        const wx = -hw + (tiny ? 0.55 : 0.85); K.box([0.7, 0.6, 0.08], 'stone', { in: u, at: [wx, -1.5, 0.04], m: { color: '#C9C4B8' } }); K.cyl(0.17, 0.62, 'gloss', { in: u, at: [wx, -1.5, 0.08], m: { color: k ? '#7F8B96' : '#2F6FED' } }); K.sphere(0.17, 'gloss', { in: u, at: [wx, -1.5, 0.70], m: { color: k ? '#7F8B96' : '#2F6FED' } }); K.tube([[wx, -1.5, 0.34], [wx + 0.28, -1.5, 0.36], [wx + 0.46, -1.5, 0.30], [wx + 0.50, -1.5, 0.16]], 0.055, 'steel', { in: u });
+        const pour = K.swarm(60, 0.022, 'glow', { in: u, seg: 6, cast: false, m: { color: '#BFE9FF' } }), rise = K.swarm(44, 0.045, 'glow', { seg: 8, cast: false, m: { color: '#9FE0FF' } }); K.cyl(0.07, 5.6, 'steel', { at: [cx + wx, FY - 0.09, DEEP + 0.5], m: { color: '#9AA4AE' } });
+        const ditch = K.box([L1.w * 0.78, 0.26, 0.03], 'liquid', { in: u, at: [L1.w * 0.08, -1.45, 0.012], cast: false, bevel: 0, m: { color: '#4FA3CC', opacity: 0.9 } });
+        // a crate for each tenth of a full harvest
+        const crates = []; for (let i = 0; i < 10; i++) { const c = K.group({ in: u, at: [hw - (tiny ? 1.25 : 1.9) + (i % 5) * (tiny ? 0.25 : 0.36), -1.72, 0.13 + 0.25 * Math.floor(i / 5)] }), s = tiny ? 0.22 : 0.32; K.box([s, 0.26, 0.20], 'wood', { in: c, m: { color: '#B98A4E' } }); for (let j = 0; j < 4; j++) K.cyl(0.035, s * 0.7, 'gloss', { in: c, at: [-s * 0.35, -0.09 + j * 0.06, 0.12], dir: [1, 0, 0], m: { color: '#F2C53D' } }); crates.push(c); }
+        // the farmhouse at the back
+        if (!tiny) { const hs = K.group({ in: u, at: [-hw + 1.0, 1.3, 0] }); K.box([1.3, 1.0, 0.85], 'matt', { in: hs, at: [0, 0, 0.42], m: { color: k ? '#D9C7A6' : '#E9E3D6' } }); [-1, 1].forEach(a => K.box([1.5, 0.74, 0.06], 'matt', { in: hs, at: [0, a * 0.30, 1.03], rot: [a * -0.62, 0, 0], m: { color: k ? '#7C4A35' : '#A6452F' } })); K.box([0.24, 0.03, 0.50], 'wood', { in: hs, at: [0.25, -0.51, 0.25] }); K.box([0.26, 0.03, 0.24], 'glass', { in: hs, at: [-0.30, -0.51, 0.48], m: { color: '#38526A', opacity: 0.9 } }); }
+        // the measuring pipe stands on the rock far below: the ground can sink, the pipe cannot. A farmer 1.7 m tall beside it
+        const px = cx + L1.pipe - (tiny ? 1.35 : 2.6); K.cyl(0.05, 2.7 - DEEP, 'steel', { at: [px, FY - 0.10, DEEP], m: { color: '#D8DEE4' } }); const tp = K.screen(0.34, 2.6, { at: [px + 0.02, FY - 0.17, 0.85 - 0.45], rot: [Math.PI / 2, 0, 0], px: 170, lit: false }); tp.paint('tape', (x, W, H) => { x.fillStyle = '#F7F4EA'; x.fillRect(0, 0, W, H); for (let c = -90; c <= 170; c += 10) { const y = H * (1 - (c + 90) / 260), b = c % 50 === 0; x.fillStyle = c === 0 ? '#C62828' : '#1D2733'; x.fillRect(0, y - (b ? 4 : 2), b ? W * 0.45 : W * 0.25, b ? 8 : 4); if (b && c) text(x, String(Math.abs(c)), W * 0.96, y, '700 62px ' + SANS, '#1D2733', 'right'); } }); tp.visible = false;
+        const sign = K.screen(tiny ? 1.25 : 1.35, 0.34, { at: [px, FY - 0.20, 0.17], rot: [Math.PI / 2, 0, 0], px: 640, lit: false }); sign.paint('s', (x, W, H) => { x.fillStyle = '#FFD84D'; x.fillRect(0, 0, W, H); x.strokeStyle = '#1D2733'; x.lineWidth = 10; x.strokeRect(5, 5, W - 10, H - 10); text(x, 'ground, year 1', W / 2, H * 0.44, '700 84px ' + SANS, '#1D2733', 'center'); x.fillStyle = '#C62828'; x.fillRect(0, H - 12, W, 12); });
+        const man = K.group({ in: u, at: [px - cx + (tiny ? 0.92 : 1.15), FY + 0.22, 0] }), cl = k ? '#4C7A8C' : '#C8472F'; [-0.09, 0.09].forEach(a => K.lathe([[0, 0], [0.075, 0], [0.085, 0.40], [0.10, 0.80], [0, 0.82]], 'matt', { in: man, at: [a, 0, 0], m: { color: '#3A4A63' } })); K.lathe([[0, 0.78], [0.19, 0.80], [0.20, 1.05], [0.23, 1.32], [0.17, 1.42], [0.06, 1.46], [0, 1.47]], 'matt', { in: man, m: { color: cl } }); [-1, 1].forEach(a => K.tube([[a * 0.21, 0, 1.36], [a * 0.29, -0.02, 1.08], [a * 0.25, -0.10, 0.84]], 0.055, 'matt', { in: man, m: { color: cl } })); K.sphere(0.115, 'skin', { in: man, at: [0, 0, 1.58] }); K.lathe([[0.21, 0], [0.12, 0.02], [0.115, 0.10], [0, 0.12]], 'matt', { in: man, at: [0, 0, 1.63], m: { color: '#D9C08A', side: T.DoubleSide } });
+        const face = K.screen(L1.w, -DEEP, { at: [cx, FY - 0.004, DEEP / 2], rot: [Math.PI / 2, 0, 0], px: tiny ? 900 : 1300, lit: false }); face.material.transparent = true;
+        return { u, cr, n, nx, ny, pour, rise, ditch, crates, face, wx, cx, man };
+      });
+      // the pump lever: a post with a brass scale, and a handle that slides on it
+      const lx = L1.lev; K.box([0.16, 0.16, LEV.h + 0.5], 'castIron', { at: [lx, LEV.y + 0.12, LEV.z0 + LEV.h / 2] }); const ls = K.screen(tiny ? 0.62 : 0.85, LEV.h + 0.3, { at: [lx + (tiny ? 0 : -0.05), LEV.y, LEV.z0 + LEV.h / 2], rot: [Math.PI / 2, 0, 0], px: 340, lit: false }); ls.paint('l', (x, W, H) => { x.fillStyle = '#F6F1E2'; x.fillRect(0, 0, W, H); const k = LEV.h / (LEV.h + 0.3); for (let i = 0; i <= 4; i++) { const y = H * (0.5 + k * (0.5 - i / 4)); x.fillStyle = '#1D2733'; x.fillRect(W * 0.62, y - 4, W * 0.3, 8); text(x, i * 25 + '', W * 0.56, y, '700 ' + (tiny ? 118 : 92) + 'px ' + SANS, '#1D2733', 'right'); } }); const lh = K.group(); K.box([0.42, 0.16, 0.13], 'gloss', { in: lh, m: { color: '#D8372F' } });
+      const rain = K.swarm(420, 0.018, 'glow', { seg: 5, cast: false, m: { color: '#CFE9FA' } }), dl = dials(K, { at: [0, FY - 2.1, DEEP - 0.1], w: tiny ? 11.2 : 17.4, gap: tiny ? 0.16 : 0.30, h: tiny ? 1.35 : 1.35 });
+      const paintFarm = (F, now, yr, t) => { const c = yr.crop, sz = 0.55 + 0.55 * clamp((c - 0.4) / 0.6, 0, 1), col = mixH('#B79A55', '#4E8B34', clamp((c - 0.5) / 0.42, 0, 1)); for (let i = 0; i < F.n; i++) { const a = i % F.nx, b = Math.floor(i / F.nx), dead = h1(i + 400) > c + 0.12; F.cr.at(i, L1.w * (-0.245 + 0.69 * (a + 0.5) / F.nx) + 0.05 * (h1(i) - 0.5), -1.0 + b * 0.5, 0.05, sz * (dead ? 0.55 : 0.88 + 0.24 * h1(i + 7))); F.cr.tint(i, dead ? '#A98B52' : mixH(col, '#2F6B2A', 0.25 * h1(i + 3))); } F.cr.done(F.n); };
+      const last = ['', ''];
+      return s => {
+        const p1 = s.p, tE = Math.min(s.td, dryEnd(p1) - 0.01), rows = [droughtOf(s), twinOf(s)]; farm.forEach((F, k) => {
+          const now = drAt(rows[k], tE), y = Math.floor(tE), Y = rows[k].years[y], crop = Y.need > 0 ? Y.got / Y.need : 1, m = Math.floor(tE * 12), f = tE * 12 - m, nx = rows[k].rows[Math.min(m + 1, rows[k].rows.length - 1)], sub = now.sub + (nx.sub - now.sub) * f, head = now.head + (nx.head - now.head) * f;
+          F.u.position.z = -sub; F.face.paint(sub.toFixed(2) + '|' + head.toFixed(1), (x, W, H) => paintCut(x, W, H, sub, head, tiny ? 54 : 46)); const key = crop.toFixed(2); if (last[k] !== key) { last[k] = key; paintFarm(F, now, { crop }, s.ta); } F.crates.forEach((c, i) => { c.visible = i < Math.round(crop * 10); });
+          const pumpOn = k === 0 && now.extra > 1 && s.ta > 0 && !s.done, wz = waterZ(head); for (let i = 0; i < 60; i++) { const u = (h1(i) + s.ta * 1.6) % 1; F.pour.at(i, F.wx + 0.50 + 0.04 * (h1(i + 3) - 0.5), -1.5 + 0.05 * (h1(i + 5) - 0.5), 0.17 - 0.15 * u * u, pumpOn ? 1 : 0.0001); } F.pour.done(60); for (let i = 0; i < 44; i++) { const u = (i / 44 + s.ta * 0.35) % 1; F.rise.at(i, F.cx + F.wx + 0.02 * Math.sin(i * 9), FY - 0.17, wz + (-sub - wz) * u, pumpOn ? 1 : 0.0001); } F.rise.done(44); F.ditch.scale.y = 0.25 + 0.75 * clamp((crop - 0.45) / 0.55, 0, 1);
+        });
+        lh.position.set(lx + 0.24, LEV.y - 0.06, LEV.z0 + LEV.h * pumpOf(p1)); const cur = drAt(rows[0], tE), wet = s.ta > 0 && !s.done ? (cur.dr ? p1.rain / 100 * 0.5 : 1) : 0, n = Math.round(420 * wet); for (let i = 0; i < n; i++) { const u = (h1(i) + s.ta * 0.9) % 1; rain.at(i, e0 + (e1 - e0) * h1(i + 50), -1.9 + 3.8 * h1(i + 90), 4.6 * (1 - u) - 0.1, [0.8, 0.8, 11]); } rain.done(n);
+        const Vd = s.done ? droughtVerdict(p1) : null; dl.show(Vd ? droughtDials(p1, Vd) : [{ sphere: 'air' }, { sphere: 'water' }, { sphere: 'life' }, { sphere: 'rock' }], Vd ? Math.floor((s.after || 0) / 0.8) + 1 : 0);
+      };
+    }, { focus: [0, 0, -1.5], radius: tiny ? 8 : 12, env: 0.7, key: 2.5, light: [-4, -7, 7], frame: tiny ? [[-6.15, -2.6, -7.9], [5.5, 0, 2.3]] : [[-9.8, -2.6, -7.9], [8.9, 0, 2.6]], view: { theta: -1.5708, phi: 0.09 } });
+    G.draw(g, S, sc, { bg: '#BFD6E6' });
+    const hp = [L1.lev + 0.24, LEV.y - 0.14, LEV.z0 + LEV.h * pumpOf(p)]; G.handle(g, S, hp, 'pump', { r: tiny ? 11 : 14 });
+    const yr = Math.min(9, Math.floor(t)) , cm = v => Math.round(v * 100), hd = v => (v < -0.05 ? '−' + Math.abs(v).toFixed(1) : '0.0') + ' m';
+    if (!tiny) { const lab = [], lv = G.at(S, [L1.lev, LEV.y, LEV.z0 - 0.35]); chip(g, lv.x, lv.y + 8, 'extra pumping, %', '#FFD36B'); [[r, 0], [q, 1]].forEach(([v, k]) => lab.push({ at: [L1.x[k] + L1.w / 2 - 0.6, FY - 0.05, waterZ(v.head)], text: 'water level ' + hd(v.head), side: 'b', colour: '#9FDCFF' })); G.labels(g, S, lab); }
+    ['YOUR FARM', 'NEIGHBOUR'].forEach((nm, k) => { const a = G.at(S, [L1.x[k] + (tiny ? 0 : 0.6), 1, 2.35]); chip(g, a.x, a.y, (tiny && S.ta ? k ? 'NEIGHBOUR' : 'YOURS' : nm) + (S.ta ? (tiny ? ' · ' : ' · ground ') + (cm((k ? q : r).sub) ? '−' + cm((k ? q : r).sub) + ' cm' : '0 cm') : ''), k ? '#CFE3F2' : '#FFD36B', tiny ? 10.5 : 13); });
+    const wetN = Math.max(0, dryEnd(p) - DRY0 - p.years);
+    K0.header(g, V ? (V.ans === 'lower' ? 'Your ground lies ' + cm(V.sub) + ' cm lower, for good. The neighbour’s did not move' : 'Both farms lie as high as they did in year 1') : !S.ta ? 'Two farms, ' + p.years + ' dry year' + (p.years > 1 ? 's' : '') + ' coming. How much extra water will you pump?' : 'Year ' + yr + ': ' + (r.dr ? 'dry, only ' + p.rain + ' % of the normal rain' : yr < DRY0 ? 'normal rain' : 'the normal rain is back'),
+      V ? (tiny ? 'your crops got ' + Math.round(V.crop * 100) + ' % of their water, the neighbour’s ' + Math.round(V.crop0 * 100) + ' %' : 'in the dry years your crops got ' + Math.round(V.crop * 100) + ' % of the water they needed, the neighbour’s ' + Math.round(V.crop0 * 100) + ' % · the plates show the order in which the spheres moved') : tiny ? 'surface true to size, depth drawn at a tenth' : 'the surface and the sinking are drawn true to size, the depth below at a tenth · the steel pipe stands on rock' + (wetN ? '' : ''));
+  }
+  const droughtDials = (p, V) => [{ sphere: 'air', big: p.rain < 100 ? '−' + (100 - p.rain) + ' % rain' : 'normal rain', small: 'for ' + p.years + ' year' + (p.years > 1 ? 's' : '') }, { sphere: 'water', big: V.low > 0.05 ? '−' + V.low.toFixed(1) + ' m' : '0 m', small: 'water level at its lowest' }, { sphere: 'life', big: Math.round(V.crop * 100) + ' %', small: 'of their water for the crops' }, { sphere: 'rock', big: V.sub > 0.005 ? '−' + Math.round(V.sub * 100) + ' cm' : '0 cm', small: 'clay squeezed, ground sunk' }];
+  function onDrag(S, e) {
+    if (e.phase !== 'move') return; const p = S.p, G = window.GL3, tiny = !!S._tiny;
+    if (e.id === 'pump') { const X = drGeo(tiny).lev + 0.24, a = G.at(S, [X, LEV.y - 0.14, LEV.z0]), b = G.at(S, [X, LEV.y - 0.14, LEV.z0 + LEV.h]), dx = b.x - a.x, dy = b.y - a.y, u = clamp(((e.x - a.x) * dx + (e.y - a.y) * dy) / (dx * dx + dy * dy || 1), 0, 1), v = Math.round(u * 20) / 20; if (v !== pumpOf(p)) { p.pump = v; setup(S); } }
+  }
+  /* ---------------- predict first, then words (GL3_GUIDE §7) ---------------- */
+  const pc = v => Math.round(v * 100), PREDICT = {
+    drought: { about: S => [pumpOf(S.p), S.p.rain, S.p.warm, S.p.years].join('|'),
+      ask: S => 'Two farms have ' + (S.p.rain < 100 ? S.p.years + ' dry year' + (S.p.years > 1 ? 's' : '') : S.p.years + ' year' + (S.p.years > 1 ? 's' : '') + ' of normal rain') + ', then normal rain again. Your neighbour pumps no extra water from the ground. You pump ' + pc(pumpOf(S.p)) + ' % of what your crops are missing. At the end, how high will your ground lie, compared with your neighbour’s?',
+      options: [{ v: 'higher', label: 'Higher' }, { v: 'level', label: 'Level with it' }, { v: 'lower', label: 'Lower' }], answer: S => droughtVerdict(S.p).ans, done: S => !!S.done, now: 'Watch the yellow sign on the steel pipe, and the water level below.',
+      why: S => { const V = droughtVerdict(S.p), c = pc(V.sub); return V.ans === 'lower' ? c + ' cm lower. ' + (V.end < 0.05 ? 'The rain came back, and so did all the water. The ground stayed down.' : 'The rain came back, and the water began to rise again. The ground did not.') + ' Clay is a wet sponge: once it is squeezed flat, it does not swell again.' : V.noDry ? 'Level. No water was missing, so there was nothing extra to pump.' : pumpOf(S.p) < 0.01 ? 'Level: neither farm sank. But your crops got only ' + pc(V.crop) + ' of every 100 litres they needed.' : 'Level, or nearly: so little was pumped that the clay hardly felt it (' + c + ' cm).'; } }
+  };
+  { const P = PREDICT.drought, raw = { done: P.done, answer: P.answer, why: P.why }, hold = S => { const key = P.about(S); if (S.res && S.res.key === key) return S.res; if (!raw.done(S)) return null; return (S.res = { key, v: raw.answer(S), why: raw.why(S) }); }; P.done = S => !!hold(S); P.answer = S => { const h = hold(S); return h ? h.v : raw.answer(S); }; P.why = S => { const h = hold(S); return h ? h.why : raw.why(S); }; }
+  const seen = S => !!S.done;
   function drawStage(S, g) {
     const K = kit(), p = S.p;
+    if (isNew(p)) return drawDroughtNew(S, g);
     S._narrow = g.w < K.NARROW;
     if (S.cam && S._narrowCam !== S._narrow) {
       const h = homeFor(p.setup, S._narrow);
@@ -942,38 +1056,15 @@
     });
   }
   function droughtPlot(S, g) {
-    const K = kit(), p = S.p, D = droughtOf(S), ctx = g.ctx, T = th(g);
-    const Kk = K.plotKey(g, [{ c: '#5FB4FF', label: 'aquifer level, m' }, { c: '#E0B070', label: 'land sunk, cm (right)' }, { c: 'rgba(255,200,120,.14)', box: true, label: 'drought years' }]);
-    const low = Math.min(-5, Math.floor(Math.min(...D.rows.map(r => r.head)) / 5) * 5 - 5), subMax = Math.max(20, Math.ceil(D.rows[D.rows.length - 1].sub * 100 / 20) * 20);
-    const P = g.Plot({ xmin: 0, xmax: 10, ymin: low, ymax: 2, pad: { t: Kk.t, r: 44 }, xlabel: 'years', ylabel: 'aquifer level, m', xfmt: v => v.toFixed(0), yfmt: v => v.toFixed(0) }).frame();
-    Kk.draw(P);
-    const sy = cm => 2 + (low - 2) * cm / subMax;
-    P.clip(() => {
-      ctx.fillStyle = 'rgba(255,200,120,.10)'; ctx.fillRect(P.X(2), P.y1, P.X(2 + p.years) - P.X(2), P.y0 - P.y1);
-      const done = D.rows.filter(r => r.t <= S.td);
-      P.line(done.map(r => [r.t, r.head]), '#5FB4FF', 2.4);
-      P.line(done.map(r => [r.t, sy(r.sub * 100)]), '#E0B070', 2.2);
-      P.vline(S.td, g.alpha(T['text-2'], .5), [2, 3]);
-    });
-    ctx.save(); ctx.font = mono(9); ctx.fillStyle = '#E0B070'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-    [0, 0.5, 1].forEach(f => ctx.fillText(fmtN(f * subMax), P.x1 + 5, P.Y(sy(f * subMax))));
-    ctx.restore();
+    const K = kit(), p = S.p, D = droughtOf(S), e = dryEnd(p), low = Math.min(-5, Math.floor(Math.min(...D.rows.map(r => r.head)) / 5) * 5);
+    const Kk = K.plotKey(g, [{ c: '#5FB4FF', label: 'your water level, m' }, { c: '#E0B070', label: 'your ground, in tenths of a metre' }, { c: 'rgba(255,200,120,.25)', box: true, label: 'dry years' }]);
+    const P = g.Plot({ xmin: 1, xmax: 10, ymin: low, ymax: 2, pad: { t: Kk.t }, xlabel: 'year', ylabel: 'change since year 1', xfmt: v => v.toFixed(0), yfmt: v => v.toFixed(0).replace('-', '−') }).frame(); Kk.draw(P);
+    P.clip(() => { g.ctx.fillStyle = 'rgba(255,200,120,.12)'; g.ctx.fillRect(P.X(2), P.y1, P.X(2 + p.years) - P.X(2), P.y0 - P.y1); const L1 = D.rows.filter(r => r.t >= 1 && r.t <= S.td && r.t < e); P.line(L1.map(r => [r.t, r.head]), '#5FB4FF', 2.4); P.line(L1.map(r => [r.t, -r.sub * 10]), '#E0B070', 2.4); });
   }
-  /* where the farm's water came from, year by year */
   function waterPlot(S, g) {
-    const K = kit(), D = droughtOf(S), T = th(g);
-    const Kk = K.plotKey(g, [{ c: '#6FB8FF', box: true, label: 'canal (mountain snow)' }, { c: '#8A9BB0', box: true, label: 'usual pumping' }, { c: '#E0B070', box: true, label: 'extra pumping' }, { c: '#FFFFFF', label: 'what the crops need', w: 1.6 }]);
-    const P = g.Plot({ xmin: 0, xmax: 10, ymin: 0, ymax: 1500, pad: { t: Kk.t, l: 56 }, xlabel: 'year', ylabel: 'water, mm', xticks: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(v => v - 0.5), xfmt: v => (v + 0.5).toFixed(0), yfmt: v => fmtN(v) }).frame();
-    Kk.draw(P);
-    P.clip(() => {
-      D.years.forEach((q, y) => {
-        if (y > S.td) return;
-        const canal = q.got - q.extra - 0.4 * q.need, wells = 0.4 * q.need;
-        P.bar(y + 0.5, canal, 0.36, 0, '#6FB8FF'); P.bar(y + 0.5, canal + wells, 0.36, canal, '#8A9BB0'); if (q.extra > 1) P.bar(y + 0.5, canal + wells + q.extra, 0.36, canal + wells, '#E0B070');
-      });
-      P.line(D.years.map((q, y) => [y + 0.5, q.need]), '#FFFFFF', 1.6, [4, 3]);
-      P.vline(S.td, g.alpha(T['text-2'], .5), [2, 3]);
-    });
+    const K = kit(), L1 = S.drLog || [], Kk = K.plotKey(g, [{ c: '#E0B070', dot: true, label: 'ground sunk, cm' }, { c: '#7BC05A', dot: true, label: 'crops’ water in dry years, %' }]);
+    const P = g.Plot({ xmin: 0, xmax: 100, ymin: 0, ymax: 200, pad: { t: Kk.t }, xlabel: 'extra pumping, %', ylabel: 'cm, or %', xfmt: v => v.toFixed(0), yfmt: v => v.toFixed(0) }).frame(); Kk.draw(P);
+    P.clip(() => L1.forEach(q => { P.dot(q.u, q.crop, 5, '#7BC05A'); P.dot(q.u, q.sub, 5, '#E0B070'); })); if (!L1.length) P.tag(50, 100, 'each run puts two points here', g.theme['text-3'], 'center');
   }
   function plot1(S, g) { const s = S.p.setup; (s === 'eruption' ? eruptionPlot : s === 'hurricane' ? hurricanePlot : s === 'wildfire' ? wildfirePlot : droughtPlot)(S, g); }
   function plot2(S, g) { const s = S.p.setup; (s === 'eruption' ? eruptionLand : s === 'hurricane' ? hurricaneCheck : s === 'wildfire' ? runoffPlot : waterPlot)(S, g); }
@@ -1016,14 +1107,14 @@
         { label: 'Fuel moisture', value: fuelMoisture(p.temp, p.rh).toFixed(1), unit: '%', hint: 'dead twigs and needles' }
       ];
     }
-    const D = droughtOf(S), r = drAt(D, S.td), yr = D.years[Math.min(9, Math.floor(S.td))];
+    const e = dryEnd(p) - 0.01, t = Math.min(S.td, e), r = drAt(droughtOf(S), t), q = drAt(twinOf(S), t), y = Math.floor(t), c = droughtOf(S).years[y], n = twinOf(S).years[y], m = v => (v < -0.05 ? '−' + Math.abs(v).toFixed(1) : '0.0'), cm = v => (v > 0.005 ? '−' + Math.round(v * 100) : '0');
     return [
-      { label: 'Year', value: (Math.min(9, Math.floor(S.td)) + 1).toString(), hint: r.dr ? 'a drought year' : 'a normal year' },
-      { label: 'Rain this year', value: fmtN(yr.P), unit: 'mm', hint: 'normal 294' },
-      { label: 'Evaporation demand', value: fmtN(yr.e0), unit: 'mm', hint: 'Hargreaves · CIMIS Fresno ≈ 1,450' },
-      { label: 'Crops get', value: (100 * r.crop).toFixed(0), unit: '%', flag: r.crop < 0.9 ? 'warn' : '', hint: 'of the water they need' },
-      { label: 'Aquifer', value: r.head.toFixed(1), unit: 'm', flag: r.head < -10 ? 'crit' : '', hint: 'below its level before' },
-      { label: 'Land sunk', value: (r.sub * 100).toFixed(0), unit: 'cm', flag: 'accent', hint: 'never comes back' }
+      { label: 'Year', value: String(y), hint: r.dr ? 'a dry year: ' + fmtN(c.P) + ' mm of rain' : 'a normal year: ' + fmtN(c.P) + ' mm of rain' },
+      { label: 'Your crops get', value: (100 * c.got / c.need).toFixed(0), unit: '%', hint: 'of the water they need' },
+      { label: 'Neighbour’s crops get', value: (100 * n.got / n.need).toFixed(0), unit: '%', hint: 'of the water they need' },
+      { label: 'Your water level', value: m(r.head), unit: 'm', flag: r.head < -10 ? 'crit' : '', hint: 'against year 1' },
+      { label: 'Your ground', value: cm(r.sub), unit: 'cm', flag: 'accent', hint: 'against the yellow sign' },
+      { label: 'Neighbour’s ground', value: cm(q.sub), unit: 'cm', hint: 'against the yellow sign' }
     ];
   }
   function equation(S) {
@@ -1042,9 +1133,7 @@
       return Eq.v('R') + ' ' + Eq.op('=') + ' ' + Eq.v('R') + Eq.sub('0') + ' (1 ' + Eq.op('+') + ' φ' + Eq.sub('wind') + ' ' + Eq.op('+') + ' φ' + Eq.sub('slope') + '),  φ' + Eq.sub('wind') + ' ' + Eq.op('=') + ' ' + Eq.n(phiWind(p.wind), '') + ',  ' + Eq.v('Q') + ' ' + Eq.op('=') + ' ' + Eq.frac('(' + Eq.v('P') + ' − 0.2' + Eq.v('S') + ')²', Eq.v('P') + ' + 0.8' + Eq.v('S')) +
         note('Rothermel’s spread with wind and slope; above ' + fmtN(crownThreshold()) + ' kW/m it crowns. After the fire, runoff by the curve number: S = 25400/CN − 254 mm');
     }
-    const D = droughtOf(S), r = drAt(D, S.td);
-    return 'Δ' + Eq.v('h') + ' ' + Eq.op('=') + ' ' + Eq.frac('extra pumping', Eq.v('S') + Eq.sub('y')) + ',  sinking ' + Eq.op('=') + ' ' + Eq.frac('new low', '15') + ' ' + Eq.op('=') + ' ' + Eq.n(r.sub * 100, 'cm') +
-      note('ET₀ = 0.0023 Ra (T + 17.8) √ΔT (Hargreaves); the aquifer’s effective storage 0.08; every metre of new low squeezes 1/15 m out of the clay');
+    const V = droughtVerdict(p); return 'ground sinks = water level falls ÷ 15 ' + Eq.op('=') + ' ' + (S.done ? Eq.n(V.low, 'm') + ' ÷ 15 ' + Eq.op('=') + ' ' + Eq.n(V.sub, 'm') : '…');
   }
 
   /* ============================================================
@@ -1062,7 +1151,7 @@
     is3D: true,
     autoplay: true,
     bloom: 0.18,
-    stageHint: 'Drag to turn the land · scroll to zoom · every link is computed',
+    stageHint: S => S.p.setup === 'drought' ? 'Drag to turn · scroll to zoom · drag the pump’s gold ring' : 'Drag to turn the land · scroll to zoom · every link is computed',
     lede: 'Something happens in one sphere, and all four answer. <b>A volcano</b> puts sulfur into the stratosphere and the whole world cools — ' +
       'the model is checked against Pinatubo. <b>A hurricane</b> draws its power from warm water and pushes the sea over the land — checked ' +
       'against Katrina, Camille, Ike and Andrew. <b>A wildfire</b> runs with the wind and up the slopes, and the next storm runs off the bare ' +
@@ -1079,8 +1168,9 @@
       { name: 'A hot, dry, windy day: the fire runs to the town', params: preset({ setup: 'wildfire' }) },
       { name: 'Black Saturday’s weather', params: preset({ setup: 'wildfire', temp: 46.4, rh: 6, wind: 45, dry: 10 }) },
       { name: 'A mild spring day: the fire creeps', params: preset({ setup: 'wildfire', temp: 22, rh: 50, wind: 10, dry: 4 }) },
-      { name: 'Four dry years, pumping to save the crops', params: preset({ setup: 'drought' }) },
-      { name: 'Four dry years without extra pumping', params: preset({ setup: 'drought', pump: false }) }
+      { name: 'Four dry years, pumping to save the crops', params: preset({ setup: 'drought', pump: 1 }) },
+      { name: 'One dry year, full pumping', params: preset({ setup: 'drought', years: 1, pump: 1 }) },
+      { name: 'Four dry years without extra pumping', params: preset({ setup: 'drought', pump: 0 }) }
     ],
 
     controls: [
@@ -1107,24 +1197,26 @@
       { group: 'After the fire', when: is('wildfire'), items: [
         { key: 'storm', label: 'The first storm', min: 10, max: 150, step: 5, unit: 'mm', fmt: v => v.toFixed(0) } ] },
       { group: 'The drought', when: is('drought'), items: [
-        { key: 'rain', label: 'Rain', min: 20, max: 100, step: 5, unit: '% of normal', fmt: v => v.toFixed(0) },
-        { key: 'warm', label: 'Warmer by', min: 0, max: 3, step: 0.5, unit: '°C', fmt: v => v.toFixed(1) },
-        { key: 'years', label: 'It lasts', min: 1, max: 6, step: 1, unit: 'years', fmt: v => v.toFixed(0) },
-        { key: 'pump', type: 'toggle', label: 'Pump extra groundwater to save the crops' } ] }
+        { key: 'rain', label: 'Rain', min: 20, max: 100, step: 5, unit: '% of normal', fmt: v => v.toFixed(0), restructure: RESTART },
+        { key: 'warm', label: 'Warmer by', min: 0, max: 3, step: 0.5, unit: '°C', fmt: v => v.toFixed(1), restructure: RESTART },
+        { key: 'years', label: 'It lasts', min: 1, max: 6, step: 1, unit: 'years', fmt: v => v.toFixed(0), restructure: RESTART },
+        { key: 'pump', label: 'Extra water pumped from the ground', min: 0, max: 1, step: 0.05, unit: '% of what is missing', fmt: v => (+v * 100).toFixed(0), restructure: RESTART } ] }
     ],
 
     setup,
     step,
     drawStage,
+    onDrag,
+    predict: PREDICT,
     onPointer(S, x, y, down, type) {
       if (type !== 'pointerdown') return;
       if (window.KITMS && window.KITMS.chipHit(S, x, y)) return;
     },
 
     plots: [
-      { title: S => ({ eruption: 'The world after the eruption: temperature, and the sunlight blocked', hurricane: 'The water rising as the storm comes in', wildfire: 'The fire: area burned hour by hour', drought: 'Ten years in the valley: the aquifer, and the land sinking' })[S.p.setup],
+      { title: S => ({ eruption: 'The world after the eruption: temperature, and the sunlight blocked', hurricane: 'The water rising as the storm comes in', wildfire: 'The fire: area burned hour by hour', drought: 'Water level and ground, year by year' })[S.p.setup],
         draw(S, g) { plot1(S, g); } },
-      { title: S => ({ eruption: 'Every size of eruption — and the real ones', hurricane: 'Checking the model on four real storms', wildfire: 'After the fire: how much of a storm runs off', drought: 'Where the farm’s water came from, year by year' })[S.p.setup],
+      { title: S => ({ eruption: 'Every size of eruption — and the real ones', hurricane: 'Checking the model on four real storms', wildfire: 'After the fire: how much of a storm runs off', drought: 'What pumping gives, and what it costs' })[S.p.setup],
         draw(S, g) { plot2(S, g); } }
     ],
 
@@ -1185,12 +1277,11 @@
         working: 'The curve number method: S = 25400/85 − 254 = 45 mm of storage, the first 9 mm soak in, and Q = (50 − 9)²/(50 − 9 + 45) ≈ 19.6 mm. ' +
           'The forest it was (curve number 55) would have shed 0.3 mm — about sixty times less.' },
       { source: 'NGSS MS-ESS3-3 · people change the land',
-        q: 'Rain falls to 55 % of normal for four years, 1 °C warmer, and farmers pump extra groundwater. How many centimetres does the land sink?',
-        params: preset({ setup: 'drought' }),
-        predict: { label: 'sinking', unit: 'cm', tol: 0.08 },
-        measure: S => { const d = droughtRun({ rain: S.p.rain, warm: S.p.warm, years: S.p.years, pump: S.p.pump }); return d[d.length - 1].sub * 100; },
-        working: 'Each drought year the wells pump about 530 mm more water than recharge replaces. With an effective storage of 0.08 the aquifer falls ' +
-          'about 6.6 m a year, 27 m in four; each metre of new low squeezes 1/15 m out of the clay. About 1.8 m — and it does not come back.' }
+        q: 'In this valley the ground sinks 1 m for every 15 m that the water level falls to a new low. After four dry years with full pumping the level has fallen 26.6 m. How many centimetres did the ground sink?',
+        params: preset({ setup: 'drought', pump: 1 }),
+        predict: { label: 'sinking', unit: 'cm', tol: 0.03 },
+        measure: S => droughtVerdict(S.p).sub * 100,
+        working: '26.6 ÷ 15 = 1.77 m = <b>177 cm</b>, about the height of a grown-up. When the rain comes back the water level rises again. The ground does not.' }
     ],
 
     walkthrough: [
@@ -1222,10 +1313,9 @@
         ask: 'The fire is out. Why does the first storm after it cause floods and mudslides?',
         reveal: '<b>The burned soil sheds water.</b> With no plants and a water-repellent crust, a 50 mm storm runs off sixty times faster than it ran ' +
           'off the forest, carrying soil into the creek. The biosphere’s loss becomes the hydrosphere’s and the geosphere’s problem.', params: preset({ setup: 'wildfire', storm: 50 }) },
-      { title: '8 · The land sinks',
-        ask: 'Pumping groundwater saves the crops in a drought. What is the cost?',
-        reveal: '<b>The ground itself.</b> As the aquifer falls, clay layers squeeze and the land sinks — about 1.8 m in four dry years here, and it ' +
-          'never springs back. In California’s San Joaquin Valley the land has sunk up to 9 m since the 1920s.', params: preset({ setup: 'drought' }) }
+      { title: '8 · Water for the crops, or ground under your feet?',
+        ask: 'Set the pump so that your crops get at least two thirds of their water in the dry years, and your ground sinks less than 50 cm. Is there such a setting?',
+        reveal: '<b>Yes: about 25 %.</b> The crops get 69 of every 100 litres they need, and the ground sinks 44 cm. Look at the plates: the air changed first, then the water, then living things, and last the rock and soil. In California’s San Joaquin Valley the ground has sunk by up to 9 m since the 1920s.', params: preset({ setup: 'drought', pump: 0.25 }) }
     ],
 
     quiz: [
@@ -1271,7 +1361,7 @@
   };
 
   const MODEL = { eruptionRun, peakOf, stratFrac, ERUPTIONS, stormTide, hurricaneRun, HURRICANES, mpi, pcOf, catOf, ffdi, dangerOf, headRos, byram,
-    flameLength, crownThreshold, scsRunoff, droughtRun, yearOf, et0Month, fireOf, burnedHa, FIRE, CN_FOREST, CN_BURNED, MARSH_LOSS, BASE: () => BASE };
+    flameLength, crownThreshold, scsRunoff, droughtRun, yearOf, et0Month, fireOf, burnedHa, FIRE, CN_FOREST, CN_BURNED, MARSH_LOSS, droughtVerdict, dryEnd, BASE: () => BASE };
   L.models = L.models || {};
   L.models['g6a-one-event'] = MODEL;
 })(window.InsightLab);
