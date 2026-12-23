@@ -238,6 +238,43 @@ describe("7E-3 Fast and Slow Earth — the models", () => {
   });
 });
 
+describe("7E-4 The Evidence for Moving Plates — the models", () => {
+  type At = { lon: number; lat: number; twist: number };
+  type Floor = { made: number; needle: number; done: boolean };
+  const M = engine.InsightLab.models["g7e-evidence"] as unknown as {
+    coasts: { gauge: (d: number, at: At) => { average: number | null; joined: boolean }; best: (d: number) => { at: At; average: number }; rocks: (at: At) => { carry: number; reach: number }; table: () => { depth: number; average: number }[] };
+    floor: { run: (p: P) => Floor; stripes: (S: Floor) => { from: number; to: number }[]; drill: (S: Floor, x: number) => { old: boolean; age: number }; oldest: (S: Floor) => string; OCEANS: Record<string, { side: number; now: number }> };
+    data: { station: (lon: number, lat: number) => object; speedOf: (s: object, a: string) => { mm: number; toward: number }; enough: (mm: number) => number };
+    history: { atlantic: (s: number) => Record<string, string>; witnesses: (s: number) => { lit: number }; DATES: { opened: number }[]; jam: (s: number | Record<string, number>) => { gap: number; overlap: number; ok: boolean }; spans: (t: number, f: object) => { now: number; then: number }[] };
+    PREDICT: Record<string, { answer: (S: { p: P }) => string }>; BASE: P;
+  };
+  const say = (setup: string, o: P) => M.PREDICT[setup].answer({ p: { ...M.BASE, setup, ...o } });
+
+  it("fits the drowned edges better than the beaches, and carries the old rocks across", () => {
+    const T = M.coasts.table(), at = (d: number) => T.find((q) => q.depth === d)!.average; expect(at(1000)).toBeLessThan(60); expect(at(0)).toBeGreaterThan(2 * at(1000)); expect(at(4000)).toBeGreaterThan(at(1000));   // Bullard 1965: best near 900 m
+    const b = M.coasts.best(1000), G = M.coasts.gauge(1000, b.at); expect(G.joined).toBe(true); expect(G.average!).toBeLessThan(60); expect(M.coasts.rocks(b.at)).toMatchObject({ carry: 3, reach: 3 }); expect(say("coasts", {})).toBe("edge");
+  });
+
+  it("breaks each rival explanation: too weak, then too good", () => {
+    expect(say("fossils", { sdays: 5 })).toBe("few"); expect(say("fossils", {})).toBe("many"); expect(say("fossils", { width: 0, sdays: 5 })).toBe("fits");
+  }, 30000);
+
+  it("records the pulling in mirror stripes, with the oldest floor farthest out", () => {
+    const S = M.floor.run({ speed: 25, flips: true }); expect(S.made).toBeCloseTo(125, 6); expect(M.floor.stripes(S)[0].to).toBeCloseTo(25 * 0.773, 1); expect(M.floor.drill(S, 50).age).toBeCloseTo(2, 2); expect(M.floor.drill(S, -50).age).toBeCloseTo(2, 2); expect(M.floor.drill(S, 200).old).toBe(true); expect(M.floor.oldest(S)).toBe("edges");
+    Object.values(M.floor.OCEANS).forEach((o) => expect(Math.abs(o.now - o.side) / o.side).toBeLessThan(0.15));   // stripes and satellites agree
+  });
+
+  it("needs a year or two of dots, and gives the Pacific its measured speed", () => {
+    const v = M.data.speedOf(M.data.station(-119.5, 33.25), "North America"); expect(v.mm).toBeGreaterThan(46); expect(v.mm).toBeLessThan(52); expect(v.toward).toBeGreaterThan(310); expect(v.toward).toBeLessThan(330); const d = M.data.enough(v.mm); expect(d).toBeGreaterThan(250); expect(d).toBeLessThan(900);
+    expect(say("data", {})).toBe("year"); expect(say("data", { place: 2 })).toBe("never");
+  });
+
+  it("opens the Atlantic like a zip, and lights four witnesses at 200 million years", () => {
+    expect(M.history.atlantic(100)).toEqual({ south: "open", middle: "open", north: "shut" }); expect(M.history.atlantic(150)).toEqual({ south: "shut", middle: "open", north: "shut" }); expect(M.history.witnesses(0).lit).toBe(0); expect(M.history.witnesses(200).lit).toBe(4);
+    expect(M.history.jam({ south: 130, middle: 0, north: 0, indian: 0 }).ok).toBe(false); expect(M.history.jam(150).ok).toBe(true); const s = M.history.spans(50, {}); expect(s[0].then).toBeGreaterThan(s[0].now); expect(s[2].then).toBeLessThan(s[2].now); expect(say("history", {})).toBe("part"); expect(say("history", { back: 200 })).toBe("shut");
+  });
+});
+
 describe("7E-5 Plate Boundaries — the models", () => {
   type Slab = { valley: number; crust: number; e: number; melt: number; parted: boolean; tally: { made: number; lost: number } };
   type Meet = { under: string | null; byItself: boolean; trench: number; peak: number; root: number; crust: number; arcOn: boolean; lift: number };

@@ -36,6 +36,17 @@ export const LABS_7E: MsLab[] = [
     ],
   },
   {
+    id: "g7e-evidence", grade: 7, unit: "E", topics: ["E4"], subject: "earth",
+    name: "The Evidence for Moving Plates",
+    setups: [
+      { value: "coasts", label: "Cut a continent out", teaches: ["E4.1"] },
+      { value: "fossils", label: "Let 10,000 animals loose", teaches: ["E4.2"] },
+      { value: "seafloor", label: "Open an ocean by hand", teaches: ["E4.3"] },
+      { value: "data", label: "Bolt a receiver to rock", teaches: ["E4.4"] },
+      { value: "history", label: "Take the young floor away", teaches: ["E4.5"] },
+    ],
+  },
+  {
     id: "g7e-boundaries", grade: 7, unit: "E", topics: ["E5"], subject: "earth",
     name: "Plate Boundaries",
     setups: [
