@@ -726,7 +726,7 @@
   const nar = g => g.w < 640;
 
   /* the box the camera frames: the bench, or a closer look at the block of molecules (x, y, width, height) */
-  const look = (S, g, frame, frameN, view, cube) => S.p.near === 'inside' ? { frame: [[cube[0] - cube[2] * 0.62, cube[1] - cube[2] * 0.6, 0], [cube[0] + cube[2] * 0.62, cube[1] + cube[2] * 0.3, cube[3] + 0.018]], view: { theta: -1.5, phi: 0.16 } } : { frame, frameN, view };
+  const look = (S, g, frame, frameN, view, cube, phi) => S.p.near === 'inside' ? { frame: [[cube[0] - cube[2] * 0.62, cube[1] - cube[2] * 0.6, 0], [cube[0] + cube[2] * 0.62, cube[1] + cube[2] * 0.3, cube[3] + 0.018]], view: { theta: -1.5, phi: phi == null ? 0.16 : phi } } : { frame, frameN, view };
   const inside = S => S.p.near === 'inside', hideCube = (S, g) => nar(g) && !inside(S);
 
   /* ---------- 1. two pairs of jars on one clock ---------- */
@@ -786,7 +786,7 @@
         if (at) { at.begin(); w.m.forEach((m, i) => { const u = ease((mix * 1.35 - 0.35 * m.h) / 1), j = 0.0006, t = s.ta * 5; const x = m.a[0] + (m.b[0] - m.a[0]) * u, y = m.a[1] + (m.b[1] - m.a[1]) * u, z = m.a[2] + (m.b[2] - m.a[2]) * u; at.put(m.k, x + j * Math.sin(t + i), y + j * Math.sin(t * 1.1 + i * 2), z + j * Math.sin(t * 0.9 + i * 3), m.q, 1); }); at.done(); }
         else { w.big.forEach((m, i) => big.at(i, m[0], m[1], m[2])); big.done(w.big.length); w.sm.forEach((m, i) => { const u = ease((mix * 1.35 - 0.35 * m.h) / 1); sm.at(i, m.a[0] + (m.b[0] - m.a[0]) * u, m.a[1] + (m.b[1] - m.a[1]) * u, m.a[2] + (m.b[2] - m.a[2]) * u); }); sm.done(w.sm.length); }
       };
-    }, Object.assign({ focus: [0.03, 0, 0.14], radius: 0.42 }, look(S, g, [[-0.19, -0.12, 0], [0.300, 0.08, 0.250]], [[-0.105, -0.12, 0], [0.105, 0.07, 0.250]], { theta: -1.5, phi: 0.18 }, [SHX, 0, 0.12, 0.151])));
+    }, Object.assign({ focus: [0.03, 0, 0.14], radius: 0.42 }, look(S, g, [[-0.19, -0.12, 0], [0.300, 0.08, 0.250]], [[-0.105, -0.12, 0], [0.105, 0.07, 0.250]], { theta: -1.5, phi: 0.18 }, [SHX, 0, 0.12, 0.151], 0.03)));
     G.draw(g, S, sc, { bg: BG });
     const zc = 0.0555 + 0.098, a = S.turnA, H2 = 0.084; if (Math.round(p.turns) < 12 && !inside(S)) G.handle(g, S, [0, 0.02 - Math.sin(a) * H2, zc + Math.cos(a) * H2], 'turn');
     const gap = 100 - Q.V, sh = Math.round(p.share), still = S.turnA === 0;
@@ -972,7 +972,7 @@
         THINGS.forEach((q, i) => { const w = q.s * s.mag, h = th[i]; const P3 = standAt(q, w); h.visible = P3 !== null; if (!P3) return; h.scale.setScalar(w); h.position.set(P3[0], P3[1], 0); });
         const nb = Math.max(1, Math.round(nA)), bw = atom ? (f > 0.35 && !c.stuck ? Math.min(len0, Math.max(1, Math.round(nb * fr)) * (Math.min(len0 / nb, 0.050) * (1 - zoom) + Math.min(len0 / Math.max(1, Math.round(nb * fr)), 0.050) * zoom)) : span) : shown; bar.scale.x = bw; bar.position.x = atom ? (f > 0.35 && !c.stuck ? (-span / 2 + bw / 2) * (1 - zoom) : 0) : X0 + bw / 2; bar.position.y = YS - s.half - 0.011; tk.forEach((q, i) => { q.position.x = bar.position.x + (i ? 1 : -1) * bw / 2; q.position.y = bar.position.y; }); s.barX = bar.position.x;
       };
-    }, { focus: [0, 0.02, 0.03], radius: 0.55, bloom: 0, frame: [[-0.300, -0.150, 0], [0.300, 0.205, 0.215]], frameN: [[-0.150, -0.22, 0], [0.150, 0.20, 0.20]], view: { theta: -1.5, phi: 0.46 } });
+    }, { focus: [0, 0.02, 0.03], radius: 0.55, bloom: 0, frame: [[-0.300, -0.150, 0], [0.300, 0.205, 0.245]], frameN: [[-0.150, -0.22, 0], [0.150, 0.20, 0.20]], view: { theta: -1.5, phi: 0.46 } });
     S.nar = n; G.draw(g, S, sc, { bg: BG });
     const c = S.cut, one = c.nA < 1.6; if (!c.busy && !c.done31) G.handle(g, S, n ? [KRESTN[0] - 0.110, KRESTN[1] - 0.012, 0.018] : [KREST[0] - 0.038, KREST[1] - 0.118, 0.018], 'knife');
     const seen = THINGS.map(q => ({ q, w: q.s * S.mag, P: standAt(q, q.s * S.mag) })).filter(o => o.P && o.w > 0.012 && o.w < 0.27).sort((a, b) => b.w - a.w).slice(0, 2);
@@ -990,7 +990,8 @@
   const STRIP = { small: { L: 0.01, say: '1 cm long' }, page: { L: 0.28, say: '28 cm long' }, field: { L: 100, say: '100 m long' }, earth: { L: 4.0e7, say: '40,000 km long, right round the Earth' } };
 
 
-  function drawStage(S, g) { camFit(S); ({ review: drawReview, sharper: drawSharper, evidence: drawEvidence, atoms: drawAtoms, scale: drawScale, cut: drawCut })[S.p.setup](S, g); }
+  const hid = S => S.nar && S.p.near !== 'inside';
+  function drawStage(S, g) { S.nar = nar(g); camFit(S); ({ review: drawReview, sharper: drawSharper, evidence: drawEvidence, atoms: drawAtoms, scale: drawScale, cut: drawCut })[S.p.setup](S, g); }
 
   /* the gold rings */
   function onDrag(S, e) {
@@ -1058,7 +1059,7 @@
     sharper: 'Matter is made of different kinds of molecule. When alcohol and water mix, their molecules pull on each other and settle closer together. The number of molecules and the mass stay the same; the room they fill gets smaller.',
     evidence: 'A tiny grain in water is hit from every side by moving water molecules. For a moment one side is hit a little more, and the grain hops that way. Smaller grain, warmer water or thinner liquid: bigger hops.',
     atoms: 'A molecule is the smallest bit that is still water. It is made of smaller pieces: two hydrogen atoms and one oxygen atom. Boiling only moves the molecules apart. Electricity can take the molecules themselves apart.',
-    scale: 'thickness of the film = volume of oil ÷ area it covers. More drops make the patch wider, not thicker, because the oil always stops at one layer of molecules.',
+    scale: 'Depth of the film = volume of oil ÷ area it covers. More drops make the patch wider, not thicker, because the oil always stops at one layer of molecules.',
     cut: 'Halving shrinks a thing very fast: ten cuts make it about a thousand times shorter. Thirty cuts make it a billion times shorter, and then one atom is left.'
   };
   /* the same place before the result: what is going on here, and nothing about how it ends */
@@ -1127,7 +1128,7 @@
     exams: ['NGSS MS-PS1-1', 'CAST'],
     weight: 'Core model',
     is3D: true, autoplay: true, bloom: false,
-    stageHint: S => 'Drag to turn the bench · scroll to zoom · ' + ({ review: S.p.plate === 'in' ? 'drag the gold ring to pull the plates' : 'follow the gold thread', sharper: 'tap the gold ring to turn the flask over', evidence: S.p.auto === 'auto' ? 'the microscope marks forty grains by itself' : 'tap the gold ring when the bell rings', atoms: S.p.machine === 'flame' ? 'gold rings: carry the tube, or pull a molecule' : 'gold rings: the knob, the splint, or pull an atom', scale: S.p.place === 'pond' ? (S.fell ? 'the boat is 7 m long, drawn a little large' : 'tap the gold ring to pour') : S.rul > 0.95 ? 'slide the red marker along the ruler' : 'gold rings: the dropper and the ruler', cut: 'tap the gold ring to cut' })[S.p.setup],
+    stageHint: S => 'Drag to turn the bench · scroll to zoom · ' + ({ review: S.p.plate === 'in' ? 'drag the gold ring to pull the plates' : 'follow the gold thread', sharper: 'tap the gold ring to turn the flask over', evidence: S.p.auto === 'auto' ? 'the microscope marks forty grains by itself' : 'tap the gold ring when the bell rings', atoms: S.p.machine === 'flame' ? (hid(S) ? 'gold ring: carry the tube' : 'gold rings: carry the tube, or pull a molecule') : hid(S) ? 'gold rings: the knob and the splint' : 'gold rings: the knob, the splint, or pull an atom', scale: S.p.place === 'pond' ? (S.fell ? 'the boat is 7 m long, drawn a little large' : 'tap the gold ring to pour') : S.rul > 0.95 ? 'slide the red marker along the ruler' : 'gold rings: the dropper and the ruler', cut: 'tap the gold ring to cut' })[S.p.setup],
     predict: PREDICT,
     plain: S => seen(S) ? PLAIN[S.p.setup] : BEFORE[S.p.setup],
     lede: 'Nobody can see a molecule with their eyes. So how do we know? Six cases, each with a clue you can hold: a gas that takes its time, millilitres that go missing, <b>stone dust that dances</b>, bubbles that are not what they seem, a molecule-thin film measured with <b>a school ruler</b>, and a strip of gold cut in half until <b>one atom</b> is left.',
