@@ -367,7 +367,8 @@ M.burntShares = (F, T) => { const b = new Float64Array(400); for (let j = 0; j <
   function setup(S) {
     const p = S.p; S.ts = 0; S.ta = S.t ? S.ta || 0 : 0;       // a fresh run starts the ripples afresh; a dragged ring does not
     if (!S.cam) S.cam = L.Camera({ theta: -1.57, phi: .34, dist: 6, target: [0, 0, 0] });
-    if (p.setup !== 'reach' || S.was !== 'reach') { S.shots = {}; S.last = null; S.looked = {}; S.snap = false; } S.was = p.setup;
+    if (p.setup !== 'reach' || S.was !== 'reach' || !S.t) { /* Reset clears the board */ S.shots = {}; S.last = null; S.looked = {}; S.snap = false; }
+    S.was = p.setup;
     if (p.setup === 'geologic') { S.W = fieldNew(); S.A = slips(p.M); S.gain = scaleOf(p.M); S.osc = null; S.rA = S.rB = null; }
     if (p.setup === 'tsunami') { S.W2 = waveNew(p); S.hist = [[0, 0, 0, 0]]; }
     if (p.setup === 'california') { S.woke = []; S.cur = null; S.t0 = 0; }
