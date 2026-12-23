@@ -1,17 +1,18 @@
-# Lane brief — building one unit of Grades 6–8 Smart Labs
+# Lane brief — building or rebuilding one unit of Smart Labs
 
 You are a **lane**: you build every lab of ONE unit, at the highest quality, fast. Your unit and
 its lab list are given in your task. This brief is your contract; `docs/FAST_BUILD_PLAN.md` is
 the why. Work only in your own git worktree.
 
+> **2026-12-23: `docs/PIPELINE.md` (the eight stages, the critic, the gate) and `docs/GL3_GUIDE.md`
+> (how to draw) come first and win wherever this brief differs.** Every stage is drawn in GL3; do
+> not use R3, BENCH or `render3d.js` in anything new or rebuilt. `ship.mjs` steps the lab itself,
+> so there is no waiting to tune.
+
 ## 0. Setup (once)
-```
-cd <your worktree>
-ln -s /home/user/GradeNextAILab/app/node_modules app/node_modules
-ln -s /home/user/GradeNextAILab/smartlab/node_modules smartlab/node_modules
-```
-Never run `npm install` or `playwright install`. Chromium: `/opt/pw-browsers/chromium-1194/…` (the
-harness already points there).
+In a cloud session: `(cd app && npm ci) & (cd smartlab && npm ci) & wait`. In a local worktree: link
+the two `node_modules` from the main checkout. Never run `playwright install`; the harness uses
+`/opt/pw-browsers/chromium`.
 
 **Scratch files** (model runners, test scripts) go ONLY in your own folder: `<session scratchpad>/<unit>/`
 (e.g. `…/scratchpad/g7a/`). Lanes share the scratchpad; never write at its top level.
@@ -32,12 +33,12 @@ harness already points there).
    grep their exported names; memory.md §4 describes each.
 
 ## 2. Files you own — touch nothing else
-- `smartlab/art-g<u>.js` (your unit's figure library; more files `art-g<u>-x.js` if needed)
+- `smartlab/a3-g<u>.js` (your unit's GL3 apparatus, `window.A3.<name> = (K, o) => group`); `art-g<u>*.js` is the old 2D library: delete a function when nothing calls it any more
 - `smartlab/sims-g<u>-<n>.js` (one lab each, `<u>` like `6c`)
 - your block in `smartlab/index.html` (between `<!-- unit 6C … -->` and `<!-- end 6C -->`; art first)
 - `app/src/curriculum/ms/g<u>.ts` (catalogue rows) and `app/src/curriculum/ms/g<u>.test.ts` (model tests)
 - `docs/labs/<u>.md` (your build notes: per lab, calibration constants verified, bugs found)
-Never edit `lab-core.js`, `render*.js`, `bench3d.js`, other units' files, `memory.md`, `msLabs.ts`,
+Never edit `gl3.js`, `lab-core.js`, `kit-ms.js`, the harness, `render*.js`, `bench3d.js`, other units' files, `memory.md`, `msLabs.ts`,
 the app pages, or the frozen labs. If the engine truly needs a change, write it in your final
 report instead.
 
@@ -53,7 +54,7 @@ report instead.
   constants. Before drawing, check the model numerically with a throwaway node script in the
   session scratchpad; each lab reproduces **3+ published/textbook numbers**, written as tests in
   `ms/g<u>.test.ts` (see `ms/g6b.test.ts` for the pattern — `engine.InsightLab.models[id]`, `defs`).
-- **Real apparatus, drawn as the real thing** — lit, volumetric, labelled; a 3D bench (R3/BENCH)
+- **Real apparatus, drawn as the real thing** — lit, volumetric, labelled; a 3D scene (GL3)
   wherever the thing is three-dimensional; organisms, glassware, instruments, planets drawn
   properly. **No boxes, blobs, cartoons, faces, emoji, mascots.** Drawing lives in your art file,
   not in the lab file. Close-ups/cards via KITMS (`header`, `card`, `cardSlot` for phones).
@@ -92,7 +93,8 @@ controls. Apply the answer, then re-check. Record both upgrade passes in `docs/l
      nothing overlapping/clipped/empty, labels legible, the 390 px tiles usable. Fix, re-run.
    - `cd ../app && npx tsc -b --noEmit && npx vitest run src/curriculum && npm run build` green.
 6. `git add` the exact files (never `-A`), commit `"Grade N Unit X, lab k: <name>"` with a body
-   that names the science, the published numbers reproduced and the bugs found. Do not push.
+   that names the science, the published numbers reproduced and the bugs found. **Push your own
+   branch at once** — unpushed work is lost with the container.
 Then the next lab. Write `docs/labs/<u>.md` as you go and commit it with each lab.
 
 ## 5. Fast and economical

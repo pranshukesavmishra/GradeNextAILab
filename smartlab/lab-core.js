@@ -158,7 +158,8 @@ window.InsightLab = (function () {
       ctx.fillStyle = theme['text-2'];
       if (cfg.xlabel) { ctx.textAlign = 'right'; ctx.textBaseline = 'bottom'; ctx.fillText(cfg.xlabel, P.x1, h - 2); }
       if (cfg.ylabel) {
-        ctx.save(); ctx.translate(11, P.y1 + 2); ctx.rotate(-Math.PI / 2);
+        const wide = Math.max(0, ...yt.map(v => ctx.measureText(fy(v)).width));   // keep clear of long numbers
+        ctx.save(); ctx.translate(Math.max(1, Math.min(11, P.x0 - 7 - wide - 13)), P.y1 + 2); ctx.rotate(-Math.PI / 2);
         ctx.textAlign = 'right'; ctx.textBaseline = 'top'; ctx.fillText(cfg.ylabel, 0, 0); ctx.restore();
       }
       return P;
@@ -650,13 +651,37 @@ window.InsightLab = (function () {
     if (!def.plots && def.drawPlot) {
       def.plots = [{ title: def.plotTitle, legend: def.legend, draw: def.drawPlot, hover: def.hoverPlot }];
     }
-    sims.push(def);
+    const i = sims.findIndex(s => s.id === def.id && s.lazy);      // the site lists labs before it loads them
+    if (i >= 0) sims[i] = def; else sims.push(def);
+    (waiting[def.id] || []).forEach(p => extend(def.id, p)); delete waiting[def.id];
+  }
+
+  /* ---------------- labs loaded when opened ----------------
+     The site's page (built by app/vite.config.ts from catalogue.mjs) names every lab and the files it
+     needs, and loads only the open lab's. The harness page loads everything, so nothing here runs there. */
+  const waiting = {}, loaded = {};
+  function catalogue(list) { list.forEach(d => { if (!sims.some(s => s.id === d.id)) sims.push(d); }); }
+  function fetchLab(def, then) {
+    const main = document.getElementById('main'), need = def.lazy.filter(f => !loaded[f]); let left = need.length, bad = false;
+    main.innerHTML = ''; const box = el('div', 'lab-loading', '<b>' + def.name + '</b><span>Setting up the bench…</span>'); box.setAttribute('role', 'status'); main.appendChild(box);
+    const done = () => {
+      if (R.wanted !== def.id) return;
+      if (bad) { box.innerHTML = '<b>' + def.name + '</b><span>The lab did not load. Check your connection.</span>'; box.appendChild(miniBtn('Try again', () => mount(def.id), 'primary')); return; }
+      then();
+    };
+    if (!left) { done(); return; }
+    need.forEach(f => {
+      const s = document.createElement('script'); s.src = f; s.async = false;   // fetched together, run in order
+      s.onload = () => { loaded[f] = true; if (!--left) done(); };
+      s.onerror = () => { bad = true; s.remove(); if (!--left) done(); };
+      document.body.appendChild(s);
+    });
   }
 
   // Deepen an already-registered simulation without rewriting its module.
   function extend(id, patch) {
     const d = sims.find(s => s.id === id);
-    if (!d) { console.warn('extend: no sim', id); return; }
+    if (!d || d.lazy) { (waiting[id] || (waiting[id] = [])).push(patch); return; }
     if (patch.params) Object.assign(d.params, patch.params);
     if (patch.addControlGroups) d.controls = (d.controls || []).concat(patch.addControlGroups);
     if (patch.addPresets) d.presets = (d.presets || []).concat(patch.addPresets);
@@ -765,18 +790,24 @@ window.InsightLab = (function () {
     R.ctlSync = [];
     if (def.presets && def.presets.length) {
       const grp = el('div', 'ctlgroup');
-      grp.appendChild(el('div', 'ctlgroup-name', 'Preset scenarios'));
-      const pr = el('div', 'presets');
+      grp.appendChild(el('div', 'ctlgroup-name', isHS(def) ? 'Preset scenarios' : 'Try this'));
+      const pr = el('div', 'presets'), su = setupOption(def);
       def.presets.forEach(p => {
-        pr.appendChild(miniBtn(p.name, () => {
+        const b = miniBtn(p.name, () => {
           Object.assign(S.p, p.params);
           if (def.setup) def.setup(S);
-          buildControls(host); syncUI();
-        }, 'preset'));
+          askNow(); buildControls(host); syncUI();
+        }, 'preset');
+        pr.appendChild(b);
+        // Grades 3–8: only the ideas that belong to the experiment on the stage
+        if (su && !isHS(def) && p.params && p.params.setup != null) R.ctlSync.push(() => { b.hidden = p.params.setup !== S.p.setup; });
       });
+      if (su && !isHS(def)) R.ctlSync.push(() => { grp.hidden = ![...pr.children].some(b => !b.hidden); });
       grp.appendChild(pr);
       host.appendChild(grp);
     }
+    // Grades 3–8: the experiments of a lab are tabs above the stage, not one more box in the deck
+    const tabs = R.nodes.xtabs; if (tabs) tabs.innerHTML = '';
     (def.controls || []).forEach(group => {
       // a group whose every item is hidden for this mode is left out whole
       if (group.when && !group.when(S)) return;
@@ -785,10 +816,12 @@ window.InsightLab = (function () {
       if (group.group) g.appendChild(el('div', 'ctlgroup-name', group.group));
       group.items.forEach(it => {
         if (it.when && !it.when(S)) return;
-        g.appendChild(buildControl(it, host));
+        (tabs && it.key === 'setup' ? tabs : g).appendChild(buildControl(it, host));
       });
-      host.appendChild(g);
+      if (g.querySelector('.ctl')) host.appendChild(g);
     });
+    // on a phone the tabs scroll sideways: the open one must be in sight
+    const row = tabs && tabs.querySelector('.seg'); if (row) requestAnimationFrame(() => { const on = row.querySelector('button[aria-pressed="true"]'); if (on && row.scrollWidth > row.clientWidth + 2) row.scrollLeft = Math.max(0, on.offsetLeft - row.offsetLeft - (row.clientWidth - on.offsetWidth) / 2); });
   }
 
   function buildControl(it, host) {
@@ -798,7 +831,9 @@ window.InsightLab = (function () {
     const apply = restructure => {
       if (it.onChange) it.onChange(S);
       if (it.restructure || restructure) { if (def.setup) def.setup(S); }
-      if (it.rebuild) buildControls(host);
+      if (it.rebuild || it.key === 'setup') {                // another experiment has other controls, always
+        buildControls(host); const on = it.key === 'setup' && R.nodes.xtabs && R.nodes.xtabs.querySelector('button[aria-pressed="true"]'); if (on) on.focus({ preventScroll: true });
+      }
       syncUI();
     };
 
@@ -937,6 +972,7 @@ window.InsightLab = (function () {
     const host = R.nodes.wt, def = R.def;
     const steps = def.walkthrough || [];
     if (!host || !steps.length) return;
+    drawIdea();
     const i = clamp(R.wtIndex, 0, steps.length - 1);
     const st = steps[i];
     host.innerHTML = '';
@@ -947,9 +983,12 @@ window.InsightLab = (function () {
     body.appendChild(el('h4', null, st.title));
     body.appendChild(el('p', null, st.body));
     if (st.ask) {
-      body.appendChild(el('div', 'wt-ask', '<b>Predict first</b>' + st.ask));
+      body.appendChild(el('div', 'wt-ask', (st.live ? '<b>Try it, then answer</b>' : '<b>Predict first</b>') + st.ask));
       if (R.wtShown) body.appendChild(el('div', 'wt-reveal', st.reveal));
-      else body.appendChild(miniBtn('Reveal answer', () => { R.wtShown = true; renderWalkthrough(); }, 'wide'));
+      else {
+        if (R.wtHeld) body.appendChild(el('p', 'wt-held', 'The lab is waiting for your answer. It runs when you reveal ours, or when you press Play.'));
+        body.appendChild(miniBtn('Reveal answer', () => { R.wtShown = true; if (R.wtHeld) { R.wtHeld = false; showPlaying(true); } renderWalkthrough(); }, 'wide'));
+      }
     }
     host.appendChild(body);
     const nav = el('div', 'wt-nav');
@@ -964,11 +1003,15 @@ window.InsightLab = (function () {
   function goStep(i) {
     const def = R.def, S = R.S, steps = def.walkthrough || [];
     R.wtIndex = clamp(i, 0, steps.length - 1);
-    R.wtShown = false;
+    R.wtShown = false; R.wtHeld = false;
     const st = steps[R.wtIndex];
     if (st && st.params) {
       Object.assign(S.p, st.params);
       if (def.setup) def.setup(S);
+      hushAsk();
+      /* a step that asks first must not show its answer first: the lab holds still until the student reveals or plays */
+      R.wtOn = !!st.ask; R.wtKey = setupOption(def) ? String(S.p.setup) : '';
+      if (st.ask && !st.live && def.step) { R.S.t = 0; showPlaying(false); R.wtHeld = true; }
       buildControls(R.nodes.controls);
     }
     renderWalkthrough(); syncUI();
@@ -980,6 +1023,20 @@ window.InsightLab = (function () {
      is put next to it. Getting it wrong and seeing exactly where is worth more
      than reading the solution, which is why the working stays hidden until a
      prediction has been committed. */
+  /* what the apparatus gives for a problem is worked out on the problem's OWN conditions, from a clean start:
+     never on whatever the student has left on the stage, or a right answer would be marked wrong */
+  function probTruth(pr) {
+    if (!pr.measure) return null; const def = R.def, S = { p: Object.assign({}, def.params, pr.params || {}), t: 0, cam: null };
+    try { if (def.setup) def.setup(S); if (def.step) for (let i = 0; i < 28; i++) { def.step(S, 0.05); S.t += 0.05; } const v = +pr.measure(S); if (isFinite(v)) return v; } catch (e) { /* it needs the real stage */ }
+    loadProblem(pr); return pr.measure(R.S);
+  }
+  /* put a problem's conditions on the stage, unless they are already there */
+  function loadProblem(pr) {
+    const def = R.def, S = R.S, want = Object.assign({}, def.params, pr.params || {});
+    if (Object.keys(want).every(k => S.p[k] === want[k])) return;
+    Object.assign(S.p, want); S.t = 0; if (def.setup) def.setup(S);
+    hushAsk(); buildControls(R.nodes.controls); syncUI();
+  }
   function renderProblems() {
     const host = R.nodes.prob, def = R.def;
     const ps = def.problems || [];
@@ -998,7 +1055,7 @@ window.InsightLab = (function () {
     host.appendChild(body);
 
     if (R.probDone) {
-      const truth = pr.measure ? pr.measure(R.S) : null;
+      const truth = R.probTruth;
       const mine = R.probAnswer;
       const ok = truth != null && isFinite(mine) &&
         Math.abs(mine - truth) <= Math.abs(truth) * (pr.predict.tol == null ? 0.03 : pr.predict.tol);
@@ -1020,7 +1077,7 @@ window.InsightLab = (function () {
       row.appendChild(inp);
       const commit = () => {
         if (inp.value === '') return;
-        R.probAnswer = +inp.value; R.probDone = true; renderProblems();
+        R.probTruth = probTruth(pr); R.probAnswer = +inp.value; R.probDone = true; loadProblem(pr); renderProblems();
       };
       inp.addEventListener('keydown', e => { if (e.key === 'Enter') commit(); });
       const btn = miniBtn('Commit', commit, 'primary');
@@ -1028,12 +1085,7 @@ window.InsightLab = (function () {
       host.appendChild(row);
       const load = el('div', 'prob-input');
       load.appendChild(miniBtn('Set the apparatus to these conditions', () => {
-        if (pr.params) {
-          Object.assign(R.S.p, pr.params);
-          if (def.setup) def.setup(R.S);
-          buildControls(R.nodes.controls);
-          syncUI();
-        }
+        if (pr.params) loadProblem(pr);
         renderProblems();
       }, 'wide'));
       host.appendChild(load);
@@ -1060,8 +1112,9 @@ window.InsightLab = (function () {
     R.probAnswer = null; R.probDone = false;
     const pr = ps[R.probIndex];
     if (apply !== false && pr && pr.params) {
-      Object.assign(S.p, pr.params);
+      Object.assign(S.p, def.params, pr.params);
       if (def.setup) def.setup(S);
+      hushAsk();
       buildControls(R.nodes.controls);
     }
     renderProblems(); syncUI();
@@ -1146,6 +1199,8 @@ window.InsightLab = (function () {
   function mount(id) {
     const def = sims.find(s => s.id === id) || visibleSims()[0];
     cancelAnimationFrame(R.raf);
+    R.wanted = def.id;
+    if (def.lazy) { R.def = null; fetchLab(def, () => mount(def.id)); return; }
     R.def = def;
     // Keep the address naming the open lab, so it can be shared and reloaded.
     // replaceState does not fire hashchange, so this cannot loop back into mount.
@@ -1158,7 +1213,7 @@ window.InsightLab = (function () {
     applyHashSetup(def, R.S);    // GradeNext: #<labId>/<setup> opens on that set-up
     R.playing = def.autoplay !== false;
     R.speed = 1;
-    R.wtIndex = 0; R.wtShown = false;
+    R.wtIndex = 0; R.wtShown = false; R.wtHeld = R.wtOn = false;
     R.liveTitles = [];
     window.__S = R.S; window.__R = R; window.__FX = FX;   // the harness needs the live runtime, not just state
     R.quizIndex = 0; R.quizPick = null;
@@ -1180,6 +1235,7 @@ window.InsightLab = (function () {
 
     const main = document.getElementById('main');
     main.innerHTML = '';
+    { const rl = document.getElementById('rail'), rb = document.getElementById('railBtn'); if (rl) rl.classList.remove('open'); if (rb) rb.setAttribute('aria-expanded', 'false'); }
 
     /* exposition */
     const expo = el('div', 'expo');
@@ -1187,10 +1243,17 @@ window.InsightLab = (function () {
     et.appendChild(el('span', 'tag', def.chapter));
     (def.exams || []).forEach(x => et.appendChild(el('span', 'tag', x)));
     if (def.weight) et.appendChild(el('span', 'tag', def.weight));
-    expo.appendChild(et);
-    expo.appendChild(el('h1', null, def.name));
-    expo.appendChild(el('div', 'expo-lede', def.lede));
+    const ms = !isHS(def); document.documentElement.setAttribute('data-level', ms ? 'ms' : 'hs');
+    const lede = el('div', 'expo-lede', def.lede);
+    R.nodes.xtabs = null; R.nodes.idea = null; R.nodes.notes = null;
+    if (ms) {                      // the name, one line of why, and the experiment: the stage starts near the top of the screen
+      expo.appendChild(el('h1', null, def.name)); expo.appendChild(lede);
+      const more = el('button', 'lede-more', 'More about this lab'); more.setAttribute('aria-expanded', 'false');
+      more.addEventListener('click', () => { const o = expo.classList.toggle('open'); more.textContent = o ? 'Show less' : 'More about this lab'; more.setAttribute('aria-expanded', String(o)); });
+      expo.appendChild(more); expo.appendChild(et);
+    } else { expo.appendChild(et); expo.appendChild(el('h1', null, def.name)); expo.appendChild(lede); }
     main.appendChild(expo);
+    if (ms && setupOption(def)) { const xt = el('div', 'xtabs'); xt.setAttribute('aria-label', 'Experiments in this lab'); main.appendChild(xt); R.nodes.xtabs = xt; }
 
     const con = el('div', 'console');
     const left = el('div', 'col'), right = el('div', 'col col-side');
@@ -1201,18 +1264,24 @@ window.InsightLab = (function () {
     const sp = el('div', 'panel stagepanel');
     sp.dataset.d3 = def.is3D ? '1' : '0';
     const stageBox = el('div', 'stage');
+    R.ask = null; R.nodes.ask = null;
+    if (def.predict) { const ab = el('div', 'askbar'); ab.setAttribute('aria-live', 'polite'); sp.appendChild(ab); R.nodes.ask = ab; }
     sp.appendChild(stageBox);
-    if (def.stageHint) stageBox.appendChild(el('div', 'stage-hint', def.stageHint));
+    R.nodes.key = el('div', 'stage-key'); R.nodes.key.hidden = true; sp.appendChild(R.nodes.key); R.keyText = '';
+    if (def.stageHint) {
+      /* on a phone only the hint's last part, the one about this experiment: it must not hide the bench */
+      const live = typeof def.stageHint === 'function', say = S => { const t = live ? def.stageHint(S) : def.stageHint, q = t.split(' · '); return window.innerWidth < 640 && q.length > 2 ? q[q.length - 1][0].toUpperCase() + q[q.length - 1].slice(1) : t; }, hint = el('div', 'stage-hint', say(R.S)); stageBox.appendChild(hint);
+      if (live) R.liveTitles.push({ node: hint, fn: say });
+      // it has done its job once the student takes hold of the stage
+      stageBox.addEventListener('pointerdown', () => hint.classList.add('done'), { once: true });
+    }
 
     const tp = el('div', 'transport');
-    const playBtn = miniBtn('❚❚ Pause', () => {
-      R.playing = !R.playing;
-      playBtn.innerHTML = R.playing ? '❚❚ Pause' : '▶ Play';
-    }, 'primary');
+    const playBtn = miniBtn('❚❚ Pause', () => setPlaying(!R.playing), 'primary');
     R.nodes.playBtn = playBtn;
     tp.appendChild(playBtn);
     tp.appendChild(miniBtn('↺ Reset', () => {
-      R.S.t = 0; if (def.setup) def.setup(R.S); syncUI();
+      R.S.t = 0; if (def.setup) def.setup(R.S); askNow(); syncUI();
     }));
     if (def.is3D) tp.appendChild(miniBtn('⌖ View', () => { if (R.S.cam) R.S.cam.reset(); }));
     tp.appendChild(miniBtn('⛶ Full', () => {
@@ -1255,11 +1324,17 @@ window.InsightLab = (function () {
     R.nodes.readouts = ro;
     left.appendChild(sp);
 
-    /* equation */
+    /* equation: in words first where the lab gives them, the symbols folded behind */
     if (def.equation) {
-      const ep = panel('Governing relation · live values');
+      const ep = panel(def.plain ? 'The idea in words' : 'Governing relation · live values');
       const eqw = el('div', 'eqwrap');
       const eq = el('div', 'eq');
+      if (def.plain) {
+        /* the idea answers the question, so it waits until the student has seen the result */
+        const say = S => stepWaits() ? 'You will find the idea here once you have revealed the answer to the guided step.' : ideaWaits() ? 'You will find the idea here once you have seen what happens.' : typeof def.plain === 'function' ? def.plain(S) : def.plain, pl = el('p', 'plain', say(R.S)); ep.body.appendChild(pl); R.nodes.idea = { pl, say, body: ep.body };
+        R.liveTitles.push({ node: pl, fn: say, html: true });
+        const d = document.createElement('details'); d.className = 'deeper'; d.appendChild(el('summary', null, 'Go deeper: the equation')); d.appendChild(eqw); ep.body.appendChild(d);
+      }
       eqw.appendChild(eq);
       if (def.eqNote) {
         // GradeNext: eqNote may be a function of state, so a multi-set-up lab can explain the relation it is showing
@@ -1267,7 +1342,7 @@ window.InsightLab = (function () {
         if (typeof def.eqNote === 'function') (R.liveTitles || (R.liveTitles = [])).push({ node: note, fn: def.eqNote, html: true });
         eqw.appendChild(note);
       }
-      ep.body.appendChild(eqw);
+      if (!def.plain) ep.body.appendChild(eqw);
       R.nodes.eq = eq;
       left.appendChild(ep);
     }
@@ -1355,7 +1430,7 @@ window.InsightLab = (function () {
     /* notes */
     if (def.notes) {
       const np = panel('Why this is asked');
-      np.body.appendChild(el('div', 'notes', def.notes));
+      np.body.appendChild(el('div', 'notes', def.notes)); np.body.appendChild(el('p', 'plain held', 'You will find this here once you have seen what happens.')); R.nodes.notes = np.body; np.body.dataset.wait = '0';
       right.appendChild(np);
     }
 
@@ -1370,6 +1445,7 @@ window.InsightLab = (function () {
       }
     });
     if (def.setup) def.setup(R.S);
+    askNow();
     syncUI();
     window.scrollTo(0, 0);
     R.lastT = performance.now();
@@ -1412,6 +1488,69 @@ window.InsightLab = (function () {
     }
   }
 
+  /* ---------------- predict first ----------------
+     def.predict[setup] = { ask, options: [{ v, label }], answer(S) → v, done(S), why(S) }. The lab waits,
+     asks above the stage, starts on the student's choice, and compares the two when the result shows.
+     The student's words are kept as chosen. If a control changes the question (its words, its options, or
+     what `about(S)` returns), the old guess no longer answers it: the lab runs on and offers another go. */
+  const askVal = f => typeof f === 'function' ? f(R.S) : f;
+  const askSig = P => P ? [askVal(P.ask), askVal(P.options).map(o => o.v + o.label).join('|'), P.about ? askVal(P.about) : ''].join('#') : '';
+  function setPlaying(on) {
+    R.playing = on; if (on && R.wtHeld) { R.wtHeld = false; renderWalkthrough(); }
+    if (on && R.ask && R.ask.state === 'ask') { R.ask.state = 'skip'; drawAsk(); }
+    if (R.nodes.playBtn) R.nodes.playBtn.innerHTML = on ? '❚❚ Pause' : '▶ Play';
+  }
+  function askNow() {
+    const was = R.wtHeld; leaveStep(); if (was) showPlaying(R.def.autoplay !== false);
+    const def = R.def, host = R.nodes.ask, held = R.ask && R.ask.state === 'ask'; if (!host) return;
+    const key = setupOption(def) ? String(R.S.p.setup) : '', P = def.predict[key] || (def.predict.ask ? def.predict : null);
+    R.ask = P && !window.__NO_ASK ? { key, P, state: 'ask', guess: null, sig: askSig(P) } : { key, P: null, state: 'off' };
+    if (R.ask.P) showPlaying(false); else if (held) showPlaying(def.autoplay !== false);   // a pause the student chose stays
+    drawAsk();
+  }
+  function showPlaying(on) { R.playing = on; if (on && R.wtHeld) { R.wtHeld = false; renderWalkthrough(); } if (R.nodes.playBtn) R.nodes.playBtn.innerHTML = on ? '❚❚ Pause' : '▶ Play'; }
+  function hushAsk() { leaveStep(); if (!R.ask) return; R.ask = { key: setupOption(R.def) ? String(R.S.p.setup) : '', P: null, state: 'off' }; showPlaying(true); drawAsk(); }   // a guided step or a problem asks its own question
+  const stepWaits = () => !!(R.wtOn && !R.wtShown);            // a guided step has asked, and its answer is still hidden
+  const ideaWaits = () => stepWaits() || !!(R.ask && R.ask.P && (R.ask.state === 'ask' || R.ask.state === 'run'));
+  function leaveStep() { const held = R.wtHeld; R.wtOn = R.wtHeld = false; if (held) renderWalkthrough(); }      // the student has gone on to something else
+  function drawIdea() {
+    const I = R.nodes.idea; if (I) { I.body.dataset.wait = ideaWaits() ? '1' : '0'; const h = I.say(R.S); if (I.pl.innerHTML !== h) I.pl.innerHTML = h; }
+    if (R.nodes.notes) R.nodes.notes.dataset.wait = ideaWaits() ? '1' : '0';
+  }
+  function drawAsk() {
+    drawIdea();
+    const A = R.ask, host = R.nodes.ask, S = R.S; if (!host) return; host.innerHTML = ''; host.dataset.state = A.state; host.hidden = !A.P || A.state === 'skip'; if (host.hidden) return;
+    const val = askVal, opts = val(A.P.options), name = v => (opts.find(o => o.v === v) || { label: String(v) }).label;
+    if (A.state === 'ask') {
+      host.appendChild(el('p', 'ask-q', '<b>Predict first.</b> ' + val(A.P.ask)));
+      const row = el('div', 'ask-row');
+      opts.forEach(o => row.appendChild(miniBtn(o.label, () => { A.guess = o.v; A.said = o.label; A.state = 'run'; showPlaying(true); drawAsk(); }, 'ask-opt')));
+      row.appendChild(miniBtn('Just run it', () => setPlaying(true), 'ask-skip')); host.appendChild(row);
+    } else if (A.state === 'again') {
+      const row = el('div', 'ask-row'); row.appendChild(el('p', 'ask-q', 'You changed the experiment.'));
+      row.appendChild(miniBtn('Predict again', () => { S.t = 0; if (R.def.setup) R.def.setup(S); askNow(); syncUI(); }, 'ask-opt')); row.appendChild(miniBtn('Just watch', () => { A.state = 'skip'; drawAsk(); }, 'ask-skip')); host.appendChild(row);
+    } else if (A.state === 'run') host.appendChild(el('p', 'ask-q', 'You predicted <b>' + A.said + '</b>. ' + (val(A.P.now) || 'Watch what happens.')));
+    else {
+      const right = val(A.P.answer), ok = right === A.guess; host.dataset.ok = ok ? '1' : '0';
+      host.appendChild(el('p', 'ask-q', (ok ? '<b>✓ Your prediction held: ' + name(right) + '.</b> ' : '<b>You predicted ' + A.said + '. The lab shows: ' + name(right) + '.</b> ') + (val(A.P.why) || '')));
+    }
+  }
+  function followAsk() {                                     // each frame: has the set-up changed, has the result shown?
+    if (R.wtOn && setupOption(R.def) && String(R.S.p.setup) !== R.wtKey) askNow();
+    const A = R.ask; if (!A) return;
+    if (setupOption(R.def) && String(R.S.p.setup) !== A.key) { askNow(); return; }
+    if (!A.P || A.state === 'skip') return;
+    if (askSig(A.P) !== A.sig) { A.sig = askSig(A.P); if (A.state !== 'ask') A.state = 'again'; drawAsk(); return; }
+    if (A.state === 'again') return;
+    if (A.state === 'ask') return;
+    const d = !!A.P.done(R.S); if (d !== (A.state === 'told')) { A.state = d ? 'told' : 'run'; drawAsk(); }
+  }
+  /* labels with no free place on a small stage are numbered there and named here, under it */
+  function drawKey(list) {
+    const n = R.nodes.key; if (!n) return; const html = (list || []).map(k => '<span><i>' + k.n + '</i>' + k.text + (k.sub ? ' <em>' + k.sub + '</em>' : '') + '</span>').join('');
+    if (html !== R.keyText) { R.keyText = html; n.innerHTML = html; n.hidden = !html; }
+  }
+
   /* ---------------- main loop ---------------- */
   function loop(now) {
     R.raf = requestAnimationFrame(loop);
@@ -1420,6 +1559,7 @@ window.InsightLab = (function () {
     let dt = clamp((now - R.lastT) / 1000, 0, 0.05);
     R.lastT = now;
 
+    followAsk();
     if (R.playing && def.step) { def.step(S, dt * R.speed); S.t += dt * R.speed; }
 
     R.stage.resize();
@@ -1451,6 +1591,7 @@ window.InsightLab = (function () {
         handle: (x, y, r, id) => { R.handles.push({ x: x, y: y, r: r, id: id }); },
         dragging: R.drag ? R.drag.id : null,
         pointer: R.stage.pointer || null,
+        missed: [],
         quality: FX.quality
       };
       ctx.clearRect(0, 0, w, h);
@@ -1458,6 +1599,7 @@ window.InsightLab = (function () {
       if (def.ground !== false) drawGround(ctx, w, h);
       if (S.cam) { S.cam.setViewport(w, h); S.cam.update(); }
       def.drawStage(S, g);
+      if (now - (R.keyT || 0) > 400) { R.keyT = now; drawKey(g.missed); }
       // layer 7b — handles advertise themselves, and say when they are held
       {
         const pt2 = R.stage.pointer;
@@ -1555,13 +1697,13 @@ window.InsightLab = (function () {
   /* ---------------- keyboard ---------------- */
   function keys(e) {
     const t = e.target;
+    if (!R.def) return;
     if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return;
     if (e.key === ' ') {
       e.preventDefault();
-      R.playing = !R.playing;
-      if (R.nodes.playBtn) R.nodes.playBtn.innerHTML = R.playing ? '❚❚ Pause' : '▶ Play';
+      setPlaying(!R.playing);
     } else if (e.key === 'r' || e.key === 'R') {
-      R.S.t = 0; if (R.def.setup) R.def.setup(R.S); syncUI();
+      R.S.t = 0; if (R.def.setup) R.def.setup(R.S); askNow(); syncUI();
     } else if (e.key === 'ArrowRight' && R.nodes.wt) { goStep(R.wtIndex + 1); }
     else if (e.key === 'ArrowLeft' && R.nodes.wt) { goStep(R.wtIndex - 1); }
     else if (e.key === 'l' || e.key === 'L') { recordRow(); }
@@ -1585,7 +1727,7 @@ window.InsightLab = (function () {
   }
 
   return {
-    register, extend, boot, rk4, clamp, lerp, TAU, fmt, fixed, sup: supStr, E,
+    register, extend, catalogue, boot, rk4, clamp, lerp, TAU, fmt, fixed, sup: supStr, E,
     Camera, Plot, niceTicks, alpha, mix, theme
   };
 })();

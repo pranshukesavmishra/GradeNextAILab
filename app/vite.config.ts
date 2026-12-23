@@ -2,6 +2,7 @@ import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import { fileURLToPath, URL } from "node:url";
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync, copyFileSync } from "node:fs";
+import { lazyPage } from "../smartlab/catalogue.mjs";
 import { dirname, extname, join, relative, resolve, sep } from "node:path";
 
 /* ------------------------------------------------------------------ *
@@ -58,7 +59,7 @@ function shippedFiles(): string[] {
  *  head, the console markup and its scripts to the body. The reset matches the
  *  harness's own wrapper, so the site renders exactly what the harness checks. */
 function smartLabDocument(): string {
-  const src = readFileSync(join(SMARTLAB_DIR, "index.html"), "utf8");
+  const src = lazyPage(SMARTLAB_DIR);     // each lab's own files are fetched when it is opened
   const cut = src.indexOf('<div class="app">');
   const head = cut >= 0 ? src.slice(0, cut) : "";
   const body = cut >= 0 ? src.slice(cut) : src;

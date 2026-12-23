@@ -151,6 +151,7 @@ table{border-collapse:collapse;}
 .stage-hint{position:absolute;z-index:2;left:10px;bottom:9px;font-family:var(--mono);font-size:9.5px;
   letter-spacing:.06em;color:var(--text-3);background:rgba(5,8,15,.74);
   padding:3px 7px;border-radius:var(--r1);pointer-events:none;max-width:calc(100% - 20px);}
+.stage-hint{transition:opacity .4s;}.stage-hint.done{opacity:0;}
 .stagepanel:fullscreen{background:var(--ink-950);border-radius:0;}
 .stagepanel:fullscreen .stage{aspect-ratio:auto;height:calc(100vh - 108px);}
 .transport{display:flex;align-items:center;gap:6px;padding:8px var(--s3);flex-wrap:wrap;}
@@ -372,6 +373,96 @@ input[type=range]::-moz-range-thumb{width:13px;height:13px;border-radius:50%;
   .readouts{grid-template-columns:repeat(2,minmax(0,1fr));}
   .plot{aspect-ratio:4/3;}
 }
+.rail-btn{display:none;}
+/* ---------- Grades 3–8: bigger type, the experiments as tabs, the stage near the top ---------- */
+[hidden]{display:none !important;}
+[data-level="ms"] body{font-size:15px;}
+[data-level="ms"] .main{padding-top:var(--s4);gap:14px;}
+[data-level="ms"] .expo{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:baseline;gap:2px var(--s4);max-width:none;}
+[data-level="ms"] .expo h1{font-size:clamp(21px,2.2vw,27px);}
+[data-level="ms"] .expo-lede{font-size:14.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+[data-level="ms"] .expo .expo-tags{display:none;}
+[data-level="ms"] .expo.open .expo-lede{white-space:normal;overflow:visible;grid-column:1/-1;grid-row:2;max-width:80ch;}
+[data-level="ms"] .expo.open .expo-tags{display:flex;grid-column:1/-1;margin-top:6px;}
+[data-level="ms"] .expo.open .lede-more{grid-column:3;grid-row:1;}
+.lede-more{font-size:13px;color:var(--accent);white-space:nowrap;padding:4px 2px;}
+.lede-more:hover{text-decoration:underline;}
+.xtabs .ctl-top{display:none;}
+.xtabs .seg,.xtabs .seg.seg-wrap{display:flex;flex-wrap:wrap;gap:6px;padding:0;background:none;border:none;counter-reset:x;}
+.xtabs .seg button,.xtabs .seg.seg-wrap button{flex:0 1 auto;counter-increment:x;display:flex;align-items:center;gap:8px;text-align:left;
+  font-family:var(--sans);font-size:13.5px;font-weight:500;letter-spacing:0;line-height:1.25;white-space:normal;color:var(--text-2);
+  padding:8px 13px 8px 9px;border-radius:10px;border:1px solid var(--line);background:var(--ink-800);}
+.xtabs .seg button::before{content:counter(x);flex:none;width:20px;height:20px;border-radius:50%;display:grid;place-items:center;
+  font:600 11.5px var(--sans);background:var(--ink-700);color:var(--text-2);}
+.xtabs .seg button:hover{color:var(--text);border-color:color-mix(in oklab,var(--accent) 45%,var(--line));}
+.xtabs .seg button[aria-pressed="true"]{color:var(--text);border-color:var(--accent);background:color-mix(in oklab,var(--accent) 18%,var(--ink-800));}
+.xtabs .seg button[aria-pressed="true"]::before{background:var(--accent);color:var(--ink-950);}
+[data-level="ms"] .console{grid-template-columns:minmax(0,1fr) 340px;}
+[data-level="ms"] .stage{border-radius:var(--r3) var(--r3) 0 0;max-height:calc(100vh - 250px);min-height:380px;}
+[data-level="ms"] .stagepanel:fullscreen .stage{max-height:none;}
+[data-level="ms"] .stage-hint{font-family:var(--sans);font-size:12px;letter-spacing:0;color:#C3CEE6;padding:4px 9px;border-radius:7px;}
+[data-level="ms"] .eyebrow,[data-level="ms"] .ctlgroup-name{font-family:var(--sans);font-size:12.5px;font-weight:600;letter-spacing:0;text-transform:none;color:var(--text);}
+[data-level="ms"] .panel-head .eyebrow{font-size:13.5px;color:var(--text);}
+[data-level="ms"] .ctl-label,[data-level="ms"] .switch-label{font-size:13.5px;color:#BAC5DF;}
+[data-level="ms"] .ctl-val{font-size:13px;}
+[data-level="ms"] .ctlpanel .seg button{font-family:var(--sans);font-size:12.5px;letter-spacing:0;white-space:normal;line-height:1.25;color:var(--text-2);padding:6px 8px;}
+[data-level="ms"] .ctlpanel .seg button[aria-pressed="true"]{color:var(--text);}
+[data-level="ms"] .mbtn{font-family:var(--sans);font-size:12.5px;letter-spacing:0;}
+[data-level="ms"] .mbtn.tiny{font-size:11.5px;}
+[data-level="ms"] .mbtn.preset{font-size:12.5px;text-align:left;border-radius:9px;padding:6px 10px;color:var(--text);}
+[data-level="ms"] .ro-label{font-family:var(--sans);font-size:12px;letter-spacing:0;text-transform:none;white-space:normal;line-height:1.3;color:var(--text-2);}
+[data-level="ms"] .ro-val{font-size:17px;}[data-level="ms"] .ro-val small{font-size:12px;}
+[data-level="ms"] .ro-hint{font-size:12px;color:#8393B8;}
+[data-level="ms"] .readouts{display:flex;flex-wrap:wrap;}[data-level="ms"] .ro{flex:1 1 150px;}
+[data-level="ms"] .eq-note{font-size:13.5px;color:var(--text-2);}
+[data-level="ms"] .lg,[data-level="ms"] .tooltip .tr,[data-level="ms"] .speed span,[data-level="ms"] .wt-count{font-family:var(--sans);font-size:12px;}
+[data-level="ms"] .wt-step h4{font-size:16px;}
+[data-level="ms"] .wt-step p,[data-level="ms"] .wt-ask,[data-level="ms"] .wt-reveal,[data-level="ms"] .prob-q,[data-level="ms"] .quiz-opt,[data-level="ms"] .quiz-why,[data-level="ms"] .log-empty{font-size:13.5px;}
+[data-level="ms"] .quiz-q{font-size:14.5px;}
+[data-level="ms"] .wt-ask b,[data-level="ms"] .prob-src,[data-level="ms"] .prob-cell b{font-family:var(--sans);font-size:11.5px;letter-spacing:0;text-transform:none;font-weight:600;}
+[data-level="ms"] .prob-hint,[data-level="ms"] .logtable{font-size:12px;}
+[data-level="ms"] .navbtn strong{font-size:13.5px;}[data-level="ms"] .navbtn em{font-family:var(--sans);font-size:11px;letter-spacing:0;}
+[data-level="ms"] .rail-title,[data-level="ms"] .rail-count{font-family:var(--sans);font-size:12px;letter-spacing:0;text-transform:none;}
+[data-level="ms"] .rail-chapter-name{font-size:12px;}
+input[type=range]::-webkit-slider-thumb{transition:transform .12s;}
+input[type=range]:hover::-webkit-slider-thumb{transform:scale(1.2);}
+@media (max-width:1120px){[data-level="ms"] .console{grid-template-columns:minmax(0,1fr);}}
+@media (max-width:860px){
+  [data-level="ms"] .stage{max-height:none;min-height:0;}
+  [data-level="ms"] .rail-btn{display:inline-flex;}
+  [data-level="ms"] .rail{display:none;}
+  [data-level="ms"] .rail.open{display:flex;flex-direction:column;max-height:70vh;overflow:auto;}
+  [data-level="ms"] .brand-sub,[data-level="ms"] .exam-tags{display:none;}
+  [data-level="ms"] .expo{grid-template-columns:minmax(0,1fr) auto;}
+  [data-level="ms"] .expo-lede{grid-column:1/-1;grid-row:2;white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;}
+  [data-level="ms"] .expo.open .expo-lede{display:block;}
+  .xtabs{min-width:0;overflow:hidden;}
+  .xtabs .seg,.xtabs .seg.seg-wrap{flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px;scrollbar-width:none;}
+  .xtabs .seg button,.xtabs .seg.seg-wrap button{flex:0 0 auto;max-width:62vw;}
+}
+/* predict first: the question stands above the stage, never over the apparatus */
+.askbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:10px 14px;min-height:52px;border-bottom:1px solid var(--line);
+  background:color-mix(in oklab,var(--accent) 9%,var(--ink-850,var(--ink-900)));border-radius:var(--r3) var(--r3) 0 0;}
+.askbar[hidden]{display:none;}
+.askbar + .stage{border-radius:0 !important;}
+.ask-q{margin:0;font-family:var(--sans);font-size:14.5px;line-height:1.45;color:var(--text);flex:1 1 280px;}
+.ask-row{display:flex;flex-wrap:wrap;gap:7px;}
+.mbtn.ask-opt{font-size:13.5px !important;padding:8px 14px;border-radius:9px;color:var(--text);border:1px solid var(--accent);background:color-mix(in oklab,var(--accent) 16%,var(--ink-800));}
+.mbtn.ask-opt:hover{background:color-mix(in oklab,var(--accent) 32%,var(--ink-800));}
+.mbtn.ask-skip{font-size:13px !important;padding:8px 6px;background:none;border-color:transparent;color:var(--text-2);}
+.askbar[data-ok="1"]{background:color-mix(in oklab,#4FD08A 15%,var(--ink-900));}
+.askbar[data-ok="0"]{background:color-mix(in oklab,#FFB454 15%,var(--ink-900));}
+.stage-key{display:flex;flex-wrap:wrap;gap:4px 14px;padding:8px 12px;border-top:1px solid var(--line);font-family:var(--sans);font-size:13px;color:var(--text);}
+.stage-key[hidden]{display:none;}
+.stage-key i{display:inline-grid;place-items:center;width:18px;height:18px;margin-right:6px;border-radius:50%;border:1.3px solid #E7EDFB;font:700 11px var(--sans);}
+.stage-key em{font-style:normal;color:var(--text-2);}
+[data-wait="1"]>:not(.plain){display:none;}[data-wait="0"]>.held{display:none;}.wt-held{margin:10px 0 0;font-size:13px;line-height:1.5;color:var(--text-2);}
+[data-wait="1"]>.plain{color:var(--text-2);}
+.plain{margin:0;font-family:var(--sans);font-size:15.5px;line-height:1.55;color:var(--text);}
+.deeper{margin-top:10px;}.deeper summary{cursor:pointer;font-family:var(--sans);font-size:13px;color:var(--accent);padding:4px 0;}
+.deeper[open] summary{margin-bottom:8px;}
+.lab-loading{display:grid;gap:8px;justify-items:center;align-content:center;min-height:60vh;font-family:var(--sans);text-align:center;color:var(--text-2);}
+.lab-loading b{font-size:20px;color:var(--text);}
 /* GradeNext embed: the host page carries the brand, so the framed console drops its own */
 .is-embed .topbar .brand{display:none;}
 @media (prefers-reduced-motion:reduce){ *{transition-duration:.01ms !important;animation-duration:.01ms !important;} }
@@ -386,6 +477,7 @@ input[type=range]::-moz-range-thumb{width:13px;height:13px;border-radius:50%;
         <div class="brand-sub" id="brandSub">Physics · Chemistry · Biology</div>
       </div>
     </div>
+    <button class="mbtn rail-btn" id="railBtn" aria-expanded="false" aria-controls="rail" onclick="var r=document.getElementById('rail'),o=r.classList.toggle('open');this.setAttribute('aria-expanded',o)">☰ All labs</button>
     <div class="topbar-spacer"></div>
     <div class="kbd-hint"><b>space</b>play<b>R</b>reset<b>L</b>log<b>←→</b>steps</div>
     <div class="exam-tags" id="examTags"></div>
@@ -404,6 +496,8 @@ input[type=range]::-moz-range-thumb{width:13px;height:13px;border-radius:50%;
   <script src="art-zoo.js"></script>
   <script src="render3d.js"></script>
   <script src="bench3d.js"></script>
+  <script src="three.bundle.js"></script>
+  <script src="gl3.js"></script>
   <script src="solve.js"></script>
   <script src="art-physics.js"></script>
   <script src="art-organic.js"></script>
@@ -469,6 +563,7 @@ input[type=range]::-moz-range-thumb{width:13px;height:13px;border-radius:50%;
 
 <!-- unit 6C: art-g6c*.js first, then sims-g6c-N.js in lab order -->
 <script src="art-g6c.js"></script>
+<script src="a3-g6c.js"></script>
 <script src="sims-g6c-1.js"></script>
 <script src="sims-g6c-2.js"></script>
 <script src="sims-g6c-3.js"></script>

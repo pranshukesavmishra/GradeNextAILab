@@ -1,5 +1,7 @@
 # Fast Build Plan — all of Grades 6–8 in 24–48 hours
 
+> Superseded on 2026-12-23 by `PIPELINE.md`; kept for its history and its order of units.
+
 *Written 2026-10-01 at the founder's request: finish every Grade 6, 7 and 8 topic in 24–48 hours,
 drop the slow method, raise — never lower — the quality: "high level of graphics, high level of
 work in the experiment and high level of control workings", "more controls … that make sense",

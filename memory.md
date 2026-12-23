@@ -27,7 +27,8 @@ Last updated: 2026-10-01 (v2 — the fast build: parallel unit lanes, `docs/FAST
    and §14 (the lab specification) — every new lab is built from those two.
 2. `git status --short` and `git log --oneline -5` on branch
    `claude/gradenext-smart-lab-plan-yba89q`. Verify what is on disk before trusting §9.
-3. Open `docs/FAST_BUILD_PLAN.md` and §9 below: see which unit lanes are done, running or next.
+3. Open **`docs/PIPELINE.md`** (how every lab is built, since 2026-12-23), `docs/GL3_GUIDE.md` (how it is
+   drawn) and §9 below: see which unit lanes are done, running or next.
    Lanes build from `docs/LANE_BRIEF.md`; the main session integrates (merge, full gate, `audit.mjs`,
    contact sheets, this file).
 4. Fresh container: `cd app && npm install`, and `cd smartlab && npm install` (the harness).
@@ -751,7 +752,25 @@ Environment constants (this container family):
 
 ## 9. Current status
 
-**State as of 2026-10-02 (latest):**
+**State as of 2026-12-23 (latest):** the founder restarted the work: first upgrade everything already
+built ("not that much of good quality … extremely upgrade them"), finish Grades 6–8, then Grades 3–5;
+many chats in parallel; and first a pipeline, with the quality of the experiments the best.
+- **New engine `smartlab/gl3.js`** (three.js, `three.bundle.js`): real light, shadows, glass, terrain, sky,
+  space, cutaways, a thermal camera, labels that keep off instruments, a camera that frames itself.
+- **`g6c-heat-transfer` rebuilt in it: the gold standard.** The other 31 built labs are to be rebuilt.
+- **The page for Grades 3–8**: experiments as numbered tabs above the stage, "Try this" shows only the ideas
+  of the open experiment, readable type, stage above the fold, the lab list folded away on phones.
+- **The harness runs side by side** (`harness.mjs`, `ship.mjs`, `sheet.sh`, `glshot.mjs`, `gl3-demo.mjs`).
+- **The first critic failed the first rebuild** (scores 4–5, 2026-12-23) and was right: the old model made
+  energy, and answers came before the experiment. So every old model is audited (PIPELINE stage 2), and
+  every set-up asks for a prediction first. Do not trust green tests on an old lab.
+- To build: 53 labs (6F-2…4; 7A 3, 7B 4, 7C 3, 7D 5, 7E 6, 7F 3; 8A 3, 8B 3, 8C 3, 8D 5, 8E 6, 8F 6).
+- **Release rule** (founder, 2026-12-23: "Publish passed labs"): a lab goes to the live site once it is
+  SHIP-CLEAN, the gate is green and the independent critic gives 9+ on every line; not before. Only the
+  lead session releases; lanes never do.
+- Waiting on the founder: the syllabus for Grades 3–5.
+
+**State as of 2026-10-02:**
 - **Merged from lanes**: 6B-3 Levels of Organization (`g6b-levels`), 6C-1 The Energy Chain Bench
   (`g6c-energy-chain`), 6D-1 The Water Cycle Machine (`g6d-water-cycle`), 6E-1 Climate from Weather
   (`g6e-climate`). Gate green (629 tests); integrator reviewed their sheets. Open: 6D-1 throws in the

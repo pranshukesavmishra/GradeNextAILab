@@ -1,20 +1,19 @@
 /* Control audit: static wiring check + a live click-through of every
    control on every sim, confirming the param actually moves and the
    stage keeps rendering without throwing. */
-import { chromium } from 'playwright'; import fs from 'fs';
-const body = fs.readFileSync('index.html','utf8');
-fs.writeFileSync('_preview.html','<!doctype html><html><head><meta charset="utf-8"></head><body>'+body+'</body></html>');
+import fs from 'fs'; import { launch, preview } from './harness.mjs';
+const url = preview();
 const files = fs.readdirSync('.').filter(f=>/^(sims|art|data|lab)-?.*\.js$/.test(f));
 const src = {}; files.forEach(f=>src[f]=fs.readFileSync(f,'utf8'));
 const ext = files.filter(f=>/-x\d+\.js$|^sims-extend\.js$/.test(f)).map(f=>src[f]).join('\n');
 const owner = id => files.find(f=>src[f].includes("id: '"+id+"'")) || null;
 
-const b = await chromium.launch({executablePath:'/opt/pw-browsers/chromium-1194/chrome-linux/chrome'});
+const b = await launch();
 const p = await b.newPage({viewport:{width:1500,height:1050}});
 const errs=[];
 p.on('pageerror',e=>errs.push('PAGEERROR: '+e.message));
-await p.goto('file://'+process.cwd()+'/_preview.html');
-await p.waitForTimeout(2500);
+await p.goto(url);
+await p.waitForFunction(()=>window.__R && window.__R.def,null,{timeout:30000}); await p.waitForTimeout(600); await p.evaluate(()=>window.GL3&&window.GL3.low(true));
 
 const ONLY = process.argv[2] || null;   // node audit.mjs [labId] — one lab only (ship.mjs uses this)
 const meta = await p.evaluate((only)=> (window.__REG||[]).filter(d=>!only||d.id===only).map(d=>({
