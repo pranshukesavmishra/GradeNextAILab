@@ -600,7 +600,7 @@ describe("6B-6 Stimulus, Signal, Response, Memory — the models", () => {
   });
 });
 
-describe("6B — a worked problem never marks its own printed answer wrong", () => {
+describe("6B-1, 6B-2, 6B-3, 6B-4, 6B-5, 6B-6 together — a worked problem never marks its own printed answer wrong", () => {
   type S = { p: Record<string, unknown>; t: number; cam: null };
   type Lab = { id: string; params: object; setup: (s: S) => void; step: (s: S, dt: number) => void;
     problems: { params: object; predict: { label: string; tol?: number }; measure: (s: S) => number; working: string }[] };
@@ -618,7 +618,7 @@ describe("6B — a worked problem never marks its own printed answer wrong", () 
       }, 30_000);
 });
 
-describe("6B — every quiz question explains itself, and its right answer is not always first", () => {
+describe("6B-1, 6B-2, 6B-3, 6B-4, 6B-5, 6B-6 together — every quiz question explains itself, and its right answer is not always first", () => {
   type Lab = { id: string; quiz: { q: string; options: string[]; answer: number; why?: string }[] };
   for (const d of (defs as unknown as Lab[]).filter((x) => x.id.startsWith("g6b-")))
     it(d.id, () => {
@@ -712,7 +712,7 @@ describe("6B-1 — slides, and what they do left alone", () => {
   });
 });
 
-describe("6B — nothing on the screen answers the question beside it", () => {
+describe("6B-1, 6B-2, 6B-3, 6B-4, 6B-5, 6B-6 together — nothing on the screen answers the question beside it", () => {
   type R = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
   const labs = (defs as unknown as R[]).filter((x) => x.id.startsWith("g6b-"));
   const open = (d: R, params: R, sec: number) => { const s: R = { p: { ...d.params, ...params }, t: 0, cam: null }; d.setup(s); for (let i = 0; i < sec * 20; i++) { d.step(s, 0.05); s.t += 0.05; } return s; };

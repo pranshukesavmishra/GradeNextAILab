@@ -739,6 +739,8 @@ window.InsightLab = (function () {
   }
 
   /* ---------------- runtime ---------------- */
+  /* Reset and "Predict again": setup runs with S.afresh true, so that a lab can put back what the hand left standing on the answer */
+  function again() { const S = R.S, d = R.def; S.t = 0; S.afresh = true; if (d.setup) d.setup(S); S.afresh = false; }
   const R = {
     def: null, S: null, playing: true, speed: 1, raf: 0, lastT: 0,
     stage: null, plots: [], nodes: {}, wtIndex: 0, wtShown: false, uiTimer: 0,
@@ -1064,13 +1066,15 @@ window.InsightLab = (function () {
       body.appendChild(el('div', 'wt-ask', (st.live ? '<b>Try it, then answer</b>' : '<b>Predict first</b>') + st.ask));
       if (R.wtShown) body.appendChild(el('div', 'wt-reveal', st.reveal));
       else {
-        if (R.wtHeld) body.appendChild(el('p', 'wt-held', 'The lab is waiting for your answer. It runs when you reveal ours, or when you press Play.'));
+        if (R.wtHeld) body.appendChild(el('p', 'wt-held', 'The lab is waiting for your answer. ' + (st.wait || def.stepWait || 'It runs when you reveal ours, or when you press Play.')));
         // the first step is open before it is begun: if its settings are not on the stage, it says so
         if (!R.wtBegun && R.S && Object.keys(st.params || {}).some(k => R.S.p[k] !== st.params[k])) body.appendChild(miniBtn('Start at this step', () => goStep(i), 'wide primary'));
         // an answer revealed before the step was begun takes the stage over first, unless the student has already been trying it out
         body.appendChild(miniBtn('Reveal answer', () => { if (!R.wtBegun && (!st.live || R.ask && R.ask.state === 'ask')) goStep(i); R.wtBegun = true; R.wtShown = true; if (R.wtHeld) { R.wtHeld = false; showPlaying(true); } renderWalkthrough(); }, 'wide'));
       }
     }
+    /* where the deck stands under the stage, a step sends the student up to look, and a small pill brings them back */
+    if (R.wtBegun && R.nodes.stagePanel) body.appendChild(miniBtn('See it on the stage ↑', () => seeStage(i), 'wide wt-see'));
     host.appendChild(body);
     const nav = el('div', 'wt-nav');
     const prev = miniBtn('← Back', () => goStep(i - 1));
@@ -1080,6 +1084,15 @@ window.InsightLab = (function () {
       () => goStep(i === steps.length - 1 ? 0 : i + 1), 'primary'));
     nav.appendChild(el('span', 'wt-count', (i + 1) + ' / ' + steps.length));
     host.appendChild(nav);
+  }
+  function seeStage(i) {
+    const panel = R.nodes.stagePanel, host = R.nodes.wt, soft = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+    document.querySelectorAll('.wt-back').forEach(b => b.remove());
+    panel.scrollIntoView({ block: 'start', behavior: soft });
+    const back = miniBtn('Back to step ' + (i + 1) + ' ↓', () => { back.remove(); host.scrollIntoView({ block: 'center', behavior: soft }); }, 'primary wt-back');
+    document.body.appendChild(back);
+    // it goes away by itself once the step is on the screen again, or the lab is left
+    let away = false; const eye = new IntersectionObserver(e => { const on = e[e.length - 1].isIntersecting; if (!on) away = true; if (on && away || !host.isConnected) { back.remove(); eye.disconnect(); } }); eye.observe(host);
   }
   function goStep(i) {
     const def = R.def, S = R.S, steps = def.walkthrough || [];
@@ -1362,6 +1375,7 @@ window.InsightLab = (function () {
 
     /* stage */
     const sp = el('div', 'panel stagepanel');
+    R.nodes.stagePanel = sp; document.querySelectorAll('.wt-back').forEach(b => b.remove());
     sp.dataset.d3 = def.is3D ? '1' : '0';
     const stageBox = el('div', 'stage');
     R.ask = null; R.nodes.ask = null;
@@ -1370,7 +1384,7 @@ window.InsightLab = (function () {
     R.nodes.key = el('div', 'stage-key'); R.nodes.key.hidden = true; sp.appendChild(R.nodes.key); R.keyText = '';
     if (def.stageHint) {
       /* on a phone only the hint's last part, the one about this experiment: it must not hide the bench */
-      const live = typeof def.stageHint === 'function', say = S => { const t = live ? def.stageHint(S) : def.stageHint, q = t.split(' · '); return window.innerWidth < 640 && q.length > 2 ? q[q.length - 1][0].toUpperCase() + q[q.length - 1].slice(1) : t; }, hint = el('div', 'stage-hint', say(R.S)); stageBox.appendChild(hint);
+      const live = typeof def.stageHint === 'function', say = S => { const t = live ? def.stageHint(S) || '' : def.stageHint, q = t.split(' · '); return window.innerWidth < 640 && q.length > 2 ? q[q.length - 1][0].toUpperCase() + q[q.length - 1].slice(1) : t; }, hint = el('div', 'stage-hint', say(R.S)); stageBox.appendChild(hint);
       if (live) R.liveTitles.push({ node: hint, fn: say });
       // it has done its job once the student takes hold of the stage
       stageBox.addEventListener('pointerdown', () => hint.classList.add('done'), { once: true });
@@ -1381,7 +1395,7 @@ window.InsightLab = (function () {
     R.nodes.playBtn = playBtn;
     tp.appendChild(playBtn);
     tp.appendChild(miniBtn('↺ Reset', () => {
-      R.S.t = 0; if (def.setup) def.setup(R.S); askNow(); syncUI();
+      again(); askNow(); syncUI();
     }));
     if (def.is3D) tp.appendChild(miniBtn('⌖ View', () => { if (R.S.cam) R.S.cam.reset(); }));
     tp.appendChild(miniBtn('⛶ Full', () => {
@@ -1631,7 +1645,7 @@ window.InsightLab = (function () {
       row.appendChild(miniBtn(askVal(R.def.skipWord) || 'Just run it', () => setPlaying(true), 'ask-skip')); host.appendChild(row);
     } else if (A.state === 'again') {
       const row = el('div', 'ask-row'); row.appendChild(el('p', 'ask-q', 'You changed the experiment.'));
-      row.appendChild(miniBtn('Predict again', () => { S.t = 0; if (R.def.setup) R.def.setup(S); askNow(); syncUI(); }, 'ask-opt')); row.appendChild(miniBtn('Just watch', () => { A.state = 'skip'; drawAsk(); }, 'ask-skip')); host.appendChild(row);
+      row.appendChild(miniBtn('Predict again', () => { again(); askNow(); syncUI(); }, 'ask-opt')); row.appendChild(miniBtn('Just watch', () => { A.state = 'skip'; drawAsk(); }, 'ask-skip')); host.appendChild(row);
     } else if (A.state === 'run') host.appendChild(el('p', 'ask-q', 'You predicted <b>' + A.said + '</b>. ' + (val(A.P.now) || 'Watch what happens.')));
     else {
       const right = val(A.P.answer), ok = right === A.guess; host.dataset.ok = ok ? '1' : '0';
@@ -1816,7 +1830,7 @@ window.InsightLab = (function () {
       e.preventDefault();
       setPlaying(!R.playing);
     } else if (e.key === 'r' || e.key === 'R') {
-      R.S.t = 0; if (R.def.setup) R.def.setup(R.S); askNow(); syncUI();
+      again(); askNow(); syncUI();
     } else if (e.key === 'ArrowRight' && R.nodes.wt) { goStep(R.wtIndex + 1); }
     else if (e.key === 'ArrowLeft' && R.nodes.wt) { goStep(R.wtIndex - 1); }
     else if (e.key === 'l' || e.key === 'L') { recordRow(); }
