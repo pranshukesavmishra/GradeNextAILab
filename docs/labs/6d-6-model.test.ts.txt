@@ -1,0 +1,156 @@
+/* The models of 6D-6, for app/src/curriculum/ms/g6d.test.ts. L.models['g6d-california'] must carry every name in the type below. */
+describe("6D-6 California's Weather Machine — the models", () => {
+  type Place = { name: string; x: number; z: number; hi: number[]; lo: number[]; T: number[]; rain: number[] };
+  type Km = { x: number; z: number; ground: number; T: number; g: number; cloud: number; rh: number; lost: number; mountain: number; own: number; rain: number; snow: boolean };
+  type Storm = { rows: Km[]; start: number; end: number; lost: number };
+  type Spot = { T: number; sky: string; foot: number | null; z: number; d: number; above: boolean };
+  type Climate = { T: number[]; rain: number[]; year: number; swing: number; warmest: number; coolest: number };
+  type Change = { T: number; rain: number; swing: number; times: number };
+  const M = engine.InsightLab.models["g6d-california"] as unknown as {
+    MONTHS: string[]; KEYS: string[]; PLACES: Record<string, Place>; PEAK: { z: number }; COMPARE: Record<string, { x: number; T: number[]; hi7: number; lo7: number; hi1: number; rain: number }>; cloudLapse: (T: number, z: number) => number; fullAt: (T: number, z: number) => number; hPaAt: (z: number) => number; levelSun: (e: number) => number; lineZ: (x: number, o?: P) => number; roadZ: (x: number) => number; recT: (k: string, m: number, h: number) => number;
+    airAt: (p: P, x: number, z?: number) => number; carT: (p: P) => number; seaShare: (x: number) => number; runsOut: number; coastGap: (p: P) => number; coastAnswer: (p: P) => string; coastClear: (p: P) => boolean; askHour: (p: P) => number; driveDone: (x: number) => boolean;
+    TAM: number; SPOTS: Record<string, { x: number; y: number }>; bayZ: (x: number, y: number) => number; cloudFoot: (T: number) => number; fogDay: (p: P) => { book: Record<string, number> }; prepareFog: (p: P) => boolean; fogRow: (p: P, h: number) => ArrayLike<number>; airUp: (p: P, z: number) => number; fogAt: (p: P, x: number, y: number, h: number) => Spot; fogSpot: (p: P, k: string, h?: number) => Spot; clearsAt: (p: P, k: string) => number | null; street: (p: P) => number; hikeGap: (p: P) => number; hikeAnswer: (p: P) => string; hikeClear: (p: P) => boolean; askJump: (p: P) => number; askLid: (p: P) => number; towerAnswer: (p: P) => string; towerClear: (p: P) => boolean; fogDone: (h: number) => boolean; hikeDone: (z: number) => boolean;
+    STORM: { air: number }; stormRun: (p: P) => Storm; stormAt: (p: P, x: number) => Km; rainOf: (p: P, k: string) => number; inStorm: (mm: number) => number; rainAnswer: (p: P) => string; rainClear: (p: P) => boolean; askCrest: (p: P) => number; stormDone: (x: number, p: P) => boolean;
+    FLOORS: number[]; steep: (p: P) => number; columnT: (p: P, z: number) => number; floorT: (p: P) => number; digAnswer: (p: P) => string; digClear: (p: P) => boolean; askFloor: (p: P) => number; bagT: (p: P, z: number) => number; bagSize: (p: P, z: number) => number; panDay: (p: P) => { T: number[]; book: Record<string, number>; evap: number }; panT: (p: P, h?: number) => number; poolGap: (p: P) => number; poolAnswer: (p: P) => string; digDone: (t: number) => boolean;
+    BUOY: number[]; LAYERS: number[]; seaYear: (layer?: number) => number[]; offSea: (turn: number) => number; windFrom: (turn: number) => number; sfYear: (p: P) => number[]; swingOf: (T: number[]) => number; warmest: (T: number[]) => number; pacificGap: (p: P) => number; pacificAnswer: (p: P) => string; pacificClear: (p: P) => boolean; askTurn: (p: P) => number; yearDone: (m: number) => boolean;
+    SWITCHES: string[]; ALLON: P; off: (s: string) => P; climate: (k: string, p?: P) => Climate; change: (k: string, p: P) => Change; biggest: (k: string, what: string) => string; cardAnswer: (p: P) => string; hang: (p: P, pin: string) => boolean; hungDone: (n: number) => boolean; snowYear: (z: number, p?: P) => number[]; greenYear: (k: string, p?: P) => number[];
+  };
+  const finite = (o: unknown): boolean => (typeof o === "number" ? Number.isFinite(o) : o && typeof o === "object" ? Object.values(o).every(finite) : true);
+  const sum = (a: number[]) => a.reduce((s, v) => s + v, 0), near = (a: number, b: number, by: number) => expect(Math.abs(a - b)).toBeLessThan(by), up = (a: number[], by = 0) => { for (let i = 1; i < a.length; i++) expect(a[i]).toBeGreaterThan(a[i - 1] - by); };
+  const twelve = Array.from({ length: 12 }, (_, m) => m), JAN = 0, JUL = 6;
+
+  /* ---- the records ---- */
+  it("carries NOAA's own normals, 1991-2020: yearly rain, July and January, and not the old lab's table", () => {
+    for (const [k, rain, jul, jan, hi] of [["sf", 581, 15.7, 11.2, 19.1], ["sac", 461, 24.4, 8.7, 33.7], ["blue", 1586, 21.2, 4.7, 25.4], ["bishop", 123, 25.7, 4.4, 37.6], ["dv", 56, 40.1, 12.7, 47.4]] as [string, number, number, number, number][]) {
+      const P = M.PLACES[k]; near(sum(P.rain), rain, 1); expect(P.T[JUL]).toBe(jul); expect(P.T[JAN]).toBe(jan); expect(P.hi[JUL]).toBe(hi); for (const m of twelve) near((P.hi[m] + P.lo[m]) / 2, P.T[m], 0.11); near(M.lineZ(P.x), P.z, 0.5);
+    }
+    expect(M.recT("dv", JUL, 15)).toBeCloseTo(47.4, 6); expect(M.recT("dv", JUL, 5)).toBeCloseTo(32.8, 6); expect(M.MONTHS[M.warmest(M.PLACES.sf.T)]).toBe("September");
+  });
+
+  /* ---- coastal ---- */
+  it("draws the drive through the records, and lands within 2 °C of four towns on the way", () => {
+    for (const month of twelve) for (const hour of [0, 5, 10, 15, 20]) for (const k of M.KEYS) near(M.airAt({ month, hour }, M.PLACES[k].x), M.recT(k, month, hour), 0.05);
+    for (const k of ["berkeley", "concord", "fairfield", "davis"]) { const c = M.COMPARE[k]; near(M.airAt({ month: JUL, hour: 15 }, c.x), c.hi7, 2); near(M.airAt({ month: JUL, hour: 5 }, c.x), c.lo7, 2); near(M.airAt({ month: JAN, hour: 15 }, c.x), c.hi1, 1.3); }
+    for (const month of twelve) for (let hour = 0; hour < 24; hour++) { const T = Array.from({ length: 386 }, (_, x) => M.airAt({ month, hour }, x)); expect(finite(T)).toBe(true); expect(Math.min(...T)).toBeGreaterThan(-20); expect(Math.max(...T)).toBeLessThan(48); expect(Math.max(...T.slice(1).map((v, i) => Math.abs(v - T[i])))).toBeLessThan(3.5); }
+    const road = Array.from({ length: 121 }, (_, i) => M.airAt({ month: JUL, hour: 15 }, 5 + i)); up(road); expect(M.carT({ month: JUL, hour: 15, car: 5 })).toBeCloseTo(19.1, 1); expect(M.roadZ(22)).toBeLessThan(60); expect(M.lineZ(22)).toBe(500);
+    expect(M.runsOut).toBeGreaterThan(60); expect(M.runsOut).toBeLessThan(80); expect(M.seaShare(0)).toBe(1); expect(M.seaShare(125)).toBeLessThan(0.02);
+  });
+
+  it("answers the drive: much warmer on a July afternoon, the same on a January one, colder at a January dawn; never asked on a border", () => {
+    const at = (month: number, hour: number) => M.coastAnswer({ month, hour }); expect(at(JUL, 15)).toBe("much"); expect(at(JUL, 5)).toBe("little"); expect(at(JAN, 15)).toBe("same"); expect(at(JAN, 5)).toBe("colder"); near(M.coastGap({ month: JUL, hour: 15 }), 14.6, 0.05); near(M.coastGap({ month: JAN, hour: 15 }), -1, 0.05);
+    for (const [month, hour] of [[JUL, 15], [JAN, 15], [JUL, 5], [JAN, 5]]) expect(M.coastClear({ month, hour })).toBe(true);
+    for (const month of twelve) for (let hour = 0; hour < 24; hour++) { const h = M.askHour({ month, hour }); expect(M.coastClear({ month, hour: h })).toBe(true); expect(Math.abs(h - hour)).toBeLessThan(6); }
+    expect(M.driveDone(125)).toBe(true); expect(M.driveDone(100)).toBe(false);
+  });
+
+  /* ---- fog ---- */
+  const fog = { lid: 450, jump: 12, sea: 11.5, hour: 7, hiker: 0 }, fogs = [100, 450, 1000].flatMap(lid => [2, 16].flatMap(jump => [9, 16].map(sea => ({ ...fog, lid, jump, sea }))));
+  it("accounts for the heat the sea air picks up over the land, at all corners, and stays finite everywhere", () => {
+    const all: boolean[] = []; for (const p of [fog, ...fogs]) { const b = M.fogDay(p).book; expect(Math.abs(b.sun - b.off - b.out - (b.has - b.had)) / b.sun).toBeLessThan(1e-9); expect(b.sun).toBeGreaterThan(b.off * 5); for (let h = 5; h <= 20; h += 3) for (let x = -12; x <= 58; x += 5) for (let y = -36; y <= 36; y += 6) { const s = M.fogAt(p, x, y, h); all.push(s.T > 5 && s.T < 42 && ["fog", "grey", "sun"].includes(s.sky)); } } expect(all.every(Boolean)).toBe(true); expect(all.length).toBeGreaterThan(10000);
+  });
+
+  it("gives a usual July afternoon from the beach to Concord, with the usual sea (13 °C) and lid (430 m, 12.5 °C)", () => {
+    const p = { ...fog, sea: 13, lid: 430, jump: 12.5 }; for (const [k, T] of [["beach", 16.6], ["downtown", 19.1], ["berkeley", 23.4], ["concord", 31.1]] as [string, number][]) near(M.fogSpot(p, k, 15).T, T, 2.1);
+    near(M.airUp(p, M.TAM), 21.2, 2.5);                                                         // 493 balloons from Oakland at 5 am in July: 21.2 °C at 784 m on average
+    expect(M.fogSpot(fog, "downtown", 14).T).toBeLessThan(19.1);                               // colder sea than usual: no warmer than a usual day
+  });
+
+  it("burns off inland first and never at the beach; a higher lid clears later; a cold sea makes fog and a warm one hardly any", () => {
+    const t = (p: P, k: string) => M.clearsAt(p, k) ?? 99; expect(t(fog, "concord")).toBeLessThan(t(fog, "berkeley")); expect(t(fog, "berkeley")).toBeLessThan(t(fog, "downtown")); expect(M.clearsAt(fog, "beach")).toBeNull(); expect(M.clearsAt(fog, "bridge")).toBeNull();
+    for (const k of ["beach", "bridge", "downtown", "berkeley", "concord"]) expect(M.fogSpot(fog, k, 7).sky).toBe("fog");
+    for (const k of ["downtown", "concord"]) { let last = 0; for (const lid of [200, 300, 450, 600, 800, 1000]) { const c = t({ ...fog, lid }, k); expect(c).toBeGreaterThanOrEqual(last); last = c; } expect(last).toBeGreaterThan(12); }
+    expect(M.fogSpot({ ...fog, sea: 13 }, "bridge", 6).sky).toBe("grey"); expect(t({ ...fog, sea: 16 }, "downtown")).toBeLessThan(7); expect(M.cloudFoot(16)).toBeCloseTo(437.5, 6);
+    expect(M.fogSpot({ ...fog, lid: 100 }, "berkeley", 7).sky).toBe("sun"); expect(M.fogSpot({ ...fog, lid: 900 }, "berkeley", 12).sky).not.toBe("sun"); expect(M.fogSpot(fog, "beach", 20).T).toBeLessThan(12);
+    let top = 0; for (let x = 0; x < 8; x += 0.1) for (let y = 6; y < 16; y += 0.1) top = Math.max(top, M.bayZ(x, y)); near(top, M.TAM, 3);
+  });
+
+  it("finds the hiker warmer above the lid, colder inside the cool layer, and about the same under a weak lid", () => {
+    const at = (o: P) => M.hikeAnswer({ ...fog, ...o }); expect(at({})).toBe("warmer"); expect(at({ lid: 180 })).toBe("warmer"); expect(at({ lid: 900 })).toBe("colder"); expect(at({ jump: 5 })).toBe("same"); expect(at({ jump: 2 })).toBe("colder"); expect(at({ jump: 16 })).toBe("warmer"); near(M.street(fog), 12, 0.6); near(M.hikeGap(fog), 7, 0.6);
+    for (const o of [{}, { lid: 180 }, { lid: 900 }]) expect(M.hikeClear({ ...fog, ...o })).toBe(true); up([2, 4, 8, 12, 16].map(jump => M.hikeGap({ ...fog, jump })));
+    for (const lid of [100, 230, 450, 700, 790, 1000]) for (let jump = 2; jump <= 16; jump += 2) { const p = { ...fog, lid, jump }; if (Math.abs(lid - M.TAM) >= 25) expect(M.hikeClear({ ...p, jump: M.askJump(p) })).toBe(true); const q = { ...p, lid: M.askLid(p) }; if (q.lid) { expect(M.towerClear(q)).toBe(true); expect(M.hikeClear(q)).toBe(true); } }
+    for (let z = 0; z < 440; z += 20) expect(M.airUp(fog, z + 9)).toBeLessThan(M.airUp(fog, z)); expect(M.airUp(fog, 460) - M.airUp(fog, 440)).toBeGreaterThan(10);
+  });
+
+  it("shows the towers above a low lid only, the road's lamps under a raised cloud, and everything when there is no cloud", () => {
+    const at = (o: P) => M.towerAnswer({ ...fog, ...o }); expect(at({ lid: 180 })).toBe("tops"); expect(at({ lid: 160 })).toBe("tops"); expect(at({})).toBe("nothing"); expect(at({ lid: 900 })).toBe("nothing"); expect(at({ sea: 14 })).toBe("road"); expect(at({ sea: 16, lid: 300 })).toBe("all");
+    for (const o of [{}, { lid: 180 }, { lid: 900 }]) expect(M.towerClear({ ...fog, ...o })).toBe(true); expect(M.fogDone(20)).toBe(true); expect(M.fogDone(12)).toBe(false); expect(M.hikeDone(784)).toBe(true); expect(M.hikeDone(700)).toBe(false);
+    const p = { ...fog, lid: 330, sea: 10.5 }; let calls = 0; while (!M.prepareFog(p) && calls < 9) calls++; expect(calls).toBeLessThan(3); const row = M.fogRow(fog, 14); for (let d = 1; d < 100; d++) expect(row[d]).toBeGreaterThan(row[d - 1] - 0.5); near(M.fogSpot(fog, "concord", 14).T, row[42], 0.3);
+  });
+
+  /* ---- rainshadow ---- */
+  const storm = { crest: 2800, from: "west", T0: 11, rh: 92 }, storms = [300, 1000, 2800, 4000].flatMap(crest => ["west", "east"].flatMap(from => [5, 16].flatMap(T0 => [60, 100].map(rh => ({ crest, from, T0, rh })))));
+  it("loses not one gram: what the kilogram drops is what the slopes catch, and the heat of condensing stays in the air", () => {
+    for (const p of storms) { const r = M.stormRun(p); expect(finite(r)).toBe(true); near(r.start, r.end + r.lost, 1e-9); near(sum(r.rows.map(k => k.mountain)), r.lost / 1000 * M.STORM.air, 1e-6 * M.STORM.air); expect(r.rows.every(k => k.g > 0 && k.cloud >= 0 && k.rain >= 0 && k.rh < 100.01 && k.T > -35 && k.T < 40)).toBe(true); }
+    const b = M.stormAt(storm, 330), a = M.stormAt(storm, 0); near(b.T, a.T - 9.8 * (b.z - a.z) / 1000 + 2.5e6 / 1005 * (b.lost + b.cloud) / 1000, 0.4);      // colder for the climb, warmer for the rain it left behind
+  });
+
+  it("repeats the five rain records within 5 %, and the balloons' 48 % of the vapour lost over the Sierra, which was not used to set it", () => {
+    for (const k of M.KEYS) near(M.rainOf({ ...storm, far: true }, k) / sum(M.PLACES[k].rain), 1, 0.05); const w = M.stormRun(storm).rows, dry = 1 - (w[330].g + w[330].cloud) / (w[205].g + w[205].cloud); near(dry, 0.48, 0.05);
+    near(M.rainOf(storm, "blue") / M.rainOf(storm, "bishop"), 13, 1); near(w[0].g, 7.5, 0.05); near(w[330].g, 3.6, 0.05); near(w[330].T, 8.8, 0.3); const upside = w.find(r => r.x > 215 && r.z >= 1238) as Km; expect(upside.T).toBeLessThan(5); expect(w[275].snow).toBe(true); expect(w[125].snow).toBe(false); near(M.inStorm(1586), 69, 1);
+  });
+
+  it("makes no metres of rain at Bishop when the Sierra is worn down, and moves the desert when the storm comes from the east", () => {
+    const low = { ...storm, crest: 300 }; expect(M.rainOf(low, "bishop")).toBeLessThan(600); near(M.rainOf(low, "blue") / M.rainOf(low, "bishop"), 1, 0.1); near(M.rainOf(low, "bishop") / M.rainOf(low, "sac"), 1, 0.15);
+    const east = { ...storm, from: "east" }; expect(M.rainOf(east, "bishop")).toBeGreaterThan(8 * M.rainOf(east, "blue")); expect(M.rainOf(east, "sf")).toBeLessThan(100); near(M.stormRun(east).start, M.stormRun(storm).start, 0.1); near(M.stormRun(east).lost, M.stormRun(storm).lost, 0.2);      // the same air, the same climb, the same loss
+    up([300, 700, 1200, 2000, 2800, 4000].map(crest => M.rainOf({ ...storm, crest }, "blue"))); up([4000, 2800, 2000, 1200, 700, 300].map(crest => M.rainOf({ ...storm, crest }, "bishop"))); up([5, 8, 11, 14, 16].map(T0 => M.rainOf({ ...storm, T0 }, "blue"))); up([60, 70, 80, 92, 100].map(rh => M.rainOf({ ...storm, rh }, "blue")));
+  });
+
+  it("answers the storm question from the state, with room to spare at the presets", () => {
+    expect(M.rainAnswer(storm)).toBe("blue"); expect(M.rainAnswer({ ...storm, from: "east" })).toBe("bishop"); expect(M.rainAnswer({ ...storm, crest: 300 })).toBe("same"); expect(M.rainAnswer({ ...storm, crest: 4000 })).toBe("blue"); for (const p of storms) expect(M.rainAnswer(p)).not.toBe("neither");
+    for (const o of [{}, { from: "east" }, { crest: 300 }]) expect(M.rainClear({ ...storm, ...o })).toBe(true); for (const from of ["west", "east"]) for (let crest = 300; crest <= 4000; crest += 100) { const c = M.askCrest({ ...storm, from, crest }); expect(M.rainClear({ ...storm, from, crest: c })).toBe(true); expect(Math.abs(c - crest)).toBeLessThan(500); }
+    expect(M.stormDone(385, storm)).toBe(true); expect(M.stormDone(0, storm)).toBe(false); expect(M.stormDone(0, { from: "east" })).toBe(true); expect(M.stormDone(385, { from: "east" })).toBe(false);
+  });
+
+  /* ---- deserts ---- */
+  const dv = { floor: -86, water: 0, month: JUL, hour: 15 };
+  it("warms 9.8 °C for each km down on a July afternoon, as the balloons over Las Vegas do, and never steeper", () => {
+    expect(M.steep(dv)).toBeCloseTo(9.8, 6); near(M.columnT(dv, M.PEAK.z), 12.3, 2); near(M.floorT(dv), 47.7, 0.1); near(M.floorT({ ...dv, floor: -1000 }), 56.6, 0.2); near(M.floorT(dv) - M.floorT({ ...dv, floor: 914 }), 9.8, 0.01);
+    for (const month of twelve) for (let hour = 0; hour < 24; hour++) { const s = M.steep({ month, hour }); expect(s).toBeGreaterThan(1); expect(s).toBeLessThanOrEqual(9.8); up([1500, 1000, 500, 0, -500, -1000].map(floor => M.floorT({ month, hour, floor }))); }
+    near(M.bagT(dv, -86), M.floorT(dv), 0.1); expect(M.bagT({ ...dv, month: JAN }, -86)).toBeGreaterThan(M.floorT({ ...dv, month: JAN })); expect(M.bagSize(dv, M.PEAK.z)).toBeCloseTo(1, 6); near(M.bagSize(dv, -86), 0.73, 0.02); near(M.hPaAt(0), 1013.25, 0.01);
+    near(M.columnT(dv, 584), M.COMPARE.daggett.hi7, 1.5); near(M.columnT(dv, 128), M.COMPARE.palmsprings.hi7, 3.5);      // other deserts, not used to set it
+  });
+
+  it("keeps the heat books of the salt and the lake, and dries up a lake at the rate the Park gives: about 3.8 m a year", () => {
+    // the Park's 150 inches a year were seen in a search summary only
+    for (const floor of [-1000, -86, 1500]) for (const month of [JAN, JUL]) for (const water of [0, 1, 30, 100]) { const r = M.panDay({ floor, month, water }), b = r.book; expect(finite(r)).toBe(true); expect(Math.abs(b.sun - b.glow - b.air - b.vapour - b.down - b.gain) / b.sun).toBeLessThan(1e-6); expect(Math.abs(b.gain) / b.sun).toBeLessThan(0.02); expect(Math.max(...r.T)).toBeLessThan(93.9); expect(Math.min(...r.T)).toBeGreaterThan(-15); if (!water) near(r.evap, 0, 1e-9); }
+    near(sum(twelve.map(month => 30.4 * M.panDay({ ...dv, month, water: 30 }).evap)), 3810, 400);
+  });
+
+  it("answers both desert questions: deeper is hotter, higher is cooler, any water is cooler at 3 pm, none is the same", () => {
+    const at = (floor: number) => M.digAnswer({ ...dv, floor }); expect(at(-1000)).toBe("hotter"); expect(at(-86)).toBe("same"); expect(at(1500)).toBe("cooler"); expect(at(914)).toBe("cooler"); for (const month of twelve) for (let hour = 0; hour < 24; hour++) for (const floor of M.FLOORS) expect(M.digClear({ month, hour, floor: M.askFloor({ month, hour, floor }) })).toBe(true);
+    for (const floor of [-1000, -86, 914]) expect(M.digClear({ ...dv, floor })).toBe(true); for (const month of twelve) for (const water of [1, 5, 30, 100]) expect(M.poolAnswer({ ...dv, month, water })).toBe("cooler"); expect(M.poolAnswer(dv)).toBe("same"); expect(M.poolGap({ ...dv, water: 30 })).toBeLessThan(-20); expect(M.panT(dv)).toBeGreaterThan(M.floorT(dv) + 5); expect(M.digDone(2)).toBe(true); expect(M.digDone(1)).toBe(false);
+  });
+
+  /* ---- pacific ---- */
+  const pac = { turn: 0, layer: 50 };
+  it("gives San Francisco its own year with the wind off the sea, and an inland one with the wind off the land", () => {
+    M.sfYear(pac).forEach((T, m) => near(T, M.PLACES.sf.T[m], 1e-9)); M.seaYear().forEach((T, m) => near(T, M.BUOY[m], 1e-9)); expect(M.warmest(M.sfYear(pac))).toBe(8); const land = M.sfYear({ turn: 180, layer: 50 }); expect(M.warmest(land)).toBe(JUL); near(M.swingOf(land), 16.5, 0.3); expect(M.swingOf(land)).toBeLessThan(M.swingOf(M.COMPARE.norfolk.T)); expect(M.swingOf(M.COMPARE.norfolk.T)).toBeGreaterThan(3 * M.swingOf(M.PLACES.sf.T));
+    for (const layer of M.LAYERS) { const s = Array.from({ length: 13 }, (_, i) => M.swingOf(M.sfYear({ turn: i * 15, layer }))); expect(finite(s)).toBe(true); up(s, 1e-9); } up([200, 100, 50, 20, 10, 5].map(layer => M.swingOf(M.seaYear(layer)))); up([180, 135, 90, 45, 0].map(M.offSea)); expect(M.offSea(0)).toBe(1); expect(M.offSea(90)).toBeCloseTo(0.5, 2); expect(M.windFrom(0)).toBe(270); expect(M.windFrom(180)).toBe(90);
+  });
+
+  it("answers the wind question: just as now, further apart, and closer together only with a very deep stirred sea", () => {
+    const at = (turn: number, layer = 50) => M.pacificAnswer({ turn, layer }); expect(at(0)).toBe("same"); expect(at(45)).toBe("same"); expect(at(90)).toBe("apart"); expect(at(180)).toBe("apart"); expect(at(0, 200)).toBe("closer"); expect(at(0, 5)).toBe("apart"); for (const turn of [0, 90, 180]) expect(M.pacificClear({ turn, layer: 50 })).toBe(true);
+    for (const layer of M.LAYERS) for (let turn = 0; turn <= 180; turn += 15) { const t = M.askTurn({ turn, layer }); expect(M.pacificClear({ turn: t, layer })).toBe(true); expect(Math.abs(t - turn)).toBeLessThan(31); } expect(M.yearDone(12)).toBe(true); expect(M.yearDone(11)).toBe(false);
+  });
+
+  /* ---- together ---- */
+  it("reads the real records with every switch on, for five cards that differ", () => {
+    for (const k of M.KEYS) { const c = M.climate(k, M.ALLON); c.T.forEach((T, m) => near(T, M.PLACES[k].T[m], 1e-9)); near(c.year, sum(M.PLACES[k].rain), 1e-6); } expect([1, 2, 3, 4, 5].map(card => M.cardAnswer({ card }))).toEqual(M.KEYS); expect(M.hang({ card: 1 }, "sf")).toBe(true); expect(M.hang({ card: 1 }, "dv")).toBe(false); expect(M.hungDone(5)).toBe(true); expect(M.hungDone(4)).toBe(false);
+    for (const a of M.KEYS) for (const b of M.KEYS) if (a !== b) { const x = M.climate(a), y = M.climate(b); expect(Math.abs(x.T[JUL] - y.T[JUL]) > 4 || Math.max(x.year / y.year, y.year / x.year) > 2).toBe(true); }
+  });
+
+  it("breaks the machine one cause at a time, each with its own victims", () => {
+    const d = (k: string, s: string) => M.change(k, M.off(s)); near(M.climate("sf", M.off("wind")).swing, M.swingOf(M.sfYear({ turn: 180, layer: 50 })), 0.3); expect(d("sf", "wind").T).toBeGreaterThan(8); expect(M.biggest("sf", "T")).toBe("wind"); expect(M.biggest("bishop", "T")).toBe("mountains"); expect(M.biggest("bishop", "rain")).toBe("mountains"); near(d("dv", "wind").T, 0, 0.05); near(d("dv", "cold").T, 0, 0.05);
+    expect(d("sf", "cold").T).toBeGreaterThan(5); near(d("sac", "cold").T, 0, 0.3); expect(d("bishop", "mountains").times).toBeGreaterThan(3); expect(d("blue", "mountains").times).toBeLessThan(0.45); expect(d("blue", "mountains").T).toBeGreaterThan(8); expect(d("dv", "mountains").T).toBeLessThan(-3);
+    near(M.climate("sf", M.off("high")).year, M.COMPARE.norfolk.rain, 150);                    // storms all year: as much rain as Norfolk really has
+    near(M.PLACES.dv.hi[JUL] + d("dv", "mountains").T, M.COMPARE.redding.hi7, 5);               // a low valley with winter rain comes out near a real one: Redding, 37.7 °C
+    for (let i = 0; i < 16; i++) { const p = Object.fromEntries(M.SWITCHES.map((s, j) => [s, !(i >> j & 1)])); for (const k of M.KEYS) { const c = M.climate(k, p); expect(finite(c)).toBe(true); for (const T of c.T) { expect(T).toBeGreaterThan(-10); expect(T).toBeLessThan(45); } for (const r of c.rain) expect(r).toBeGreaterThanOrEqual(0); expect(finite([M.snowYear(2800, p), M.greenYear(k, p)])).toBe(true); } }
+    const snow = M.snowYear(2800); expect(Math.max(...snow)).toBeGreaterThan(300); expect(Math.min(...snow)).toBe(0); expect(snow.indexOf(Math.max(...snow))).toBe(3); const g = M.greenYear("sac"); expect(g[2]).toBeGreaterThan(0.9); expect(g[JUL]).toBeLessThan(0.15); expect(Math.max(...M.greenYear("dv"))).toBeLessThan(0.3);
+  });
+
+  it("agrees with every worked problem and step of the sheet, as corrected in its section 9", () => {
+    const P = M.PLACES; near((P.sac.hi[JUL] - P.sf.hi[JUL]) / 12, 1.2, 0.05); near((227 - 160) / 227, 0.3, 0.01); near(1586 / 123, 13, 0.2); near(P.bishop.hi[JAN] - P.bishop.lo[JAN], 18.2, 0.05); near(M.swingOf(M.COMPARE.norfolk.T) / M.swingOf(P.sf.T), 3.6, 0.05); near(P.sac.T[JUL], P.bishop.T[JUL], 1.5);
+    const w = M.stormRun(storm); near((w.rows[0].g - w.rows[330].g) / w.rows[0].g, 0.52, 0.01); near(14 + 9.8 * 3.45, M.floorT(dv), 0.3); near(M.floorT({ ...dv, floor: 914 }), 38, 0.2); expect(M.floorT({ ...dv, floor: 914 })).toBeLessThan(M.COMPARE.palmsprings.hi7); near(M.floorT({ ...dv, month: JAN, hour: 5 }), 6, 0.6);
+    near(M.poolGap({ ...dv, water: 30 }), -30, 3); near(M.panT({ ...dv, water: 30 }), 30, 2); near(M.recT("sf", JUL, 15), 19.1, 0.01); near(M.airAt({ month: JUL, hour: 15 }, 20), 25, 0.5);
+  });
+});

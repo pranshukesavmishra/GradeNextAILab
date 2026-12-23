@@ -29,12 +29,12 @@ export const LABS_6D: MsLab[] = [
     id: "g6d-weather-station", grade: 6, unit: "D", topics: ["D3"], subject: "earth",
     name: "The Weather Station",
     setups: [
-      { value: "temperature", label: "The thermometer: in the screen or in the sun?", teaches: ["D3.1"] },
-      { value: "barometer", label: "The aneroid barometer and the falling glass", teaches: ["D3.2"] },
-      { value: "humidity", label: "Wet and dry bulbs: the psychrometer", teaches: ["D3.3"] },
-      { value: "precipitation", label: "Rain gauges, and the rain they miss", teaches: ["D3.4"] },
-      { value: "wind", label: "Cups and a vane", teaches: ["D3.5"] },
-      { value: "station", label: "Four days at the station", teaches: ["D3.6"] },
+      { value: "temperature", label: "How hot is the air, really?", teaches: ["D3.1"] },
+      { value: "barometer", label: "What does a falling needle mean?", teaches: ["D3.2"] },
+      { value: "humidity", label: "Why does a cold can drip?", teaches: ["D3.3"] },
+      { value: "precipitation", label: "How deep is today’s rain?", teaches: ["D3.4"] },
+      { value: "wind", label: "Where will the balloon drift?", teaches: ["D3.5"] },
+      { value: "station", label: "Can you name the hidden weather?", teaches: ["D3.6"] },
     ],
   },
   {

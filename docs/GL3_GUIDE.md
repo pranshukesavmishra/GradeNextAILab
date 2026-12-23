@@ -19,6 +19,8 @@ function drawRods(S, g) {
        view: { theta: -1.4, phi: .4 } });              // home angle: −π/2 is straight on
   G.draw(g, S, sc, { bg: '#141A24' });
   G.handle(g, S, [x, y, z], 'rod');                    // gold ring → def.onDrag(S, { id, x, y })
+  // a ring on a straight rail from a to b, in onDrag: S.u = clamp(GL3.along(S, e, a, b), 0, 1). Never share out the screen line
+  // evenly: in perspective the ring then runs away from the finger
   G.labels(g, S, [{ at: [.5, 0, .1], text: 'copper', sub: '8.9 cm', side: 'r' }]);
   K0.header(g, 'The finding, with its number', 'the conditions');
 }
@@ -35,7 +37,16 @@ before (`frame` then aims it for any screen shape; the student's own orbit is ne
 - Pale bench (the default) for objects and shadows; `top: 'slate', room: .1–.35` when the subject is
   light, flame or glow. Additive glows vanish on a bright background.
 - Keep the scene 0.1–5 units across, whatever a unit stands for, and state the scale.
-- Drag: project two points of the rail with `G.at` and solve for the parameter (see `onDrag` in 6C-3).
+- Drag: `GL3.along` (above) for a ring on a rail. A paused stage must still obey the hand: step the lab a little in `onDrag`.
+- A button on the stage that stands for a control of the deck: `L.set(S, key, value)`. It does all the control itself
+  does (onChange, setup, the deck laid out again) and says false while that control rests.
+- `off: S => S.running ? 'Wait until the ball has landed' : ''` on a control rests it while it cannot act, with its reason in
+  sight. A control that does nothing and does not say so is a fault.
+- `setup(S)` is also what Reset and "Predict again" call, while `S.p` keeps what the hand last moved. Put back there whatever
+  would let the stage answer the new question already (a year, a place, a plug left in). studentchk AFRESH looks for it.
+  During those two calls `S.afresh` is true (not when a tab or a "Try this" opens), if you need to tell them apart.
+- `S.t` is the engine's own clock: it already counts. A lab that adds to it runs at the wrong speed and no check fails. Keep your
+  clock under another name (`S.ta`).
 - Give the tests nothing new: all randomness seeded, no `Date`, no `Math.random`.
 
 ## 2. Materials — `K.mat(name, overrides)` or the name itself
@@ -103,3 +114,10 @@ A label's `side` may also be an angle in radians (−1.57 is up).
 has been free for 2.5 seconds. If something will appear later (an arrow, a flame), give its largest box to `avoid` from the start.
 **`P.tag(x, y, text, colour, align, dy, off)`**: `off` is the radius of the dot being named, so the gap is the same on either side.
 **Names under bars** (`xticks` + `xfmt`) break into lines or rows by themselves on a phone; never shorten them by hand.
+
+**A control that hangs on another control** needs only its `when`: the deck lays itself out anew as soon as the answer changes,
+also when the value was changed by a ring on the stage, and never while the student holds a slider. `rebuild: true` is not needed any more.
+
+**A choice that changes the scene must open in frame.** The camera is fitted once for a set-up, then it is the student's. If a choice makes the
+scene bigger or moves it, give `frame` for that choice and `refit: true`. `studentchk` clicks every choice and every idea under "Try this"
+and reports a ring that opens outside the stage.

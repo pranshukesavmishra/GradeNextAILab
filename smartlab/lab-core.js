@@ -575,6 +575,9 @@ window.InsightLab = (function () {
     if (VIEW.level === 'ms') return gs.some(g => g <= 8);
     return true;
   }
+  /* a plain link straight to a lab (no ?grade, no ?level) is that lab's grade: a Grade 6 student is not met by a list that
+     begins with Class 11 physics. The list offers the way back to every grade */
+  function viewOf(def) { const g = gradesOf(def); VIEW.grade = g.every(x => x <= 8) ? g[0] : null; VIEW.level = VIEW.grade ? null : 'hs'; VIEW.auto = true; }
   // Never an empty rail: a filter that matches nothing falls back to every lab.
   function visibleSims() { const v = sims.filter(inView); return v.length ? v : sims; }
   /* The address is #<labId> or #<labId>/<setup>: a middle-school lab is a bench
@@ -661,7 +664,7 @@ window.InsightLab = (function () {
       list.forEach(s => {
         const b = el('button', 'navbtn');
         b.style.setProperty('--nav', 'var(--' + sub.color + ')');
-        b.innerHTML = '<strong>' + s.name + '</strong>' + (s.weight ? '<em>' + s.weight + '</em>' : '');
+        b.innerHTML = '<strong>' + s.name + '</strong>';      // `weight` is a planner's word ("unit anchor", "core model"): nothing to a student
         b.addEventListener('click', () => mount(s.id));
         b.dataset.sim = s.id;
         cg.appendChild(b);
@@ -736,6 +739,8 @@ window.InsightLab = (function () {
   }
 
   /* ---------------- runtime ---------------- */
+  /* Reset and "Predict again": setup runs with S.afresh true, so that a lab can put back what the hand left standing on the answer */
+  function again() { const S = R.S, d = R.def; S.t = 0; S.afresh = true; if (d.setup) d.setup(S); S.afresh = false; }
   const R = {
     def: null, S: null, playing: true, speed: 1, raf: 0, lastT: 0,
     stage: null, plots: [], nodes: {}, wtIndex: 0, wtShown: false, uiTimer: 0,
@@ -776,7 +781,16 @@ window.InsightLab = (function () {
 
   /* ---------------- rail: subject → chapter → experiment ---------------- */
   function buildRail() {
-    if (buildRailMS()) return;   // GradeNext: a middle-school view runs in teaching order
+    if (!buildRailMS()) buildRailSubjects();   // GradeNext: a middle-school view runs in teaching order
+    const rail = document.getElementById('rail'), sub = document.getElementById('brandSub'); if (sub) sub.textContent = viewLabel();
+    if (VIEW.auto) rail.insertBefore(miniBtn('← All grades', () => { VIEW.grade = VIEW.level = null; VIEW.auto = false; buildRail(); showInRail(); }, 'rail-all'), rail.firstChild);
+  }
+  // the open lab is marked in the list, and the list is scrolled to it
+  function showInRail() {
+    const rail = document.getElementById('rail'); let on = null; document.querySelectorAll('.navbtn').forEach(b => { const is = !!R.def && b.dataset.sim === R.def.id; b.setAttribute('aria-current', String(is)); if (is) on = b; });
+    if (on && rail.scrollHeight > rail.clientHeight + 4) { const a = on.getBoundingClientRect(), c = rail.getBoundingClientRect(); if (a.top < c.top + 8 || a.bottom > c.bottom - 8) rail.scrollTop += a.top - c.top - 60; }
+  }
+  function buildRailSubjects() {
     const rail = document.getElementById('rail');
     rail.innerHTML = '';
     const shown = visibleSims();
@@ -814,9 +828,17 @@ window.InsightLab = (function () {
   }
 
   /* ---------------- controls ---------------- */
+  /* which controls belong on the deck now. A control may hang on another one's value (its `when`), and that value may be
+     changed on the stage as well: whenever the answer changes the deck is laid out anew, but never under the student's finger */
+  const deckNow = () => (R.def.controls || []).map(g => g.when && !g.when(R.S) ? '' : g.items.map(it => !it.when || it.when(R.S) ? it.key : '').join()).join('|');
+  function meetDeck() {
+    const host = R.nodes.controls, f = document.activeElement; if (!host || R.deck == null || R.deckHeld || R.deck === deckNow() || f && f.className === 'ctl-num') return;
+    const c = f && f.closest ? f.closest('.ctl') : null, all = c ? [...c.querySelectorAll('button,input')].indexOf(f) : -1, key = c && c.dataset.key; buildControls(host);
+    if (all >= 0) { const n = [...document.querySelectorAll('.ctl')].find(q => q.dataset.key === key), t = n && n.querySelectorAll('button,input')[all]; if (t) t.focus({ preventScroll: true }); }
+  }
   function buildControls(host) {
     const def = R.def, S = R.S;
-    host.innerHTML = '';
+    host.innerHTML = ''; R.deck = deckNow(); if (!host._hold) { host._hold = 1; host.addEventListener('pointerdown', () => { R.deckHeld = true; }); ['pointerup', 'pointercancel'].forEach(n => window.addEventListener(n, () => { R.deckHeld = false; })); }
     // Dragging on the stage writes straight into S.p, so every widget keeps a
     // closure that pulls its own value back out. Without this the slider and
     // the figure disagree the moment the student drags something.
@@ -857,10 +879,22 @@ window.InsightLab = (function () {
     const row = tabs && tabs.querySelector('.seg'); if (row) requestAnimationFrame(() => { const on = row.querySelector('button[aria-pressed="true"]'); if (on && row.scrollWidth > row.clientWidth + 2) row.scrollLeft = Math.max(0, on.offsetLeft - row.offsetLeft - (row.clientWidth - on.offsetWidth) / 2); });
   }
 
+  /* a button on the stage that stands for a control of the deck: the same change, with all that the control itself does */
+  function setCtl(S, key, value) {
+    if (S !== R.S) { S.p[key] = value; return true; }        // a model on its own, in a test
+    const it = [].concat(...(R.def.controls || []).map(g => g.items)).find(i => i.key === key);
+    if (!it || it.off && it.off(S)) return false;
+    S.p[key] = value; if (it.onChange) it.onChange(S);
+    if ((it.restructure || it.type === 'select' && !(it.display || it.restructure === false)) && R.def.setup) R.def.setup(S);
+    if ((it.rebuild || key === 'setup') && R.nodes.controls) buildControls(R.nodes.controls);
+    syncUI(); return true;
+  }
   function buildControl(it, host) {
     const S = R.S, def = R.def;
     const wrap = el('div', 'ctl');
     wrap.dataset.key = it.key;
+    /* `off: S => 'why'` rests a control while it cannot act (a run is on): greyed, and its reason is written on it */
+    if (it.off) R.ctlSync.push(() => { const w = it.off(S), s = w ? String(w) : ''; if (wrap._off === s) return; wrap._off = s; wrap.classList.toggle('ctl-off', !!w); wrap.title = w && w !== true ? s : ''; wrap.querySelectorAll('button, input').forEach(n => { n.disabled = !!w; }); let y = wrap.querySelector('.ctl-why'); if (y) y.remove(); if (w && w !== true) wrap.appendChild(el('div', 'ctl-why', s)); });
     const apply = restructure => {
       if (it.onChange) it.onChange(S);
       if (it.restructure || restructure) { if (def.setup) def.setup(S); }
@@ -985,7 +1019,7 @@ window.InsightLab = (function () {
     if (host && def.equation) host.innerHTML = def.equation(S);
   }
   function syncUI() {
-    renderReadouts(); renderEquation(); refreshTitles();
+    renderReadouts(); renderEquation(); refreshTitles(); meetDeck();
     (R.ctlSync || []).forEach(fn => fn());
     meetTab();
     syncSetupHash();             // GradeNext: #<labId>/<setup> follows the set-up on screen
@@ -1007,8 +1041,9 @@ window.InsightLab = (function () {
     const def = R.def; if (!setupOption(def)) return; const now = String(R.S.p.setup); if (R.met === now || !(R.nodes.wt || R.nodes.prob)) return; R.met = now;
     let cur = def.params.setup; const at = (def.walkthrough || []).findIndex(st => { if (st.params && st.params.setup != null) cur = st.params.setup; return String(cur) === now; });
     if (R.nodes.wt && !R.wtBegun && at >= 0 && at !== R.wtIndex) { R.wtIndex = at; renderWalkthrough(); }
+    const over = R.probDone && !R.probKeep; if (over) { R.probBegun = R.probDone = false; R.probAnswer = null; }      // an answered problem does not follow the student to another tab
     const pt = (def.problems || []).findIndex(pr => String(pr.params && pr.params.setup != null ? pr.params.setup : def.params.setup) === now);
-    if (R.nodes.prob && !R.probBegun && (R.probNone !== (pt < 0) || pt >= 0 && pt !== R.probIndex)) { R.probNone = pt < 0; if (pt >= 0) R.probIndex = pt; renderProblems(); }
+    if (R.nodes.prob && !R.probBegun && (over || R.probNone !== (pt < 0) || pt >= 0 && pt !== R.probIndex)) { R.probNone = pt < 0; if (pt >= 0) R.probIndex = pt; renderProblems(); }
   }
 
   /* ---------------- walkthrough ---------------- */
@@ -1083,8 +1118,10 @@ window.InsightLab = (function () {
     const def = R.def, S = R.S, want = Object.assign({}, def.params, pr.params || {});
     if (Object.keys(want).every(k => S.p[k] === want[k])) return;
     Object.assign(S.p, want); S.t = 0; if (def.setup) def.setup(S);
-    hushAsk(); buildControls(R.nodes.controls); syncUI();
+    R.probKeep = true; hushAsk(); buildControls(R.nodes.controls); syncUI(); R.probKeep = false;
   }
+  /* three figures, and no zeros that claim more: 3.9 min, 12 cuts, 0.5 µm */
+  const plain3 = v => { const s = fmt(v, 3); return /×/.test(s) || !s.includes('.') ? Math.abs(v) >= 1000 && !/×/.test(s) ? Math.round(+(+v).toPrecision(3)).toLocaleString('en-US') : s : s.replace(/\.?0+$/, ''); };
   function renderProblems() {
     const host = R.nodes.prob, def = R.def;
     const ps = def.problems || [];
@@ -1113,10 +1150,10 @@ window.InsightLab = (function () {
         Math.abs(mine - truth) <= Math.abs(truth) * (pr.predict.tol == null ? 0.03 : pr.predict.tol);
       const cmp = el('div', 'prob-cmp');
       cmp.appendChild(el('div', 'prob-cell',
-        '<b>you said</b><u>' + (isFinite(mine) ? fmt(mine, 4) : '—') +
+        '<b>you said</b><u>' + (isFinite(mine) ? isHS(def) ? fmt(mine, 4) : String(mine).replace('-', '−') : '—') +
         ' ' + (pr.predict.unit || '') + '</u>'));
       cmp.appendChild(el('div', 'prob-cell' + (ok ? ' right' : ' wrong'),
-        '<b>the apparatus gives</b><u>' + fmt(truth, 4) + ' ' + (pr.predict.unit || '') + '</u>'));
+        '<b>the apparatus gives</b><u>' + (isHS(def) ? fmt(truth, 4) : plain3(truth)) + ' ' + (pr.predict.unit || '') + '</u>'));
       host.appendChild(cmp);
       host.appendChild(el('div', 'quiz-why',
         (ok ? '<b>That matches.</b> ' : '<b>Not what the apparatus does.</b> ') + pr.working));
@@ -1164,7 +1201,9 @@ window.InsightLab = (function () {
     R.probIndex = clamp(i, 0, ps.length - 1);
     R.probAnswer = null; R.probDone = false; if (apply !== false) R.probBegun = true;
     const pr = ps[R.probIndex];
-    if (apply !== false && pr && pr.params) {
+    /* Grades 3–8: turning to a problem leaves the stage and any open prediction alone. Its conditions come with "Set the apparatus"
+       or with the answer: on the stage at once, the readouts would tell it */
+    if (apply !== false && pr && pr.params && isHS(def)) {
       Object.assign(S.p, def.params, pr.params);
       if (def.setup) def.setup(S);
       hushAsk();
@@ -1174,6 +1213,15 @@ window.InsightLab = (function () {
   }
 
   /* ---------------- self-check quiz ---------------- */
+  /* the right answer must not have a place of its own: the options are mixed afresh each time a question is met. Numbers go up in
+     order instead, and an option that speaks of the others ("all of them") stays last. */
+  function mixed(opts) {
+    const txt = opts.map(o => String(o).replace(/<[^>]*>/g, '').trim()), num = txt.map(t => { const m = t.replace(/−/g, '-').replace(/(\d),(?=\d{3})/g, '$1').match(/^[^\d-]{0,8}(-?\d+(?:\.\d+)?)/); return m ? +m[1] : null; }), k = opts.map((_, i) => i);
+    const units = new Set(txt.map(t => t.replace(/[\d.,−-]+/, '#').slice(0, 14)));
+    if (num.every(v => v != null) && units.size === 1 && new Set(num).size === num.length) return k.sort((a, b) => num[a] - num[b]);
+    for (let i = k.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [k[i], k[j]] = [k[j], k[i]]; }
+    const last = i => /^(all|none|both|neither|any) (of|three|four|two)\b|^(none|all|both|neither)\b.{0,3}$|\bthe above\b/i.test(txt[i]) ? 1 : 0; return k.sort((a, b) => last(a) - last(b));
+  }
   function renderQuiz() {
     const host = R.nodes.quiz, def = R.def;
     const qs = def.quiz || [];
@@ -1183,8 +1231,9 @@ window.InsightLab = (function () {
     host.innerHTML = '';
     host.appendChild(el('div', 'quiz-q', q.q));
     const opts = el('div', 'quiz-opts');
-    q.options.forEach((o, k) => {
-      const b = el('button', 'quiz-opt', o);
+    if (R.quizPick == null || !R.quizMix || R.quizMix.length !== q.options.length) R.quizMix = mixed(q.options);
+    R.quizMix.forEach(k => {
+      const b = el('button', 'quiz-opt', q.options[k]);
       if (R.quizPick != null) {
         if (k === q.answer) b.dataset.state = 'right';
         else if (k === R.quizPick) b.dataset.state = 'wrong';
@@ -1275,8 +1324,8 @@ window.InsightLab = (function () {
 
     document.documentElement.setAttribute('data-subject', def.subject);
     readTheme();
-    document.querySelectorAll('.navbtn').forEach(b =>
-      b.setAttribute('aria-current', String(b.dataset.sim === def.id)));
+    if (VIEW.auto && !inView(def)) { viewOf(def); buildRail(); }
+    showInRail();
 
     const tags = document.getElementById('examTags');
     tags.innerHTML = '';
@@ -1334,7 +1383,7 @@ window.InsightLab = (function () {
     R.nodes.playBtn = playBtn;
     tp.appendChild(playBtn);
     tp.appendChild(miniBtn('↺ Reset', () => {
-      R.S.t = 0; if (def.setup) def.setup(R.S); askNow(); syncUI();
+      again(); askNow(); syncUI();
     }));
     if (def.is3D) tp.appendChild(miniBtn('⌖ View', () => { if (R.S.cam) R.S.cam.reset(); }));
     tp.appendChild(miniBtn('⛶ Full', () => {
@@ -1538,6 +1587,7 @@ window.InsightLab = (function () {
     } else if ((type === 'pointerup' || type === 'pointercancel') && R.drag) {
       fire(R.drag.id, R.drag.px, R.drag.py, 0, 0, 'end');
       R.drag = null;
+      const q = R.nodes.ask; if (q && R.ask && R.ask.state === 'ask' && q.animate) q.animate([{ boxShadow: 'inset 0 0 0 2px var(--accent)' }, { boxShadow: 'inset 0 0 0 2px transparent' }], { duration: 1100, easing: 'ease-in' });      // the lab waits for a guess: say so to the hand that tried
     }
   }
 
@@ -1583,14 +1633,19 @@ window.InsightLab = (function () {
       row.appendChild(miniBtn(askVal(R.def.skipWord) || 'Just run it', () => setPlaying(true), 'ask-skip')); host.appendChild(row);
     } else if (A.state === 'again') {
       const row = el('div', 'ask-row'); row.appendChild(el('p', 'ask-q', 'You changed the experiment.'));
-      row.appendChild(miniBtn('Predict again', () => { S.t = 0; if (R.def.setup) R.def.setup(S); askNow(); syncUI(); }, 'ask-opt')); row.appendChild(miniBtn('Just watch', () => { A.state = 'skip'; drawAsk(); }, 'ask-skip')); host.appendChild(row);
+      row.appendChild(miniBtn('Predict again', () => { again(); askNow(); syncUI(); }, 'ask-opt')); row.appendChild(miniBtn('Just watch', () => { A.state = 'skip'; drawAsk(); }, 'ask-skip')); host.appendChild(row);
     } else if (A.state === 'run') host.appendChild(el('p', 'ask-q', 'You predicted <b>' + A.said + '</b>. ' + (val(A.P.now) || 'Watch what happens.')));
     else {
       const right = val(A.P.answer), ok = right === A.guess; host.dataset.ok = ok ? '1' : '0';
       host.appendChild(el('p', 'ask-q', (ok ? '<b>✓ Your prediction held: ' + name(right) + '.</b> ' : '<b>You predicted ' + A.said + '. The lab shows: ' + name(right) + '.</b> ') + (val(A.P.why) || '')));
     }
     /* the room the choices leave keeps the question in view while the student watches for its answer */
-    if (A.high && A.q && (A.state === 'run' || A.state === 'told')) { const q = el('p', 'ask-q ask-was', A.q); host.insertBefore(q, host.firstChild); if (host.offsetHeight > A.high + 1) q.remove(); }
+    /* the question stays with its answer: whole where it fits the room it had, else on one line that opens at a tap */
+    if (A.q && (A.state === 'run' || A.state === 'told')) {
+      const q = el('p', 'ask-q ask-was', A.q); host.insertBefore(q, host.firstChild);
+      if (!A.high || host.offsetHeight > A.high + 1) { const ends = q.textContent.match(/^(.*[.?!;:])\s+([^.?!]*[A-Za-z][^.?!]*\?)\s*$/), b = el('button', 'ask-q ask-was ask-line', A.q), open = on => { b.classList.toggle('ask-line', !on); b.setAttribute('aria-expanded', String(on)); b.innerHTML = A.q; if (!on && ends && b.scrollWidth > b.clientWidth + 1) b.textContent = '… ' + ends[2]; };
+        q.replaceWith(b); const cut = b.scrollWidth > b.clientWidth + 1; open(false); b.disabled = !cut; if (cut) { b.title = 'Show the whole question'; b.addEventListener('click', () => open(b.classList.contains('ask-line'))); } }
+    }
   }
   function followAsk() {                                     // each frame: has the set-up changed, has the result shown?
     if (R.wtOn && setupOption(R.def) && String(R.S.p.setup) !== R.wtKey) askNow();
@@ -1763,7 +1818,7 @@ window.InsightLab = (function () {
       e.preventDefault();
       setPlaying(!R.playing);
     } else if (e.key === 'r' || e.key === 'R') {
-      R.S.t = 0; if (R.def.setup) R.def.setup(R.S); askNow(); syncUI();
+      again(); askNow(); syncUI();
     } else if (e.key === 'ArrowRight' && R.nodes.wt) { goStep(R.wtIndex + 1); }
     else if (e.key === 'ArrowLeft' && R.nodes.wt) { goStep(R.wtIndex - 1); }
     else if (e.key === 'l' || e.key === 'L') { recordRow(); }
@@ -1772,11 +1827,11 @@ window.InsightLab = (function () {
   /* ---------------- boot ---------------- */
   function boot() {
     readTheme();
-    const sub = document.getElementById('brandSub');
-    if (sub) sub.textContent = viewLabel();
+    const at = idFromHash(); if (at && !VIEW.grade && !VIEW.level) viewOf(sims.find(s => s.id === at));
     if (VIEW.embed) document.documentElement.classList.add('is-embed');
     buildRail();
-    mount(idFromHash() || visibleSims()[0].id);
+    mount(at || visibleSims()[0].id);
+    const rb = document.getElementById('railBtn'); if (rb) rb.addEventListener('click', () => requestAnimationFrame(showInRail));      // on a phone the list opens at the open lab
     // A framing page switches labs (or set-ups) by changing only the hash; follow it.
     window.addEventListener('hashchange', followHash);
     document.addEventListener('keydown', keys);
@@ -1787,7 +1842,7 @@ window.InsightLab = (function () {
   }
 
   return {
-    register, extend, catalogue, boot, rk4, clamp, lerp, TAU, fmt, fixed, sup: supStr, E,
+    register, set: setCtl, extend, catalogue, boot, rk4, clamp, lerp, TAU, fmt, fixed, sup: supStr, E,
     Camera, Plot, niceTicks, alpha, mix, theme
   };
 })();
