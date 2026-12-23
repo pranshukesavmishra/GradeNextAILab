@@ -1,4 +1,4 @@
-/* 7E-5: thirty years of quakes, the volcanoes and the plate edges, packed. Fetched only when the tab "Cut the glass Earth" is opened. */
+/* 7E-5: thirty years of quakes, the volcanoes and the plate edges, packed. Loaded with lab 7E-5 only. */
 /* 7E-5 data, packed. Quakes: U.S. Geological Survey catalogue (earthquake.usgs.gov, all quakes of size 5.0 and over, 1994 to 2023, downloaded for this lab), 50883 of them.
    Volcanoes active in the last 12,000 years: Smithsonian Institution, Global Volcanism Program, Volcanoes of the World (volcano.si.edu), 1209.
    Plate edges: Bird 2003, PB2002 (Geochem. Geophys. Geosyst. 4, 1027). Places are rounded to 0.1 degree, depths to 1 km. */
