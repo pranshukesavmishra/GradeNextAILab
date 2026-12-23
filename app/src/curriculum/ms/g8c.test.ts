@@ -587,6 +587,11 @@ describe("8C — the labs as a student plays them", () => {
   it("8C-2: the boat sails to the bar magnet and stops clear of it", () => {
     const lab = labOf("g8c-magnets"), S = start(lab, { ...lab.params, setup: "earth", view5: "ground", town: 3, bar5: true }); let t = 0; while (t < 40 && (S.bt as { state: string }).state !== "edge") { run(lab, S, 0.5); t += 0.5; } const b = S.bt as { x: number; y: number }; expect(t).toBeLessThan(20); expect(Math.hypot(b.x, b.y) + 0.037).toBeLessThan((S.bar as number[])[0] - 0.04);
   });
+  it("8C-2: a piece brought nearer by hand keeps to the line, pulls harder, and stops at its neighbour’s face", () => {
+    type Pc = { x: number; y: number; l: number; ang: number }; const move = (engine.InsightLab.models["g8c-magnets"] as unknown as { movePiece: (q: Pc[], i: number, x: number, y: number) => V3 }).movePiece;
+    const Q = W.cutBar([0.04]); Q[0].x = -0.03; Q[1].x = 0.03; const pull = () => Math.abs((W.blockForce(Q[0], Q[1])).fx), f0 = pull();
+    const near = move(Q, 1, 0.022, 0.009); expect(near[1]).toBe(0); expect(near[0]).toBeCloseTo(0.022, 6); Q[1].x = near[0]; expect(pull()).toBeGreaterThan(f0 * 1.3); const hit = move(Q, 1, -0.02, 0); expect(hit[0] - Q[0].x).toBeGreaterThan(0.0399); const aside = move(Q, 1, 0.02, 0.05); expect(aside[1]).toBeCloseTo(0.05, 6);
+  });
   it("8C-1: the leap onto the wand is slowed, and still ends stuck", () => {
     const lab = labOf("g8c-electric-force"), S = start(lab, { ...lab.params, setup: "attract", wd: 4 }); let slow = 0; for (let i = 0; i < 300; i++) { lab.step(S, 1 / 30); if (S.slow4) slow++; } expect((S.hg as Hang).stuck).toBe(true); expect(slow).toBeGreaterThan(8); expect(slow).toBeLessThan(90);
   });
