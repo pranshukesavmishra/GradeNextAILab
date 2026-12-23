@@ -152,7 +152,9 @@ table{border-collapse:collapse;}
 .stage-hint{position:absolute;z-index:2;left:10px;bottom:9px;font-family:var(--mono);font-size:9.5px;
   letter-spacing:.06em;color:var(--text-3);background:rgba(5,8,15,.74);
   padding:3px 7px;border-radius:var(--r1);pointer-events:none;max-width:calc(100% - 20px);}
-.stage-hint{transition:opacity .4s;}.stage-hint.done{opacity:0;}
+.stage-hint{transition:opacity .4s;}.stage-hint.done{opacity:0;}.stage-hint:empty{display:none;}
+.wt-see{display:none!important;}.stagepanel{scroll-margin-top:62px;}.mbtn.wt-back{position:fixed;z-index:60;right:14px;bottom:14px;min-height:44px;padding:0 16px;border-radius:22px;box-shadow:0 6px 24px rgba(0,0,0,.55);}
+@media (max-width:1120px){.wt-see{display:block!important;}}
 .stagepanel:fullscreen{background:var(--ink-950);border-radius:0;}
 .stagepanel:fullscreen .stage{aspect-ratio:auto;height:calc(100vh - 108px);}
 .transport{display:flex;align-items:center;gap:6px;padding:8px var(--s3);flex-wrap:wrap;}
@@ -329,7 +331,7 @@ input[type=range]::-moz-range-thumb{width:13px;height:13px;border-radius:50%;
 
 /* ---------- lab notebook ---------- */
 .log-empty{font-size:11.5px;line-height:1.55;color:var(--text-3);}
-.logscroll{max-height:190px;overflow:auto;margin:-4px -2px;}
+.logscroll{max-height:260px;overflow:auto;margin:-4px -2px;}
 .logtable{width:100%;font-family:var(--mono);font-size:10px;font-variant-numeric:tabular-nums;}
 .logtable th{position:sticky;top:0;background:var(--ink-800);text-align:left;
   font-weight:500;color:var(--text-3);padding:5px 6px;white-space:nowrap;
@@ -337,6 +339,7 @@ input[type=range]::-moz-range-thumb{width:13px;height:13px;border-radius:50%;
 .logtable td{padding:4px 6px;color:var(--text-2);white-space:nowrap;
   border-bottom:1px solid var(--line-soft);}
 .logtable td.logn{color:var(--text-3);}
+.logtab{position:sticky;left:0;font-size:12px;font-weight:600;color:var(--text);padding:8px 6px 3px;}.logtable+.logtab{margin-top:6px;border-top:1px solid var(--line);}
 .logtable tr:hover td{background:var(--ink-800);color:var(--text);}
 
 /* ---------- notes ---------- */
@@ -559,6 +562,7 @@ button.ask-was:disabled{cursor:default;color:var(--text-2);opacity:1;}
 <!-- end 6A -->
 
 <!-- unit 6B: art-g6b*.js first, then sims-g6b-N.js in lab order -->
+<script src="a3-g6b.js"></script>
 <script src="art-g6b.js"></script>
 <script src="art-g6b-2.js"></script>
 <script src="art-g6b-3.js"></script>
@@ -593,10 +597,12 @@ button.ask-was:disabled{cursor:default;color:var(--text-2);opacity:1;}
 <script src="sims-g6d-6.js"></script>
 <!-- end 6D -->
 
-<!-- unit 6E: art-g6e*.js first, then sims-g6e-N.js in lab order -->
-<script src="art-g6e.js"></script>
-<script src="art-g6e-life.js"></script>
-<script src="art-g6e-gene.js"></script>
+<!-- unit 6E: a3-g6e*.js first, then sims-g6e-N.js in lab order -->
+<script src="a3-g6e.js"></script>
+<script src="a3-g6e-air.js"></script>
+<script src="a3-g6e-life.js"></script>
+<script src="a3-g6e-grow.js"></script>
+<script src="a3-g6e-kin.js"></script>
 <script src="sims-g6e-1.js"></script>
 <script src="sims-g6e-2.js"></script>
 <script src="sims-g6e-3.js"></script>
@@ -619,17 +625,26 @@ button.ask-was:disabled{cursor:default;color:var(--text-2);opacity:1;}
 <script src="sims-g7a-2.js"></script>
 <!-- end 7A -->
 
-<!-- unit 7B: art-g7b*.js first, then sims-g7b-N.js in lab order -->
-<script src="art-g7b.js"></script>
+<!-- unit 7B: a3-g7b.js (its apparatus) first, then sims-g7b-N.js in lab order -->
+<script src="a3-g7b.js"></script>
 <script src="sims-g7b-1.js"></script>
+<script src="sims-g7b-2.js"></script>
+<script src="sims-g7b-3.js"></script>
+<script src="sims-g7b-4.js"></script>
+<script src="sims-g7b-5.js"></script>
 <!-- end 7B -->
 
 <!-- unit 7C: art-g7c*.js first, then sims-g7c-N.js in lab order -->
 <!-- end 7C -->
 
-<!-- unit 7D: art-g7d*.js first, then sims-g7d-N.js in lab order -->
-<script src="art-g7d.js"></script>
+<!-- unit 7D: a3-g7d.js first, then sims-g7d-N.js in lab order -->
+<script src="a3-g7d.js"></script>
 <script src="sims-g7d-1.js"></script>
+<script src="sims-g7d-2.js"></script>
+<script src="sims-g7d-3.js"></script>
+<script src="sims-g7d-4.js"></script>
+<script src="sims-g7d-5.js"></script>
+<script src="sims-g7d-6.js"></script>
 <!-- end 7D -->
 
 <!-- unit 7E: art-g7e*.js first, then sims-g7e-N.js in lab order -->
@@ -639,7 +654,10 @@ button.ask-was:disabled{cursor:default;color:var(--text-2);opacity:1;}
 <script src="sims-g7e-3.js"></script>
 <!-- end 7E -->
 
-<!-- unit 7F: art-g7f*.js first, then sims-g7f-N.js in lab order -->
+<!-- unit 7F: a3-g7f.js first, then sims-g7f-N.js in lab order -->
+<script src="data-g7f.js"></script>
+<script src="a3-g7f.js"></script>
+<script src="sims-g7f-1.js"></script>
 <!-- end 7F -->
 
 <!-- unit 8A: art-g8a*.js first, then sims-g8a-N.js in lab order -->
@@ -657,6 +675,13 @@ button.ask-was:disabled{cursor:default;color:var(--text-2);opacity:1;}
 <!-- end 8B -->
 
 <!-- unit 8C: art-g8c*.js first, then sims-g8c-N.js in lab order -->
+<script src="a3-g8c.js"></script>
+<script src="sims-g8c-11.js"></script>
+<script src="sims-g8c-12.js"></script>
+<script src="sims-g8c-13.js"></script>
+<script src="sims-g8c-1.js"></script>
+<script src="sims-g8c-2.js"></script>
+<script src="sims-g8c-3.js"></script>
 <!-- end 8C -->
 
 <!-- unit 8D: a3-g8d.js first, then sims-g8d-N.js in lab order -->
@@ -672,10 +697,17 @@ button.ask-was:disabled{cursor:default;color:var(--text-2);opacity:1;}
 <script src="sims-g8d-5.js"></script>
 <!-- end 8D -->
 
-<!-- unit 8E: art-g8e*.js first, then sims-g8e-N.js in lab order -->
+<!-- unit 8E: a3-g8e.js and the sky model (sims-g8e-0.js) first, then sims-g8e-N.js in lab order -->
+<script src="a3-g8e.js"></script>
+<script src="sims-g8e-0.js"></script>
+<script src="sims-g8e-1.js"></script>
+<script src="sims-g8e-2.js"></script>
 <!-- end 8E -->
 
-<!-- unit 8F: art-g8f*.js first, then sims-g8f-N.js in lab order -->
+<!-- unit 8F: a3-g8f.js first, then sims-g8f-N.js in lab order -->
+<script src="a3-g8f.js"></script>
+<script src="sims-g8f-1.js"></script>
+<script src="sims-g8f-2.js"></script>
 <!-- end 8F -->
 <script src="sims-extend.js"></script>
 <script>InsightLab.boot();</script>

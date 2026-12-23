@@ -29,6 +29,24 @@ describe("6F-1 Earth's Energy Balance — the models", () => {
     expect(M.budgetEq(today) - Tn).toBeLessThan(34);
   });
 
+  it("keeps CO₂ at work on a cold planet: the vapour freezes out of the air, the CO₂ does not", () => {
+    for (const S0 of [500, 586, 1000, 1361, 2700]) for (const wv of [true, false]) for (const cloud of [0, 0.67, 1]) {
+      const T = [100, 280, 560, 2000].map((co2) => M.budgetEq({ ...today, S0, wv, cloud, co2 }));
+      for (let i = 1; i < T.length; i++) expect(T[i]).toBeGreaterThan(T[i - 1] + 0.3);
+      expect(T[0]).toBeGreaterThan(M.budgetEq({ ...today, S0, cloud, air: "none" }) + 1);
+    }
+  });
+
+  it("says of an eruption what its curve does: coldest after about two years, nearly gone within twenty", () => {
+    const K = M.kickRun({ kick: "volcano", aod: 0.15, tsi: 1, gtc: 1000, rate: 10, years: 100, orb: 1, slow: false, ecs: 3 });
+    expect(K.peakT).toBeGreaterThan(1);
+    expect(K.peakT).toBeLessThan(3);
+    const left = (t: number) => M.kickAt(K, t)[1] / K.peak;
+    expect(left(4)).toBeGreaterThan(0.5);
+    expect(left(10)).toBeLessThan(0.3);
+    expect(left(20)).toBeLessThan(0.06);
+  });
+
   it("warms 1.1–1.2 K for doubled CO₂ without feedbacks (3.71 ÷ 3.22) and within AR6's likely 2.5–4 K with them", () => {
     const base = { transport: true, ice: true, wv: true, clouds: true, sun: 100, co2: 280 };
     expect(M.ecsOf({ ...base, ice: false, wv: false, clouds: false })).toBeCloseTo(3.708 / 3.22, 2);
@@ -325,6 +343,11 @@ describe("6F-4 The Mitigation Studio — the models", () => {
     const r = M.street({ white: 4, trees: 0, road: "asphalt" });
     expect(r.S.black - r.S.white).toBeGreaterThan(23);
     expect(r.S.black - r.S.white).toBeLessThan(31);
+    // Krayenhoff et al. 2021 (Environ. Res. Lett. 16, 053007), 146 studies: 0.2–0.6 °C for 0.10 of neighbourhood albedo, about 0.3 °C for 0.10 of canopy
+    const bare = M.street({ white: 0, trees: 0, road: "asphalt" }).air, per = (o: P, tenths: number) => (bare - M.street({ white: 0, trees: 0, road: "asphalt", ...o }).air) / tenths;
+    [per({ white: 8 }, (0.72 * 8 * 180) / 640), per({ road: "pale" }, (0.27 * 2300) / 640)].forEach((v) => { expect(v).toBeGreaterThan(0.2); expect(v).toBeLessThan(0.6); });
+    expect(per({ trees: 22 }, (22 * 38) / 640)).toBeGreaterThan(0.15);
+    expect(per({ trees: 22 }, (22 * 38) / 640)).toBeLessThan(0.5);
     const lim = { goal: 36, gshade: 0.2, budget: 80, wlim: 1500 };
     expect(M.judge(lim, { white: 8, trees: 21, road: "asphalt" }).pass).toBe(true);
     expect(M.judge(lim, { white: 0, trees: 0, road: "asphalt" }).pass).toBe(false);

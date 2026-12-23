@@ -1,0 +1,55 @@
+
+describe("8E-5 Strata and the Fossil Record — the models", () => {
+  const L = engine.InsightLab.models["g8e-strata"] as Any, M = L.M();
+  const near = (v: number, w: number, tol: number) => expect(Math.abs(v - w)).toBeLessThanOrEqual(tol);
+
+  it("deals 24 mystery blocks, each with one fair answer about its dike", () => {
+    for (let n = 1; n <= 24; n++) expect(["covered", "youngest"]).toContain(M.dikeAsk(M.build(L.puzzle(n), { L: 2000, W: 1000 })));
+  });
+
+  it("puts a dike after the beds it cuts and before the bed that covers it", () => {
+    const B = M.build([{ k: "bed", rock: "sand", t: 60 }, { k: "bed", rock: "mud", t: 60 }, { k: "dike", at: 800, w: 30 }, { k: "bed", rock: "lime", t: 60 }], { L: 2000, W: 1000 });
+    expect(M.rule(B, 2, 3).first).toBe(2);
+    expect(M.rule(B, 3, 4).first).toBe(3);
+  });
+
+  it("finds old beds on young ones only where a fold has turned the pile over", () => {
+    const beds = [{ k: "bed", rock: "sand", t: 70 }, { k: "bed", rock: "mud", t: 60 }, { k: "bed", rock: "lime", t: 80 }];
+    const turned = (deg: number) => M.turnedAt(M.build([...beds, { k: "fold", deg, at: 1000, az: 0 }], { L: 2000, W: 1000 }));
+    expect(turned(60)).toBeNull();
+    const [a, b] = turned(120);
+    expect(a).toBeLessThan(1010);
+    expect(b).toBeGreaterThan(1010);
+  });
+
+  it("ties beds of one age with a good fossil and is fooled by rock and by burrows", () => {
+    const tight = (by: string, fossil: string) => L.tiesOf({ ...L.BASE(), by, fossil, pair: "AC" }).out.map((t: Any) => t.tight);
+    for (const f of ["elrathia", "mucrospirifer", "dactylioceras", "baculites"]) expect(tight("fossil", f)).toEqual([true]);
+    expect(tight("rock", "elrathia")).toContain(false);
+    expect(tight("fossil", "burrow").filter((t: boolean) => !t).length).toBeGreaterThan(5);
+  });
+
+  it("writes sand, mud, lime as the sea comes in, and the reverse as it goes out", () => {
+    expect(M.seaAsk({ from: 0, to: 60, time: 5, pin: 6, river: 1 })).toBe("up");
+    expect(M.seaAsk({ from: 0, to: -60, time: 5, pin: 115, river: 0.8 })).toBe("down");
+    expect(M.seaAsk({ from: 0, to: 0, time: 5, pin: 6, river: 1 })).toBe("sand");
+  });
+
+  it("makes eras of 287, 186 and 66 million years, and equal ropes that cut living cords", () => {
+    near(M.lengthOf("Paleozoic"), 286.9, 0.05);
+    near(M.lengthOf("Mesozoic"), 185.9, 0.05);
+    expect(M.equalRopes(2, 538.8).reduce((s: number, r: number) => s + M.rope(r).living, 0)).toBeGreaterThan(4);
+  });
+
+  it("explains the canyon with one order of the cards only", () => {
+    const score = (cards: string[]) => M.joins(M.canyon(cards));
+    const right = score(L.DEALS.right);
+    expect(right.match).toBe(5);
+    expect(right.open).toBe(true);
+    for (const d of ["late", "noflat"]) expect(score(L.DEALS[d]).match).toBeLessThan(5);
+    const early = score(L.DEALS.early); // the river ran before there was anything to cut: right layers, no canyon
+    expect(early.match).toBe(5);
+    expect(early.open).toBe(false);
+    near(M.gapBetween("Tapeats Sandstone", "Vishnu Schist"), 1242, 0.5);
+  });
+});
