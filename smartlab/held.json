@@ -1,6 +1,5 @@
 {
   "6F-1": { "id": "g6f-energy-balance", "file": "sims-g6f-1.js", "also": ["art-g6f.js"] },
-  "6F-4": { "id": "g6f-mitigation", "file": "sims-g6f-4.js" },
   "8D-3": { "id": "g8d-em-spectrum", "file": "sims-g8d-3.js", "also": ["a3-g8d-3.js"] },
   "8D-4": { "id": "g8d-sound", "file": "sims-g8d-4.js", "also": ["a3-g8d-4.js"] },
   "8D-5": { "id": "g8d-signals", "file": "sims-g8d-5.js", "also": ["a3-g8d-5.js"] },
