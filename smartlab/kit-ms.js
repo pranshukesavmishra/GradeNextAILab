@@ -104,27 +104,28 @@
     const ctx = g.ctx;
     ctx.save(); ctx.font = '500 10px "IBM Plex Mono",monospace';
     const nw = note ? ctx.measureText(note).width + 18 : 0, avail = g.w - 50 - 16;
-    const rows = [[]]; let x = 0;
+    const rows = [[]]; let x = 0, x1 = 0;
     items.forEach(it => {
       const w = 19 + ctx.measureText(it.label).width + 16;
       const lim = rows.length === 1 ? avail - nw : avail;
       if (x + w > lim && rows[rows.length - 1].length) { rows.push([]); x = 0; }
-      rows[rows.length - 1].push({ it, x }); x += w;
+      rows[rows.length - 1].push({ it, x }); x += w; if (rows.length === 1) x1 = x;
     });
     ctx.restore();
-    const K = { t: 14 + rows.length * 14 };
+    const own = note && x1 - 16 + nw > avail, nr = own ? rows.length : 0;      // on a phone the note takes a row of its own
+    const K = { t: 14 + (rows.length + (own ? 1 : 0)) * 14 };
     K.draw = function (P) {
       const th = g.theme;
       ctx.save(); ctx.font = '500 10px "IBM Plex Mono",monospace'; ctx.textBaseline = 'middle';
       rows.forEach((row, r) => row.forEach(({ it, x: dx }) => {
-        const x0 = P.x0 + dx, y = 9 + r * 14;
+        const x0 = Math.min(P.x0, 50) + dx, y = 9 + r * 14;
         ctx.fillStyle = it.c; ctx.strokeStyle = it.c;
         if (it.box) { ctx.fillRect(x0, y - 4, 14, 8); if (it.edge) { ctx.strokeStyle = it.edge; ctx.lineWidth = 1; ctx.strokeRect(x0 + 0.5, y - 3.5, 13, 7); } }
         else if (it.dot) { ctx.beginPath(); ctx.arc(x0 + 7, y, 4, 0, TAU); ctx.fill(); if (it.edge) { ctx.strokeStyle = it.edge; ctx.lineWidth = 1.5; ctx.stroke(); } }
         else { ctx.lineWidth = it.w || 2.5; ctx.setLineDash(it.dash || []); ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(x0 + 14, y); ctx.stroke(); ctx.setLineDash([]); }
         ctx.fillStyle = th['text-2']; ctx.textAlign = 'left'; ctx.fillText(it.label, x0 + 19, y);
       }));
-      if (note) { ctx.fillStyle = th['text-3']; ctx.textAlign = 'right'; ctx.fillText(note, P.x1, 9); }
+      if (note) { ctx.fillStyle = th['text-3']; ctx.textAlign = own ? 'left' : 'right'; ctx.fillText(note, own ? Math.min(P.x0, 50) : P.x1, 9 + nr * 14); }
       ctx.restore();
     };
     return K;

@@ -124,8 +124,19 @@ window.InsightLab = (function () {
     return out;
   }
 
+  /* ticks whose printed numbers all differ: a half step printed as a whole number would read 0 1 1 2 2 3 */
+  function plainTicks(min, max, count, f) {
+    for (let c = count; c > 1; c--) { const t = niceTicks(min, max, c), l = t.map(v => f(v)); if (l.every((x, i) => i === 0 || x !== l[i - 1])) return t; }
+    return niceTicks(min, max, count);
+  }
+
   function Plot(ctx, w, h, cfg) {
     const pad = Object.assign({ l: 50, r: 16, t: 14, b: 30 }, cfg.pad);
+    if (cfg.ylabel) {                                        // long numbers up the side push the plot over, never under the axis name
+      const fy = cfg.yfmt || (v => fmt(v, 3)); ctx.save(); ctx.font = '10px "IBM Plex Mono",monospace';
+      const wide = Math.max(0, ...(cfg.yticks || plainTicks(cfg.ymin, cfg.ymax, 4, fy)).filter(v => v >= cfg.ymin - 1e-9 && v <= cfg.ymax + 1e-9).map(v => ctx.measureText(fy(v)).width)); ctx.restore();
+      pad.l = Math.max(pad.l, Math.min(w * 0.3, Math.ceil(wide) + 23));
+    }
     const P = { ctx, w, h, cfg, pad, x0: pad.l, x1: w - pad.r, y0: h - pad.b, y1: pad.t };
     P.X = v => P.x0 + (v - cfg.xmin) / (cfg.xmax - cfg.xmin) * (P.x1 - P.x0);
     P.Y = v => P.y0 + (v - cfg.ymin) / (cfg.ymax - cfg.ymin) * (P.y1 - P.y0);
@@ -135,8 +146,9 @@ window.InsightLab = (function () {
 
     P.frame = function () {
       ctx.clearRect(0, 0, w, h);
-      const xt = cfg.xticks || niceTicks(cfg.xmin, cfg.xmax, 6);
-      const yt = cfg.yticks || niceTicks(cfg.ymin, cfg.ymax, 4);
+      const fx = cfg.xfmt || (v => fmt(v, 3)), fy = cfg.yfmt || (v => fmt(v, 3));
+      const xt = cfg.xticks || plainTicks(cfg.xmin, cfg.xmax, 6, fx);
+      const yt = cfg.yticks || plainTicks(cfg.ymin, cfg.ymax, 4, fy);
       ctx.lineWidth = 1;
       ctx.strokeStyle = alpha(theme['line-soft'], 0.85);
       ctx.beginPath();
@@ -150,24 +162,22 @@ window.InsightLab = (function () {
       ctx.fillStyle = theme['text-3'];
       ctx.font = '10px "IBM Plex Mono",monospace';
       ctx.textAlign = 'center'; ctx.textBaseline = 'top';
-      const fx = cfg.xfmt || (v => fmt(v, 3));
       xt.forEach(v => { if (v >= cfg.xmin - 1e-9 && v <= cfg.xmax + 1e-9) ctx.fillText(fx(v), P.X(v), P.y0 + 6); });
       ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
-      const fy = cfg.yfmt || (v => fmt(v, 3));
       yt.forEach(v => { if (v >= cfg.ymin - 1e-9 && v <= cfg.ymax + 1e-9) ctx.fillText(fy(v), P.x0 - 7, P.Y(v)); });
       ctx.fillStyle = theme['text-2'];
-      if (cfg.xlabel) { ctx.textAlign = 'right'; ctx.textBaseline = 'bottom'; ctx.fillText(cfg.xlabel, P.x1, h - 2); }
+      if (cfg.xlabel) { ctx.textAlign = 'right'; ctx.textBaseline = 'bottom'; ctx.fillText(cfg.xlabel, P.x1, h - 2, P.x1 - 4); }
       if (cfg.ylabel) {
         const wide = Math.max(0, ...yt.map(v => ctx.measureText(fy(v)).width));   // keep clear of long numbers
         ctx.save(); ctx.translate(Math.max(1, Math.min(11, P.x0 - 7 - wide - 13)), P.y1 + 2); ctx.rotate(-Math.PI / 2);
-        ctx.textAlign = 'right'; ctx.textBaseline = 'top'; ctx.fillText(cfg.ylabel, 0, 0); ctx.restore();
+        ctx.textAlign = 'right'; ctx.textBaseline = 'top'; ctx.fillText(cfg.ylabel, 0, 0, h - P.y1 - 6); ctx.restore();
       }
       return P;
     };
     P.clip = function (fn) {
       ctx.save(); ctx.beginPath();
-      ctx.rect(P.x0, P.y1, P.x1 - P.x0, P.y0 - P.y1); ctx.clip();
-      fn(); ctx.restore();
+      ctx.rect(P.x0, P.y1, P.x1 - P.x0, P.y0 - P.y1); ctx.clip(); P.clipped = true;
+      fn(); P.clipped = false; ctx.restore();
     };
     P.line = function (pts, color, width, dash) {
       if (!pts || pts.length < 2) return;
@@ -211,11 +221,18 @@ window.InsightLab = (function () {
       if (dash) ctx.setLineDash(dash);
       ctx.beginPath(); ctx.moveTo(P.x0, P.Y(v)); ctx.lineTo(P.x1, P.Y(v)); ctx.stroke(); ctx.restore();
     };
+    /* a few words beside a point. Words that would be cut off by the edge go to the other side of the point, or
+       slide in, or break into lines; a dark rim keeps them readable where they cross a curve */
     P.tag = function (x, y, text, color, align, dy) {
       ctx.save();
       ctx.font = '500 10px "IBM Plex Mono",monospace';
-      ctx.fillStyle = color; ctx.textAlign = align || 'left'; ctx.textBaseline = 'middle';
-      ctx.fillText(text, P.X(x) + (align === 'right' ? -5 : 5), P.Y(y) + (dy || 0));
+      const px = P.X(x), inside = px > P.x0 + 1 && px <= P.x1, lo = P.clipped || inside ? P.x0 + 2 : 2, hi = P.clipped ? P.x1 - 2 : w - 2, al = align || 'left', wide = t => ctx.measureText(t).width;
+      const lines = [''], room = Math.max(60, (inside ? P.x1 : hi) - lo - 6);
+      String(text).split(' ').forEach(q => { const l = lines.length - 1, t = lines[l] ? lines[l] + ' ' + q : q; if (lines[l] && wide(t) > room) lines.push(q); else lines[l] = t; });
+      const tw = Math.max(...lines.map(wide)), left = a => a === 'right' ? px - 5 - tw : a === 'center' ? px - tw / 2 : px + 5, fits = a => left(a) >= lo && left(a) + tw <= hi;
+      let x0 = left(al); if (px >= lo - 4 && px <= hi + 4 && !fits(al)) { const o = al === 'right' ? 'left' : 'right'; x0 = al !== 'center' && fits(o) ? left(o) : Math.max(lo, Math.min(hi - tw, x0)); }
+      ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(5,8,15,.8)'; ctx.fillStyle = color;
+      lines.forEach((t, i) => { const tx = al === 'right' ? x0 + tw - wide(t) : al === 'center' ? x0 + (tw - wide(t)) / 2 : x0, ty = P.Y(y) + (dy || 0) + i * 12; if (!/^#0/.test(color)) ctx.strokeText(t, tx, ty); ctx.fillText(t, tx, ty); });
       ctx.restore();
     };
     return P;
