@@ -1,0 +1,142 @@
+/* ============================================================
+   A3 · GRADE 8 UNIT C — forces that reach across empty space, built on
+   GL3 (docs/GL3_GUIDE.md). window.A3_8C.<name> = (K, o) => object
+
+   The unseen, drawn from the solved field
+     lines     many field lines as camera-facing ribbons with arrow marks,
+               one draw call, rewritten live while a charge is dragged
+     needles   a forest of little pointers (seeds, filings, compass needles)
+               each turned along the field where it stands
+     charges   thousands of + and − marks that always face the student
+     trace     follows a field from a point, both in the lab and in the tests
+   Nothing here touches window.THREE until a stage is drawn; every random
+   number is seeded.
+   ============================================================ */
+(function () {
+  'use strict';
+  const A3 = window.A3_8C = window.A3_8C || {}, TAU = Math.PI * 2;
+  const clamp = (v, a, b) => v < a ? a : v > b ? b : v, lerp = (a, b, t) => a + (b - a) * t;
+  const hsh = (i, k) => { const v = Math.sin(i * 12.9898 + (k || 0) * 78.233) * 43758.5453; return v - Math.floor(v); };
+  /* n directions spread evenly over a ball */
+  const fib = n => Array.from({ length: n }, (_, i) => { const z = 1 - 2 * (i + 0.5) / n, r = Math.sqrt(1 - z * z), a = i * 2.399963; return [r * Math.cos(a), r * Math.sin(a), z]; });
+  Object.assign(A3, { hsh, fib });
+
+  /* ---------------- following a field ----------------
+     F(x, y, z, out) writes the field at a point. Steps of fixed length along its direction (midpoint rule), until
+     stop(x, y, z) says so, the box is left, or the points run out. */
+  A3.trace = (F, p, o) => {
+    const P = [[p[0], p[1], p[2]]], h = (o.step || 0.01) * (o.back ? -1 : 1), v = [0, 0, 0], b = o.box; let [x, y, z] = p;
+    for (let i = 1; i < (o.max || 120); i++) {
+      F(x, y, z, v); let l = Math.hypot(v[0], v[1], v[2]); if (!(l > (o.min || 1e-12))) break;
+      F(x + v[0] / l * h / 2, y + v[1] / l * h / 2, z + v[2] / l * h / 2, v); l = Math.hypot(v[0], v[1], v[2]); if (!(l > (o.min || 1e-12))) break;
+      x += v[0] / l * h; y += v[1] / l * h; z += v[2] / l * h; P.push([x, y, z]);
+      if (o.stop && o.stop(x, y, z)) break; if (b && (x < b[0][0] || x > b[1][0] || y < b[0][1] || y > b[1][1] || z < b[0][2] || z > b[1][2])) break;
+    }
+    if (o.back) P.reverse(); return P;
+  };
+
+  /* ---------------- field lines ----------------
+     n lines of up to m points. .set(i, points, strengths 0…1 | number, colour) and .done(); .show(k) fades all.
+     The ribbon always turns its face to the camera and never gets thinner than a hair; arrow marks sit every `gap`
+     metres along it and stand still (a field is not a flow) unless .flow(t) moves them. */
+  A3.lines = (K, n, m, o) => {
+    o = Object.assign({ w: 0.0022, gap: 0.045, colour: '#FFD27A', alpha: 0.95 }, o); const T = K.T, N = n * m * 2;
+    const g = new T.BufferGeometry(), pos = new Float32Array(N * 3), tan = new Float32Array(N * 3), dat = new Float32Array(N * 3), col = new Float32Array(N * 3), ix = [];
+    for (let i = 0; i < n; i++) for (let j = 0; j < m - 1; j++) { const a = (i * m + j) * 2; ix.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+    const at = (nm, a) => { const b = new T.BufferAttribute(a, 3); b.setUsage(T.DynamicDrawUsage); g.setAttribute(nm, b); return b; };
+    const bp = at('position', pos), bt = at('tan', tan), bd = at('dat', dat), bc = at('col', col); g.setIndex(ix);
+    const u = { w: { value: o.w }, gap: { value: o.gap }, al: { value: o.alpha }, tm: { value: 0 }, px: { value: 0.0012 }, clip: { value: new T.Vector4(0, 0, 0, 1e9) } };
+    const mt = new T.ShaderMaterial({ transparent: true, depthWrite: false, side: T.DoubleSide, toneMapped: false, uniforms: u, blending: o.add ? T.AdditiveBlending : T.NormalBlending,
+      vertexShader: 'attribute vec3 tan; attribute vec3 dat; attribute vec3 col; uniform float w, px; varying vec3 vD, vC; void main(){ vec4 q = modelViewMatrix * vec4(position, 1.0); vec3 t = (modelViewMatrix * vec4(tan, 0.0)).xyz; vec3 s = cross(t, normalize(-q.xyz)); float l = length(s); s = l > 1e-5 ? s / l : vec3(1.0, 0.0, 0.0); float r = max(w * (0.45 + 0.55 * dat.z), -q.z * px); q.xyz += s * dat.x * r * 3.2; vD = vec3(dat.x * 3.2, dat.y / r, dat.z); vC = col; gl_Position = projectionMatrix * q; }',
+      fragmentShader: 'uniform float gap, al, tm, w; varying vec3 vD, vC; void main(){ float r = max(w * (0.45 + 0.55 * vD.z), 1e-6), a = abs(vD.x); float core = 1.0 - smoothstep(0.55, 1.05, a); float s = vD.y * r - tm, k = (fract(s / gap) - 0.5) * gap / r + a * 1.5; float head = step(-0.2, k) * step(k, 4.6) * (1.0 - smoothstep(2.75, 3.1, a)); float e = max(core, head); float f = al * clamp(vD.z * 1.25, 0.0, 1.0) * e; if (f < 0.01) discard; gl_FragColor = vec4(mix(vC, vec3(1.0), 0.30 * head * vD.z), f); }' });
+    const me = new T.Mesh(g, mt); me.frustumCulled = false; me.renderOrder = o.order || 5; ((o && o.in) || K.root).add(me); const c = new T.Color();
+    me.userData.lit = true;
+    me.set = (i, P, s, colour) => {
+      const q0 = i * m, L = P ? Math.min(m, P.length) : 0; let len = 0; c.set(colour || o.colour).convertLinearToSRGB();
+      for (let j = 0; j < m; j++) {
+        const k = Math.min(j, Math.max(0, L - 1)), p = L ? P[k] : [0, 0, -99], a = L ? P[Math.max(0, k - 1)] : p, b = L ? P[Math.min(L - 1, k + 1)] : p; if (j && j < L) len += Math.hypot(p[0] - P[k - 1][0], p[1] - P[k - 1][1], p[2] - P[k - 1][2]);
+        const st = j < L ? (typeof s === 'number' ? s : s ? s[k] : 1) : 0;
+        for (let e = 0; e < 2; e++) { const v = ((q0 + j) * 2 + e) * 3; pos[v] = p[0]; pos[v + 1] = p[1]; pos[v + 2] = p[2]; tan[v] = b[0] - a[0]; tan[v + 1] = b[1] - a[1]; tan[v + 2] = b[2] - a[2]; dat[v] = e ? 1 : -1; dat[v + 1] = len; dat[v + 2] = st; col[v] = c.r; col[v + 1] = c.g; col[v + 2] = c.b; }
+      } return me;
+    };
+    me.done = () => { bp.needsUpdate = bt.needsUpdate = bd.needsUpdate = bc.needsUpdate = true; return me; };
+    me.show = a => { u.al.value = o.alpha * a; me.visible = a > 0.01; return me; }; me.flow = t => { u.tm.value = t; return me; };
+    for (let i = 0; i < n; i++) me.set(i, null); me.done(); return me;
+  };
+
+  /* ---------------- a forest of pointers ----------------
+     P = [[x, y, z], …]; each is a slim double cone (half warm, half pale) or, with o.geo, any shape lying along +X. .turn(F, strengthOf) */
+  A3.needles = (K, P, o) => {
+    o = Object.assign({ len: 0.012, r: 0.0011, a: '#F2A33A', b: '#F4F1E8' }, o); const T = K.T; let geo = o.geo;
+    if (!geo) { geo = new T.CylinderGeometry(0, o.r, o.len / 2, 10, 1).rotateZ(-Math.PI / 2).translate(o.len / 4, 0, 0); const h = new T.CylinderGeometry(0, o.r, o.len / 2, 10, 1).rotateZ(Math.PI / 2).translate(-o.len / 4, 0, 0), cc = (q, hex) => { const c = new T.Color(hex), a = new Float32Array(q.attributes.position.count * 3); for (let i = 0; i < a.length; i += 3) { a[i] = c.r; a[i + 1] = c.g; a[i + 2] = c.b; } q.setAttribute('color', new T.BufferAttribute(a, 3)); return q; }; geo = A3.join(T, [cc(geo, o.a), cc(h, o.b)]); }
+    const sw = K.swarm(P.length, geo, 'matt', { cast: o.cast !== false, in: o.in, m: Object.assign({ color: '#FFFFFF', vertexColors: !o.geo, roughness: 0.5 }, o.m) }), X = new T.Vector3(1, 0, 0), q = new T.Quaternion(), d = new T.Vector3(), v = [0, 0, 0];
+    const Q = P.map((p, i) => new T.Quaternion().setFromUnitVectors(X, d.set(hsh(i, 1) - 0.5, hsh(i, 2) - 0.5, o.flat ? 0 : hsh(i, 3) - 0.5).normalize())), rest = Q.map(a => a.clone());
+    sw.points = P;
+    /* k(strength) → how fully a needle turns, 0…1; ease 0…1 per call lets them swing round rather than jump */
+    sw.turn = (F, k, ease, size) => { for (let i = 0; i < P.length; i++) { F(P[i][0], P[i][1], P[i][2], v); const l = Math.hypot(v[0], v[1], o.flat ? 0 : v[2]), s = k ? k(l) : 1; q.copy(rest[i]); if (l > 0) { d.set(v[0] / l, v[1] / l, o.flat ? 0 : v[2] / l); const t = A3._q || (A3._q = new T.Quaternion()); t.setFromUnitVectors(X, d); if (o.twin && t.dot(rest[i]) < 0) { t.set(-t.x, -t.y, -t.z, -t.w); } q.slerp(t, clamp(s, 0, 1)); } Q[i].slerp(q, ease == null ? 1 : ease); sw.at(i, P[i][0], P[i][1], P[i][2], size ? size(l, i) : 1, Q[i]); } sw.done(P.length); return sw; };
+    return sw;
+  };
+  /* several small geometries as one (positions, normals and colours only) */
+  A3.join = (T, L) => { const G = L.map(g => g.index ? g.toNonIndexed() : g), out = new T.BufferGeometry(); ['position', 'normal', 'color'].forEach(k => { if (!G.every(g => g.attributes[k])) return; const n = G.reduce((s, g) => s + g.attributes[k].array.length, 0), a = new Float32Array(n); let i = 0; G.forEach(g => { a.set(g.attributes[k].array, i); i += g.attributes[k].array.length; }); out.setAttribute(k, new T.BufferAttribute(a, 3)); }); return out; };
+
+  /* ---------------- + and − ----------------
+     n marks: .at(i, x, y, z, sign, size = 1, alpha = 1), .done(count). Red +, blue −, as every textbook prints them. */
+  A3.charges = (K, n, o) => {
+    o = Object.assign({ r: 0.004 }, o); const T = K.T, g = new T.InstancedBufferGeometry(); g.setAttribute('position', new T.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
+    const a = new T.InstancedBufferAttribute(new Float32Array(n * 3), 3), b = new T.InstancedBufferAttribute(new Float32Array(n * 3), 3); a.setUsage(T.DynamicDrawUsage); b.setUsage(T.DynamicDrawUsage); g.setAttribute('ip', a); g.setAttribute('iq', b); g.instanceCount = 0;
+    const u = { r: { value: o.r }, lift: { value: o.lift == null ? 1.2 : o.lift } };
+    const m = new T.Mesh(g, new T.ShaderMaterial({ transparent: true, depthWrite: false, toneMapped: false, uniforms: u,
+      vertexShader: 'attribute vec3 ip, iq; uniform float r, lift; varying vec2 vU; varying vec2 vS; void main(){ vec4 q = modelViewMatrix * vec4(ip, 1.0); q.xyz += normalize(-q.xyz) * r * lift; q.xy += position.xy * r * iq.y; vU = position.xy; vS = iq.xz; gl_Position = projectionMatrix * q; }',
+      fragmentShader: 'varying vec2 vU; varying vec2 vS; void main(){ float d = length(vU); if (d > 1.0 || vS.y < 0.01) discard; vec3 c = vS.x > 0.0 ? vec3(0.90, 0.17, 0.17) : vec3(0.13, 0.42, 0.93); float h = clamp(1.0 - length(vU - vec2(-0.32, 0.38)) * 0.9, 0.0, 1.0); c = c * (0.78 + 0.22 * sqrt(max(0.0, 1.0 - d * d))) + 0.30 * h * h; float s = step(abs(vU.y), 0.14) * step(abs(vU.x), 0.58); if (vS.x > 0.0) s = max(s, step(abs(vU.x), 0.14) * step(abs(vU.y), 0.58)); c = mix(c, vec3(1.0), s); gl_FragColor = vec4(c, vS.y * (1.0 - smoothstep(0.90, 1.0, d))); }' }));
+    m.frustumCulled = false; m.renderOrder = o.order || 6; m.userData.lit = true; (o.in || K.root).add(m);
+    m.at = (i, x, y, z, s, k, al) => { a.array[i * 3] = x; a.array[i * 3 + 1] = y; a.array[i * 3 + 2] = z; b.array[i * 3] = s; b.array[i * 3 + 1] = k == null ? 1 : k; b.array[i * 3 + 2] = al == null ? 1 : al; };
+    m.done = c => { g.instanceCount = Math.min(n, c); a.needsUpdate = b.needsUpdate = true; return m; }; return m;
+  };
+
+  /* ============================================================
+     ELECTRIC APPARATUS — each at its real size, in metres
+     ============================================================ */
+  /* a rubber balloon, neck down, its string tied on. r is the radius of the round part */
+  A3.balloon = (K, r, colour, o) => {
+    const g = K.group(o), P = []; for (let i = 0; i <= 40; i++) { const u = i / 40, a = -Math.PI / 2 + u * Math.PI, q = Math.cos(a), z = Math.sin(a); P.push([r * 0.96 * q * (z < 0 ? 1 - 0.20 * z * z : 1), r * (z < 0 ? 1.22 * z : 1.02 * z)]); }
+    g.skin = K.lathe(P, 'gloss', { in: g, m: { color: colour, roughness: 0.16, clearcoat: 1, clearcoatRoughness: 0.05, transparent: true, opacity: 0.93, sheen: 0.4 } }); g.skin.castShadow = true;
+    K.lathe([[0.0001, -r * 1.20], [r * 0.05, -r * 1.22], [r * 0.045, -r * 1.27], [r * 0.12, -r * 1.36], [r * 0.10, -r * 1.37], [0.0001, -r * 1.31]], 'rubber', { in: g, m: { color: colour, roughness: 0.45 } });
+    return g;
+  };
+  /* a metal ball on an insulating pillar */
+  A3.ballStand = (K, r, h, o) => {
+    o = o || {}; const g = K.group(o); K.lathe([[0, 0], [0.034, 0], [0.036, 0.003], [0.033, 0.008], [0.014, 0.013], [0.009, 0.020], [0, 0.020]], 'plastic', { in: g, m: { color: '#20262F' } }); K.cyl(0.0045, h - r - 0.014, 'glass', { in: g, at: [0, 0, 0.016], m: { color: '#CFE4EC', opacity: 0.30 } }); K.cyl(0.0060, 0.010, 'plastic', { in: g, at: [0, 0, h - r - 0.005], m: { color: '#20262F' } });
+    g.ball = K.sphere(r, o.mat || 'chrome', { in: g, at: [0, 0, h] }); K.contact(0.05, { in: g }); return g;
+  };
+  /* a gold-leaf electroscope: glass-fronted case, cap, stem and two leaves. .open(angle in radians, each side) */
+  A3.electroscope = (K, o) => {
+    o = Object.assign({ w: 0.13, h: 0.15, d: 0.07 }, o); const { w, h, d } = o, g = K.group(o), z0 = 0.018, T = K.T, wd = { m: { color: '#8A5A34' }, in: g };
+    K.box([w + 0.03, d + 0.03, 0.012], 'wood', Object.assign({ at: [0, 0, 0.006], bevel: 0.003 }, wd)); K.box([w, d, 0.008], 'wood', Object.assign({ at: [0, 0, z0 - 0.002], bevel: 0.002 }, wd)); K.box([w, d, 0.010], 'wood', Object.assign({ at: [0, 0, z0 + h], bevel: 0.003 }, wd));
+    [-1, 1].forEach(k => K.box([0.010, d, h], 'wood', Object.assign({ at: [k * (w / 2 - 0.005), 0, z0 + h / 2], bevel: 0.002 }, wd)));
+    K.box([w - 0.02, 0.0015, h], 'paper', { in: g, at: [0, d / 2 - 0.002, z0 + h / 2], bevel: 0, m: { color: '#EFEBDD' } }); K.box([w - 0.02, 0.0015, h], 'glass', { in: g, at: [0, -d / 2 + 0.002, z0 + h / 2], bevel: 0, m: { side: T.FrontSide } });
+    const top = z0 + h + 0.005; K.lathe([[0.004, 0], [0.013, 0], [0.012, 0.010], [0.006, 0.014], [0.004, 0.014]], 'plastic', { in: g, at: [0, 0, top - 0.001], m: { color: '#C98A2B', roughness: 0.3 } });
+    const zl = z0 + h * 0.62; K.cyl(0.0024, top + 0.03 - zl, 'brass', { in: g, at: [0, 0, zl] }); g.cap = [0, 0, top + 0.032]; K.lathe([[0, 0], [0.030, 0], [0.031, 0.0015], [0.030, 0.003], [0, 0.003]], 'brass', { in: g, at: [0, 0, top + 0.029] });
+    const L = h * 0.42, leaf = k => { const p = K.group({ in: g, at: [k * 0.0014, 0, zl + 0.002] }), q = new T.PlaneGeometry(0.014, L, 1, 8).rotateX(Math.PI / 2).rotateZ(Math.PI / 2).translate(0, 0, -L / 2), m = K.mesh(q, 'gold', { in: p, m: { side: T.DoubleSide, roughness: 0.3 } }); m.castShadow = true; return p; }, A = leaf(-1), B = leaf(1);
+    K.box([0.010, 0.016, 0.006], 'brass', { in: g, at: [0, 0, zl + 0.002], bevel: 0.001 });
+    const sc = K.screen(w - 0.024, h * 0.8, { in: g, at: [0, d / 2 - 0.0031, z0 + h * 0.46], rot: [Math.PI / 2, 0, 0], lit: false, clear: true, px: 512 }); sc.paint('s', (x, W, H) => { const c = [W / 2, (z0 + h * 0.86 - zl) / (h * 0.8) * H], R = L * 1.16 / (w - 0.024) * W; x.strokeStyle = x.fillStyle = '#3B3426'; x.font = '600 ' + W * 0.045 + 'px "IBM Plex Sans",sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; for (let a = -60; a <= 60; a += 10) { const q = a * Math.PI / 180, r1 = a % 20 ? 1.05 : 1.09; x.lineWidth = a % 20 ? 1.5 : 3; x.beginPath(); x.moveTo(c[0] + R * Math.sin(q), c[1] + R * Math.cos(q)); x.lineTo(c[0] + R * r1 * Math.sin(q), c[1] + R * r1 * Math.cos(q)); x.stroke(); if (a % 20 === 0) x.fillText(String(Math.abs(a)), c[0] + R * 1.17 * Math.sin(q), c[1] + R * 1.17 * Math.cos(q)); } });
+    g.zl = zl; g.leafL = L; g.open = a => { A.rotation.y = a; B.rotation.y = -a; return g; }; K.contact(w * 0.8, { in: g }); return g;
+  };
+  /* a Van de Graaff generator cut open to show its belt: base, motor, clear column, belt, combs, steel dome of radius r centred at height h.
+     .run(t, speed) moves the belt; the charge on it is the lab's to draw along .belt(u) */
+  A3.vdg = (K, r, h, o) => {
+    o = o || {}; const g = K.group(o), T = K.T, c = r * 0.30, zb = 0.085, zt = h + r * 0.12; K.box([r * 2.1, r * 1.7, 0.075], 'plastic', { in: g, at: [0, 0, 0.0385], m: { color: '#2A3A4C' }, bevel: 0.008 }); K.lathe([[c * 1.35, 0], [c * 1.35, 0.012], [c, 0.020], [c, 0]], 'aluminium', { in: g, at: [0, 0, 0.075] });
+    K.lathe([[c, 0], [c, h - r * 0.75 - zb + 0.02], [c - 0.004, h - r * 0.75 - zb + 0.02], [c - 0.004, 0]], 'glass', { in: g, at: [0, 0, zb], order: 4, m: { opacity: 0.12, color: '#DCEBF2' } });
+    const rl = c * 0.48; [zb + 0.012, zt].forEach((z, i) => K.cyl(rl, c * 1.1, i ? 'aluminium' : 'plastic', { in: g, at: [0, c * 0.55, z], dir: [0, -1, 0], m: i ? {} : { color: '#E8E4D8' } }));
+    const bg = new T.PlaneGeometry(c * 0.95, 1, 1, 1).rotateX(Math.PI / 2).rotateZ(Math.PI / 2), H = zt - zb - 0.012, belts = [-1, 1].map(k => { const m = K.mesh(bg.clone(), 'rubber', { in: g, at: [k * rl, 0, zb + 0.012 + H / 2], m: { color: '#C77B4A', side: T.DoubleSide, roughness: 0.7 } }); m.scale.z = H; return m; }); void belts;
+    // the steel dome: a full ball with its mouth turned in round the column
+    const P = [], a0 = Math.asin(clamp(c * 1.25 / r, 0, 0.9)); for (let i = 0; i <= 60; i++) { const a = a0 + (Math.PI - a0) * i / 60; P.push([r * Math.sin(a), -r * Math.cos(a)]); } g.dome = K.lathe([[c * 1.12, P[0][1] + r * 0.10], [c * 1.10, P[0][1] + r * 0.03], [c * 1.16, P[0][1] - r * 0.005]].concat(P), 'steel', { in: g, at: [0, 0, h], seg: 96, m: { roughness: 0.16, side: T.DoubleSide } }); K.tube(Array.from({ length: 40 }, (_, i) => [r * 1.001 * Math.cos(i / 40 * TAU), r * 1.001 * Math.sin(i / 40 * TAU), h]), r * 0.006, 'steel', { in: g, closed: true, steps: 120, seg: 8 });
+    g.belt = u => { u = ((u % 1) + 1) % 1; return u < 0.5 ? [rl, zb + 0.012 + H * u * 2] : [-rl, zb + 0.012 + H * (2 - 2 * u)]; }; K.contact(r * 1.3, { in: g }); return g;
+  };
+  /* a jagged spark or lightning channel between two points, solved by halving: .strike(a, b, seed, spread, branches), .glow(0…1) */
+  A3.bolt = (K, o) => {
+    o = Object.assign({ w: 0.002, n: 129, twigs: 9, colour: '#CFE0FF', halo: '#7E9BFF' }, o); const n = o.n, L = A3.lines(K, 1 + o.twigs, n, { w: o.w, gap: 1e6, colour: o.colour, in: o.in, order: 8, add: true }), G = A3.lines(K, 1 + o.twigs, n, { w: o.w * 4.5, gap: 1e6, colour: o.halo, alpha: 0.35, in: o.in, order: 7, add: true });
+    const path = (a, b, sp, seed, N) => { const P = new Array(N); P[0] = a; P[N - 1] = b; let s = sp, id = 0; for (let st = N - 1; st > 1; st >>= 1) { for (let i = 0; i < N - 1; i += st) { const p = P[i], q = P[i + st], h = st >> 1; id++; P[i + h] = [0, 1, 2].map(k => (p[k] + q[k]) / 2 + (hsh(id, seed + k * 7) - 0.5) * s); } s *= 0.53; } return P; };
+    const g = { path: null }; g.strike = (a, b, seed, spread, taper) => { const d = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]), P = path(a, b, d * (spread || 0.28), seed, n); g.path = P; L.set(0, P, 1); G.set(0, P, 1); for (let k = 0; k < o.twigs; k++) { const i = Math.floor((0.10 + 0.75 * hsh(k, seed + 3)) * (n - 1)), p = P[i], len = d * (0.10 + 0.22 * hsh(k, seed + 4)) * (1 - i / n * 0.6), dr = [0, 1, 2].map(j => (b[j] - a[j]) / d * 0.8 + (hsh(k, seed + 5 + j) - 0.5) * 1.6), Q = path(p, p.map((v, j) => v + dr[j] * len), len * 0.35, seed + 11 * k + 1, 33); const w = Q.map((_, j) => 0.55 * (1 - j / 33) * (taper == null ? 1 : taper)); L.set(k + 1, Q, w); G.set(k + 1, Q, w); } L.done(); G.done(); return g; };
+    g.glow = k => { L.show(k); G.show(k); return g; }; g.glow(0); return g;
+  };
+})();
