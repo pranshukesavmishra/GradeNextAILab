@@ -139,7 +139,7 @@
     // the valley floor: forest falling away to the left
     const gz = (x, y) => -0.30 + 0.16 * fbm(x * 0.8 + 3, y * 0.8, 1, 3) - 0.05 + 0.24 * sm(-0.2, 1.4, x) * sm(-2.2, -0.2, y), m = 70, n = 44, gx = i => -10 + 17 * i / m, gy = j => -2.6 + 11 * j / n;
     const gr = sheet(K, m, n, (i, j) => [gx(i), gy(j), gz(gx(i), gy(j))]); tint(K, gr, m, n, (i, j) => mix3(hex3('#2E4226'), hex3('#59683C'), fbm(gx(i) * 3, gy(j) * 3, 2, 4))); K.mesh(gr, 'matt', { in: g, m: { color: '#FFFFFF', vertexColors: true, roughness: 1, side: T.DoubleSide } });
-    { const q = rng(9); for (let i = 0; i < 5200; i++) { const x = -9.6 + 15 * q(), y = -2.3 + 8.5 * q() * q(); if (Math.abs(x) < 0.32 && y < 0.3) continue; T1.push([x, y, gz(x, y) - 0.005, 0.10 + 0.10 * q()]); } }
+    { const q = rng(9); for (let i = 0; i < 5200; i++) { const x = -9.6 + 15 * q(), y = -2.3 + 8.5 * q() * q(); if ((Math.abs(x) < 0.32 && y < 0.3) || (x > 0.3 && x < 2.1 && y < -0.55)) continue; T1.push([x, y, gz(x, y) - 0.005, 0.10 + 0.10 * q()]); } }
     A.trees(K, T1, { in: g, seed: 5, colours: ['#2F4628', '#3C5A30', '#28401F', '#4A6636', '#5C6F3A'] });
     // the tower: four legs, rails and cross-bracing, tied to the rock at every eighth of its height
     const W = 0.17, D = 0.17, L = []; const steel = { color: '#8E9AA6', roughness: 0.45 };
@@ -254,7 +254,7 @@
     // the far wall with lit posters, columns, a canopy of light
     K.box([L + 40, 0.3, 4.6], 'plaster', { in: g, at: [cx, 9.2, 0.9], bevel: 0, m: { color: '#59646E' } }); for (let x = x0 + 4, i = 0; x < x1; x += 7.5, i++) { K.box([3.0, 0.06, 1.7], 'glow', { in: g, at: [x, 9.02, 1.35], bevel: 0, m: { color: ['#BFD7E8', '#E8C89A', '#A9D3B8', '#D8B2B8'][i % 4] } }); K.box([3.15, 0.05, 1.85], 'matt', { in: g, at: [x, 9.05, 1.35], bevel: 0, m: { color: '#1C222A' } }); }
     for (let x = x0 + 1; x < x1; x += 7.5) { K.box([0.26, 0.26, 4.2], 'steel', { in: g, at: [x, 7.9, 0.8], m: { color: '#7F8B96' } }); K.rod([x, 7.9, 3.4], [x, 3.4, 4.1], 0.07, 'steel', { in: g, m: { color: '#7F8B96' } }); }
-    K.box([L + 40, 6.4, 0.12], 'matt', { in: g, at: [cx, 6.4, 4.25], m: { color: '#39434D' }, cast: false }); for (let x = x0; x < x1; x += 3.75) K.box([2.2, 0.16, 0.05], 'glow', { in: g, at: [x, 5.4, 4.15], bevel: 0, cast: false, m: { color: '#F4F8FF' } });
+    K.box([L + 40, 6.4, 0.12], 'matt', { in: g, at: [cx, 6.4, 4.25], m: { color: '#5A6874', emissive: '#2A3440', emissiveIntensity: 1 }, cast: false }); for (let x = x0; x < x1; x += 3.75) K.box([2.2, 0.16, 0.05], 'glow', { in: g, at: [x, 5.4, 4.15], bevel: 0, cast: false, m: { color: '#F4F8FF' } });
     // painted metre marks along the platform's edge
     for (let x = Math.ceil(x0 / 2) * 2; x <= x1; x += 2) { K.plane(0.035, 0.42, 'matt', { in: g, at: [x, -2.86, 0.003], m: { color: '#F4F2EA' } }); if (!o.plain) words(K, 0.9, 0.34, x + (x ? '' : ' m'), { in: g, at: [x, -3.28, 0.004], ink: '#2B2F33', px: 128 }); }
     return g;
@@ -267,7 +267,7 @@
     const T = K.T, g = K.group(o), len = o.len || 190, x0 = -26, L = len - x0, cx = (len + x0) / 2, r = rng(31);
     const asp = pic(K, 'asphalt', 512, 512, (x, w, h, q) => { x.fillStyle = '#4A4C4F'; x.fillRect(0, 0, w, h); for (let i = 0; i < 24000; i++) { const v = 45 + 75 * q(); x.fillStyle = 'rgba(' + v + ',' + v + ',' + v + ',.55)'; const s = 1 + 2.2 * q(); x.fillRect(q() * w, q() * h, s, s); } }).clone(); asp.repeat.set(L / 5, 2); asp.needsUpdate = true; K.sc.trash.push(asp);
     g.top = K.plane(L, 9.4, 'matt', { in: g, at: [cx, 0, 0], m: { map: asp, color: '#FFFFFF', roughness: 0.86, bumpMap: asp, bumpScale: 1.2 } });
-    K.plane(L + 160, 150, 'matt', { in: g, at: [cx, 0, -0.06], m: { color: '#26301F', roughness: 1 } }); for (const s of [-1, 1]) { K.plane(L, 1.5, 'matt', { in: g, at: [cx, s * 5.4, -0.02], m: { color: '#4B473C' } }); K.plane(L, 0.13, 'matt', { in: g, at: [cx, s * 4.35, 0.004], m: { color: '#E9E7DD' } }); }
+    K.plane(L + 160, 150, 'matt', { in: g, at: [cx, 0, -0.06], m: { color: '#4A5C3C', roughness: 1 } }); for (const s of [-1, 1]) { K.plane(L, 1.5, 'matt', { in: g, at: [cx, s * 5.4, -0.02], m: { color: '#4B473C' } }); K.plane(L, 0.13, 'matt', { in: g, at: [cx, s * 4.35, 0.004], m: { color: '#E9E7DD' } }); }
     const n = Math.floor(L / 6), d = K.swarm(n, new T.BoxGeometry(2.6, 0.13, 0.004), 'matt', { in: g, cast: false, m: { color: '#E9E7DD' } }); for (let i = 0; i < n; i++) d.at(i, x0 + 6 * i + 1, 0, 0.004); d.done();
     // reflector posts, a wood of firs
     const P = K.swarm(Math.floor(L / 12) * 2, new T.BoxGeometry(0.1, 0.12, 0.95), 'plastic', { in: g, m: { color: '#EDEDE8' } }); let k = 0; for (let x = x0 + 6; x < len; x += 12) for (const s of [-1, 1]) if (k < P.count) P.at(k++, x, s * 5.9, 0.46); P.done(k);
@@ -319,11 +319,11 @@
     return (PASS = { P, at, k });
   };
   A.pass = (K, o) => {
-    const T = K.T, g = K.group(o), R = A.passRoad(), X0 = -290, X1 = 290, Y0 = -230, Y1 = 190, m = 240, n = 172, N = R.P.length;
+    const T = K.T, g = K.group(o), R = A.passRoad(), X0 = -470, X1 = 470, Y0 = -230, Y1 = 190, m = 336, n = 150, N = R.P.length;
     const near = (x, y) => { let d = 1e9, z = 0; for (let i = 0; i < N; i += 3) { const p = R.P[i], q = (p[0] - x) * (p[0] - x) + (p[1] - y) * (p[1] - y); if (q < d) { d = q; z = p[2]; } } return [Math.sqrt(d), z]; };
     // the hill: height carried from the road by inverse distance, then peaks behind it
     const S = []; for (let i = 0; i < N; i += 14) S.push(R.P[i]); const base = (x, y) => { let a = 0, w = 0; for (const p of S) { const q = 1 / Math.pow((p[0] - x) * (p[0] - x) + (p[1] - y) * (p[1] - y) + 90, 1.6); a += q * p[2]; w += q; } return a / w; };
-    const H = new Float32Array((m + 1) * (n + 1)), D = new Float32Array((m + 1) * (n + 1)); for (let i = 0; i <= m; i++) for (let j = 0; j <= n; j++) { const x = lerp(X0, X1, i / m), y = lerp(Y0, Y1, j / n), [d, z] = near(x, y), b = base(x, y), back = sm(38, 150, y), pk = 88 * back * (0.35 + 1.0 * Math.pow(1 - Math.abs(2 * fbm(x * 0.011 + 3.3, y * 0.012, 2, 5) - 1), 1.6)) * (0.75 + 0.5 * fbm(x * 0.006, 1, 4, 2)), low = 70 * sm(-80, -230, y), side = 40 * sm(195, 290, Math.abs(x)); const h = b + pk - low - side + 5 * (fbm(x * 0.04, y * 0.04, 6, 4) - 0.5) * sm(6, 22, d); H[i * (n + 1) + j] = lerp(z - 0.35, h, sm(4.5, 17, d)); D[i * (n + 1) + j] = d; }
+    const H = new Float32Array((m + 1) * (n + 1)), D = new Float32Array((m + 1) * (n + 1)); for (let i = 0; i <= m; i++) for (let j = 0; j <= n; j++) { const x = lerp(X0, X1, i / m), y = lerp(Y0, Y1, j / n), [d, z] = near(x, y), b = base(x, y), back = sm(38, 150, y), pk = 88 * back * (0.35 + 1.0 * Math.pow(1 - Math.abs(2 * fbm(x * 0.011 + 3.3, y * 0.012, 2, 5) - 1), 1.6)) * (0.75 + 0.5 * fbm(x * 0.006, 1, 4, 2)), low = 70 * sm(-80, -230, y), side = 30 * sm(210, 470, Math.abs(x)); const h = b + pk - low - side + 5 * (fbm(x * 0.04, y * 0.04, 6, 4) - 0.5) * sm(6, 22, d); H[i * (n + 1) + j] = lerp(z - 0.35, h, sm(4.5, 17, d)); D[i * (n + 1) + j] = d; }
     const hz = (i, j) => H[i * (n + 1) + j], gg = sheet(K, m, n, (i, j) => [lerp(X0, X1, i / m), lerp(Y0, Y1, j / n), hz(i, j)]);
     tint(K, gg, m, n, (i, j) => { const x = lerp(X0, X1, i / m), y = lerp(Y0, Y1, j / n), z = hz(i, j), a = hz(Math.min(m, i + 1), j) - hz(Math.max(0, i - 1), j), b = hz(i, Math.min(n, j + 1)) - hz(i, Math.max(0, j - 1)), sl = Math.hypot(a, b) / 4.8, f = fbm(x * 0.05, y * 0.05, 3, 5); let v = mix3([74, 92, 48], [122, 124, 72], f); v = mix3(v, [104, 97, 90], clamp(sl * 1.9 - 0.75 + (f - 0.5), 0, 1)); return mix3(v, [236, 240, 246], clamp((z - 88 + 30 * (f - 0.5)) / 12, 0, 1) * clamp(1.5 - sl, 0.2, 1)); });
     K.mesh(gg, 'matt', { in: g, m: { color: '#FFFFFF', vertexColors: true, roughness: 1, flatShading: true, side: T.DoubleSide } });
@@ -331,8 +331,8 @@
     const lay = (w, dz, mat, mo, off) => { const s = sheet(K, N - 1, 1, (i, j) => { const q = side(i), p = R.P[i], e = (off || 0) + (j ? 1 : -1) * w / 2; return [p[0] + q[0] * e, p[1] + q[1] * e, p[2] + dz]; }); return K.mesh(s, mat, { in: g, cast: false, m: Object.assign({ side: T.DoubleSide }, mo) }); };
     lay(9.5, -0.05, 'matt', { color: '#7F776A', roughness: 1 }); lay(7.6, 0.10, 'matt', { color: '#3B3E43', roughness: 0.9 }); for (const s of [-1, 1]) lay(0.35, 0.16, 'matt', { color: '#E9E7DD' }, s * 3.4);
     const n2 = 125, d2 = K.swarm(n2, new T.BoxGeometry(3.2, 0.3, 0.05), 'matt', { in: g, cast: false, m: { color: '#E9E7DD' } }), Q = new T.Quaternion(), up = new T.Vector3(0, 0, 1); for (let i = 0; i < n2; i++) { const q = R.at(i * 8 + 4); Q.setFromAxisAngle(up, q.h); d2.at(i, q.x, q.y, q.z + 0.16, 1, Q.clone()); } d2.done();
-    const F = [], r = rng(17); for (let i = 0; i < 4200 && F.length < 1500; i++) { const x = lerp(X0 + 4, X1 - 4, r()), y = lerp(Y0 + 4, 120, r()), a = Math.round((x - X0) / (X1 - X0) * m), b = Math.round((y - Y0) / (Y1 - Y0) * n), d = D[a * (n + 1) + b], z = hz(a, b); if (d < 9 || z > 74 || fbm(x * 0.022, y * 0.022, 8, 3) < 0.44) continue; F.push([x, y, z - 0.4, 7 + 7 * r()]); } A.trees(K, F, { in: g, seed: 6, colours: ['#2F4A2A', '#3B5A31', '#27401F', '#4A6636'] });
-    return g;
+    const F = [], r = rng(17); for (let i = 0; i < 9000 && F.length < 2600; i++) { const x = lerp(X0 + 4, X1 - 4, r()), y = lerp(Y0 + 4, 120, r()), a = Math.round((x - X0) / (X1 - X0) * m), b = Math.round((y - Y0) / (Y1 - Y0) * n), d = D[a * (n + 1) + b], z = hz(a, b); if (d < 9 || z > 74 || (o && o.clear && o.clear(x, y)) || fbm(x * 0.022, y * 0.022, 8, 3) < 0.44) continue; F.push([x, y, z - 0.4, 7 + 7 * r()]); } A.trees(K, F, { in: g, seed: 6, colours: ['#2F4A2A', '#3B5A31', '#27401F', '#4A6636'] });
+    g.z = (x, y) => hz(Math.round((x - X0) / (X1 - X0) * m), Math.round((y - Y0) / (Y1 - Y0) * n)); return g;
   };
   /* a small camper van, 5.4 m long, nose at +2.7, wheels on z = 0; glassy: a ghost of it */
   A.van = (K, o) => {
