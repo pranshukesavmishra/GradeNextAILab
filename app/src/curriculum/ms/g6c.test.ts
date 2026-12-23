@@ -371,7 +371,7 @@ describe("6C-4 The Specific Heat Investigation — the models", () => {
 
   type Lab = { params: P; setup: (S: unknown) => void; predict: Record<string, Record<string, unknown>>; controls: { items: { key: string; min?: number; max?: number }[] }[] };
   const def = (engine.__REG as unknown as (Lab & { id: string })[]).find((d) => d.id === "g6c-specific-heat") as Lab;
-  const state = (p: P) => { const S = { p: { ...def.params, ...p }, t: 0 } as { p: P; ts: number; pins: P[] }; try { def.setup(S); } catch { /* the camera needs a page */ } return S; };
+  const state = (p: P) => { const S = { p: { ...def.params, ...p }, t: 0 } as unknown as { p: P; ts: number; pins: P[] }; try { def.setup(S); } catch { /* the camera needs a page */ } return S; };
   const ask = (p: P) => { const S = state(p), q = def.predict[p.setup as string], v = (f: unknown) => (typeof f === "function" ? f(S) : f); return { answer: v(q.answer) as string, options: (v(q.options) as { v: string }[]).map((o) => o.v), text: [v(q.ask), v(q.why)].join(" ") }; };
 
   it("names what is in a can only when the line follows its readings: at the limits of a fitting line the name is still right", () => {
