@@ -89,6 +89,10 @@ describe("8A-1 The Motion Track — the models", () => {
     }
   });
 
+  it("passes the two points that problem 3 names: 28 m at 9 s and 76 m at 21 s", () => {
+    for (const [t, z] of [[9, 28], [21, 76]]) expect(M.liftStep(M.liftStart(), { ...prog, v1: 4, v2: 0, v3: -3 }, t).z).toBeCloseTo(z, 0);
+  });
+
   it("runs the lift's three legs at their own slopes; the gentle start moves the end by less than 13 m", () => {
     expect([1, 2, 3].map((k) => M.legEnd(prog, k))).toEqual([120, 165, 15]);
     M.slopes(prog).forEach((s, i) => expect(s).toBeCloseTo([4, 1.5, -5][i], 6));
@@ -250,9 +254,10 @@ describe("8A-1 The Motion Track — the models", () => {
     ask("drop", drop, [[{}, "none"], [{ air: 0 }, "same"], [{ objR: "tennis" }, "less"], [{ objR: "bowling" }, "less"], [{ place: "moon" }, "same"], [{ place: "mars" }, "same"], [{ air: 50 }, "none"]]);
     for (const mph of [30, 40, 55, 70]) for (const road of ["dry", "wet", "ice"]) {
       const p = { ...brake, mph, road, react: 2.5 }, o = M.brakeOptions(p);
-      expect(M.ANSWER(p, "brake")).toBe("four"); expect(o.four).toBeCloseTo(M.stopping(mph, 2.5, road).brake, 9);
+      expect(o.four).toBeCloseTo(M.stopping(mph, 2.5, road).brake, 9);
       expect(o.same).toBeLessThan(o.double); expect(o.double).toBeLessThan(o.four);
     }
+    ask("brake", { ...brake, react: 0.67, mph: 40, road: "dry" }, [[{ lights: "low", tree: 80 }, "A"], [{ lights: "low", tree: 80, mph: 35 }, "both"], [{ lights: "low", tree: 80, mph: 36 }, "A"], [{ lights: "low", tree: 80, mph: 30, road: "ice" }, "none"], [{ lights: "high", tree: 60 }, "four"], [{ lights: "high", tree: 60, road: "wet" }, "A"], [{ lights: "high", tree: 80, react: 2 }, "four"]]);
     expect(M.brakeOptions(brake).same).toBeCloseTo(6.1, 1); expect(M.brakeOptions(brake).four).toBeCloseTo(24.4, 1);
   });
 
