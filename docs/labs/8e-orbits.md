@@ -26,8 +26,18 @@ Every stretched size is stated on the picture. The full view comes first; the se
 **Scientist's check (23 December):** 34 points, all mended. The worst: a ball that leaves Jupiter was said to have fallen in; a cabin at 10 km/s was said to leave;
 the pull settings 1 to 3 % and 97 to 103 % had headlines and answers that disagreed (the slider now goes in tens, so each setting has one answer).
 
+**Teacher's round (23 December):** 26 points, all mended. The worst: three answers were on the page before the question (the fall of the cabin, gravity off in the galaxy, the
+speed for a circle in the graph). Now the lab holds still while a question is open, also when a stage button opens it. New: the window "In the first second" sets the 4.6 m that the
+ball falls beside the drop of the round ground; the first question of `sunmass` is "which one pulls harder?"; You ride with the Sun until you carry the pin away.
+
 # 8E-4 · The Scale of the Solar System · design, version 2
 **New first tab, `rover` · Stop the rover! (E4.1).** A test rover rolls toward the edge of a crater on Mars and the student holds the STOP button. The solid rover is
 where it really is, the glass one is where the screen shows it. The picture is minutes old and the STOP needs minutes too, so the rover rolls on through both waits:
 28 m on 19 February 2027, 98 m on 3 March 2026. If nobody presses, the rover is over the edge while the screen still shows 14 m of ground. Speed 4.2 cm/s: NASA, Perseverance.
 **Changed in the draft's five tabs:** the scene fills the stage, the second view is a window in a corner, the number panels are gone, one red button for the student's act.
+**Fifth tab, `compare` · Jump on eight worlds (E4.4).** You jump on each world beside a glass figure of yourself that jumps on the Earth; each landing adds one column to the chart
+(temperature, pull, day, year or speed). Same take-off speed everywhere, 2.8 m/s: 106 cm on Mars, 17 cm on Jupiter. The two drop tubes stay as a second choice.
+
+**Scientist's check (23 December):** 25 points, all mended. The worst: "the same push" was wrong (with the same leg force you would not leave a deck on Jupiter; it is the same take-off
+*speed*); the verdict of a lost rover spoke of a STOP that nobody had sent; "nothing here" was said while the walker stood where Jupiter belongs. The top speed of the rover, 152 m an hour,
+is on NASA's page *Perseverance rover components*.
