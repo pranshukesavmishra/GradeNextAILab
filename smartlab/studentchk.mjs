@@ -3,17 +3,19 @@
      OPENS    a lab with predictions opens on its first tab;
      PREDICT  answer, run to the result, for every option: the bar keeps the words the student chose, the
               answer is one of the options offered; then move every control: never someone else's words.
+     PROBLEM  commit every problem from every tab, with a slider pushed to its end: the apparatus must give
+              the same answer as on the problem's own conditions, never a dash and never an error.
    node studentchk.mjs [labId] [--shard 0/3]      exits 0 only when clean */
 import { launch, preview, ready } from './harness.mjs';
-const only = process.argv[2] && !process.argv[2].startsWith('-') ? process.argv[2] : null, sh = process.argv.indexOf('--shard'), [sk, sn] = sh > 0 ? process.argv[sh + 1].split('/').map(Number) : [0, 1], url = preview(), b = await launch(true); let bad = 0, preds = 0;
+const only = process.argv[2] && !process.argv[2].startsWith('-') ? process.argv[2] : null, sh = process.argv.indexOf('--shard'), [sk, sn] = sh > 0 ? process.argv[sh + 1].split('/').map(Number) : [0, 1], url = preview(), b = await launch(true); let bad = 0, sums = 0, preds = 0;
 const page = await b.newPage({ viewport: { width: 1300, height: 900 } }), errs = []; page.on('pageerror', e => errs.push(e.message));
 await page.goto(url); await page.waitForFunction(() => window.__R && window.__R.def); await ready(page, true);
-const ids = await page.evaluate(o => (window.__REG || []).filter(d => (!o || d.id === o) && (d.controls || []).some(g => g.items.some(i => i.key === 'setup'))).map(d => d.id), only).then(a => a.filter((x, i) => i % sn === sk));
+const ids = await page.evaluate(o => (window.__REG || []).filter(d => (!o || d.id === o) && ((d.controls || []).some(g => g.items.some(i => i.key === 'setup')) || (d.problems || []).length)).map(d => d.id), only).then(a => a.filter((x, i) => i % sn === sk));
 for (const id of ids) {
   await page.evaluate(i => { const n = document.querySelector('.navbtn[data-sim="' + i + '"]'); if (n) n.click(); }, id);
   await page.waitForFunction(i => window.__R.def && window.__R.def.id === i && window.__R.S, id, { timeout: 20000 });
   const r = await page.evaluate(async () => {
-    const out = [], R = window.__R, def = R.def, frame = () => new Promise(q => requestAnimationFrame(() => q())), items = [].concat(...def.controls.map(g => (g.items || []).map(i => ({ i, g })))), su = items.find(x => x.i.key === 'setup').i;
+    const out = [], R = window.__R, def = R.def, frame = () => new Promise(q => requestAnimationFrame(() => q())), items = [].concat(...def.controls.map(g => (g.items || []).map(i => ({ i, g })))), su = (items.find(x => x.i.key === 'setup') || { i: { options: [] } }).i;
     const tabs = () => [...document.querySelectorAll('.xtabs button')], bar = () => R.nodes.ask, text = () => (bar().textContent || '');
     if (def.predict && Object.keys(def.predict).length && String(def.params.setup) !== String(su.options[0].value)) out.push('OPENS    on "' + def.params.setup + '", not on its first tab "' + su.options[0].value + '"');
     let asked = 0;
@@ -46,10 +48,22 @@ for (const id of ids) {
         }
       }
     }
-    return { out: [...new Set(out)], asked };
+    /* the problems, from wherever the student happens to be */
+    const box = R.nodes.prob, ps = def.problems || []; let sums = 0;
+    if (box && ps.length) {
+      const nav = k => [...box.querySelectorAll('.wt-nav button')][k].click(), commit = () => { box.querySelector('.prob-num').value = '1'; [...box.querySelectorAll('.prob-input button')].find(b => b.textContent === 'Commit').click(); const u = box.querySelectorAll('.prob-cell u')[1]; return u ? u.textContent.trim() : 'nothing at all'; };
+      const push = () => { const rg = [...document.querySelectorAll('.ctl input[type=range]')][0]; if (rg) { rg.value = rg.max; rg.dispatchEvent(new Event('input', { bubbles: true })); } };
+      for (let k = 0; k < ps.length; k++) {
+        nav(1); if (ps.length > 1) nav(0); const at = R.probIndex, want = commit(); sums++;      // Next, then Back: problem `at`, on its own conditions
+        if (/^(—|nothing|NaN)/.test(want)) out.push('PROBLEM  ' + (at + 1) + ' gives "' + want + '" on its own conditions');
+        for (let t = 0; t < Math.max(1, tabs().length); t++) { nav(1); if (ps.length > 1) nav(0); if (tabs().length) tabs()[t].click(); push(); const got = commit(); sums++; if (got !== want) out.push('PROBLEM  ' + (at + 1) + ' gives "' + got + '" from ' + (tabs().length ? 'tab ' + (t + 1) : 'a moved slider') + ', but "' + want + '" on its own conditions'); }
+        nav(1); if (!(k % 3)) await frame();
+      }
+    }
+    return { out: [...new Set(out)], asked, sums };
   });
-  preds += r.asked; r.out.forEach(x => { bad++; console.log(x.slice(0, 9) + id + ' · ' + x.slice(9)); });
+  preds += r.asked; sums += r.sums; r.out.forEach(x => { bad++; console.log(x.slice(0, 9) + id + ' · ' + x.slice(9)); });
 }
 errs.forEach(e => { bad++; console.log('ERROR    ' + e); });
-console.log(bad ? `\n${bad} problem(s) in ${ids.length} labs` : `STUDENT OK — ${ids.length} labs, every tab, ${preds} predictions made and kept`);
+console.log(bad ? `\n${bad} problem(s) in ${ids.length} labs` : `STUDENT OK — ${ids.length} labs, every tab, ${preds} predictions made and kept, ${sums} problem answers marked`);
 await b.close(); process.exit(bad ? 1 : 0);

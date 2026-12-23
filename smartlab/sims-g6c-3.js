@@ -305,9 +305,13 @@
       S.cam.minDist = 0.3; S.cam.maxDist = 4; S.camFor = p.setup; S._nar = null;
     }
   }
-  /* the fingertip lands when the clock starts and settles in a second: no reading before the student has guessed.
-     It touches the block as it is now, so on metal that the ice is cooling the skin goes on cooling. */
-  const touch = (S, k) => { const R = runOf(S), r = rowNear((k === S.p.mat1 ? R.a : R.b).rows, S.ts); return 33 + (contactT(MAT.skin, 33, MAT[k], r.Ttop) - 33) * clamp((S.ta || 0) / 1.2, 0, 1); };
+  /* before the clock starts: the two blocks are pushed together (JOIN); the fingers touch both blocks while both
+     are still at room temperature, then lift, and only then the ice comes down (LIFT, ICE). So the skin is
+     compared on blocks at ONE temperature: a finger left on while the ice cooled the metal would teach the
+     very mistake this experiment is here to undo. Nothing is shown before the student has guessed. */
+  const JOIN = 0.9, LAND = 0.5, LIFT = 4.6, ICE = 5.8;
+  const touch = (S, k) => 33 + (contactT(MAT.skin, 33, MAT[k], S.p.Tr) - 33) * clamp(((S.ta || 0) - LAND) / 0.8, 0, 1);      // at first touch, and kept
+  const skinNow = (S, k) => S.ta < LIFT ? touch(S, k) : 33 + (touch(S, k) - 33) * Math.exp(-(S.ta - LIFT) / 9);              // the skin warms up again once it is lifted
   /* two things in contact have met once; what the room does to them afterwards does not undo it */
   const metAt = S => { const R = runOf(S); if (S.p.setup === 'equilibrium') return R.tEq; if (R.tMeet === undefined) { const r = R.rows.find(q => Math.abs(q.TA - q.TB) < 1.5); R.tMeet = r ? r.t : null; } return R.tMeet; };
   const liq = p => p.liq === 'glycerol' ? 'glycerol' : 'water';
@@ -322,7 +326,7 @@
     if (p.setup === 'radiation') {                                  // a thermopile takes a second or two to settle
       const v = leslie({ Tw: p.Tw, face: p.face, d: p.dist, Troom: p.Troom }).mV; S.mv += (v - S.mv) * (1 - Math.exp(-dt / 0.55)); if (Math.abs(S.mv - v) < 0.01 * Math.max(0.3, Math.abs(v))) { S.mv = v; S.seenF[p.face] = v; } return;
     }
-    if (p.setup === 'equilibrium' && S.ta < PLACE) return;
+    if (S.ta < ({ equilibrium: PLACE, direction: JOIN, materials: ICE }[p.setup] || 0)) return;
     S.ts = Math.min(END[p.setup], S.ts + dt * rateOf(S));
   }
 
@@ -331,6 +335,7 @@
      per geometry and moved every frame from the run.
      ============================================================ */
   const fJ = J => { const a = Math.abs(J); if (a < 1e-9) return '0 J'; return a >= 1e6 ? (J / 1e6).toFixed(2) + ' MJ' : a >= 1e3 ? (J / 1e3).toFixed(a >= 1e4 ? 1 : 2) + ' kJ' : J.toFixed(a >= 100 ? 0 : 1) + ' J'; };
+  const cap = t => t[0].toUpperCase() + t.slice(1);
   const fT = s => s >= 120 ? (s / 60).toFixed(1) + ' min' : s.toFixed(0) + ' s';
   function irOf(S, lo, hi) { return S.p.view === 'ir' ? { lo, hi, room: 20 } : null; }
   /* what each material looks like, for GL3.mat */
@@ -348,45 +353,48 @@
     [half, -half].forEach(a => { const sh = new T.Shape(prof.map(q => new T.Vector2(q[0], q[1]))), sg = new T.ShapeGeometry(sh), P = sg.attributes.position; for (let i = 0; i < P.count; i++) { const r = P.getX(i), z = P.getY(i); P.setXYZ(i, r * Math.sin(a), -r * Math.cos(a), z); } sg.computeVertexNormals(); K.mesh(sg, m, { in: g }); });
     return g;
   }
+  const apart = S => { const u = clamp((S.ta || 0) / JOIN, 0, 1); return 0.020 * (1 - u * u * (3 - 2 * u)); };      // the two blocks slide the last 2 cm together
   function drawDirection(S, g) {
     const p = S.p, K0 = kit(), G = window.GL3, R = runOf(S), r = rowNear(R.rows, S.ts), ir = irOf(S, Math.min(p.TA, p.TB, 15) - 5, Math.max(p.TA, p.TB, 25) + 5);
     const side = (m, k) => Math.cbrt(m / MAT[k].rho), sA = side(p.mA, p.matA), sB = side(p.mB, p.matB), sm = Math.min(sA, sB), xA = -0.006 - sA / 2, xB = 0.006 + sB / 2, zb = 0.018, wA = Math.max(0.132, sA + 0.064), wB = Math.max(0.132, sB + 0.064);
     const sc = G.scene(S, ['dir', p.matA, p.mA, p.matB, p.mB, p.contact].join(), K => {
       K.lab({ w: 1.1, d: 0.6 });
       K.box([0.20, 0.13, 0.018], 'foam', { at: [0, 0.01, 0.009], m: { color: '#EDEFF1' } });
+      const own = fn => { const n0 = K.root.children.length; const v = fn(); return [v, K.root.children.slice(n0)]; }, sideOf = [K.group(), K.group()];
       const blk = (k, s, x) => { const b = K.box([s, s, s], look(K, k), { at: [x, 0, zb + s / 2], bevel: 0.0016 }); [0.006].forEach(q => K.cyl(0.0022, 0.004, 'rubber', { in: b, at: [0, 0, s / 2 - 0.002] })); return b; };
-      const a = blk(p.matA, sA, xA), b = blk(p.matB, sB, xB); K.keep(a, sA, sA, sA); K.keep(b, sB, sB, sB);
+      const [a, ga] = own(() => blk(p.matA, sA, xA)), [b, gb] = own(() => blk(p.matB, sB, xB)); ga.forEach(o => sideOf[0].add(o)); gb.forEach(o => sideOf[1].add(o)); K.keep(a, sA, sA, sA); K.keep(b, sB, sB, sB);
       // a needle probe in the top of each, wired to its meter
-      [[xA, sA, -wA / 1.39], [xB, sB, wB / 1.39]].forEach(([x, s, mx]) => { const e = K.probe([x, 0, zb + s - 0.004], [mx > 0 ? 0.25 : -0.25, 0.1, 1], 0.062); K.cable([e, [e[0] + mx * 0.4, 0.03, zb + s + 0.055], [mx * 1.25, 0.03, 0.05], [mx * 1.33, -0.01, 0.03]]); });
+      [[xA, sA, -wA / 1.39], [xB, sB, wB / 1.39]].forEach(([x, s, mx], i) => own(() => { const e = K.probe([x, 0, zb + s - 0.004], [mx > 0 ? 0.25 : -0.25, 0.1, 1], 0.062); K.cable([e, [e[0] + mx * 0.4, 0.03, zb + s + 0.055], [mx * 1.25, 0.03, 0.05], [mx * 1.33, -0.01, 0.03]]); })[1].forEach(o => sideOf[i].add(o)));
       const sen = K.box([0.012, sm * 0.92, sm * 0.92], p.contact === 'card' ? 'paper' : p.contact === 'paste' ? 'plastic' : 'castIron', { at: [0, 0, zb + sm * 0.5], m: { color: p.contact === 'card' ? '#D8C9A4' : '#2C3440' }, bevel: 0.0008 });
-      const tape = [[xA, sA], [xB, sB]].map(([x, s]) => K.box([s * 0.4, 0.0004, s * 0.4], 'matt', { at: [x, -s / 2 - 0.0002, zb + s * 0.5], m: TAPE, bevel: 0 }));
+      const tape = [[xA, sA], [xB, sB]].map(([x, s], i) => K.box([s * 0.4, 0.0004, s * 0.4], 'matt', { in: sideOf[i], at: [x, -s / 2 - 0.0002, zb + s * 0.5], m: TAPE, bevel: 0 }));
       K.cable([[0, -sm * 0.4, zb + 0.004], [0.004, -0.07, 0.008], [0.0, -0.09, 0.012]], '#8A2D2D');
       const mA = K.meter(MAT[p.matA].name, { at: [-wA, -0.050, 0], rot: [0, 0, 0.30], w: 0.092, h: 0.056 }), mB = K.meter(MAT[p.matB].name, { at: [wB, -0.050, 0], rot: [0, 0, -0.30], w: 0.092, h: 0.056 }), mq = K.meter('ENERGY CROSSING · ' + CONTACT[p.contact].name.toUpperCase(), { at: [0.0, -0.105, 0], w: 0.092, h: 0.044, tilt: 0.85 });
       // the energy itself: grains that cross from hot to cold, as many as the power says
       const zt = zb + Math.max(sA, sB) + 0.013; K.keep(K.group({ at: [0, -0.012, zt] }), 0.12, 0.01, 0.018);
       const n = 110, dots = K.swarm(n, 0.0017, 'glow', { m: { color: '#FF8A3C' }, cast: false, seg: 10 }), ar = K.arrow('#FF7A2E', 0.0038);
       return s => {
-        const Q = runOf(s), q = rowNear(Q.rows, s.ts), P = Math.abs(q.q), f = clamp(P / 280, 0, 1), sg = q.q >= 0 ? 1 : -1, l = 0.012 + 0.078 * f;
+        const Q = runOf(s), q = rowNear(Q.rows, s.ts), on = s.ta >= JOIN, P = on ? Math.abs(q.q) : 0, f = clamp(P / 280, 0, 1), sg = q.q >= 0 ? 1 : -1, l = 0.012 + 0.078 * f;
+        const gap = apart(s); sideOf[0].position.x = -gap; sideOf[1].position.x = gap;
         a.userData.temp = seen(q.TA, MAT[p.matA].eps); b.userData.temp = seen(q.TB, MAT[p.matB].eps); sen.userData.temp = (q.TA + q.TB) / 2; tape[0].userData.temp = q.TA; tape[1].userData.temp = q.TB;
         P > 0.05 ? ar.set([-sg * l, -0.012, zt], [sg * l, -0.012, zt]) : ar.set([0, 0, -1], [0, 0, -1.001]);
         const vis = P < 0.05 ? 0 : Math.max(1, Math.round(f * n)), x0 = -(sg > 0 ? sA : sB) * 0.95, x1 = (sg > 0 ? sB : sA) * 0.95;
         for (let i = 0; i < vis; i++) { const u = (hsh(i, 1) + s.ta * 0.32) % 1, x = sg * (x0 + (x1 - x0) * u), side = x < -0.006 ? sA : x > 0.006 ? sB : sm; dots.at(i, x, -side / 2 - 0.0026, zb + sm * (0.08 + 0.84 * hsh(i, 2)), Math.min(1, Math.sin(u * Math.PI) * 2)); }
         dots.done(vis);
-        mA.show(q.TA.toFixed(1), '°C', q.TA > q.TB ? '#FFB27A' : '#8FD0FF'); mB.show(q.TB.toFixed(1), '°C', q.TB > q.TA ? '#FFB27A' : '#8FD0FF'); mq.show(P < 0.05 ? '0.0' : (q.q >= 0 ? '→ ' : '← ') + P.toFixed(1), 'W', '#FFB27A', 'joules each second');
+        mA.show(q.TA.toFixed(1), '°C', q.TA > q.TB ? '#FFB27A' : '#8FD0FF'); mB.show(q.TB.toFixed(1), '°C', q.TB > q.TA ? '#FFB27A' : '#8FD0FF'); mq.show(!on ? '– –' : P < 0.05 ? '0.0' : (q.q >= 0 ? '→ ' : '← ') + P.toFixed(1), 'W', '#FFB27A', on ? 'joules each second' : 'not touching yet');
       };
     }, { focus: [0, 0, 0.05], radius: 0.4, frame: [[-wA - 0.040, -0.11, 0], [wB + 0.040, 0.04, Math.max(0.115, zb + Math.max(sA, sB) + 0.03)]], view: { theta: -1.5, phi: 0.36 } });
     G.draw(g, S, sc, { ir, bg: ir ? '#0B0524' : BG });
-    G.labels(g, S, [{ at: [xA - sA * 0.32, -sA / 2, zb + sA * 0.88], text: MAT[p.matA].name, sub: p.mA + ' kg · ' + r.TA.toFixed(1) + ' °C', side: 'l' }, { at: [xB + sB * 0.32, -sB / 2, zb + sB * 0.88], text: MAT[p.matB].name, sub: p.mB + ' kg · ' + r.TB.toFixed(1) + ' °C', side: 'r' }], { avoid: [{ x: 0, y: 0, w: g.w, h: K0.HDR }] });
+    G.labels(g, S, [{ at: [xA - sA * 0.32 - apart(S), -sA / 2, zb + sA * 0.88], text: MAT[p.matA].name, sub: p.mA + ' kg · ' + r.TA.toFixed(1) + ' °C', side: 'l' }, { at: [xB + sB * 0.32 + apart(S), -sB / 2, zb + sB * 0.88], text: MAT[p.matB].name, sub: p.mB + ' kg · ' + r.TB.toFixed(1) + ' °C', side: 'r' }], { avoid: [{ x: 0, y: 0, w: g.w, h: K0.HDR }] });
     const hot = r.TA > r.TB ? MAT[p.matA].name : MAT[p.matB].name, cold = r.TA > r.TB ? MAT[p.matB].name : MAT[p.matA].name;
     const P = Math.abs(r.q), gap = Math.abs(r.TA - r.TB), mid = ((r.TA + r.TB) / 2).toFixed(1), tm = metAt(S), after = tm != null && S.ts > tm + 1, rm = after ? rowNear(R.rows, tm) : r, mm = (rm.TA + rm.TB) / 2;
-    K0.header(g, p.TA === p.TB && S.ts < 1 ? 'Both blocks are at ' + p.TA + ' °C: nothing crosses' : p.TA === p.TB && P >= 0.05 && S.ts < tm * 1.5 + 21 ? 'They began level. The room ' + (p.TA > 20 ? 'cools' : 'warms') + ' the ' + (p.TA > 20 ? cold : hot) + ' faster, so ' + P.toFixed(1) + ' W crosses' : P < 0.05 ? 'Level at ' + mid + ' °C: the flow has stopped' : after && S.ts > tm * 1.5 + 20 ? (p.TA === p.TB ? 'They began level' : 'They met near ' + mm.toFixed(0) + ' °C') + '; now both ' + (mm > 20 ? 'cool' : 'warm') + ' together to the room’s 20 °C' : gap < 1.5 ? 'Nearly level at ' + mid + ' °C: the flow has dropped to ' + P.toFixed(1) + ' W' : 'Energy is moving from the hotter ' + hot + ' into the cooler ' + cold + ': ' + P.toFixed(P < 10 ? 1 : 0) + ' W',
-      'after ' + fT(r.t) + ' · ' + fJ(Math.abs(r.Q)) + ' has crossed so far' + (after && P >= 0.05 ? ' · ' + P.toFixed(1) + ' W still crosses' : '') + (ir ? ' · bare metal mirrors the room; the black tape shows its true temperature' : ''));
+    K0.header(g, S.ts <= 0 ? cap(MAT[p.matA].name) + ' at ' + p.TA + ' °C and ' + MAT[p.matB].name + ' at ' + p.TB + ' °C, about to touch' : p.TA === p.TB && S.ts < 1 ? 'Both blocks are at ' + p.TA + ' °C: nothing crosses' : p.TA === p.TB && P >= 0.05 && S.ts < tm * 1.5 + 21 ? 'They began level. The room ' + (p.TA > 20 ? 'cools' : 'warms') + ' the ' + (p.TA > 20 ? cold : hot) + ' faster, so ' + P.toFixed(1) + ' W crosses' : P < 0.05 ? 'Level at ' + mid + ' °C: the flow has stopped' : after && S.ts > tm * 1.5 + 20 ? (p.TA === p.TB ? 'They began level' : 'They met near ' + mm.toFixed(0) + ' °C') + '; now both ' + (mm > 20 ? 'cool' : 'warm') + ' together to the room’s 20 °C' : gap < 1.5 ? (Math.abs(p.TA - p.TB) < 1.5 ? 'They began only ' + Math.abs(p.TA - p.TB) + ' °C apart: ' + P.toFixed(1) + ' W crosses' : 'Nearly level at ' + mid + ' °C: the flow has dropped to ' + P.toFixed(1) + ' W') : 'Energy is moving from the hotter ' + hot + ' into the cooler ' + cold + ': ' + P.toFixed(P < 10 ? 1 : 0) + ' W',
+      (S.ts <= 0 ? 'a sensor between them will measure the energy that crosses' : 'after ' + fT(r.t) + ' · ' + fJ(Math.abs(r.Q)) + ' has crossed so far') + (after && P >= 0.05 ? ' · ' + P.toFixed(1) + ' W still crosses' : '') + (ir ? ' · bare metal mirrors the room; the black tape shows its true temperature' : ''));
   }
 
   const ATOM = { nx: 27, nz: 5, d: 0.0150 };
   const RY = i => -0.126 + i * 0.042, RZ = 0.088, RX0 = -0.10, RLEN = ROD.L - ROD.dip;
   function drawConduction(S, g) {
-    const p = S.p, K0 = kit(), G = window.GL3, R = runOf(S), ir = irOf(S, 15, Math.max(100, p.Tb + 5)), rr = p.d / 2000;
+    const p = S.p, K0 = kit(), G = window.GL3, R = runOf(S), ir = irOf(S, 18, p.Tb), rr = p.d / 2000;
     const sc = G.scene(S, 'rods' + p.d, K => {
       K.lab({ w: 1.5, d: 0.78 });
       // the bath: a steel trough with real walls, water in it, an immersion heater, steam
@@ -402,7 +410,7 @@
         const g0 = K.group(), n = 24; for (let j = 0; j < n; j++) { const a = RX0 - 0.055 + j / n * (RLEN + 0.055), b = K.rod([a, RY(i), RZ], [a + (RLEN + 0.055) / n + 0.0004, RY(i), RZ], rr, look(K, k), { in: g0, bevel: j === n - 1 ? rr * 0.3 : 0, seg: 24 }); body.push([b, i, a - RX0]); }
         const nt = 24; for (let j = 0; j < nt; j++) { const a = RX0 + (j + 0.5) / nt * RLEN; tape.push([K.box([RLEN / nt + 0.0003, rr * 0.45, 0.0005], 'matt', { at: [a, RY(i), RZ + rr + 0.0001], m: TAPE, bevel: 0, cast: false }), i, a - RX0]); }
         const nb = 27, sw = K.swarm(nb, 0.0040, 'wax', { seg: 14 }); beads.push(sw);
-        marks.push(K.cyl(rr + 0.0042, 0.0030, 'gloss', { dir: [1, 0, 0], m: { color: '#18A8FF', emissive: '#18A8FF', emissiveIntensity: 0.45 } })); return g0;
+        marks.push(K.cyl(rr + 0.0042, 0.0030, 'gloss', { dir: [1, 0, 0], m: { color: '#18A8FF', emissive: '#18A8FF', emissiveIntensity: 0.45 } })); marks[i].userData.lit = true; return g0;
       });
       // the frame that holds them, and a label strip at the far end
       [0.06, 0.40].forEach(x => { K.box([0.008, 0.32, 0.006], 'aluminium', { at: [x, 0, RZ - rr - 0.0035], bevel: 0.001 }); [-0.152, 0.152].forEach(y => { K.cyl(0.004, RZ - rr - 0.004, 'aluminium', { at: [x, y, 0] }); K.cyl(0.012, 0.004, 'castIron', { at: [x, y, 0] }); }); });
@@ -410,15 +418,16 @@
       K.ruler(0.6, { at: [RX0, -0.186, 0.0016] });
       // inside the copper: its particles, magnified, shaking as hard as that part of the rod is hot
       const px = RX0 + 0.05, pz = 0.190, pw = ATOM.nx * ATOM.d + 0.02, ph = ATOM.nz * ATOM.d + 0.016, xm = px + pw / 2;
-      K.box([pw, 0.006, ph], 'slate', { at: [xm, 0.252, pz + ph / 2], m: { color: '#1C2636' }, bevel: 0.002 }); [-1, 1].forEach(q => K.cyl(0.004, pz, 'aluminium', { at: [xm + q * (pw / 2 - 0.02), 0.254, 0] }));
+      const magn = K.group(); K.box([pw, 0.006, ph], 'slate', { in: magn, at: [xm, 0.252, pz + ph / 2], m: { color: '#1C2636' }, bevel: 0.002 }); [-1, 1].forEach(q => K.cyl(0.004, pz, 'aluminium', { in: magn, at: [xm + q * (pw / 2 - 0.02), 0.254, 0] }));
       const at = K.swarm(ATOM.nx * ATOM.nz, 0.0066, 'plastic', { seg: 18, m: { color: '#FFFFFF', roughness: 0.35 } }), cA = new K.T.Color('#7FB4F2'), cB = new K.T.Color('#FF8A3C'), cc = new K.T.Color(); K.keep(K.group({ at: [xm, 0.25, pz + ph / 2] }), pw, 0.01, ph);
       const mt = K.meter('BATH', { at: [-0.215, -0.225, 0], rot: [0, 0, 0.12] }), fallen = [];
       return s => {
-        const Q = runOf(s); st.emit = clamp((s.p.Tb - 45) / 50, 0, 1.1); st.step(s.ta); wt.userData.temp = s.p.Tb; tr.userData.temp = s.p.Tb * 0.75;
+        const Q = runOf(s), cam = s.p.view === 'ir'; magn.visible = at.visible = !cam; beads.forEach(b => { b.visible = !cam; });      // the magnified view is a drawing, not a thing a camera could see
+        st.emit = clamp((s.p.Tb - 45) / 50, 0, 1.1); st.step(s.ta); wt.userData.temp = s.p.Tb; tr.userData.temp = s.p.Tb * 0.75;
         for (let i = 0; i < 70; i++) { const u = (i * 0.618 + s.ta * (0.5 + (i % 5) * 0.12)) % 1; bub.at(i, bx - 0.05 + ((i * 13) % 10) * 0.004, -0.11 + ((i * 29) % 70) / 70 * 0.23, 0.034 + u * 0.075, 0.5 + u); } bub.done(s.p.Tb >= 98 ? 70 : s.p.Tb > 85 ? 26 : 0);
         body.forEach(([m, i, x]) => { const f = rodFrame(Q[RODS[i]], s.ts), k = clamp(Math.round((x + ROD.dip) / ROD.L * (ROD.n - 1)), 0, ROD.n - 1); m.userData.temp = seen(x < 0 ? s.p.Tb : f.T[k], MAT[RODS[i]].eps); });
         RODS.forEach((k, i) => { const F = Q[k], x = Math.max(0, rodFrame(F, s.ts).x - ROD.dip), sw = beads[i]; for (let j = 0; j < 27; j++) { const bx1 = 0.02 + j * 0.02, on = x < bx1; let z = RZ - rr - 0.0032, sc1 = 1, dy = 0; if (!on) { const since = clamp((s.ts - (F._tf = F._tf || {})[j]) / 30, 0, 9), t0 = F._tf[j]; if (t0 == null) { const fr = F.frames.find(f => f.x - ROD.dip >= bx1); F._tf[j] = fr ? fr.t : 0; } const tt = clamp((s.ts - F._tf[j]) / 40, 0, 9); z = Math.max(0.0028, z - 4.9 * tt * tt * 0.06); if (z <= 0.0029) sc1 = [1.5, 1.4, 0.42]; } sw.at(j, RX0 + bx1, RY(i) + dy, z, sc1); } sw.done(); });
-        tape.forEach(([m, i, x]) => { m.scale.y = s.p.view === 'ir' ? Math.max(4.6, 0.009 / (rr * 0.45)) : 1; m.position.z = RZ + rr + (s.p.view === 'ir' ? 0.0010 : 0.0001); const f = rodFrame(Q[RODS[i]], s.ts); m.userData.temp = f.T[clamp(Math.round((x + ROD.dip) / ROD.L * (ROD.n - 1)), 0, ROD.n - 1)]; });
+        tape.forEach(([m, i, x]) => { m.scale.y = s.p.view === 'ir' ? 0.020 / (rr * 0.45) : 1; m.position.z = RZ + rr + (s.p.view === 'ir' ? 0.0010 : 0.0001); const f = rodFrame(Q[RODS[i]], s.ts); m.userData.temp = f.T[clamp(Math.round((x + ROD.dip) / ROD.L * (ROD.n - 1)), 0, ROD.n - 1)]; });
         marks.forEach((m, i) => { const x = rodFrame(Q[RODS[i]], s.ts).x - ROD.dip; m.visible = x > 0.002; m.position.set(RX0 + x, RY(i), RZ); });
         const Fc = rodFrame(Q.copper, s.ts); for (let i = 0; i < ATOM.nx; i++) { const T = Fc.T[clamp(Math.round((ROD.dip + (i + 0.5) / ATOM.nx * RLEN) / ROD.L * (ROD.n - 1)), 0, ROD.n - 1)], u = clamp((T - 20) / 75, 0, 1), am = 0.00035 + 0.0034 * u; cc.copy(cA).lerp(cB, u); for (let j = 0; j < ATOM.nz; j++) { const k = j * ATOM.nx + i, w = 17 + 9 * hsh(k, 3); at.at(k, px + 0.010 + (i + 0.5) * ATOM.d + am * Math.sin(s.ta * w + 6 * hsh(k, 1)), 0.243, pz + 0.008 + (j + 0.5) * ATOM.d + am * Math.sin(s.ta * w * 1.13 + 6 * hsh(k, 2))); at.tint(k, cc); } } at.done();
         mt.show(s.p.Tb.toFixed(0), '°C', '#FFB27A', s.p.Tb > 100 ? 'hot oil' : 'hot water');
@@ -427,10 +436,10 @@
     G.draw(g, S, sc, { ir, bg: ir ? '#0B0524' : BG });
     const nar = g.w < K0.NARROW, cm = k => ((rodFrame(R[k], S.ts).x - ROD.dip) * 100);
     const nm = k => MAT[k].name.replace('stainless ', '').replace('pine ', ''), len = k => Math.max(0, cm(k)).toFixed(1) + ' cm';
-    G.labels(g, S, RODS.map((k, i) => ({ at: [RX0 + RLEN, RY(i), RZ], text: nm(k) + '  ' + len(k), side: 'r', col: true, colour: MAT[k].k > 60 ? '#FFD9A8' : '#CFE3FF' })).concat([{ at: [-0.19, -0.16, 0.10], text: nar ? null : (p.Tb > 100 ? 'oil at ' : 'water at ') + p.Tb + ' °C', side: 'l' }, { at: nar ? [RX0 + 0.05 + ATOM.nx * ATOM.d * 0.5, 0.243, 0.280] : [RX0 + 0.050, 0.243, 0.255], text: 'inside the copper, magnified', sub: nar ? null : 'the hot end shakes harder and jostles the next', side: nar ? 't' : 'l' }]), { avoid: [{ x: 0, y: 0, w: g.w, h: K0.HDR }] });
+    G.labels(g, S, RODS.map((k, i) => ({ at: [RX0 + RLEN, RY(i), RZ], text: nm(k) + '  ' + len(k), side: 'r', col: true, colour: MAT[k].k > 60 ? '#FFD9A8' : '#CFE3FF' })).concat([{ at: [-0.19, -0.16, 0.10], text: nar ? null : (p.Tb > 100 ? 'oil at ' : 'water at ') + p.Tb + ' °C', side: 'l' }, { at: nar ? [RX0 + 0.05 + ATOM.nx * ATOM.d * 0.5, 0.243, 0.280] : [RX0 + 0.050, 0.243, 0.255], text: ir ? null : 'inside the copper, magnified', sub: nar ? null : 'the hot end shakes harder and jostles the next', side: nar ? 't' : 'l' }]), { avoid: [{ x: 0, y: 0, w: g.w, h: K0.HDR }] });
     const far = RODS.reduce((a, b) => cm(b) > cm(a) ? b : a), any = cm(far) > 0.05;
     K0.header(g, S.ts < 1 ? 'Seven rods, one ' + (p.Tb > 100 ? 'oil' : 'water') + ' bath, every wax bead still in place' : !any ? 'After ' + fT(S.ts) + ' no wax has melted yet' : 'After ' + fT(S.ts) + ' the wax has melted ' + len(far) + ' along the ' + nm(far) + ' and ' + len('steel') + ' along the steel',
-      ir ? 'bare metal mirrors the room, so it looks cold; the black tape on each rod shows its true temperature' : 'blue rings mark how far the wax has melted · ' + WAXES[p.wax] + ' · rods ' + p.d + ' mm across');
+      ir ? 'the wide black tape on each rod shows its true temperature; bare metal would only mirror the room' : 'blue rings mark how far the wax has melted · ' + WAXES[p.wax] + ' · rods ' + p.d + ' mm across');
   }
 
   function drawConvection(S, g) {
@@ -449,10 +458,11 @@
       const n = 60, ar = K.swarm(n, (() => { const T = K.T, sh = new T.Shape(); [[-0.0011, -0.010], [0.0011, -0.010], [0.0011, 0.001], [0.0042, 0.001], [0, 0.0095], [-0.0042, 0.001], [-0.0011, 0.001]].forEach((q, i) => i ? sh.lineTo(q[0], q[1]) : sh.moveTo(q[0], q[1])); return new T.ExtrudeGeometry(sh, { depth: 0.0008, bevelEnabled: false }); })(), 'glow', { m: { color: '#0F4C78', transparent: true, opacity: 0.85 }, cast: false, order: 6 }), up = new K.T.Vector3(0, 1, 0), qd = new K.T.Quaternion(), dv = new K.T.Vector3(), flat = new K.T.Quaternion().setFromAxisAngle(new K.T.Vector3(1, 0, 0), Math.PI / 2), ax = new K.T.Vector3(0, -1, 0);
       // why it moves: the same box of water, warm and cool. The same 64 particles: when the heater warms them they shake more and take up more room.
       const box = [-1, 1].map(q => { const x = q * 0.235, z = 0.112, a = 0.056; K.cyl(0.003, z, 'aluminium', { at: [x, 0.03, 0] }); K.box([a + 0.006, a + 0.006, 0.003], 'aluminium', { at: [x, 0.03, z] }); K.box([a, a, a], 'glass', { at: [x, 0.03, z + 0.002 + a / 2], m: { opacity: 0.14 }, order: 4 }); K.keep(K.group({ at: [x, 0.03, z + a / 2] }), a, a, a); return { sw: K.swarm(64, 0.0040, 'gloss', { seg: 14, m: { color: '#FFFFFF' } }), x, z: z + 0.004, a: a - 0.004, hot: q < 0 }; });
+      const crys = [[0, 0, 0.0030], [0.0042, 0.001, 0.0022], [-0.0038, -0.001, 0.0024], [0.0015, -0.003, 0.0019]].map(([x, y, r]) => K.mesh(new K.T.IcosahedronGeometry(r, 0), 'gloss', { at: [hx + 0.026 + x, -0.014 + y, (p.pos === 'top' ? hz : 0.008) + r * 0.8], m: { color: '#6A1296', flatShading: true } }));
       const pC = new K.T.Color('#3E8FE0'), pH = new K.T.Color('#FF7A3A'), pc = new K.T.Color();
       const den = new Float32Array(NX * NY), tmp = new Float32Array(NX * NY), ker = []; for (let j = -5; j <= 5; j++) for (let i = -5; i <= 5; i++) { const e = (i * i + j * j) / 5.5; if (e < 4.4) ker.push([i, j, Math.exp(-e)]); }
       return s => {
-        const Kt = s.tank, show = s.p.show;
+        const Kt = s.tank, show = s.p.show; crys.forEach(c => { c.scale.setScalar(Math.max(0.001, 1 - Kt.t / 120)); });      // it dissolves over two minutes
         let tm = -1e9; for (let i = 0; i < Kt.T.length; i++) if (Kt.T[i] > tm) tm = Kt.T[i]; s.near = clamp((tm - 20) / 5, 0, 1);
         box.forEach((b, bi) => { const u = b.hot ? s.near : 0, d = b.a / 4 * (0.74 + 0.22 * u), am = 0.0005 + 0.0016 * u; pc.copy(pC).lerp(pH, u); let k = 0; for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) for (let l = 0; l < 4; l++, k++) { const w = 7 + 5 * hsh(k, bi + 4), t = s.ta * w * (0.7 + 0.7 * u); b.sw.at(k, b.x + (i - 1.5) * d + am * Math.sin(t + k), 0.03 + (j - 1.5) * d + am * Math.cos(t * 1.1 + 2 * k), b.z + 0.0045 + (l + 0.5) * d + am * Math.sin(t * 0.9 + 3 * k)); b.sw.tint(k, pc); } b.sw.done(); });
         if (fld._t !== Kt.t || fld._show !== show || fld._K !== Kt) {
@@ -474,7 +484,7 @@
     }, { focus: [0, 0, 0.08], radius: 0.4, light: [-0.45, -0.9, 0.9], frame: [[-0.285, -0.05, 0], [0.285, 0.05, TANK.H + 0.03]], view: { theta: -1.55, phi: 0.16 } });
     G.draw(g, S, sc, { bg: BG });
     const E = S.tank.ev, nar = g.w < K0.NARROW, slow = S.tank.umax * 1000;
-    G.labels(g, S, [{ at: [hx, -0.02, hz + 0.004], text: p.P + ' W heater', side: p.pos === 'top' ? 't' : 'b', r: 12, colour: '#FFC79A' }, { at: [-0.235, 0.0, 0.17], text: nar ? 'by the heater' : liq(p) + ' by the heater, magnified', sub: nar ? 'exaggerated' : ((S.near || 0) > 0.12 ? 'warmer: takes more room, so lighter' : 'not warm yet') + ' · exaggerated', side: 't', colour: (S.near || 0) > 0.12 ? '#FFC79A' : '#BFE2FF' }, { at: [0.235, 0.0, 0.17], text: nar ? 'far away' : liq(p) + ' far away, magnified', sub: nar ? 'exaggerated' : 'the same 64 particles, packed closer', side: 't', colour: '#BFE2FF' }].concat(p.liq === 'glycerol' ? [{ at: [0.09, -0.055, 0.035], text: 'glycerol, thick as syrup', side: 'b' }] : []), { avoid: [{ x: 0, y: 0, w: g.w, h: K0.HDR }] });
+    G.labels(g, S, [{ at: [hx, -0.02, hz + 0.004], text: p.P + ' W heater', side: p.pos === 'top' ? 't' : 'b', r: 12, colour: '#FFC79A' }, { at: [-0.235, 0.0, 0.17], text: nar ? 'by the heater' : liq(p) + ' by the heater, magnified', sub: nar ? 'exaggerated' : ((S.near || 0) > 0.12 ? 'warmer: takes more room, so lighter' : 'not warm yet') + ' · exaggerated', side: 't', colour: (S.near || 0) > 0.12 ? '#FFC79A' : '#BFE2FF' }, { at: [0.235, 0.0, 0.17], text: nar ? 'far away' : liq(p) + ' far away, magnified', sub: nar ? 'exaggerated' : 'the same 64 particles' + ((S.near || 0) > 0.12 ? ', packed closer' : ''), side: 't', colour: '#BFE2FF' }].concat(S.tank.t < 6 ? [{ at: [hx + 0.028, -0.014, (p.pos === 'top' ? hz : 0.008) + 0.004], text: nar ? 'dye crystal' : 'a crystal of purple dye', side: 'r', colour: '#E2B8F5' }] : [], p.liq === 'glycerol' ? [{ at: [0.09, -0.055, 0.035], text: 'glycerol, thick as syrup', side: 'b' }] : []), { avoid: [{ x: 0, y: 0, w: g.w, h: K0.HDR }] });
     G.handle(g, S, [hx, -0.02, hz + 0.004], 'heater');
     K0.header(g, S.tank.t < 1 ? 'A still tank of ' + liq(p) + ', a heater, and a crystal of purple dye' : p.pos === 'top' ? (st0.top - st0.bot > 0.3 ? 'The warm ' + liq(p) + ' lies on top, ' + (st0.top - st0.bot).toFixed(1) + ' °C above the bottom, and the dye has not sunk' : 'The heater is warming the ' + liq(p) + ' around it, at the top') : E.loop ? (p.pos === 'centre' ? 'The dye has come down both sides: the ' + liq(p) + ' turns in two loops' : 'The dye has come down the far side: the ' + liq(p) + ' is going round and round') : E.far ? (p.pos === 'centre' ? 'The dye has spread along the surface to the walls' : 'The dye has crossed the surface and reached the far wall') : E.top ? 'The warm ' + liq(p) + ' has reached the surface and is spreading sideways' : 'The ' + liq(p) + ' by the heater is warming and starting to rise',
       fT(S.tank.t) + ' · fastest ' + liq(p) + ' ' + slow.toFixed(1) + ' mm each second · ' + fJ(S.tank.heat) + ' given by the heater');
@@ -511,12 +521,12 @@
     G.labels(g, S, [{ at: [-0.03, -0.0505, zc + 0.03], text: FACES[p.face].name, side: 't' }, { at: [0, 0, 0.022 + LESLIE.side + 0.055], text: 'water at ' + p.Tw + ' °C', side: 'r' }, { at: [0, -0.05 - p.dist - 0.05, zc + 0.016], text: 'thermopile', sub: (p.dist * 100).toFixed(0) + ' cm away', side: 'l' }], { avoid: [{ x: 0, y: 0, w: g.w, h: K0.HDR }] });
     G.handle(g, S, [0.017, -0.05 - p.dist + PY, 0.018], 'pile'); G.handle(g, S, [0.070, 0, 0.016], 'turn');
     const others = Object.keys(S.seenF).filter(f => f !== p.face), settled = S.seenF[p.face] != null, nmF = f => FACES[f].name;
-    K0.header(g, !settled ? 'The thermopile is settling in front of the ' + nmF(p.face) : (Math.abs(S.mv) < 0.005 ? 'The cube is as warm as the room, so the ' + nmF(p.face) + ' gives 0.00 mV' : S.mv < 0 ? 'The ' + nmF(p.face) + ' is colder than the room and cools the thermopile: −' + Math.abs(S.mv).toFixed(2) + ' mV' : 'The ' + nmF(p.face) + ' warms the thermopile: ' + S.mv.toFixed(2) + ' mV') + (others.length ? '; the ' + nmF(others[others.length - 1]) + ' gave ' + S.seenF[others[others.length - 1]].toFixed(2) + ' mV' : ''),
+    K0.header(g, !settled ? 'The thermopile is settling in front of the ' + nmF(p.face) : (p.Tw === p.Troom ? 'The cube is as warm as the room, so the ' + nmF(p.face) + ' gives 0.00 mV' : Math.abs(S.mv) < 0.02 ? 'The ' + nmF(p.face) + ' gives almost nothing: ' + Math.abs(S.mv).toFixed(2) + ' mV' : S.mv < 0 ? 'The ' + nmF(p.face) + ' is colder than the room and cools the thermopile: −' + Math.abs(S.mv).toFixed(2) + ' mV' : 'The ' + nmF(p.face) + ' warms the thermopile: ' + S.mv.toFixed(2) + ' mV') + (others.length ? '; the ' + nmF(others[others.length - 1]) + ' gave ' + S.seenF[others[others.length - 1]].toFixed(2) + ' mV' : ''),
       'one cube, one tank of ' + p.Tw + ' °C water, four faces' + (ir ? ' · the camera sees the polished face as cold: it mirrors the room' : ''));
   }
 
   function drawMaterials(S, g) {
-    const p = S.p, K0 = kit(), G = window.GL3, R = runOf(S), ra = rowNear(R.a.rows, S.ts), rb = rowNear(R.b.rows, S.ts), X = [-0.062, 0.062], ir = irOf(S, -2, 50), skin = k => touch(S, k);
+    const p = S.p, K0 = kit(), G = window.GL3, R = runOf(S), ra = rowNear(R.a.rows, S.ts), rb = rowNear(R.b.rows, S.ts), X = [-0.062, 0.062], ir = irOf(S, -2, 45), skin = k => touch(S, k), up = clamp((S.ta - LIFT) / 0.7, 0, 1) + clamp(1 - S.ta / LAND, 0, 1) * 0.5;
     const sc = G.scene(S, 'ice' + p.mat1 + p.mat2, K => {
       K.lab({ w: 1.0, d: 0.56 });
       const pink = new K.T.Color('#D9977C'), pale = new K.T.Color('#B9AFC6');
@@ -542,21 +552,26 @@
         kn([[-0.0040, -0.012, 0.1320], [-0.0150, -0.0145, 0.1060], [-0.0135, -0.0175, 0.0800], [-0.0040, -0.0190, 0.0620]], 0.0092); const tn = K.sphere(1, 'gloss', { in: fin, at: [-0.0068, -0.0112, 0.0640], m: { color: '#F0C3B2', roughness: 0.25 } }); tn.scale.set(0.0050, 0.0024, 0.0062);
         const palm = K.sphere(1, skinM, { in: fin, at: [0.0225, -0.0075, 0.1200] }); palm.scale.set(0.0375, 0.0165, 0.0440); const wr = K.sphere(1, skinM, { in: fin, at: [0.0215, -0.0080, 0.1560] }); wr.scale.set(0.0255, 0.0165, 0.0420);
         K.lathe([[0.0285, 0], [0.0335, 0.001], [0.0345, 0.006], [0.0345, 0.120], [0.0290, 0.120], [0.0285, 0.004], [0.0285, 0]], 'matt', { in: fin, at: [0.0215, -0.0080, 0.1640], m: { color: '#3E6EA8', roughness: 0.95 } }).scale.set(1, 0.74, 1);
+        // for the thermal camera: the fingertip in rings, coldest where it touched, fading into the warm finger
+        const F0 = [[0, 0], [0.0030, 0.0004], [0.0054, 0.0016], [0.0070, 0.0042], [0.0079, 0.0084], [0.0082, 0.0130], [0.0079, 0.0190], [0.0075, 0.0250], [0.0076, 0.0300], [0.0081, 0.0345]], at0 = z => { for (let j = 1; j < F0.length; j++) if (z <= F0[j][1]) { const [r0, z0] = F0[j - 1], [r1, z1] = F0[j]; return r0 + (r1 - r0) * (z - z0) / (z1 - z0); } return 0.0081; };
+        const cold = K.group({ in: fin }), rings = Array.from({ length: 11 }, (_, j) => { const a = j * 0.0031, b = a + 0.0032, m = K.lathe([0, 0.25, 0.5, 0.75, 1].map(u => [at0(a + (b - a) * u) + 0.00035, a + (b - a) * u - 0.0002]), skinM, { in: cold }); m.scale.set(1, 0.90, 1); return m; });
+        const hang = K.group({ at: [X[i], 0, 0] }), thr = [-1, 1].map(w => K.rod([w * 0.007, 0, 0], [0, 0, 0.16], 0.0004, 'paper', { in: hang, m: { color: '#F2EFE6' } }));
         const pad = K.sphere(1, 'skin', { in: fg, at: [0, -0.0014, 0.0080], m: { color: SK, roughness: 0.6 } }); pad.scale.set(0.0078, 0.0064, 0.0080);
-        return { b, ice, pd, mt, tape, fin, pad, k };
+        return { b, ice, pd, mt, tape, fin, pad, k, q, fg, base: fg.position.clone(), cold, rings, tips: [nl, cu], hang };
       });
-      return s => { const Q = runOf(s), rows = [rowNear(Q.a.rows, s.ts), rowNear(Q.b.rows, s.ts)]; parts.forEach((o, i) => {
-        const f = clamp(1 - rows[i].melted / Q.a.mIce, 0, 1), c = 0.0221 * Math.cbrt(f), w = 1 - f; o.ice.visible = f > 0.002; const fl = 1 + 0.25 * (1 - f); o.ice.scale.set(c * fl, c * fl, c / (fl * fl)); o.ice.position.z = 0.0201 + c / (fl * fl) / 2 + 0.0004; o.ice.userData.temp = 0; o.pd.visible = w > 0.004; const r = 0.013 + 0.018 * Math.cbrt(w); o.pd.scale.set(r, r * 0.95, 0.0013 + 0.0014 * w); o.pd.userData.temp = 3;
+      return s => { const Q = runOf(s), rows = [rowNear(Q.a.rows, s.ts), rowNear(Q.b.rows, s.ts)], sm = u => u * u * (3 - 2 * u), dn = sm(clamp((s.ta - LIFT - 0.3) / (ICE - LIFT - 0.4), 0, 1)), hop = sm(clamp((s.ta - LIFT) / 0.7, 0, 1)), pre = sm(clamp(1 - s.ta / LAND, 0, 1)), cam = s.p.view === 'ir'; parts.forEach((o, i) => {
+        o.fg.position.set(o.base.x + o.q * 0.020 * hop, o.base.y - 0.004 * hop, o.base.z + 0.016 * hop + 0.007 * pre);
+        const f = clamp(1 - rows[i].melted / Q.a.mIce, 0, 1), c = 0.0221 * Math.cbrt(f), w = 1 - f; o.ice.visible = f > 0.002; const fl = 1 + 0.25 * (1 - f); o.ice.scale.set(c * fl, c * fl, c / (fl * fl)); const hi = 0.011 * (1 - dn); o.ice.position.z = 0.0201 + c / (fl * fl) / 2 + 0.0004 + hi; o.hang.position.z = 0.0201 + c + hi; o.hang.visible = dn < 1; o.ice.userData.temp = 0; o.pd.visible = w > 0.004; const r = 0.013 + 0.018 * Math.cbrt(w); o.pd.scale.set(r, r * 0.95, 0.0013 + 0.0014 * w); o.pd.userData.temp = 3;
         o.b.userData.temp = seen(rows[i].Ttop, MAT[o.k].eps); o.tape.userData.temp = rows[i].Ttop; o.mt.show(rows[i].Ttop.toFixed(1), '°C', '#8FD0FF', 'block, at the probe');
-        const Ts = touch(s, o.k); o.pad.material.color.copy(pink).lerp(pale, clamp((33 - Ts) / 13, 0, 1)); o.fin.userData.temp = 33; o.pad.userData.temp = Ts;
+        const Ts = skinNow(s, o.k); o.cold.visible = cam; o.rings.forEach((m, j) => { const u = clamp(j / 10, 0, 1); m.userData.temp = Ts + (33 - Ts) * u * u * (3 - 2 * u); }); o.tips.forEach((m, j) => { m.userData.temp = o.rings[j ? 4 : 2].userData.temp; }); o.pad.material.color.copy(pink).lerp(pale, clamp((33 - Ts) / 13, 0, 1)); o.fin.userData.temp = 33; o.pad.userData.temp = Ts;
       }); };
     }, { focus: [0, 0, 0.03], radius: 0.3, frame: [[-0.196, -0.055, 0], [0.196, 0.10, 0.070]], frameN: [[-0.150, -0.055, 0], [0.150, 0.10, 0.065]], view: { theta: -Math.PI / 2, phi: 0.5 } });
     G.draw(g, S, sc, { ir, bg: ir ? '#0B0524' : BG });
-    const pc = (r, Q) => Math.min(100, 100 * r.melted / Q.mIce), say = (r, Q) => Q.tMelt != null && S.ts >= Q.tMelt ? 'ice gone in ' + fT(Q.tMelt) : pc(r, Q).toFixed(0) + ' % of the ice melted', lab = (r, Q, k) => g.w > 560 ? say(r, Q) : 'skin ' + skin(k).toFixed(1) + ' °C', n1 = MAT[p.mat1].name, n2 = MAT[p.mat2].name, tip = i => [X[i] + (i ? 1 : -1) * 0.03, -0.028, 0.026];
-    G.labels(g, S, [{ at: [X[0], -0.045, 0.012], text: n1, sub: lab(ra, R.a, p.mat1), side: 'b' }, { at: [X[1], -0.045, 0.012], text: n2, sub: lab(rb, R.b, p.mat2), side: 'b' }, ...(g.w > 560 ? [{ at: tip(0), text: 'skin here ' + skin(p.mat1).toFixed(1) + ' °C', side: 't', r: 16, colour: '#FFCBB8' }, { at: tip(1), text: 'skin here ' + skin(p.mat2).toFixed(1) + ' °C', side: 't', r: 16, colour: '#FFCBB8' }] : [])], { avoid: [{ x: 0, y: 0, w: g.w, h: K0.HDR }] });
+    const pc = (r, Q) => Math.min(100, 100 * r.melted / Q.mIce), say = (r, Q) => Q.tMelt != null && S.ts >= Q.tMelt ? 'ice gone in ' + fT(Q.tMelt) : pc(r, Q).toFixed(0) + ' % of the ice melted', lab = (r, Q, k) => g.w > 560 ? (S.ts <= 0 ? 'at ' + p.Tr.toFixed(1) + ' °C' : say(r, Q)) : (S.ta < LIFT ? 'skin ' : 'first touch ') + skin(k).toFixed(1) + ' °C', n1 = MAT[p.mat1].name, n2 = MAT[p.mat2].name, tip = i => [X[i] + (i ? 1 : -1) * (0.03 + 0.020 * clamp(up, 0, 1)), -0.028, 0.026 + 0.016 * clamp(up, 0, 1)], word = S.ta < LIFT ? 'skin here ' : 'at first touch ';
+    G.labels(g, S, [{ at: [X[0], -0.045, 0.012], text: n1, sub: lab(ra, R.a, p.mat1), side: 'b' }, { at: [X[1], -0.045, 0.012], text: n2, sub: lab(rb, R.b, p.mat2), side: 'b' }, ...(g.w > 560 ? [{ at: tip(0), text: word + skin(p.mat1).toFixed(1) + ' °C', side: 't', r: 16, colour: '#FFCBB8' }, { at: tip(1), text: word + skin(p.mat2).toFixed(1) + ' °C', side: 't', r: 16, colour: '#FFCBB8' }] : [])], { avoid: [{ x: 0, y: 0, w: g.w, h: K0.HDR }] });
     const d1 = R.a.tMelt != null && S.ts >= R.a.tMelt, d2 = R.b.tMelt != null && S.ts >= R.b.tMelt;
-    K0.header(g, S.ts < 1 ? 'Both blocks have been in the same ' + p.Tr + ' °C room all day' : d1 && d2 ? 'Both cubes are gone: ' + fT(R.a.tMelt) + ' on ' + n1 + ', ' + fT(R.b.tMelt) + ' on ' + n2 : d1 || d2 ? 'The ice on the ' + (d1 ? n1 : n2) + ' is gone; on the ' + (d1 ? n2 : n1) + ' only ' + pc(d1 ? rb : ra, d1 ? R.b : R.a).toFixed(0) + ' % has melted' : 'After ' + fT(S.ts) + ': ' + pc(ra, R.a).toFixed(0) + ' % of the ice melted on ' + n1 + ', ' + pc(rb, R.b).toFixed(0) + ' % on ' + n2,
-      ir ? 'bare metal mirrors the room; the black tape on each block shows its true temperature' : 'the same 10 g cube on each · the same 33 °C fingertip on each · room ' + p.Tr + ' °C');
+    K0.header(g, S.ta < LAND + 0.8 ? 'Both blocks have been in the same ' + p.Tr + ' °C room all day' : S.ts <= 0 ? 'Both blocks are at ' + p.Tr + ' °C, yet the skin ' + (p.Tr > 33 ? 'warms' : 'cools') + ' to ' + skin(p.mat1).toFixed(1) + ' °C on ' + n1 + ' and ' + skin(p.mat2).toFixed(1) + ' °C on ' + n2 : d1 && d2 ? 'Both cubes are gone: ' + fT(R.a.tMelt) + ' on ' + n1 + ', ' + fT(R.b.tMelt) + ' on ' + n2 : d1 || d2 ? 'The ice on the ' + (d1 ? n1 : n2) + ' is gone; on the ' + (d1 ? n2 : n1) + ' only ' + pc(d1 ? rb : ra, d1 ? R.b : R.a).toFixed(0) + ' % has melted' : 'After ' + fT(S.ts) + ': ' + pc(ra, R.a).toFixed(0) + ' % of the ice melted on ' + n1 + ', ' + pc(rb, R.b).toFixed(0) + ' % on ' + n2,
+      ir ? 'bare metal mirrors the room; the black tape on each block shows its true temperature' : S.ts <= 0 ? 'first a 33 °C fingertip on each block, then the same 10 g ice cube' : 'the same 10 g cube on each · both blocks began at ' + p.Tr + ' °C; the ice is cooling them');
   }
 
   function drawEquilibrium(S, g) {
@@ -564,7 +579,7 @@
     const hc = solid ? geo.ht : Math.max(0.055, geo.can + 0.010), h = Math.max(0.085, geo.level + 0.022, (solid ? 0 : hc) + 0.010);
     const sc = G.scene(S, ['mix', p.cup, p.add, p.mH, p.mC].join(), K => {
       K.lab({ w: 1.1, d: 0.6 });
-      const cut = 1.0, v = K.vessel([[0, z0 - 0.001], [rc * 0.94, z0 - 0.001], [rc, z0 + 0.007], [rc, h]], { t: 0.0010, mat: 'glass' });      // the clear window the cup is cut open behind
+      const cut = 0.74, v = K.vessel([[0, z0 - 0.001], [rc * 0.94, z0 - 0.001], [rc, z0 + 0.007], [rc, h]], { t: 0.0010, mat: 'glass' });      // the clear window the cup is cut open behind
       let shell = null, lid = null;
       if (p.cup === 'foam') { const a = rc + 0.0012; shell = cutShell(K, [[0.0005, 0], [a + 0.0030, 0], [a + 0.0105, h], [a + 0.0125, h + 0.0015], [a + 0.0125, h + 0.005], [a, h + 0.005], [a, z0 - 0.0015], [0.0005, z0 - 0.0015]], 'foam', cut, { m: { color: '#F4F5F3' } });
         lid = K.group(); K.lathe([[0, 0], [a + 0.014, 0], [a + 0.016, 0.002], [a + 0.016, 0.006], [a + 0.012, 0.009], [0, 0.009]], 'foam', { in: lid, m: { color: '#FAFAF7' } }); }
@@ -577,13 +592,14 @@
       // for the thermal camera the water is cut open like the cup, so the can or block inside it is seen
       const iw = cutShell(K, [[solid ? geo.side * 0.72 : RCAN + 0.0012, 0], [rc, 0], [rc, 1], [solid ? geo.side * 0.72 : RCAN + 0.0012, 1]], 'matt', cut, { at: [0, 0, z0] });
       const thr = [-1, 1].map(q => K.rod([q * 0.012, 0, solid ? geo.ht : hc], [0, 0, (solid ? geo.ht : hc) + 0.16], 0.0005, 'paper', { in: body, m: { color: '#F2EFE6' } }));
-      const zp = z0 + Math.min(geo.level * 0.5, 0.03), e1 = K.probe([-0.0395, 0.004, zp], [-0.05, 0.12, 1], h + 0.045, { handle: '#B4452B' }), pg = K.group({ in: body }), pt = [0.012, 0.006, solid ? geo.ht - 0.004 : Math.max(0.006, geo.can * 0.5)], e2 = [pt[0] + 0.14 * (h + 0.045), pt[1] + 0.10 * (h + 0.045), pt[2] + h + 0.045]; K.rod(pt, [pt[0] + 0.10 * h, pt[1] + 0.072 * h, pt[2] + 0.72 * (h + 0.045)], 0.0014, 'chrome', { in: pg }); K.rod([pt[0] + 0.10 * h, pt[1] + 0.072 * h, pt[2] + 0.72 * (h + 0.045)], e2, 0.0042, 'plastic', { in: pg, m: { color: '#2E6FC4' } });
+      const zp = z0 + Math.min(geo.level * 0.5, 0.03), e1 = K.probe([-0.0395, 0.004, zp], [-0.05, 0.12, 1], h + 0.045, { handle: '#B4452B' }), pg = K.group({ in: body }), pt = [0.012, 0.006, solid ? geo.ht - 0.004 : Math.max(0.006, geo.can * 0.5)], hp = h + 0.026, e2 = [pt[0] + 0.14 * hp, pt[1] + 0.10 * hp, pt[2] + hp]; K.rod(pt, [pt[0] + 0.10 * h, pt[1] + 0.072 * h, pt[2] + 0.70 * hp], 0.0014, 'chrome', { in: pg }); K.rod([pt[0] + 0.10 * h, pt[1] + 0.072 * h, pt[2] + 0.70 * hp], e2, 0.0042, 'plastic', { in: pg, m: { color: '#2E6FC4' } });
       const m1 = K.meter('HOT WATER', { at: [-0.128, -0.005, 0], rot: [0, 0, 0.25], w: 0.088, h: 0.055 }), m2 = K.meter(solid ? MAT[p.add].name.toUpperCase() + ' BLOCK' : 'COLD WATER', { at: [0.128, -0.005, 0], rot: [0, 0, -0.25], w: 0.088, h: 0.055 });
-      K.cable([e1, [e1[0] - 0.03, 0.05, h + 0.06], [-0.10, 0.06, 0.08], [-0.128, 0.03, 0.03]]); K.cable([[e2[0], e2[1], e2[2] + z0], [e2[0] + 0.03, 0.05, e2[2] + 0.02], [0.105, 0.06, 0.08], [0.128, 0.03, 0.03]]);
+      K.cable([e1, [e1[0] - 0.03, 0.05, h + 0.06], [-0.10, 0.06, 0.08], [-0.128, 0.03, 0.03]]); K.cable([[e2[0], e2[1], e2[2]], [e2[0] + 0.03, 0.05, e2[2] + 0.016], [0.105, 0.06, 0.07], [0.128, 0.03, -0.012]], null, { in: body });      // it rises and sinks with the can
       const st = K.puffs(12, { at: [0, 0, h * 0.85], spread: 0.03, rise: 0.10, size: 0.03, alpha: 0.10 }), hot = new K.T.Color('#F2694A'), mid = new K.T.Color('#A67BD8'), cool = new K.T.Color('#3FA2EA'), c = new K.T.Color(), tint = T => { const w = clamp((T - 10) / 80, 0, 1); return w < 0.5 ? c.copy(cool).lerp(mid, w * 2) : c.copy(mid).lerp(hot, w * 2 - 1); };
       const n = 46, dots = K.swarm(n, 0.0013, 'glow', { m: { color: '#FFB25E' }, cast: false, seg: 8, order: 6 });
       return s => {
-        const Q = runOf(s), q = rowNear(Q.rows, s.ts), u = clamp(s.ta / PLACE, 0, 1), e = u * u * (3 - 2 * u), lift = (1 - e) * (geo.level + 0.014);   // held just above the water, inside the cup, then lowered in body.position.z = z0 + lift;
+        const Q = runOf(s), q = rowNear(Q.rows, s.ts), u = clamp(s.ta / PLACE, 0, 1), e = u * u * (3 - 2 * u), lift = (1 - e) * (geo.level + 0.014);   // held just above the water, inside the cup, then lowered in
+        body.position.z = z0 + lift;
         const A = Math.PI * rc * rc, lv0 = p.mH / 998 / A, dip = clamp(1 - lift / Math.max(0.01, geo.level + 0.014), 0, 1), lv = lv0 + (geo.level - lv0) * dip;
         v.fill(z0 + lv, null, 0.42); v.liquid.material.color.copy(tint(q.TH)); v.liquid.userData.temp = q.TH; v.userData.temp = 20 + (q.TH - 20) * 0.8; { const cam = s.p.view === 'ir'; v.visible = !cam; iw.visible = cam; iw.scale.z = Math.max(0.001, lv); iw.userData.temp = q.TH; } if (shell) shell.userData.temp = p.cup === 'foam' ? 20 + (q.TH - 20) * 0.12 : seen(q.TH, 0.16);
         if (cw) { cw.material.color.copy(tint(q.TC)); cw.userData.temp = q.TC; body.userData.temp = q.TC; } else { slug.userData.temp = seen(q.TC, MAT[p.add].eps); body.userData.temp = q.TC; }
@@ -594,13 +610,13 @@
         st.emit = p.cup === 'foam' && s.ta > PLACE + 0.5 ? 0 : clamp((q.TH - 45) / 40, 0, 1); st.step(s.ta);
         m1.show(q.TH.toFixed(1), '°C', '#FFB27A'); m2.show(q.TC.toFixed(1), '°C', '#8FD0FF');
       };
-    }, { focus: [0, 0, 0.07], radius: 0.34, frame: [[-0.172, -0.055, 0], [0.172, 0.04, h + 0.045]], view: { theta: -Math.PI / 2, phi: 0.22 } });
+    }, { focus: [0, 0, 0.07], radius: 0.34, frame: [[-0.172, -0.055, 0], [0.172, 0.04, h + 0.056]], view: { theta: -Math.PI / 2, phi: 0.22 } });
     G.draw(g, S, sc, { ir, bg: ir ? '#0B0524' : BG });
     const thing = solid ? MAT[p.add].name + ' block' : 'cold water', m0 = R.tEq != null && S.ts > 0 && S.ts >= R.tEq, rE = m0 ? rowNear(R.rows, R.tEq) : r, mT = ((rE.TH + rE.TC) / 2).toFixed(1);
-    if (g.w < K0.NARROW) G.labels(g, S, [{ at: [0.0, -rc * 0.6, z0 + 0.006], text: (p.mC * 1000).toFixed(0) + ' g ' + (solid ? MAT[p.add].name + ' block' : 'cold, in a thin can'), sub: 'in ' + (p.mH * 1000).toFixed(0) + ' g of hot water', side: 'b' }], { avoid: [{ x: 0, y: 0, w: g.w, h: K0.HDR }] });   // the meters name the two waters
+    if (g.w < 760) G.labels(g, S, [{ at: [0.0, -(solid ? geo.side / 2 : RCAN * 0.8), z0 + (1 - clamp(S.ta / PLACE, 0, 1)) * (geo.level + 0.014) + 0.010], text: (p.mC * 1000).toFixed(0) + ' g ' + (solid ? MAT[p.add].name + ' block' : 'cold, in a thin can'), sub: 'in ' + (p.mH * 1000).toFixed(0) + ' g of hot water', side: 'b' }], { avoid: [{ x: 0, y: 0, w: g.w, h: K0.HDR }] });   // the meters name the two waters
     else G.labels(g, S, [{ at: [-rc * 0.80, -rc * 0.5, z0 + geo.level * 0.45], text: 'hot water, ' + (p.mH * 1000).toFixed(0) + ' g', sub: 'in a ' + (p.cup === 'foam' && S.ta < PLACE + 0.6 ? 'foam cup, lid still off' : CUPS[p.cup].name), side: 'b', colour: '#FFC79A' }, { at: [solid ? geo.side * 0.3 : 0.016, solid ? -geo.side / 2 : -0.022, z0 + (S.ta < PLACE ? geo.level * 0.9 : 0) + (solid ? geo.ht : geo.can) * 0.35], text: thing + ', ' + (p.mC * 1000).toFixed(0) + ' g', sub: solid ? null : 'in a thin metal can', side: 'b', colour: '#BFE2FF' }], { avoid: [{ x: 0, y: 0, w: g.w, h: K0.HDR }] });
     K0.header(g, S.ts <= 0 ? (solid ? 'The ' + thing + ' goes in at ' + p.TC + ' °C; the hot water is at ' + p.TH + ' °C' : 'A can of cold water, ' + p.TC + ' °C, goes into hot water at ' + p.TH + ' °C') : m0 ? (S.ts < R.tEq * 1.4 + 15 ? 'They have met, at ' + mT + ' °C: thermal equilibrium' : 'They met at ' + mT + ' °C. Now both ' + (+mT > 20 ? 'cool' : 'warm') + ' together to the room’s 20 °C') : 'The hot water has cooled to ' + r.TH.toFixed(1) + ' °C and the ' + thing + ' has warmed to ' + r.TC.toFixed(1) + ' °C',
-      m0 && r.TC > r.TH + 0.25 ? 'after ' + fT(S.ts) + ' · the outer water loses heat to the room first, so a little energy now comes back out of the ' + (solid ? 'block' : 'can') : 'after ' + fT(S.ts) + ' · the hot water has lost ' + fJ(r.lostH) + ' · the ' + thing + ' has gained ' + fJ(r.gainC) + ' · the room took ' + fJ(r.toRoom) + (ir && solid ? ' · black tape shows the block’s true temperature' : ''));
+      m0 && r.TC > r.TH + 0.25 ? 'after ' + fT(S.ts) + ' · the outer water loses heat to the room first, so a little energy now comes back out of the ' + (solid ? 'block' : 'can') : S.ts <= 0 ? 'one thermometer in each · the clock starts when the ' + (solid ? 'block' : 'can') + ' is in' : 'after ' + fT(S.ts) + ' · the hot water has lost ' + fJ(r.lostH) + ' · the ' + thing + ' has gained ' + fJ(r.gainC) + ' · the room took ' + fJ(r.toRoom) + (ir && solid ? ' · black tape shows the block’s true temperature' : ''));
   }
   function drawStage(S, g) {
     const p = S.p;
@@ -647,7 +663,7 @@
       const vals = FACE_ORDER.map(f => f === p.face ? S.mv : S.seenF[f]), ymax = Math.max(0.5, leslie({ Tw: p.Tw, face: 'black', d: p.dist, Troom: p.Troom }).mV) * 1.2;
       const P = g.Plot({ xmin: -0.5, xmax: 3.5, ymin: 0, ymax, pad: { t: 14 }, xlabel: 'face turned to the thermopile', ylabel: 'reading (mV)', xticks: [0, 1, 2, 3], xfmt: v => ['black', 'white', 'dull', 'polished'][Math.round(v)] || '', yfmt: v => v.toFixed(1) }).frame();
       P.clip(() => vals.forEach((v, i) => { if (v != null) P.area([[i - 0.3, Math.max(v, 0)], [i + 0.3, Math.max(v, 0)]], 0, g.alpha(FACE_ORDER[i] === p.face ? '#FF7A45' : '#9AA4B4', 0.8)); }));
-      vals.forEach((v, i) => P.tag(i, (v == null ? 0 : Math.max(v, 0)) + ymax * 0.05, v == null ? 'not measured yet' : v.toFixed(2), T['text-2'], 'center'));
+      vals.forEach((v, i) => P.tag(i, (v == null ? 0 : Math.max(v, 0)) + ymax * 0.05, v == null ? (g.w < 480 ? '?' : 'not measured yet') : v.toFixed(2), T['text-2'], 'center'));
       return;
     }
     if (p.setup === 'materials') {
@@ -672,9 +688,10 @@
     }
     if (p.setup === 'conduction') {
       const R = runOf(S), x = k => Math.max(0, rodFrame(R[k], S.ts).x - ROD.dip) * 100, Kk = K.plotKey(g, [{ c: '#FFD36B', label: 'each rod, now', dot: true }]);
-      const P = g.Plot({ xmin: 0, xmax: 430, ymin: 0, ymax: Math.max(5, (R.copper.frames[R.copper.frames.length - 1].x - ROD.dip) * 115), pad: { t: Kk.t }, xlabel: 'how well it conducts (watts, 1 m cube, 1 °C)', ylabel: 'wax melted (cm)', xfmt: v => v.toFixed(0), yfmt: v => v.toFixed(0) }).frame();
-      P.clip(() => RODS.forEach(k => P.dot(MAT[k].k, x(k), 5.5, ROD_COL[k], '#05080F')));
-      RODS.slice(0, 5).forEach(k => P.tag(MAT[k].k + 7, x(k), MAT[k].name.replace('stainless ', ''), T['text-2'], 'left', 0));
+      const P = g.Plot({ xmin: 0, xmax: 28, ymin: 0, ymax: Math.max(5, (R.copper.frames[R.copper.frames.length - 1].x - ROD.dip) * 115), pad: { t: Kk.t }, xlabel: 'how well it conducts (steel = 1)', ylabel: 'wax melted (cm)', xfmt: v => v.toFixed(0), yfmt: v => v.toFixed(0) }).frame();
+      const rel = k => MAT[k].k / MAT.steel.k; if (S.ts < 45) { P.tag(14, P.cfg.ymax * 0.5, 'fills in as the wax melts', T['text-3'], 'center'); Kk.draw(P); return; }
+      P.clip(() => RODS.forEach(k => P.dot(rel(k), x(k), 5.5, ROD_COL[k], '#05080F')));
+      RODS.slice(0, 5).forEach(k => k === 'iron' ? P.tag(rel(k) - 0.5, x(k), 'iron', T['text-2'], 'right', 0) : P.tag(rel(k) + 0.5, x(k), MAT[k].name.replace('stainless ', ''), T['text-2'], 'left', 0)); P.tag(0.6, (x('glass') + x('wood')) / 2, 'glass, wood', T['text-2'], 'left', 0);
       Kk.draw(P); return;
     }
     if (p.setup === 'convection') {
@@ -697,8 +714,8 @@
     if (p.setup === 'materials') {
       const ks = [p.mat1, p.mat2].concat(['alu', 'steel', 'granite', 'glass', 'acrylic', 'wood', 'foam'].filter(k => k !== p.mat1 && k !== p.mat2)).slice(0, 7).sort((a, b) => contactT(MAT.skin, 33, MAT[a], p.Tr) - contactT(MAT.skin, 33, MAT[b], p.Tr)), v = ks.map(k => contactT(MAT.skin, 33, MAT[k], p.Tr)), lo = Math.floor(Math.min(p.Tr, 33) - 2);
       const P = g.Plot({ xmin: -0.5, xmax: 6.5, ymin: lo, ymax: Math.max(36, p.Tr + 2), pad: { t: 14 }, xlabel: 'every block is at ' + p.Tr + ' °C', ylabel: 'skin touching it (°C)', xticks: [0, 1, 2, 3, 4, 5, 6], xfmt: i => ks[Math.round(i)] ? MAT[ks[Math.round(i)]].name.replace('stainless ', '').split(' ')[0] : '', yfmt: q => q.toFixed(0) }).frame();
-      P.clip(() => { if (S.ta > 1.2) v.forEach((q, i) => P.area([[i - 0.3, q], [i + 0.3, q]], lo, g.alpha(ks[i] === p.mat1 || ks[i] === p.mat2 ? '#FF9E7A' : '#9AA4B4', 0.8))); P.hline(p.Tr, '#7CC8FF', [4, 3]); });
-      if (S.ta > 1.2) v.forEach((q, i) => P.tag(i, q + 0.8, q.toFixed(1), T['text-2'], 'center')); return;
+      P.clip(() => { if (S.ta > LAND + 0.8) v.forEach((q, i) => P.area([[i - 0.3, q], [i + 0.3, q]], lo, g.alpha(ks[i] === p.mat1 || ks[i] === p.mat2 ? '#FF9E7A' : '#9AA4B4', 0.8))); P.hline(p.Tr, '#7CC8FF', [4, 3]); });
+      if (S.ta > LAND + 0.8) v.forEach((q, i) => P.tag(i, q + 0.8, q.toFixed(1), T['text-2'], 'center')); return;
     }
     const R = runOf(S), e = R.rows[R.rows.length - 1], r = rowNear(R.rows, S.ts);
     const vals = [['lost by the hot', r.lostH, '#FFB27A'], ['gained by the cold', r.gainC, '#7CC8FF'], ['to the room', r.toRoom, '#9AA4B4']], ymax = Math.max(1, e.lostH) * 1.15;
@@ -715,12 +732,12 @@
     if (p.setup === 'direction') {
       const R = runOf(S), r = rowNear(R.rows, S.ts);
       return [{ label: MAT[p.matA].name + ' block', value: r.TA.toFixed(1), unit: '°C', flag: 'accent' }, { label: MAT[p.matB].name + ' block', value: r.TB.toFixed(1), unit: '°C' },
-        { label: 'Energy crossing each second', value: Math.abs(r.q).toFixed(1), unit: 'J', hint: Math.abs(r.q) < 0.05 ? 'level' : (r.q >= 0 ? MAT[p.matA].name + ' → ' + MAT[p.matB].name : MAT[p.matB].name + ' → ' + MAT[p.matA].name) }, { label: 'Crossed so far', value: fJ(Math.abs(r.Q)) },
+        { label: 'Energy crossing each second', value: S.ts > 0 ? Math.abs(r.q).toFixed(1) : '–', unit: 'J', hint: S.ts <= 0 ? 'not touching yet' : Math.abs(r.q) < 0.05 ? 'level' : (r.q >= 0 ? MAT[p.matA].name + ' → ' + MAT[p.matB].name : MAT[p.matB].name + ' → ' + MAT[p.matA].name) }, { label: 'Crossed so far', value: fJ(Math.abs(r.Q)) },
         { label: 'To warm each block by 1 °C', value: R.CA.toFixed(0) + ' · ' + R.CB.toFixed(0), unit: 'J', hint: MAT[p.matA].name + ' · ' + MAT[p.matB].name }];
     }
     if (p.setup === 'conduction') {
       const R = runOf(S), out = [{ label: 'Time', value: fT(S.ts), flag: 'accent' }];
-      RODS.forEach(k => out.push({ label: MAT[k].name.replace('stainless ', '').replace('pine ', ''), value: (Math.max(0, rodFrame(R[k], S.ts).x - ROD.dip) * 100).toFixed(1), unit: 'cm', hint: k === 'steel' ? 'the others are compared with this' : 'conducts ' + (MAT[k].k / MAT.steel.k).toFixed(MAT[k].k > 60 ? 0 : MAT[k].k > 0.5 ? 2 : 3) + ' × steel' })); return out;
+      RODS.forEach(k => out.push({ label: MAT[k].name.replace('stainless ', '').replace('pine ', ''), value: (Math.max(0, rodFrame(R[k], S.ts).x - ROD.dip) * 100).toFixed(1), unit: 'cm', hint: S.ts < 600 ? '' : k === 'steel' ? 'the others are compared with this' : 'conducts ' + (MAT[k].k / MAT.steel.k).toFixed(MAT[k].k > 60 ? 0 : MAT[k].k > 0.5 ? 2 : 3) + ' × steel' })); return out;
     }
     if (p.setup === 'convection') {
       const st = tankStats(S.tank);
@@ -733,7 +750,7 @@
     }
     if (p.setup === 'materials') {
       const R = runOf(S), a = rowNear(R.a.rows, S.ts), b = rowNear(R.b.rows, S.ts);
-      return [{ label: 'Time', value: fT(S.ts), flag: 'accent' }, { label: 'Fingertip on ' + MAT[p.mat1].name, value: touch(S, p.mat1).toFixed(1), unit: '°C' }, { label: 'Fingertip on ' + MAT[p.mat2].name, value: touch(S, p.mat2).toFixed(1), unit: '°C' },
+      return [{ label: 'Time', value: fT(S.ts), flag: 'accent' }, { label: 'Skin, first touch on ' + MAT[p.mat1].name, value: S.ta > LAND ? touch(S, p.mat1).toFixed(1) : '–', unit: '°C' }, { label: 'Skin, first touch on ' + MAT[p.mat2].name, value: S.ta > LAND ? touch(S, p.mat2).toFixed(1) : '–', unit: '°C' },
         { label: 'Ice melted on ' + MAT[p.mat1].name, value: (a.melted * 1000).toFixed(1), unit: 'g' }, { label: 'Ice melted on ' + MAT[p.mat2].name, value: (b.melted * 1000).toFixed(1), unit: 'g' }];
     }
     const R = runOf(S), r = rowNear(R.rows, S.ts);
@@ -745,7 +762,7 @@
     conduction: 'In a solid, hot particles shake hard and jostle their neighbours, passing energy along. In metals tiny loose electrons carry it too, so metals pass it on fastest.',
     convection: 'Warm water spreads out a little, so a cupful of it is lighter than a cupful of cool water. The cool water sinks under it and pushes it up. That keeps the water going round.',
     radiation: 'Every warm surface sends out invisible infrared light, even across empty space. Painted surfaces send out a lot. Shiny bare metal sends out very little.',
-    materials: 'Both blocks are at the same temperature. The metal takes energy from your finger, or gives it to the ice, much faster. Fast energy loss is what your skin feels as cold.',
+    materials: 'Both blocks begin at the same temperature. The metal takes energy from your finger, or gives it to the ice, much faster. Fast energy loss is what your skin feels as cold.',
     equilibrium: 'The energy lost by the hot water = the energy gained by the cold side + what leaks to the room. When both reach one temperature, the flow between them stops.'
   };
   function equation(S) {
@@ -770,6 +787,7 @@
   const share = S => { const R = runOf(S), i = R.rows.findIndex(r => Math.abs(r.TH - r.TC) < 1), r = R.rows[i < 0 ? R.rows.length - 1 : i]; return ((r.TH + r.TC) / 2 - S.p.TC) / (S.p.TH - S.p.TC); };
   const nm0 = k => MAT[k].name;
   const farthest = S => { const R = runOf(S), x = k => { const f = R[k].frames; return f[f.length - 1].x - ROD.dip; }, k = ['copper', 'iron', 'glass', 'wood'].reduce((a, b) => x(b) > x(a) ? b : a); return x(k) < 0.0005 ? 'none' : k; };
+  const mvOf = (S, face) => { const v = leslie({ Tw: S.p.Tw, face, d: S.p.dist, Troom: S.p.Troom }).mV; return (v < 0 ? '−' : '') + Math.abs(v).toFixed(2); };
   const PREDICT = {
     direction: { ask: S => 'The ' + nm0(S.p.matA) + ' is at ' + S.p.TA + ' °C and the ' + nm0(S.p.matB) + ' at ' + S.p.TB + ' °C. They touch. What crosses between them?',
       options: S => { const p = S.p, h = p.TA >= p.TB; return p.TA === p.TB ? [{ v: 'a', label: 'Energy, from the ' + nm0(p.matA) }, { v: 'b', label: 'Energy, from the ' + nm0(p.matB) }, { v: 'none', label: 'Nothing' }] : [{ v: 'cold', label: 'Cold, from the ' + nm0(h ? p.matB : p.matA) }, { v: 'heat', label: 'Energy, from the ' + nm0(h ? p.matA : p.matB) }, { v: 'both', label: 'Some of each' }, { v: 'none', label: 'Nothing' }]; },
@@ -780,11 +798,12 @@
     convection: { ask: S => (S.p.pos === 'top' ? 'The heater is at the top of the ' : 'The heater is on the floor of the ') + liq(S.p) + (S.p.pos === 'centre' ? ', in the middle' : '') + ', beside a crystal of purple dye. Where will the dye go?',
       options: S => [{ v: 'round', label: S.p.pos === 'centre' ? 'Up, out and down both sides' : 'Up, across and down the far side' }, { v: 'stay', label: 'It stays level with the heater' }, { v: 'down', label: S.p.pos === 'top' ? 'Straight down' : 'Straight along the floor' }],
       answer: S => S.p.pos === 'top' ? 'stay' : 'round', done: S => S.p.pos === 'top' ? S.tank.t > 130 : !!S.tank.ev.loop || S.tank.t > 600, why: S => S.p.pos === 'top' ? 'What is warm is lighter, and it is already on top. Nothing pushes it down.' : 'The warmed ' + liq(S.p) + ' is lighter, so cool ' + liq(S.p) + ' slides under it and pushes it up. More keeps rising behind it, so what is on top is pushed across and down, and round it goes.' },
-    radiation: { ask: 'The matt black face gives a strong reading. What will the white painted face give?', options: [{ v: 'same', label: 'Nearly the same' }, { v: 'half', label: 'About half' }, { v: 'none', label: 'Almost nothing' }], answer: 'same',
-      now: 'Measure the black face, then turn the cube to the white one: tap the gold ring on its turntable.', done: S => S.seenF.black != null && S.seenF.white != null, why: 'In infrared, white paint is nearly as strong as black. Now try the polished face.' },
+    radiation: { ask: S => S.p.Tw === S.p.Troom ? 'The cube is as warm as the room, ' + S.p.Tw + ' °C, and the black face gives 0.00 mV. What will the white painted face give?' : 'The water is at ' + S.p.Tw + ' °C and the room at ' + S.p.Troom + ' °C. The matt black face gives ' + mvOf(S, 'black') + ' mV. What will the white painted face give?',
+      options: S => S.p.Tw === S.p.Troom ? [{ v: 'nil', label: '0.00 mV as well' }, { v: 'more', label: 'A small reading' }, { v: 'lots', label: 'A strong reading' }] : [{ v: 'same', label: 'Nearly the same' }, { v: 'half', label: 'About half' }, { v: 'none', label: 'Almost nothing' }], answer: S => S.p.Tw === S.p.Troom ? 'nil' : 'same',
+      now: 'Measure the black face, then turn the cube to the white one: tap the gold ring on its turntable.', done: S => S.seenF.black != null && S.seenF.white != null, why: S => S.p.Tw === S.p.Troom ? 'Both faces send out as much as they take in from a room at the same temperature, so nothing is left to measure.' : 'In infrared, white paint is nearly as strong as black. Now try the polished face.' },
     materials: { ask: S => 'Both blocks have been in a ' + S.p.Tr + ' °C room all day. Whose ice cube will melt faster?', options: S => [{ v: S.p.mat1, label: 'On the ' + nm0(S.p.mat1) }, { v: S.p.mat2, label: 'On the ' + nm0(S.p.mat2) }, { v: 'tie', label: 'Both the same' }],
       answer: S => { const R = runOf(S), a = R.a.tMelt || 1e9, b = R.b.tMelt || 1e9, m = Q => Q.rows[Q.rows.length - 1].melted; return a !== b ? (a < b ? S.p.mat1 : S.p.mat2) : m(R.a) > m(R.b) ? S.p.mat1 : S.p.mat2; },
-      done: S => { const R = runOf(S); return S.ts >= Math.min(R.a.tMelt || 600, R.b.tMelt || 600); }, why: S => 'The ' + nm0(PREDICT.materials.answer(S)) + ' was no warmer, but it hands its energy to the ice faster. It takes energy from your finger faster too, so it feels colder.' },
+      done: S => { const R = runOf(S); return S.ts >= Math.min(R.a.tMelt || 600, R.b.tMelt || 600); }, why: S => 'The ' + nm0(PREDICT.materials.answer(S)) + ' was no warmer, but it hands its energy to the ice faster. It took energy from your finger faster too, so it felt colder.' },
     equilibrium: { ask: S => (S.p.mH * 1000).toFixed(0) + ' g of water at ' + S.p.TH + ' °C, and ' + (S.p.mC * 1000).toFixed(0) + ' g of ' + (S.p.add === 'cold' ? 'water' : nm0(S.p.add)) + ' at ' + S.p.TC + ' °C. Where will they meet?', options: [{ v: 'hot', label: 'Nearer the hot one' }, { v: 'mid', label: 'About halfway' }, { v: 'cool', label: 'Nearer the cool one' }],
       answer: S => { const f = share(S); return f > 0.58 ? 'hot' : f < 0.42 ? 'cool' : 'mid'; }, done: S => met(S), why: S => { const R = runOf(S), r = rowNear(R.rows, R.tEq || 0), dn = (S.p.TH - r.TH).toFixed(0), up = (r.TC - S.p.TC).toFixed(0); return 'The hot water cooled by ' + dn + ' °C and the ' + (S.p.add === 'cold' ? 'cold water' : nm0(S.p.add)) + ' warmed by ' + up + ' °C. ' + (S.p.add === 'cold' ? 'Equal amounts of water meet about halfway; more water on one side pulls the meeting point its way.' : 'Gram for gram, water needs far more energy than ' + nm0(S.p.add) + ' for each degree, so it changes less.'); } }
   };
@@ -803,7 +822,7 @@
     weight: 'Core model',
     is3D: true,
     autoplay: true,
-    stageHint: S => 'Drag to turn the bench · scroll to zoom' + ({ convection: ' · drag the gold ring to move the heater', radiation: ' · tap the turntable’s ring to turn the cube' }[S.p.setup] || ' · try the thermal camera'),
+    stageHint: S => 'Drag to turn the bench · scroll to zoom' + ({ convection: ' · drag the gold ring to move the heater', radiation: ' · tap the turntable’s ring to turn the cube' }[S.p.setup] || (S.p.view === 'ir' ? ' · you are looking through the thermal camera' : ' · try the thermal camera')),
     predict: PREDICT,
     plain: S => PLAIN[S.p.setup],
     lede: 'Heat moves in three ways, and you can watch each one on the apparatus that first showed it: wax falling from <b>Ingen-Housz’s seven rods</b>, purple dye riding a <b>current in a tank</b>, and <b>Leslie’s cube</b> warming a sensor across empty air. ' +
@@ -827,7 +846,7 @@
       { name: 'A cold iron block into hot water, in a steel mug', params: preset({ setup: 'equilibrium', add: 'iron', mC: 0.2, cup: 'steel' }) }
     ],
     controls: [
-      { group: 'Set-up', items: [{ key: 'setup', type: 'select', label: 'Experiment', restructure: true, options: SETUPS }] },
+      { group: 'Set-up', items: [{ key: 'setup', type: 'select', label: 'Experiment', restructure: true, onChange: S => { S.p.view = 'eye'; }, options: SETUPS }] },
       { group: 'Block A', when: is('direction'), items: [
         { key: 'matA', type: 'select', label: 'Material', restructure: true, options: matOpts(['copper', 'alu', 'iron', 'granite']) },
         { key: 'mA', label: 'Mass', min: 0.1, max: 2, step: 0.05, unit: 'kg', fmt: v => v.toFixed(2), restructure: true },
@@ -864,7 +883,7 @@
         { key: 'add', type: 'select', label: 'What goes in', restructure: true, options: [{ value: 'cold', label: 'Cold water, in a thin can' }].concat(matOpts(['copper', 'alu', 'iron', 'granite'])) },
         { key: 'mC', label: 'Its mass', min: 0.05, max: 0.2, step: 0.01, fmt: v => (v * 1000).toFixed(0) + ' g', restructure: true },
         { key: 'TC', label: 'At', min: 0, max: 30, step: 1, unit: '°C', fmt: v => v.toFixed(0), restructure: true }] },
-      { group: 'Look with', when: is('direction', 'conduction', 'radiation', 'materials', 'equilibrium'), items: [
+      { group: 'Camera', when: is('direction', 'conduction', 'radiation', 'materials', 'equilibrium'), items: [
         { key: 'view', type: 'select', label: 'Look with', display: true, options: [{ value: 'eye', label: 'Your eyes' }, { value: 'ir', label: 'A thermal camera' }] }] }
     ],
     setup,
@@ -921,14 +940,14 @@
         reveal: '<b>From the aluminium to the copper: from hot to cool, always.</b> Swap the temperatures and the arrow swaps. Nothing called “cold” moves. The cool block warms because energy arrives.', params: preset({ setup: 'direction' }) },
       { title: 'Which rod drops its beads first?', ask: 'Seven rods stand in the same hot bath. Put them in order: whose wax melts furthest?',
         reveal: '<b>Copper, aluminium, brass, iron, steel, glass, wood.</b> The better a rod passes energy along, the further its wax melts. Look at the shaking particles behind the rods to see how.', params: preset({}) },
-      { title: 'See it with a thermal camera', ask: 'Switch on the thermal camera. Does the hot copper look hot?',
-        reveal: '<b>Bare copper looks cold, because it mirrors the cool room.</b> The strip of black tape on each rod shows the true temperature. Engineers use the same trick.', params: preset({ view: 'ir' }) },
-      { title: 'Heat the top', ask: 'Move the heater to the top of the tank. Will the warm water travel down?',
+      { title: 'See it with a thermal camera', ask: 'You are now looking through a thermal camera. Where along the copper rod is it hot, and where is it cool?',
+        reveal: '<b>Hot at the bath, then cooler and cooler along the rod.</b> The black tape shows this. Bare copper would look cold all along, because it mirrors the cool room. Engineers use the same tape.', params: preset({ view: 'ir' }) },
+      { title: 'Heat the top', ask: 'The heater is now at the top of the tank. Will the warm water travel down?',
         reveal: '<b>No, it stays on top.</b> Warm water is lighter, and it is already on top. A current needs heating from below, or cooling from above.', params: preset({ setup: 'convection', pos: 'top' }) },
       { title: 'Is black best?', ask: 'Turn Leslie’s cube: black, white, dull and polished. Which faces send out the most?',
         reveal: '<b>Black and white almost equally; polished aluminium about a twentieth as much.</b> For the heat a surface sends out, paint against bare metal matters far more than colour.', params: preset({ setup: 'radiation' }) },
       { title: 'Same temperature, different feel', ask: 'Both blocks have been in the same room all day. Why does the aluminium feel colder, and melt ice faster?',
-        reveal: '<b>It passes energy much faster: out of your finger, and into the ice.</b> Your skin senses its own temperature. At first touch it falls to 20.6 °C on aluminium, but only to 30.2 °C on pine.', params: preset({ setup: 'materials', mat2: 'wood' }) },
+        reveal: '<b>It passes energy much faster: out of your finger, and into the ice.</b> Your skin senses its own temperature. Watch the first touch, before the ice: 20.6 °C on aluminium, but 30.2 °C on pine.', params: preset({ setup: 'materials', mat2: 'wood' }) },
       { title: 'Equilibrium', ask: 'A can with 100 g of water at 20 °C stands in 100 g at 80 °C. Where do they end, and where did the energy go?',
         reveal: '<b>They meet close to 50 °C.</b> What the hot water lost is what the cold water gained, plus a little that leaked to the room.', params: preset({ setup: 'equilibrium' }) }
     ],
