@@ -8,8 +8,8 @@ export const LABS_6D: MsLab[] = [
     setups: [
       { value: "reservoirs", label: "All the water on Earth, in one bottle", teaches: ["D1.1"] },
       { value: "evaporate", label: "Rain in a box: evaporation and condensation", teaches: ["D1.2"] },
-      { value: "rain", label: "The rainfall simulator: soak in or run off?", teaches: ["D1.3"] },
-      { value: "transpire", label: "The potometer: how fast a plant drinks", teaches: ["D1.4"] },
+      { value: "rain", label: "One storm, two soils: soak in or run off?", teaches: ["D1.3"] },
+      { value: "transpire", label: "A race of two leafy shoots: transpiration", teaches: ["D1.4"] },
       { value: "drivers", label: "Switch off the Sun, then gravity", teaches: ["D1.5", "D1.6"] },
       { value: "residence", label: "Dye a lake: how long does water stay?", teaches: ["D1.6"] },
     ],
