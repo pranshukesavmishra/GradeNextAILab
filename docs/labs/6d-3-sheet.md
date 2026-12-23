@@ -124,3 +124,14 @@ Time: thermometers settle in 1–3 min, shown at 10 ×; storm 48 h in 24 s; rain
 
 ## Notes to self for the play-through
 Look for: a border case at the 3 °C line; does "up to 3" stay fair with the audited bulb? Does the hut tab show clouds before the answer? Whirling on a phone: a circle drag must not turn the camera. "hPa" needs one plain line: "the unit on weather maps". Is the needle's jump visible at 390 px? Check the snow setting drops the air to −2 °C.
+
+## 9. The scientist's corrections (they win over sections 4 to 7)
+Models and 20 tests: `6d-3-model.js.txt`, `6d-3-model.test.ts.txt` (kept here until the lab is built, then removed).
+- **Temperature.** Borders at 1 and 5 °C, not 0.5 and 3. At 900 W/m² in wind of 0.2 / 1 / 5 m/s: black 13.6 / 7.9 / 4.1 °C over the air, clear 4.1 / 2.4 / 1.2, white 3.4 / 2.0 / 1.0. Settling takes 1.5 to 6 min (9 in a calm screen).
+- **Barometer.** The hill's border is 25 m (3 hPa), and the slider must not stop on it. Dial 950 to 1050 hPa, 2.7° for each hPa. At 300 m the needle says RAIN; STORMY only at 500 m. The box moves 2 µm for each hPa (estimate): drawn 200 times larger.
+- **Can.** "At once" means within 3 °C of the room (about 84 % and up). "Never" is below about 20 % at 25 °C, 37 % at 15 °C, 12 % at 35 °C. 16 cubes. Fog is seen 1 to 2 °C below the dew point: say "the dew point is 14", never "it fogged at 14, so that is the dew point".
+- **Whirl.** Say "drop, then stop". "Same" starts at 96 %.
+- **Rain and snow.** 52 % of snow is caught at 3 m/s, not 40. Rain loses about 5.5 % for each m/s at the rim, not 1.4. A funnel is always deeper. No funnel with snow. Snow to 50 mm of water at most. "Twice the mouth, twice the drops" is true of area, not width. Raise the lowest rim or sink the vessel. Draw the losses with flakes: 3 mm drops hardly miss.
+- **Wind.** Steps of 22.5°. "Nowhere" means under 0.3 m/s.
+- **Station.** Day A's front passes at 3 pm (hour 39). Problem 8: 19.0 °C at 3 pm, 9.0 °C at 8 pm, −2.0 °C each hour. Every opening hour is about 1 h from a border.
+- **Still estimates:** glass absorbs 30 % of sunlight; lawn 10 °C over the air; stray light in the screen; the storm's size and speed; first fog at 0.1 g/m²; the lift over a rim; cup factor 2.6. The four days are computed, not records.
