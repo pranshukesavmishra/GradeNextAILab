@@ -90,7 +90,7 @@
     { t: 'Our town should pay for trees before roads.', test: false, how: 'What matters more is a choice' },
     { t: 'Two turbines cut the island’s diesel by more than half.', test: true, how: 'Run the island for two weeks', run: () => { const a = island(PLANS.diesel), b = island({ wind: 2, sun: 0, batt: 0, diesel: true }), c = (1 - b.co2 / a.co2) * 100; return 'diesel falls ' + c.toFixed(0) + ' %: ' + (c > 50 ? 'true' : 'false'); } },
     { t: 'Turbines spoil the view, so they are wrong.', test: false, how: 'Beauty and right are not measured' },
-    { t: 'A 2.0 m wall stops every storm until 2100.', test: true, how: 'Run the storms', run: () => { const a = town({ wall: 2, cut: false, years: 30 }), n = a.rows.filter(r => r.y <= 2100 && r.y >= 2027 && r.hit).length; return n + ' floods by 2100: ' + (n ? 'false' : 'true'); } },
+    { t: 'A 2.0 m wall stops every storm until 2100.', test: true, how: 'Run the storms', run: () => { const a = town({ wall: 2, cut: false, years: 30 }), n = a.rows.filter(r => r.y <= 2100 && r.y >= 2027 && r.hit).length; return n + (n === 1 ? ' flood' : ' floods') + ' by 2100: ' + (n ? 'false' : 'true'); } },
     { t: 'People alive today owe something to people not yet born.', test: false, how: 'A question of fairness' },
     { t: 'If emissions stop, CO₂ in the air starts to fall.', test: true, how: 'Run the carbon model', run: () => { const a = world({ start: 2027, years: 10 }), i = 12, d = a[i + 20].C - a[i].C; return 'CO₂ changes ' + (d < 0 ? '−' : '+') + Math.abs(d).toFixed(0) + ' ppm in 20 years: ' + (d < 0 ? 'true' : 'false'); } },
     { t: 'It is unfair to ask poorer towns to pay the same.', test: false, how: 'Fairness is judged, not measured' }
