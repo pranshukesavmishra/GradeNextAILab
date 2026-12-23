@@ -1595,7 +1595,7 @@
         : 'the real search worked the Fram Formation on Ellesmere Island in 1999, 2000, 2002 and 2004, and found Tiktaalik in the fifth season · the chance per season here is an estimate from that one sequence');
       return; }
     const f = finOf(p.fin), U = M2.pushUp(p.fin, { elbow: p.elbow, wrist: p.wrist });
-    const kf = FINS.indexOf(f);
+    const kf = Math.max(0, FINS.indexOf(f));
     /* propped, the stage holds one fin only, so only that one is named */
     const L2 = FINS.map((q, k) => tall ? ({ at: [.13, FY[k], .012], text: q.name + ' · ' + q.ageMa + ' Ma', sub: null, side: 'r', key: 9 - k })
       : ({ at: [FX[k] + .02, -.07, .012], text: q.name + ' · ' + q.ageMa + ' Ma', sub: q.key === p.fin && !nar ? q.says : null, side: 'b', key: 9 - k }))
@@ -1611,7 +1611,7 @@
     const PX = k => tall ? -.11 : FX[k] - .11, PY = k => tall ? FY[k] : 0;
     /* with the prop on, the stage closes in on the fin being asked to hold the body up:
        the lift is 26 mm of a bench a metre wide, and across the whole bench it cannot be seen */
-    const kSel = FINS.findIndex(q => q.key === S.p.fin), PROP = !!S.p.prop;
+    const kSel = Math.max(0, FINS.findIndex(q => q.key === S.p.fin)), PROP = !!S.p.prop;
     return G.scene(S, 'fins' + nar + (tall ? 'T' : 'W') + (PROP ? 'P' + kSel : ''), K => {
       const T = K.T; K.lab({ w: tall ? .62 : 1.10, d: tall ? 1.00 : .56, top: 'slate', room: .30 });
       const LOF = f => .075 + f.bodyLengthM * .095;
