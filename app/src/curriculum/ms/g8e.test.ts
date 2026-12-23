@@ -112,6 +112,43 @@ describe("8E-1 The Earth–Moon–Sun Orrery — the models", () => {
     expect(D.high24).toBe(2);
   });
 
+  it("asks about the shadow when the Moon starts in it, and never lets an old match settle a new prediction", () => {
+    const def = engine.__REG.find(d => d.id === "g8e-orrery") as Any, S: Any = { p: { ...def.params, setup: "phases", photo: "half", place: 90 } };
+    const play = (s: number) => { for (let t = 0; t < s; t += 0.05) def.step(S, 0.05); };
+    def.setup(S);
+    play(2);
+    expect(def.predict.phases.done(S)).toBe(true);
+    Object.assign(S.p, { place: 60 });
+    def.setup(S);
+    play(4);
+    expect(def.predict.phases.done(S)).toBe(false);
+    Object.assign(S.p, { place: 176.5, height: 0 });
+    def.setup(S);
+    expect(def.predict.phases.answer(S)).toBe("bite");
+    play(4);
+    expect(def.predict.phases.done(S)).toBe(true);
+  });
+
+  it("runs the eclipse again when the Moon is moved after a run", () => {
+    const def = engine.__REG.find(d => d.id === "g8e-orrery") as Any, S: Any = { p: { ...def.params, setup: "eclipses" } };
+    const play = (s: number) => { for (let t = 0; t < s; t += 0.05) def.step(S, 0.05); };
+    def.setup(S);
+    play(90);
+    expect(S.over).toBe(true);
+    Object.assign(S.p, { own: true, mkm: 404 });
+    play(1);
+    expect(S.over).toBe(false);
+    play(90);
+    expect(S.over).toBe(true);
+    expect(M.event(S.p).kind).toBe("annular");
+  });
+
+  it("gives civil twilight its real light: about 400 lux at sunset and 3 when the Sun is 6 degrees down", () => {
+    near(M.luxOf(0, 0), 400, 1);
+    near(M.luxOf(-6, 0), 3.4, 1);
+    expect(M.luxOf(-3, 0)).toBeGreaterThan(50);
+  });
+
   it("never gives a number that is not one, at both ends of every slider", () => {
     for (const lat of [-89, 0, 89]) for (const lon of [-180, 0, 180]) for (const ecl of ["aug26", "mar26"]) {
       const v = M.local({ ...base, ecl, lat, lon });
