@@ -169,4 +169,84 @@
     g.paint = (key, at) => s.paint(key, (x, W, H) => { const u = W / n; for (let i = 0; i < n; i++) { const q = at(i); if (!q) continue; const c = LET[q[0]] || '#8894A8'; if (q[1]) { x.fillStyle = q[1]; x.beginPath(); x.roundRect(i * u + u * .06, 1, u * .88, H - 2, u * .22); x.fill(); } x.fillStyle = q[2] || c; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = '700 ' + H * (q[1] ? .86 : .74) + 'px ' + SANS; x.fillText(q[0], i * u + u / 2, H * .54); } });
     return g;
   };
+
+  /* ================= fossils and rock (8F-2) =================
+     Sizes in metres. A fossil is drawn as the real animal, then pressed into the rock: the same
+     body, flattened and stone-coloured, so a student sees what the slab holds. */
+  /* Knightia eocaena, the Green River herring: 10 cm nose to tail. o.flat 0…1 presses it into the rock */
+  A3.knightia = (K, o) => {
+    const T = K.T, g = K.group(o), L = o.len || .10, flat = o.flat == null ? 0 : o.flat, m = o.m || { color: '#C9B48A', roughness: .85 };
+    const prof = u => Math.pow(Math.sin(Math.PI * Math.pow(clamp(u, 0, 1), .62)), .8) * .128 * (1 - .22 * u) + (u > .88 ? .012 : 0);
+    const N = 36, M = 18, P = [], U = [], I = [];
+    for (let i = 0; i <= N; i++) { const u = i / N, r = prof(u) * L, x = (.5 - u) * L, bend = .02 * L * Math.sin(u * 3);
+      for (let j = 0; j <= M; j++) { const a = j / M * TAU, y = Math.cos(a) * r * (.52 - .3 * flat), z = Math.sin(a) * r * (1 + .25 * u * u); P.push(x, y + bend, z); U.push(u * 3, j / M); } }
+    for (let i = 0; i < N; i++) for (let j = 0; j < M; j++) { const a = i * (M + 1) + j, b = a + M + 1; I.push(a, b, a + 1, a + 1, b, b + 1); }
+    const geo = new T.BufferGeometry(); geo.setAttribute('position', new T.Float32BufferAttribute(P, 3)); geo.setAttribute('uv', new T.Float32BufferAttribute(U, 2)); geo.setIndex(I); geo.computeVertexNormals();
+    K.mesh(geo, 'matt', { in: g, m });
+    const fin = (pts, at, s2) => K.extrude(pts.map(p => [p[0] * L * s2, p[1] * L * s2]), L * .004, 'matt', { in: g, at: at.map((v, i) => v * L), rot: [Math.PI / 2, 0, 0], m });
+    fin([[0, 0], [.26, .10], [.30, .20], [.04, .07]], [-.44, 0, 0], 1);                                   // tail, upper
+    fin([[0, 0], [.26, -.10], [.30, -.20], [.04, -.07]], [-.44, 0, 0], 1);                                // tail, lower
+    fin([[0, 0], [.10, .13], [.16, .12], [.06, -.01]], [.02, 0, .05], 1); fin([[0, 0], [.09, -.10], [.14, -.09], [.05, .01]], [.06, 0, -.05], 1);
+    // the ribs and the backbone, which is what a fossil really shows
+    const nb = 26, bone = K.swarm(nb * 2 + 2, new T.CylinderGeometry(L * .004, L * .004, 1, 6).rotateX(Math.PI / 2), 'matt', { in: g, m: { color: o.boneColour || '#6B5A3E', roughness: .9 } });
+    const q = new T.Quaternion(), e = new T.Euler(), zz = new T.Vector3(0, 0, 1), vv = new T.Vector3(); let n = 0;
+    for (let i = 0; i < nb; i++) { const u = .12 + i / nb * .76, x = (.5 - u) * L, r = prof(u) * L; [-1, 1].forEach(sg => { e.set(0, 0, 0); vv.set(.08 * L, 0, sg * r * 1.5); q.setFromUnitVectors(zz, vv.clone().normalize()); bone.at(n, x, 0, .02 * L * Math.sin(u * 3), [1, 1, vv.length()], q); bone.tint(n++, o.boneColour || '#6B5A3E'); }); }
+    vv.set(L * .82, 0, 0); q.setFromUnitVectors(zz, vv.clone().normalize()); bone.at(n, -L * .38, 0, 0, [1.4, 1.4, vv.length()], q); bone.tint(n++, o.boneColour || '#6B5A3E'); bone.done(n);
+    K.sphere(L * .028, 'matt', { in: g, at: [L * .40, 0, L * .035], m: { color: '#2A2318', roughness: .5 } });     // the eye ring, always the clearest part
+    g.scale.set(1, 1 - .55 * flat, 1); return g;
+  };
+  /* a trilobite (Elrathia kingii, the common Cambrian one): swept head to tail, three lobes across,
+     a ribbed thorax between a head shield and a tail piece. s = length. */
+  A3.trilobite = (K, o) => {
+    const T = K.T, g = K.group(o), s = o.s || .025, seg = o.seg || 13, m = Object.assign({ color: '#6E6354', roughness: .85, bumpMap: K.tex.grainBump(), bumpScale: .9 }, o.m);
+    const wideAt = u => u > .70 ? .50 * Math.sqrt(Math.max(0, 1 - Math.pow((u - .70) / .30, 2.1))) + .06                      // head shield, a half-moon
+      : u > .22 ? .46 - .10 * (.70 - u) / .48                                                                                  // thorax, tapering a little
+      : .34 * Math.sqrt(Math.max(0, 1 - Math.pow((.22 - u) / .22, 1.8)));                                                      // tail piece
+    const N = 86, M = 26, P = [], U = [], I = [];
+    for (let i = 0; i <= N; i++) { const u = i / N, w = wideAt(u) * s, x = (u - .5) * s;
+      const groove = u > .24 && u < .68 ? 1 - .22 * Math.pow(Math.abs(Math.sin((u - .24) / .44 * Math.PI * seg)), .6) : 1;
+      for (let j = 0; j <= M; j++) { const a = j / M * Math.PI, cy = Math.cos(a), sy = Math.sin(a), y = cy * w;
+        const axial = 1 + .55 * Math.exp(-Math.pow(cy / .30, 2));                                                              // the raised middle lobe
+        const h = s * .085 * axial * groove * (u > .70 ? 1.05 : 1), z = sy * h * (Math.abs(cy) > .62 ? .45 : 1);
+        P.push(x, y, Math.max(0, z)); U.push(u * 4, j / M); } }
+    for (let i = 0; i < N; i++) for (let j = 0; j < M; j++) { const a = i * (M + 1) + j, b2 = a + M + 1; I.push(a, b2, a + 1, a + 1, b2, b2 + 1); }
+    const geo = new T.BufferGeometry(); geo.setAttribute('position', new T.Float32BufferAttribute(P, 3)); geo.setAttribute('uv', new T.Float32BufferAttribute(U, 2)); geo.setIndex(I); geo.computeVertexNormals();
+    K.mesh(geo, 'matt', { in: g, m: Object.assign({ side: T.DoubleSide }, m) });
+    [-1, 1].forEach(q => { const e = K.sphere(s * .026, 'gloss', { in: g, at: [s * .27, q * s * .125, s * .060], m: { color: '#241F18', roughness: .25, clearcoat: 1 }, seg: 14 }); e.scale.set(.85, 1.5, 1); });
+    K.box([s * .30, s * .022, s * .012], 'matt', { in: g, at: [s * .42, 0, s * .030], m, bevel: s * .004 });                   // the ridge down the head
+    return g;
+  };
+  /* a brachiopod: two ribbed valves, the hinge at the back — the commonest shell in a Palaeozoic tray */
+  A3.shell = (K, o) => {
+    const g = K.group(o), s = o.s || .02, m = Object.assign({ color: '#CFC4AE', roughness: .72, bumpMap: K.tex.grainBump(), bumpScale: .6 }, o.m);
+    [1, -1].forEach(q => { const v = K.blob(s * .5, (x, y, z) => {
+        const a = Math.atan2(y, x), rib = 1 + .055 * Math.cos(a * 11), front = x > 0 ? 1 : 1 - .18 * Math.pow(-x, 1.6);
+        const dome = q > 0 ? .34 : .26, r = Math.sqrt(x * x / (.92 * .92) + y * y / (.84 * .84) + z * z / (dome * dome));
+        return (1 / Math.max(.3, r)) * rib * front * (z * q > 0 ? 1 : .08);
+      }, 'matt', { in: g, m, seg: 72 }); v.position.z = q * s * .012; });
+    K.cyl(s * .055, s * .10, 'matt', { in: g, at: [-s * .46, 0, 0], dir: [0, 1, 0], m: { color: '#C2B69E', roughness: .8 } });   // the beak at the hinge
+    return g;
+  };
+  A3.crinoid = (K, o) => { const g = K.group(o), s = o.s || .02; for (let i = 0; i < 7; i++) K.cyl(s * .11, s * .055, 'matt', { in: g, at: [0, 0, i * s * .062], m: { color: '#D2C7B2', roughness: .8 }, bevel: s * .012 }); return g; };
+  A3.tooth = (K, o) => { const g = K.group(o), s = o.s || .018; K.extrude([[0, 0], [.42, .06], [.30, .5], [0, 1], [-.30, .5], [-.42, .06]].map(p => [p[0] * s, p[1] * s]), s * .10, 'matt', { in: g, m: { color: '#3A3630', roughness: .35, clearcoat: .6 }, bevel: s * .02 }); return g; };
+
+  /* a cliff of named beds: list [{ t: thickness in metres, c: colour, name }] from the bottom up.
+     .bench(i) → [x, y, z] of the ledge the hammer works on; .faceZ(i) the middle of bed i */
+  A3.cliff = (K, o) => {
+    const T = K.T, g = K.group(o), W = o.w || 1.2, D = o.d || .5, beds = o.beds, step = o.step == null ? .035 : o.step;
+    let z = 0; const mid = [], top = [];
+    beds.forEach((b, i) => { const back = i * step * .0, inset = i * step, h = b.t;
+      const tex = K.tex.stone(), mm = { color: b.c, roughness: .95, map: tex, bumpMap: tex, bumpScale: 1.6 };
+      const m2 = K.box([W - inset * 2, D, h], 'matt', { in: g, at: [0, back, z + h / 2], m: mm, bevel: Math.min(.004, h * .2) });
+      // a weathered ledge on top of each bed, where a hammer can work
+      if (i < beds.length - 1) K.box([W - inset * 2 + .004, D * .04, h * .06 + .002], 'matt', { in: g, at: [0, -D / 2 - .002, z + h], m: { color: '#8C8374', roughness: 1 }, bevel: 0 });
+      mid.push([0, -D / 2, z + h / 2]); top.push(z + h); z += h; });
+    g.H = z; g.mid = mid; g.topOf = i => top[i];
+    g.bench = i => [0, -D / 2 - .02, (i ? top[i - 1] : 0) + beds[i].t * .5];
+    return g;
+  };
+  /* a geologist's hammer and a brush */
+  A3.hammer = (K, o) => { const g = K.group(o), L = o.len || .33; K.tube([[0, 0, 0], [0, .002, L * .5], [0, 0, L]], L * .028, 'wood', { in: g, steps: 20, m: { color: '#8A6A42' } });
+    const h = K.group({ in: g, at: [0, 0, L] }); K.box([L * .085, L * .075, L * .075], 'steel', { in: h, bevel: L * .008 }); K.box([L * .26, L * .05, L * .05], 'steel', { in: h, at: [-L * .12, 0, 0], bevel: L * .006 });
+    K.extrude([[0, -.025], [.17, -.012], [.21, 0], [.17, .012], [0, .025]].map(p => [p[0] * L, p[1] * L]), L * .04, 'steel', { in: h, at: [L * .04, 0, -L * .02], rot: [Math.PI / 2, 0, 0] }); return g; };
 })();
