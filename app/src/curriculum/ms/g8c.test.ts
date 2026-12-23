@@ -334,8 +334,8 @@ describe("8C-2 Magnets and Electromagnets — the models", () => {
     });
     it("bends one unbroken wire: circles round it when straight, 0.05 mT in one loop, 0.30 mT in ten turns, N one end", () => {
       const st = W.wireShape(0, 10); expect(mT(len3(W.wireB(st, 2, 0.02, 0, 0)))).toBeCloseTo(0.02, 4); const B = W.wireB(st, 2, 0.02, 0, 0.01); expect(B[0] * 0.02 + B[2] * 0.01).toBeCloseTo(0, 12); expect(B[1]).toBeCloseTo(0, 12);
-      const one = W.wireB(W.wireShape(0.5, 10), 3, 0, 0, 0)[2]; expect(mT(one)).toBeCloseTo(0.0377 + 0.012, 3);            // the loop, and the two leads that pass its edge
-      const c = W.wireShape(1, 10), ten = W.wireB(c, 3, 0, 0, 0); expect(mT(ten[2])).toBeCloseTo(0.30, 2); expect(W.wireB(c, -3, 0, 0, 0)[2]).toBeCloseTo(-ten[2], 12); expect(len3(W.wireB(c, 0, 0, 0, 0))).toBe(0);
+      const one = W.wireB(W.wireShape(0.5, 10), 3, 0, 0, 0)[2]; expect(mT(one)).toBeCloseTo(0.0377, 3); for (const d of [0.02, 0.03, 0.06, 0.09, 0.125]) { const q = W.wireB(W.wireShape(0.5, 8, 181), 4, 0, 0, -d); expect(Math.atan2(Math.hypot(q[0], q[1]), Math.abs(q[2])) * 57.3).toBeLessThan(5); }            // the loop alone: its two leads run side by side and cancel
+      const c = W.wireShape(1, 10), ten = W.wireB(c, 3, 0, 0, 0); expect(mT(ten[2])).toBeCloseTo(0.294, 2); expect(W.wireB(c, -3, 0, 0, 0)[2]).toBeCloseTo(-ten[2], 12); expect(len3(W.wireB(c, 0, 0, 0, 0))).toBe(0);
       expect(W.wireB(c, 3, 0, 0, 0.1)[2]).toBeGreaterThan(0); expect(W.wireB(c, 3, 0, 0, -0.1)[2]).toBeGreaterThan(0); expect(W.wireB(c, 3, -0.09, 0, 0)[2]).toBeLessThan(0);
       for (let b = 0; b <= 1; b += 0.02) { const p = W.wireShape(b, 7); expect(p.length).toBe(121); expect(p.every((q) => q.every(Number.isFinite))).toBe(true); let step = 0; for (let i = 10; i < 111; i++) step = Math.max(step, len3(p[i].map((v, k) => v - p[i - 1][k]))); expect(step).toBeLessThan(0.035); }
     });
@@ -582,6 +582,7 @@ describe("8C — the labs as a student plays them", () => {
   });
   it("8C-2: a nail that has let go cools on the bench; a needle’s turn stays within half a turn; with no field it stays put", () => {
     const lab = labOf("g8c-magnets"), S = start(lab, { ...lab.params, setup: "materials", thing: "nail", heat: 820 }); let hot = 0; for (let i = 0; i < 1500; i++) { lab.step(S, 1 / 30); hot = Math.max(hot, (S.mt as { T: number }).T); } const o = S.mt as { T: number; fell: boolean }; expect(o.fell).toBe(true); expect(hot).toBeLessThan(780); expect(o.T).toBeLessThan(80);
+    for (const thing of ["nail", "needle", "nickel"]) { const Z = start(lab, { ...lab.params, setup: "materials", thing, heat: 820 }), z = Z.mt as { fell: boolean; al: { m: number } }; let after = 0, most = 0; for (let i = 0; i < 1500; i++) { lab.step(Z, 1 / 30); if (z.fell) { after++; most = Math.max(most, z.al.m); } } expect(after, thing).toBeGreaterThan(200); expect(most, thing).toBeLessThan(0.10); }
     for (const amps of [4, -4]) { const Q = start(lab, { ...lab.params, setup: "current", shield: true, amps }); run(lab, Q, 12); expect(Math.abs(Q.cang as number)).toBeCloseTo(90, 0); Q.p.amps = 0; run(lab, Q, 5); expect(Math.abs(Q.cang as number)).toBeCloseTo(90, 0); }
   });
   it("8C-2: the boat sails to the bar magnet and stops clear of it", () => {
