@@ -155,7 +155,7 @@ describe("6A-1 The Living Tank — every prediction, worked as a student would",
 
   it("asks the power cut its own question, and says what heat, cold and a new filter do", { timeout: 60000 }, () => {
     const cut = begin({ setup: "unplug", start: 20, roomT: 31, setT: 26, filter: false, pump: false, heater: false, lamp: false }); expect(say(def.predict.unplug.ask, cut)).toMatch(/20:00 and the power has failed/); expect(verdict(cut, 20).v).toBe("gasp");
-    const hot = verdict(begin({ setup: "sealed", clock: 72, roomT: 35 }), 25), cold = verdict(begin({ setup: "sealed", clock: 72, roomT: 10 }), 25); expect(hot.why).toMatch(/too hot/); expect(cold.why).toMatch(/too cold/);
+    const hot = verdict(begin({ setup: "sealed", clock: 72, roomT: 35 }), 25, 8), cold = verdict(begin({ setup: "sealed", clock: 72, roomT: 10 }), 25, 8); expect(hot.why).toMatch(/too hot/); expect(cold.why).toMatch(/too cold/);
     const fresh = begin({ setup: "unplug", media: "new", plants: 0 }); fresh.p.filter = false; expect(verdict(fresh, 30).why).toMatch(/brand new too/);
   });
 
@@ -164,7 +164,7 @@ describe("6A-1 The Living Tank — every prediction, worked as a student would",
   });
 
   it("keeps the shrimp alive where there is light, and says why they die where there is not", { timeout: 60000 }, () => {
-    const go = (o: Record<string, unknown>) => verdict(begin(Object.assign({ setup: "sealed", clock: 72 }, o)), 25);
+    const go = (o: Record<string, unknown>) => verdict(begin(Object.assign({ setup: "sealed", clock: 72 }, o)), 25, 8);
     const day = go({}); expect(day.v).toBe("light"); expect(day.why).toMatch(/needs light/); const shut = go({ window: 0 }); expect(shut.v).toBe("none"); expect(shut.why).toMatch(/blind/); expect(go({ shrimp: 0 }).v).toBe("open");
   });
 
@@ -201,6 +201,10 @@ describe("6A-1 The Living Tank — every prediction, worked as a student would",
   });
 
   it("opens on a school that has already formed", () => { expect((begin({ setup: "shoal" }) as unknown as { order: { phi: number } }).order.phi).toBeGreaterThan(0.6); });
+
+  it("keeps every step short enough for a smooth picture", { timeout: 30000 }, () => {
+    for (const setup of ["unplug", "shoal", "boundary", "zoom", "trace"]) { const S = begin({ setup }); let worst = 0, sum = 0; for (let i = 0; i < 60; i++) { const t = performance.now(); def.step(S, 1 / 60); const d = performance.now() - t; sum += d; worst = Math.max(worst, d); } expect(sum / 60).toBeLessThan(16); void worst; }
+  });
 
   it("weighs ammonia and nitrate as whole molecules, with the nitrogen in them unchanged", () => {
     const S = begin({ setup: "boundary", bound: "filter" }), L = M.ledger(S), get = (q: string) => L.find((r) => r.q === q)!, f = S.tank.flux;

@@ -617,7 +617,7 @@
     S.ta += dt;
     const hold = HELD.includes(p.setup), hrs = hold ? 1e-6 : dt * p.clock;      // the school and the dive are looked at under one steady noon light
     const h0 = S.hours;
-    MODEL.advance(S.tank, hrs, S.hours);
+    MODEL.advance(S.tank, p.setup === 'sealed' ? 1e-6 : hrs, S.hours);
     if (S.twin) { MODEL.advance(S.twin, hrs, S.hours); if (aloneOut(S)) { const g = S.gap || (S.gap = { from: S.hours, o2: 0, tan: 0, T: 0 }), a = S.tank.y, b = S.twin.y; if (a[O2] - b[O2] < g.o2) { g.o2 = a[O2] - b[O2]; g.o2At = S.hours; } g.tan = Math.max(g.tan, (a[TAN] - b[TAN]) * MW_NH3 / MW_N); g.T = Math.min(g.T, a[TW] - b[TW]); } else S.gap = null; }
     if (p.setup === 'sealed') { MODEL.advance(S.sphere, hrs, S.hours); MODEL.advance(S.dark, hrs, S.hours); MODEL.advance(S.openJar, hrs, S.hours); }
     S.hours += hrs;
@@ -732,25 +732,25 @@
   function landKey(p) {
     return [p.lamp, p.lampW, p.photo, p.food, p.filter, p.pump, p.media, p.heater, p.setT, p.roomT, p.kh, p.change].join('|');
   }
+  /* background work for a graph, done in small slices so that the tank itself never waits: each lab state has one job in hand */
+  const JOBS = new WeakMap();
+  function slice(S, name, budget, next) {
+    const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now()), t0 = now(), J = JOBS.get(S) || {}; JOBS.set(S, J);
+    while (now() - t0 < budget) { if (!J[name]) { const g = next(); if (!g) return; J[name] = g; } if (J[name].next().done) J[name] = null; }
+  }
+  const dropJob = (S, name) => { const J = JOBS.get(S); if (J) J[name] = null; };
   function landStep(S, budget) {
     const p = S.p, key = landKey(p);
-    if (!S.land || S.land.key !== key) S.land = { key, res: {}, next: 0 };
+    if (!S.land || S.land.key !== key) { S.land = { key, res: {}, next: 0 }; dropJob(S, 'land'); }
     const L2 = S.land, total = LAND_FISH.length * LAND_PLANTS.length;
-    const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
-    const t0 = now();
-    while (L2.next < total && now() - t0 < budget) {
-      const i = L2.next, nf = LAND_FISH[i % LAND_FISH.length], pg = LAND_PLANTS[Math.floor(i / LAND_FISH.length)];
-      const cfg = tankCfg(Object.assign({}, p, { fish: nf, plants: pg }));
-      cfg.food = p.food * (p.fish > 0 ? nf / p.fish : nf / 20);        // feed in proportion to the fish
-      const v = MODEL.vessel(cfg);
-      let t = 8, lo = 1e9;
-      for (let k = 0; k < 96; k++) {
-        MODEL.advance(v, 1, t, 0.1); t += 1;
-        if (t > 72 + 12) lo = Math.min(lo, v.y[O2]);
-      }
-      L2.res[nf + '|' + pg] = lo;
-      L2.next++;
-    }
+    slice(S, 'land', budget, () => L2.next < total ? landRun(p, L2) : null);
+  }
+  function* landRun(p, L2) {
+    const i = L2.next, nf = LAND_FISH[i % LAND_FISH.length], pg = LAND_PLANTS[Math.floor(i / LAND_FISH.length)], cfg = tankCfg(Object.assign({}, p, { fish: nf, plants: pg }));
+    cfg.food = p.food * (p.fish > 0 ? nf / p.fish : nf / 20);        // feed in proportion to the fish
+    const v = MODEL.vessel(cfg); let t = 8, lo = 1e9;
+    for (let k = 0; k < 96; k++) { MODEL.advance(v, 1, t, 0.1); t += 1; if (t > 72 + 12) lo = Math.min(lo, v.y[O2]); if (k % 4 === 3) yield; }
+    L2.res[nf + '|' + pg] = lo; L2.next++;
   }
 
   /* =====================================================================
@@ -1410,28 +1410,26 @@
   function orderKey(p) { return [p.align, p.cohere, p.sepCm, p.leader, p.fish].join('|'); }
   /* one blind run: the same rules from a scattered start; mean order over its last 16 s */
   const ORDER_SEEDS = [777, 1777, 2777, 3777];
-  function orderRun(p, noise, seed, stems) {
+  function orderRun(p, noise, seed, stems) { const g = orderSlices(p, noise, seed, stems); let q = g.next(); while (!q.done) q = g.next(); return q.value; }
+  function* orderSlices(p, noise, seed, stems) {
     const T = { p: Object.assign({}, p, { setup: 'shoal', noise, removeTag: false, predator: false }),
                 tank: { y: [8], flux: { lampW: 20 } }, stems: stems || [], pred: null, seed, lostL: 0 };
     T.fish = makeFish(T, Math.max(2, p.fish));
     let acc = 0, n = 0;
-    for (let k = 0; k < 520; k++) { shoalStep(T, 0.05); if (k >= 200 && k % 4 === 0) { acc += shoalOrder(T).phi; n++; } }
+    for (let k = 0; k < 520; k++) { shoalStep(T, 0.05); if (k >= 200 && k % 4 === 0) { acc += shoalOrder(T).phi; n++; } if (k % 12 === 11) yield; }
     return acc / n;
   }
   /* the same rules run blind in the background at every noise level, one start after another —
      the curve appears after the first pass and settles as each further start is averaged in */
   function orderStep(S, budget) {
     const p = S.p, key = orderKey(p);
-    if (!S.ord || S.ord.key !== key) S.ord = { key, res: {}, sum: {}, next: 0 };
+    if (!S.ord || S.ord.key !== key) { S.ord = { key, res: {}, sum: {}, next: 0 }; dropJob(S, 'order'); }
     const O = S.ord, jobs = NOISES.length * ORDER_SEEDS.length;
-    const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
-    const t0 = now();
-    while (O.next < jobs && now() - t0 < budget) {
-      const i = O.next % NOISES.length, s2 = Math.floor(O.next / NOISES.length), nz = NOISES[i];
-      O.sum[nz] = (O.sum[nz] || 0) + orderRun(p, nz, ORDER_SEEDS[s2], S.stems);
-      O.res[nz] = O.sum[nz] / (s2 + 1);
-      O.next++;
-    }
+    slice(S, 'order', budget, () => O.next < jobs ? orderJob(p, O, S.stems) : null);
+  }
+  function* orderJob(p, O, stems) {
+    const i = O.next % NOISES.length, s2 = Math.floor(O.next / NOISES.length), nz = NOISES[i], v = yield* orderSlices(Object.assign({}, p), nz, ORDER_SEEDS[s2], stems);
+    O.sum[nz] = (O.sum[nz] || 0) + v; O.res[nz] = O.sum[nz] / (s2 + 1); O.next++;
   }
   function orderPlot(S, g) {
     const th = g.theme, O = S.ord, jobs = NOISES.length * ORDER_SEEDS.length;
