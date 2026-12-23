@@ -30,6 +30,15 @@ the pull settings 1 to 3 % and 97 to 103 % had headlines and answers that disagr
 speed for a circle in the graph). Now the lab holds still while a question is open, also when a stage button opens it. New: the window "In the first second" sets the 4.6 m that the
 ball falls beside the drop of the round ground; the first question of `sunmass` is "which one pulls harder?"; You ride with the Sun until you carry the pin away.
 
+## Critic, 8E-3 (one critic for all looks, who has not seen the code)
+| look | commit | realism | composition | legibility | agency | science | teaching | wonder |
+|---|---|---|---|---|---|---|---|---|
+| 1 | 88d42dc | 6 | 6 | 6 | 5 | 6 | 5 | 6 |
+
+First look, the worst: the gate called visible hits missed; headlines answered open questions; FIRE before a guess froze the lab; Ceres was the comet's lump; the push
+sideways had no question. Mended: the gate is a hoop judged where it is drawn, and says how many days too early or late; fall marks go all the way round the Earth (Newton's own
+drawing); the dummy floats; corner windows step aside; Ceres, asteroid and comet are three bodies; the balance and the real wobble follow on the big button; Andromeda stands at its true distance.
+
 # 8E-4 · The Scale of the Solar System · design, version 2
 **New first tab, `rover` · Stop the rover! (E4.1).** A test rover rolls toward the edge of a crater on Mars and the student holds the STOP button. The solid rover is
 where it really is, the glass one is where the screen shows it. The picture is minutes old and the STOP needs minutes too, so the rover rolls on through both waits:
@@ -41,3 +50,7 @@ where it really is, the glass one is where the screen shows it. The picture is m
 **Scientist's check (23 December):** 25 points, all mended. The worst: "the same push" was wrong (with the same leg force you would not leave a deck on Jupiter; it is the same take-off
 *speed*); the verdict of a lost rover spoke of a STOP that nobody had sent; "nothing here" was said while the walker stood where Jupiter belongs. The top speed of the rover, 152 m an hour,
 is on NASA's page *Perseverance rover components*.
+
+**Teacher's round, 8E-4 (23 December):** 18 points, all mended. The worst: own measurements were wiped when the telescope turned; the night team did the student's work; the walk ran away
+before anything could be planted. Now the STOP is pressed blind and the run is shown again with the real rover; rods of 1 AU are laid to the planet; each jump starts with a guess of its height;
+the walker stands until WALK is pressed and passes the first four planets in 15 s.

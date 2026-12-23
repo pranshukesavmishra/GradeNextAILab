@@ -420,6 +420,13 @@ describe("8E-3 Orbits, from a Cannon to the Galaxy — the models", () => {
     for (const o of [{ vs: 0.9 }, { r: 5, vs: 18 }, { round: "jupiter", vj: 24 }, { round: "jupiter", vj: 17.3 }]) { const S = run(lab(Object.assign({ setup: "small", go: true }, o)), 200, (q) => q.done), r0 = S.sm.round === "sun" ? S.p.r : S.p.rj * 1000; near(S.sm.r / r0, 1, 0.01); }
     for (let r = 2; r <= 40; r += 2) for (const f of [0.1, 0.3, 0.5, 0.7, 0.9, 1]) { const S = lab({ setup: "small", go: true, r, vs: Math.min(20, Math.round(f * M.circleAt(r, "sun") * 100) / 100) }), a = ask(S); if (a.answer !== "ahead") continue; run(S, 60, () => a.done()); expect(a.done(), "r " + r + " f " + f).toBe(true); }
   });
+  it("sends the Moon through the hoop when gravity goes at the right moment, and says how many days too late or early it went", () => {
+    const best = R.GATE.dir - Math.PI / 2, go = (late: number) => { const S = lab({ setup: "holding" }); for (let i = 0; i < 4000; i++) { def.step(S, 0.02); const a = Math.atan2(S.h.y, S.h.x) - best - late; if (Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) < 0.01) break; } S.p.cutNow = true; def.step(S, 0.02); return run(S, 40, (q) => q.hit != null); };
+    expect(go(0).hit).toBe(true); expect(go(0.08).hit).toBe(true); const late = go(0.45), early = go(-0.45); expect(late.hit).toBe(false); expect(late.off).toBeGreaterThan(0.4); expect(early.hit).toBe(false); expect(early.off).toBeLessThan(-0.4);
+  });
+  it("marks the fall all the way round: fourteen marks, and the falls close the ring", () => {
+    const S = run(lab({ setup: "falling", go: true, v: 7.79 }), 3); expect(S.poly).toBe(true); expect(S.gh.length).toBe(14); const e = S.gh[13].b, a = S.gh[0].c; expect(Math.hypot(e[0] - a[0], e[1] - a[1])).toBeLessThan(120); S.gh.forEach((g: Any) => expect(Math.abs(g.km / S.gh[0].km - 1)).toBeLessThan(0.05));
+  });
   it("starts nothing before the student acts: no shot, no cut, no throw", () => {
     const a = run(lab({ setup: "falling" }), 6), b = run(lab({ setup: "holding" }), 6), c = run(lab({ setup: "small" }), 6), d = run(lab({ setup: "galaxy" }), 6); expect(a.ball).toBe(null); expect(b.free).toBe(false); expect(c.sm.t).toBe(0); expect(d.gt).toBe(0);
   });
