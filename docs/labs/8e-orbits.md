@@ -36,6 +36,7 @@ ball falls beside the drop of the round ground; the first question of `sunmass` 
 | 1 | 88d42dc | 6 | 6 | 6 | 5 | 6 | 5 | 6 |
 | 2 | 36b8749 | 7 | 7 | 6 | 7 | 7 | 7 | 7 |
 | 3 | 03d5c8e | 8 | 7 | 7 | 7 | 7 | 8 | 8 |
+| 4 | 9981857 | 8 | 7 | 8 | 8 | 8 | 8 | 8 |
 
 Third look, the worst: the red button broke the guided steps; "has caught fire" is false for a star; the 1,047-Jupiter star was dark at first; windows covered the Sun, the Earth and the gate.
 Mended: while a guided step waits, the button reads REVEAL AND RUN and does that; "has lit up", because hydrogen turns into helium; a window looks for a free corner; Earth and Moon are drawn
@@ -69,6 +70,12 @@ the walker stands until WALK is pressed and passes the first four planets in 15 
 | look | commit | realism | composition | legibility | agency | science | teaching | wonder |
 |---|---|---|---|---|---|---|---|---|
 | 1 | 927c94f | 6 | 5 | 5 | 7 | 7 | 5 | 6 |
+| 2 | 7c5b84a | 7 | 6 | 6 | 8 | 7 | 7 | 7 |
 
 First look, the worst: the ball could not be found in the magnifier; each reading needed eight new jumps; flags were planted behind the walker's back; the chart had tiny figures. Mended at 7c5b84a:
 a second, stronger glass; one landing records all five readings; flags drop in front of the walker and a table compares you with the truth; one rod seen close up as 1 AU; a poster, a gym and a town.
+
+Second look, the worst: a flag was recorded 5 m ahead of the walker, so a right answer was called wrong; "it had 28 m, and needed 28 m"; a second rover hung on the cliff; the full chart was a heap of
+labels; four of the five readings were only bars. Mended: you walk behind a figure of yourself and its own metres count; the wreck lies on the slope and the numbers get a decimal; the finished chart
+fills the stage with names printed on it; every reading has its own sight (thermometer, the Sun crossing the sky, a turning model, two balls on rails) and the reading before stands above it;
+the first rod is laid alone; Voyager's line crosses the whole stage; the poster fills the stage while its question is open.
