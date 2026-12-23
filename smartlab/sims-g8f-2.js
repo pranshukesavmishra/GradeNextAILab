@@ -947,11 +947,13 @@
   const CL = { w: 1.20, d: .34, H: .70, step: .017 };
   const digOf = (p, hours) => M2.dig('cliff:' + p.seed, { unit: clamp(Math.round(p.layer), 0, NU - 1), hours: Math.max(0, hours), sieve: p.sieve, hunting: p.hunt });
   function drawOrder(S, g) {
-    const p = S.p, K0 = kit(), G = window.GL3, A = window.A3_8F, nar = S._nar = g.w < K0.NARROW, i = clamp(Math.round(p.layer), 0, NU - 1);
+    const p = S.p, K0 = kit(), G = window.GL3, A = window.A3_8F, nar = S._nar = g.w < K0.NARROW, tall = S._tall = g.h > g.w * .85, i = clamp(Math.round(p.layer), 0, NU - 1);
     const tT = UNITS.reduce((a2, b) => a2 + Math.pow(b.thicknessM || 30, .45), 0), hOf = b => Math.pow(b.thicknessM || 30, .45) / tT * CL.H;
     const zOf = k => { let z = 0; for (let j = 0; j < k; j++) z += hOf(UNITS[j]); return z; };
     const BY = -CL.d / 2 - .30, TW = CL.w * 1.02 / NU;
-    const sc = G.scene(S, 'cliff' + nar, K => {
+    /* on a tall stage the row of eighteen small trays goes, and the one tray in front grows to take its place */
+    const FW = tall ? .82 : .54, FH = tall ? .27 : .17, FY = BY - (tall ? .13 : .215);
+    const sc = G.scene(S, 'cliff' + nar + (tall ? 'T' : 'W'), K => {
       const T = K.T; K.sky({ elevation: 28, azimuth: 140, clouds: .2 });
       K.terrain(6, 5, 60, 50, (u, v) => .02 * Math.sin(u * 9) + .04 * Math.max(0, v - .7), () => '#8C7F66', { at: [0, 1.6, -.004], skirt: -.4 });
       UNITS.forEach((b, k) => { const h = hOf(b), z = zOf(k), hard = (k * 7 % 5) / 5, back = k * CL.step, tex = K.tex.stone();
@@ -960,21 +962,21 @@
         K.box([CL.w + .004, CL.step * 1.2, Math.max(.0025, h * .06)], 'matt', { at: [0, back - CL.d / 2 + CL.step * .6, z + h], m: { color: '#A99C84', roughness: 1 }, bevel: 0 }); });
       const scree = K.swarm(200, new T.DodecahedronGeometry(.009, 0), 'matt', { m: { color: '#9C8E76', roughness: 1 } });
       for (let i2 = 0; i2 < 200; i2++) { const u = hsh(i2, 1, 7), v = hsh(i2, 2, 7); scree.at(i2, (u - .5) * CL.w * 1.04, -CL.d / 2 - .01 - v * .12, .003 + .016 * (1 - v) * hsh(i2, 4, 7), .3 + .8 * hsh(i2, 3, 7)); } scree.done(200);
-      K.box([CL.w * 1.06, .16, .018], 'wood', { at: [0, BY, -.009], m: { color: '#6B5235' }, bevel: .003 });
-      const trays = UNITS.map((b, k) => { const gq = K.group({ at: [-CL.w * .51 + (k + .5) * TW, BY, .004], rot: [-.14, 0, 0] });
+      if (!tall) K.box([CL.w * 1.06, .16, .018], 'wood', { at: [0, BY, -.009], m: { color: '#6B5235' }, bevel: .003 });
+      const trays = tall ? [] : UNITS.map((b, k) => { const gq = K.group({ at: [-CL.w * .51 + (k + .5) * TW, BY, .004], rot: [-.14, 0, 0] });
         K.box([TW * .88, .095, .0035], 'wood', { in: gq, m: { color: '#C9B48E' }, bevel: .001 });
         [[-1, 0], [1, 0], [0, -1], [0, 1]].forEach(([a2, b2]) => K.box([a2 ? .0030 : TW * .88, b2 ? .0030 : .095, .008], 'wood', { in: gq, at: [a2 * TW * .44, b2 * .0475, .005], m: { color: '#8A6B46' }, bevel: .0008 }));
-        const lb = K.screen(TW * .86, .020, { in: gq, at: [0, -.0575, .0012], px: 420, lit: false, clear: true });
-        lb.paint('t', (x, W, H) => { const a = ageOf(b); x.fillStyle = '#20262E'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = '700 ' + H * .46 + 'px ' + A.SANS; x.fillText(a[0].toFixed(0) + '–' + a[1].toFixed(0), W / 2, H * .30); x.font = '600 ' + H * .34 + 'px ' + A.SANS; x.fillText('Ma', W / 2, H * .72); });
+        /* an age under every third tray, wide enough to be read, instead of eighteen labels at four pixels */
+        if (k % 3 === 0) { const lb = K.screen(TW * 2.5, .030, { in: gq, at: [0, -.066, .0012], px: 900, lit: false, clear: true });
+          lb.paint('t', (x, W, H) => { const a = ageOf(b); x.fillStyle = '#E8DCC4'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = '700 ' + H * .54 + 'px ' + A.SANS; x.fillText(a[0].toFixed(0) + '–' + a[1].toFixed(0) + ' Ma', W / 2, H * .5); }); }
         return gq; });
       const geo = new T.SphereGeometry(.0105, 12, 8);
-      const sws = {}; Object.keys(GCOL).forEach(k => { sws[k] = K.swarm(60, geo, 'matt', { m: { color: GCOL[k], roughness: .9 } }); });
+      const sws = {}; if (!tall) Object.keys(GCOL).forEach(k => { sws[k] = K.swarm(60, geo, 'matt', { m: { color: GCOL[k], roughness: .9 } }); });
       /* the tray in front: what this dig brought out, at a size a student can count */
-      const FY = BY - .215, FW = .54, FH = .17;
       K.box([FW + .03, FH + .03, .010], 'wood', { at: [0, FY, .005], m: { color: '#6B5235' }, bevel: .003 });
       K.box([FW, FH, .004], 'wood', { at: [0, FY, .011], m: { color: '#C9B48E' }, bevel: .001 });
       [[-1, 0], [1, 0], [0, -1], [0, 1]].forEach(([a2, b2]) => K.box([a2 ? .005 : FW, b2 ? .005 : FH, .013], 'wood', { at: [a2 * FW / 2, FY + b2 * FH / 2, .0165], m: { color: '#8A6B46' }, bevel: .001 }));
-      const fgeo = new T.SphereGeometry(.0150, 14, 10);
+      const fgeo = new T.SphereGeometry(tall ? .0205 : .0150, 14, 10);
       const big = {}; Object.keys(GCOL).forEach(k => { big[k] = K.swarm(40, fgeo, 'matt', { m: { color: GCOL[k], roughness: .85 } }); });
       const flab = K.screen(FW, .030, { at: [0, FY - FH / 2 - .022, .002], px: 1024, lit: false, clear: true });
       const ham = A.hammer(K, { at: [-CL.w * .30, -.10, .04], rot: [1.15, 0, .4], len: .20 });
@@ -983,29 +985,29 @@
         ham.position.set(-CL.w * .28 + .012 * Math.sin(s.ta * 7) * (done < 1 ? 1 : 0), i2 * CL.step - CL.d / 2 - .004, zOf(i2) + hOf(UNITS[i2]) + .012);
         if (done >= 1) s.dug[i2] = R.byGroup;
         /* the front tray: every kind this dig found, laid out in rows */
-        { const got = R.found.slice(0, 40); const cols = 8;
+        { const got = R.found.slice(0, 40), cols = tall ? 7 : 8;
           Object.keys(GCOL).forEach(k => { let m2 = 0; got.forEach((q, j) => { if (q.group !== k) return; const c = j % cols, r2 = Math.floor(j / cols), sh = GSHP[k];
               big[k].at(m2++, (c - (cols - 1) / 2) * FW / cols, FY + (1.5 - r2) * FH / 4.4, .018, [sh[0], sh[1], sh[2]]); }); big[k].done(m2); });
           flab.paint(p2.layer + ':' + p2.hours + ':' + p2.sieve + ':' + p2.hunt + ':' + (done >= 1 ? 1 : 0), (x, W, H) => {
             x.fillStyle = '#D6C7A8'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = '700 ' + H * .50 + 'px ' + A.SANS;
             x.fillText(got.length ? got.length + (got.length === 1 ? ' kind found' : ' kinds found') + ' in ' + p2.hours + ' hours' : 'nothing found \u2014 which is not the same as nothing there', W / 2, H * .5); }); }
         const now = {}; Object.keys(GCOL).forEach(k => { now[k] = 0; });
-        Object.keys(GCOL).forEach(k => { const sw = sws[k]; let n = 0;
+        if (!tall) Object.keys(GCOL).forEach(k => { const sw = sws[k]; let n = 0;
           UNITS.forEach((b, kk) => { const got = kk === i2 ? (R.byGroup[k] || 0) : ((s.dug[kk] && s.dug[kk][k]) || 0), m = Math.min(10, got), t2 = trays[kk];
             for (let j = 0; j < m && n < 60; j++) { const dx = ((j % 4) - 1.5) * (TW * .21) + (hsh(kk, j, 5) - .5) * .003, dy = (Math.floor(j / 4) - 1) * .026, c = Math.cos(.14), s2 = Math.sin(.14), q = GSHP[k], big = kk === i2 ? 1.25 : 1;
               sw.at(n++, t2.position.x + dx, t2.position.y + dy * c, t2.position.z - dy * s2 + .008, [q[0] * big, q[1] * big, q[2] * big], undefined); } });
           sw.done(n); });
       };
-    }, { radius: 1.2, focus: [0, -.30, CL.H * .30], light: [-.5, -.8, .9], frame: [[-CL.w / 2 - .05, -CL.d / 2 - .66, 0], [CL.w / 2 + .05, NU * CL.step - CL.d / 2 + .06, CL.H + .06]], view: { theta: -1.51, phi: .40 } });
+    }, { radius: 1.2, focus: [0, tall ? -.24 : -.30, CL.H * .30], light: [-.5, -.8, .9], frame: [[-CL.w / 2 - .05, tall ? FY - FH / 2 - .055 : -CL.d / 2 - .66, 0], [CL.w / 2 + .05, NU * CL.step - CL.d / 2 + .06, CL.H + .06]], view: { theta: -1.51, phi: .40 } });
     G.draw(g, S, sc, { bg: '#20262E' });
     const b = UNITS[i], R = digOf(p, p.hours), ks = Object.keys(R.byGroup).sort((x, y) => R.byGroup[y] - R.byGroup[x]);
-    const L2 = [{ at: [-CL.w * .40, i * CL.step - CL.d / 2, zOf(i) + hOf(b) * .5], text: b.name, sub: ageSay(b) + ' million years ago · ' + b.rock, side: 'l' }];
-    if (!nar) L2.push({ at: [-CL.w * .51 + (i + .5) * TW, BY + .048, .012], text: 'this layer’s tray', sub: 'the eighteen trays stay in rock order, oldest at the left', side: 't', key: 6 });
-    L2.push({ at: [-.30, BY - .300, .012], text: 'what this dig brought out', sub: nar ? null : 'one of each kind the hammer found, at a size you can count', side: 'l', tells: true });
+    const L2 = [{ at: [(tall ? .46 : -.40) * CL.w, i * CL.step - CL.d / 2, zOf(i) + hOf(b) * .5], text: b.name, sub: tall ? ageSay(b) + ' Ma · ' + b.rock.split(' ')[0] : ageSay(b) + ' million years ago · ' + b.rock, side: tall ? 'r' : 'l' }];
+    if (!nar && !tall) L2.push({ at: [-CL.w * .51 + (i + .5) * TW, BY + .048, .012], text: 'this layer’s tray', sub: 'the eighteen trays stay in rock order, oldest at the left', side: 't', key: 6 });
+    L2.push({ at: [tall ? 0 : -.30, tall ? FY + FH / 2 + .02 : FY - FH / 2 - .055, .012], text: 'what this dig brought out', sub: nar ? (R.found.length ? Math.min(40, R.found.length) + ' kinds, one of each' : 'nothing — which is not the same as nothing there') : 'one of each kind the hammer found, at a size you can count', side: tall ? 't' : 'l', tells: true });
     G.labels(g, S, L2); G.handle(g, S, [-CL.w * .28, i * CL.step - CL.d / 2 - .004, zOf(i) + hOf(b) + .012], 'layer');
     K0.header(g, S.ta < 1.2 ? (nar ? b.name + ': ' + ageSay(b) + ' million years old' : 'The hammer goes to the ' + b.name + ', ' + ageSay(b) + ' million years old') : ks.length ? p.hours + (nar ? ' h in the ' : ' hours in the ') + b.name + ': ' + ks.slice(0, nar ? 2 : 4).map(k => nOf(R.byGroup[k], 'find of ' + GN[k], 'finds of ' + GN[k])).join(', ') : nar ? p.hours + ' h in the ' + b.name + ': the tray is empty' : p.hours + ' hours in the ' + b.name + ' and the tray is empty — nothing found is not the same as nothing there',
       nar ? 'a find is one database record · ' + NU + ' units in their real order'
-      : NU + ' rock units in their real order · thicknesses drawn to a scale that keeps thin beds visible · ' + (p.sieve === 'big' ? 'big bones only' : 'everything down to teeth') + ' · a find is one database record, not one bone');
+      : NU + ' rock units in their real order · thicknesses drawn to a scale that keeps thin beds visible · a find is one database record, not one bone');
   }
 
   /* ============================================================
@@ -1089,36 +1091,50 @@
   const WX = m => lerp(WK.x1, WK.x0, clamp(m, 0, WALK.metres) / WALK.metres);   // 0 m (today) at the right, 538.8 m at the left
   const fmtMa = v => v >= 1 ? v.toFixed(v < 10 ? 1 : 0) + ' million years ago' : v === 0 ? 'today' : Math.round(v * 1000).toLocaleString('en') + ' years ago';
   const PCOL = { Cambrian: '#7FA056', Ordovician: '#4DA58C', Silurian: '#B3E1B6', Devonian: '#CB8C37', Carboniferous: '#67A599', Permian: '#E8553B', Triassic: '#9A5BA8', Jurassic: '#34B2C9', Cretaceous: '#8FCB5E', Paleogene: '#FD9A52', Neogene: '#F5D63A', Quaternary: '#F7F7A0' };
+  /* on a tall stage the same 538.8 m is folded into three rows, so a metre is three times as wide */
+  const TRN = 3, TRG = .215, trM = () => WALK.metres / TRN;
+  const trow = m => { const mm = clamp(+m || 0, 0, WALK.metres), R = trM(), r = Math.min(TRN - 1, Math.floor(mm / R)), f = (mm - r * R) / R;
+    return { r, x: WK.x1 - f * (WK.x1 - WK.x0), y: WK.y + (TRN - 1) / 2 * TRG - r * TRG }; };
+  const trY = r => WK.y + (TRN - 1) / 2 * TRG - r * TRG, TLY = () => trY(TRN - 1) - .235;      // the lens, under the last row
+  const WPX = (t, m) => t ? trow(m).x : WX(m), WPY = (t, m) => t ? trow(m).y : WK.y;
   function drawTime(S, g) {
-    const p = S.p, K0 = kit(), G = window.GL3, A = window.A3_8F, nar = S._nar = g.w < K0.NARROW;
+    const p = S.p, K0 = kit(), G = window.GL3, A = window.A3_8F, nar = S._nar = g.w < K0.NARROW, tall = S._tall = g.h > g.w * .85;
     const item = M2.trayItem(p.spec) || TRAY[0], band = M2.bandFor(p.spec), shown = S.ta > 2.2;
-    const sc = G.scene(S, 'walk' + nar + p.lens, K => {
-      const T = K.T; K.lab({ w: 1.40, d: .70, top: 'slate', room: .34 });
-      const strip = K.box([WK.x1 - WK.x0, WK.w, .006], 'matt', { at: [(WK.x0 + WK.x1) / 2, WK.y, .003], m: { color: '#2E3744', roughness: .95 }, bevel: .002 });
-      const face = K.screen(WK.x1 - WK.x0, WK.w, { at: [(WK.x0 + WK.x1) / 2, WK.y, .0062], px: 2048, lit: false, clear: true });
-      const marks = K.screen(WK.x1 - WK.x0, .062, { at: [(WK.x0 + WK.x1) / 2, WK.y - WK.w / 2 - .040, .001], px: 2048, lit: false, clear: true });
-      const lens = K.box([WK.x1 - WK.x0, .130, .005], 'matt', { at: [(WK.x0 + WK.x1) / 2, WK.y + .255, .0025], m: { color: '#121A26', roughness: .9 }, bevel: .002 });
-      const lface = K.screen(WK.x1 - WK.x0, .130, { at: [(WK.x0 + WK.x1) / 2, WK.y + .255, .0055], px: 2048, lit: false, clear: true });
-      const lrim = [-1, 1].map(q => K.box([.005, .148, .013], 'brass', { at: [0, WK.y + .255, .0075], bevel: .001 }));
+    const LW = WK.x1 - WK.x0, LX = (WK.x0 + WK.x1) / 2, lensY = tall ? TLY() : WK.y + .255;
+    const sc = G.scene(S, 'walk' + nar + (tall ? 'T' : 'W') + p.lens, K => {
+      const T = K.T; K.lab({ w: 1.40, d: tall ? 1.30 : .70, top: 'slate', room: .34 });
+      const rows = tall ? TRN : 1, faces = [], marks = [];
+      for (let r = 0; r < rows; r++) { const y = tall ? trY(r) : WK.y;
+        K.box([LW, WK.w, .006], 'matt', { at: [LX, y, .003], m: { color: '#2E3744', roughness: .95 }, bevel: .002 });
+        faces.push(K.screen(LW, WK.w, { at: [LX, y, .0062], px: 2048, lit: false, clear: true }));
+        marks.push(K.screen(LW, tall ? .070 : .062, { at: [LX, y - WK.w / 2 - (tall ? .044 : .040), .001], px: 2048, lit: false, clear: true })); }
+      const lens = K.box([LW, .130, .005], 'matt', { at: [LX, lensY, .0025], m: { color: '#121A26', roughness: .9 }, bevel: .002 });
+      const lface = K.screen(LW, .130, { at: [LX, lensY, .0055], px: 2048, lit: false, clear: true });
+      const lrim = [-1, 1].map(() => K.box([.005, .148, .013], 'brass', { at: [0, lensY, .0075], bevel: .001 }));
       const flag = A.flagPin(K, { at: [0, WK.y, .006], h: .060, colour: '#F25CB8' });
-      const show = K.group({ at: [0, WK.y - .215, .004] });
-      const fish = A.knightia(K, { in: show, len: .075 }), tri = A.trilobite(K, { in: show, len: .055 }), tth = A.tooth(K, { in: show, s: .030 }), cri = A.crinoid(K, { in: show, s: .030 }), shl = A.shell(K, { in: show, s: .030 });
-      const bone = A.pebble(K, [0, 0, .008], [.030, .018, .010], { in: show, seed: 9, m: { color: '#D8C9A6' } });
+      const show = K.group({ at: [0, tall ? lensY - .150 : WK.y - .215, .004] });
+      const fish = A.knightia(K, { in: show, len: .160 }), tri = A.trilobite(K, { in: show, s: .090 }), tth = A.tooth(K, { in: show, s: .075 }), cri = A.crinoid(K, { in: show, s: .075 }), shl = A.shell(K, { in: show, s: .075 });
+      const bone = A.pebble(K, [0, 0, .016], [.060, .036, .020], { in: show, seed: 9, m: { color: '#D8C9A6' } });
       return s => {
-        const p2 = s.p, it = M2.trayItem(p2.spec) || TRAY[0], b = M2.bandFor(p2.spec), see = s.ta > 2.2;
-        face.paint(p2.spec + (see ? 1 : 0) + p2.marks, (x, W, H) => {
-          M2.PERIODS.forEach(q => { const a = WX(q.baseMa), b2 = WX(q.topMa), u0 = (Math.min(a, b2) - WK.x0) / (WK.x1 - WK.x0) * W, u1 = (Math.max(a, b2) - WK.x0) / (WK.x1 - WK.x0) * W;
-            x.fillStyle = PCOL[q.name] || '#6B7A8C'; x.fillRect(u0, 0, u1 - u0, H);
-            if (u1 - u0 > W * .035) { x.save(); x.translate((u0 + u1) / 2, H * .52); x.fillStyle = 'rgba(18,24,34,.80)'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = '700 ' + H * .26 + 'px ' + A.SANS; x.fillText(q.name.slice(0, u1 - u0 > W * .07 ? 20 : 4), 0, 0); x.restore(); } });
-          if (see) { const a = WX(b.fromM), b3 = WX(b.toM), u0 = (Math.min(a, b3) - WK.x0) / (WK.x1 - WK.x0) * W, u1 = (Math.max(a, b3) - WK.x0) / (WK.x1 - WK.x0) * W;
-            x.fillStyle = 'rgba(255,255,255,.90)'; x.fillRect(u0, H * .06, Math.max(1.5, u1 - u0), H * .18); x.fillRect(u0, H * .76, Math.max(1.5, u1 - u0), H * .18); }
-        });
-        marks.paint(p2.marks + (see ? 1 : 0), (x, W, H) => { const ux = m => (WX(m) - WK.x0) / (WK.x1 - WK.x0) * W;
-          x.textBaseline = 'middle'; x.fillStyle = '#AFC0DC'; x.font = '600 ' + H * .30 + 'px ' + A.SANS; x.textAlign = 'center';
-          for (let m = 0; m <= 500; m += 100) { x.fillRect(ux(m) - 1, 0, 2, H * .26); x.fillText(m + ' m', ux(m), H * .46); }
-          if (p2.marks !== 'periods') { x.fillStyle = '#E8DCC4'; x.font = '700 ' + H * .26 + 'px ' + A.SANS;
-            M2.FIRST_APPEARANCES.forEach((q, i) => { const u = ux(q.ma); x.fillRect(u - 1, H * .60, 2, H * .16); x.textAlign = i % 2 ? 'left' : 'right'; x.fillText(q.name, u + (i % 2 ? 4 : -4), H * (i % 2 ? .70 : .90)); }); }
-        });
+        const p2 = s.p, it = M2.trayItem(p2.spec) || TRAY[0], b = M2.bandFor(p2.spec), see = s.ta > 2.2, R = trM();
+        faces.forEach((fc, r) => { const lo = tall ? r * R : 0, hi = tall ? (r + 1) * R : WALK.metres;
+          fc.paint(p2.spec + (see ? 1 : 0) + p2.marks + r, (x, W, H) => { const ux = ma => (hi - clamp(ma, lo, hi)) / (hi - lo) * W;
+            M2.PERIODS.forEach(q => { if (q.topMa >= hi || q.baseMa <= lo) return; const u0 = ux(q.baseMa), u1 = ux(q.topMa);
+              x.fillStyle = PCOL[q.name] || '#6B7A8C'; x.fillRect(u0, 0, u1 - u0, H);
+              /* the name is printed whole, or shortened, or not at all — never cut off mid-word */
+              const bw = Math.abs(u1 - u0); if (bw > W * .02) { x.save(); x.translate((u0 + u1) / 2, H * .52); x.fillStyle = 'rgba(18,24,34,.84)'; x.textAlign = 'center'; x.textBaseline = 'middle';
+                let put = ''; for (const [f, t] of [[tall ? .30 : .26, q.name], [tall ? .26 : .22, q.name], [tall ? .26 : .22, q.name.slice(0, 4) + '.'], [tall ? .22 : .19, q.name.slice(0, 4) + '.']]) { x.font = '700 ' + H * f + 'px ' + A.SANS; if (x.measureText(t).width < bw * .92) { put = t; break; } }
+                if (put) x.fillText(put, 0, 0); x.restore(); } });
+            if (see && b.toM < hi && b.fromM > lo) { const u0 = ux(b.fromM), u1 = ux(b.toM);
+              x.fillStyle = 'rgba(255,255,255,.90)'; x.fillRect(Math.min(u0, u1), H * .06, Math.max(1.5, Math.abs(u1 - u0)), H * .18); x.fillRect(Math.min(u0, u1), H * .76, Math.max(1.5, Math.abs(u1 - u0)), H * .18); }
+          }); });
+        marks.forEach((mk, r) => { const lo = tall ? r * R : 0, hi = tall ? (r + 1) * R : WALK.metres;
+          mk.paint(p2.marks + (see ? 1 : 0) + r, (x, W, H) => { const ux = m => (hi - m) / (hi - lo) * W, step = tall ? 20 : 100;
+            x.textBaseline = 'middle'; x.fillStyle = '#AFC0DC'; x.font = '600 ' + H * (tall ? .46 : .30) + 'px ' + A.SANS; x.textAlign = 'center';
+            for (let m = Math.ceil(lo / step) * step; m <= hi + .001; m += step) { if (m > WALK.metres) break; x.fillRect(ux(m) - 1, 0, 2, H * .22); if (!tall || m % 60 === 0) x.fillText(m + ' m', clamp(ux(m), W * .04, W * .96), H * .50); }
+            if (p2.marks !== 'periods') { x.fillStyle = '#E8DCC4'; x.font = '700 ' + H * (tall ? .42 : .26) + 'px ' + A.SANS;
+              M2.FIRST_APPEARANCES.forEach((q, i) => { if (q.ma >= hi || q.ma <= lo) return; const u = ux(q.ma); x.fillRect(u - 1, H * .60, 2, H * .16); x.textAlign = i % 2 ? 'left' : 'right'; x.fillText(q.name, u + (i % 2 ? 4 : -4), H * (tall ? .82 : (i % 2 ? .70 : .90))); }); }
+          }); });
         const C = p2.lensAt, half = 5;                                       // the lens: ten metres of the walk across the whole stage
         lface.paint(p2.lens + C + p2.spec + (see ? 1 : 0), (x, W, H) => {
           if (!p2.lens) { x.fillStyle = '#9FB0C8'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = '600 ' + H * .30 + 'px ' + A.SANS; x.fillText('the lens is off', W / 2, H / 2); return; }
@@ -1130,23 +1146,26 @@
           for (let m = Math.ceil(lo); m <= hi; m++) { const u = ux(m); x.fillRect(u - 1, H * .74, 2, H * .10); if (m % 2 === 0) x.fillText(m + ' m', u, H * .92); }
         });
         lens.visible = lrim[0].visible = lrim[1].visible = true;
-        lrim.forEach((q, k) => { q.position.x = WX(clamp(p2.lensAt + (k ? 5 : -5), 0, WALK.metres)); });
-        flag.position.x = WX(p2.flag); flag.position.z = .006;
+        /* the two brass edges stand on the walk itself, at the ten metres the lens is showing */
+        lrim.forEach((q, k) => { const lm = clamp(p2.lensAt + (k ? 5 : -5), 0, WALK.metres); q.position.set(WPX(tall, lm), WPY(tall, lm), .0075); });
+        flag.position.set(WPX(tall, p2.flag), WPY(tall, p2.flag), .006);
         [fish, tri, tth, cri, shl, bone].forEach(q => { q.visible = false; });
         const pick = { knightia: fish, trilobite: tri, trex: tth, crinoid: cri, ammonite: shl, mammoth: tth, human: bone, tiktaalik: bone }[p2.spec] || bone;
-        pick.visible = true; show.position.x = WX(p2.flag);
+        pick.visible = true; show.position.x = tall ? clamp(WPX(tall, p2.flag), WK.x0 + .10, WK.x1 - .10) : WX(p2.flag);
       };
-    }, { radius: .9, focus: [0, WK.y + .02, .02], light: [-.35, -.85, .9], env: .42, frame: [[WK.x0 - .05, -.27, 0], [WK.x1 + .05, .34, .07]], view: { theta: -1.52, phi: .66 } });
+    }, { radius: .9, focus: [0, tall ? (trY(0) + lensY) / 2 : WK.y + .02, .02], light: [-.35, -.85, .9], env: .42,
+      frame: tall ? [[WK.x0 - .03, lensY - .215, 0], [WK.x1 + .03, trY(0) + WK.w / 2 + .05, .07]] : [[WK.x0 - .05, -.27, 0], [WK.x1 + .05, .34, .07]], view: { theta: -1.52, phi: tall ? .80 : .66 } });
     G.draw(g, S, sc, { bg: '#0D131C' });
     const err = M2.flag(p.spec, p.flag);
-    G.labels(g, S, [{ at: [WX(p.flag), WK.y - .215, .02], text: item.name, sub: shown ? 'found from ' + fmtMa(item.from) + ' to ' + fmtMa(item.to) : 'plant its flag, then look', side: 'b', tells: true }]
+    G.labels(g, S, [{ at: [tall ? clamp(WPX(tall, p.flag), WK.x0 + .10, WK.x1 - .10) : WX(p.flag), tall ? lensY - .150 : WK.y - .215, .02], text: item.name, sub: shown ? (nar ? 'found from ' + err.band.fromM.toFixed(1) + ' m to ' + err.band.toM.toFixed(1) + ' m' : 'found from ' + fmtMa(item.from) + ' to ' + fmtMa(item.to) + ' · the model is not to the walk’s scale') : 'plant its flag, then look', side: 'b', tells: true }]
       .concat(nar ? [] : [{ at: [WX(0), WK.y - WK.w / 2, .008], text: 'today', sub: 'all of human history is thinner than this printed line', side: 'b', key: 4 },
         { at: [WX(WALK.metres), WK.y - WK.w / 2, .008], text: WALK.metres + ' m', sub: 'the oldest hard-shelled animals', side: 'b', key: 3 },
-        { at: [0, WK.y + .255 + .075, .008], text: 'the lens', sub: 'ten metres of the walk, stretched across the whole bench', side: 't', key: 5 }]));
-    G.handle(g, S, [WX(p.flag), WK.y, .030], 'flag');
+        { at: [0, WK.y + .255 + .075, .008], text: 'the lens', sub: 'ten metres of the walk, stretched across the whole bench', side: 't', key: 5 }])
+      .concat(!tall ? [] : [{ at: [WK.x1, trY(0) + WK.w / 2, .008], text: 'today', side: 't', key: 4 }]));
+    G.handle(g, S, [WPX(tall, p.flag), WPY(tall, p.flag), .030], 'flag');
     K0.header(g, S.ta < 2.2 ? (nar ? 'Walk out and plant the flag for ' + item.name : 'You are holding ' + item.name + '. Walk out and plant its flag.') : nar ? (err.inside ? 'Your flag is inside the band for ' + item.name : 'Out by ' + err.errorMa.toFixed(1) + ' million years') : 'Your flag: ' + p.flag.toFixed(1) + ' m · ' + item.name + ' is found from ' + err.band.fromM.toFixed(1) + ' m to ' + err.band.toM.toFixed(1) + ' m · ' + (err.inside ? 'your flag is inside that band' : 'you were out by ' + err.errorMa.toFixed(1) + ' million years'),
-      nar ? 'the band can move as more is dug · 1 m = 1 million years'
-      : '1 metre for every million years, drawn here at 1 : 450 · the band is where this kind is found in rock, and it can move as more is dug · the Earth is ' + WALK.earthMa.toLocaleString('en') + ' Ma, so the walk would run another 4.0 km');
+      nar ? WALK.metres + ' m, a metre a million years · the band can move as more is dug'
+      : 'the band is where this kind is found in rock, and it can move as more is dug · a metre a million years · the Earth is ' + WALK.earthMa.toLocaleString('en') + ' Ma, so the walk runs 4.0 km further');
   }
 
   /* ============================================================
@@ -1154,44 +1173,55 @@
      ============================================================ */
   const CB = { x0: -.58, x1: .58, y: 0, d: .105, barH: .26 };
   const drawersOf = p => M2.drawers({ group: p.group, minFinds: p.minFinds, perDrawer: p.perDrawer });
+  /* on a tall stage the cabinet is cut into three shelves, so a drawer is ten pixels wide instead of three */
+  const CROWS = 3, CGAP = .48, CBH = t => t ? .17 : CB.barH;
   function drawAnalyze(S, g) {
-    const p = S.p, K0 = kit(), G = window.GL3, A = window.A3_8F, nar = S._nar = g.w < K0.NARROW;
+    const p = S.p, K0 = kit(), G = window.GL3, A = window.A3_8F, nar = S._nar = g.w < K0.NARROW, tall = S._tall = g.h > g.w * .85;
     const D = drawersOf(p), n = D.length, k = clamp(Math.round(p.drawer), 0, n - 1), d = D[k];
-    const DW = (CB.x1 - CB.x0) / n, XD = i => CB.x0 + (i + .5) * DW;
-    const sc = G.scene(S, 'cab' + nar + p.group + p.minFinds + p.perDrawer, K => {
-      const T = K.T; K.lab({ w: 1.40, d: .80, top: 'slate', room: .28 });
-      K.box([CB.x1 - CB.x0 + .03, CB.d + .02, .052], 'wood', { at: [0, CB.y, .026], m: { color: '#3A2E22', roughness: .85 }, bevel: .003 });
+    const PER = tall ? Math.ceil(n / CROWS) : n, DW = (CB.x1 - CB.x0) / PER;
+    const XD = i => CB.x0 + ((tall ? i % PER : i) + .5) * DW, YD = i => CB.y + (tall ? (CROWS - 1) / 2 * CGAP - Math.floor(i / PER) * CGAP : 0);
+    const sc = G.scene(S, 'cab' + nar + (tall ? 'T' : 'W') + p.group + p.minFinds + p.perDrawer, K => {
+      const T = K.T; K.lab({ w: 1.40, d: tall ? 1.40 : .80, top: 'slate', room: .28 });
+      for (let r = 0; r < (tall ? CROWS : 1); r++) K.box([CB.x1 - CB.x0 + .03, CB.d + .02, .052], 'wood', { at: [0, CB.y + (tall ? (CROWS - 1) / 2 * CGAP - r * CGAP : 0), .026], m: { color: '#3A2E22', roughness: .85 }, bevel: .003 });
       const fr = K.swarm(n, new T.BoxGeometry(DW * .86, CB.d * .96, .030), 'matt', { m: { color: '#FFFFFF', roughness: .8 } });
-      for (let i = 0; i < n; i++) { fr.at(i, XD(i), CB.y, .036); fr.tint(i, i % 2 ? '#6A5640' : '#5E4C38'); } fr.done(n);
+      for (let i = 0; i < n; i++) { fr.at(i, XD(i), YD(i), .036); fr.tint(i, i % 2 ? '#6A5640' : '#5E4C38'); } fr.done(n);
       const bars = K.swarm(n, new T.BoxGeometry(DW * .70, .012, 1), 'gloss', { m: { color: '#FFFFFF', roughness: .4 } });
-      const open = A.drawer(K, { at: [0, CB.y - CB.d * .5 - .075, .004], w: .54, d: .20, cap: 160, tokenR: .0098 });
+      const open = A.drawer(K, { at: [0, CB.y - CB.d * .5 - .075, .004], w: tall ? .44 : .54, d: tall ? .15 : .20, cap: 160, tokenR: tall ? .0082 : .0098 });
       const lamp = K.lamp('#FFE9C8', 1.4, { at: [0, CB.y - .10, .40], range: 1.3 });
-      const scale = K.screen(CB.x1 - CB.x0, .030, { at: [0, CB.y + CB.d * .5 + .022, .001], px: 2048, lit: false, clear: true });
+      const scales = [];
+      for (let r = 0; r < (tall ? CROWS : 1); r++) scales.push(K.screen(CB.x1 - CB.x0, .030, { at: [0, CB.y + (tall ? (CROWS - 1) / 2 * CGAP - r * CGAP : 0) + CB.d * .5 + .022, .001], px: 2048, lit: false, clear: true }));
       return s => {
         const p2 = s.p, D2 = drawersOf(p2), k2 = clamp(Math.round(p2.drawer), 0, D2.length - 1), see = s.ta > 1.4;
-        for (let i = 0; i < D2.length; i++) { const q = D2[i], h = Math.max(.001, q.percent / 100 * CB.barH), lit = i === k2, hid = see ? 0 : (i > k2 ? 1 : 0);
-          bars.at(i, XD(i), CB.y + CB.d * .5 + .055, .002 + (hid ? .0005 : h) / 2, [1, 1, Math.max(.002, hid ? .001 : h)]);
+        for (let i = 0; i < D2.length; i++) { const q = D2[i], h = Math.max(.001, q.percent / 100 * CBH(tall)), lit = i === k2, hid = see ? 0 : (i > k2 ? 1 : 0);
+          bars.at(i, XD(i), YD(i) + CB.d * .5 + .055, .002 + (hid ? .0005 : h) / 2, [1, 1, Math.max(.002, hid ? .001 : h)]);
           bars.tint(i, hid ? '#232C38' : lit ? '#FFD36A' : q.percent >= 40 ? '#E8603C' : q.percent >= 20 ? '#D89A4A' : '#5E7FA6'); }
         bars.done(D2.length);
-        const q2 = D2[k2]; open.position.x = clamp(XD(k2), CB.x0 + .29, CB.x1 - .29); open.open(s.pulled);
+        const q2 = D2[k2]; open.position.x = clamp(XD(k2), CB.x0 + (tall ? .24 : .29), CB.x1 - (tall ? .24 : .29)); open.position.y = YD(k2) - CB.d * .5 - .075; open.open(s.pulled);
         open.label(q2.name + p2.group, q2.name, q2.baseMa.toFixed(1) + '–' + q2.topMa.toFixed(1) + ' Ma');
-        const tok = [];
-        const gcl = GCOL[p2.group === 'trilobite' ? 't' : p2.group === 'ammonite' ? 'a' : p2.group === 'crinoid' ? 'c' : 's'];
-        for (let i = 0; i < 150; i++) tok.push([gcl, hsh(i, k2, 29) < q2.share && s.pulled > .5 && see ? 1 : 0]);
+        /* one token a kind while they fit in the tray; past that, 150 tokens in the drawer's own proportion,
+           and the label says which of the two it is, so a student who counts is never misled */
+        const tok = [], gcl = GCOL[p2.group === 'trilobite' ? 't' : p2.group === 'ammonite' ? 'a' : p2.group === 'crinoid' ? 'c' : 's'];
+        const NT = Math.min(150, q2.present), down = NT === q2.present ? Math.min(q2.ending, NT) : Math.round(NT * q2.percent / 100);
+        const idx = []; for (let i = 0; i < NT; i++) idx.push(i);
+        idx.sort((a, b) => hsh(a, k2, 29) - hsh(b, k2, 29));
+        const flag = []; for (let i = 0; i < NT; i++) flag.push(0); for (let i = 0; i < down; i++) flag[idx[i]] = 1;
+        for (let i = 0; i < NT; i++) tok.push([gcl, flag[i] && s.pulled > .5 && see ? 1 : 0]);
         open.tokens(tok);
-        scale.paint('s' + D2.length, (x, W, H) => { x.fillStyle = '#9FB2CE'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = '600 ' + H * .52 + 'px ' + A.SANS;
-          [500, 400, 300, 200, 100, 0].forEach(ma => { let best = 0; for (let i = 0; i < D2.length; i++) if (Math.abs((D2[i].baseMa + D2[i].topMa) / 2 - ma) < Math.abs((D2[best].baseMa + D2[best].topMa) / 2 - ma)) best = i;
-            const u = (XD(best) - CB.x0) / (CB.x1 - CB.x0) * W; x.fillRect(u - 1, 0, 2, H * .34); x.fillText(ma + ' Ma', clamp(u, W * .03, W * .97), H * .68); }); });
+        scales.forEach((sq, r) => sq.paint('s' + D2.length + r, (x, W, H) => { x.fillStyle = '#9FB2CE'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = '600 ' + H * (tall ? .74 : .52) + 'px ' + A.SANS;
+          [500, 450, 400, 350, 300, 250, 200, 150, 100, 50, 0].forEach(ma => { let best = -1; for (let i = 0; i < D2.length; i++) { if (tall && Math.floor(i / PER) !== r) continue; if (best < 0 || Math.abs((D2[i].baseMa + D2[i].topMa) / 2 - ma) < Math.abs((D2[best].baseMa + D2[best].topMa) / 2 - ma)) best = i; }
+            if (best < 0) return; const mid = (D2[best].baseMa + D2[best].topMa) / 2; if (tall && Math.abs(mid - ma) > 28) return; if (!tall && ma % 100) return;
+            const u = (XD(best) - CB.x0) / (CB.x1 - CB.x0) * W; x.fillRect(u - 1, 0, 2, H * .34); x.fillText(ma + ' Ma', clamp(u, W * .04, W * .96), H * .68); }); }));
       };
-    }, { radius: .9, focus: [0, CB.y - .09, .10], light: [-.3, -.9, .8], env: .34, frame: [[CB.x0 - .05, CB.y - .34, 0], [CB.x1 + .05, CB.y + CB.d * .5 + .05, .33]], view: { theta: -1.53, phi: .30 } });
+    }, { radius: .9, focus: [0, CB.y + (tall ? .10 : -.09), .10], light: [-.3, -.9, .8], env: .34, frame: tall ? [[CB.x0 - .05, CB.y - (CROWS - 1) / 2 * CGAP - .30, 0], [CB.x1 + .05, CB.y + (CROWS - 1) / 2 * CGAP + CB.d * .5 + .05, .26]] : [[CB.x0 - .05, CB.y - .34, 0], [CB.x1 + .05, CB.y + CB.d * .5 + .05, .33]], view: { theta: -1.53, phi: tall ? .78 : .30 } });
     G.draw(g, S, sc, { bg: '#0B1018' });
     const NB = M2.neighbours(d.name, { group: p.group, minFinds: p.minFinds, perDrawer: p.perDrawer }, 2);
-    G.labels(g, S, [{ at: [XD(k), CB.y - CB.d * .5 - .29, .012], text: d.name, sub: S.ta > 1.4 ? d.present + ' kinds in the drawer · ' + d.ending + ' turned face down: no drawer above holds them' : 'pull the drawer and count', side: 'b', tells: true }]
-      .concat(nar ? [] : [{ at: [CB.x0, CB.y + CB.d * .5 + .06, .01], text: 'oldest', side: 'l', key: 3 }, { at: [CB.x1, CB.y + CB.d * .5 + .06, .01], text: 'today', side: 'r', key: 3 }]));
-    G.handle(g, S, [XD(k), CB.y - CB.d * .5 - .012, .052], 'drawer');
+    G.labels(g, S, [{ at: [XD(k), YD(k) - CB.d * .5 - (tall ? .20 : .29), .012], text: d.name, sub: S.ta <= 1.4 ? 'pull the drawer and count' : d.present <= 150 ? (nar ? d.present + ' kinds, one token each · ' + d.ending + ' face down' : d.present + ' kinds in the drawer, one token each · ' + d.ending + ' turned face down: no drawer above holds them') : (nar ? '150 tokens for its ' + d.present + ' kinds · ' + Math.round(150 * d.percent / 100) + ' face down' : '150 tokens for its ' + d.present + ' kinds, in the same proportion · ' + Math.round(150 * d.percent / 100) + ' turned face down: no drawer above holds them'), side: 'b', tells: true }]
+      .concat(nar ? [] : [{ at: [CB.x0, CB.y + CB.d * .5 + .06, .01], text: 'oldest', side: 'l', key: 3 }, { at: [CB.x1, CB.y + CB.d * .5 + .06, .01], text: 'today', side: 'r', key: 3 }])
+      .concat(!tall ? [] : [{ at: [CB.x0, CB.y + (CROWS - 1) / 2 * CGAP + CB.d * .5 + .06, .01], text: 'oldest', side: 'l', key: 3 }, { at: [CB.x1, CB.y - (CROWS - 1) / 2 * CGAP + CB.d * .5 + .06, .01], text: 'today', side: 'r', key: 3 }]));
+    G.handle(g, S, [XD(k), YD(k) - CB.d * .5 - .012, .052], 'drawer');
     K0.header(g, S.ta < 1.4 ? (nar ? 'One drawer a slice of time: pull one' : 'One drawer for every slice of time, oldest at the left: pull the one you want to count') : nar ? d.name + ': ' + d.ending + ' of ' + d.present + ' kinds end here' : d.percent >= 40 ? 'The ' + d.name + ' drawer: ' + d.ending + ' of its ' + d.present + ' kinds are never seen again — ' + d.percent + ' %' : 'The ' + d.name + ' drawer: ' + d.ending + ' of ' + d.present + ' kinds end here, ' + d.percent + ' %' + (NB && NB.timesNeighbours ? ', against ' + NB.neighbourMean.toFixed(1) + ' % next door' : ''),
       nar ? 'gone = no drawer above holds it · ' + d.percent + ' % of this drawer'
-      : M2.GROUP_SAYS[p.group] + ' · a kind counts as gone when no drawer above holds it · counted from one copy of the Paleobiology Database, frozen on ' + M2.pulledOn + ' · at least ' + p.minFinds + ' ' + (p.minFinds === 1 ? 'find' : 'finds') + ' a kind');
+      : M2.GROUP_SAYS[p.group] + ' · gone = no drawer above holds it · one copy of the Paleobiology Database, ' + M2.pulledOn + ' · at least ' + p.minFinds + ' ' + (p.minFinds === 1 ? 'find' : 'finds') + ' a kind');
   }
 
   function drawStage(S, g) { ({ formation: drawFormation, order: drawOrder, transitional: drawTrans, timescale: drawTime, analyze: drawAnalyze })[S.p.setup](S, g); }
@@ -1220,8 +1250,9 @@
     if (p.setup === 'timescale' && e.id === 'flag') { const u = along(S, [WK.x1, WK.y, .006], [WK.x0, WK.y, .006], e), v = Math.round(u * WALK.metres * 10) / 10;
       if (v !== p.flag) { p.flag = clamp(v, 0, 538); S.planted = null; setup(S); } }
     /* the drawer handle, along the cabinet */
-    if (p.setup === 'analyze' && e.id === 'drawer') { const D = drawersOf(p), n = D.length, DW = (CB.x1 - CB.x0) / n;
-      const u = along(S, [CB.x0 + DW / 2, CB.y - CB.d * .5, .05], [CB.x1 - DW / 2, CB.y - CB.d * .5, .05], e), v = clamp(Math.round(u * (n - 1)), 0, n - 1);
+    if (p.setup === 'analyze' && e.id === 'drawer') { const D = drawersOf(p), n = D.length, tall = S._tall, PER = tall ? Math.ceil(n / CROWS) : n, DW = (CB.x1 - CB.x0) / PER;
+      const r = tall ? clamp(Math.floor(clamp(Math.round(p.drawer), 0, n - 1) / PER), 0, CROWS - 1) : 0, ry = CB.y + (tall ? (CROWS - 1) / 2 * CGAP - r * CGAP : 0);
+      const u = along(S, [CB.x0 + DW / 2, ry - CB.d * .5, .05], [CB.x1 - DW / 2, ry - CB.d * .5, .05], e), v = clamp(r * PER + Math.round(u * (PER - 1)), 0, n - 1);
       if (v !== p.drawer) { p.drawer = v; setup(S); } }
   }
 
