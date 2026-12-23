@@ -448,6 +448,16 @@ describe("8E-2 Seasons — the models", () => {
     }
   });
 
+  it("compares a whole day's light with midsummer: under half in Los Angeles in December, more at the Pole than in Quito in June", () => {
+    const S = (o: Any) => ({ p: P({ setup: "angle", dayrun: true, ...o }) });
+    expect(label("angle", S({}))).toBe("Under half as much");
+    expect(val(L.PREDICT.angle.ask, S({}))).toMatch(/21 June this jar caught 7\.3/);
+    expect(label("angle", S({ date: D.jun, place: "pole", lat: 90, air: false }))).toBe("More");
+    expect(val(L.PREDICT.angle.ask, S({ date: D.jun, place: "pole", lat: 90, air: false }))).toMatch(/Quito.*9\.2/);
+    expect(label("angle", S({ date: D.mar }))).toBe("Less, but over half as much");
+    expect(label("angle", S({ place: "utq", lat: 71.29 }))).toBe("None at all");
+  });
+
   it("asks a new question of a finished build: Sydney's longest day comes in December", () => {
     const S = { p: P({ setup: "model", g0: 90, g1: 90, g2: 90, g3: 90 }) };
     expect(val(L.PREDICT.model.ask, S)).toMatch(/Sydney/);
