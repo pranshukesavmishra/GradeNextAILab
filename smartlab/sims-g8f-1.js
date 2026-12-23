@@ -1689,7 +1689,11 @@
       options: S => { const E = edit(S.p), stop = S.p.pos > 441; return stop ? [{ v: 'same', label: 'The same chain' }, { v: 'long', label: 'A longer chain' }, { v: 'early', label: 'A shorter chain' }]
         : [{ v: 'same', label: 'The same chain' }, { v: 'one', label: 'One bead changed' }, { v: 'after', label: 'Every bead after that point' }, { v: 'early', label: 'The chain stops early' }].concat(S.p.pos <= 3 ? [{ v: 'lost', label: 'No chain at all' }] : []); },
       answer: S => { const c = edit(S.p).cls; return c === 'short' ? 'one' : c; },
-      done: S => S.tf > 3.4 || (edit(S.p).lost && S.tf > 1),
+      /* the answer can be read as soon as the builder has gone far enough past the change to show what it did:
+         a chain that stops, stops; one that runs on shows its one different bead. No student waits 36 seconds. */
+      done: S => { const E = edit(S.p); if (E.lost) return S.tf > 1; if (S.tf > 2.6) return true;
+        const we = Math.floor((S.p.pos - 1) / 3), k = E.cls === 'same' ? we + 9 : Math.min(E.n - 1, (E.first || 0) + 24);
+        return S.c >= k && S.tc > COPY + 1; },
       why: S => { const E = edit(S.p), p = S.p;
         return E.cls === 'same' ? 'Several three-letter words name the same bead, so this swap changes nothing in the chain. About a quarter of all one-letter swaps are like this.'
           : E.cls === 'one' ? 'Three letters name one bead, so a swap inside one word changes at most that one bead: number ' + (E.first + 1) + ', ' + NAME[REF[E.first]] + ' for ' + NAME[E.p[E.first]] + '.'
