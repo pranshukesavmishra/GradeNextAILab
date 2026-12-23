@@ -1,0 +1,85 @@
+import { describe, expect, it } from "vitest";
+import { engine, defs } from "./engine";
+
+type P = Record<string, unknown>;
+type Any = (...a: unknown[]) => unknown;
+/* a value published as v, matched within a share of it */
+const near = (got: number, v: number, share: number) => { expect(got).toBeGreaterThan(v * (1 - share)); expect(got).toBeLessThan(v * (1 + share)); };
+
+/* 7F-1 — sources are listed in docs/labs/7f.md under "Sources of 7F-1" by the marks S1, S2 … */
+describe("7F-1 Hazards and Their Reach — the models", () => {
+  type Flood = { peakH: number; peakQ: number; tAfterRainH: number; rises: boolean; flooded: boolean; balance: number };
+  type HZ = {
+    pgvCms: (M: number, d: number, s?: string) => number; pgaG: (M: number, d: number, s?: string | number) => number; softFactor: (M: number, d: number) => number; mmiFromPgv: (v: number) => number; energyRatio: (d: number) => number;
+    runoffMm: (p: number, cn: number) => number; flood: (o: P) => Flood; bankfullQ: () => number; spreadRate: (o: P) => number; fireArrival: (o: P) => { t: Float64Array };
+    newmarkCm: (ac: number, a: number, M: number) => number; landslide: (o: P) => { fs: number; slides: boolean };
+  };
+  type Wave = { e: Float64Array; u: Float64Array; t: number; pk: Float64Array };
+  const M = engine.InsightLab.models["g7f-hazards"] as unknown as {
+    HZ: HZ; pgvAt: (m: number, x: number) => number; pgvRock: (m: number, d: number) => number; pgvMud: (m: number, d: number) => number; mmiOf: (v: number) => number;
+    record: (m: number, x: number) => Float64Array; arrivals: (x: number) => { p: number; s: number }; RECN: number; crack: (m: number) => { L: number; W: number };
+    seaOf: () => { h: Float64Array; n: number; row: number; harb: number; edge: number; shore: number; dt: number; depth: (x: number) => number }; SEA: { nx: number; ny: number; dx: number };
+    waveNew: (p: P) => Wave; waveStep: (w: Wave) => void; readAt: (w: Wave, x: number, f: string) => number; xOf: (i: number) => number; speedAt: (x: number) => number;
+    valley: (p: P) => { R: Flood; area: number; town: number; beads: unknown[] }; CA: { towns: Record<string, { name: string; c: Record<string, number> }> }; topOf: (t: string) => string; caOf: (t: string) => { quake: number[] };
+    RE: Record<string, { w: number; d: number }>; spanAt: (h: string, t: number) => number; judge: (h: string, w: number, t: number) => string; timeSay: (t: number) => string; spanSay: (w: number) => string;
+    PREDICT: Record<string, { ask: Any; options: unknown; answer: Any; done: Any; why: Any }>;
+  };
+  const H = M.HZ, def = defs.find((d) => d.id === "g7f-hazards")! as unknown as { params: P; setup: (S: P) => void; step: (S: P, dt: number) => void };
+  const run = (p: P, secs: number) => { const S: P = { p: { ...def.params, ...p }, t: 0 }; def.setup(S); for (let k = 0; k < secs * 20; k++) def.step(S, 0.05); return S; };
+
+  it("shaking: the published equations, checked against OpenQuake's code and the 1989 bay records", () => {
+    near(H.pgvCms(6.9, 20, "rock"), 11.2, 0.03);
+    near(H.pgvCms(6.9, 40, "mud"), 18.6, 0.03);
+    near(H.pgaG(6.9, 81.6, 130) / H.pgaG(6.9, 79.3, 880), 0.16 / 0.06, 0.15);       // Treasure Island over Yerba Buena, 1989 (S4)
+    near(H.energyRatio(1), 31.6, 0.01);                                              // one magnitude step (S7)
+    for (const s of ["rock", "mud"]) for (let m = 4.5; m <= 8; m += 0.5) for (let d = 5; d < 100; d += 5) expect(H.pgvCms(m, d + 5, s)).toBeLessThan(H.pgvCms(m, d, s));
+    for (let d = 5; d < 100; d += 5) { expect(H.softFactor(6.9, d)).toBeGreaterThan(1); expect(H.softFactor(6.9, d + 5)).toBeGreaterThanOrEqual(H.softFactor(6.9, d) - 1e-9); }
+  });
+
+  it("the pens draw what the numbers say: peak, arrival, and quiet before the first wave", () => {
+    for (const [m, x] of [[4.5, -12], [6.9, -20], [6.9, 40], [8, 60]]) {
+      const D = M.record(m, x), a = M.arrivals(x); let pk = 0, early = 0; D.forEach((v, i) => { pk = Math.max(pk, Math.abs(v)); if (i * 0.02 < a.p - 0.3) early = Math.max(early, Math.abs(v)); });
+      expect(pk).toBeCloseTo(M.pgvAt(m, x), 6); expect(early).toBeLessThan(0.05 * pk); expect(D.length).toBe(M.RECN);
+    }
+  });
+
+  it("flood: NRCS runoff, Manning's river, water kept, and the peak hours after the rain", () => {
+    near(H.runoffMm(60, 60), 3.5, 0.03); near(H.runoffMm(60, 90), 35.8, 0.01);          // S11, S12
+    near(H.bankfullQ(), 120 * (120 / 46) ** (2 / 3) * Math.sqrt(0.0006) / 0.035, 1e-6);
+    const all = new Float64Array(400).fill(1);
+    for (const burnt of [null, all]) for (const mm of [10, 60, 150]) for (const hours of [1, 2, 6]) for (const x of [3, 14, 26]) for (const y of [-4, 0, 4]) {
+      const r = H.flood({ burnt, storm: { x, y, mm, hours } }); near(r.balance, 1, 0.02); if (r.flooded) expect(r.tAfterRainH).toBeGreaterThan(1.5);
+    }
+    expect(H.flood({}).flooded).toBe(false); expect(H.flood({ burnt: all }).flooded).toBe(true);
+  });
+
+  it("fire: Anderson's published spread rates, faster with the wind and uphill", () => {
+    const ch = 20.1168 / 3600;
+    for (const [fuel, e] of [["grass", 78], ["chaparral", 75], ["forest", 7.9]] as [string, number][]) near(H.spreadRate({ fuel, mDead: 0.08, mLive: 1, wind: 5 * 0.44704 }) / ch, e, 0.06);
+    const F = H.fireArrival({ nx: 80, ny: 80, dx: 100, height: (_: number, j: number) => j * 40, windKmh: 0, ignite: [[40, 40]] });
+    expect(F.t[30 * 80 + 40] / F.t[50 * 80 + 40]).toBeGreaterThan(2);
+    const calm = M.valley({ ...def.params, burn: true, wind: 0 }), wild = M.valley({ ...def.params, burn: true, wind: 60 }); expect(wild.area).toBeGreaterThan(calm.area); expect(wild.area).toBeLessThanOrEqual(300);
+  });
+
+  it("tsunami: water kept, the right speed, slower and taller on the shelf, none from a sideways slip", () => {
+    const s = M.seaOf(), W = M.waveNew({ lift: 3, side: 0, from: "floor" }), vol = () => { let v = 0; for (let k = 0; k < s.n; k++) if (s.h[k]) v += W.e[k]; return v; }, v0 = vol();
+    while (W.t < 60) M.waveStep(W); near(vol(), v0, 0.02);
+    near(M.speedAt(-105), Math.sqrt(9.81 * s.depth(-105)) * 3.6, 1e-9); expect(M.speedAt(-105)).toBeGreaterThan(550); expect(M.speedAt(-105)).toBeLessThan(700);
+    while (W.t < 27 * 60) M.waveStep(W); const deep = M.readAt(W, -45, "pk"), harb = M.readAt(W, M.xOf(s.harb), "pk");
+    expect(deep).toBeGreaterThan(1); expect(deep).toBeLessThan(3); expect(harb).toBeGreaterThan(1.8 * deep); expect(harb).toBeLessThan(15);
+    const F = M.waveNew({ lift: 0, side: 5, from: "floor" }); for (let k = 0; k < 200; k++) M.waveStep(F); expect(Math.max(...F.e.map(Math.abs))).toBe(0);
+  });
+
+  it("California and the six events: every class is 0 to 3, and every hazard can be caught whole", () => {
+    for (const t of Object.values(M.CA.towns)) for (const h of ["quake", "flood", "fire", "tsunami", "volcano"]) expect([0, 1, 2, 3]).toContain(t.c[h]);
+    expect(M.topOf("sacramento")).toBe("flood");
+    for (const h of Object.keys(M.RE)) { const e = M.RE[h]; expect(M.judge(h, Math.min(25000, e.w * 1.5), e.d * 0.98), h).toBe("good"); expect(M.judge(h, e.w * 1.5, e.d * 1.2), h).toBe("over"); expect(M.judge(h, e.w * 0.3, e.d * 0.98), h).toBe("close"); }
+    expect([M.timeSay(3600), M.timeSay(60), M.timeSay(86400), M.spanSay(0.5), M.spanSay(16000)]).toEqual(["1 hour", "1 minute", "1 day", "500 m", "16,000 km"]);
+  });
+
+  it("every prediction has a true answer among its options, at the ends of its controls", () => {
+    const sets: P[] = [{}, { M: 4.5, xa: 12, xb: 14 }, { M: 8, xa: 60, xb: 60 }, { xa: 12, xb: 58 }, { setup: "weather" }, { setup: "weather", mm: 0 }, { setup: "weather", mm: 150, hrs: 6 }, { setup: "weather", sx: 38 }, { setup: "weather", burn: true }, { setup: "weather", burn: true, mm: 0 },
+      { setup: "tsunami" }, { setup: "tsunami", lift: 0, side: 5 }, { setup: "tsunami", lift: 0, side: 0 }, { setup: "tsunami", from: "japan" }, { setup: "california" }, { setup: "california", town: "mammoth" }, { setup: "california", wake: "fire" }, { setup: "reach" }];
+    for (const p of sets) { const S = run(p, 0.1), q = M.PREDICT[S.p ? String((S.p as P).setup) : ""], o = (typeof q.options === "function" ? (q.options as Any)(S) : q.options) as { v: unknown }[]; expect(o.map((x) => x.v), JSON.stringify(p)).toContain(q.answer(S)); for (const t of [q.ask(S), q.why(S)]) expect(String(t)).not.toMatch(/undefined|NaN|null/); }
+  });
+});
