@@ -20,12 +20,12 @@
      leaves   — switch effects in and out of the model (A3.4)
      revise   — fit, read the residuals, revise, test on new data (A3.5)
    Registration, the model and the fits never touch the page (they run in a
-   bare VM for the tests); only the drawing uses window.HYDRO and KITMS.
+   bare VM for the tests); only the drawing uses GL3, the apparatus of a3-g6a.js and KITMS.
    ============================================================ */
 (function (L) {
   'use strict';
   const { clamp, TAU, E, Camera } = L;
-  const kit = () => window.KITMS, HY = () => window.HYDRO;
+  const kit = () => window.KITMS;
 
   /* ---------------- water, and a real hole ---------------- */
   const G = 9.81, RHO = 998, NU = 1.0e-6, SIGMA = 0.0728;   // water at 20 °C
@@ -207,7 +207,7 @@
     model: 4,
     vena: true, visc: true, tension: true, mEvap: true,
     fam: 'const', validate: false, qv: 2.0, resid: true,
-    pop: 20000, saving: false, leakModel: false
+    pop: 20000, saving: false, leakModel: false, guess: 6
   };
   function preset(o) { return Object.assign({}, BASE, o); }
 
@@ -280,11 +280,8 @@
      ============================================================ */
   function setup(S) {
     const p = S.p;
-    const home = homeFor(p.setup, !!S._narrow);
-    if (!S.cam || S.camFor !== p.setup) {
-      S.cam = Camera(Object.assign({}, home, { target: home.target.slice() }));
-      S.cam.minDist = home.min; S.cam.maxDist = home.max; S.camFor = p.setup; S._narrowCam = !!S._narrow;
-    }
+    if (!S.cam || S.camFor !== p.setup) { S.cam = Camera({ theta: -1.44, phi: 0.17, dist: 2, target: [0, 0, 0.4], fov: 0.42 }); S.cam.minDist = 0.3; S.cam.maxDist = 12; S.camFor = p.setup; }
+    S.pull = null; S.dg = null; S.cam2 = null;
     S.seed = 20260925; S.ta = 0;
     S.col = vessel(1, p.dmm, (p.setup === 'scale' ? 50 : p.h0) / 100);
     S.mini = p.setup === 'scale' ? vessel(p.model, p.dmm, 0.5 / p.model) : null;
@@ -327,369 +324,141 @@
   }
 
   /* ============================================================
-     THE STAGE
+     THE STAGE — drawn in GL3 (docs/GL3_GUIDE.md) with the apparatus of a3-g6a.js
      ============================================================ */
-  const HOMES = {
-    why: { theta: -1.05, phi: 0.11, dist: 100, target: [-4, 47, 21], fov: 0.78, min: 40, max: 320 },
-    scale: { theta: -1.36, phi: 0.20, dist: 1.30, target: [0.02, -0.06, 0.30], fov: 0.72, min: 0.4, max: 4 },
-    bench: { theta: -1.30, phi: 0.16, dist: 1.40, target: [-0.03, 0.02, 0.43], fov: 0.72, min: 0.4, max: 4 }
-  };
-  function homeFor(su, narrow) {
-    const h = HOMES[su] || HOMES.bench;
-    if (!narrow) return h;
-    return Object.assign({}, h, { dist: h.dist * 1.3, target: su === 'why' ? [10, 55, 21] : [0.2, h.target[1], h.target[2]] });
-  }
-  const CX = -0.12, PLAT = 0.13;                             // the column's axis on the bench, its platform's height
-  const TRAY = [0.02, 0.78, -0.13, 0.13];
-
-  function drawBench(S, g) {
-    const ctx = g.ctx, cam = S.cam, p = S.p, H = HY(), B = window.BENCH;
-    const F = R3.Frame(ctx, cam, { ambient: 0.3, floorZ: 0 });
-    const V = S.col, fl = valves(p), q = qinOf(p);
-    // the room: a tiled wall behind the bench, and the bench itself
-    if (cam.eye[1] < 0.40) H.wall(F, -1.4, 1.8, 0.42, -0.05, 1.25);        // cut away when the view goes round behind it
-    B.table(F, -0.62, 0.95, -0.36, 0.36, 0, { legs: false, tone: '#6E4A2C', seed: 7, thick: 0.05 });
-    // the column on its platform, the hole on the side facing the tray
-    B.texBox(F, [CX, 0, PLAT / 2], [0.16, 0.16, PLAT], { top: B.metal('#D8DCE2', 3), side: B.metal('#C8CDD4', 5), end: B.metal('#C8CDD4', 9) }, { ambient: 0.5 });
-    const base = [CX, 0, PLAT];
-    H.column(F, base, COL.r, COL.H, V.h, { scale: { step: 0.01, label: 0.1, unit: 'cm', turn: 0.62 }, wobble: fl.tap && q > 0 ? 1.2 : 0, phase: S.ta });
-    const hn = [1, 0, 0], hAt = [CX + COL.r + 0.003, 0, PLAT + COL.zo];
-    H.orifice(F, hAt, hn, V.d, { plug: !fl.drain });
-    // the jet, and the tray catching exactly what drained
-    const trayWater = V.caught / ((TRAY[1] - TRAY[0]) * (TRAY[3] - TRAY[2]));
-    const land = V.q.dr.Q > 0 ? H.jet(F, [hAt[0] + 0.012, 0, hAt[2]], hn, V.q.dr.v, V.d * 0.79, 0.004 + trayWater, { phase: S.ta }) : null;
-    H.tray(F, TRAY, 0.004, 0.05, trayWater, { splash: land, phase: S.ta });
-    // the leak halfway up (diagram): a smaller jet out of the front, onto the bench
-    if (p.setup === 'diagram') {
-      const la = [CX - 0.035, -0.036, PLAT + COL.leakZ], ln = [-0.7, -0.714, 0];
-      H.orifice(F, la, ln, COL.leakD, { plug: !fl.leak, length: 0.006 });
-      if (V.q.lk.Q > 0) H.jet(F, [la[0] + ln[0] * 0.008, la[1] + ln[1] * 0.008, la[2]], ln, V.q.lk.v, COL.leakD * 0.79, 0, { phase: S.ta + 0.3, coherent: 0.7 });
-    }
-    // the tap over the column and the flow-meter on its stand
-    const tapAt = [CX - 0.012, -0.018, PLAT + COL.H + 0.09];
-    H.tap(F, tapAt, fl.tap ? q : 0, PLAT + V.h, { open: fl.tap ? clamp(q / 5e-5, 0.1, 1) : 0 });
-    // the flow-meter on a stand behind the tray, its hose over to the tap
-    B.clampStand(F, [0.50, 0.26, 0], 0.62, {});
-    H.rotameter(F, [0.48, 0.22, 0.24], fl.tap ? q * 60000 : 0, 3, { height: 0.22 });
-    R3.tube(F, [[0.488, 0.208, 0.47], [0.44, 0.19, 0.66], [0.20, 0.10, 0.93], [tapAt[0] - 0.07, tapAt[1], tapAt[2] + 0.34]], 0.005, '#E8ECF0', { segments: 8, ambient: 0.5 });
-    // the ultrasonic sensor on its arm from a stand behind the column, over the water
-    B.clampStand(F, [CX, 0.24, 0], PLAT + COL.H + 0.12, {});
-    const son = H.sonar(F, [CX + 0.018, 0.022, PLAT + COL.H + 0.03], { arm: [CX, 0.24, PLAT + COL.H + 0.03] });
-    // the stopwatch on the bench
-    H.stopwatch(F, S.mini ? [0.08, -0.27, 0] : [0.30, -0.25, 0], kit().watch(V.t).replace(' s', ''), { running: V.stall == null });
-    // scale: the copy on the bench, with its own tray
-    if (S.mini) {
-      const M = S.mini, mb = [0.26, -0.235, 0.035], mplat = 0.035;
-      B.texBox(F, [mb[0], mb[1], mplat / 2], [0.16 / M.s + 0.02, 0.16 / M.s + 0.02, mplat], { top: B.metal('#D8DCE2', 11), side: B.metal('#C8CDD4', 13), end: B.metal('#C8CDD4', 17) }, { ambient: 0.5 });
-      H.column(F, mb, M.r, M.H, M.h, { scale: { step: 0.01 / M.s * (M.s >= 4 ? 2 : 1), label: 0.1 / M.s, unit: '1:' + M.s, mult: 100 * M.s, turn: 0.62, font: 8 }, wall: Math.max(0.0012, M.r * 0.08) });
-      const ma = [mb[0] + M.r + 0.0015, mb[1], mb[2] + M.zo];
-      H.orifice(F, ma, [1, 0, 0], M.d, { length: Math.max(0.004, 0.012 / M.s) });
-      const mtray = [mb[0] + 0.03, mb[0] + 0.03 + 0.5 / M.s + 0.06, mb[1] - 0.05, mb[1] + 0.05];
-      const mw = M.caught / ((mtray[1] - mtray[0]) * (mtray[3] - mtray[2]));
-      const ml = M.q.dr.Q > 0 ? H.jet(F, [ma[0] + 0.005, mb[1], ma[2]], [1, 0, 0], M.q.dr.v, M.d * 0.79, 0.003 + mw, { phase: S.ta }) : null;
-      H.tray(F, mtray, 0.003, 0.02, mw, { splash: ml, phase: S.ta });
-      H.stopwatch(F, [0.52, -0.30, 0], kit().watch(M.t).replace(' s', ''), { running: M.stall == null });
-      // half marks: where each head is half its start
-      halfMark(F, [CX, 0, PLAT + COL.zo + V.head0 / 2], COL.r + 0.006);
-      halfMark(F, [mb[0], mb[1], mb[2] + M.zo + M.head0 / 2], M.r + 0.004);
-    }
-    F.render();
-    // the sensor's ping: arcs travelling down to the surface and back
-    const top = cam.project(son), surf = cam.project([son[0], son[1], PLAT + V.h]);
-    if (top.ok && surf.ok) {
-      ctx.save();
-      for (let k = 0; k < 3; k++) {
-        const u = ((S.ta * 1.6 + k / 3) % 1), y = top.y + (surf.y - top.y) * (u < 0.5 ? u * 2 : 2 - u * 2);
-        ctx.strokeStyle = 'rgba(159,240,255,' + (0.5 * (1 - Math.abs(u - 0.5))).toFixed(3) + ')'; ctx.lineWidth = 1.2;
-        ctx.beginPath(); ctx.ellipse(top.x, y, 7, 2.2, 0, 0, TAU); ctx.stroke();
-      }
-      ctx.restore();
-    }
-    return { cam, son, base };
-  }
-  function halfMark(F, at, r) {
-    F.push(at, () => {
-      const pts = [];
-      for (let i = 0; i <= 24; i++) { const a = -Math.PI * 0.95 + i / 24 * Math.PI * 0.9, q = F.cam.project([at[0] + Math.cos(a) * r, at[1] + Math.sin(a) * r, at[2]]); if (!q.ok) return; pts.push(q); }
-      F.ctx.save(); F.ctx.strokeStyle = 'rgba(255,120,110,.95)'; F.ctx.lineWidth = 2;
-      F.ctx.beginPath(); pts.forEach((q, i) => i ? F.ctx.lineTo(q.x, q.y) : F.ctx.moveTo(q.x, q.y)); F.ctx.stroke();
-      F.ctx.fillStyle = '#FF9A90'; F.ctx.font = '600 9px "IBM Plex Mono",monospace'; F.ctx.textAlign = 'right'; F.ctx.textBaseline = 'middle';
-      F.ctx.fillText('half', pts[0].x - 4, pts[0].y);
-      F.ctx.restore();
-    }, -0.06);
-  }
-
-  /* ---------------- the town at dusk (why) ---------------- */
-  const HOUSES = (() => {
-    const out = []; let s = 7;
-    const r = () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; };
-    const walls = ['#D8CDBA', '#C9B8A0', '#B8C4CC', '#D6C2B0', '#C4B49A', '#E0D6C6'], roofs = ['#6E3A30', '#5A4A42', '#4A5560', '#7A4A36'];
-    for (let i = 0; i < 44; i++) {
-      const row = Math.floor(i / 11), col = i % 11;
-      const x = -70 + col * 14 + (r() - 0.5) * 5 + (row % 2) * 6, y = -10 + row * 22 + (r() - 0.5) * 5;
-      if (Math.hypot(x - 10, y - 55) < 16) continue;                // the tower's plot
-      out.push({ c: [x, y, 0], w: 8 + r() * 4, d: 7 + r() * 3, h: 5 + r() * 2.5, rot: (r() - 0.5) * 0.3, wall: walls[Math.floor(r() * walls.length)], roof: roofs[Math.floor(r() * roofs.length)], ph: r() });
-    }
-    return out;
-  })();
-  function drawTown(S, g) {
-    const ctx = g.ctx, cam = S.cam, p = S.p, H = HY(), W = g.w, Hh = g.h, tw = S.tw;
-    const hour = 18 + tw.t, dusk = clamp((hour - 18) / 2.2, 0, 1), dawn = clamp((hour - 29.3) / 1.2, 0, 1);
-    const dark = clamp(dusk - dawn, 0, 1);
-    // the sky: sunset to night and back toward dawn
-    const sk = ctx.createLinearGradient(0, 0, 0, Hh);
-    sk.addColorStop(0, RX.mix(RX.mix('#6FA3D8', '#0B1428', dark), '#1E3A68', dawn * 0.6));
-    sk.addColorStop(0.55, RX.mix(RX.mix('#F2B27A', '#1A2440', dark), '#C98A6A', dawn * 0.5));
-    sk.addColorStop(1, RX.mix('#3A2E3A', '#0A0E18', dark));
-    ctx.fillStyle = sk; ctx.fillRect(0, 0, W, Hh);
-    if (dark > 0.4) {                                           // a few stars once it is dark
-      ctx.fillStyle = 'rgba(230,236,255,' + (0.6 * (dark - 0.4) / 0.6).toFixed(3) + ')';
-      for (let k = 0; k < 60; k++) { const x = (Math.sin(k * 91.7) * 0.5 + 0.5) * W, y = (Math.sin(k * 37.1) * 0.5 + 0.5) * Hh * 0.45; ctx.fillRect(x, y, 1.2, 1.2); }
-    }
-    const F = R3.Frame(ctx, cam, { ambient: 0.28 + 0.2 * (1 - dark), floorZ: 0 });
-    // the ground and a road through the town
-    H.quad(F, [0, 40, 0], [220, 0, 0], [0, 160, 0], RX.mix('#4A6A3A', '#141C14', dark * 0.8), { bias: F.GROUND });
-    H.quad(F, [-5, 40, 0.02], [220, 0, 0], [0, 4, 0], RX.mix('#3A3E44', '#101216', dark * 0.8), { bias: F.GROUND - 1 });
-    H.quad(F, [40, 40, 0.02], [0, 160, 0], [3.5, 0, 0], RX.mix('#3A3E44', '#101216', dark * 0.8), { bias: F.GROUND - 1 });
-    // houses: windows light as the evening comes on
-    HOUSES.forEach(hs => H.house(F, hs.c, hs.w, hs.d, hs.h, { wall: RX.mix(hs.wall, '#20242C', dark * 0.65), roof: RX.mix(hs.roof, '#15181E', dark * 0.5), rot: hs.rot, lit: dark * (hs.ph > 0.25 ? 1 : 0.2), windows: 2 }));
-    // the tower: its board shows what is left
-    const T = H.tower(F, [10, 55, 0], { frac: tw.V / TOWER_V, facing: [-0.35, -0.94, 0], steel: RX.mix('#C9D0D8', '#5A6068', dark * 0.6) });
-    F.render();
-    // the gauge, read off the board: where the real tower is, and where the model said it would be now
-    const m = modelOf(S), mv = m.pts.reduce((b, q) => Math.abs(q[0] - tw.t) < Math.abs(b[0] - tw.t) ? q : b, m.pts[0])[1];
-    const qt = cam.project(T.top), qb = cam.project(T.board);
-    if (qt.ok && qb.ok) {
-      const gx = qb.x + 34, gy = qt.y + 6, gh = Math.max(70, (qb.y - qt.y) * 1.2), gw = 16;
-      ctx.save();
-      kit().card(ctx, gx - 8, gy - 20, 104, gh + 46, { fill: 'rgba(8,12,22,.82)' });
-      ctx.fillStyle = 'rgba(60,72,98,.8)'; ctx.fillRect(gx, gy, gw, gh);
-      const fr = tw.V / TOWER_V, fm = mv / TOWER_V;
-      ctx.fillStyle = 'rgba(79,168,220,.9)'; ctx.fillRect(gx, gy + gh * (1 - fr), gw, gh * fr);
-      ctx.strokeStyle = '#C9D4EA'; ctx.lineWidth = 1; ctx.strokeRect(gx + 0.5, gy + 0.5, gw - 1, gh - 1);
-      ctx.strokeStyle = '#9FF0FF'; ctx.lineWidth = 2; ctx.setLineDash([4, 3]);
-      ctx.beginPath(); ctx.moveTo(gx - 4, gy + gh * (1 - fm)); ctx.lineTo(gx + gw + 4, gy + gh * (1 - fm)); ctx.stroke(); ctx.setLineDash([]);
-      ctx.font = '600 9px "IBM Plex Mono",monospace'; ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
-      ctx.fillStyle = '#FFD27A'; ctx.fillText('real ' + (100 * fr).toFixed(0) + ' %', gx + gw + 8, gy + gh * (1 - fr));
-      ctx.fillStyle = '#9FF0FF'; ctx.fillText('model ' + (100 * fm).toFixed(0) + ' %', gx + gw + 8, gy + gh * (1 - fm) + (Math.abs(fr - fm) * gh < 12 ? 12 : 0));
-      ctx.fillStyle = th(g)['text-2']; ctx.fillText('THE TOWER', gx - 2, gy - 10);
-      ctx.fillText(clockOf(tw.t), gx - 2, gy + gh + 14);
-      ctx.restore();
-    }
-    return T;
-  }
-
-  /* ---------------- cards ---------------- */
+  const BG = '#141A24', CX = -0.30, CY = 0.02, PLAT = 0.13, COLR = { tap: '#1C7ED6', drain: '#2B8A3E', leak: '#E8590C', evap: '#7048A8' };
+  const mls = Q => (Q * 1e6 >= 10 ? (Q * 1e6).toFixed(1) : (Q * 1e6).toFixed(2)) + ' mL/s';
+  const FRAME = [[-0.47, -0.22, 0], [0.96, 0.05, 0.85]], VIEW = { theta: -1.5, phi: 0.17 };
+  const phone = (sc, nar, frame, phi) => { if (!sc) return; const o = sc.o; if (!o._w) o._w = [o.frame, o.view]; o.frame = nar ? frame : o._w[0]; o.view = nar ? { theta: o._w[1].theta, phi } : o._w[1]; };
+  /* the column's live state, as the apparatus function wants it */
+  function shown(S, V, x) { const p = S.p, fl = valves(p); return Object.assign({ h: V.h, q: V.q, caught: V.caught + V.leaked, open: fl, qin: V.q.qin, t: S.ta, h0: V.h0, lid: !fl.evap, dripping: V.stall != null && fl.drain && V.t - V.stall < 25 }, x); }
   const th = g => g.theme;
-  function whyCard(g, S, x, y, w) {
-    const K = kit(), ctx = g.ctx, p = S.p, tw = S.tw, m = modelOf(S), h = 176;
-    K.card(ctx, x, y, w, h, { fill: 'rgba(8,12,22,.86)' });
-    ctx.save(); ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
-    ctx.font = '600 9px "IBM Plex Mono",monospace'; ctx.fillStyle = th(g)['text-3'];
-    ctx.fillText('THE QUESTION', x + 10, y + 12);
-    ctx.font = '600 11px "IBM Plex Sans",sans-serif'; ctx.fillStyle = th(g).text;
-    K.wrapText(ctx, 'The pump that fills the tower fails at 18:00. When will ' + p.pop.toLocaleString('en') + ' people’s taps run dry?', x + 10, y + 28, w - 20, 14, 2);
-    ctx.font = '600 9px "IBM Plex Mono",monospace'; ctx.fillStyle = '#9FF0FF'; ctx.fillText('THE MODEL, AT 18:00', x + 10, y + 66);
-    ctx.font = '700 13px "IBM Plex Mono",monospace'; ctx.fillStyle = th(g).text;
-    ctx.fillText(m.dry != null ? 'dry at ' + clockOf(m.dry) : 'lasts past 10:00', x + 10, y + 82);
-    ctx.font = '500 9px "IBM Plex Mono",monospace'; ctx.fillStyle = th(g)['text-2'];
-    ctx.fillText(m.steps + ' one-minute steps · under a millisecond' + (p.leakModel ? ' · with leaks' : ''), x + 10, y + 97);
-    ctx.font = '600 9px "IBM Plex Mono",monospace'; ctx.fillStyle = '#FFD27A'; ctx.fillText('THE REAL TOWN', x + 10, y + 118);
-    ctx.font = '700 13px "IBM Plex Mono",monospace'; ctx.fillStyle = th(g).text;
-    ctx.fillText(tw.dry != null ? 'ran dry at ' + clockOf(tw.dry) : clockOf(tw.t) + ' · ' + (100 * tw.V / TOWER_V).toFixed(0) + ' % left', x + 10, y + 134);
-    ctx.font = '500 9px "IBM Plex Mono",monospace'; ctx.fillStyle = th(g)['text-2'];
-    const verdict = tw.dry != null && m.dry != null ? (Math.abs(tw.dry - m.dry) * 60 < 10 ? 'the model was right to within ' + Math.round(Math.abs(tw.dry - m.dry) * 60) + ' min' :
-      'the model was ' + Math.round(Math.abs(tw.dry - m.dry) * 60) + ' min ' + (m.dry > tw.dry ? 'late — it left something out' : 'early')) : 'no one can test this by draining the town';
-    K.wrapText(ctx, verdict, x + 10, y + 150, w - 20, 12, 2);
-    ctx.restore();
-  }
-  /* the stock-and-flow diagram: its valves are the apparatus's valves. The stock sits in the
-     middle; the tap comes in from the mains on the left, the hole drains to the tray on the right,
-     the leak falls to the bench below, evaporation rises to the air above. */
-  function diagramCard(g, S, x, y, w) {
-    const K = kit(), ctx = g.ctx, p = S.p, V = S.col, q = V.q, h = 270;
-    K.card(ctx, x, y, w, h, { fill: 'rgba(8,12,22,.88)' });
-    ctx.save(); ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
-    ctx.font = '600 9px "IBM Plex Mono",monospace'; ctx.fillStyle = th(g)['text-3'];
-    ctx.fillText('STOCK AND FLOWS — CLICK A VALVE', x + 10, y + 12);
-    const sw = Math.min(96, w * 0.3), sh = 84, sx = x + w / 2 - sw / 2, sy = y + 96;
-    const mls = Q => (Q * 1e6 >= 10 ? (Q * 1e6).toFixed(1) : (Q * 1e6).toFixed(2)) + ' mL/s';
-    S._valves = [];
-    const cloud = (cx, cy, label, at) => {                  // a source or sink; its name below, above or beside it
-      ctx.fillStyle = 'rgba(160,175,200,.22)'; ctx.strokeStyle = 'rgba(200,212,234,.55)'; ctx.lineWidth = 1;
-      ctx.beginPath(); ctx.arc(cx - 8, cy + 2, 7, 0, TAU); ctx.arc(cx + 2, cy - 3, 8.5, 0, TAU); ctx.arc(cx + 10, cy + 3, 6.5, 0, TAU); ctx.fill(); ctx.stroke();
-      ctx.font = '500 8.5px "IBM Plex Mono",monospace'; ctx.fillStyle = th(g)['text-3'];
-      if (at === 'right') { ctx.textAlign = 'left'; ctx.fillText(label, cx + 20, cy); }
-      else { ctx.textAlign = 'center'; ctx.fillText(label, cx + 1, cy + (at === 'above' ? -17 : 18)); }
-    };
-    /* a flow: a double pipe with an arrowhead, a bow-tie valve at its middle, its name and live value
-       placed on the side named by `side` */
-    const flow = (key, x0, y0, x1, y1, name, val, on, colr, side) => {
-      ctx.lineCap = 'butt';
-      ctx.strokeStyle = on ? colr : 'rgba(110,120,140,.5)'; ctx.lineWidth = 6;
-      ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
-      ctx.strokeStyle = 'rgba(8,12,22,.95)'; ctx.lineWidth = 2.2; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
-      const ang = Math.atan2(y1 - y0, x1 - x0);
-      ctx.fillStyle = on ? colr : 'rgba(110,120,140,.6)';
-      ctx.beginPath(); ctx.moveTo(x1 + 4 * Math.cos(ang), y1 + 4 * Math.sin(ang)); ctx.lineTo(x1 - 8 * Math.cos(ang - 0.5), y1 - 8 * Math.sin(ang - 0.5)); ctx.lineTo(x1 - 8 * Math.cos(ang + 0.5), y1 - 8 * Math.sin(ang + 0.5)); ctx.closePath(); ctx.fill();
-      const vx = (x0 + x1) / 2, vy = (y0 + y1) / 2, vert = Math.abs(y1 - y0) > Math.abs(x1 - x0);
-      ctx.fillStyle = on ? colr : '#4A5568'; ctx.strokeStyle = '#E7EDFB'; ctx.lineWidth = 1;
-      ctx.beginPath();
-      if (vert) { ctx.moveTo(vx - 8, vy - 7); ctx.lineTo(vx + 8, vy - 7); ctx.lineTo(vx - 8, vy + 7); ctx.lineTo(vx + 8, vy + 7); }
-      else { ctx.moveTo(vx - 7, vy - 8); ctx.lineTo(vx - 7, vy + 8); ctx.lineTo(vx + 7, vy - 8); ctx.lineTo(vx + 7, vy + 8); }
-      ctx.closePath(); ctx.fill(); ctx.stroke();
-      S._valves.push({ key, x0: vx - 12, y0: vy - 12, x1: vx + 12, y1: vy + 12 });
-      const tx = side === 'left' ? vx - 14 : side === 'right' ? vx + 14 : vx, ty = side === 'above' ? vy - 32 : side === 'below' ? vy + 16 : vy - 7;
-      ctx.textAlign = side === 'left' ? 'right' : side === 'right' ? 'left' : 'center';
-      ctx.font = '600 9.5px "IBM Plex Sans",sans-serif'; ctx.fillStyle = on ? th(g).text : th(g)['text-3'];
-      ctx.fillText(name, tx, ty);
-      ctx.font = '500 8.5px "IBM Plex Mono",monospace'; ctx.fillStyle = on ? colr : th(g)['text-3'];
-      ctx.fillText(on ? val : 'closed', tx, ty + 12);
-    };
-    // the stock: a box whose water is the column's, and its volume
-    ctx.fillStyle = 'rgba(30,44,64,.9)'; ctx.fillRect(sx, sy, sw, sh);
-    const f = clamp(V.h / COL.H, 0, 1);
-    ctx.fillStyle = 'rgba(79,168,220,.7)'; ctx.fillRect(sx, sy + sh * (1 - f), sw, sh * f);
-    ctx.strokeStyle = '#C9D4EA'; ctx.lineWidth = 1.5; ctx.strokeRect(sx, sy, sw, sh);
-    ctx.textAlign = 'center'; ctx.fillStyle = th(g).text;
-    ctx.font = '700 9.5px "IBM Plex Sans",sans-serif'; ctx.fillText('the column', sx + sw / 2, sy + 12);
-    ctx.font = '700 12px "IBM Plex Mono",monospace'; ctx.fillText((V.h * V.A * 1000).toFixed(2) + ' L', sx + sw / 2, sy + sh / 2 + 6);
-    cloud(x + 22, sy + 26, 'mains', 'below');
-    flow('tap', x + 36, sy + 26, sx - 3, sy + 26, 'tap', mls(q.qin), p.tap, '#9FF0FF', 'above');
-    cloud(x + w - 26, sy + sh - 20, 'tray', 'below');
-    flow('drain', sx + sw + 3, sy + sh - 20, x + w - 42, sy + sh - 20, 'hole', mls(q.dr.Q), p.drain, '#7BE08A', 'above');
-    cloud(sx + sw / 2, y + h - 36, 'bench', 'below');
-    flow('leak', sx + sw / 2, sy + sh + 3, sx + sw / 2, y + h - 50, 'leak at 30 cm', mls(q.lk.Q), p.leak, '#FFB35C', 'right');
-    cloud(sx + sw / 2, y + 38, 'air', 'right');
-    flow('evap', sx + sw / 2, sy - 3, sx + sw / 2, y + 54, 'evaporation', (q.ev * 1e9).toFixed(2) + ' µL/s', p.evap, '#DDEBFF', 'right');
-    ctx.restore();
-  }
-  function scaleCard(g, S, x, y, w) {
-    const K = kit(), ctx = g.ctx, V = S.col, M = S.mini, h = 150;
-    if (!M) return;
-    K.card(ctx, x, y, w, h, { fill: 'rgba(8,12,22,.86)' });
-    ctx.save(); ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
-    ctx.font = '600 9px "IBM Plex Mono",monospace'; ctx.fillStyle = th(g)['text-3'];
-    ctx.fillText('TIME TO FALL TO HALF THE START HEAD', x + 10, y + 12);
-    const row = (yy, name, T, col) => {
-      ctx.font = '600 10px "IBM Plex Sans",sans-serif'; ctx.fillStyle = col; ctx.fillText(name, x + 10, yy);
-      ctx.font = '700 12px "IBM Plex Mono",monospace'; ctx.fillStyle = th(g).text; ctx.textAlign = 'right';
-      ctx.fillText(T.half != null ? T.half.toFixed(1) + ' s' : T.stall != null ? 'stopped' : kit().watch(T.t) + ' …', x + w - 10, yy); ctx.textAlign = 'left';
-    };
-    row(y + 32, 'full column', V, '#9FCBFF');
-    row(y + 52, '1:' + M.s + ' copy', M, '#FFD36B');
-    ctx.font = '500 9px "IBM Plex Mono",monospace'; ctx.fillStyle = th(g)['text-2'];
-    if (V.half != null && M.half != null) {
-      ctx.fillText('full ÷ copy = ' + (V.half / M.half).toFixed(2), x + 10, y + 76);
-      ctx.fillText('size ratio ' + M.s + '   √' + M.s + ' = ' + Math.sqrt(M.s).toFixed(2), x + 10, y + 92);
-    } else if (M.stall != null && M.half == null) {
-      ctx.fillStyle = '#FB7185';
-      kit().wrapText(ctx, 'the copy stopped with ' + ((M.h - M.zo) * 100).toFixed(1) + ' cm of head: surface tension holds it — it does not scale', x + 10, y + 76, w - 20, 12, 3);
-    } else ctx.fillText('both started together — watch the half marks', x + 10, y + 76);
-    ctx.fillStyle = th(g)['text-3'];
-    kit().wrapText(ctx, 'a digital model needs no scaling: it runs the full size directly', x + 10, y + 124, w - 20, 11, 2);
-    ctx.restore();
-  }
-  function leavesCard(g, S, x, y, w) {
-    const K = kit(), ctx = g.ctx, p = S.p, X = effects(S), lm = leavesModel(S), h = 190;
-    K.card(ctx, x, y, w, h, { fill: 'rgba(8,12,22,.86)' });
-    ctx.save(); ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
-    ctx.font = '600 9px "IBM Plex Mono",monospace'; ctx.fillStyle = th(g)['text-3'];
-    ctx.fillText('IN THE MODEL — AND HOW MUCH EACH MATTERS', x + 10, y + 12);
-    const on = { vena: p.vena, visc: p.visc, tension: p.tension, evap: p.mEvap };
-    const maxd = Math.max(...X.rows.map(r => Math.abs(r.dt)), 1e-9);
-    X.rows.forEach((r, i) => {
-      const yy = y + 34 + i * 30;
-      kit().led(ctx, x + 14, yy, on[r.k], '#7BE08A');
-      ctx.font = '600 10px "IBM Plex Sans",sans-serif'; ctx.fillStyle = on[r.k] ? th(g).text : th(g)['text-3'];
-      ctx.fillText(r.what, x + 24, yy - 6);
-      const bw = (w - 110) * Math.max(0.004, Math.abs(r.dt) / maxd);
-      ctx.fillStyle = on[r.k] ? 'rgba(123,224,138,.75)' : 'rgba(110,120,140,.5)'; ctx.fillRect(x + 24, yy + 4, bw, 5);
-      ctx.font = '600 9px "IBM Plex Mono",monospace'; ctx.fillStyle = th(g)['text-2']; ctx.textAlign = 'right';
-      ctx.fillText(Math.abs(r.dt) < 0.001 ? '< 0.001 %' : (r.dt >= 0 ? '+' : '') + (Math.abs(r.dt) >= 1 ? r.dt.toFixed(1) : r.dt.toPrecision(2)) + ' %', x + w - 10, yy + 6); ctx.textAlign = 'left';
-    });
-    ctx.font = '500 9px "IBM Plex Mono",monospace'; ctx.fillStyle = th(g)['text-2'];
-    ctx.fillText('bars: the drain time changes this much if that effect is left out', x + 10, y + h - 30);
-    ctx.fillStyle = th(g).text; ctx.font = '600 10px "IBM Plex Mono",monospace';
-    ctx.fillText('model: empty at ' + (lm.stall != null ? lm.stall.toFixed(1) + ' s' : '—') + '   apparatus: ' + X.t0.toFixed(1) + ' s', x + 10, y + h - 13);
-    ctx.restore();
-  }
-  function reviseCard(g, S, x, y, w) {
-    const K = kit(), ctx = g.ctx, p = S.p, F = fittedNow(S), h = 150;
-    K.card(ctx, x, y, w, h, { fill: 'rgba(8,12,22,.86)' });
-    ctx.save(); ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
-    ctx.font = '600 9px "IBM Plex Mono",monospace'; ctx.fillStyle = th(g)['text-3'];
-    ctx.fillText(p.validate ? 'TESTED ON A RUN IT WAS NOT FITTED TO' : 'FITTED TO THE SENSOR, AS THE DATA COME IN', x + 10, y + 12);
-    ctx.font = '700 11px "IBM Plex Sans",sans-serif'; ctx.fillStyle = th(g).text;
-    ctx.fillText(FAMILY[p.fam].name, x + 10, y + 30);
-    ctx.font = '500 9px "IBM Plex Mono",monospace'; ctx.fillStyle = th(g)['text-2'];
-    K.wrapText(ctx, FAMILY[p.fam].law, x + 10, y + 45, w - 20, 11, 2);
-    if (!F) { ctx.fillText('collecting readings…', x + 10, y + 70); ctx.restore(); return; }
-    ctx.fillStyle = th(g).text; ctx.font = '600 10px "IBM Plex Mono",monospace';
-    ctx.fillText('misses the data by ' + (F.rms * 1000).toFixed(1) + ' mm (rms)', x + 10, y + 70);
-    ctx.fillStyle = F.random ? '#7BE08A' : '#FBBF24';
-    K.wrapText(ctx, F.random ? 'residuals scatter like noise: the shape is right' : 'residuals run in long arcs: the shape is wrong', x + 10, y + 86, w - 20, 12, 2);
-    ctx.fillStyle = th(g)['text-2']; ctx.font = '500 9px "IBM Plex Mono",monospace';
-    if (p.validate) {
-      const hs = steadyLevel(p.dmm, p.qv / 60000, ALL), pr = predictWith(F, S.col.h0 - COL.zo, p.qv / 60000 / S.col.A, 600);
-      const ps = pr[pr.length - 1][1] + COL.zo;
-      K.wrapText(ctx, 'tap on at ' + p.qv.toFixed(1) + ' L/min: the model settles at ' + (p.fam === 'const' ? 'no level (it never balances)' : (ps * 100).toFixed(1) + ' cm') + ' · the column at ' + (hs * 100).toFixed(1) + ' cm', x + 10, y + 118, w - 20, 11, 3);
-    } else K.wrapText(ctx, F.empty < Infinity ? 'predicts the jet stops at ' + F.empty.toFixed(0) + ' s' : 'predicts it never empties', x + 10, y + 118, w - 20, 11, 2);
-    ctx.restore();
+  const text = (x, s, a, b, font, col, al) => { x.font = font; x.fillStyle = col; x.textAlign = al || 'left'; x.textBaseline = 'middle'; x.fillText(s, a, b); };
+  const SANS = '"IBM Plex Sans",sans-serif';
+
+  /* ---------------- why: the town at dusk ---------------- */
+  const TOWER_AT = [-0.42, 0.95], CLOCK_AT = [0.62, -0.10], hourA = tH => (tH / 12 + 0.5) * TAU;
+  function drawTown(S, g) {
+    const p = S.p, K0 = kit(), G3 = window.GL3, tw = S.tw, m = modelOf(S), nar = g.w < K0.NARROW, A = window.A3;
+    const hz = (x, y) => 0.10 * Math.max(0, y - 1.7) * (0.6 + 0.5 * Math.sin(x * 1.3 + 0.6)) + 0.012 * Math.sin(x * 2.1) * Math.sin(y * 1.7);
+    const sc = G3.scene(S, 'town', K => {
+      const sky = K.sky({ elevation: 6, azimuth: 285, haze: 0.5, clouds: 0.35, r: 30 }); K.terrain(9, 7.6, 120, 100, (u, v) => hz((u - 0.5) * 9, (v - 0.5) * 7.6 + 2.6), (u, v) => { const n = A.noise3(u * 40, v * 34, 2); return n > 0.6 ? '#6E8C4A' : n > 0.4 ? '#5F7F42' : '#547339'; }, { at: [0, 2.6, 0], cast: false });
+      const road = K.mat('matt', { color: '#5A5F66', roughness: 0.95 }); K.box([8, 0.115, 0.012], road, { at: [0, 0.42, 0.0], bevel: 0, cast: false }); for (let i = 0; i < 34; i++) K.box([0.07, 0.006, 0.002], 'matt', { at: [-4 + i * 0.24, 0.42, 0.0068], bevel: 0, cast: false, m: { color: '#E9E6D8' } });
+      const tn = A.town(K, { tower: TOWER_AT, ground: hz, clear: [[CLOCK_AT[0], CLOCK_AT[1], 0.42]] }), tk = A.waterTower(K, { at: [TOWER_AT[0], TOWER_AT[1], hz(TOWER_AT[0], TOWER_AT[1])], rot: [0, 0, 0] }), ck = A.clockTower(K, { at: [CLOCK_AT[0], CLOCK_AT[1], 0], rot: [0, 0, 0] });
+      const fl = K.lamp('#FFE0B0', 0, { at: [CLOCK_AT[0] - 0.15, CLOCK_AT[1] - 0.6, 0.5], range: 3 }), up = K.lamp('#DCE9FF', 0, { at: [TOWER_AT[0] - 0.1, TOWER_AT[1] - 0.7, 0.35], range: 2.5 });
+      return s => {
+        const T = s.tw, h = 18 + T.t, el = h < 24 ? 9 - (h - 18) * 7.5 : -36 + (h - 24) * 6.2, e = clamp(el, -30, 14); sky.sun(e, 285 - (h - 18) * 3); const n = clamp((8 - e) / 14, 0, 1); K.sc.scene.environmentIntensity = 0.16 + 0.42 * (1 - n); if (n > 0.8) { K.sc.sun.intensity = 0.35; K.sc.sun.color.set('#8FA8E0'); K.sc.sun.position.set(-3, -4, 6); }
+        const late = clamp((h - 21.5) / 3, 0, 1); tn.night(n, (T.dry != null ? 0.55 : 0.72) * (1 - 0.62 * late)); tk.level(T.V / TOWER_V); const M = modelOf(s), mv = M.pts.reduce((b, q) => Math.abs(q[0] - T.t) < Math.abs(b[0] - T.t) ? q : b, M.pts[0])[1]; tk.model(mv / TOWER_V); tk.night(n, s.ta); fl.intensity = n * 0.55; up.intensity = n * 0.5;
+        ck.paint([Math.round(T.t * 20), M.dry, s.p.guess, T.dry].join(), (x, w) => { const c = w / 2, R = w * 0.48; x.fillStyle = '#FBF7EA'; x.beginPath(); x.arc(c, c, R, 0, TAU); x.fill(); for (let i = 0; i < 60; i++) { const a = i / 60 * TAU, b = i % 5 === 0; x.strokeStyle = '#1E2630'; x.lineWidth = b ? 12 : 4; x.beginPath(); x.moveTo(c + Math.sin(a) * R * (b ? 0.88 : 0.93), c - Math.cos(a) * R * (b ? 0.88 : 0.93)); x.lineTo(c + Math.sin(a) * R * 0.97, c - Math.cos(a) * R * 0.97); x.stroke(); } for (let i = 1; i <= 12; i++) { const a = i / 12 * TAU; text(x, String(i), c + Math.sin(a) * R * 0.745, c - Math.cos(a) * R * 0.745 + 4, '700 82px ' + SANS, '#1E2630', 'center'); }
+          const hand = (tH, col, len, wd) => { const a = hourA(tH); x.strokeStyle = col; x.lineCap = 'round'; x.lineWidth = wd; x.beginPath(); x.moveTo(c - Math.sin(a) * 40, c + Math.cos(a) * 40); x.lineTo(c + Math.sin(a) * R * len, c - Math.cos(a) * R * len); x.stroke(); }; if (M.dry != null && M.dry <= 12) hand(M.dry, '#0FA3C4', 0.60, 16); hand(s.p.guess, '#E0A100', 0.62, 16); hand(Math.min(T.t, 12), '#11161D', 0.52, 30); x.fillStyle = '#11161D'; x.beginPath(); x.arc(c, c, 26, 0, TAU); x.fill(); });
+      };
+    }, { env: 0.5, key: 2.6, focus: [0, 0.8, 0.3], radius: 2.2, frame: [[-0.80, 0.3, 0.05], [0.86, 0.7, 1.13]], view: { theta: -1.62, phi: 0.075 } });
+    phone(sc, nar, [[-0.66, 0.3, 0.05], [1.06, 0.7, 1.10]], 0.075); G3.draw(g, S, sc, { bg: '#0B1220' });
+    const f = tw.V / TOWER_V, mv = m.pts.reduce((b, q) => Math.abs(q[0] - tw.t) < Math.abs(b[0] - tw.t) ? q : b, m.pts[0])[1] / TOWER_V, z0 = 0.62 + hz(TOWER_AT[0], TOWER_AT[1]), a = hourA(p.guess), tip = [CLOCK_AT[0] + Math.sin(a) * 0.092, CLOCK_AT[1] - 0.166, 0.43 + Math.cos(a) * 0.092];
+    G3.handle(g, S, tip, 'guess');
+    G3.labels(g, S, [{ at: [TOWER_AT[0] - 0.10, TOWER_AT[1] - 0.12, z0 + f * 0.25], text: 'real tower ' + (100 * f).toFixed(0) + ' %', sub: nar ? null : (tw.V).toFixed(0) + ' m³ left', side: 'l', colour: '#A9DAFF' }, { at: [TOWER_AT[0] + 0.155, TOWER_AT[1] - 0.03, z0 + mv * 0.25], text: 'model ' + (100 * mv).toFixed(0) + ' %', sub: m.dry != null ? 'says dry at ' + clockOf(m.dry) : 'says past 10:00', side: 'r', colour: '#5FEBFF' }, { at: [CLOCK_AT[0], CLOCK_AT[1] - 0.166, 0.605], text: 'your prediction: ' + clockOf(p.guess), sub: nar ? null : 'drag the gold hand', side: 't', colour: '#FFD36B' }]);
+    const off = tw.dry != null ? Math.round((p.guess - tw.dry) * 60) : 0, mo = tw.dry != null && m.dry != null ? Math.round((m.dry - tw.dry) * 60) : null, by = v => Math.abs(v) + ' min ' + (v > 0 ? 'late' : 'early');
+    K0.header(g, tw.dry != null ? 'The taps ran dry at ' + clockOf(tw.dry) + ': you were ' + by(off) + (mo != null ? ', the model ' + by(mo) : '') : 'The pump failed at 18:00. It is ' + clockOf(tw.t) + ' and ' + (100 * f).toFixed(0) + ' % is left: when will the taps run dry?',
+      tw.dry != null ? (p.leakModel ? 'the model now has the leaking mains in it' : 'the model left something out: the leaking mains. Put them in and run again') : 'drag the gold hand to your prediction · ' + p.pop.toLocaleString('en') + ' people use ' + realUse(tw.t, p).toFixed(0) + ' m³ an hour now · the model answered in ' + m.steps + ' steps, before the town could');
   }
 
-  function drawStage(S, g) {
-    const K = kit(), p = S.p, W = g.w, V = S.col;
-    S._narrow = W < K.NARROW;
-    if (S.cam && S._narrowCam !== S._narrow) {
-      const h = homeFor(p.setup, S._narrow);
-      S.cam.dist = h.dist; S.cam.target = h.target.slice(); S.cam.home = { theta: h.theta, phi: h.phi, dist: h.dist };
-      S._narrowCam = S._narrow;
-    }
-    S._valves = null;
-    if (p.setup === 'why') {
-      drawTown(S, g);
-      const tw = S.tw;
-      K.header(g, tw.dry != null ? 'The taps ran dry at ' + clockOf(tw.dry) + ' — the model said ' + (modelOf(S).dry != null ? clockOf(modelOf(S).dry) : 'later') :
-        'The pump has failed: the tower is ' + (100 * tw.V / TOWER_V).toFixed(0) + ' % full at ' + clockOf(tw.t),
-        'a 1131 m³ tower · ' + p.pop.toLocaleString('en') + ' people · using ' + realUse(tw.t, p).toFixed(0) + ' m³ an hour now' + (p.saving && tw.t >= 3 ? ' (saving)' : ''),
-        'the model answered at 18:00; the real evening runs at 6 minutes a second');
-      const at = K.cardSlot(g, S, 'the question, the model, the town', Math.min(300, W * 0.34));
-      if (at) whyCard(g, S, at.x, at.y, at.w);
-      return;
-    }
-    drawBench(S, g);
-    const fl = valves(p), q = V.q;
-    const head = V.h - COL.zo;
-    if (p.setup === 'diagram') {
-      K.header(g, (fl.tap && q.qin > 0 ? (Math.abs(V.q.dr.Q + V.q.lk.Q + V.q.ev - q.qin) < 1e-7 ? 'In balances out: the level holds' : q.qin > V.q.dr.Q + V.q.lk.Q ? 'More in than out: the level rises' : 'More out than in: the level falls') : 'Only outflows: the level can only fall') + ' — at ' + (V.h * 100).toFixed(1) + ' cm',
-        'in ' + (q.qin * 1e6).toFixed(1) + ' mL/s · out ' + ((V.q.dr.Q + V.q.lk.Q + V.q.ev) * 1e6).toFixed(1) + ' mL/s · the level changes by ' + (V.q.dhdt * 1000).toFixed(2) + ' mm/s',
-        'the diagram, the equation and the column are one model in three forms');
-      const at = K.cardSlot(g, S, 'the stock-and-flow diagram', Math.min(330, W * 0.38));
-      if (at) diagramCard(g, S, at.x, at.y, at.w);
-    } else if (p.setup === 'scale') {
-      const M = S.mini;
-      K.header(g, M.stall != null && M.half == null ? 'The 1:' + M.s + ' copy has stopped — surface tension does not shrink with it' : 'Two columns, one shape: the copy is ' + M.s + ' times smaller in every length',
-        'full ' + (V.h * 100).toFixed(1) + ' cm · copy ' + (M.h * 100).toFixed(2) + ' cm (reads ' + (M.h * 100 * M.s).toFixed(1) + ' on its own scale) · holes ' + p.dmm + ' mm and ' + (p.dmm / M.s).toFixed(2) + ' mm',
-        'the red marks are half of each start head');
-      const at = K.cardSlot(g, S, 'the two half-times', Math.min(290, W * 0.33));
-      if (at) scaleCard(g, S, at.x, at.y, at.w);
-    } else if (p.setup === 'leaves') {
-      const lm = leavesModel(S);
-      K.header(g, 'The model keeps ' + ['vena', 'visc', 'tension', 'mEvap'].filter(k => p[k]).length + ' of 4 effects — it says empty at ' + (lm.stall != null ? lm.stall.toFixed(0) + ' s' : '—'),
-        'the column: ' + (V.h * 100).toFixed(1) + ' cm at ' + kit().watch(V.t) + (V.stall != null ? ' · its jet stopped at ' + V.stall.toFixed(1) + ' s' : '') + ' · Cd now ' + (V.q.dr.Cd || 0).toFixed(3),
-        'a model is judged only against what the sensor reads');
-      const at = K.cardSlot(g, S, 'what the model keeps', Math.min(320, W * 0.37));
-      if (at) leavesCard(g, S, at.x, at.y, at.w);
-    } else if (p.setup === 'revise') {
-      const F = fittedNow(S);
-      K.header(g, (p.validate ? 'Test: the tap runs at ' + p.qv.toFixed(1) + ' L/min' : 'Fit: ' + FAMILY[p.fam].name.toLowerCase()) + (F ? ' — misses by ' + (F.rms * 1000).toFixed(1) + ' mm' : ''),
-        'the sensor reads ' + (S.data.length ? (S.data[S.data.length - 1].h * 100).toFixed(1) : '—') + ' cm every half second, in whole millimetres · ' + S.data.length + ' readings',
-        F ? (F.random ? 'the residuals look like noise' : 'the residuals bend: revise the model') : 'waiting for readings');
-      const at = K.cardSlot(g, S, 'the model and its residuals', Math.min(300, W * 0.34));
-      if (at) reviseCard(g, S, at.x, at.y, at.w);
-    }
-    void head;
+  /* ---------------- diagram: the same system as an apparatus, a flow diagram and an equation ---------------- */
+  function drawDiagram(S, g) {
+    const p = S.p, K0 = kit(), G3 = window.GL3, V = S.col, q = V.q, nar = g.w < K0.NARROW, A = window.A3, BD = [0.46, 0.235, 0];
+    const sc = G3.scene(S, 'diagram' + p.dmm, K => {
+      K.lab({ w: 2.3, d: 0.9 }); const c = A.drainColumn(K, { at: [CX, CY, 0], d: p.dmm, tap: true, collar: true }), b = A.board(K, 0.90, 0.55, { at: BD, z: 0.235, tilt: -0.05 }), mL = K.meter('LEVEL', { at: [-0.08, -0.215, 0], w: 0.165, h: 0.090 }), mR = K.meter('CHANGE', { at: [0.12, -0.215, 0], w: 0.185, h: 0.090 });
+      return s => { const W = s.col, Q = W.q, fl = valves(s.p); c.show(shown(s, W)); mL.show((W.h * 100).toFixed(1), 'cm', '#8FD0FF'); mR.show((Q.dhdt >= 0 ? '+' : '−') + Math.abs(Q.dhdt * 1000).toFixed(2), 'mm/s', Q.dhdt > 0 ? '#7CF0B0' : '#FFB27A');
+        b.paint([Math.floor(s.ta * 6), s.p.tap, s.p.drain, s.p.leak, s.p.evap].join(), (x, w, h) => {
+          x.fillStyle = '#FCFCFA'; x.fillRect(0, 0, w, h); const bx = w * 0.36, by = h * 0.30, bw = w * 0.28, bh = h * 0.36, f = clamp(W.h / COL.H, 0, 1); x.lineCap = 'round';
+          x.fillStyle = 'rgba(58,156,222,.55)'; x.fillRect(bx, by + bh * (1 - f), bw, bh * f); x.strokeStyle = '#1D2733'; x.lineWidth = 9; x.strokeRect(bx, by, bw, bh); text(x, 'STOCK', bx + bw / 2, by + 44, '700 44px ' + SANS, '#1D2733', 'center'); text(x, (W.h * W.A * 1000).toFixed(2) + ' L', bx + bw / 2, by + bh / 2 + 26, '700 78px ' + SANS, '#1D2733', 'center');
+          const pipe = (k, x0, y0, x1, y1, v, nm, tx, ty, al, mx) => { const on = fl[k], c1 = on ? COLR[k] : '#B9C0C8', lw = on ? 12 + 26 * clamp(Math.sqrt(v / mx), 0, 1) : 10, a = Math.atan2(y1 - y0, x1 - x0); x.strokeStyle = c1; x.lineWidth = lw; x.setLineDash(on ? [] : [16, 26]); x.beginPath(); x.moveTo(x0, y0); x.lineTo(x1 - Math.cos(a) * 36, y1 - Math.sin(a) * 36); x.stroke(); x.setLineDash([]); x.fillStyle = c1; const s1 = 24 + lw * 0.8; x.beginPath(); x.moveTo(x1 + Math.cos(a) * 8, y1 + Math.sin(a) * 8); x.lineTo(x1 - Math.cos(a) * s1 * 1.5 - Math.sin(a) * s1, y1 - Math.sin(a) * s1 * 1.5 + Math.cos(a) * s1); x.lineTo(x1 - Math.cos(a) * s1 * 1.5 + Math.sin(a) * s1, y1 - Math.sin(a) * s1 * 1.5 - Math.cos(a) * s1); x.fill();
+            const vx = (x0 + x1) / 2 - Math.cos(a) * 20, vy = (y0 + y1) / 2 - Math.sin(a) * 20, r = 34; x.save(); x.translate(vx, vy); x.rotate(a); x.fillStyle = on ? '#FFFFFF' : '#E3E6EA'; x.strokeStyle = '#1D2733'; x.lineWidth = 7; x.beginPath(); x.moveTo(-r, -r); x.lineTo(-r, r); x.lineTo(r, -r); x.lineTo(r, r); x.closePath(); x.fill(); x.stroke(); x.restore(); text(x, nm, tx, ty, '700 46px ' + SANS, on ? c1 : '#8A939D', al); text(x, on ? (k === 'evap' ? (v * 1e9).toFixed(1) + ' µL/s' : mls(v)) : 'closed', tx, ty + 52, '600 46px ' + SANS, on ? '#1D2733' : '#8A939D', al); };
+          pipe('tap', 60, by + bh * 0.28, bx - 8, by + bh * 0.28, Q.qin, 'tap', 70, by + bh * 0.28 - 122, 'left', 5e-5); pipe('drain', bx + bw + 8, by + bh * 0.74, w - 60, by + bh * 0.74, Q.dr.Q, 'hole', w - 70, by + bh * 0.74 - 122, 'right', 5e-5); pipe('leak', bx + bw * 0.5, by + bh + 8, bx + bw * 0.5, h * 0.845, Q.lk.Q, 'leak', bx + bw * 0.5 + 70, h * 0.735, 'left', 5e-5); pipe('evap', bx + bw * 0.5, by - 8, bx + bw * 0.5, h * 0.055, Q.ev, 'evaporation', bx + bw * 0.5 + 70, h * 0.115, 'left', 5e-6);
+          // the equation: one term for each open valve
+          const T = []; if (fl.tap) T.push(['+ ' + (Q.qin * 1e6).toFixed(1), COLR.tap]); if (fl.drain) T.push(['− ' + (Q.dr.Q * 1e6).toFixed(1), COLR.drain]); if (fl.leak) T.push(['− ' + (Q.lk.Q * 1e6).toFixed(1), COLR.leak]); if (fl.evap) T.push(['− 0.0', COLR.evap]); T.push(['= ' + (Q.dhdt * W.A * 1e6 >= 0 ? '+' : '−') + Math.abs(Q.dhdt * W.A * 1e6).toFixed(1) + ' mL/s', '#1D2733']); let fz = 66; const lead = 'stock changes by  ', wide = () => { x.font = '700 ' + fz + 'px ' + SANS; return x.measureText(lead).width + T.reduce((a, t) => a + x.measureText(t[0] + '  ').width, 0); }; while (wide() > w * 0.94 && fz > 40) fz -= 2; const tot = wide(), ft = '700 ' + fz + 'px ' + SANS; let X = (w - tot) / 2; const y = h * 0.925; text(x, lead, X, y, ft, '#1D2733'); X += x.measureText(lead).width; T.forEach(t => { text(x, t[0], X, y, ft, t[1]); X += x.measureText(t[0] + '  ').width; }); }); };
+    }, { focus: [0.2, 0, 0.3], radius: 1.1, frame: FRAME, view: VIEW });
+    phone(sc, nar, [[-0.46, -0.1, 0.02], [0.92, 0.05, 0.84]], 0.17); G3.draw(g, S, sc, { bg: BG });
+    const Hn = [['tapv', [CX - 0.13 - 0.045 * Math.cos(clamp(q.qin / 5e-5, 0, 1) * 1.35), CY + 0.022, PLAT * 0 + 0.50 + 0.045 * Math.sin(clamp(q.qin / 5e-5, 0, 1) * 1.35)]], ['sw:drain', [CX + 0.06, CY - 0.01, PLAT + 0.01]], ['sw:leak', [CX + 0.058, CY - 0.01, PLAT + 0.30]], ['sw:evap', [CX + 0.034, CY - 0.02, PLAT + 0.625]], ['h0', [CX - 0.05, CY - 0.045, PLAT + V.h0]]]; Hn.forEach(([id, at]) => G3.handle(g, S, at, id, { r: nar ? 9 : 12 }));
+    if (!nar) G3.labels(g, S, [{ at: Hn[0][1], r: 11, text: 'tap ' + (p.tap ? p.qin.toFixed(1) + ' L/min' : 'shut'), sub: 'lift the lever', side: 'l', colour: '#9CCBF7' }, { at: Hn[1][1], r: 11, text: p.drain ? 'hole open' : 'hole plugged', side: 'l', colour: '#A8E6B4' }, { at: Hn[3][1], r: 11, text: p.evap ? 'open to the air' : 'lid on', side: 'r', colour: '#D8C2F5' }, { at: Hn[2][1], r: 11, text: p.leak ? 'leak open' : 'leak taped', side: 'r', colour: '#FFC296' }, { at: Hn[4][1], r: 11, text: 'start level ' + p.h0 + ' cm', side: 'l', colour: '#FFB3AC' }]);
+    const out = q.dr.Q + q.lk.Q + q.ev, d = q.qin - out;
+    K0.header(g, (Math.abs(d) < 4e-7 ? 'In = out: the level holds' : d > 0 ? 'More flows in than out: the level rises' : 'More flows out than in: the level falls') + ' at ' + Math.abs(q.dhdt * 1000).toFixed(2) + ' mm/s', 'in ' + mls(q.qin) + ' · out ' + mls(out) + ' · the apparatus, the diagram and the equation are three models of one system · tap a ring to open or shut a valve');
+  }
+
+  /* ---------------- scale: the column and its copy ---------------- */
+  const COPY = { 2: [-0.92, -0.05, 0], 4: [-0.80, -0.12, 0.11], 10: [-0.74, -0.16, 0.20] };
+  function drawScale(S, g) {
+    const p = S.p, K0 = kit(), G3 = window.GL3, V = S.col, M = S.mini, nar = g.w < K0.NARROW, A = window.A3, at = COPY[M.s] || COPY[4], Tz = at[2] + (PLAT + COL.H) / M.s;
+    const sc = G3.scene(S, 'scale' + p.dmm + '|' + M.s, K => {
+      K.lab({ w: 2.3, d: 0.9 }); const c = A.drainColumn(K, { at: [CX, CY, 0], d: p.dmm }), k = A.drainColumn(K, { at, d: p.dmm, s: M.s, sensor: false }); if (at[2] > 0) { const w = M.s === 4 ? 0.36 : 0.24, x = at[0] + (M.s === 4 ? 0.09 : 0.03); K.box([w, 0.16, 0.012], 'wood', { at: [x, at[1], at[2] - 0.006] }); [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([a, b]) => K.box([0.016, 0.016, at[2] - 0.012], 'wood', { at: [x + a * (w / 2 - 0.012), at[1] + b * 0.064, (at[2] - 0.012) / 2] })); }
+      const m1 = K.meter('FULL COLUMN, TIME TO HALF', { at: [0.02, -0.225, 0], w: 0.215, h: 0.100 }), m2 = K.meter('1:' + M.s + ' COPY, TIME TO HALF', { at: [M.s === 2 ? -0.62 : -0.50, -0.275, 0], w: 0.215, h: 0.100 });
+      return s => { const a = s.col, b = s.mini; c.show(shown(s, a, { half: COL.zo + a.head0 / 2 })); k.show(shown(s, b, { half: b.zo + b.head0 / 2 })); m1.show(a.half != null ? a.half.toFixed(1) : a.t.toFixed(1), 's', a.half != null ? '#7CF0B0' : '#8FD0FF'); m2.show(b.half != null ? b.half.toFixed(1) : b.stall != null ? 'never' : b.t.toFixed(1), b.half == null && b.stall != null ? '' : 's', b.half != null ? '#7CF0B0' : b.stall != null ? '#FF6B6B' : '#8FD0FF'); };
+    }, { focus: [-0.15, 0, 0.3], radius: 1.15, id: 'scale' + M.s, frame: [[M.s === 2 ? -1.03 : -0.92, -0.22, 0], [0.56, 0.05, 0.85]], view: { theta: -1.5, phi: 0.17 } });
+    phone(sc, nar, [[M.s === 2 ? -1.0 : -0.90, -0.2, 0.0], [0.42, 0.05, 0.84]], 0.17); G3.draw(g, S, sc, { bg: BG });
+    // a close-up of a small copy, through a second camera
+    if (M.s > 2 && sc) { const r = nar ? { x: 8, y: 62, w: 130, h: 130 } : { x: 16, y: 70, w: Math.min(250, g.w * 0.26), h: Math.min(200, g.h * 0.36) }, c2 = S.cam2 || (S.cam2 = Camera({ theta: -1.3, phi: 0.14, dist: 1, target: [0, 0, 0], fov: 0.40 })), z = M.s === 4 ? 3 : 8; c2.theta = S.cam.theta + 0.1; c2.phi = Math.max(0.05, S.cam.phi); c2.target = [at[0] + 0.045 / M.s * 4, at[1], at[2] + 0.36 / M.s]; c2.dist = 2.15 / M.s; const ctx = g.ctx; ctx.save(); ctx.beginPath(); ctx.roundRect(r.x, r.y, r.w, r.h, 12); ctx.clip(); const k = sc.keep; G3.draw(g, S, sc, { bg: BG, cam: c2, rect: r }); sc.keep = k; ctx.restore(); ctx.save(); ctx.strokeStyle = '#FFD36B'; ctx.lineWidth = 2; ctx.beginPath(); ctx.roundRect(r.x, r.y, r.w, r.h, 12); ctx.stroke(); const q = G3.at(S, [at[0], at[1], Tz]); ctx.setLineDash([4, 4]); ctx.lineWidth = 1.4; ctx.beginPath(); ctx.moveTo(r.x + r.w * 0.5, r.y + r.h); ctx.lineTo(q.x, q.y - 14); ctx.stroke(); ctx.setLineDash([]); ctx.fillStyle = 'rgba(9,13,23,.86)'; ctx.fillRect(r.x + 1, r.y + r.h - 23, r.w - 2, 22); text(ctx, nar ? 'the copy, close up' : 'the 1:' + M.s + ' copy, seen from close up', r.x + 9, r.y + r.h - 11.5, '600 ' + (nar ? 11 : 12) + 'px ' + SANS, '#FFE3A6'); ctx.restore(); S._inset = r; void z; } else S._inset = null;
+    const hp = [at[0], at[1] - 0.05 / M.s, Tz]; G3.handle(g, S, hp, 'size');
+    G3.labels(g, S, [{ at: hp, r: 12, text: 'copy 1:' + M.s, sub: nar ? null : (60 / M.s).toFixed(0) + ' cm tall · pull to resize', side: 'r', colour: '#FFD36B' }, { at: [CX + 0.055, CY - 0.01, PLAT + 0.42], text: 'full size', sub: nar ? null : 'level ' + (V.h * 100).toFixed(1) + ' cm', side: 'r' }, { at: [CX + 0.05, CY - 0.03, PLAT + COL.zo + V.head0 / 2], text: 'half way', side: 'r', colour: '#FF9D92' }], { avoid: S._inset ? [S._inset] : [] });
+    const both = V.half != null && M.half != null, dead = M.stall != null && M.half == null;
+    K0.header(g, dead ? 'The 1:' + M.s + ' copy has stopped: surface tension holds the water and does not shrink with the model' : both ? 'The copy is ' + M.s + ' times smaller but only ' + (V.half / M.half).toFixed(2) + ' times faster: √' + M.s + ' = ' + Math.sqrt(M.s).toFixed(2) : 'Both started together. Will a copy ' + M.s + ' times smaller empty ' + M.s + ' times faster?', dead ? 'a physical model can fail to behave like the real thing · a digital model of the full size has no such limit' : 'red rings mark half of each starting depth · copy’s hole ' + (p.dmm / M.s).toFixed(2) + ' mm, full column’s hole ' + p.dmm + ' mm · a digital model needs no scaling at all');
+  }
+
+  /* ---------------- leaves: which effects does the model need? ---------------- */
+  const TILES = [['vena', 'vena', 'JET NARROWS'], ['visc', 'visc', 'VISCOSITY'], ['tension', 'tension', 'SURFACE TENSION'], ['mEvap', 'evap', 'EVAPORATION']], TX = i => -0.045 + i * 0.235, TY = -0.225;
+  function drawLeaves(S, g) {
+    const p = S.p, K0 = kit(), G3 = window.GL3, V = S.col, nar = g.w < K0.NARROW, A = window.A3, X = effects(S), lm = leavesModel(S);
+    const mAt = t => { const i = Math.min(lm.pts.length - 1, Math.round(t / 0.5)); return lm.pts[i][1]; };
+    const sc = G3.scene(S, 'leaves' + p.dmm, K => {
+      K.lab({ w: 2.3, d: 1.0, at: [0, -0.05, 0] }); const c = A.drainColumn(K, { at: [CX, CY, 0], d: p.dmm, collar: true }), b = A.board(K, 0.88, 0.50, { at: [0.47, 0.235, 0], z: 0.275, monitor: true, tilt: -0.06 });
+      const TL = TILES.map((t, i) => { const u = K.group({ at: [TX(i), TY, 0] }); K.box([0.220, 0.080, 0.040], 'wood', { in: u, at: [0, 0, 0.020], bevel: 0.005 }); const s = K.screen(0.166, 0.030, { in: u, at: [0.022, -0.0404, 0.020], rot: [Math.PI / 2, 0, 0], px: 800, lit: false }); s.paint(t[2], (x, w, h) => { x.fillStyle = '#F8F4E8'; x.fillRect(0, 0, w, h); let z = 104; do { x.font = '700 ' + z + 'px ' + SANS; } while (x.measureText(t[2]).width > w * 0.94 && (z -= 4) > 40); text(x, t[2], w / 2, h * 0.55, '700 ' + z + 'px ' + SANS, '#1D2733', 'center'); }); K.cyl(0.011, 0.012, 'brass', { in: u, at: [-0.086, -0.040, 0.020], dir: [0, -1, 0] }); K.cyl(0.021, 0.005, 'aluminium', { in: u, at: [0, 0.004, 0.040] }); K.lathe([[0.0155, 0], [0.0170, 0], [0.0170, 0.125], [0.0155, 0.125], [0.0155, 0]], 'glass', { in: u, at: [0, 0.004, 0.044], order: 5 }); const bar = K.cyl(0.0148, 1, 'gloss', { in: u, at: [0, 0.004, 0.045], bevel: 0, m: { color: '#2FBF71', emissive: '#1B8F50', emissiveIntensity: 0.25 } }); K.keep(K.group({ in: u, at: [0, 0, 0.02] }), 0.22, 0.07, 0.04); return [u, bar]; }), k = TILES.map(t => S.p[t[0]] ? 0 : 1);
+      return s => { const W = s.col, L = leavesModel(s), E2 = effects(s), mx = Math.max(...E2.rows.map(r => Math.abs(r.dt)), 1e-9), i0 = Math.min(L.pts.length - 1, Math.round(W.t / 0.5)); c.show(shown(s, W, { ghost: L.pts[i0][1] }));
+        TILES.forEach((t, i) => { const want = s.pull && s.pull.k === t[0] ? s.pull.v : s.p[t[0]] ? 0 : 1; k[i] += (want - k[i]) * 0.4; TL[i][0].position.set(TX(i), TY - 0.085 * k[i], 0); TL[i][0].rotation.set(0, 0, 0.16 * k[i]); const r = E2.rows.find(q => q.k === t[1]); TL[i][1].scale.z = Math.max(0.0012, Math.abs(r.dt) / mx * 0.118); TL[i][1].material.color.set(k[i] > 0.5 ? '#9AA3AD' : '#2FBF71'); TL[i][1].material.emissiveIntensity = k[i] > 0.5 ? 0 : 0.25; });
+        b.paint([Math.floor(W.t * 2), L.key].join(), (x, w, h) => { x.fillStyle = '#0B1420'; x.fillRect(0, 0, w, h); const x0 = 130, y0 = h - 110, x1 = w - 50, y1 = 110, tm = Math.max(E2.t0, L.stall || 0) * 1.08, X2 = t => x0 + t / tm * (x1 - x0), Y2 = q => y0 - q / 0.6 * (y0 - y1); text(x, 'LEVEL AGAINST TIME', x0, 52, '700 46px ' + SANS, '#9FC3E6'); x.strokeStyle = '#2C445C'; x.lineWidth = 3; x.fillStyle = '#9FB4CC'; for (let q = 0; q <= 60; q += 20) { x.beginPath(); x.moveTo(x0, Y2(q / 100)); x.lineTo(x1, Y2(q / 100)); x.stroke(); text(x, String(q), x0 - 18, Y2(q / 100), '600 42px ' + SANS, '#9FB4CC', 'right'); } text(x, 'cm', x0 - 18, y1 - 48, '600 38px ' + SANS, '#9FB4CC', 'right'); const st = [20, 50, 100, 200, 400].find(q => tm / q < 6) || 500; for (let q = 0; q < tm * 0.94; q += st) text(x, String(q), X2(q), y0 + 42, '600 42px ' + SANS, '#9FB4CC', 'center'); text(x, 's', x1, y0 + 42, '600 42px ' + SANS, '#9FB4CC', 'right');
+          x.strokeStyle = '#39E4FF'; x.lineWidth = 9; x.beginPath(); L.pts.forEach((q, j) => j ? x.lineTo(X2(q[0]), Y2(q[1])) : x.moveTo(X2(q[0]), Y2(q[1]))); x.stroke(); x.fillStyle = '#FFD36B'; const D = s.data, sk = Math.max(1, Math.ceil(D.length / 90)); D.forEach((q, j) => { if (j % sk) return; x.beginPath(); x.arc(X2(q.t), Y2(q.h), 8, 0, TAU); x.fill(); }); text(x, 'model', x1 - 330, 52, '700 44px ' + SANS, '#39E4FF'); text(x, 'sensor', x1 - 150, 52, '700 44px ' + SANS, '#FFD36B'); }); };
+    }, { focus: [0.2, 0, 0.3], radius: 1.1, frame: [[-0.47, -0.27, 0], [0.94, 0.05, 0.84]], view: { theta: -1.53, phi: 0.19 } });
+    phone(sc, nar, [[-0.44, -0.27, 0], [0.90, 0.05, 0.83]], 0.19); G3.draw(g, S, sc, { bg: BG });
+    TILES.forEach((t, i) => { const v = S.pull && S.pull.k === t[0] ? S.pull.v : p[t[0]] ? 0 : 1; G3.handle(g, S, [TX(i) - 0.086, TY - 0.085 * v - 0.05, 0.020], 'tile:' + t[0], { r: nar ? 8 : 11 }); }); G3.handle(g, S, [CX - 0.05, CY - 0.045, PLAT + V.h0], 'h0', { r: nar ? 9 : 12 });
+    const pc = d => Math.abs(d) < 0.001 ? '< 0.001 %' : (d >= 0 ? '+' : '−') + (Math.abs(d) >= 1 ? Math.abs(d).toFixed(1) : Math.abs(d).toPrecision(2)) + ' %', mh = mAt(V.t);
+    G3.labels(g, S, TILES.map((t, i) => { const r = X.rows.find(q => q.k === t[1]); return { at: [TX(i), TY - 0.085 * (p[t[0]] ? 0 : 1), 0.166], text: pc(r.dt), side: 't', colour: p[t[0]] ? '#8DF0AE' : '#C3CBD6' }; }).concat(nar ? [] : [{ at: [CX - 0.052, CY - 0.03, PLAT + mh], text: 'model says ' + (mh * 100).toFixed(1) + ' cm', side: 'l', colour: '#6FEBFF' }, { at: [CX + 0.054, CY - 0.02, PLAT + V.h], text: 'water ' + (V.h * 100).toFixed(1) + ' cm', side: 'r', colour: '#A9DAFF' }]));
+    const e = lm.stall != null ? (lm.stall - X.t0) / X.t0 * 100 : 0, out = TILES.filter(t => !p[t[0]]).map(t => t[2].toLowerCase()), n = 4 - out.length;
+    K0.header(g, n === 4 ? 'With all four effects the model says ' + lm.stall.toFixed(0) + ' s, just like the column. Which can you leave out?' : 'Without ' + (out.length > 2 ? out.length + ' effects' : out.join(' and ')) + ' the model is ' + (Math.abs(e) < 0.05 ? 'still right to 0.1 %' : Math.abs(e).toFixed(1) + ' % ' + (e < 0 ? 'too fast' : 'too slow')) + ': ' + (Math.abs(e) < 2 ? 'a good thing to leave out' : 'that one matters'),
+      'pull a block out by its ring to drop that effect from the model · each bar shows how much the emptying time changes without it · cyan ring = the model’s level now');
+  }
+
+  /* ---------------- revise: fit, look at what is left over, revise, test ---------------- */
+  const KEYS = [['const', 'STRAIGHT', 'falls steadily'], ['prop', 'FADING', '∝ level'], ['sqrt', 'SQUARE ROOT', '∝ √level']], KX = i => 0.05 + i * 0.275, KY = -0.215;
+  function drawRevise(S, g) {
+    const p = S.p, K0 = kit(), G3 = window.GL3, V = S.col, nar = g.w < K0.NARROW, A = window.A3, F = fittedNow(S);
+    const sc = G3.scene(S, 'revise' + p.dmm, K => {
+      K.lab({ w: 2.3, d: 0.95, at: [0, -0.03, 0] }); const c = A.drainColumn(K, { at: [CX, CY, 0], d: p.dmm, tap: true, collar: true }), b = A.board(K, 0.90, 0.56, { at: [0.47, 0.235, 0], z: 0.225, monitor: true, tilt: -0.05, px: 1600 }); K.cable([[CX + 0.03, CY + 0.02, PLAT + 0.68], [CX + 0.10, 0.12, 0.88], [0.0, 0.25, 0.80], [0.1, 0.26, 0.6]], '#20262E');
+      const kb = K.group({ at: [KX(1), KY, 0.004], rot: [0.62, 0, 0] }); K.box([0.86, 0.098, 0.020], 'plastic', { in: kb, at: [0, 0, 0.030], m: { color: '#2A313B' }, bevel: 0.006 }); [-0.38, 0.38].forEach(q => K.box([0.02, 0.05, 0.05], 'castIron', { at: [KX(1) + q, KY + 0.02, 0.024] })); K.keep(kb, 0.85, 0.09, 0.09); const ks = KEYS.map((q, i) => { const u = K.group({ in: kb, at: [KX(i) - KX(1), 0, 0.040] }), m = K.box([0.262, 0.078, 0.016], 'plastic', { in: u, at: [0, 0, 0.006], m: { color: '#E9E6DE', emissive: '#39E4FF', emissiveIntensity: 0 }, bevel: 0.005 }), s = K.screen(0.200, 0.068, { in: u, at: [0.026, 0, 0.0144], px: 760, clear: true }); s.paint(q[1], (x, w, h) => { text(x, q[1], w / 2, h * 0.34, '700 92px ' + SANS, '#17212C', 'center'); text(x, q[2], w / 2, h * 0.74, '600 76px ' + SANS, '#3C4A59', 'center'); }); return [u, m]; });
+      return s => { const W = s.col, f = fittedNow(s), val = s.p.validate, pr = f && val ? predictWith(f, W.h0 - COL.zo, s.p.qv / 60000 / W.A, Math.max(120, Math.min(600, W.t * 1.15 + 30))) : null, at = t => { if (!f) return null; if (!pr) return f.pred(t) + COL.zo; const i = Math.min(pr.length - 1, Math.round(t / 0.1)); return pr[i][1] + COL.zo; }; const mg = at(W.t); c.show(shown(s, W, { ghost: mg != null ? clamp(mg, 0, COL.H) : null })); KEYS.forEach((q, i) => { const on = s.p.fam === q[0]; ks[i][0].position.z = on ? 0.034 : 0.040; ks[i][1].material.color.set(on ? '#8FEFFF' : '#E9E6DE'); ks[i][1].material.emissiveIntensity = on ? 0.25 : 0; });
+        b.paint([Math.floor(W.t * 2), s.p.fam, val, s.p.qv, s.p.resid].join(), (x, w, h) => { x.fillStyle = '#0B1420'; x.fillRect(0, 0, w, h); const D = s.data, res = s.p.resid && !val, x0 = 130, x1 = w - 40, y1 = 105, y0 = res ? h * 0.62 : h - 90, tm = Math.max(40, D.length ? D[D.length - 1].t * 1.12 : 0), hm = val ? 0.6 : Math.max(0.2, Math.ceil(W.h0 * 10) / 10), X2 = t => x0 + t / tm * (x1 - x0), Y2 = q => y0 - clamp(q / hm, -0.05, 1.08) * (y0 - y1);
+          text(x, val ? 'TEST RUN: TAP ON' : 'LEVEL, cm', x0, 50, '700 48px ' + SANS, '#9FC3E6'); text(x, 'model', x1 - 340, 50, '700 46px ' + SANS, '#39E4FF'); text(x, 'sensor', x1 - 160, 50, '700 46px ' + SANS, '#FFD36B'); x.strokeStyle = '#2C445C'; x.lineWidth = 3; for (let q = 0; q <= hm + 1e-9; q += hm > 0.35 ? 0.2 : 0.1) { x.beginPath(); x.moveTo(x0, Y2(q)); x.lineTo(x1, Y2(q)); x.stroke(); text(x, (q * 100).toFixed(0), x0 - 18, Y2(q), '600 44px ' + SANS, '#9FB4CC', 'right'); }
+          const st = [10, 20, 50, 100, 200].find(q => tm / q < 7) || 200; for (let q = 0; q < tm * 0.97; q += st) text(x, q + (q ? '' : ' s'), X2(q), (res ? h - 40 : y0 + 44), '600 42px ' + SANS, '#9FB4CC', 'center'); const sk = Math.max(1, Math.ceil(D.length / 130)); x.fillStyle = '#FFD36B'; D.forEach((q, j) => { if (j % sk) return; x.beginPath(); x.arc(X2(q.t), Y2(q.h), 8, 0, TAU); x.fill(); }); if (f) { x.strokeStyle = '#39E4FF'; x.lineWidth = 8; x.beginPath(); for (let j = 0; j <= 160; j++) { const t = tm * j / 160, q = at(t); j ? x.lineTo(X2(t), Y2(q)) : x.moveTo(X2(t), Y2(q)); } x.stroke(); }
+          if (res) { const c0 = h * 0.79, mm = f ? Math.max(4, f.rms * 2600) : 10, ys = q => c0 - clamp(q * 1000 / mm, -1, 1) * h * 0.105; text(x, 'LEFT OVER (sensor − model), mm', x0, h * 0.675, '700 42px ' + SANS, f && f.random ? '#7CF0B0' : '#FFB27A'); x.strokeStyle = '#3E5B78'; x.lineWidth = 3; x.beginPath(); x.moveTo(x0, c0); x.lineTo(x1, c0); x.stroke(); text(x, '+' + mm.toFixed(0), x0 - 18, ys(mm / 1000), '600 38px ' + SANS, '#9FB4CC', 'right'); text(x, '−' + mm.toFixed(0), x0 - 18, ys(-mm / 1000), '600 38px ' + SANS, '#9FB4CC', 'right'); if (f) D.forEach((q, j) => { if (j % sk || q.h - COL.zo <= 0.004) return; const e = q.h - COL.zo - f.pred(q.t); x.fillStyle = f.random ? '#7CF0B0' : '#FFB27A'; x.fillRect(X2(q.t) - 4, Math.min(c0, ys(e)), 8, Math.max(3, Math.abs(ys(e) - c0))); }); } }); };
+    }, { focus: [0.2, 0, 0.3], radius: 1.1, frame: [[-0.47, -0.27, 0], [0.96, 0.05, 0.85]], view: { theta: -1.53, phi: 0.19 } });
+    phone(sc, nar, [[-0.44, -0.27, 0], [0.92, 0.05, 0.84]], 0.19); G3.draw(g, S, sc, { bg: BG });
+    KEYS.forEach((q, i) => G3.handle(g, S, [KX(i) - 0.105, KY - 0.035, 0.044], 'fam:' + q[0], { r: nar ? 8 : 10 })); G3.handle(g, S, [CX - 0.05, CY - 0.045, PLAT + V.h0], 'h0', { r: nar ? 9 : 12 }); const kq = clamp(V.q.qin / 5e-5, 0, 1) * 1.35, tv = [CX - 0.13 - 0.045 * Math.cos(kq), CY + 0.022, 0.50 + 0.045 * Math.sin(kq)]; G3.handle(g, S, tv, 'tapv', { r: nar ? 9 : 12 });
+    if (!nar) G3.labels(g, S, [{ at: tv, r: 11, text: p.validate ? 'tap ' + p.qv.toFixed(1) + ' L/min' : 'tap shut', sub: p.validate ? null : 'lift it to test the model', side: 'l', colour: '#9CCBF7' }, { at: [CX - 0.05, CY - 0.045, PLAT + V.h0], r: 11, text: 'start level ' + p.h0 + ' cm', side: 'l', colour: '#FFB3AC' }]);
+    const hs = steadyLevel(p.dmm, p.qv / 60000, ALL), nm = { const: 'straight-line', prop: 'fading', sqrt: 'square-root' }[p.fam], mm = F ? (F.rms * 1000).toFixed(1) : ''; let vq = null; if (p.validate && F && p.fam !== 'const') { const pr = predictWith(F, V.h0 - COL.zo, p.qv / 60000 / V.A, 600); vq = pr[pr.length - 1][1] + COL.zo; }
+    K0.header(g, !F ? 'Collecting readings: the sensor takes two a second' : p.validate ? (vq == null ? 'New test, tap on: the straight-line model never settles, but the real column does, at ' + (hs * 100).toFixed(0) + ' cm' : 'New test, tap on: the ' + nm + ' model says it settles at ' + (vq * 100).toFixed(0) + ' cm; the column settles at ' + (hs > COL.H ? 'the brim' : (hs * 100).toFixed(0) + ' cm')) : F.random && p.fam !== 'sqrt' && V.stall == null ? 'So far the ' + nm + ' model fits to ' + mm + ' mm. Let the run go on before you trust it' : F.random ? 'The ' + nm + ' model misses by only ' + mm + ' mm, and what is left over is just noise' : 'The ' + nm + ' model misses by ' + mm + ' mm, and what is left over makes a pattern: revise it',
+      p.validate ? 'a model earns trust on data it was not fitted to · press another key to compare' : (F ? S.data.length + ' readings · ' + FAMILY[p.fam].law + ' · ' : '') + 'press a key to choose a model · then lift the tap to test it on a new run');
+  }
+
+  function drawStage(S, g) { ({ why: drawTown, diagram: drawDiagram, scale: drawScale, leaves: drawLeaves, revise: drawRevise })[S.p.setup](S, g); }
+
+  /* ---------------- the student's hands ---------------- */
+  function onDrag(S, e) {
+    const p = S.p, up = e.phase === 'end', G3 = window.GL3, along = (a, b) => { const q = G3.at(S, a), r = G3.at(S, b), dx = r.x - q.x, dy = r.y - q.y; return ((e.x - q.x) * dx + (e.y - q.y) * dy) / (dx * dx + dy * dy || 1); };
+    if (e.phase === 'start') { S.dg = { y0: e.y, x0: e.x, moved: 0 }; if (e.id.startsWith('tile:')) { const k = e.id.slice(5); S.pull = { k, v: p[k] ? 0 : 1, v0: p[k] ? 0 : 1 }; } return; }
+    const D = S.dg || (S.dg = { y0: e.y, x0: e.x, moved: 0 }); D.moved = Math.max(D.moved, Math.hypot(e.x - D.x0, e.y - D.y0));
+    if (e.id === 'guess') { if (up) return; const c = G3.at(S, [CLOCK_AT[0], CLOCK_AT[1] - 0.166, 0.43]), a = Math.atan2(e.x - c.x, c.y - e.y); p.guess = Math.round((((a / TAU - 0.5) * 12) % 12 + 12) % 12 * 4) / 4; return; }
+    if (e.id === 'h0') { if (up) return; const v = clamp(Math.round(along([CX - 0.05, CY - 0.045, PLAT], [CX - 0.05, CY - 0.045, PLAT + 0.6]) * 60), 10, 58); if (v !== p.h0) { p.h0 = v; setup(S); } return; }
+    if (e.id === 'tapv') { const max = 3; if (up) { if (D.moved < 5) { if (p.setup === 'diagram') p.tap = !p.tap; else { p.validate = !p.validate; setup(S); } } else if (p.setup === 'revise' && D.v != null) { const on = D.v > 0.3; if (on) p.qv = clamp(Math.round(D.v * 10) / 10, 0.5, 3); if (on || p.validate) { p.validate = on; setup(S); } } return; } if (D.q0 == null) D.q0 = p.setup === 'diagram' ? (p.tap ? p.qin : 0) : p.validate ? p.qv : 0; D.v = clamp(D.q0 + (D.y0 - e.y) / 70 * max, 0, max); if (p.setup === 'diagram') { p.tap = D.v > 0.1; if (p.tap) p.qin = clamp(Math.round(D.v * 10) / 10, 0.2, 3); } return; }
+    if (e.id.startsWith('sw:')) { if (up) { const k = e.id.slice(3); p[k] = !p[k]; } return; }
+    if (e.id.startsWith('fam:')) { if (up) p.fam = e.id.slice(4); return; }
+    if (e.id.startsWith('tile:') && S.pull) { const k = S.pull.k; if (up) { p[k] = D.moved < 5 ? !p[k] : S.pull.v < 0.5; S.pull = null; return; } S.pull.v = clamp(S.pull.v0 + (e.y - D.y0) / 55, 0, 1.1); return; }
+    if (e.id === 'size') { if (up) { const o = [2, 4, 10], i = o.indexOf(p.model), d = D.y0 - e.y; const j = D.moved < 5 ? (i + 1) % 3 : d > 18 ? Math.max(0, i - (d > 90 ? 2 : 1)) : d < -18 ? Math.min(2, i + (d < -60 ? 2 : 1)) : i; if (j !== i) { p.model = o[j]; setup(S); } } }
   }
 
   /* ============================================================
@@ -857,6 +626,7 @@
         { label: 'Town uses now', value: realUse(tw.t, p).toFixed(0), unit: 'm³/h', hint: 'of which leaks ' + (LEAKAGE * meanUse(p)).toFixed(0) },
         { label: 'Model: dry at', value: m.dry != null ? clockOf(m.dry) : 'after 10:00', flag: 'accent', hint: m.steps + ' steps of one minute' },
         { label: 'Real: dry at', value: tw.dry != null ? clockOf(tw.dry) : '—', flag: tw.dry != null ? 'crit' : '', hint: tw.dry != null ? 'the taps ran dry' : 'the evening is still running' },
+        { label: 'Your prediction', value: clockOf(p.guess), hint: tw.dry != null ? 'you were ' + Math.abs(Math.round((p.guess - tw.dry) * 60)) + ' min ' + (p.guess > tw.dry ? 'late' : 'early') : 'drag the gold hand on the town clock' },
         { label: 'Model error', value: tw.dry != null && m.dry != null ? ((m.dry - tw.dry) * 60).toFixed(0) : '—', unit: 'min', hint: p.leakModel ? 'leaks are in the model' : 'the model leaves out the leaks' }
       ];
     }
@@ -953,7 +723,7 @@
     weight: 'Models',
     is3D: true,
     autoplay: true,
-    bloom: 0.18,
+    bloom: false,
     stageHint: 'Drag to turn · scroll to zoom · every number is live',
     lede: 'A clear column of water drains through a sharp-edged hole into a tray, watched by an ultrasonic sensor. ' +
       '<b>The apparatus obeys the real physics</b> — Torricelli’s law, the jet narrowing to 61 % of the hole, a ' +
@@ -979,6 +749,7 @@
       { group: 'Set-up', items: [
         { key: 'setup', type: 'select', label: 'Experiment', restructure: true, options: SETUPS } ] },
       { group: 'The town', when: is('why'), items: [
+        { key: 'guess', label: 'Your prediction: the taps run dry at', min: 0, max: 12, step: 0.25, fmt: v => clockOf(v) },
         { key: 'pop', label: 'People the tower serves', min: 5000, max: 40000, step: 1000, fmt: v => v.toLocaleString('en'), restructure: true },
         { key: 'saving', type: 'toggle', label: 'Ask everyone to save water from 21:00', restructure: true },
         { key: 'leakModel', type: 'toggle', label: 'Put the leaking mains into the model' } ] },
@@ -1012,12 +783,7 @@
     setup,
     step,
     drawStage,
-    onPointer(S, x, y, down, type) {
-      if (type !== 'pointerdown') return;
-      if (window.KITMS && window.KITMS.chipHit(S, x, y)) return;
-      const v = (S._valves || []).find(b => x >= b.x0 && x <= b.x1 && y >= b.y0 && y <= b.y1);
-      if (v && S.p.setup === 'diagram') S.p[v.key] = !S.p[v.key];
-    },
+    onDrag,
 
     plots: [
       { title: S => S.p.setup === 'why' ? 'Water in the tower — the model, and the evening as it happens' : 'The level, read by the sensor' + (S.p.setup === 'revise' ? ' — and the model fitted to it' : S.p.setup === 'leaves' ? ' — and the model' : S.p.setup === 'scale' ? ' — and the copy, its time scaled' : ''),
@@ -1038,28 +804,28 @@
         measure: S => towerModel(S.p).dry,
         working: 'The model is one stock and one flow: 1131 m³ in the tower, and the town taking about 125 m³ an hour on average — more in the ' +
           'evening peak, much less overnight. Stepping it a minute at a time gives the answer in under a millisecond, long before 18:00 turns into ' +
-          'midnight. Nobody could have tested it on the real tower without leaving the town dry.' },
+          'midnight. Nobody could have tested it on the real tower without leaving the town dry. It says the tower is empty at 04:32, after <b>10.5 h</b>.' },
       { source: 'NGSS · models as diagrams and equations',
         q: 'The tap pours 1.5 L/min into the column and the 6 mm hole drains it. At what level on the scale does the water settle?',
         params: preset({ setup: 'diagram', qin: 1.5, h0: 30 }),
         predict: { label: 'level', unit: 'cm', tol: 0.15 },
         measure: S => steadyLevel(S.p.dmm, S.p.qin / 60000, ALL) * 100,
         working: 'In the diagram the level stops moving when the arrow in equals the arrows out: 25 mL/s = Cd·a·√(2gh). With Cd = 0.61 and a 6 mm hole ' +
-          '(0.283 cm²), the jet must leave at 1.45 m/s, which needs about 11 cm of water over the hole — so the level settles near 12 cm on the scale.' },
+          '(0.283 cm²), the jet must leave at 1.45 m/s, which needs about 11 cm of water over the hole — so the level settles near <b>12 cm</b> on the scale.' },
       { source: 'NGSS · physical and digital models',
         q: 'The full column’s head falls to half in about 42 s. How long does the 1:4 copy take?',
         params: preset({ setup: 'scale', model: 4 }),
         predict: { label: 'half-time', unit: 's', tol: 0.12 },
         measure: S => halfTime(S.p.dmm, 0.5 / 4, ALL, 4),
         working: 'Not 42 ÷ 4. Water leaves at a speed set by √(depth), and the copy is a quarter as deep, so its jet is half as fast while its ' +
-          'column is a quarter as tall: time goes as √(size), and √4 = 2. About 21 s — slightly more, because the tiny hole feels ' +
+          'column is a quarter as tall: time goes as √(size), and √4 = 2. About <b>21 s</b> — slightly more, because the tiny hole feels ' +
           'viscosity and surface tension that do not shrink with it.' },
       { source: 'NGSS · what a model leaves out',
         q: 'Leave the vena contracta out of the model (the jet as wide as the hole, Cd = 1). By how many percent does the predicted drain time change?',
         params: preset({ setup: 'leaves', vena: false }),
         predict: { label: 'change', unit: '%', tol: 0.12 },
         measure: S => { const t0 = drainTime(S.p.dmm, S.p.h0 / 100, ALL), t1 = drainTime(S.p.dmm, S.p.h0 / 100, Object.assign({}, ALL, { vena: false })); return (t1 - t0) / t0 * 100; },
-        working: 'About −39 %. A real jet narrows to 61 % of the hole just outside it, so only 0.61 as much water gets through as a naive model thinks; ' +
+        working: 'About <b>−39 %</b>. A real jet narrows to 61 % of the hole just outside it, so only 0.61 as much water gets through as a naive model thinks; ' +
           'leave that out and the model drains the column in 0.61 of the time. Evaporation, by contrast, changes the answer by a thousandth of a percent — ' +
           'leaving it out costs nothing.' },
       { source: 'NGSS · build, test and revise',
@@ -1068,7 +834,7 @@
         predict: { label: 'level', unit: 'cm', tol: 0.1 },
         measure: S => steadyLevel(S.p.dmm, S.p.qv / 60000, ALL) * 100,
         working: 'The square-root model, fitted with the tap off, already knows how fast the hole drains at every depth; add the tap and it ' +
-          'balances where 33 mL/s leaves through the hole — about 20 cm on the scale. The straight-line model cannot balance at all and the ' +
+          'balances where 33 mL/s leaves through the hole — about <b>20 cm</b> on the scale. The straight-line model cannot balance at all and the ' +
           'proportional one settles in the wrong place: a better fit on the first run did not prove them, the new run did.' }
     ],
 
