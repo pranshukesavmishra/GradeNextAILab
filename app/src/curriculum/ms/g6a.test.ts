@@ -185,7 +185,9 @@ describe("6A-2 The Draining Tank — the audit", () => {
   const M = engine.InsightLab.models["g6a-draining-tank"] as unknown as {
     vessel: (s: number, d: number, h: number) => C; advance: (V: C, dt: number, fx: unknown, fl: unknown, q: number) => C; ALL: Record<string, boolean>; drainTime: (d: number, h: number, fx: unknown, s?: number) => number;
     halfTime: (d: number, h: number, fx: unknown, s?: number) => number | null; steadyLevel: (d: number, q: number, fx: unknown) => number; towerModel: (p: Record<string, unknown>) => { dry: number | null }; BASE: () => Record<string, unknown>;
+    fit: (f: string, d: unknown[], zo: number) => { random: boolean }; realUse: (t: number, p: Record<string, unknown>) => number; fasterOf: (p: Record<string, unknown>) => number;
   };
+  const def = defs.find((d) => d.id === "g6a-draining-tank")!;
   const FL = { tap: true, drain: true, leak: true, evap: true };
 
   it("loses no water: in − out = stored, with every valve open", () => {
@@ -209,6 +211,28 @@ describe("6A-2 The Draining Tank — the audit", () => {
     const V = M.vessel(1, 6, 0.5); for (let i = 0; i < 9000; i++) M.advance(V, 0.1, M.ALL, { tap: true, drain: true, leak: false, evap: true }, 1 / 60000);
     expect(V.h).toBeCloseTo(M.steadyLevel(6, 1 / 60000, M.ALL), 2);
     const cd = M.halfTime(6, 0.05, M.ALL, 10), full = M.halfTime(6, 0.5, M.ALL)!; expect(cd == null || full / cd < 4).toBe(true);
+  });
+
+  it("tells the right shape from the wrong ones at every hole and start level the sliders allow", { timeout: 60000 }, () => {
+    const d = def as unknown as { params: Record<string, unknown>; setup: (S: unknown) => void; step: (S: unknown, dt: number) => void };
+    for (const dmm of [3, 5, 6, 8, 10]) for (const h0 of [12, 30, 50, 58]) {
+      const S = { p: Object.assign({}, d.params, { setup: "revise", dmm, h0 }), t: 0, cam: null } as unknown as { col: C; data: unknown[] };
+      d.setup(S); for (let k = 0; k < 9000 && S.col.stall == null; k++) d.step(S, 0.05);
+      expect(M.fit("sqrt", S.data, 0.01).random).toBe(true);
+      if (h0 >= 30) { expect(M.fit("const", S.data, 0.01).random).toBe(false); expect(M.fit("prop", S.data, 0.01).random).toBe(false); }
+    }
+  });
+
+  it("explains nearly all of the town's missing water with the leaks: within ten minutes once they are in", () => {
+    const p = M.BASE(), real = (() => { let V = Math.PI * 36 * 10, t = 0; while (V > 0) { V -= M.realUse(t, p) / 60; t += 1 / 60; } return t; })();
+    expect(Math.abs(M.towerModel(Object.assign({}, p, { leakModel: true })).dry! - real) * 60).toBeLessThan(10);
+    expect((M.towerModel(p).dry! - real) * 60).toBeGreaterThan(90);
+  });
+
+  it("shows each bench result in 8 to 30 seconds on screen at the opening settings", () => {
+    expect(M.halfTime(6, 0.5, M.ALL)! / M.fasterOf({ setup: "scale" })).toBeLessThan(30);
+    expect(M.drainTime(6, 0.5, M.ALL) / M.fasterOf({ setup: "revise" })).toBeLessThan(30);
+    expect(M.drainTime(6, 0.5, M.ALL) / M.fasterOf({ setup: "revise" })).toBeGreaterThan(8);
   });
 
   it("empties the tower sooner for a bigger town, and never before the water is used", () => {

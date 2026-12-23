@@ -765,7 +765,7 @@
   ];
   const is = v => S => S.p.setup === v;
   // the tank's parts are the experiment in these set-ups; in the shoal only the rules, the fish and the lamp are
-  const tankRun = S => S.p.setup !== 'zoom' && S.p.setup !== 'shoal';
+  const tankRun = S => !['zoom', 'shoal', 'sealed'].includes(S.p.setup);
   const among = (...v) => S => v.includes(S.p.setup);
 
   /* ---------------- predict first, then words (GL3_GUIDE §7) ---------------- */
@@ -892,7 +892,8 @@
           { value: 'warm', label: 'Why is the room warmer?' }] } ] },
       { group: 'Sealed sphere', when: is('sealed'), items: [
         { key: 'window', label: 'Window blind open', min: 0, max: 400, step: 10, unit: '%', fmt: v => (v / 4).toFixed(0) },
-        { key: 'shrimp', label: 'Shrimp in each sphere', min: 0, max: 10, step: 1, fmt: v => v.toFixed(0), restructure: true } ] },
+        { key: 'roomT', label: 'Room temperature', min: 10, max: 35, step: 0.5, unit: '°C', fmt: v => v.toFixed(1) },
+        { key: 'shrimp', label: 'Shrimp in each globe', min: 0, max: 10, step: 1, fmt: v => v.toFixed(0), restructure: true } ] },
       { group: 'Tracer', when: is('trace'), items: [
         { key: 'tracer', type: 'select', label: 'Follow', restructure: false, onChange: S => initTracers(S),
           options: [{ value: 'carbon', label: 'Carbon atoms' }, { value: 'energy', label: 'Joules of light' }] },
