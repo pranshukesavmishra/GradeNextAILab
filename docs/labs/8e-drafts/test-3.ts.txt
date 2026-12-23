@@ -1,0 +1,31 @@
+
+describe("8E-3 Orbits — the models", () => {
+  const L = engine.InsightLab.models["g8e-orbits"] as Any, M = L.M();
+  const near = (v: number, w: number, tol: number) => expect(Math.abs(v - w)).toBeLessThanOrEqual(tol);
+
+  it("sends the Moon straight on when the pull is cut, and keeps its speed of about 1.02 km/s", () => {
+    const h = M.holdInit({ sys: "moon" });
+    near(h.kms, 1.02, 0.01);
+    const v = h.kms;
+    M.holdCut(h, 0);
+    M.holdStep(h, 5 * 86400);
+    near(h.kms, v, 1e-9);
+  });
+
+  it("puts a level shot from 200 km into orbit at 7.79 km/s, lets 6 km/s fall and 11.6 km/s leave", () => {
+    expect(M.shot(200, 6, 0).kind).toBe("falls");
+    expect(M.shot(200, 7.79, 0).kind).toBe("round");
+    near(M.shot(200, 7.79, 0).lapMin, 88.4, 1.5);
+    expect(M.shot(200, 11.6, 0).kind).toBe("leaves");
+  });
+
+  it("leaves 89 % of ground gravity at the height of the Space Station", () => near(M.grav(400) / M.grav(0), 0.885, 0.005));
+
+  it("gives Sun and Jupiter equal pulls and shares the speed by mass", () => {
+    const q = M.pair(1);
+    near(q.jupKms / q.sunKms, 1047, 6);
+    expect(M.setsToTip()).toBeGreaterThan(700);
+  });
+
+  it("takes the Sun round the galaxy in about 220 million years", () => near(M.galLap(26700), 218, 8));
+});
