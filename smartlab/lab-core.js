@@ -851,7 +851,10 @@ window.InsightLab = (function () {
         const b = miniBtn(p.name, () => {
           Object.assign(S.p, p.params);
           if (def.setup) def.setup(S);
-          askNow(); buildControls(host); syncUI();
+          /* an idea that asks the very question the student has just answered is one more way to test it: the guess stands */
+          const A = R.ask, same = A && A.P && A.state === 'run' && (!su || String(S.p.setup) === A.key) && askSig(A.P) === A.sig;
+          if (same) { leaveStep(); showPlaying(true); drawAsk(); } else askNow();
+          buildControls(host); syncUI();
         }, 'preset');
         pr.appendChild(b);
         // Grades 3–8: only the ideas that belong to the experiment on the stage
@@ -1278,29 +1281,31 @@ window.InsightLab = (function () {
         'Build a table the way you would in a real practical.'));
       return;
     }
-    const cols = R.log[0].cols;
-    const tbl = el('table', 'logtable');
-    const thead = el('thead');
-    const hr = el('tr');
-    hr.appendChild(el('th', null, '#'));
-    cols.forEach(c => hr.appendChild(el('th', null, c)));
-    thead.appendChild(hr); tbl.appendChild(thead);
-    const tb = el('tbody');
-    R.log.slice().reverse().forEach((row, i) => {
-      const tr = el('tr');
-      tr.appendChild(el('td', 'logn', String(R.log.length - i)));
-      row.vals.forEach(v => tr.appendChild(el('td', null, v)));
-      tb.appendChild(tr);
+    /* one table for each experiment, the newest first: tabs show different readouts, and a number never stands under another one's name */
+    const books = new Map(), scroll = el('div', 'logscroll');
+    R.log.slice().reverse().forEach(row => { const k = row.tab + '|' + row.cols.join('|'); if (!books.has(k)) books.set(k, []); books.get(k).push(row); });
+    books.forEach(rows => {
+      const tbl = el('table', 'logtable'), thead = el('thead'), hr = el('tr'), tb = el('tbody');
+      if (rows[0].tab) scroll.appendChild(el('div', 'logtab', rows[0].tab));
+      hr.appendChild(el('th', null, '#'));
+      rows[0].cols.forEach(c => hr.appendChild(el('th', null, c)));
+      thead.appendChild(hr); tbl.appendChild(thead);
+      rows.forEach(row => {
+        const tr = el('tr');
+        tr.appendChild(el('td', 'logn', String(row.n)));
+        row.vals.forEach(v => tr.appendChild(el('td', null, v)));
+        tb.appendChild(tr);
+      });
+      tbl.appendChild(tb); scroll.appendChild(tbl);
     });
-    tbl.appendChild(tb);
-    const scroll = el('div', 'logscroll');
-    scroll.appendChild(tbl);
     host.appendChild(scroll);
   }
   function recordRow() {
     const data = R.lastReadouts || [];
     if (!data.length) return;
+    const at = R.nodes.xtabs && setupOption(R.def, R.S.p.setup);
     R.log.push({
+      n: (R.log.length ? R.log[R.log.length - 1].n : 0) + 1, tab: at ? at.label : '',
       cols: data.map(d => d.label.replace(/\s*[=·].*$/, '')),
       vals: data.map(d => d.value + (d.unit ? ' ' + d.unit : ''))
     });
