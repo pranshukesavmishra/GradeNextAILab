@@ -9,7 +9,7 @@ export const LABS_8F: MsLab[] = [
       { value: "change", label: "Change one letter", teaches: ["F1.1"] },
       { value: "outcomes", label: "Good, bad or neither?", teaches: ["F1.2"] },
       { value: "source", label: "Before the need, or because of it?", teaches: ["F1.4"] },
-      { value: "neutral", label: "Why most changes do nothing", teaches: ["F1.3"] },
+      { value: "neutral", label: "Which bead can you spare?", teaches: ["F1.3"] },
       { value: "trace", label: "Trace a trait to its letter", teaches: ["F1.5"] },
     ],
   },
