@@ -14,5 +14,7 @@
   "6E-2": { "id": "g6e-circulation", "file": "sims-g6e-2.js", "also": ["art-g6e.js"] },
   "6E-3": { "id": "g6e-generation", "file": "sims-g6e-3.js", "also": ["art-g6e.js", "art-g6e-life.js"] },
   "6E-4": { "id": "g6e-nurture", "file": "sims-g6e-4.js", "also": ["art-g6e.js", "art-g6e-life.js"] },
-  "6E-5": { "id": "g6e-heredity", "file": "sims-g6e-5.js", "also": ["art-g6e-gene.js"] }
+  "6E-5": { "id": "g6e-heredity", "file": "sims-g6e-5.js", "also": ["art-g6e-gene.js"] },
+  "8C-2": { "id": "g8c-magnets", "file": "sims-g8c-2.js", "also": ["sims-g8c-12.js"] },
+  "8C-3": { "id": "g8c-gravity-fields", "file": "sims-g8c-3.js", "also": ["sims-g8c-13.js"] }
 }
