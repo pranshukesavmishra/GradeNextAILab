@@ -954,14 +954,14 @@ describe("6A-3 Earth's Four Spheres — the five experiments", () => {
 describe("6A-3 Earth's Four Spheres — every tab, worked as a student would", () => {
   type Run = { p: Record<string, unknown>; t: number };
   const lab = defs.find((d) => d.id === "g6a-four-spheres") as unknown as { params: object; presets: { name: string; params: object }[]; walkthrough: { title: string; params: object }[]; setup: (S: Run) => void; step: (S: Run, dt: number) => void; readouts: (S: Run) => { label: string; value: string; hint?: string }[];
-    equation: (S: Run) => string; plain: (S: Run) => string; predict: Record<string, { ask: (S: Run) => string; options: { v: string }[]; done: (S: Run) => boolean; answer: (S: Run) => string; why: (S: Run) => string }>; problems: { params: object; measure: (S: Run) => number; working: string }[] };
+    equation: (S: Run) => string; plain: (S: Run) => string; predict: Record<string, { ask: (S: Run) => string; options: { v: string }[] | ((S: Run) => { v: string }[]); done: (S: Run) => boolean; answer: (S: Run) => string; why: (S: Run) => string }>; problems: { params: object; measure: (S: Run) => number; working: string }[] };
   const open = (p: object) => { const S = { p: Object.assign({}, lab.params, p), t: 0 } as Run; lab.setup(S); return S; };
   const run = (S: Run, max = 40) => { let t = 0; const P = lab.predict[S.p.setup as string]; while (t < max && !P.done(S)) { lab.step(S, 0.05); t += 0.05; } return t; };
 
   it("has a number, never NaN, before and after every preset and guided step, and a verdict among its options within 32 seconds", { timeout: 60000 }, () => {
     for (const q of [...lab.presets, ...lab.walkthrough]) {
       const S = open(q.params), P = lab.predict[S.p.setup as string], all = () => lab.readouts(S).map((r) => r.label + r.value + (r.hint ?? "")).join() + lab.equation(S) + lab.plain(S) + P.ask(S); expect(all()).not.toMatch(/NaN|undefined|Infinity|null/);
-      const t = run(S); expect(t, JSON.stringify(q.params)).toBeLessThan(32); expect(t).toBeGreaterThan(7); expect(P.options.map((o) => o.v)).toContain(P.answer(S)); expect(all() + P.why(S)).not.toMatch(/NaN|undefined|Infinity|null/);
+      const t = run(S); expect(t, JSON.stringify(q.params)).toBeLessThan(32); expect(t).toBeGreaterThan(7); expect((typeof P.options === "function" ? P.options(S) : P.options).map((o) => o.v)).toContain(P.answer(S)); expect(all() + P.why(S)).not.toMatch(/NaN|undefined|Infinity|null/);
     }
   });
 
@@ -973,6 +973,19 @@ describe("6A-3 Earth's Four Spheres — every tab, worked as a student would", (
 
   it("keeps the answer out of the readouts until the run is over", () => {
     for (const setup of ["geo", "atmo", "bio", "hydro", "links"]) { const S = open({ setup }); for (let i = 0; i < 40; i++) lab.step(S, 0.05); const r = lab.readouts(S).map((q) => q.label + "=" + q.value).join(" | "); if (setup === "geo") expect(r).toContain("Side-to-side wave (S)=—"); if (setup === "bio") expect(r).toMatch(/Dome A=— \| Dome B=—/); }
+  });
+
+  it("names all four spheres in what every student reads", () => {
+    const S = (setup: string) => lab.plain(open({ setup })); expect(S("geo")).toMatch(/geosphere.*crust.*mantle.*core/); expect(S("hydro")).toMatch(/hydrosphere/); expect(S("atmo")).toMatch(/atmosphere/); expect(S("bio")).toMatch(/biosphere/); expect(S("links")).toMatch(/atmosphere.*hydrosphere.*biosphere/);
+  });
+
+  it("lets a real event run on through the spheres, against an Earth that goes on as now", () => {
+    const a = open({ setup: "links", event: "stop" }), b = open({ setup: "links", event: "double" }), P = lab.predict.links; run(a); run(b); expect(P.answer(a)).toBe("down"); expect(P.answer(b)).toBe("up"); expect(P.why(a)).toMatch(/from 30 to 24/); expect(lab.readouts(a).find((r) => r.label === "Year")!.value).toBe("2060");
+    expect(Number(lab.readouts(a).find((r) => r.label === "In your air")!.value)).toBeLessThan(Number(lab.readouts(a).find((r) => r.label === "In the other air")!.value));
+  });
+
+  it("keeps the guess of the ball's width once the water has started to rise", () => {
+    const S = open({ setup: "hydro", ring: 1500 }), g = () => lab.readouts(S).find((r) => /guess/.test(r.label))!; lab.step(S, 0.05); S.p.ring = 60; run(S); expect(g().value).toBe("1,500"); expect(g().hint).toMatch(/too wide/);
   });
 
   it("moves whole cubes and never loses one", () => {
