@@ -15,12 +15,12 @@ const blocks = src => { const out = [], re = /^describe\(/gm; let m; while ((m =
 const tidy = T => { for (;;) { const one = [...T.matchAll(/^type (\w+) = .*;\n/gm)].find(m => (T.match(new RegExp('\\b' + m[1] + '\\b', 'g')) || []).length < 2); if (!one) return T.replace(/\n{3,}/g, '\n\n'); T = T.replace(one[0], ''); } };
 for (const [code, h] of Object.entries(held)) {
   const unit = 'g' + code.split('-')[0].toLowerCase(), list = 'app/src/curriculum/ms/' + unit + '.ts', tests = 'app/src/curriculum/ms/' + unit + '.test.ts', was = show(live, 'smartlab/' + h.file), tag = f => '<script src="' + f + '"></script>\n';
-  let L = fs.readFileSync(list, 'utf8'); const at = entry(L, h.id), old = show(live, list) || '', from = entry(old, h.id); if (!at) throw new Error(code + ': no list entry');
+  let L = fs.readFileSync(list, 'utf8'); const at = entry(L, h.id), old = show(live, list) || '', from = entry(old, h.id); if (!at && was) throw new Error(code + ': no list entry');      // a lab just begun may not be in the list yet
   if (was && !html.includes(tag(h.file))) throw new Error(code + ': ' + h.file + ' is not in index.html');
   if (was) {
     fs.writeFileSync('smartlab/' + h.file, was); L = L.slice(0, at[0]) + old.slice(...from) + L.slice(at[1]); touched.add('smartlab/' + h.file);
     for (const f of h.also || []) { fs.writeFileSync('smartlab/' + f, show(live, 'smartlab/' + f)); touched.add('smartlab/' + f); if (!html.includes(tag(f))) html = html.replace(tag(h.file), tag(f) + tag(h.file)); }
-  } else { L = L.slice(0, at[0]) + L.slice(at[1]); html = html.replace(tag(h.file), ''); fs.unlinkSync('smartlab/' + h.file); touched.add('smartlab/' + h.file); for (const f of h.also || []) { html = html.replace(tag(f), ''); fs.unlinkSync('smartlab/' + f); touched.add('smartlab/' + f); } }
+  } else { if (at) L = L.slice(0, at[0]) + L.slice(at[1]); html = html.replace(tag(h.file), ''); fs.unlinkSync('smartlab/' + h.file); touched.add('smartlab/' + h.file); for (const f of h.also || []) { html = html.replace(tag(f), ''); fs.unlinkSync('smartlab/' + f); touched.add('smartlab/' + f); } }
   fs.writeFileSync(list, L); touched.add(list);
   /* the tests: whatever speaks of a held lab goes, and the live lab's own tests come back */
   let T = fs.readFileSync(tests, 'utf8'); for (const b of blocks(T).reverse()) if (b.title.includes(code)) T = T.slice(0, b.a) + T.slice(b.b);
@@ -28,5 +28,7 @@ for (const [code, h] of Object.entries(held)) {
   T = tidy(T); fs.writeFileSync(tests, T); touched.add(tests);
   console.log(code + '  ' + h.id + (was ? '  held: the live version stays' : '  held: not on the site yet'));
 }
+/* every script in smartlab/ is shipped to students: one that no page loads is a draft that strayed in */
+const stray = fs.readdirSync('smartlab').filter(f => f.endsWith('.js') && !html.includes('"' + f + '"')); if (stray.length) throw new Error('no page loads ' + stray.join(', '));
 fs.writeFileSync('smartlab/index.html', html); git('add', '--', ...touched);
 console.log('\nlabs that change on the live site:\n' + git('diff', '--cached', '--stat', live, '--', 'smartlab/sims-*'));
