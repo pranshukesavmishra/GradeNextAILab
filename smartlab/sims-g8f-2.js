@@ -25,6 +25,25 @@
   /* Lab 8F-2 "The Fossil Record" — model only, no drawing, no DOM.
    * Deterministic: no Date, no Math.random, no Float32Array.
    * Every published number is listed with its source in sources-2.md.
+   *
+   * REVISED 2026-12-23 after a data review. Five faults fixed, each of which
+   * had reached a student:
+   *   1 the units' ages were read from the span the database dates their FINDS
+   *     to, which gave the Hermit a 107 Myr range and printed ages that ran
+   *     backwards at 8 of the 17 boundaries. AGE_LIT now carries a published
+   *     range for all 18 units, and spanOf() uses them too.
+   *   2 PBDB nests Synapsida inside Osteichthyes, so 70 cynodont, dicynodont
+   *     and mammaliaform records in 5 units were binned as FISH. New group
+   *     letter 'y', mammal relatives; see SYNAPSID_ORDERS.
+   *   3 FIRST_APPEARANCES was the database pull drawn as fact; five of its ten
+   *     rows were wrong, one of them contradicting this lab's own 8F-2 c.
+   *     Every row now has a src, and disputed rows a caveat.
+   *   4 the published cross-check the sheet asks for was missing, and the
+   *     sheet misquotes its own source. See END_PERMIAN_CHECK.
+   *   5 the mud gauge was reading a scene-space drawing constant, so it said
+   *     9.5 cm and 528 layers where the clock said 100,000 years — out by
+   *     190x. Use mudGauge(); the varve rate now cites Bradley 1929, which
+   *     also settles what LAKE used to call an open question.
    * window.InsightLab.models.g8fFossil
    *
    * Parts in this file:
@@ -65,24 +84,68 @@
 
     // =============================================================== part 1
     /* Fossil Lake, Wyoming (Green River Formation, about 52 million years old).
-     * Varve thickness is worked out from a published lamina count: a unit
-     * bounded by two 2 cm tuffs holds up to 1,661 laminae in 30 cm at the basin
-     * margin and as few as 1,238 in 10 cm at the basin centre
-     * (Church & Buchheim 2002, GSA Abstracts with Programs 34:321, paper 45063).
-     *   300 mm / 1,661 = 0.18 mm a lamina   <- the number the sheet uses
-     *   100 mm / 1,238 = 0.08 mm a lamina
-     * Whether ONE lamina is one year is not settled: the same unit holds
-     * different numbers of laminae at different places, which is the point of
-     * that abstract. If a year is a PAIR (one pale, one dark), the rate is
-     * twice this. Both readings are carried below.                          */
+     * PRIMARY SOURCE, read: Bradley, W.H., 1929, "The varves and climate of the
+     * Green River epoch", USGS Professional Paper 158-E, p. 87-110. From its
+     * abstract and its section on the varved rocks:
+     *   "The average thickness of the varves, weighted according to the quantity
+     *    of each type of rock in the formation, is about 0.18 millimeter."
+     *   "One type of varve predominates. This consists of a PAIR of laminae, one
+     *    of which is distinctly richer in organic matter than the other."
+     *   "The average thickness of 268 varves measured in four different beds of
+     *    organic marlstone from localities in Colorado and Wyoming is 0.167
+     *    millimeter."   <- the organic marlstone is the rock that holds the fish
+     *
+     * THIS SETTLES WHAT THIS MODEL USED TO CALL AN OPEN QUESTION. The earlier
+     * comment here said "whether ONE lamina is one year is not settled" and
+     * carried `laminaePerYear: 1`. Bradley is explicit: one varve = one year =
+     * one PAIR of laminae, and 0.18 mm is the thickness of the PAIR. So
+     * 0.18 mm a year is right as this lab uses it, and `laminaePerVarve: 2`
+     * replaces the guess.
+     *
+     * Church & Buchheim 2002 (GSA Abstracts with Programs 34(6):321, paper
+     * 45063) is demoted to a caveat: it is a conference abstract, and what it
+     * actually shows is that lamina COUNTS between the same two tuffs differ
+     * from place to place — a caveat on the rate, not the rate itself.      */
     var LAKE = {
-      varveMm: 0.18,                 // one lamina, basin margin
-      varveMmCentre: 0.08,           // one lamina, basin centre
-      laminaePerYear: 1,             // the lab's assumption; 2 is the couplet reading
-      varveSrc: 'Church & Buchheim 2002, GSA Abstracts with Programs 34(6):321 (paper 45063): ' +
-        '1,661 laminae in 30 cm at the margin, 1,238 in 10 cm at the centre, between the same two tuffs',
+      varveMm: 0.18,                 // one varve = one year = one pair of laminae
+      varveMmMarlstone: 0.167,       // the organic marlstone beds that hold the fish
+      varveMmMin: 0.014,             // richest oil shale
+      varveMmMax: 9.8,               // fine-grained limy sandstone
+      /* kept from the earlier reading, and still the slowest rate the lab can
+       * cite: 100 mm / 1,238 laminae at the basin centre (Church & Buchheim
+       * 2002). It is a LAMINA thickness, not a varve thickness — see
+       * varveCaveat — so it is not comparable with varveMm above. */
+      varveMmCentre: 0.08,
+      laminaePerVarve: 2,            // Bradley 1929: a varve is a pair of laminae
+      varveSrc: 'Bradley, W.H., 1929, "The varves and climate of the Green River epoch", ' +
+        'USGS Professional Paper 158-E, p. 87-110: "The average thickness of the varves, ' +
+        'weighted according to the quantity of each type of rock in the formation, is about ' +
+        '0.18 millimeter"; "One type of varve predominates. This consists of a pair of ' +
+        'laminae". For the organic marlstone that holds the fish: "The average thickness of ' +
+        '268 varves measured in four different beds of organic marlstone from localities in ' +
+        'Colorado and Wyoming is 0.167 millimeter"',
+      varveCaveat: 'Church & Buchheim 2002, GSA Abstracts with Programs 34(6):321 (paper ' +
+        '45063), count 1,661 laminae in 30 cm at the basin margin and 1,238 in 10 cm at the ' +
+        'centre between the same two tuffs — the counts differ from place to place, so no one ' +
+        'rate is right everywhere in the lake',
       fishLayerM: 1.8,               // the "split fish layer"
       fishLayerSrc: 'the split fish layer of the Fossil Butte Member, laminated lime mud about 6 ft (1.8 m) thick',
+      /* 1.8 m at the published mean rate. COMPUTED, not quoted: 1800 / 0.18.
+       * The sheet's "roughly 4,000 years" for this layer could NOT be sourced —
+       * the 6 ft / 4,000 year pairing appears only in a tertiary source, with
+       * no citation attached, while the 0.18 mm beside it cites Bradley 1929.
+       * 4,000 years for 1.8 m would require 0.45 mm a year: inside Bradley's
+       * published range (0.014-9.8 mm) but not his mean, and nothing published
+       * points at that rate for this layer. So the thickness stands and the
+       * duration is recomputed. McGrew 1975 (NPS Occasional Paper 3, quoting
+       * Bradley 1948:645) confirms the fish layer is varved marlstone in which
+       * "each varve or annual deposit" is a year, which is the rule used here. */
+      fishLayerYears: 10000,
+      fishLayerYears_computed: true,
+      fishLayerYearsNote: 'computed from the published thickness and the published mean rate ' +
+        '(1.8 m / 0.18 mm a year = 10,000 years); about 10,800 years at the 0.167 mm measured ' +
+        'for organic marlstone specifically. The sheet\'s "roughly 4,000 years" has no source ' +
+        'I could find and is not consistent with either rate',
       ageMa: 52, depthM: 20,
       floatAboveC: 16,
       floatSrc: 'Elder & Smith 1988, Palaeogeogr Palaeoclimatol Palaeoecol 62:577: above about 16 C ' +
@@ -170,6 +233,65 @@
       return Math.round(metres * 1000 / (mmPerLamina || LAKE.varveMm));
     }
 
+    /* THE MUD GAUGE. One call that gives the stage every number it needs about
+     * the mud, so the clock and the mud gauge cannot tell two different stories
+     * about the same run.
+     *
+     * What went wrong before: the stage computed its own thickness as
+     *     Math.min(LK.mud, mudOverM(p, years))
+     * where LK.mud = 0.095 is a SCENE-SPACE height for the mud box (the lake is
+     * drawn 0.60 x 0.30 of stage, not of lake). That drawing cap then went into
+     * both instruments, so 100,000 years at 0.18 mm a year read "9.5 cm" and
+     * "528 layers" instead of 18.0 m and 100,000. 18 / 0.095 = 189.5 — the 190x.
+     * And the layer count was passed the CONSTANT LAKE.varveMm, so a student who
+     * set a different mud rate still got 528.
+     *
+     * The invariant this function keeps, at every rate and every run length the
+     * controls allow: VARVES === YEARS. A varve is a year (Bradley 1929), so
+     * counting layers and reading the clock must give the same answer. That is
+     * the whole point of the set-up, and it is what the sheet's problem asks.
+     *
+     * THE CAP IS REAL, AND IT IS THE LAKE, NOT THE DRAWING. A 20 m lake cannot
+     * hold 18 m of mud and stay a lake, and at 5 mm a year — the top of this
+     * lab's own control range — 100,000 years is 500 m of mud, which is not a
+     * lake at all. So cap at LAKE.depthM and SAY so (CAP_SAY). Scene-space
+     * clamping stays in the drawing code, where `sceneHeight` serves it, and
+     * never reaches a gauge.
+     *
+     *   p     {rate}  mm a year, the student's dial
+     *   years run length
+     *   opt   {depthM, sceneMax} both optional                              */
+    var CAP_SAY = 'The mud has filled the lake. In a real basin the floor sinks as the mud ' +
+      'piles up, which is how the Green River beds got to be hundreds of metres thick — this ' +
+      'lake does not sink, so it stops here. The clock keeps running; the gauge does not.';
+    var CAP_SAY_SHORT = 'The mud has filled the lake. A real basin sinks as it fills; this one ' +
+      'does not, so the gauge stops here while the clock runs on.';
+
+    function mudGauge(p, years, opt) {
+      var o = opt || {};
+      var rate = p.rate;
+      var depthM = o.depthM === undefined ? LAKE.depthM : o.depthM;
+      var sceneMax = o.sceneMax === undefined ? 0.095 : o.sceneMax;
+      var trueM = mudOverM(p, years);
+      var capped = trueM > depthM;
+      var shownM = capped ? depthM : trueM;
+      var varves = rate > 0 ? laminaePairs(shownM, rate) : 0;
+      return {
+        metres: shownM,                 // what the gauge reads, in metres of LAKE
+        trueMetres: trueM,              // what it would read with no cap
+        text: shownM >= 1 ? shownM.toFixed(1) : (shownM * 100).toFixed(1),
+        unit: shownM >= 1 ? 'm' : 'cm',
+        varves: varves,                 // === years whenever the cap has not bitten
+        laminae: varves * LAKE.laminaePerVarve,
+        sub: varves.toLocaleString('en') + (varves === 1 ? ' layer' : ' layers'),
+        capped: capped,
+        say: capped ? CAP_SAY : null,
+        sayShort: capped ? CAP_SAY_SHORT : null,
+        // for the drawing only: how tall to make the box on the stage
+        sceneHeight: Math.min(sceneMax, shownM / depthM * sceneMax)
+      };
+    }
+
     /* Mud squeezed to rock. ESTIMATE: no published mud-to-shale thickness
      * factor was found, so it is computed from porosity, which is published:
      * thickness ratio = (1 - porosity when laid down) / (1 - porosity in rock).
@@ -196,30 +318,73 @@
      * A FIND is one database record (one kind reported from one place), never
      * one bone. Ages are the span the database dates those finds to; the rock
      * unit's own age and thickness come from Macrostrat (macrostrat.org/api,
-     * same date), which is a compilation of published columns.             */
+     * same date), which is a compilation of published columns.
+     *
+     * TEMPLE BUTTE AND COCONINO HOLD 0 FINDS, NOT 1. Their frozen CSVs contain
+     * one line reading "THIS REQUEST RETURNED NO RECORDS" — the API saying the
+     * query matched nothing — and that message line had been counted as a
+     * fossil find and binned as 'other'. A dig there always found nothing (the
+     * dig draws from `kinds`, which was empty), but the stage's group tally
+     * showed one 'other' find that does not exist, in the two units whose whole
+     * job is to be the honest zero. Corrected against the CSVs.            */
     var PULLED_ON = '2026-12-23';
+    /* GROUP LETTERS. Derived from the pull's `class`, EXCEPT that the four
+     * PBDB orders in SYNAPSID_ORDERS below are taken from `order` instead:
+     * PBDB nests Synapsida inside Osteichthyes (bony vertebrates), so `class`
+     * reads "Osteichthyes" for cynodonts, dicynodonts and mammaliaforms and
+     * only `order` carries the real group. Reading `class` alone filed 70
+     * records in 5 units as FISH: Kayentatherium, Dinnebitodon, Oligokyphus,
+     * Morganucodon, Dinnetherium and Brasilichnium (Kayenta); Placerias,
+     * Kataigidodon, Kraterokheirodon, Pentasauropus and Colognathus (Chinle);
+     * Therapsipus (Moenkopi); Brasilichnium (Navajo); Docodon and
+     * Cifellilestes (Morrison).
+     *   They go to 'y', not 'm': Placerias is a dicynodont and Kayentatherium a
+     * tritylodont, neither a mammal. Keeping 'm' = PBDB class Mammalia exactly
+     * also leaves the cliff's mammal counts where the data put them, and gives
+     * the truer story: mammal RELATIVES appear low in the cliff and true
+     * mammals at the Morrison.
+     *   Colognathus is in 'y' because that is where PBDB files it; it was
+     * described as a fish and is now usually read as an archosauromorph. It is
+     * not a fish either way.                                                */
+    var SYNAPSID_ORDERS = {
+      Cotylosauria: 1,          // tritylodontid + traversodontid cynodonts, Haramiyidae
+      Kannemeyeriiformes: 1,    // Placerias, a dicynodont
+      Dicynodontia: 1,          // Pentasauropus and Therapsipus trackways
+      Morganucodonta: 1,        // Morganucodon, Dinnetherium, Cifellilestes
+      Docodonta: 1              // Docodon
+    };
     var GROUP_NAMES = {
       t: 'trilobites', s: 'shells', a: 'ammonites and their kin', c: 'sea lilies',
       e: 'sea urchins and their kin', k: 'corals', b: 'moss animals', r: 'reptiles',
       d: 'dinosaurs', m: 'mammals', p: 'amphibians', f: 'fish', l: 'plants',
-      i: 'insects', x: 'other arthropods', w: 'worms', v: 'birds', o: 'other'
+      i: 'insects', x: 'other arthropods', w: 'worms', v: 'birds', o: 'other',
+      y: 'mammal relatives'
     };
-    // what a coarse sieve throws away: the small-bodied kinds
-    var SMALL = { m: 1, p: 1, f: 1, i: 1, x: 1, w: 1, o: 1, l: 1 };
+    var GROUP_LONG = {
+      y: 'mammal relatives: cynodonts, dicynodonts and the first mammal-like animals'
+    };
+    /* what a coarse sieve throws away: the small-bodied kinds. 'y' is in because
+     * 53 of its 70 records are small (tritylodonts cat-sized, morganucodonts and
+     * docodonts mouse-sized) — but see SMALL_NOTES.y for the exception. */
+    var SMALL = { m: 1, p: 1, f: 1, i: 1, x: 1, w: 1, o: 1, l: 1, y: 1 };
+    var SMALL_NOTES = {
+      y: 'most mammal relatives here are small, but Placerias (11 finds in the Chinle) was ' +
+        'about 3 m long and a coarse sieve would still find it'
+    };
     var UNIT_ROWS = [
       ['Bright Angel', 515.3, 486.85, 518.0, 497.9, 'shale', 110, 18, 't10 s5 o2 e1', 'Nisusia:2s Hyolithes:2o Antagmus:1t Olenellus:1t Acrocephalops:1t Alokistocare:1t Anoria:1t Clavaspidella:1t Elrathia:1t Glossopleura:1t Glyphaspis:1t Pachyaspis:1t Gogia:1e Lingulella:1s Paterina:1s Dictyonina:1s'],
       ['Muav', 506.5, 486.85, 503.5, 491.1, 'limestone', 150, 45, 't34 s8 o3', 'Solenopleurella:7t Glyphaspis:6t Kootenia:5t Anoria:3t Hyolithes:3o Lingulella:3s Clavaspidella:3t Glossopleura:2t Paterina:2s Bolaspis:2t Alokistocare:1t Elrathia:1t Kochina:1t Parehmania:1t Ptarmigania:1t Solenopleura:1t Jamesella:1s Protoconchoides:1s Nisusia:1s'],
-      ['Temple Butte', null, null, 379.8, 358.9, 'limestone', 30, 1, 'o1', ''],
+      ['Temple Butte', null, null, 379.8, 358.9, 'limestone', 30, 0, '', ''],
       ['Redwall', 351.9, 342.9, 358.9, 335, 'limestone', 240, 6, 's6', 'Euomphalus:2s Straparollus_(Straparollus):1s Rhineoderma:1s Baylea:1s Pseudozygopleura:1s'],
       ['Hermit', 358.86, 251.902, 286.2, 280.1, 'shale', 312, 100, 'o60 l36 i4', 'Supaia:25o Callipteris:12l Walchia:8o Taeniopteris:4l Brachyphyllum:4l Brongniartites:4o Voltzia:4l Cyclocarpon:4o Sphenophyllum:3l Rivularites:3l Yakia:2o Neuropteridium:2l Spermopteris:2o Psygmophyllum:2o Ullmannia:2o Paleotaxites:2o Taxites:2l Pagiophyllum:2l Carpolithus:2o Eltovaria:2o Tupus:2i Scoyenia:1o Walpia:1o Hastimima:1o'],
-      ['Coconino', null, null, 285.8, 271.9, 'sandstone (dune)', 200, 1, 'o1', ''],
+      ['Coconino', null, null, 285.8, 271.9, 'sandstone (dune)', 200, 0, '', ''],
       ['Kaibab', 298.9, 251.902, 294.7, 251.9, 'limestone', 180, 641, 's447 b51 c38 t31 a24 f23 e13 k10 o4', 'Peniculauris:69s Bellerophon:16s Composita:15s Aviculopecten:15s Schizodus:14s Dyoros_(Dyoros):14s Archaeocidaris:13e Echinauris:13s Dyoros:13s Delaria:12t Squamularia:12s Plagioglypta:11s Derbyia:11s Euphemites:10s Rugatia:9s Bicorbis:9b Euomphalus:8s Glabrocingulum:8s Permophorus:8s Waagenoconcha:8s Astartella:7s Allorisma:7s Stearoceras:7a Meekella:7s Novoameura:7t Donaldospira:6s Orthonema:6s Anisopyge:6t Tainoceras:6a Spiriferina:6s Lophophyllum:6k Meekospira:5s Leptodesma:5s Kaibabvenator:5f Timaniella:4s Meekopora:4b Naticopsis:4s Cosmetodon:4s Nuculavus:4s Kaibabella:4s Myalina:4s Marginifera:4s Vidria:4t Glikmanius:4f Bransonella:4f Promytilus:3s Glyptospira:3s Worthenia:3s Bakevellia:3s Edmondia:3s Naiadopsis:3s Polidevcia:3s Prodentalium:3s Murchisonia:3s Nuculopsis:3s Aulametacoceras:3a Domatoceras:3a Bradyospira:3s Rhabdomeson:3b Girtypora:3b Neosaivodus:3f Lissochonetes:3s Pugnoides:3s Lepetopsis:2s Ptychomphalina:2s Retispira:2s Wilkingia:2s Girtyspira:2s Orthopinna:2s Manzanella:2s Sanguinolites:2s Acharax:2s Platyworthenia:2s Parallelodon:2s Solemya:2s Dictyoclostus:2s Metacoceras:2a Megactenopetalus:2f Stenodiscus:2b Fistulipora:2b Scaphellina:2s Nanoskalme:2f Kutorginella:2s Juresania:1s Glabrocingulum_(Glabrocingulum):1s Stegocoelia:1s Strianematina:1s Goniasma:1s Acanthopecten:1s Alula:1s Myalina_(Myalinella):1s Aclisina:1s Apachella:1s Sallya:1s Cylindritopsis:1s Warthia:1s Rimmyjimina:1s Soleniscus:1s Solenomorpha:1s Chonetes:1s Baylea:1s Nuculana:1s Euconospira:1s Pernotrochus:1s Hustedia:1s Phricodothyris:1s Wellerella:1s Pseudomonotis_(Trematiconcha):1s Streblotrypa:1b Altudoceras:1a Eoastarte:1s Heteropecten:1s Phestia:1s Planotectus:1s Heslerodus:1f Saivodus:1f Cymatochiton:1s Diablodontus:1f Spiriferellina:1s Ditomopyge:1t Productus:1s'],
-      ['Moenkopi', 250.8, 241.464, 251.9, 202.5, 'shale and siltstone', 350, 981, 's780 r56 c32 o29 e21 p21 f20 a18 l3 x1', 'Bakevellia:68s Promyalina:65s Leptochondria:62s Eumorphotis:45s Unionites:39s Permophorus:37s Protogusarella:34s Holocrinus:29c Nudirostralina:26s Coelostylina:23s Neoschizodus:23s Pleuronectites:22s Myalina_(Myalinella):20s Chartronella:18s Microconchus:18o Naticopsis:16s Worthenia:15s Lenticidaris:15e Chirotherium:13r Trigonodus:11s Omphaloptychia:10s Strobeus:9s Myalina:8s Naticopsis_(Naticopsis):8s Pseudocorbula:7s Rhynchosauroides:7r Obnixia:7s Battenizyga:6s Eocyclotosaurus:6p Entolioides:6s Myoconcha:6s Arizonasaurus:5r Abrekopsis:5s Myophoria:5s Heminajas:5s Miocidaris:4e Soleniscus:4s Zygopleura:4s Lingularia:4s Elegantinia:4s Ammorhynchus:4r Chlamys:4s Cylindrobullina:3s Germanonautilus:3a Therapsipus:3f Wellesaurus:3p Rotodactylus:3r Isochirotherium:3r Hybodus:2f Anisodontosaurus:2r Neritaria:2s Ampezzopleura:2s Pseudotritonium:2s Claraia:2s Crittendenia:2s Sinbadiella:2s Plagioglypta:2s Entolium:2s Pernopecten:2s Pleuronautilus:2a Rogerella:2o Arcomya:2s Pleuromya:2s Stanocephalosaurus:2p Quasicyclotosaurus:2p Synaptichnium:2r Moenkopia:2f Vigilius:2p Parallelodon:2s Rhynchonella:1s Boreosomus:1f Hadrokkosaurus:1p Rhadalognathus:1p Calamites:1l Wortheniella:1s Boutillieria:1s Ladinaticella:1s Natiria:1s Naticopsis_(Vernelia):1s Pachyomphalus:1s Omphaloptycha:1s Promathildia:1s Isocrinus:1c Mytilus:1s Costatoria:1s Diplochilus:1s Pseudomyoconcha:1s Hoernesia:1s Unicardium:1s Idahocolumbites:1a Ussurites:1a Discinisca:1s Placopsilina:1o Homomya:1s Modiolus:1s Pegmavalvula:1s Cosgriffius:1p Wasatchites:1a Parotosuchus:1p Procolophonichnium:1r Protopis:1s Sementiconcha:1s Grallator:1r Eubrontes:1r Kouphichnium:1o'],
-      ['Chinle', 237.0, 201.4, 242.3, 201.4, 'shale and siltstone', 130, 1021, 'r610 f192 p114 l30 d29 o27 s15 x4', 'Anaschisma:60p Leptosuchus:55r Typothorax:52r Calyptosuchus:36r Arganodus:36f Machaeroprosopus:33r Apachesaurus:26p Smilosuchus:20r Postosuchus:20r Araucarioxylon:17l Vancleavea:16r Shuvosaurus:14r Paratypothorax:13r Placerias:11f Poposaurus:11r Grallator:11r Revueltosaurus:10r Turseodus:8f Acaenasuchus:8r Triodus:7f Trilophosaurus:7r Desmatosuchus:6r Lasalichthys:6f Semionotus:6f Hesperosuchus:6r Rhynchosauroides:6r Chinlea:6f Zamites:5o Lonchidion:5f Cionichthys:5f Brachychirotherium:5r Rutiodon:5r Acrodus:5f Scutarx:4r Crosbysaurus:4r Lophionotus:4f Tecovasuchus:4r Equisetites:3l Podozamites:3o Australosomus:3f Reticulodus:3f Pseudotetrasauropus:3d Stagonolepis:3r Unio:3s Cladophlebis:2l Brachyphyllum:2l Ceratodus:2f Tanytrachelos:2r Krzyzanowskisaurus:2d Apatopus:2r Gwyneddichnium:2r Eubrontes:2r Antediplodon:2s Dromomeron:2r Doswellia:2r Kraterokheirodon:2f Hemicalypterus:2f Palacrodon:2r Tanaocrossus:2f Puercosuchus:2o Phlebopteris:1l Cynepteris:1o Pagiophyllum:1l Eoginkgoites:1l Nilssoniopteris:1o Dinophyton:1o Nilsonia:1l Selaginella:1l Dechellyia:1o Masculostrobus:1o Camposaurus:1r Parasuchus:1r Phoebodus:1f Gyrolepis:1f Chindesaurus:1d Tecovasaurus:1r Coelophysis:1r Lepidotes:1f Pentasauropus:1f Triasamnicola:1s Barrancapus:1d Lissodus:1f Acallosuchus:1r Colognathus:1f Protome:1r Pravusuchus:1r Rioarribasuchus:1r Uatchitodon:1r Adamanasuchus:1r Angistorhinus:1r Aricycas:1l Ancistronychus:1r Kataigidodon:1f Skybalonyx:1r Saurichthys:1f Eoanomoepus:1d Syntomiprosopus:1r Enoploclytia:1x Evazoum:1d Eosauropus:1d Funcusvermis:1p Microzemiotes:1r Eotephradactylus:1r Proganochelys:1r Sonselasuchus:1r'],
-      ['Kayenta', 201.4, 184.2, 200.0, 181.8, 'sandstone', 99, 238, 'r132 d52 f42 p6 o3 s2 x1', 'Scutellosaurus:23d Eubrontes:17r Dilophosaurus:13r Anomoepus:13d Grallator:12r Kayentachelys:12r Kayentatherium:10f Syntarsus:6r Kayentapus:6r Dinnebitodon:6f Oligokyphus:4f Edentosuchus:3r Eopneumatosuchus:2r Dilophosauripus:2r Sarahsaurus:2d Rhamphinion:1r Anchisauripus:1r Brasilichnium:1f Calsoyasuchus:1r Dinnetherium:1f Morganucodon:1f Kayentavenator:1r Eocaecilia:1p Prosalirus:1p Kayentasuchus:1r Unio:1s Batrachopus:1r Navajosphenodon:1r'],
-      ['Navajo', 205.7, 174.7, 204.6, 166.0, 'sandstone (dune)', 605, 121, 'r80 d32 f6 o2 s1', 'Grallator:24r Eubrontes:22r Anomoepus:15d Otozoum:7d Brasilichnium:4f Anchisauripus:3r Segisaurus:2r Navahopus:2d Batrachopus:2r Seitaad:1d Unio:1s Brachychirotherium:1r Eosauropus:1d Lacertipus:1r Kayentapus:1r Planolites:1o'],
+      ['Moenkopi', 250.8, 241.464, 251.9, 202.5, 'shale and siltstone', 350, 981, 's780 r56 c32 o29 e21 p21 a18 f13 y7 l3 x1', 'Bakevellia:68s Promyalina:65s Leptochondria:62s Eumorphotis:45s Unionites:39s Permophorus:37s Protogusarella:34s Holocrinus:29c Nudirostralina:26s Coelostylina:23s Neoschizodus:23s Pleuronectites:22s Myalina_(Myalinella):20s Chartronella:18s Microconchus:18o Naticopsis:16s Worthenia:15s Lenticidaris:15e Chirotherium:13r Trigonodus:11s Omphaloptychia:10s Strobeus:9s Myalina:8s Naticopsis_(Naticopsis):8s Pseudocorbula:7s Rhynchosauroides:7r Obnixia:7s Battenizyga:6s Eocyclotosaurus:6p Entolioides:6s Myoconcha:6s Arizonasaurus:5r Abrekopsis:5s Myophoria:5s Heminajas:5s Miocidaris:4e Soleniscus:4s Zygopleura:4s Lingularia:4s Elegantinia:4s Ammorhynchus:4r Chlamys:4s Cylindrobullina:3s Germanonautilus:3a Therapsipus:3y Wellesaurus:3p Rotodactylus:3r Isochirotherium:3r Hybodus:2f Anisodontosaurus:2r Neritaria:2s Ampezzopleura:2s Pseudotritonium:2s Claraia:2s Crittendenia:2s Sinbadiella:2s Plagioglypta:2s Entolium:2s Pernopecten:2s Pleuronautilus:2a Rogerella:2o Arcomya:2s Pleuromya:2s Stanocephalosaurus:2p Quasicyclotosaurus:2p Synaptichnium:2r Moenkopia:2f Vigilius:2p Parallelodon:2s Rhynchonella:1s Boreosomus:1f Hadrokkosaurus:1p Rhadalognathus:1p Calamites:1l Wortheniella:1s Boutillieria:1s Ladinaticella:1s Natiria:1s Naticopsis_(Vernelia):1s Pachyomphalus:1s Omphaloptycha:1s Promathildia:1s Isocrinus:1c Mytilus:1s Costatoria:1s Diplochilus:1s Pseudomyoconcha:1s Hoernesia:1s Unicardium:1s Idahocolumbites:1a Ussurites:1a Discinisca:1s Placopsilina:1o Homomya:1s Modiolus:1s Pegmavalvula:1s Cosgriffius:1p Wasatchites:1a Parotosuchus:1p Procolophonichnium:1r Protopis:1s Sementiconcha:1s Grallator:1r Eubrontes:1r Kouphichnium:1o'],
+      ['Chinle', 237.0, 201.4, 242.3, 201.4, 'shale and siltstone', 130, 1021, 'r610 f172 p114 l30 d29 o27 y20 s15 x4', 'Anaschisma:60p Leptosuchus:55r Typothorax:52r Calyptosuchus:36r Arganodus:36f Machaeroprosopus:33r Apachesaurus:26p Smilosuchus:20r Postosuchus:20r Araucarioxylon:17l Vancleavea:16r Shuvosaurus:14r Paratypothorax:13r Placerias:11y Poposaurus:11r Grallator:11r Revueltosaurus:10r Turseodus:8f Acaenasuchus:8r Triodus:7f Trilophosaurus:7r Desmatosuchus:6r Lasalichthys:6f Semionotus:6f Hesperosuchus:6r Rhynchosauroides:6r Chinlea:6f Zamites:5o Lonchidion:5f Cionichthys:5f Brachychirotherium:5r Rutiodon:5r Acrodus:5f Scutarx:4r Crosbysaurus:4r Lophionotus:4f Tecovasuchus:4r Equisetites:3l Podozamites:3o Australosomus:3f Reticulodus:3f Pseudotetrasauropus:3d Stagonolepis:3r Unio:3s Cladophlebis:2l Brachyphyllum:2l Ceratodus:2f Tanytrachelos:2r Krzyzanowskisaurus:2d Apatopus:2r Gwyneddichnium:2r Eubrontes:2r Antediplodon:2s Dromomeron:2r Doswellia:2r Kraterokheirodon:2y Hemicalypterus:2f Palacrodon:2r Tanaocrossus:2f Puercosuchus:2o Phlebopteris:1l Cynepteris:1o Pagiophyllum:1l Eoginkgoites:1l Nilssoniopteris:1o Dinophyton:1o Nilsonia:1l Selaginella:1l Dechellyia:1o Masculostrobus:1o Camposaurus:1r Parasuchus:1r Phoebodus:1f Gyrolepis:1f Chindesaurus:1d Tecovasaurus:1r Coelophysis:1r Lepidotes:1f Pentasauropus:1y Triasamnicola:1s Barrancapus:1d Lissodus:1f Acallosuchus:1r Colognathus:1y Protome:1r Pravusuchus:1r Rioarribasuchus:1r Uatchitodon:1r Adamanasuchus:1r Angistorhinus:1r Aricycas:1l Ancistronychus:1r Kataigidodon:1y Skybalonyx:1r Saurichthys:1f Eoanomoepus:1d Syntomiprosopus:1r Enoploclytia:1x Evazoum:1d Eosauropus:1d Funcusvermis:1p Microzemiotes:1r Eotephradactylus:1r Proganochelys:1r Sonselasuchus:1r'],
+      ['Kayenta', 201.4, 184.2, 200.0, 181.8, 'sandstone', 99, 238, 'r132 d52 y34 f8 p6 o3 s2 x1', 'Scutellosaurus:23d Eubrontes:17r Dilophosaurus:13r Anomoepus:13d Grallator:12r Kayentachelys:12r Kayentatherium:10y Syntarsus:6r Kayentapus:6r Dinnebitodon:6y Oligokyphus:4y Edentosuchus:3r Eopneumatosuchus:2r Dilophosauripus:2r Sarahsaurus:2d Rhamphinion:1r Anchisauripus:1r Brasilichnium:1y Calsoyasuchus:1r Dinnetherium:1y Morganucodon:1y Kayentavenator:1r Eocaecilia:1p Prosalirus:1p Kayentasuchus:1r Unio:1s Batrachopus:1r Navajosphenodon:1r'],
+      ['Navajo', 205.7, 174.7, 204.6, 166.0, 'sandstone (dune)', 605, 121, 'r80 d32 y5 o2 f1 s1', 'Grallator:24r Eubrontes:22r Anomoepus:15d Otozoum:7d Brasilichnium:4y Anchisauripus:3r Segisaurus:2r Navahopus:2d Batrachopus:2r Seitaad:1d Unio:1s Brachychirotherium:1r Eosauropus:1d Lacertipus:1r Kayentapus:1r Planolites:1o'],
       ['Carmel', 174.7, 161.5, 177.1, 161.5, 'limestone', 160, 761, 's681 c34 b18 e9 k8 r4 a3 w3 o1', 'Camptonectes:113s Liostrea:62s Pronoella:59s Vaugonia:52s Trigonia:50s Plagiostoma:32s Isognomon:19s Modiolus:16s Cossmannea:16s Rhabdocolpus:15s Cylindrobullina:15s Lyosoma:13s Tylostoma:11s Astarte:9s Pholadomya:9s Thracia:8s Microeciella:7b Lopha:7s Plicatula:7s Neocrassina_(Coelastarte):7s Neritina:7s Nucula:6s Myacites_(Pleuromya):6s Quenstedtia:5s Ostrea_(Liostrea):5s Patulopora:4b Mytilus:4s Globularia:4s Oncousoecia:3b Grammatodon:3s Mactromya:3s Gervillaria:3s Hamulus:3w Pinna:3s Tancredia:3s Cucullaea_(Idonearca):3s Carmelopodus:2r Tethyaster:2e Myophorella:2s Anomia:2s Lucina:2s Cercomya:2s Pseudomelania:2s Teinostomopsis:2s Pleurotomaria:2s Nododelphinula:2s Ooliticia:2s Stomatopora:1b Hyporosopora:1b Entalophora:1b Isocrinus:1c Goniomya:1s Myophorella_(Haidaia):1s Amberleya:1s Symmetrocapulus:1s Neridomus:1s Procerithium:1s Simplicidium:1b Stentorina:1s'],
-      ['Morrison', 165.3, 143.1, 162.4, 143.1, 'shale and sandstone', 90, 301, 'd106 r99 m34 o23 l13 f10 p9 s6 i1', 'Allosaurus:17r Camarasaurus:16d Apatosaurus:12d Stegosaurus:11d Camptosaurus:8d Glyptops:7r Dryosaurus:7d Diplodocus:5d Ceratosaurus:5r Barosaurus:5d Opisthias:4r Goniopholis:4r Pteraichnus:4r Czekanowskia:3l Amblotherium:3m Dryolestes:3m Brontopodus:3d Paramacellodus:3r Carpolithus:3o Callialasporites:2o Araucariacites:2l Marshosaurus:2r Stokesosaurus:2r Coelurus:2r Dinochelys:2r Triconolestes:2m Euthlastus:2m Eutretauranosuchus:2r Brachiosaurus:2d Glirodon:2m Haplocanthosaurus:2d Docodon:1f Equisetum:1l Coniopteris:1l Cladophlebis:1l Nilsonia:1l Brachyphyllum:1l Cerebropollenites:1o Exesipollenites:1o Microcachrydites:1o Dystrophaeus:1d Nanosaurus:1d Preprismatoolithus:1d Hoplosuchus:1r Latochara:1o Amplovalvata:1s Tanycolagreus:1r Dinehichnus:1d Cteniogenys:1r Schillerosaurus:1r Torvosaurus:1r Dorsetisaurus:1r Priacodon:1m Ctenacodon:1m Herpetairus:1m Araeodon:1m Rhadinosteus:1p Enneabatrachus:1p Theretairus:1r Therangospodus:1r Iridotriton:1p Stegopodus:1d Brontosaurus:1d Hispanosauropus:1r Valvata:1s Viviparus:1s Aclistochara:1o Stellatochara:1o Fruitadens:1d Fruitafossor:1m Hatcherichnus:1r Planolites:1o Behuninia:1l Jensensispermum:1o Sequoia:1o Hillistrobus:1l Morrisonnepa:1i Cifellilestes:1f Mymoorapelta:1d Athenar:1d'],
+      ['Morrison', 165.3, 143.1, 162.4, 143.1, 'shale and sandstone', 90, 301, 'd106 r99 m34 o23 l13 p9 f6 y4 s6 i1', 'Allosaurus:17r Camarasaurus:16d Apatosaurus:12d Stegosaurus:11d Camptosaurus:8d Glyptops:7r Dryosaurus:7d Diplodocus:5d Ceratosaurus:5r Barosaurus:5d Opisthias:4r Goniopholis:4r Pteraichnus:4r Czekanowskia:3l Amblotherium:3m Dryolestes:3m Brontopodus:3d Paramacellodus:3r Carpolithus:3o Callialasporites:2o Araucariacites:2l Marshosaurus:2r Stokesosaurus:2r Coelurus:2r Dinochelys:2r Triconolestes:2m Euthlastus:2m Eutretauranosuchus:2r Brachiosaurus:2d Glirodon:2m Haplocanthosaurus:2d Docodon:1y Equisetum:1l Coniopteris:1l Cladophlebis:1l Nilsonia:1l Brachyphyllum:1l Cerebropollenites:1o Exesipollenites:1o Microcachrydites:1o Dystrophaeus:1d Nanosaurus:1d Preprismatoolithus:1d Hoplosuchus:1r Latochara:1o Amplovalvata:1s Tanycolagreus:1r Dinehichnus:1d Cteniogenys:1r Schillerosaurus:1r Torvosaurus:1r Dorsetisaurus:1r Priacodon:1m Ctenacodon:1m Herpetairus:1m Araeodon:1m Rhadinosteus:1p Enneabatrachus:1p Theretairus:1r Therangospodus:1r Iridotriton:1p Stegopodus:1d Brontosaurus:1d Hispanosauropus:1r Valvata:1s Viviparus:1s Aclistochara:1o Stellatochara:1o Fruitadens:1d Fruitafossor:1m Hatcherichnus:1r Planolites:1o Behuninia:1l Jensensispermum:1o Sequoia:1o Hillistrobus:1l Morrisonnepa:1i Cifellilestes:1y Mymoorapelta:1d Athenar:1d'],
       ['Dakota', 143.1, 93.9, 133.7, 90.8, 'sandstone', 60, 609, 'r154 s120 m116 d99 f46 o32 a13 p11 l7 b4 x3 i1 e1 v1 k1', 'Cedaromys:17m Paracimexomys:15m Eolambia:12d Macroelongatoolithus:12r Bicuspidon:8r Serpula:8o Bryceomys:7m Spalacotheridium:7m Soleniscostrea:7s Spalacolestes:6m Dakotadens:6m Janumys:6m Sinbadelphys:6m Astroconodon:5m Corviconodon:5m Ameribaatar:5m Bernissartia:5r Caryocorbula:5s Cuspidaria:5s Fulpia:5s Parvilucina:5s Gryphaeostrea:5s Rhynchostreon:5s Culicolestes:5m Jugulator:4m Pseudohypolophus:4f Primaderma:4r Utahraptor:4r Membranipora:4b Lingula:4s Nuculana:4s Metoicoceras:4a Tenontosaurus:4d Tempskya:4l Adelodelphys:4m Hybodus:3f Lepidotes:3f Dimekodontosaurus:3r Gastonia:3d Ceratodus:3f Anatimya:3s Anomia:3s Craginia:3s Cymbophora:3s Flemingostrea:3s Neritina:3s Scalpellum:3x Spirorbis:3o Camptonectes:3s Phelopteria:3s Costagyra:3s Granocardium:3s Lopha:3s Cunningtoniceras:3a Richardoestesia:3r Cedarpelta:3d Fona:3d Spheroolithus:3d Albanerpeton:2p Bothriagenys:2r Harmodontosaurus:2r Moabosaurus:2d Cedarosaurus:2d Paronychodon:2r Sauropelta:2d Falcarius:2r Nedcolbertia:2r Barbatia:2s Modiolus:2s Pyrgulifera:2s Opis:2s Turritella:2s Aphrodina:2s Gyrodes:2s Pinna:2s Plicatula:2s Lepisosteus:2f Iguanacolossus:2d Yurgovuchia:2r Deinonychus:2r Continuoolithus:2r Scapanorhynchus:2f Squalicorax:2f Mesodma:1m Kokopellia:1m Cretorectolobus:1f Enchodus:1f Hypostylos:1r Animantarx:1d Naomichelys:1r Venenosaurus:1d Planicoxa:1d Nucula:1s Arca:1s Cucullaea_(Idonearca):1s Brachiodontes:1s Mytilus:1s Admetopsis:1s Voysa:1s Senis:1s Kummelonautilus:1a Corbula:1s Eulima:1s Eunaticina:1s Gervillia:1s Graphidula:1s Mecaster:1e Inoceramus_(Inoceramus):1s Limatula:1s Pseudocalycoceras:1a Yezoites:1a Calycoceras_(Calycoceras):1a Cyprimeria:1s Pholadomya:1s Plicatula_(Plicatula):1s Peloroplites:1d Polydora:1o Cyclorisma:1s Lima:1s Pseudoptera:1s Hoplitosaurus:1d Cedrorestes:1d Dicothodon:1r Abydosaurus:1d Brontomerus:1d Brontopodus:1d Hippodraco:1d Polyacrodus:1f Cycadeoidea:1o Mesembrioxylon:1o Palaeopiceoxylon:1o Icacinoxylon:1l Paraphyllanthoxylon:1l Pariadens:1m Geminiraptor:1r Siats:1r Semionotus:1f Amia:1f Glyptops:1r Toxolophosaurus:1r Dakotasuchus:1r Mierasaurus:1d Cifelliodon:1m Moros:1r Acrocanthosaurus:1r Iani:1d Aquatilavipes:1v Pycnodonte:1s Exogyra:1s Calycoceras:1a Calycoceras_(Proeucalycoceras):1a Undulatoolithus:1r Mycomorphoolithus:1r Cretodus:1f Cretalamna:1f Leptostyrax:1f Cretoxyrhina:1f Ischyrhiza:1f Chiloscyllium:1f'],
       ['Tropic', 100.5, 89.8, 95.5, 93.9, 'shale', 300, 468, 's344 a76 o21 f13 r10 k3 x1', 'Lucina:30s Pycnodonte:26s Drepanocheilus:24s Inoceramus_(Inoceramus):21s Turritella:20s Corbula:18s Phelopteria:16s Exogyra:15s Sciponoceras:14a Neocardioceras:13a Inoceramus:12s Camptonectes:10s Euspira:10s Metoicoceras:9a Mytiloides:9s Astarte:6s Gryphaeostrea:5s Serpula:5o Solemya:5s Euomphaloceras:5a Plicatula:5s Placenticeras:5a Ostrea:5s Liopistha_(Psilomya):4s Ptychodus:4f Allocrioceras:3a Pholadomya:3s Nemodon:3s Worthoceras:3a Trochocyathus_(Platycyathus):3k Kamerunoceras:3a Stomohamites:3a Cymbophora:2s Pseudoptera:2s Legumen:2s Liopistha:2s Cerithiopsis:2s Pseudocalycoceras:2a Pseudaspidoceras:2a Anomia:2s Scalamagnus:2r Brachauchenius:2r Alzadites:2a Pycnodonte_(Phygraea):2s Arrhoges:2s Paranomotodon:2f Plesiopinna:1s Gervillia:1s Protocardia:1s Syncyclonema:1s Aucellina:1s Lima:1s Mesostoma:1o Cylichna:1s Perissoptera:1s Anchura:1s Eunaticina:1s Neocrioceras:1a Anisomyon:1s Trinacromerum:1r Pseudomelania:1s Nymphalucina:1s Chondrites:1o Borissjakoceras:1a Rhynchostreon:1s Planolites:1o Calycoceras_(Calycoceras):1a Plicatula_(Plicatula):1s Thalassinoides:1o Nuculana:1s Geltena:1s Parmicorbula:1s Sexta:1s Larma:1s Dentalium:1s Nothronychus:1r Proplacenticeras:1a Mammites:1a Eopolycotylus:1r Palmulasaurus:1r Gillicus:1f Sarabosaurus:1r Drepanochilus:1s Watinoceras:1a Xiphactinus:1f'],
       ['Wahweap', 83.6, 72.2, 86.7, 84.1, 'sandstone', 350, 232, 'm87 r49 d28 f24 p23 s9 o9 x2 l1', 'Cimolodon:11m Symmetrodontoides:7m Cimolomys:6m Mesodma:5m Alphadon:5m Varalphadon:4m Anchistodelphys:4m Scotiophryne:4p Meniscoessus:3m Paracimexomys:3m Picopsis:3m Cimexomys:3m Iugomortiferum:3m Paranyctoides:3m Turgidodon:3m Chiloscyllium:3f Cristomylus:3f Cedaromys:3m Protalphadon:3m Nezpercius:3p Contogenys:2r Chamops:2r Compsemys:2r Eoalphadon:2m Diabloceratops:2d Melvius:2f Campeloma:2s Lepidosteus:2f Bryceomys:1m Pediomys:1m Iqualadelphis:1m Litakis:1r Odaxosaurus:1r Meniscognathus:1r Leptochamops:1r Naomichelys:1r Parasaniwa:1r Columbusia:1f Texatrygon:1f Amia:1f Scapherpeton:1p Filikomys:1m Aenigmadelphys:1m Apistodon:1m Aquiladelphis:1m Zygiocuspis:1m Acristavus:1d Adelolophus:1d Machairoceratops:1d Arvinachelys:1r Denazinemys:1r Neurankylus:1r Basilemys:1r Elliptio_(Plesielliptio):1s Goniobasis:1s Opisthotriton:1p Hadrosauropodus:1d Cantioscyllium:1f Hybodus:1f Paralbula:1f Sequoia:1o Araucaria:1l Lythronax:1r Viviparus:1s Physa:1s Cercidiphyllum:1o'],
@@ -227,14 +392,191 @@
       ['Claron', 56.0, 51.1, 54.0, 27.3, 'limestone', 325, 18, 's5 m5 f3 r2 o2 p1', 'Knightomys:2m Peradectes:1m Peratherium:1m'],
     ];
 
-    /* Where a unit has a dated published age, it is given here. The database
-     * dates its finds only to the stage it bins them in (the Campanian covers
-     * both the Wahweap and the Kaiparowits), so without this the two youngest
-     * dinosaur units would read as the same age. */
+    /* ======================= THE UNITS' PUBLISHED AGES =======================
+     * THE AGE THE STAGE PRINTS. Every one of the 18 units now has a published
+     * age range here, and nothing on the stage may print `ageBase`/`ageTop`,
+     * which are something else entirely (see below).
+     *
+     * WHY. `ageBase`/`ageTop` are the span the Paleobiology Database dates a
+     * unit's FINDS to, and PBDB bins an occurrence to the coarsest interval its
+     * collection is resolved to. One Permian-wide record therefore stretched the
+     * Hermit to 358.86-251.902 Ma — 107 Myr for a unit that is about 6 Myr — and
+     * a cliff read bottom to top printed ages that ran BACKWARDS at EIGHT of the
+     * seventeen boundaries: Bright Angel->Muav, Redwall->Hermit, Hermit->
+     * Coconino, Coconino->Kaibab, Kayenta->Navajo, Carmel->Morrison,
+     * Dakota->Tropic and Wahweap->Kaiparowits. Macrostrat's `unitBaseMa`/
+     * `unitTopMa` is no better: also eight inversions, a different eight (it
+     * adds Moenkopi->Chinle and Navajo->Carmel and keeps five of the others).
+     * Neither field can be shown as a unit's age. Both are kept because both are
+     * honest data about something — what the finds are dated to, and what the
+     * published columns compile to — but only AGE_LIT is an age.
+     *
+     * `estimate: true` means no published range for the UNIT ITSELF was found;
+     * `from` then says exactly what the bounds were read off. Sources marked
+     * [read] were opened; [cited] are from a search result I could quote.
+     *
+     * Reading up the cliff these are non-increasing at sixteen of the seventeen
+     * boundaries. The one overlap is real, not an error — see OVERLAPS and
+     * OVERLAP_SAY.                                                          */
     var AGE_LIT = {
+      'Bright Angel': { base: 507.0, top: 502.0,
+        src: 'Karlstrom, Mohr, Schmitz, Sundberg, Rowland, Hagadorn, Foster, Crossey, Dehler & ' +
+          'Blakey 2020, Geology 48:425-430 [read]: "the Bright Angel Formation contains ' +
+          'Olenellus, Glossopleura, and Ehmaniella biozones and is ca. 507-502 Ma", bracketed ' +
+          'by CA-ID-TIMS detrital-zircon maximum depositional ages of <=508.19+/-0.39 Ma ' +
+          '(eastern Grand Canyon) and <=506.64+/-0.32 Ma. The NPS compilation (Karlstrom, ' +
+          'Crossey, Mathis & Bowman 2021, NPS/GRCA/NRR-2021/2246, Table 8) gives 506 Ma, ' +
+          'range 505-507 [read]' },
+      Muav: { base: 502.0, top: 499.0,
+        src: 'Karlstrom et al. 2020, Geology 48:425-430 [read]: "the Muav Formation contains ' +
+          'Bolaspidella and Cedaria biozones and is ca. 502-499 Ma". NPS 2021 Table 8: 504 Ma, ' +
+          'range 503-505 [read]. The whole Tonto Group is about 4 Myr (ca. 508-504 Ma), not ' +
+          'the 40-60 Myr of McKee & Resser 1945' },
+      'Temple Butte': { base: 385.0, top: 375.0,
+        src: 'NPS 2021 (Karlstrom, Crossey, Mathis & Bowman, Telling Time at Grand Canyon ' +
+          'National Park: 2020 Update, NPS/GRCA/NRR-2021/2246) Table 8 [read]: Middle-Late ' +
+          'Devonian, 385 Ma, range 375-385' },
+      Redwall: { base: 340.0, top: 335.0, estimate: true,
+        from: 'the NPS table gives the point age 340 Ma but an "age range" of 335-338 Ma, ' +
+          'which does not contain its own point age. I have taken 340-335 as the span its two ' +
+          'figures bracket, and marked it an estimate rather than silently pick one',
+        src: 'NPS 2021 Table 8 [read]: Late Early-Middle Mississippian, 340 Ma, range given ' +
+          'as 335-338 Ma' },
+      Hermit: { base: 290.0, top: 284.0,
+        src: 'NPS 2021 Table 8 [read]: Early Permian, 285 Ma, range 284-290. Replaces the ' +
+          'database find-span of 358.86-251.902 Ma, which was 107 Myr of a ~6 Myr unit' },
+      Coconino: { base: 282.0, top: 276.0,
+        src: 'NPS 2021 Table 8 [read]: Early Permian, 280 Ma, range 276-282; the same page ' +
+          'notes tetrapod traces "from the Early Permian biochron (approximately 280 Ma)"' },
+      Kaibab: { base: 273.0, top: 269.0,
+        src: 'NPS 2021 Table 8 [read]: Early Middle Permian (Roadian), 270 Ma, range 269-273. ' +
+          'Replaces the database find-span 298.9-251.902 Ma. This is the change that moves ' +
+          'the trilobite arithmetic — see TRILOBITE_SPAN' },
+      Moenkopi: { base: 246.8, top: 241.5,
+        src: 'Haque, Kent, Olsen, Lepre, Mundil, Rasmussen, Irmis & Gehrels 2021 [cited], ' +
+          'magnetostratigraphy of the Moenkopi Formation from the Colorado Plateau Coring ' +
+          'Project core: "The MF spans, at most, the earliest Anisian (Aegean) to latest ' +
+          'Anisian (Illyrian)/earliest Ladinian stages (ca. 246.8 to 241.5 Ma)", with a ' +
+          'CA-TIMS date of 241.38+/-0.43 Ma in the uppermost magnetozone. Supersedes ' +
+          'McKee 1954 (USGS PP 197), which read the unit as Early Triassic' },
+      Chinle: { base: 227.6, top: 205.0,
+        src: 'Ramezani, Hoke, Fastovsky, Bowring, Therrien, Dworkin, Atchley & Nordt 2011, ' +
+          'GSA Bulletin 123:2142 [cited]: ID-TIMS U-Pb on nine tuffaceous beds; base of the ' +
+          'Blue Mesa Member ca. 225 Ma, Black Forest Bed 209.93+/-0.26 Ma, top of the ' +
+          'Petrified Forest Member <=208 Ma. Atchley et al. 2013 and a later revision put the ' +
+          'start of deposition shortly before 227.604+/-0.082 Ma. Rasmussen et al. 2021, GSA ' +
+          'Bulletin 133:539 (PFNP-1A core): under both of their age models none of the ' +
+          'preserved Chinle at Petrified Forest is Carnian (>227 Ma)',
+        caveat: 'the age of the lowest Chinle is argued over: Kent et al. 2019 find the ' +
+          'published U-Pb dates run several million years older than the magnetochronology' },
+      Kayenta: { base: 201.5, top: 200.5, estimate: true,
+        from: 'no published radioisotopic range for the Kayenta was found. These bounds are ' +
+          'read off its neighbours: below the Navajo\'s oldest dated carbonate (200.5+/-1.5 Ma) ' +
+          'and above the top of the Chinle. Parrish et al. 2019 report that "the Wingate, ' +
+          'Kayenta, and lower Navajo near Moab were deposited quickly, possibly in about a ' +
+          'million years or less", which is where the 1 Myr span comes from',
+        src: 'bracketed from Parrish, Rasbury, Chan & Hasiotis 2019, Geology 47:1015-1019 ' +
+          '[cited]; a 2019 GSA abstract notes the Kayenta "has yielded very different results ' +
+          'depending on location", so a single range for it is not yet publishable',
+        caveat: 'the Kayenta has no dated ash bed of its own; this range is read off the ' +
+          'rocks above and below it' },
+      Navajo: { base: 200.5, top: 195.0,
+        src: 'Parrish, Rasbury, Chan & Hasiotis 2019, Geology 47:1015-1019 [cited]: U-Pb on ' +
+          'interdune carbonates in southeastern Utah give 200.5+/-1.5 Ma (Hettangian) about ' +
+          '65 m above the base and 195.0+/-7.7 Ma (Sinemurian) — "the first reported from the ' +
+          'Navajo erg and the oldest ages reported for this formation"',
+        caveat: 'these dates are much older than the Sinemurian-Toarcian age the Navajo was ' +
+          'long given, and the base of the erg is time-transgressive, getting younger westward' },
+      Carmel: { base: 170.0, top: 164.0, estimate: true,
+        from: 'one dated ash inside the unit (166.3+/-0.8 Ma) plus its stage assignment (late ' +
+          'Bajocian to early Callovian). The bounds are rounded out from that ash and from ' +
+          'the Temple Cap below it (177.8-171.4 Ma; Harris Wash Member ash 171.09+/-0.49 Ma)',
+        src: 'Kowallis, Christiansen & Deino 1993 [cited] (altered volcanic ash beds, Middle ' +
+          'Jurassic, southwestern Utah): sanidine single-crystal laser-probe 40Ar/39Ar on bed ' +
+          'GUN-F near Gunlock, Utah = 166.3+/-0.8 Ma (2 sigma); stage assignment from USGS ' +
+          'Geolex (late Bajocian-early Callovian)' },
+      Morrison: { base: 157.0, top: 149.0,
+        src: 'Trujillo & Kowallis 2015, Geology of the Intermountain West 2:1-8, ' +
+          'doi:10.31711/giw.v2.pp1-8 [read]: nine recalibrated 40Ar/39Ar ages spanning ' +
+          '156.84+/-0.59 Ma (lowest, Tidwell Member) to 149.74+/-0.64 Ma (highest, Brushy ' +
+          'Basin Member), recalibrated to current decay constants so they can be compared ' +
+          'with U-Pb' },
+      Dakota: { base: 98.0, top: 95.0, estimate: true,
+        from: 'one dated bentonite in the middle of the unit near Tropic (96.06+/-0.30 Ma) ' +
+          'plus the late Cenomanian age of its uppermost, marine beds. The bounds are rounded ' +
+          'out from that single ash',
+        src: 'Elder (USGS) [cited]: sanidine 40Ar/39Ar laser fusion on a bentonite about ' +
+          '2 miles south of Tropic, Utah = 96.06+/-0.30 Ma, late early Cenomanian; a USGS ' +
+          'field-trip guide gives 95.97+/-0.22 Ma for the same area. Grand Staircase-Escalante ' +
+          'NM: "the oldest marine fossils occur in the upper beds of the Dakota Formation, ' +
+          'which are of late Cenomanian age"' },
+      Tropic: { base: 95.0, top: 91.5, estimate: true,
+        from: 'the unit\'s ammonite zones rather than a dated bed inside it: latest Cenomanian ' +
+          '(Neocardioceras juddii) at its base through the middle Turonian. Anchored on the ' +
+          'Cenomanian-Turonian boundary, placed at 93.1+/-0.3 Ma by Kowallis et al. 1995 from ' +
+          'bentonites bracketing it (juddii-zone bentonite 93.33+/-0.50 Ma; basal-Turonian ' +
+          'bentonite immediately above the first Mytiloides 93.46+/-0.60 Ma)',
+        src: 'Kowallis, Christiansen, Deino, Zhang & Everett 1995 [cited] (age of the ' +
+          'Cenomanian-Turonian boundary in the Western Interior); USGS Geolex assigns the ' +
+          'Tropic Shale a latest Cenomanian age on Neocardioceras juddii' },
+      Wahweap: { base: 81.0, top: 76.0,
+        src: 'Jinnah, Roberts, Deino, Larsen, Link & Fanning 2009, Cretaceous Research ' +
+          '30:287-299 [cited]: a devitrified ash about 40 m above the base gives 40Ar/39Ar = ' +
+          '80.1+/-0.3 Ma, and with detrital-zircon U-Pb they bracket deposition between about ' +
+          '81 and 76 Ma',
+        caveat: 'later work argues these dates are too young: Albright & Titus 2016 ' +
+          '(magnetostratigraphy) and Beveridge et al. (CA-ID-TIMS) put a marker horizon more ' +
+          'than a million years older. This is the least settled figure in the table, and it ' +
+          'is the one that overlaps the Kaiparowits' },
       Kaiparowits: { base: 76.6, top: 74.5,
-        src: 'Roberts, Sampson, Deino, Bowring & Buchwaldt 2013 (recalibrated ash beds, ~76.6-74.5 Ma); ' +
-          'the first dating, Roberts, Deino & Chan 2005, Cretaceous Research 26:307, gave ca. 76.1-74.0 Ma' }
+        src: 'Roberts, Sampson, Deino, Bowring & Buchwaldt 2013 [cited] (recalibrated ash ' +
+          'beds, ~76.6-74.5 Ma); the first dating, Roberts, Deino & Chan 2005, Cretaceous ' +
+          'Research 26:307-318, gave ca. 76.1-74.0 Ma' },
+      Claron: { base: 56.0, top: 40.0, estimate: true,
+        from: 'no dated ash bed and no U-Pb depositional age for the Claron was found — the ' +
+          'published U-Pb work on it is detrital-zircon PROVENANCE, which dates its sources, ' +
+          'not its deposition. The bounds are the Eocene epoch as its fossils place it: a 2018 ' +
+          'GSA abstract calls the Claron below the uppermost white limestone "most likely ' +
+          'early Eocene" on fossil mammals, charophytes and ostracods (the charophytes alone ' +
+          'allow late Paleocene). Davis & Pollock 2000 note it is Eocene at Bryce Canyon but ' +
+          'ranges regionally from Paleocene to middle Oligocene',
+        src: 'fossil mammals, charophytes and ostracods (2018 GSA Rocky Mountain/Cordilleran ' +
+          'abstract 313654); Davis & Pollock 2000 via USGS [cited]',
+        caveat: 'the Claron has no dated ash; its age comes from fossils, and its uppermost ' +
+          'white limestone is the least certain part' }
+    };
+
+    /* The one place two neighbouring published ranges overlap. It is not an
+     * error: the two ranges come from two different dating campaigns on two
+     * different units, and the Wahweap's young bound is the one later work says
+     * is too young. The stage must not hide it. */
+    var OVERLAPS = [{ lower: 'Wahweap', upper: 'Kaiparowits', byMa: 0.6 }];
+
+    /* The sentence the stage prints when two neighbouring ranges overlap. The
+     * rocks' ORDER is seen; the NUMBERS are measured, and measurements carry a
+     * margin that the order does not. */
+    var OVERLAP_SAY = 'These two ages overlap, and the rocks do not: the Kaiparowits lies on ' +
+      'top of the Wahweap everywhere you can see them touch, so it is younger. The ages ' +
+      'overlap because each one was measured separately, from a different ash bed, with its ' +
+      'own margin of error — and a formation is not laid down everywhere at once. Which rock ' +
+      'is on top is something you can see; how many million years old it is, is something we ' +
+      'measure, and measurements come with a margin.';
+    var OVERLAP_SAY_SHORT = 'The ages overlap; the rocks do not. We can SEE which layer is on ' +
+      'top. The numbers are measured from different ash beds, and each carries its own margin ' +
+      'of error.';
+
+    /* Consequence of putting the Kaibab at its published age. The sheet's 8F-2 b
+     * Problem used two FIND SPANS (515-487 and 299-252) and got 515 - 252 = 263.
+     * With the units' published ages the same question is 507 - 269 = 238. The
+     * teaching point is untouched; only the arithmetic moves. */
+    var TRILOBITE_SPAN = {
+      oldestUnit: 'Bright Angel', oldestMa: 507.0,
+      youngestUnit: 'Kaibab', youngestMa: 269.0,
+      spanMa: 238.0, wasSpanMa: 263.0,
+      say: 'About 507 - 269 = 238 million years, and the last layer they are in is their last ' +
+        'appearance here, not necessarily on Earth.',
+      note: 'the old 263 Myr came from the database find spans (515-487 and 299-252), not ' +
+        'from the units\' published ages'
     };
 
     var UNITS = UNIT_ROWS.map(function (row, i) {
@@ -254,8 +596,15 @@
         findsWithGenus: finds, byGroup: byGroup,
         kindCount: kinds.length,
         ageLit: AGE_LIT[row[0]] || null,
-        // the age the stage uses: a dated published age where there is one,
-        // otherwise the span the database dates this unit's finds to
+        /* THE AGE. Every unit has a published range now, so this is always the
+         * published one. `ageBase`/`ageTop` above are the span the database
+         * dates the FINDS to and `unitBaseMa`/`unitTopMa` are Macrostrat's
+         * compilation — neither is this unit's age, and neither may be printed
+         * as one. See the comment on AGE_LIT. */
+        ageMaBase: AGE_LIT[row[0]] ? AGE_LIT[row[0]].base : null,
+        ageMaTop: AGE_LIT[row[0]] ? AGE_LIT[row[0]].top : null,
+        ageEstimate: !!(AGE_LIT[row[0]] && AGE_LIT[row[0]].estimate),
+        ageCaveat: (AGE_LIT[row[0]] && AGE_LIT[row[0]].caveat) || null,
         midMa: AGE_LIT[row[0]]
           ? (AGE_LIT[row[0]].base + AGE_LIT[row[0]].top) / 2
           : (row[1] === null ? null : (row[1] + row[2]) / 2)
@@ -272,16 +621,23 @@
 
     /* Where a group is found in this cliff, by the frozen data: the lowest and
      * highest unit holding it. This is a FIRST and LAST APPEARANCE IN THIS
-     * CLIFF, not on Earth. */
+     * CLIFF, not on Earth.
+     *   The Ma figures come from the units' PUBLISHED ages. They used to come
+     * from ageBase/ageTop, the find spans, which is the same fault that made
+     * the cliff print ages out of order — a span bar drawn from them was as
+     * wrong as the labels were. `firstMaFinds`/`lastMaFinds` keep the old
+     * figures for anything that genuinely wants the find span.             */
     function spanOf(group) {
       var lo = -1, hi = -1, i;
       for (i = 0; i < UNITS.length; i++) if (UNITS[i].byGroup[group]) { if (lo < 0) lo = i; hi = i; }
       if (lo < 0) return null;
       return {
-        group: group, name: GROUP_NAMES[group],
+        group: group, name: GROUP_NAMES[group], longName: GROUP_LONG[group] || GROUP_NAMES[group],
         firstUnit: UNITS[lo].name, lastUnit: UNITS[hi].name,
-        firstMa: UNITS[lo].ageBase, lastMa: UNITS[hi].ageTop,
-        spanMa: UNITS[lo].ageBase - UNITS[hi].ageTop,
+        firstMa: UNITS[lo].ageMaBase, lastMa: UNITS[hi].ageMaTop,
+        spanMa: UNITS[lo].ageMaBase - UNITS[hi].ageMaTop,
+        firstMaFinds: UNITS[lo].ageBase, lastMaFinds: UNITS[hi].ageTop,
+        estimate: UNITS[lo].ageEstimate || UNITS[hi].ageEstimate,
         unitsFrom: lo, unitsTo: hi
       };
     }
@@ -491,19 +847,136 @@
       { key: 'crinoid', name: 'a sea lily', from: 504.5, to: 0, basis: 'database',
         src: 'PBDB Crinoidea: oldest find 508.2-504.5 Ma, still alive' }
     ];
-    /* First appearances marked along the walk (frozen database pull, the
-     * youngest date the oldest find could have). Two carry a warning.      */
+    /* First appearances marked along the walk.
+     *
+     * THESE ARE NO LONGER THE DATABASE PULL. The pull dated an oldest FIND to
+     * the youngest date its interval allowed, and for first appearances that
+     * produced figures that were drawn as fact and were wrong: reptiles at
+     * 379 Ma (60 Myr before any amniote, and the same number the pull gave for
+     * Tetrapoda — the giveaway that both came from one coarse interval);
+     * flowering plants at 205.7 Ma (the disputed Triassic record, while the
+     * row's own src said the undisputed record is Early Cretaceous); insects at
+     * 469.1 Ma (Middle Ordovician, before any land animal at all); grasses at
+     * 119.6 Ma; and four-legged animals at 379 Ma, which contradicted this very
+     * lab — 8F-2 c tells the student the Zachelmie trackways at about 395 Ma
+     * are OLDER than all three fins, while the walk drew 379.
+     *
+     * Every row now carries `src`. Every row whose date is genuinely argued
+     * over carries `caveat`, a short string for the stage to print beside the
+     * name. `estimate: true` marks a date not pinned to a source I could quote;
+     * `from` says what it rests on. `was` keeps what the row used to say, and
+     * `whyChanged` why, so this is auditable against the old stage.
+     * Sources marked [read] were opened; [cited] are from a quotable search
+     * result.                                                               */
     var FIRST_APPEARANCES = [
-      { name: 'hard-shelled animals', ma: 521, src: 'PBDB Arthropoda / Trilobita' },
-      { name: 'fish', ma: 438.6, src: 'PBDB Osteichthyes' },
-      { name: 'insects', ma: 469.1, src: 'PBDB Insecta' },
-      { name: 'four-legged animals', ma: 379, src: 'PBDB Tetrapoda' },
-      { name: 'reptiles', ma: 379, src: 'PBDB Reptilia' },
-      { name: 'dinosaurs', ma: 241.5, src: 'PBDB Dinosauria (the sheet\'s "about 230" is the usual published figure)' },
-      { name: 'mammals', ma: 237, src: 'PBDB Mammalia' },
-      { name: 'birds', ma: 154.8, src: 'PBDB Aves' },
-      { name: 'flowering plants', ma: 205.7, src: 'PBDB Magnoliophyta - but its oldest records are Triassic and disputed; the undisputed record is Early Cretaceous' },
-      { name: 'grasses', ma: 119.6, src: 'PBDB Poaceae' }
+      { name: 'hard-shelled animals', ma: 521,
+        src: 'PBDB Trilobita, oldest find 521 Ma (Cambrian Stage 3) [frozen pull]',
+        caveat: 'smaller shelled animals are older still, from the start of the Cambrian ' +
+          'about 539 million years ago' },
+
+      { name: 'fish with jaws', ma: 439,
+        src: 'Andreev, Sansom, Li, Zhao, Wang, Wang, Peng, Jia, Qiao & Zhu 2022, Nature ' +
+          '609:969 [cited]: Fanjingshania renovata, Rongxi Formation, Chongqing, China, ' +
+          'lower Silurian, about 439 Ma — roughly 15 Myr older than the oldest jawed fish ' +
+          'known before it',
+        caveat: 'jawless fish are far older, from the Early Cambrian',
+        was: { name: 'fish', ma: 438.6, src: 'PBDB Osteichthyes' },
+        whyChanged: 'the row was labelled simply "fish" for a date taken from Osteichthyes, ' +
+          'the BONY fish — which leaves out the sharks and every jawless fish. Relabelled to ' +
+          'what the date actually marks. 439 is within half a million years of the old 438.6, ' +
+          'so the flag barely moves on the walk; the label and the source are what change' },
+
+      { name: 'insects', ma: 407, estimate: true,
+        from: 'the Rhynie chert, Aberdeenshire — the oldest rock with undisputed terrestrial ' +
+          'arthropod body fossils. 407 Ma is the published age of the chert, not a date on an ' +
+          'insect bed',
+        src: 'Rhynie chert, Pragian, about 407 Ma [cited]; the oldest claimed insect, ' +
+          'Rhyniognatha hirsti, comes from it',
+        caveat: 'argued over: Rhyniognatha has been read as a myriapod rather than an insect ' +
+          '(Haug & Haug 2017), and the oldest undoubted insects are younger',
+        was: { name: 'insects', ma: 469.1, src: 'PBDB Insecta' },
+        whyChanged: '469.1 Ma is Middle Ordovician, about 60 Myr before there were any land ' +
+          'animals to be an insect. A database misassignment, drawn as fact' },
+
+      { name: 'four-legged animals', ma: 395,
+        src: 'Niedzwiedzki, Szrek, Narkiewicz, Narkiewicz & Ahlberg 2010, Nature 463:43 ' +
+          '[cited — already the lab\'s own source for TRACKS]: trackways with digits, ' +
+          'Wojciechowice Formation, Zachelmie quarry, Poland, Eifelian, about 395 Ma',
+        caveat: 'these are footprints, not bones, and the argument is not settled: Lucas 2015 ' +
+          'read them as fish nests or feeding traces; Qvarnstrom et al. 2018 and Ahlberg 2019 ' +
+          'defend the tetrapod reading. The oldest four-legged BONES are about 373 Ma',
+        was: { name: 'four-legged animals', ma: 379, src: 'PBDB Tetrapoda' },
+        whyChanged: 'the walk was drawing 379 Ma while the bench in 8F-2 c was telling the ' +
+          'student the Polish tracks at about 395 Ma are older than all three fins. The lab ' +
+          'contradicted itself' },
+
+      { name: 'reptiles', ma: 318,
+        src: 'Hylonomus lyelli, Joggins Formation, Nova Scotia (Carroll 1964); Bashkirian, ' +
+          'about 318 Ma [cited]. A 2015 Palaeontology paper on the Joggins fishes argues for ' +
+          'an early Langsettian age, tightening the constraint; footprints attributed to ' +
+          'Hylonomus in New Brunswick are about 315 Ma',
+        caveat: 'where Hylonomus sits in the reptile family tree is argued over — it may be a ' +
+          'stem amniote rather than a reptile proper',
+        was: { name: 'reptiles', ma: 379, src: 'PBDB Reptilia' },
+        whyChanged: '379 Ma is about 60 Myr before any amniote, and it was the same number ' +
+          'the pull gave for Tetrapoda. The first amniotes are usually given as 318-320 Ma' },
+
+      { name: 'dinosaurs', ma: 231,
+        src: 'oldest undisputed dinosaurs, Ischigualasto Formation, Argentina [cited]: the ' +
+          'base of the formation is dated 231.4+/-0.3 Ma (revised to 230.23 +1.88/-0.86 Ma by ' +
+          'a 2020 Nature study), with Herrerasaurus and Eoraptor in it',
+        caveat: 'Nyasasaurus, from Tanzania, would be about 243 million years old, but whether ' +
+          'it is a dinosaur at all is contested',
+        was: { name: 'dinosaurs', ma: 241.5,
+          src: 'PBDB Dinosauria (the sheet\'s "about 230" is the usual published figure)' },
+        whyChanged: 'the row already knew its own figure disagreed with the sheet and drew the ' +
+          'database one anyway. 231 Ma matches the sheet\'s "about 230 Ma" and has a dated ' +
+          'section behind it' },
+
+      { name: 'mammals', ma: 225, estimate: true,
+        from: 'the first mammaliaforms, not crown mammals: Adelobasileus cromptoni from the ' +
+          'Chinle Formation of Texas (Lucas & Hunt 1990), late Carnian. 225 Ma is the Chinle\'s ' +
+          'age at that level, not a date on the fossil itself',
+        src: 'Adelobasileus cromptoni, Chinle Formation, Texas (Lucas & Hunt 1990); Chinle ' +
+          'ages from Ramezani et al. 2011 [cited]',
+        caveat: 'the first animals on the mammal line are not the first mammals: these are ' +
+          'mammaliaforms, and this lab digs their relatives out of the Chinle and the Kayenta',
+        was: { name: 'mammals', ma: 237, src: 'PBDB Mammalia' },
+        whyChanged: 'the database date sits inside the Carnian and almost certainly comes from ' +
+          'a cynodont record — the same confusion as the group letters. This ties the walk to ' +
+          'the cliff: the "mammal relatives" in the Chinle and Kayenta trays are these animals' },
+
+      { name: 'birds', ma: 150.5,
+        src: 'Archaeopteryx, Solnhofen Limestone, Bavaria, Tithonian, about 150.5 Ma [cited]',
+        caveat: 'whether Archaeopteryx is the first bird or a feathered dinosaur next to the ' +
+          'line is argued over, and the answer depends on where you draw "bird"',
+        was: { name: 'birds', ma: 154.8, src: 'PBDB Aves' },
+        whyChanged: 'the pull\'s 154.8 Ma has no named specimen behind it; Archaeopteryx does' },
+
+      { name: 'flowering plants', ma: 134,
+        src: 'the earliest broadly accepted angiosperm pollen: reticulate monosulcate grains ' +
+          'of Valanginian to early Hauterivian age from Italy and Israel (Gubeli et al. 1984; ' +
+          'Trevisan 1988; Brenner 1996), about 135-130 Ma. The earliest confident macrofossil, ' +
+          'Archaefructus liaoningensis, is about 125 Ma [cited]',
+        caveat: 'argued over: angiosperm-like pollen has been reported from the Middle ' +
+          'Triassic of Switzerland (Anisian, 247-242 Ma), but its describers place it on a ' +
+          'stem group, not among the flowering plants proper, and the record is not continuous ' +
+          'until the Barremian',
+        was: { name: 'flowering plants', ma: 205.7,
+          src: 'PBDB Magnoliophyta - but its oldest records are Triassic and disputed; the ' +
+            'undisputed record is Early Cretaceous' },
+        whyChanged: 'the row\'s own src said the Triassic records are disputed and the date it ' +
+          'drew WAS the disputed Triassic record. This is the undisputed one, with the ' +
+          'Triassic claim moved into the caveat where the student can see it argued' },
+
+      { name: 'grasses', ma: 67,
+        src: 'Prasad, Stromberg, Alimohammadian & Sahni 2005, Science 310:1177 [cited]: grass ' +
+          '(Poaceae) phytoliths in titanosaur coprolites from the Maastrichtian (67-65 Ma) ' +
+          'Lameta Formation, India — at least five taxa from living grass subclades',
+        was: { name: 'grasses', ma: 119.6, src: 'PBDB Poaceae' },
+        whyChanged: 'before this work grasses were thought to date from about 55 Ma; 119.6 Ma ' +
+          'is an Early Cretaceous database record with nothing published behind it. 67 Ma also ' +
+          'lands the flag where the lab wants it, in the crowded last few metres of the walk' }
     ];
     function trayItem(key) {
       var i; for (i = 0; i < TRAY.length; i++) if (TRAY[i].key === key) return TRAY[i];
@@ -816,6 +1289,66 @@
       };
     }
 
+    /* THE PUBLISHED CROSS-CHECK the design sheet asks for in 8F-2 e: the
+     * end-Permian figure counted here, beside one published estimate of the
+     * same quantity.
+     *
+     * Stanley 2016 was read. Its genus-level estimate for the terminal Permian
+     * is about 62 %: "The new estimate of ~62% provided here for terminal
+     * Permian extinction at the genus level" (range 61.8-62.4 %). At species
+     * level he gives about 81 % after adjusting for clustering (85 % before),
+     * and argues the long-quoted 88-96 % was inflated by combining the Middle
+     * and Late Permian events; he puts the late Guadalupian crisis separately
+     * at 33-35 % of genera, "only slightly more than half the percentage
+     * estimated for the Changhsingian crisis".
+     *
+     * THE SHEET MISQUOTES ITS OWN SOURCE. docs/labs/8f-sheets.md 8F-2 e says
+     * "one published estimate for the same group size is 56 to 69 % (Stanley
+     * 2016, as cited in a later review)". That range is the later review's
+     * reading of SEPKOSKI's genus data at substage and stage level, not
+     * Stanley's estimate. Stanley's own figure is ~62 %, and the sheet should
+     * cite him directly for it.                                             */
+    var END_PERMIAN_CHECK = {
+      countedHere: 55,                    // % of marine kinds, >=3 finds, this pull
+      countedHereSay: 'counted here',
+      publishedPct: 62,
+      publishedRange: [61.8, 62.4],
+      publishedSpeciesPct: 81,
+      src: 'Stanley, S.M. 2016, "Estimates of the magnitudes of major marine mass extinctions ' +
+        'in earth history", Proc. Natl. Acad. Sci. USA 113(42):E6325-E6334, ' +
+        'doi:10.1073/pnas.1613094113 [read]: "The new estimate of ~62% provided here for ' +
+        'terminal Permian extinction at the genus level" (61.8-62.4 %); about 81 % of marine ' +
+        'species after adjusting for clustering; the late Guadalupian crisis separately at ' +
+        '33-35 % of genera',
+      sheetCorrection: 'the sheet\'s "56 to 69 % (Stanley 2016, as cited in a later review)" ' +
+        'is the review\'s reading of Sepkoski\'s data, not Stanley\'s estimate. Stanley 2016\'s ' +
+        'own genus-level figure is about 62 %',
+      say: 'We counted 55 % here. One published estimate of the same thing — the share of ' +
+        'marine animal kinds lost at the end of the Permian — is about 62 % (Stanley 2016). He ' +
+        'counted the same kind of thing a different way, from a different copy of the record, ' +
+        'and got a number close to ours but not the same. That is what agreement looks like in ' +
+        'this subject.',
+      sayShort: 'Counted here: 55 %. Published: about 62 % (Stanley 2016). Two counts of the ' +
+        'same event, close but not identical — that is what agreement looks like here.',
+      /* The counted figure moves with the pull and with the >=finds setting, so
+       * the stage should build the sentence from the number it actually has
+       * rather than print a frozen 55. The sheet's headline is 913/498 = 54.5 %;
+       * the frozen stage table reads 1001/558 = 55.7 % for all marine animals in
+       * the Changhsingian drawer. Both round to 55 %, and both sit below
+       * Stanley's 62 %, so the comparison holds either way. */
+      sayFor: function (countedPct) {
+        return 'We counted ' + countedPct.toFixed(0) + ' % here. One published estimate of ' +
+          'the same thing — the share of marine animal kinds lost at the end of the Permian — ' +
+          'is about 62 % (Stanley 2016). He counted the same kind of thing a different way, ' +
+          'from a different copy of the record, and got a number close to ours but not the ' +
+          'same. That is what agreement looks like in this subject.';
+      },
+      /* Do not print 81 beside 55 without this: they are not the same quantity. */
+      speciesNote: 'Stanley also gives about 81 % of marine SPECIES. That is a bigger number ' +
+        'for the same event because a kind can lose most of its species and still have one ' +
+        'left. Our 55 % and his 62 % both count kinds.'
+    };
+
     // =============================================================== export
     var M = {
       about: 'Grade 8 Unit F lab 2 — the fossil record (all five set-ups)',
@@ -825,9 +1358,14 @@
       floats: floats, holdsTogetherYears: holdsTogetherYears, coverYears: coverYears,
       gates: gates, per1000: per1000, mudOverM: mudOverM, yearsForMud: yearsForMud,
       laminaePairs: laminaePairs, compaction: compaction,
+      mudGauge: mudGauge, CAP_SAY: CAP_SAY, CAP_SAY_SHORT: CAP_SAY_SHORT,
       // 2 — the cliff
-      UNITS: UNITS, GROUP_NAMES: GROUP_NAMES, SMALL: SMALL, FINDS_PER_HOUR: FINDS_PER_HOUR,
+      UNITS: UNITS, GROUP_NAMES: GROUP_NAMES, GROUP_LONG: GROUP_LONG,
+      SMALL: SMALL, SMALL_NOTES: SMALL_NOTES, SYNAPSID_ORDERS: SYNAPSID_ORDERS,
+      FINDS_PER_HOUR: FINDS_PER_HOUR,
       unit: unit, groupCount: groupCount, spanOf: spanOf, dig: dig, AGE_LIT: AGE_LIT,
+      OVERLAPS: OVERLAPS, OVERLAP_SAY: OVERLAP_SAY, OVERLAP_SAY_SHORT: OVERLAP_SAY_SHORT,
+      TRILOBITE_SPAN: TRILOBITE_SPAN,
       // 3 — the three fins and the real search
       FINS: FINS, JOINTS: JOINTS, SEARCH: SEARCH, TRACKS: TRACKS,
       fin: fin, pushUp: pushUp, expedition: expedition,
@@ -838,6 +1376,7 @@
       STAGES: STAGES, DRAWER_RULE: DRAWER_RULE, GROUP_SAYS: GROUP_SAYS, MINFINDS: MINFINDS,
       drawers: drawers, drawerAt: drawerAt, drawerNamed: drawerNamed,
       neighbours: neighbours, background: background,
+      END_PERMIAN_CHECK: END_PERMIAN_CHECK,
       rng: rng, poisson: poisson
     };
     var w = (typeof window !== 'undefined' && window) ? window
@@ -847,7 +1386,6 @@
     w.InsightLab.models.g8fFossil = M;
     if (typeof module !== 'undefined' && module.exports) module.exports = M;
   })(typeof globalThis !== 'undefined' ? globalThis : this);
-
 
   const M2 = window.InsightLab.models.g8fFossil;
   L.models['g8f-fossils'] = M2;
@@ -860,8 +1398,9 @@
   /* a unit's age, from the dated publication where there is one, else from the span its finds are dated to */
   const ageOf = u => u.ageLit ? [u.ageLit.base, u.ageLit.top] : u.ageBase == null ? [u.unitBaseMa, u.unitTopMa] : [u.ageBase, u.ageTop];
   const ageSay = u => { const a = ageOf(u); return a[0].toFixed(a[0] < 100 ? 1 : 0) + '–' + a[1].toFixed(a[1] < 100 ? 1 : 0); };
-  const GCOL = { t: '#8A7A5E', s: '#D6CBB2', a: '#C4A882', c: '#DCD2BC', e: '#C9B49A', k: '#D6B894', b: '#BFB49A', r: '#8E7E66', d: '#AE8A62', m: '#C09A74', p: '#7E8A6A', f: '#B9A47E', l: '#6E7F52', i: '#8A8460', x: '#9A8E7A', w: '#A89A86', v: '#C0A8A0', o: '#9A9484' };
-  const GSHP = { t: [1.5, 1.0, .45], s: [1.1, 1.1, .50], a: [1.3, 1.3, .50], c: [.50, .50, 1.7], e: [1.0, 1.0, .90], k: [1.0, 1.0, .80], b: [1.2, 1.2, .35], r: [1.7, .70, .60], d: [2.1, .70, .60], m: [1.1, .60, .50], p: [1.3, .70, .50], f: [1.5, .60, .50], l: [1.5, 1.1, .25], i: [.90, .70, .40], x: [1.0, .80, .45], w: [1.9, .40, .40], v: [1.1, .60, .50], o: [1.0, 1.0, .60] };
+  const GCOL = { t: '#8A7A5E', s: '#D6CBB2', a: '#C4A882', c: '#DCD2BC', e: '#C9B49A', k: '#D6B894', b: '#BFB49A', r: '#8E7E66', d: '#AE8A62', m: '#C09A74', y: '#B08A5E', p: '#7E8A6A', f: '#B9A47E', l: '#6E7F52', i: '#8A8460', x: '#9A8E7A', w: '#A89A86', v: '#C0A8A0', o: '#9A9484' };
+  const GGEO = { t: 'trilo', s: 'shell', a: 'coil', c: 'stem', e: 'ball', k: 'cone', b: 'plate', r: 'bone', d: 'bone', m: 'tooth', y: 'tooth', p: 'bone', f: 'fish', l: 'leaf', i: 'bug', x: 'bug', w: 'stem', v: 'bone', o: 'ball' };
+  const GSHP = { t: [1.5, 1.0, .45], s: [1.1, 1.1, .50], a: [1.3, 1.3, .50], c: [.50, .50, 1.7], e: [1.0, 1.0, .90], k: [1.0, 1.0, .80], b: [1.2, 1.2, .35], r: [1.7, .70, .60], d: [2.1, .70, .60], m: [1.1, .60, .50], y: [1.3, .65, .55], p: [1.3, .70, .50], f: [1.5, .60, .50], l: [1.5, 1.1, .25], i: [.90, .70, .40], x: [1.0, .80, .45], w: [1.9, .40, .40], v: [1.1, .60, .50], o: [1.0, 1.0, .60] };
   const HUNTABLE = ['t', 's', 'd', 'r', 'm', 'f', 'l'];
   const nOf = (n, one, many) => n + ' ' + (n === 1 ? one : many);
 
@@ -907,17 +1446,23 @@
       K.plane(LK.w, LK.d, 'liquid', { at: [0, LK.d * .2, LK.water], order: 5, m: { color: '#A8DCEA', opacity: .30, side: T.DoubleSide } });
       const brk = K.screen(LK.w, .055, { at: [0, -LK.d * .3 - .006, LK.water * .78], rot: [Math.PI / 2, 0, 0], px: 1200, lit: false, clear: true });
       brk.paint('b', (x, W, H) => { x.strokeStyle = '#DCE8F4'; x.lineWidth = 3; x.beginPath(); for (let i = 0; i <= 60; i++) { const u = i / 60 * W, v = H * (.42 + .16 * (i % 2)); i ? x.lineTo(u, v) : x.moveTo(u, v); } x.stroke(); x.fillStyle = '#DCE8F4'; x.font = '700 ' + H * .36 + 'px ' + A.SANS; x.textAlign = 'center'; x.fillText('20 m of water · drawn broken', W / 2, H * .88); });
-      const fish = A.knightia(K, { len: .10 }), bits = K.swarm(14, new T.SphereGeometry(.004, 8, 6), 'matt', { m: { color: '#C9B48A' } });
+      /* what settles is what the student chose: a fish, a shell, or a jellyfish with no hard parts at all */
+      let fish; if (p.part === 'shell') fish = A.shell(K, { s: .044 });
+      else if (p.part === 'jelly') { fish = K.group(); K.sphere(.046, 'liquid', { in: fish, m: { color: '#DCEAF2', transparent: true, opacity: .50, roughness: .25 } }); fish.scale.set(1, 1, .30); }
+      else fish = A.knightia(K, { len: .10 });
+      const bits = K.swarm(14, new T.SphereGeometry(.004, 8, 6), 'matt', { m: { color: '#C9B48A' } });
       const bz = -.015; K.box([.42, .26, .022], 'wood', { at: [LK.bench, LK.by, bz - .012], m: { color: '#7A5E3C' }, bevel: .004 });
       const slab = [0, 1].map(() => { const h = K.group(); K.box([.30, .19, .028], 'matt', { in: h, at: [LK.bench, LK.by, bz + .014], m: { color: '#9C907A', roughness: .95, map: K.tex.stone(), bumpMap: K.tex.stone(), bumpScale: 2.4 }, bevel: .003 }); return h; });
-      const inRock = A.knightia(K, { in: slab[1], len: .10, at: [LK.bench, LK.by, bz + .030], flat: 1, m: { color: '#4E4330', roughness: .9 }, boneColour: '#2A2218' });
+      const inRock = p.part === 'shell' ? A.shell(K, { in: slab[1], s: .044, at: [LK.bench, LK.by, bz + .030], m: { color: '#4E4330', roughness: .9 } })
+        : p.part === 'jelly' ? (() => { const q = K.group({ in: slab[1], at: [LK.bench, LK.by, bz + .030] }); K.plane(.075, .060, 'matt', { in: q, m: { color: '#5A5340', roughness: .95 } }); return q; })()
+        : A.knightia(K, { in: slab[1], len: .10, at: [LK.bench, LK.by, bz + .030], flat: 1, m: { color: '#4E4330', roughness: .9 }, boneColour: '#2A2218' });
       const ham = A.hammer(K, { at: [LK.bench + .26, LK.by - .06, bz + .02], rot: [1.25, 0, .9], len: .22 });
       const MP = tall ? [[-.115, .33, .002], [.115, .33, .002]] : [[-.33, -.30, .002], [.40, -.30, .002]];
       const clock = K.meter('', { at: MP[0], w: .20, h: .105, tilt: .30 }), dep = K.meter('', { at: MP[1], w: .20, h: .105, tilt: .30 });
       return s => {
-        const p2 = s.p, G2 = gates(p2), yr = Math.pow(10, p2.years) * clamp(sm(RUN[2], RUN[3], s.ta), 0, 1), m2 = Math.min(LK.mud, mudOver(p2, yr));
+        const p2 = s.p, G2 = gates(p2), yr = Math.pow(10, p2.years) * clamp(sm(RUN[2], RUN[3], s.ta), 0, 1), MG = M2.mudGauge(p2, yr), m2 = MG.sceneHeight;
         const h = Math.max(.004, m2); mud.scale.z = h; mud.position.z = -h / 2; lam.scale.y = h; lam.position.z = -h / 2;
-        lam.paint(Math.round(h * 400), (x, W, H) => { const pairs = Math.max(1, M2.laminaePairs(h, VARVE)), n = Math.min(90, pairs); for (let i = 0; i < n; i++) { x.fillStyle = i % 2 ? '#5F5848' : '#A8997C'; x.fillRect(0, i / n * H, W, H / n + .8); } });
+        lam.paint(Math.round(h * 400) + p2.rate, (x, W, H) => { const pairs = Math.max(1, MG.laminae), n = Math.min(90, pairs); for (let i = 0; i < n; i++) { x.fillStyle = i % 2 ? '#5F5848' : '#A8997C'; x.fillRect(0, i / n * H, W, H / n + .8); } });
         const sunk = sm(0, RUN[1], s.ta), up = G2.down ? 0 : sm(RUN[1], RUN[2], s.ta);
         fish.visible = s.ta < RUN[3] - .2; fish.position.set(-.03, 0, lerp(p2.drop / 20 * LK.water, 0, sunk) + .010 + (G2.down ? 0 : up * (LK.water - .05)));
         fish.rotation.x = up > .5 ? Math.PI : 0; fish.rotation.z = -.1 + up * .3;
@@ -925,13 +1470,15 @@
         const sh = s.ta > RUN[3] - .5; slab.forEach(q => { q.visible = sh; }); ham.visible = sh; inRock.visible = G2.all;
         slab[0].position.z = s.split * .105; slab[0].position.y = -s.split * .135; slab[0].rotation.x = -s.split * .62; ham.rotation.y = sh && s.split < .4 ? Math.sin(s.ta * 11) * .45 : 0;
         clock.show(yr >= 1000 ? (yr / 1000).toFixed(yr < 1e4 ? 1 : 0) + 'k' : yr.toFixed(0), '', '#FFD9A0', 'of ' + Math.pow(10, p2.years).toLocaleString('en'));
-        dep.show((m2 * 100).toFixed(1), 'cm', '#9FD8E8', M2.laminaePairs(m2, VARVE).toLocaleString('en') + ' layers');
+        dep.show(MG.text, MG.unit, MG.capped ? '#FFC65C' : '#9FD8E8', MG.sub);
       };
     }, { radius: .6, focus: [.02, tall ? -.10 : -.14, .04], light: [-.4, -.8, 1], frame: tall ? [[-.33, -.50, -.08], [.33, .40, .24]] : [[-.52, -.46, -.08], [.56, .18, .24]], view: { theta: -1.55, phi: .50 } });
     G.draw(g, S, sc, { bg: '#16242E' });
     const L2 = [];
-    if (S.ta < RUN[3] - .5) L2.push({ at: [-.03, 0, .016], text: p.part === 'jelly' ? 'a jellyfish, 10 cm' : p.part === 'shell' ? 'a shell, 4 cm' : 'Knightia, 10 cm', sub: nar ? null : 'a real fish of Fossil Lake, Wyoming', side: 't' });
-    if (!nar) L2.push({ at: [.10, -LK.d * .3, -.03], text: 'the mud, layer by layer', sub: VARVE + ' mm a year, counted between two ash beds', side: 'b' });
+    if (S.ta < RUN[3] - .5) L2.push({ at: [-.03, 0, .016], text: p.part === 'jelly' ? 'a jellyfish, 10 cm' : p.part === 'shell' ? 'a shell, 4 cm' : 'Knightia, 10 cm', sub: nar ? null : p.part === 'jelly' ? 'no hard parts at all' : p.part === 'shell' ? 'a clam shell, all hard part' : 'a real fish of Fossil Lake, Wyoming', side: 't' });
+    const MGN = M2.mudGauge(p, Math.pow(10, p.years));
+    if (!nar) L2.push({ at: [.10, -LK.d * .3, -.03], text: 'the mud, layer by layer', sub: p.rate + ' mm a year' + (Math.abs(p.rate - VARVE) < 1e-9 ? ', counted between two ash beds' : ', as you set it'), side: 'b' });
+    if (MGN.capped) L2.push({ at: [0, 0, LK.water * .55], text: 'the lake has filled', sub: nar ? null : MGN.sayShort || 'the mud has reached the surface: the clock runs on, the gauge does not', side: 't', colour: '#FFC65C', key: 7 });
     if (S.ta > RUN[3] - .4) L2.push({ at: [LK.bench, LK.by, .035], text: Gt.all ? 'the fish, in the rock' : Gt.covered ? 'the slab broke across it' : 'the slab: nothing in it', sub: Gt.all ? 'bone for bone, 52 million years after it died' : null, side: 'b', tells: true });
     G.labels(g, S, L2); G.handle(g, S, [-.03, 0, S.ta < 1 ? p.drop / 20 * LK.water + .02 : .035], 'drop');
     const PART = p.part === 'jelly' ? 'jellyfish' : p.part === 'shell' ? 'shell' : 'fish', SPY = Math.round(Math.pow(10, p.years) / (RUN[3] - RUN[2])).toLocaleString('en');
@@ -976,8 +1523,21 @@
       K.box([FW + .03, FH + .03, .010], 'wood', { at: [0, FY, .005], m: { color: '#6B5235' }, bevel: .003 });
       K.box([FW, FH, .004], 'wood', { at: [0, FY, .011], m: { color: '#C9B48E' }, bevel: .001 });
       [[-1, 0], [1, 0], [0, -1], [0, 1]].forEach(([a2, b2]) => K.box([a2 ? .005 : FW, b2 ? .005 : FH, .013], 'wood', { at: [a2 * FW / 2, FY + b2 * FH / 2, .0165], m: { color: '#8A6B46' }, bevel: .001 }));
-      const fgeo = new T.SphereGeometry(tall ? .0205 : .0150, 14, 10);
-      const big = {}; Object.keys(GCOL).forEach(k => { big[k] = K.swarm(40, fgeo, 'matt', { m: { color: GCOL[k], roughness: .85 } }); });
+      /* one figure a group, so a shell is not a reptile at fifteen pixels */
+      const R0 = tall ? .0205 : .0150, GEO = {
+        ball: () => new T.SphereGeometry(R0, 14, 10),
+        shell: () => new T.SphereGeometry(R0, 16, 8, 0, Math.PI * 2, 0, Math.PI * .55).rotateX(Math.PI / 2),
+        coil: () => new T.TorusGeometry(R0 * .72, R0 * .34, 8, 20),
+        trilo: () => new T.SphereGeometry(R0, 16, 10).scale(1, 1, .42),
+        stem: () => new T.CylinderGeometry(R0 * .34, R0 * .34, R0 * 2.6, 10).rotateX(Math.PI / 2),
+        cone: () => new T.ConeGeometry(R0 * .85, R0 * 1.9, 12).rotateX(Math.PI / 2),
+        plate: () => new T.CylinderGeometry(R0 * .95, R0 * .95, R0 * .34, 14).rotateX(Math.PI / 2),
+        bone: () => new T.CapsuleGeometry(R0 * .42, R0 * 1.8, 4, 10).rotateZ(Math.PI / 2),
+        tooth: () => new T.ConeGeometry(R0 * .62, R0 * 1.6, 10),
+        fish: () => new T.SphereGeometry(R0, 14, 10).scale(1.5, .55, .75),
+        leaf: () => new T.SphereGeometry(R0, 12, 8).scale(1.4, .95, .16),
+        bug: () => new T.SphereGeometry(R0, 10, 8).scale(1.0, .62, .46) };
+      const big = {}; Object.keys(GCOL).forEach(k => { big[k] = K.swarm(40, (GEO[GGEO[k]] || GEO.ball)(), 'matt', { m: { color: GCOL[k], roughness: .85 } }); });
       const flab = K.screen(FW, .030, { at: [0, FY - FH / 2 - .022, .002], px: 1024, lit: false, clear: true });
       const ham = A.hammer(K, { at: [-CL.w * .30, -.10, .04], rot: [1.15, 0, .4], len: .20 });
       return s => {
@@ -987,7 +1547,7 @@
         /* the front tray: every kind this dig found, laid out in rows */
         { const got = R.found.slice(0, 40), cols = tall ? 7 : 8;
           Object.keys(GCOL).forEach(k => { let m2 = 0; got.forEach((q, j) => { if (q.group !== k) return; const c = j % cols, r2 = Math.floor(j / cols), sh = GSHP[k];
-              big[k].at(m2++, (c - (cols - 1) / 2) * FW / cols, FY + (1.5 - r2) * FH / 4.4, .018, [sh[0], sh[1], sh[2]]); }); big[k].done(m2); });
+              big[k].at(m2++, (c - (cols - 1) / 2) * FW / cols, FY + (1.5 - r2) * FH / 4.4, .018, 1); }); big[k].done(m2); });
           flab.paint(p2.layer + ':' + p2.hours + ':' + p2.sieve + ':' + p2.hunt + ':' + (done >= 1 ? 1 : 0), (x, W, H) => {
             x.fillStyle = '#D6C7A8'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = '700 ' + H * .50 + 'px ' + A.SANS;
             x.fillText(got.length ? got.length + (got.length === 1 ? ' kind found' : ' kinds found') + ' in ' + p2.hours + ' hours' : 'nothing found \u2014 which is not the same as nothing there', W / 2, H * .5); }); }
@@ -1001,11 +1561,13 @@
     }, { radius: 1.2, focus: [0, tall ? -.24 : -.30, CL.H * .30], light: [-.5, -.8, .9], frame: [[-CL.w / 2 - .05, tall ? FY - FH / 2 - .055 : -CL.d / 2 - .66, 0], [CL.w / 2 + .05, NU * CL.step - CL.d / 2 + .06, CL.H + .06]], view: { theta: -1.51, phi: .40 } });
     G.draw(g, S, sc, { bg: '#20262E' });
     const b = UNITS[i], R = digOf(p, p.hours), ks = Object.keys(R.byGroup).sort((x, y) => R.byGroup[y] - R.byGroup[x]);
+    const KN = {}; R.found.forEach(q => { KN[q.group] = (KN[q.group] || 0) + 1; });
+    const kk = Object.keys(KN).sort((x, y) => KN[y] - KN[x]), nk = R.found.length;
     const L2 = [{ at: [(tall ? .46 : -.40) * CL.w, i * CL.step - CL.d / 2, zOf(i) + hOf(b) * .5], text: b.name, sub: tall ? ageSay(b) + ' Ma · ' + b.rock.split(' ')[0] : ageSay(b) + ' million years ago · ' + b.rock, side: tall ? 'r' : 'l' }];
     if (!nar && !tall) L2.push({ at: [-CL.w * .51 + (i + .5) * TW, BY + .048, .012], text: 'this layer’s tray', sub: 'the eighteen trays stay in rock order, oldest at the left', side: 't', key: 6 });
     L2.push({ at: [tall ? 0 : -.30, tall ? FY + FH / 2 + .02 : FY - FH / 2 - .055, .012], text: 'what this dig brought out', sub: nar ? (R.found.length ? Math.min(40, R.found.length) + ' kinds, one of each' : 'nothing — which is not the same as nothing there') : 'one of each kind the hammer found, at a size you can count', side: tall ? 't' : 'l', tells: true });
     G.labels(g, S, L2); G.handle(g, S, [-CL.w * .28, i * CL.step - CL.d / 2 - .004, zOf(i) + hOf(b) + .012], 'layer');
-    K0.header(g, S.ta < 1.2 ? (nar ? b.name + ': ' + ageSay(b) + ' million years old' : 'The hammer goes to the ' + b.name + ', ' + ageSay(b) + ' million years old') : ks.length ? p.hours + (nar ? ' h in the ' : ' hours in the ') + b.name + ': ' + ks.slice(0, nar ? 2 : 4).map(k => nOf(R.byGroup[k], 'find of ' + GN[k], 'finds of ' + GN[k])).join(', ') : nar ? p.hours + ' h in the ' + b.name + ': the tray is empty' : p.hours + ' hours in the ' + b.name + ' and the tray is empty — nothing found is not the same as nothing there',
+    K0.header(g, S.ta < 1.2 ? (nar ? b.name + ': ' + ageSay(b) + ' million years old' : 'The hammer goes to the ' + b.name + ', ' + ageSay(b) + ' million years old') : nk ? p.hours + (nar ? ' h in the ' : ' hours in the ') + b.name + ': ' + nk + (nk === 1 ? ' kind' : ' kinds') + ' — ' + kk.slice(0, nar ? 2 : 3).map(k => KN[k] + ' ' + GN[k]).join(', ') : nar ? p.hours + ' h in the ' + b.name + ': the tray is empty' : p.hours + ' hours in the ' + b.name + ' and the tray is empty — nothing found is not the same as nothing there',
       nar ? 'a find is one database record · ' + NU + ' units in their real order'
       : NU + ' rock units in their real order · thicknesses drawn to a scale that keeps thin beds visible · a find is one database record, not one bone');
   }
@@ -1089,7 +1651,9 @@
      ============================================================ */
   const WK = { x0: -.56, x1: .56, y: .02, w: .130 };                       // the walk, drawn
   const WX = m => lerp(WK.x1, WK.x0, clamp(m, 0, WALK.metres) / WALK.metres);   // 0 m (today) at the right, 538.8 m at the left
-  const fmtMa = v => v >= 1 ? v.toFixed(v < 10 ? 1 : 0) + ' million years ago' : v === 0 ? 'today' : Math.round(v * 1000).toLocaleString('en') + ' years ago';
+  const fmtMa = v => { if (v >= 1) return v.toFixed(v < 10 ? 1 : 0) + ' million years ago'; if (v === 0) return 'today';
+    const y = v * 1e6, r = y >= 10000 ? Math.round(y / 100) * 100 : Math.round(y);      // a million years is a million years, not a thousand
+    return r.toLocaleString('en') + ' years ago'; };
   const PCOL = { Cambrian: '#7FA056', Ordovician: '#4DA58C', Silurian: '#B3E1B6', Devonian: '#CB8C37', Carboniferous: '#67A599', Permian: '#E8553B', Triassic: '#9A5BA8', Jurassic: '#34B2C9', Cretaceous: '#8FCB5E', Paleogene: '#FD9A52', Neogene: '#F5D63A', Quaternary: '#F7F7A0' };
   /* on a tall stage the same 538.8 m is folded into three rows, so a metre is three times as wide */
   const TRN = 3, TRG = .215, trM = () => WALK.metres / TRN;
@@ -1171,7 +1735,7 @@
   /* ============================================================
      5 · ANALYZE — a long cabinet, one drawer for every slice of time, oldest at the left
      ============================================================ */
-  const CB = { x0: -.58, x1: .58, y: 0, d: .105, barH: .26 };
+  const CB = { x0: -.58, x1: .58, y: 0, d: .105, barH: .42 };
   const drawersOf = p => M2.drawers({ group: p.group, minFinds: p.minFinds, perDrawer: p.perDrawer });
   /* on a tall stage the cabinet is cut into three shelves, so a drawer is ten pixels wide instead of three */
   const CROWS = 3, CGAP = .48, CBH = t => t ? .17 : CB.barH;
@@ -1186,38 +1750,35 @@
       const fr = K.swarm(n, new T.BoxGeometry(DW * .86, CB.d * .96, .030), 'matt', { m: { color: '#FFFFFF', roughness: .8 } });
       for (let i = 0; i < n; i++) { fr.at(i, XD(i), YD(i), .036); fr.tint(i, i % 2 ? '#6A5640' : '#5E4C38'); } fr.done(n);
       const bars = K.swarm(n, new T.BoxGeometry(DW * .70, .012, 1), 'gloss', { m: { color: '#FFFFFF', roughness: .4 } });
-      const open = A.drawer(K, { at: [0, CB.y - CB.d * .5 - .075, .004], w: tall ? .44 : .54, d: tall ? .15 : .20, cap: 160, tokenR: tall ? .0082 : .0098 });
+      const open = A.drawer(K, { at: [0, CB.y - CB.d * .5 - .075, .004], w: tall ? .44 : .70, d: tall ? .15 : .26, cap: 160, tokenR: tall ? .0082 : .0125 });
       const lamp = K.lamp('#FFE9C8', 1.4, { at: [0, CB.y - .10, .40], range: 1.3 });
-      const scales = [];
-      for (let r = 0; r < (tall ? CROWS : 1); r++) scales.push(K.screen(CB.x1 - CB.x0, .030, { at: [0, CB.y + (tall ? (CROWS - 1) / 2 * CGAP - r * CGAP : 0) + CB.d * .5 + .022, .001], px: 2048, lit: false, clear: true }));
+
       return s => {
         const p2 = s.p, D2 = drawersOf(p2), k2 = clamp(Math.round(p2.drawer), 0, D2.length - 1), see = s.ta > 1.4;
         for (let i = 0; i < D2.length; i++) { const q = D2[i], h = Math.max(.001, q.percent / 100 * CBH(tall)), lit = i === k2, hid = see ? 0 : (i > k2 ? 1 : 0);
           bars.at(i, XD(i), YD(i) + CB.d * .5 + .055, .002 + (hid ? .0005 : h) / 2, [1, 1, Math.max(.002, hid ? .001 : h)]);
           bars.tint(i, hid ? '#232C38' : lit ? '#FFD36A' : q.percent >= 40 ? '#E8603C' : q.percent >= 20 ? '#D89A4A' : '#5E7FA6'); }
         bars.done(D2.length);
-        const q2 = D2[k2]; open.position.x = clamp(XD(k2), CB.x0 + (tall ? .24 : .29), CB.x1 - (tall ? .24 : .29)); open.position.y = YD(k2) - CB.d * .5 - .075; open.open(s.pulled);
-        open.label(q2.name + p2.group, q2.name, q2.baseMa.toFixed(1) + '–' + q2.topMa.toFixed(1) + ' Ma');
+        const q2 = D2[k2]; open.position.x = clamp(XD(k2), CB.x0 + (tall ? .24 : .37), CB.x1 - (tall ? .24 : .37)); open.position.y = YD(k2) - CB.d * .5 - .075; open.open(s.pulled);
         /* one token a kind while they fit in the tray; past that, 150 tokens in the drawer's own proportion,
            and the label says which of the two it is, so a student who counts is never misled */
         const tok = [], gcl = GCOL[p2.group === 'trilobite' ? 't' : p2.group === 'ammonite' ? 'a' : p2.group === 'crinoid' ? 'c' : 's'];
         const NT = Math.min(150, q2.present), down = NT === q2.present ? Math.min(q2.ending, NT) : Math.round(NT * q2.percent / 100);
+        open.label(q2.name + p2.group + NT + down, q2.name, NT === q2.present ? q2.present + ' kinds, one token each · ' + down + ' face down' : '150 tokens for ' + q2.present + ' kinds · ' + down + ' face down');
         const idx = []; for (let i = 0; i < NT; i++) idx.push(i);
         idx.sort((a, b) => hsh(a, k2, 29) - hsh(b, k2, 29));
         const flag = []; for (let i = 0; i < NT; i++) flag.push(0); for (let i = 0; i < down; i++) flag[idx[i]] = 1;
         for (let i = 0; i < NT; i++) tok.push([gcl, flag[i] && s.pulled > .5 && see ? 1 : 0]);
         open.tokens(tok);
-        scales.forEach((sq, r) => sq.paint('s' + D2.length + r, (x, W, H) => { x.fillStyle = '#9FB2CE'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = '600 ' + H * (tall ? .74 : .52) + 'px ' + A.SANS;
-          [500, 450, 400, 350, 300, 250, 200, 150, 100, 50, 0].forEach(ma => { let best = -1; for (let i = 0; i < D2.length; i++) { if (tall && Math.floor(i / PER) !== r) continue; if (best < 0 || Math.abs((D2[i].baseMa + D2[i].topMa) / 2 - ma) < Math.abs((D2[best].baseMa + D2[best].topMa) / 2 - ma)) best = i; }
-            if (best < 0) return; const mid = (D2[best].baseMa + D2[best].topMa) / 2; if (tall && Math.abs(mid - ma) > 28) return; if (!tall && ma % 100) return;
-            const u = (XD(best) - CB.x0) / (CB.x1 - CB.x0) * W; x.fillRect(u - 1, 0, 2, H * .34); x.fillText(ma + ' Ma', clamp(u, W * .04, W * .96), H * .68); }); }));
       };
-    }, { radius: .9, focus: [0, CB.y + (tall ? .10 : -.09), .10], light: [-.3, -.9, .8], env: .34, frame: tall ? [[CB.x0 - .05, CB.y - (CROWS - 1) / 2 * CGAP - .30, 0], [CB.x1 + .05, CB.y + (CROWS - 1) / 2 * CGAP + CB.d * .5 + .05, .26]] : [[CB.x0 - .05, CB.y - .34, 0], [CB.x1 + .05, CB.y + CB.d * .5 + .05, .33]], view: { theta: -1.53, phi: tall ? .78 : .30 } });
+    }, { radius: .9, focus: [0, CB.y + (tall ? .10 : -.09), .10], light: [-.3, -.9, .8], env: .34, frame: tall ? [[CB.x0 - .05, CB.y - (CROWS - 1) / 2 * CGAP - .30, 0], [CB.x1 + .05, CB.y + (CROWS - 1) / 2 * CGAP + CB.d * .5 + .05, .26]] : [[CB.x0 - .03, CB.y - .40, 0], [CB.x1 + .03, CB.y + CB.d * .5 + .02, .47]], view: { theta: -1.53, phi: tall ? .78 : .60 } });
     G.draw(g, S, sc, { bg: '#0B1018' });
     const NB = M2.neighbours(d.name, { group: p.group, minFinds: p.minFinds, perDrawer: p.perDrawer }, 2);
-    G.labels(g, S, [{ at: [XD(k), YD(k) - CB.d * .5 - (tall ? .20 : .29), .012], text: d.name, sub: S.ta <= 1.4 ? 'pull the drawer and count' : d.present <= 150 ? (nar ? d.present + ' kinds, one token each · ' + d.ending + ' face down' : d.present + ' kinds in the drawer, one token each · ' + d.ending + ' turned face down: no drawer above holds them') : (nar ? '150 tokens for its ' + d.present + ' kinds · ' + Math.round(150 * d.percent / 100) + ' face down' : '150 tokens for its ' + d.present + ' kinds, in the same proportion · ' + Math.round(150 * d.percent / 100) + ' turned face down: no drawer above holds them'), side: 'b', tells: true }]
+    G.labels(g, S, [{ at: [XD(k), YD(k) - CB.d * .5 - (tall ? .20 : .06), .030], text: d.baseMa.toFixed(1) + '–' + d.topMa.toFixed(1) + ' Ma', sub: S.ta <= 1.4 ? 'pull the drawer and count' : 'face down = no drawer above holds it', side: tall ? 'b' : 'l', tells: true }]
       .concat(nar ? [] : [{ at: [CB.x0, CB.y + CB.d * .5 + .06, .01], text: 'oldest', side: 'l', key: 3 }, { at: [CB.x1, CB.y + CB.d * .5 + .06, .01], text: 'today', side: 'r', key: 3 }])
-      .concat(!tall ? [] : [{ at: [CB.x0, CB.y + (CROWS - 1) / 2 * CGAP + CB.d * .5 + .06, .01], text: 'oldest', side: 'l', key: 3 }, { at: [CB.x1, CB.y - (CROWS - 1) / 2 * CGAP + CB.d * .5 + .06, .01], text: 'today', side: 'r', key: 3 }]));
+      .concat(!tall ? [] : [{ at: [CB.x0, CB.y + (CROWS - 1) / 2 * CGAP + CB.d * .5 + .06, .01], text: 'oldest', side: 'l', key: 3 }, { at: [CB.x1, CB.y - (CROWS - 1) / 2 * CGAP + CB.d * .5 + .06, .01], text: 'today', side: 'r', key: 3 }])
+      .concat((tall ? [300, 100] : [400, 300, 200, 100]).map(ma => { let best = -1; for (let i2 = 0; i2 < n; i2++) { if (best < 0 || Math.abs((D[i2].baseMa + D[i2].topMa) / 2 - ma) < Math.abs((D[best].baseMa + D[best].topMa) / 2 - ma)) best = i2; }
+        return best < 0 ? null : { at: [XD(best), YD(best) - CB.d * .5 - .004, .052], text: ma + ' Ma', sub: null, side: 'b', key: 2 }; }).filter(Boolean)));
     G.handle(g, S, [XD(k), YD(k) - CB.d * .5 - .012, .052], 'drawer');
     K0.header(g, S.ta < 1.4 ? (nar ? 'One drawer a slice of time: pull one' : 'One drawer for every slice of time, oldest at the left: pull the one you want to count') : nar ? d.name + ': ' + d.ending + ' of ' + d.present + ' kinds end here' : d.percent >= 40 ? 'The ' + d.name + ' drawer: ' + d.ending + ' of its ' + d.present + ' kinds are never seen again — ' + d.percent + ' %' : 'The ' + d.name + ' drawer: ' + d.ending + ' of ' + d.present + ' kinds end here, ' + d.percent + ' %' + (NB && NB.timesNeighbours ? ', against ' + NB.neighbourMean.toFixed(1) + ' % next door' : ''),
       nar ? 'gone = no drawer above holds it · ' + d.percent + ' % of this drawer'
@@ -1344,7 +1905,7 @@
   function readouts0(S) {
     const p = S.p;
     if (p.setup === 'formation') { const G = gates(p); return [
-      { label: 'Hard parts', value: G.hard ? 'yes' : 'none' },
+      { label: 'Hard parts', value: G.hard ? 'yes' : 'none', later: true },
       { label: 'Stayed on the bottom', value: G.down ? 'yes' : 'no: gas floated it', later: true },
       { label: 'Covered before it came apart', value: G.covered ? 'yes: ' + G.coverYears.toFixed(0) + ' years to cover, about ' + G.holdsYears.toFixed(0) + ' to come apart' : 'no: ' + (isFinite(G.coverYears) ? G.coverYears.toFixed(0) : 'never') + ' years to cover, about ' + G.holdsYears.toFixed(0) + ' to come apart', later: true },
       { label: 'Splits along a layer', value: G.split ? 'yes' : 'no: too fast and too coarse', later: true },
