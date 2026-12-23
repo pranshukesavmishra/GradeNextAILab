@@ -330,6 +330,7 @@ describe("7D-5 Disruption and Succession — the models", () => {
     expect(M.timAnswer({ steps: 10, year: 2017.6 })).toBe("before");
     expect(M.timAfter({ steps: 10, year: 2017.6 }).kinds).toBeLessThan(33);
   });
+<<<<<<< HEAD
   it("no answer is there only to be wrong, and the two tests decide what the sources let them decide", () => {
     const all = (setup: string, sets: Any[]) => sets.map((o) => M.PREDICT[setup].answer({ p: p({ setup, ...o }) }));
     const wild = { wood: 1, damp: 0.05, wind: 34 };
@@ -344,6 +345,8 @@ describe("7D-5 Disruption and Succession — the models", () => {
     expect([two("cruz", "count", "newcomer"), two("cruz", "count", "blood"), two("cruz", "blood", "food"), two("cruz", "carcass", "blood")]).toEqual(["three", "three", "two", "one"]);
     expect([two("catalina", "count", "food"), two("catalina", "count", "newcomer"), two("catalina", "count", "blood"), two("catalina", "carcass", "food")]).toEqual(["three", "two", "one", "one"]);
   });
+=======
+>>>>>>> 67aa60633e74f869f15fee2bfa446a4c5674a5ec
   it("every prediction has its answer among the options, at the ends of the controls", () => {
     const val = (f: Any, S: Any) => (typeof f === "function" ? f(S) : f), sets: Any[] = [];
     [0, 0.6, 1].forEach((wood) => [0, 0.5, 1].forEach((damp) => [0, 20, 40].forEach((wind) => [0, 180].forEach((dir) => [true, false].forEach((fire) => sets.push({ wood, damp, wind, dir, fire }))))));
@@ -388,6 +391,7 @@ describe("7D-6 Biodiversity and Ecosystem Services — the models", () => {
     expect(M.ricPlan({ fields: 8, depth: 5, start: 26, end: 40, water: null, money: null }).planting).toBe("too late");
     expect(M.ricPlan({ fields: 20, depth: 50, start: 20, end: 30, water: 200000, money: null }).fields).toBeLessThan(2);
   });
+<<<<<<< HEAD
   it("no answer is there only to be wrong, and each plan wins on somebody's tests", () => {
     const all = (setup: string, sets: Any[]) => sets.map((o) => M.PREDICT[setup].answer({ p: M.preset({ setup, ...o }) }));
     expect(all("services", [{}, { workers: 100 }, { net: false }])).toEqual(["less", "fewer", "same"]);
@@ -396,6 +400,8 @@ describe("7D-6 Biodiversity and Ecosystem Services — the models", () => {
     const best = (rank: string[]) => ["bridge", "tunnel", "truck"].map((choice) => [choice, M.evlScore({ choice, every: 2, harm: "grows", seed: 25 }, rank).total]).sort((a: Any, b: Any) => b[1] - a[1])[0][0];
     expect([best(["cost", "helps", "lasts", "soon"]), best(["helps", "lasts", "cost", "soon"]), best(["lasts", "cost", "helps", "soon"])]).toEqual(["truck", "bridge", "tunnel"]);
   });
+=======
+>>>>>>> 67aa60633e74f869f15fee2bfa446a4c5674a5ec
   it("every prediction has its answer among the options, at the ends of the controls", () => {
     const val = (f: Any, S: Any) => (typeof f === "function" ? f(S) : f), sets: Any[] = [];
     [true, false].forEach((bees) => [0, 5, 100, 200].forEach((workers) => [14, 28].forEach((bloomDays) => sets.push({ bees, workers, bloomDays }))));

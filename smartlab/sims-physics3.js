@@ -262,7 +262,7 @@
       R3.callout(F, [-run - 0.05, 0, rise + 0.14], -18, -16, 'release gate · drag', th['text-3']);
       {
         const qg = cam.project([-run - 0.05, 0, rise + 0.10]);
-        if (qg.ok) g.handle(qg.x, qg.y, 18, 'gate');
+        if (qg.ok) g.handle(clamp(qg.x, 16, g.w - 16), Math.max(16, qg.y), 18, 'gate');
         const qt = cam.project([0.10, 0, 0]);
         if (qt.ok) g.handle(qt.x, qt.y, 16, 'toe');
       }

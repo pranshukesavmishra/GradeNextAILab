@@ -479,11 +479,12 @@ describe("6A-3 Earth's Four Spheres — the models", () => {
     carbonRun: (o: Record<string, unknown>, y1: number) => Row[]; CO2_OBS: [number, number][];
     BASE: () => Record<string, unknown>;
   };
-  const def = defs.find((d) => d.id === "g6a-four-spheres")!;
-  const measure = (k: number) => {
-    const pr = def.problems![k];
-    return pr.measure({ p: Object.assign({}, def.params, pr.params ?? {}) });
-  };
+  // the numbers the old problems asked for, now read from the model itself
+  const F = engine.InsightLab.models["g6a-four-spheres"] as unknown as { preset: (o: object) => object; geoVerdict: (p: object) => { tS: number }; burstOf: (s: string, b: number, d: number) => { z: number }; bioVerdict: (p: object) => { gB: number }; slabAt: (j: unknown, y: number) => { ppm: number }; slabRun: (p: object, y: number) => unknown };
+  const measure = (k: number) => ({
+    1: () => F.geoVerdict(F.preset({ outer: "solid", station: 150 })).tS / 60, 3: () => F.burstOf("mid", 600, 1.5).z / 1000, 4: () => F.bioVerdict(F.preset({ place: "yakutsk", warm: 4, wet: 0 })).gB,
+    5: () => F.slabAt(F.slabRun(F.preset({ fossil: "stop", shut: 2023 }), 2100), 2100).ppm
+  } as Record<number, () => number>)[k]();
   const real = { outer: "liquid", inner: "solid" };
   const first = (a: Arr[]) => a.length ? a[0].t / 60 : null;
 
@@ -591,6 +592,427 @@ describe("6A-3 Earth's Four Spheres — the models", () => {
     expect(measure(5)).toBeLessThan(400);
     const noSea = M.carbonRun({ fossil: "hold", clearing: true, ocean: false, plants: true }, 2023);
     expect(noSea.find((q) => q.y === 2023)!.ppm).toBeGreaterThan(470);
+  });
+});
+
+describe("6A-3 Earth's Four Spheres — the five experiments", () => {
+  type P = Record<string, unknown>;
+  type V = Record<string, number> & { ans: string; key: string; [k: string]: unknown };
+  type Arr = { t: number; amp: number; b: string; w: string };
+  type Plan = { lifts: boolean; lift: number; mHe: number; mol: number; v0: number; burst: { z: number; t: number; D: number } | null; tLand: number | null };
+  type Air = { T: number; P: number; rho: number };
+  type Cubes = { total: number; out: number; air: number; sea: number; land: number; ground: number; forest: number; waiting: number };
+  type Row = { y: number; ppm: number; out: number; fossil: number; forest: number; air: number; sea: number; land: number; regrow: number; extra: number; cubes: Cubes };
+  type Job = { rows: Row[]; done: boolean; advance: (n: number) => boolean };
+  type Plot = { g: number; short: string; warmth: number; water: number };
+  const M = engine.InsightLab.models["g6a-four-spheres"] as unknown as {
+    BASE: () => P; preset: (o: P) => P;
+    stationArrivals: (p: P, land: number) => { P: Arr[]; S: Arr[]; creep: Arr | null; all: Arr[]; surf: number };
+    shadowsOf: (p: P) => { P: [number, number][]; S: [number, number][] }; edgeOf: (p: P, w: string) => { land: number; t: number } | null;
+    CREEP_S: number; CREEP_FADE: number; CREEP_LIMITS: (T: number) => [number, number]; penAt: (A: unknown, t: number) => number; penSwing: (p: P, land: number, w: string) => number;
+    PEN_REST: number; HEAR: number; sDue: (land: number) => number; quakeEnd: (p: P, land: number) => number; quakeRate: (p: P, land: number) => number; geoVerdict: (p: P) => V; geoWarm: (p: P, n?: number) => number;
+    leadRing: (p: P, w: string, t: number) => { land: number | null; fade: number; creep: boolean; outAt: number }; ringsAt: (p: P, w: string, t: number) => { land: number }[];
+    frontAt: (p: P, w: string, t: number) => [number, number][][]; motionAt: (A: unknown, land: number, t: number) => number;
+    LIFT: { k: string; v: number; d: number }[]; litresIn100: (k: string) => number | null; liftAt: (k: string, t: number) => { earth: number; onWay: number; ball: number; d: number; done: boolean };
+    cubesOf: (a: string, b: string) => { n: number; side: number }; hydroVerdict: (p: P) => V; ballD: (v: number) => number;
+    airOf: (site: string) => (km: number) => Air; flightPlan: (site: string, type: number, D0: number) => Plan; freeLift: (site: string, type: number, D0: number) => number;
+    flightAt: (F: Plan, t: number) => Air & { z: number; D: number; v: number; state: string }; balloon: (s: string, b: number, d: number) => Record<string, unknown>; flyTo: (B: unknown, t: number) => void;
+    atmoVerdict: (p: P) => V; atmoClock: (p: P) => { fast: number; end: number; screenEnd: number; switchAt: number; at: (s: number) => number }; airLeft: (site: string, z: number) => number;
+    dotsOf: (s: string, d: number, z: number, n: number) => { box: number; balloon: number }; BALLOONS: Record<number, { m: number; burst: number }>;
+    PLACES: { k: string; T: number; P: number }[]; twinPlots: (p: P) => { A: Plot; B: Plot }; growthAt: (p: P, y: number) => { A: number; B: number }; rainLine: (p: P) => [number, number][];
+    bioVerdict: (p: P) => V; verdict: (A: unknown, B: unknown, untouched: boolean) => V; npp: (T: number, P: number) => number;
+    slabJob: (p: P, y?: number) => Job; slabRun: (p: P, y?: number) => Job; slabAt: (j: Job, y: number) => Row; slabsOf: (p: P) => { mine: Job; real: Job };
+    wholeCubes: (x: number[], n: number) => number[]; cubeAnswer: (air: number, n: number) => string; linksVerdict: (p: P) => V;
+    carbonStart: () => Record<string, number>; carbonStep: (C: Record<string, number>, dt: number, o: P) => void;
+    modelSetup: (S: P) => void; modelStep: (S: P, dt: number) => void; verdictOf: (p: P) => V;
+  };
+  const at = (o: P) => M.preset(o);
+  const real = { outer: "liquid", inner: "solid" }, solid = { outer: "solid", inner: "solid" };
+  const geo = (station: number, o: P = {}) => M.geoVerdict(at({ setup: "geo", station, ...o }));
+
+  /* ---------------- geo ---------------- */
+  it("times every wave as TauP does in the same Earth (PREM), to 1.5 s", () => {
+    // made with ObsPy 1.5.2's TauP (Crotwell, Owens & Ritsema 1999), model "prem", source on the rock under PREM's 3 km of sea
+    const P: [number, number][] = [[12, 174.1], [30, 369.1], [60, 606.7], [90, 779.2], [98, 815.6], [120, 1129.6], [150, 1184.8], [170, 1207.1], [180, 1210.0]];
+    const S: [number, number][] = [[30, 670.1], [60, 1101.3], [90, 1433.6], [98, 1504.2], [102, 1538.3]];
+    const creep: [number, number][] = [[102, 833.4], [103, 837.8], [110, 868.8], [120, 913.1], [150, 1045.9]];
+    for (const [d, t] of P) expect(Math.abs(M.stationArrivals(real, d).P[0].t - t), `P ${d}`).toBeLessThan(1.5);
+    for (const [d, t] of S) expect(Math.abs(M.stationArrivals(real, d).S[0].t - t), `S ${d}`).toBeLessThan(1.5);
+    for (const [d, t] of creep) expect(Math.abs(M.stationArrivals(real, d).creep!.t - t), `Pdiff ${d}`).toBeLessThan(1.5);
+  });
+
+  it("agrees with the travel times real quakes gave (IASP91) to 4 s", () => {
+    // the IASP91 model of Kennett & Engdahl (1991), built from recorded arrivals; same TauP
+    for (const [d, w, t] of [[60, "P", 608.3], [90, "P", 781.3], [180, "P", 1212.1], [60, "S", 1102.7], [90, "S", 1435.8]] as [number, "P" | "S", number][])
+      expect(Math.abs(M.stationArrivals(real, d)[w][0].t - t), `${w} ${d}`).toBeLessThan(4);
+  });
+
+  it("sends a P wave to the point opposite after about 20 minutes, and no direct S past 103°", () => {
+    expect(M.stationArrivals(real, 180).P[0].t / 60).toBeCloseTo(20.17, 1);
+    expect(M.stationArrivals(solid, 180).P.length).toBeGreaterThan(0);
+    for (let d = 103; d <= 180; d++) expect(M.stationArrivals(real, d).S.length, String(d)).toBe(0);
+    for (const d of [12, 60, 98, 102]) expect(M.stationArrivals(real, d).S.length, String(d)).toBeGreaterThan(0);
+    expect(M.edgeOf(real, "S")!.land).toBeGreaterThan(102); expect(M.edgeOf(real, "S")!.land).toBeLessThan(103);
+  });
+
+  it("lets both waves reach every whole degree when the core is solid, later the farther", () => {
+    let p = 0, s = 0;
+    for (let d = 12; d <= 180; d++) {
+      const A = M.stationArrivals(solid, d);
+      expect(A.P.length, `P ${d}`).toBeGreaterThan(0); expect(A.S.length, `S ${d}`).toBeGreaterThan(0);
+      expect(A.P[0].t).toBeGreaterThan(p); expect(A.S[0].t).toBeGreaterThan(s); p = A.P[0].t; s = A.S[0].t;
+      expect(A.creep).toBeNull();
+    }
+  });
+
+  it("creeps P round the core at 4.43 s a degree, starting where the direct P ends, and fading", () => {
+    const e = M.edgeOf(real, "P")!, c = (d: number) => M.stationArrivals(real, d).creep!;
+    expect(M.CREEP_S).toBeCloseTo(4.43, 2);
+    expect((c(140).t - c(110).t) / 30).toBeCloseTo(M.CREEP_S, 6);
+    expect(Math.abs(c(99).t - e.t - (99 - e.land) * M.CREEP_S)).toBeLessThan(1e-6);
+    expect(M.stationArrivals(real, 98).creep).toBeNull();
+    for (let d = 100; d < 140; d++) expect(c(d).amp).toBeLessThan(c(d - 1).amp);
+    // the fading rate is an estimate: it has to lie between the two limits of creeping-wave theory at 1 s
+    const [lo, hi] = M.CREEP_LIMITS(1);
+    expect(M.CREEP_FADE).toBeGreaterThan(lo); expect(M.CREEP_FADE).toBeLessThan(hi);
+  });
+
+  it("answers from the pen at every place: both, the edge, the quiet belt, P only", () => {
+    const want = (d: number) => d <= 98 ? "both both" : d <= 102 ? "both edge" : d <= 104 ? "P edge" : d <= 116 ? "none quiet" : "P farP";
+    for (let d = 12; d <= 180; d++) { const v = geo(d); expect(`${v.ans} ${v.key}`, String(d)).toBe(want(d)); }
+    for (let d = 12; d <= 180; d++) { const v = geo(d, { outer: "solid" }); expect(`${v.ans} ${v.key}`, String(d)).toBe("both solid"); }
+    // a liquid inner core: the quiet belt runs on to about 145°, which is what Lehmann's faint waves ruled out
+    for (const d of [105, 120, 130, 145]) expect(geo(d, { inner: "liquid" }).ans, String(d)).toBe("none");
+    expect(geo(150, { inner: "liquid" }).ans).toBe("P");
+    expect(geo(180, { inner: "liquid" }).ans).toBe("P");
+  });
+
+  it("keeps the received waves well over the wobble, and quotes times only for what it heard", () => {
+    for (let d = 12; d <= 98; d++) { const v = geo(d); expect(v.swingP).toBeGreaterThan(5); expect(v.swingS).toBeGreaterThan(5); expect(v.gap).toBeGreaterThan(120); }
+    const far = geo(150), quiet = geo(110);
+    expect(far.tP / 60).toBeCloseTo(19.75, 1); expect(far.tS).toBeNull(); expect(far.sDue / 60).toBeCloseTo(30.3, 1);
+    expect(quiet.tP).toBeNull(); expect(quiet.tS).toBeNull();
+    // in the quiet belt the drawn pen itself stays under the mark until the faint waves beyond
+    const A = M.stationArrivals(real, 110);
+    for (let t = 0; t < quiet.end; t += 2) expect(Math.abs(M.penAt(A, t))).toBeLessThan(M.PEN_REST * (M.HEAR + 1));
+  });
+
+  it("runs every quake for 8 to 30 s, and stops the paper before the surface waves beyond 30°", () => {
+    for (const o of [real, solid]) for (let d = 12; d <= 180; d += 4) {
+      const s = M.quakeEnd(o, d) / M.quakeRate(o, d);
+      expect(s).toBeGreaterThan(7.999); expect(s).toBeLessThan(30);
+      if (d >= 60) expect(M.stationArrivals(o, d).surf).toBeGreaterThan(M.quakeEnd(o, d));
+    }
+  });
+
+  it("puts the S ring out at 103° and lets the P ring pass, with fronts that meet the ground at the ring", () => {
+    const e = M.edgeOf(real, "S")!;
+    expect(M.leadRing(real, "S", e.t - 5).land).toBeGreaterThan(101); expect(M.leadRing(real, "S", e.t + 1).land).toBeNull();
+    expect(M.leadRing(real, "S", e.t + 1).outAt).toBeCloseTo(e.land, 6);
+    expect(M.leadRing(real, "P", M.edgeOf(real, "P")!.t + 20).creep).toBe(true);
+    expect(M.leadRing(real, "P", 0).land).toBe(0); expect(M.leadRing(solid, "S", 1860).land).toBeGreaterThan(165);
+    let last = -1;
+    for (let t = 0; t < 1540; t += 10) { const r = M.leadRing(real, "S", t).land!; expect(r).toBeGreaterThanOrEqual(last); last = r; }
+    for (const t of [400, 607, 780]) {
+      const F = M.frontAt(real, "P", t), top = F.flat().filter((q) => q[0] === 1).map((q) => q[1] * 180 / Math.PI);
+      expect(Math.min(...top.map((x) => Math.abs(x - M.leadRing(real, "P", t).land!)))).toBeLessThan(0.01);
+      for (const q of F.flat()) { expect(q[0]).toBeGreaterThanOrEqual(0); expect(q[0]).toBeLessThanOrEqual(1); }
+    }
+    // no S front inside the liquid core
+    for (let t = 100; t < 1600; t += 100) for (const q of M.frontAt(real, "S", t).flat()) expect(q[0]).toBeGreaterThan(3479.9 / 6371);
+    expect(M.frontAt(solid, "S", 900).flat().some((q) => q[0] < 0.4)).toBe(true);
+  });
+
+  /* ---------------- hydro ---------------- */
+  it("rolls the published volumes into the balls the sheet names", () => {
+    const d = Object.fromEntries(M.LIFT.map((q) => [q.k, Math.round(q.d)]));
+    expect(d).toEqual({ sea: 1367, ice: 358, ground: 272, lakes: 56, soil: 32, air: 29, rivers: 16 });
+    expect(M.litresIn100("ice")).toBeCloseTo(68.7, 1); expect(M.litresIn100("ground")).toBeCloseTo(30.1, 1); expect(M.litresIn100("sea")).toBeNull();   // USGS: 68.7 and 30.1 %
+    expect(M.LIFT.filter((q) => !["sea", "rivers"].includes(q.k)).reduce((s, q) => s + M.litresIn100(q.k)!, 0)).toBeLessThan(100);
+    expect(M.cubesOf("ice", "lakes").n).toBeCloseTo(258.4, 1); expect(M.cubesOf("air", "rivers").n).toBeCloseTo(6.08, 2);
+  });
+
+  it("loses no water on the way from the Earth to the ball", () => {
+    for (const q of M.LIFT) for (let t = 0; t <= 12; t += 0.1) {
+      const s = M.liftAt(q.k, t);
+      expect(Math.abs(s.earth + s.onWay + s.ball - q.v) / q.v).toBeLessThan(1e-12);
+      expect(Math.min(s.earth, s.onWay, s.ball)).toBeGreaterThanOrEqual(-1e-9 * q.v);
+    }
+    expect(M.liftAt("ice", 0).ball).toBe(0); expect(M.liftAt("ice", 11).d).toBeCloseTo(M.ballD(24064), 9); expect(M.liftAt("ice", 11).done).toBe(true);
+  });
+
+  it("says which ball is wider for every pair, and scores the ring", () => {
+    const h = (liftA: string, liftB: string, ring = 100) => M.hydroVerdict(at({ setup: "hydro", liftA, liftB, ring }));
+    for (const a of M.LIFT) for (const b of M.LIFT) { const v = h(a.k, b.k); expect(v.ans).toBe(a.k === b.k ? "same" : a.v > b.v ? "A" : "B"); expect(v.key).toBe(a.k === b.k ? "sameWater" : "wider"); }
+    expect(h("ice", "lakes").wider).toBeCloseTo(6.37, 2); expect(h("lakes", "ice").times).toBeCloseTo(258.4, 1);
+    expect(h("sea", "ice").salt).toBe(true); expect(h("ice", "lakes").salt).toBe(false);
+    expect(h("lakes", "rivers").shared).toBe(true); expect(h("lakes", "air").shared).toBe(false);
+    const w = M.ballD(93.12);
+    expect(h("ice", "lakes", w).ring).toBe("good"); expect(h("ice", "lakes", w * 1.05).ring).toBe("good"); expect(h("ice", "lakes", w * 0.95).ring).toBe("good");
+    expect(h("ice", "lakes", w * 1.06).ring).toBe("wide"); expect(h("ice", "lakes", w * 0.94).ring).toBe("narrow"); expect(h("ice", "lakes", 358).off).toBeCloseTo(6.37, 1);
+  });
+
+  /* ---------------- atmo ---------------- */
+  const fly = (fill: number, o: P = {}) => M.atmoVerdict(at({ setup: "atmo", fill, ...o }));
+  const SITES = ["tropics", "mid", "polar"];
+
+  it("has the pressures of the US Standard Atmosphere (1976), and 57, 30, 7 and 1.5 % of the ground's air at the sheet's heights", () => {
+    const A = M.airOf("mid");
+    for (const [km, Pa] of [[11, 22632], [20, 5474.9], [32, 868.02]]) expect(Math.abs(A(km).P - Pa) / Pa, String(km)).toBeLessThan(0.001);
+    for (const [z, f] of [[5500, 0.57], [11000, 0.30], [20000, 0.072], [29700, 0.015]]) expect(Math.abs(M.airLeft("mid", z) - f)).toBeLessThan(0.005);
+    const a = M.dotsOf("mid", 1.5, 0, 100), b = M.dotsOf("mid", 1.5, 29700, 100);
+    expect(a.box).toBe(100); expect(b.box).toBeLessThan(2); expect(b.balloon).toBe(a.balloon);
+  });
+
+  it("keeps the helium and the free lift the same all the way up", () => {
+    for (const s of SITES) {
+      const F = M.flightPlan(s, 600, 1.5);
+      for (let t = 0; t < F.burst!.t; t += 300) {
+        const q = M.flightAt(F, t), Vol = Math.PI / 6 * q.D ** 3;
+        expect(q.P * Vol / (8.31446 * q.T) / F.mol).toBeCloseTo(1, 9);
+        expect(q.rho * Vol - F.mHe - 0.6 - 0.25).toBeCloseTo(F.lift, 6);
+      }
+    }
+  });
+
+  it("bursts a fuller balloon lower and sooner at every site, the flight agreeing with the one stepped second by second", () => {
+    for (const s of SITES) {
+      let z = 1e9, t = 1e9;
+      for (let k = 0; k <= 24; k++) {
+        const F = M.flightPlan(s, 600, 1 + k * 0.05);
+        if (!F.lifts) { expect(F.burst).toBeNull(); expect(z).toBe(1e9); continue; }
+        expect(F.burst!.z).toBeLessThan(z); expect(F.burst!.t).toBeLessThan(t); z = F.burst!.z; t = F.burst!.t;
+        expect(F.burst!.D).toBe(6.02);
+      }
+      const B = M.balloon(s, 600, 2) as { burst: { z: number; t: number } | null; t: number }, F = M.flightPlan(s, 600, 2);
+      while (!B.burst) M.flyTo(B, B.t + 60);
+      expect(Math.abs(B.burst.z - F.burst!.z)).toBeLessThan(30); expect(Math.abs(B.burst.t - F.burst!.t)).toBeLessThan(10);
+    }
+    const mid = (d: number) => M.flightPlan("mid", 600, d);
+    for (const [d, v, km, min] of [[1.2, 1.8, 33.9, 224], [1.3, 3.8, 32.4, 119], [1.5, 6.0, 29.7, 70], [1.8, 7.7, 26.2, 47], [2.0, 8.5, 24.2, 38], [2.2, 9.2, 22.4, 33]]) {
+      expect(Math.abs(mid(d).v0 - v)).toBeLessThan(0.06); expect(Math.abs(mid(d).burst!.z / 1000 - km)).toBeLessThan(0.06); expect(Math.abs(mid(d).burst!.t / 60 - min)).toBeLessThan(0.6);
+    }
+  });
+
+  it("says who got higher: fuller, emptier, equal, too close, never left the ground", () => {
+    const v = fly(2.0);
+    expect(`${v.ans} ${v.key} ${v.led}`).toBe("partner fuller mine"); expect(v.zMine / 1000).toBeCloseTo(24.2, 1); expect(v.zPartner / 1000).toBeCloseTo(29.7, 1);
+    const w = fly(1.2);
+    expect(`${w.ans} ${w.key} ${w.led}`).toBe("mine emptier partner"); expect(w.tMine / 60).toBeGreaterThan(200);
+    expect(`${fly(1.5).ans} ${fly(1.5).key} ${fly(1.5).led}`).toBe("same equal none"); expect(fly(1.5).space).toBeCloseTo(64.6, 0);
+    expect(fly(1.52).key).toBe("close"); expect(fly(1.45).key).toBe("emptier"); expect(fly(1.55).key).toBe("fuller");
+    for (const f of [1.0, 1.1, 1.15]) { expect(fly(f).ans).toBe("ground"); expect(fly(f).zMine).toBeNull(); expect(fly(f).short).toBeGreaterThan(0); }
+    // the cold polar air is heavier: there 1.15 m does lift, slowly
+    expect(fly(1.15, { site: "polar" }).ans).toBe("mine"); expect(fly(1.1, { site: "polar" }).ans).toBe("ground"); expect(fly(1.15, { site: "tropics" }).ans).toBe("ground");
+    for (const site of SITES) for (let k = 0; k <= 24; k++) { const f = 1 + k * 0.05, q = fly(f, { site }); expect(q.ans).toBe(!M.flightPlan(site, 600, f).lifts ? "ground" : Math.abs(f - 1.5) < 1e-9 ? "same" : f < 1.5 ? "mine" : "partner"); }
+    // the other two rubbers stay in the model
+    expect(M.freeLift("mid", 1200, 1.2)).toBeLessThan(0); expect(M.flightPlan("mid", 350, 1.5).burst!.z).toBeLessThan(M.flightPlan("mid", 1200, 1.8).burst!.z);
+  });
+
+  it("brings every flight home in 15 to 31 s, 4 minutes a second at first", () => {
+    for (const site of SITES) for (let k = 0; k <= 24; k++) {
+      const c = M.atmoClock(at({ setup: "atmo", site, fill: 1 + k * 0.05 }));
+      expect(c.screenEnd).toBeGreaterThan(15); expect(c.screenEnd).toBeLessThanOrEqual(31.001);
+      expect(c.at(1)).toBe(240); expect(c.at(c.screenEnd)).toBeCloseTo(c.end, 3); expect(c.fast % 60).toBe(0);
+    }
+    const c = M.atmoClock(at({ setup: "atmo", fill: 1.2 }));
+    expect(c.fast).toBe(720); expect(c.switchAt).toBeCloseTo(17.5, 1);
+    const F = M.flightPlan("mid", 600, 1.5);
+    expect(M.flightAt(F, 0).z).toBe(0); expect(M.flightAt(F, F.burst!.t + 1).state).toBe("down"); expect(M.flightAt(F, F.tLand! + 1).state).toBe("landed"); expect(M.flightAt(F, F.tLand! + 1).z).toBe(0);
+  });
+
+  /* ---------------- bio ---------------- */
+  const dome = (place: string, warm: number, wet: number) => M.bioVerdict(at({ setup: "bio", place, warm, wet }));
+
+  it("grows what the Miami model says in both domes (Lieth 1975)", () => {
+    for (const [k, w, r, a, b] of [["yakutsk", 0, 100, 258, 258], ["yakutsk", 4, 0, 258, 395], ["utqiagvik", 4, 0, 198, 221], ["utqiagvik", 4, 100, 198, 307],
+      ["timbuktu", 0, 100, 373, 700], ["timbuktu", 4, 0, 373, 373], ["cairo", 0, 100, 49, 98], ["delhi", 0, 100, 1236, 1963], ["manaus", 0, 100, 2349, 2633]] as [string, number, number, number, number][]) {
+      const v = dome(k, w, r); expect(Math.round(v.gA), k).toBe(a); expect(Math.round(v.gB), k).toBe(b);
+    }
+    expect(M.npp(-300, 0)).toBeCloseTo(0, 6); expect(M.npp(60, 1e5)).toBeLessThan(3000);
+  });
+
+  it("names every case: same, more, less, the plank that took over, nothing changed, almost nothing grows", () => {
+    const k = (p: string, w: number, r: number) => { const v = dome(p, w, r); return `${v.ans} ${v.key} ${v.short}`; };
+    expect(k("yakutsk", 0, 100)).toBe("same same warmth"); expect(k("timbuktu", 4, 0)).toBe("same same water");
+    expect(k("timbuktu", 0, 100)).toBe("more more water"); expect(k("yakutsk", 4, 0)).toBe("more more warmth"); expect(k("utqiagvik", 4, 0)).toBe("more moreOver water");
+    expect(k("yakutsk", -10, 0)).toBe("less less warmth"); expect(k("cairo", 0, -80)).toBe("less less water"); expect(k("yakutsk", 0, -80)).toBe("less lessOver water");
+    expect(k("yakutsk", 0, 0)).toBe("same nothing warmth"); expect(k("vostok", 0, 0)).toBe("same nothing warmth");
+    for (const [w, r] of [[10, 150], [-10, -80], [0, 100]]) expect(dome("vostok", w, r).key).toBe("barren");
+    // the marks themselves: 5 % either way is still "the same"; one gram under or over 10 g decides "almost nothing"
+    const g = (x: number, short = "warmth") => ({ g: x, short, warmth: x, water: x });
+    expect(M.verdict(g(100), g(105), false).ans).toBe("same"); expect(M.verdict(g(100), g(105.1), false).ans).toBe("more");
+    expect(M.verdict(g(100), g(95), false).ans).toBe("same"); expect(M.verdict(g(100), g(94.9), false).ans).toBe("less");
+    expect(M.verdict(g(1), g(9.9), false).key).toBe("barren"); expect(M.verdict(g(1), g(10), false).ans).toBe("more"); expect(M.verdict(g(0), g(0), false).key).toBe("barren");
+    expect(M.verdict(g(100), g(101, "water"), false).key).toBe("sameOver");
+  });
+
+  it("never leaves the student without a verdict, at any place and any setting of both dials", () => {
+    for (const q of M.PLACES) for (const w of [-10, -4, 0, 4, 10]) for (const r of [-80, -30, 0, 100, 150]) {
+      const v = dome(q.k, w, r), p = at({ setup: "bio", place: q.k, warm: w, wet: r });
+      expect(v.gB).toBeCloseTo(Math.min(v.warmth, v.water), 9); expect(Number.isFinite(v.ratio)).toBe(true);
+      if (w >= 0 && r >= 0) expect(v.ans).not.toBe("less");
+      expect(M.growthAt(p, 0).B).toBe(v.gA); expect(M.growthAt(p, 50).B).toBeCloseTo(v.gB, 9); expect(M.growthAt(p, 25).A).toBe(v.gA);
+    }
+    const line = M.rainLine(at({ setup: "bio", place: "yakutsk" }));
+    expect(line[0][1]).toBe(0); expect(line[line.length - 1][1]).toBe(line[line.length - 2][1]);   // rising, then flat
+  });
+
+  /* ---------------- links ---------------- */
+  const slab = (shut: number, o: P = {}, y1 = 2023) => M.slabRun(at({ setup: "links", shut, ...o }), y1);
+
+  it("has the carbon of the Global Carbon Budget 2024: 710 GtC moved since 1850, and each store within its published range", () => {
+    // Friedlingstein et al. (2025), ESSD 17, 965, sect. 3.9.1: emissions 710 ± 70 (fossil 490 ± 25, land use 225 ± 65), air 285 ± 5, ocean 185 ± 35, land 220 ± 60; 25 not accounted for
+    const r = M.slabAt(slab(2023), 2023);
+    expect(Math.abs(r.out - 710)).toBeLessThan(5); expect(Math.abs(r.fossil - 490)).toBeLessThan(25); expect(Math.abs(r.forest - 225)).toBeLessThan(65);
+    expect(Math.abs(r.sea - 185)).toBeLessThan(35); expect(Math.abs(r.land - 220)).toBeLessThan(60);
+    expect(Math.abs(r.air - 285)).toBeLessThan(15);             // the model keeps 13 GtC too much in the air: more than the ± 5 measured
+    expect(Math.abs(r.ppm - 421.08)).toBeLessThan(3);
+  });
+
+  it("loses no carbon: what left the ground and the forests is in the air, the sea or the land, whatever year the sea shuts", () => {
+    for (const s of [1850, 1900, 1950, 2000, 2015, 2023]) for (const r of slab(s).rows) expect(Math.abs(r.air + r.sea + r.land - r.out)).toBeLessThan(1e-9);
+    const C = M.carbonStart(), all = () => C.A + C.V + C.Ls + C.M + C.I + C.D, t0 = all();
+    while (C.y < 2023) M.carbonStep(C, 0.1, { fossil: "hold", clearing: true, ocean: true, plants: true, shut: 1950 });
+    expect(Math.abs(all() - t0 - C.fossilOut)).toBeLessThan(1e-8);
+  });
+
+  it("shuts the sea in its own year and not before; at 2023 never", () => {
+    const real_ = slab(2023).rows, s = slab(1950).rows;
+    for (let i = 0; i <= 100; i++) expect(s[i].ppm).toBe(real_[i].ppm);
+    for (let i = 101; i < s.length; i++) { expect(s[i].sea).toBe(s[100].sea); expect(s[i].ppm).toBeGreaterThan(real_[i].ppm); }
+    expect(slab(1850).rows[173].sea).toBe(0);
+    let last = 1e9;
+    for (let y = 1850; y <= 2023; y += 1) { const a = slab(y).rows[173].air; expect(a).toBeLessThan(last); last = a; }
+  });
+
+  it("shares 71 whole cubes so that they always add up, and no cube jumps between stores by rounding", () => {
+    for (let y = 1850; y <= 2023; y++) {
+      const c = M.slabAt(slab(y), 2023).cubes;
+      expect(c.total).toBe(71); expect(c.out).toBe(71); expect(c.air + c.sea + c.land).toBe(71); expect(c.waiting).toBe(0);
+    }
+    for (const [s, a, b, l] of [[1850, 43, 0, 28], [1950, 41, 3, 27], [1980, 39, 6, 26], [2000, 36, 9, 26], [2010, 33, 12, 26], [2023, 30, 16, 25]]) {
+      const c = M.slabAt(slab(s), 2023).cubes; expect([c.air, c.sea, c.land], String(s)).toEqual([a, b, l]);
+    }
+    for (const [j, y1] of [[slab(1850), 2023], [slab(1980), 2023], [slab(2023), 2023], [slab(2023, { fossil: "stop" }, 2100), 2100]] as [Job, number][]) {
+      let was: Cubes | null = null;
+      for (let y = 1850; y <= y1; y += 0.25) {
+        const r = M.slabAt(j, y), c = r.cubes;
+        expect(c.air + c.sea + c.land).toBe(c.out); expect(c.out + c.waiting).toBe(c.total); expect(c.ground + c.forest).toBe(c.out); expect(Math.min(...Object.values(c))).toBeGreaterThanOrEqual(0);
+        for (const [n, g] of [[c.air, r.air], [c.sea, r.sea], [c.land, r.land]]) expect(Math.abs(n - g / 10), `${y}`).toBeLessThan(1.8);
+        if (was) { expect(c.sea).toBeGreaterThanOrEqual(was.sea); expect(c.land).toBeGreaterThanOrEqual(was.land); expect(c.out).toBeGreaterThanOrEqual(was.out); }
+        was = c;
+      }
+    }
+    expect(M.wholeCubes([1, 1, 1], 71)).toEqual([24, 24, 23]); expect(M.wholeCubes([0, 0, 0], 71)).toEqual([0, 0, 0]); expect(M.wholeCubes([5, 0, 0], 71)).toEqual([71, 0, 0]);
+  });
+
+  it("answers from the whole cubes: all, more, fewer, none, and the two special years", () => {
+    expect([71, 36, 35, 1, 0].map((n) => M.cubeAnswer(n, 71))).toEqual(["all", "more", "fewer", "fewer", "none"]);
+    const v = (shut: number) => M.linksVerdict(at({ setup: "links", shut }));
+    expect(`${v(1850).ans} ${v(1850).key} ${v(1850).extra}`).toBe("more more 13"); expect(v(2001).ans).toBe("more"); expect(v(2002).ans).toBe("fewer");
+    expect(v(2010).key).toBe("fewer"); expect(v(2011).key).toBe("late"); expect(v(2022).key).toBe("late"); expect(v(2022).extra).toBe(0);
+    expect(`${v(2023).ans} ${v(2023).key} ${v(2023).extra}`).toBe("fewer never 0");
+    for (let y = 1850; y <= 2023; y++) expect(["more", "fewer"]).toContain(v(y).ans);
+  });
+
+  it("splits what the land takes into regrowth and extra growth, and leaves only regrowth when plants are off", () => {
+    const on = M.slabAt(slab(2023), 2023), off = M.slabAt(slab(2023, { plants: false }), 2023), none = M.slabAt(slab(2023, { plants: false, clearing: false }), 2023);
+    expect(on.regrow + on.extra).toBeCloseTo(on.land, 9); expect(on.regrow).toBeCloseTo(196.4, 0); expect(on.extra).toBeCloseTo(59.2, 0);
+    expect(off.land).toBeCloseTo(off.regrow, 6); expect(off.land).toBeCloseTo(196.4, 0);
+    expect(Math.abs(none.land)).toBeLessThan(1e-6);              // no clearing and no extra growth: the land takes nothing
+  });
+
+  it("lets the air's pile shrink after the chimneys stop in 2030", () => {
+    const j = slab(2023, { fossil: "stop" }, 2100), a = M.slabAt(j, 2030), b = M.slabAt(j, 2100);
+    expect(a.out).toBeCloseTo(b.out, 9); expect(b.ppm).toBeCloseTo(377.3, 0); expect(b.air).toBeLessThan(a.air); expect(b.cubes.air).toBeLessThan(a.cubes.air);
+    expect(M.slabAt(j, 2023).cubes.air).toBe(30);
+  });
+
+  /* ---------------- the whole lab, frame by frame ---------------- */
+  it("runs all five set-ups to the end in 8 to 32 s, with a verdict, and no call a frame needs over 8 ms", () => {
+    const mid = (f: (i: number) => void, n = 15) => { const a: number[] = []; for (let i = 0; i < n; i++) { const t = performance.now(); f(i); a.push(performance.now() - t); } return a.sort((x, y) => x - y)[n >> 1]; };
+    for (const setup of ["geo", "hydro", "atmo", "bio", "links"]) {
+      const S: P = { p: at({ setup }) }; let n = 0;
+      M.modelSetup(S);
+      const frame = () => { M.modelStep(S, 1 / 60); n++; };
+      expect(mid(frame, 61), `${setup}, first second`).toBeLessThan(8);
+      while (!S.done && n < 4000) frame();
+      expect(S.done).toBe(true); expect(n / 60).toBeGreaterThan(8); expect(n / 60).toBeLessThan(32);
+      expect(M.verdictOf(S.p as P).key).toBeTruthy();
+    }
+    const p = at({}), A = M.stationArrivals(real, 150), F = M.flightPlan("mid", 600, 1.2), j = slab(1850);
+    const calls: [string, (i: number) => void][] = [
+      ["front", (i) => { M.frontAt(p, "P", 400 + 40 * i); M.frontAt(p, "S", 400 + 40 * i); }], ["rings", (i) => { M.leadRing(p, "P", 40 * i); M.leadRing(p, "S", 40 * i); M.ringsAt(p, "P", 40 * i); }],
+      ["pen, a whole paper", () => { for (let t = 0; t < 2000; t++) M.penAt(A, t); }], ["a new station's verdict", (i) => M.geoVerdict(at({ station: 40.5 + i }))],
+      ["balloon", (i) => M.flightAt(F, 300 * i)], ["a new balloon", (i) => M.flightPlan("mid", 600, 1.201 + 0.01 * i)], ["slab", (i) => M.slabAt(j, 1860 + i)], ["a slice of a new slab", (i) => M.slabJob(at({ shut: 1861 + i })).advance(8)]
+    ];
+    for (const [name, f] of calls) expect(mid(f), name).toBeLessThan(8);
+  });
+});
+
+describe("6A-3 Earth's Four Spheres — every tab, worked as a student would", () => {
+  type Run = { p: Record<string, unknown>; t: number };
+  const lab = defs.find((d) => d.id === "g6a-four-spheres") as unknown as { params: object; presets: { name: string; params: object }[]; walkthrough: { title: string; params: object }[]; setup: (S: Run) => void; step: (S: Run, dt: number) => void; readouts: (S: Run) => { label: string; value: string; hint?: string }[];
+    equation: (S: Run) => string; plain: (S: Run) => string; predict: Record<string, { ask: (S: Run) => string; options: { v: string }[] | ((S: Run) => { v: string }[]); done: (S: Run) => boolean; answer: (S: Run) => string; why: (S: Run) => string }>; problems: { params: object; measure: (S: Run) => number; working: string }[] };
+  const open = (p: object) => { const S = { p: Object.assign({}, lab.params, p), t: 0 } as Run; lab.setup(S); return S; };
+  const run = (S: Run, max = 40) => { let t = 0; const P = lab.predict[S.p.setup as string]; while (t < max && !P.done(S)) { lab.step(S, 0.05); t += 0.05; } return t; };
+
+  it("has a number, never NaN, before and after every preset and guided step, and a verdict among its options within 32 seconds", { timeout: 60000 }, () => {
+    for (const q of [...lab.presets, ...lab.walkthrough]) {
+      const S = open(q.params), P = lab.predict[S.p.setup as string], all = () => lab.readouts(S).map((r) => r.label + r.value + (r.hint ?? "")).join() + lab.equation(S) + lab.plain(S) + P.ask(S); expect(all()).not.toMatch(/NaN|undefined|Infinity|null/);
+      const t = run(S); expect(t, JSON.stringify(q.params)).toBeLessThan(32); expect(t).toBeGreaterThan(7); expect((typeof P.options === "function" ? P.options(S) : P.options).map((o) => o.v)).toContain(P.answer(S)); expect(all() + P.why(S)).not.toMatch(/NaN|undefined|Infinity|null/);
+    }
+  });
+
+  it("can make every answer the right one at some setting a student can reach, but for the two nobody should find", { timeout: 60000 }, () => {
+    const got = (setup: string, L: object[]) => [...new Set(L.map((o) => { const S = open({ setup, ...o }); return lab.predict[setup].answer(S); }))].sort();
+    expect(got("geo", [{ station: 60 }, { station: 110 }, { station: 150 }])).toEqual(["P", "both", "none"]); expect(got("hydro", [{ liftA: "ice", liftB: "sea" }, {}, { liftA: "air", liftB: "air" }])).toEqual(["A", "B", "same"]);
+    expect(got("atmo", [{ fill: 2 }, { fill: 1.3 }, { fill: 1.5 }, { fill: 1 }])).toEqual(["ground", "mine", "partner", "same"]); expect(got("bio", [{ wet: 100 }, { wet: 0, warm: 4 }, { wet: 0, warm: -6 }])).toEqual(["less", "more", "same"]); expect(got("links", [{ shut: 1850 }, { shut: 2023 }])).toEqual(["fewer", "more"]);
+  });
+
+  it("keeps the answer out of the readouts until the run is over", () => {
+    for (const setup of ["geo", "atmo", "bio", "hydro", "links"]) { const S = open({ setup }); for (let i = 0; i < 40; i++) lab.step(S, 0.05); const r = lab.readouts(S).map((q) => q.label + "=" + q.value).join(" | "); if (setup === "geo") expect(r).toContain("Side-to-side wave (S)=—"); if (setup === "bio") expect(r).toMatch(/Dome A=— \| Dome B=—/); }
+  });
+
+  it("names all four spheres in what every student reads", () => {
+    const S = (setup: string) => lab.plain(open({ setup })); expect(S("geo")).toMatch(/geosphere.*crust.*mantle.*core/); expect(S("hydro")).toMatch(/hydrosphere/); expect(S("atmo")).toMatch(/atmosphere/); expect(S("bio")).toMatch(/biosphere/); expect(S("links")).toMatch(/atmosphere.*hydrosphere.*biosphere/);
+  });
+
+  it("lets a real event run on through the spheres, against an Earth that goes on as now", () => {
+    const at = (stopY: number) => { const S = open({ setup: "links", event: "stop", stopY }); run(S); return S; }, P = lab.predict.links, a = at(2030); expect(P.why(a)).toMatch(/from 30 to 24/); expect(lab.readouts(a).find((r) => r.label === "Year")!.value).toBe("2060");
+    expect(Number(lab.readouts(a).find((r) => r.label === "In your air")!.value)).toBeLessThan(Number(lab.readouts(a).find((r) => r.label === "In the other air")!.value));
+    const all = Array.from({ length: 37 }, (_, i) => P.answer(at(2024 + i))); expect([...new Set(all)]).toEqual(["down", "level", "up"]);
+  });
+
+  it("says what the paper shows at every degree across the edge and the quiet belt", () => {
+    const M = engine.InsightLab.models["g6a-four-spheres"] as unknown as { geoVerdict: (p: object) => { tS: number | null; tP: number | null; creep: boolean } };
+    for (let station = 96; station <= 118; station++) { const S = open({ station }), v = M.geoVerdict(S.p); run(S); const w = lab.predict.geo.why(S), r = lab.readouts(S).map((q) => q.value + q.hint).join(" ");
+      if (v.tS != null) expect(w, String(station)).not.toMatch(/Nothing came|none/i); else expect(w, String(station)).not.toMatch(/side-to-side wave came|Side-to-side came/i); if (v.creep) expect(w + r, String(station)).toMatch(/crept/); if (v.tP == null) expect(r).toContain("none came straight through"); }
+    // the marked answer and the sentence agree: a push wave that only crept round the core did not come straight through
+    for (let station = 95; station <= 119; station++) { const S = open({ station }); run(S); const v = M.geoVerdict(S.p), a = lab.predict.geo.answer(S), w = lab.predict.geo.why(S);
+      expect(a, String(station)).toBe(v.creep ? (v.tS != null ? "S" : "none") : v.tP != null && v.tS != null ? "both" : v.tP != null ? "P" : v.tS != null ? "S" : "none");
+      if (/Nothing came straight through|Hardly anything/.test(w)) expect(a, String(station)).toBe("none"); if (/side-to-side wave came straight through/.test(w)) expect(a, String(station)).toBe("S"); }
+  });
+
+  it("keeps the guess of the ball's width once the water has started to rise", () => {
+    const S = open({ setup: "hydro", ring: 440 }), g = () => lab.readouts(S).find((r) => /guess/.test(r.label))!; lab.step(S, 0.05); S.p.ring = 60; run(S); expect(g().value).toBe("440"); expect(g().hint).toMatch(/too wide/);
+    // the ring stops at the edge of the map, and every ball B still fits inside the widest ring
+    expect(open({ setup: "hydro", ring: 1500 }).p.ring).toBe(510); expect(open({ setup: "hydro", liftA: "air", liftB: "rivers", ring: 1500 }).p.ring).toBe(60);
+    // a new pair of waters asks for a new guess: the old ring is not carried over
+    { const q = open({ setup: "hydro" }); q.p.ring = 220; run(q); Object.assign(q.p, { liftA: "air", liftB: "rivers", ring: 150 }); lab.setup(q); expect(q.p.ring).toBe(40); run(q); expect(lab.readouts(q).find((r) => /guess/.test(r.label))!.hint).toMatch(/did not set/);
+      q.p.ring = 50; lab.step(q, 0.05); Object.assign(q.p, { liftA: "ice", liftB: "lakes" }); lab.setup(q); expect(q.p.ring).toBe(150);
+      Object.assign(q.p, { liftA: "sea", liftB: "ice", ring: 700 }); lab.setup(q); expect(q.p.ring).toBe(700); }
+    const W = ["sea", "ice", "ground", "lakes", "soil", "air", "rivers"];
+    for (const liftA of W) for (const liftB of W) { const q = open({ setup: "hydro", liftA, liftB, ring: 1500 }); run(q); expect(Number(lab.readouts(q).find((r) => r.label === "Ball B")!.value.replace(",", "")), liftA + liftB).toBeLessThanOrEqual(q.p.ring as number); }
+  });
+
+  it("moves whole cubes and never loses one", () => {
+    const S = open({ setup: "links", shut: 1950 }) as Run & { ln: { cu: Record<string, { st: string }[]>; now: Record<string, { cubes: Record<string, number> }> } }; for (let i = 0; i < 460; i++) { lab.step(S, 0.05); for (const k of ["mine", "real"]) { const c = S.ln.cu[k], n = S.ln.now[k].cubes; expect(c.length).toBe(71); for (const st of ["air", "sea", "land"]) expect(c.filter((q) => q.st === st).length, k + st + i).toBe(n[st]); } }
+  });
+
+  it("quotes in the worked answers what the model gives", () => {
+    for (const q of lab.problems) { const S = open(q.params), v = q.measure(S), said = Number(q.working.match(/<b>([\d,.]+)/)![1].replace(/,/g, "")); expect(Math.abs(v / said - 1)).toBeLessThan(0.02); }
   });
 });
 

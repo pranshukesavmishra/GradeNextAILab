@@ -58,7 +58,7 @@ async function snap(page, at, label, how) {
   }, how);
   if (r.bad) fail(`${label}: "${r.bad}" on the readouts or the equation`);
   if (r.over) fail(`${label}: page scrolls sideways`);
-  const png = await page.screenshot({ clip: r.clip, fullPage: true });
+  const png = await page.screenshot({ clip: r.clip, fullPage: true, timeout: 150000 });
   tiles[at] = { label, png: png.toString('base64'), narrow: page.viewportSize().width < 500 };
 }
 const wideJobs = [], phoneJobs = []; let at = 0;
@@ -95,7 +95,7 @@ for (let k = 0; k < pages.length; k++) {
   <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:flex-start">${pages[k].map(t =>
     `<figure style="margin:0;width:${t.narrow ? 420 : 880}px"><img style="width:100%;border:1px solid #1A2439" src="data:image/png;base64,${t.png}"><figcaption style="color:#98A6C6;margin-top:3px">${t.label}</figcaption></figure>`).join('')}</div></body></html>`);
   await sheet.waitForTimeout(200);
-  await sheet.screenshot({ path: `sheet-${id}-${k + 1}.png`, fullPage: true });
+  await sheet.screenshot({ path: `sheet-${id}-${k + 1}.png`, fullPage: true, timeout: 150000 });
 }
 await b.close();
 console.log(`sheets   sheet-${id}-1..${pages.length}.png — ${tiles.length} tiles: look at every one`);

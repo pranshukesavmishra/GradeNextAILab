@@ -750,7 +750,11 @@ function togAnswer(p, months) { const r = togAfter(p, months == null ? 16 : mont
     id: 'g7d-cycles', grade: 7, unit: '7D', topics: ['D3'], subject: 'biology', chapter: 'Matter and Energy in Ecosystems',
     name: 'Decomposers and Nutrient Cycles', exams: ['NGSS MS-LS2-3', 'NGSS MS-LS2-B', 'CAST'], weight: 'Core model', is3D: true, bloom: false, autoplay: true,
     stageHint: S => ({ cycling: 'Tap a cork to pull it out', decomposers: S.v && S.v.done ? 'Drag the glass hood over a bag' : 'Drag things onto the left bag', carbon: 'Pull the water gate up or down', nitrogen: S.p.bears ? 'Drag a tree nearer or farther' : 'Drag a salmon to a tree', together: 'Gold rings: compost in the soil, cloud in the sky' })[S.p.setup] + ' · drag to turn',
+<<<<<<< HEAD
     lede: 'Where does a dead leaf go? Cork two <b>bottle gardens</b> and weigh them for ten years. Try to keep a bag of leaves whole on a <b>redwood forest floor</b>. Drain a marsh in California and see <b>what happens to the ground</b>. Do <b>a bear’s job</b>: carry salmon to a tree and see what the sea can do for wood. Then shut eight people in a <b>glass world</b> and watch the oxygen.',
+=======
+    lede: 'Where does a dead leaf go? Pack a <b>bottle garden</b>, cork it, and weigh it for ten years. Lay leaves on a <b>redwood forest floor</b> and find out who eats them. Drain a marsh in California and see <b>what happens to the ground</b>. Follow nitrogen from the sea into a tree, by way of <b>a salmon and a bear</b>. Then shut eight people in a <b>glass world</b> and watch the oxygen.',
+>>>>>>> 67aa60633e74f869f15fee2bfa446a4c5674a5ec
     predict: PREDICT, plain: S => PLAIN[S.p.setup], params: preset({}),
     presets: [
       { name: 'Living soil and baked soil', params: preset({}) }, { name: 'The left cork out', params: preset({ corkL: false }) }, { name: 'Baked soil, one cork out', params: preset({ livL: false, corkR: false }) }, { name: 'In the dark', params: preset({ light: 0 }) },
