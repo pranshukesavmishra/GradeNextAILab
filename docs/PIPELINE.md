@@ -101,6 +101,7 @@ has happened, never a sentence the meters contradict.
   - Measure the thing you teach **before** another effect can spoil it: skin on two blocks at one
     temperature first, ice after.
   - Look at **every thermal view at 390 px**: nothing covered, and each colour agrees with its label.
+  - A held step says "It runs when you reveal ours, or when you press Play." If Play only wakes your lab, give your own words: `stepWait: 'Press Play, then use the gold ring.'` on the lab, or `wait: '…'` on one step.
   - A walkthrough step sets the stage itself, so its words must not tell the student to do what is done.
   - At 0 s, and at a 1 °C difference, every sentence on the stage must still be true.
 - **What the fourth round taught:**
