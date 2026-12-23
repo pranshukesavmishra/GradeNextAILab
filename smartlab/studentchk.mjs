@@ -67,7 +67,8 @@ for (const id of ids) {
       wt.querySelectorAll('.wt-nav button')[1].click(); const st = W[(k + 1) % W.length]; if (!st.ask || !st.params) continue; steps++;
       await frame(); await frame(); if (!st.live && (R.playing || R.S.t > 0)) out.push('WALK     "' + st.title + '" runs before the student has answered');
       const b = [...wt.querySelectorAll('button')].find(q => q.textContent === 'Reveal answer'); if (!b) { out.push('WALK     "' + st.title + '" has no way to see the answer'); continue; }
-      if (k % 2) b.click(); else R.nodes.playBtn.click(); if (!R.playing) out.push('WALK     "' + st.title + '" does not run when asked to'); if (wt.querySelector('.wt-held')) out.push('WALK     "' + st.title + '" still says it is waiting');
+      if (st.live && !R.playing) out.push('WALK     "' + st.title + '" is live but stands still');   // Play would pause a step that is already running
+      if (st.live || k % 2) b.click(); else R.nodes.playBtn.click(); if (!R.playing) out.push('WALK     "' + st.title + '" does not run when asked to'); if (wt.querySelector('.wt-held')) out.push('WALK     "' + st.title + '" still says it is waiting');
     }
     return { out: [...new Set(out)], asked, sums, steps };
   });
