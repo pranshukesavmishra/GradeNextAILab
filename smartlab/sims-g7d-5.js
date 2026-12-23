@@ -178,7 +178,7 @@ function argNew(p) { return { found: [] }; }
 function argStep(s, p) { if (p.next && ARG_IDS.includes(p.next) && !s.found.includes(p.next)) s.found.push(p.next); return s; }
 /* signing: 'ready' | 'shared' (only findings that fit several claims) | 'open' (another claim has not failed yet) | 'against' (a finding speaks against it) | 'empty'. rivals: claims still standing */
 function argSign(p) {
-  const t = argTally(p), c = p.claim; if (!c || !(p.found || []).length) return { result: 'empty', rivals: ARG.claims.slice() };
+  const t = argTally(p), c = ARG.claims.includes(p.claim) ? p.claim : null; if (!c || !(p.found || []).length) return { result: 'empty', rivals: ARG.claims.slice() };
   const rivals = ARG.claims.filter(d => d !== c && !t[d].against), r = t[c].against ? 'against' : !t[c].alone ? 'shared' : rivals.length ? 'open' : 'ready'; return { result: r, rivals };
 }
 function argRead(s, p) { const q = Object.assign({}, p, { found: s.found }), F = ARG[p.island === 'catalina' ? 'catalina' : 'cruz']; return { found: s.found.slice(), tally: argTally(q), ready: argReady(q), sign: argSign(q), weak: s.found.filter(i => F[i].weak), cards: s.found.map(i => Object.assign({ id: i }, F[i])) }; }
@@ -389,7 +389,7 @@ function timKindsAnswer(p) { return timAfter(p).kinds >= 0.9 * TIM.counts.before
       };
     }, { radius: 2.2, focus: [0, 0, .3], light: [-.7, -.4, .5], frame: [[-1.62, -1.12, 0], [1.62, .8, 1.15]], frameN: [[-1.55, -1.15, 0], [1.55, .7, 1.12]], view: { theta: -Math.PI / 2, phi: .30 } });
     G.draw(g, S, sc, { bg: '#C8A890' });
-    const N = nar(g), L = [], cur = S.cur, c2 = g.ctx, drag = S.carry; Object.keys(C.find).forEach(k => { const q = C.find[k], at = [q[0], q[1], .20], on = v.found.includes(k), mine = k === p.e1 || k === p.e2; if (!on && !cur && !(N && v.found.length && !mine && !v.done)) G.handle(g, S, at, 'f' + k, { r: N ? 13 : 16 }); if (!cur) L.push({ at: [q[0], q[1] - .16, .05], text: N ? FINS[k] : FIND[k], sub: N || on ? '' : mine ? (S.ta ? 'tap to open' : 'your choice') : v.done ? 'stay another day?' : S.ta || v.found.length ? '' : 'tap to choose', side: 'b', key: mine ? 1 : 0, colour: mine ? '#FFE08A' : '#E7EDFB' }); });
+    const N = nar(g), L = [], cur = S.cur, c2 = g.ctx, drag = S.carry; Object.keys(C.find).forEach(k => { const q = C.find[k], at = [q[0], q[1], .20], on = v.found.includes(k), mine = k === p.e1 || k === p.e2; if (!on && !cur && !(N && v.found.length && !mine && !v.done)) G.handle(g, S, at, 'f' + k, { r: N ? 13 : 16 }); if (!cur) L.push({ at: [q[0], q[1] - .16, .05], text: N ? FINS[k] : FIND[k], sub: N || on ? '' : mine ? (S.ta ? 'tap to open' : 'your choice') : v.done ? 'stay another day?' : S.ta || v.found.length ? '' : 'tap to choose instead', side: 'b', key: mine ? 1 : 0, colour: mine ? '#FFE08A' : '#E7EDFB' }); });
     if (N) ARG.claims.forEach(k => { const q = C.post[k]; if (!S.down[k]) L.push({ at: [q[0], q[1], .96], text: CLAIM[k], side: 't', key: 1 }); }); if (N && cur) L.push({ at: [CAS.all[0], CAS.all[1], .44], text: 'fits all', side: 't', key: 1, colour: '#CFE0F4' }); if (N && v.done && !cur) L.push({ at: [CAS.open[0], CAS.open[1], .66], text: 'cannot tell', side: 't', r: 12, key: 1, colour: '#CFE0F4' });
     if (v.done && !cur) { ARG.claims.filter(k => !S.down[k]).forEach(k => G.handle(g, S, [C.post[k][0], C.post[k][1], 1.02], 'c' + k, { r: N ? 11 : 13 })); G.handle(g, S, [C.open[0], C.open[1], .72], 'ccannot', { r: N ? 11 : 13 }); }
     if (S.slip) L.push({ at: S.slip.at, text: S.slip.text, side: 't', colour: '#FF9E8E', key: 1 });
@@ -587,10 +587,10 @@ function timKindsAnswer(p) { return timAfter(p).kinds >= 0.9 * TIM.counts.before
       if (!tap) { S.hold = far ? { at: torchAt(to) } : null; S.v = view(S); return; } S.hold = null; if (far) { S.v = view(S); set('dir', to); return; } if (!A().choose('fire', p.fire === false)) set('fire', p.fire === false); return;
     } if (/^d(sea|wind|birds)$/.test(id)) { if (tap) { const k = id.slice(1) === 'wind' ? 'wind2' : id.slice(1); set(k, !p[k]); } return; }
     if (id === 'drop') { if (tap && S.ta && S.drop == null && !S.v.done) { S.drop = Math.ceil(S.M.t * 20) / 20; S.seen = { birds: S.v.total, webs: S.v.webs }; S.v = view(S); } return; }
-    if (/^f/.test(id) && id !== 'frame') {
+    if (/^f/.test(id) && id !== 'frame' && !/^flag/.test(id)) {
       if (!tap) return; const k = id.slice(1), mine = k === p.e1 || k === p.e2, at = [CAS.find[k][0], CAS.find[k][1], .32]; if (S.v.done) { openCard(S, k); return; }
       if (mine) { if (S.ta) openCard(S, k); else { S.slip = { at, t: 3, text: 'answer the question first' }; S.v = view(S); } return; }
-      if (S.M.found.length) { S.slip = { at, t: 3, text: 'time for two only' }; S.v = view(S); return; } p.e1 = p.e2; p.e2 = k; p.claim = 'none'; setup(S); return;
+      if (S.ta) { S.slip = { at, t: 3, text: 'time for two only' }; S.v = view(S); return; } p.e1 = p.e2; p.e2 = k; p.claim = 'none'; setup(S); return;
     }
     if (id === 'card') { if (!tap) { S.carry = { x: e.x, y: e.y }; return; } S.carry = null; let best = null, bd = S.cam && S.cam._rect && S.cam._rect.w < 640 ? 62 : 95; const sp = { disease: [...CAS.post.disease.slice(0, 2), .72], hunger: [...CAS.post.hunger.slice(0, 2), .72], hunter: [...CAS.post.hunter.slice(0, 2), .72], all: [CAS.all[0], CAS.all[1], .34] }; Object.keys(sp).forEach(k => { const q = G3().at(S, sp[k]), d = Math.hypot(q.x - e.x, q.y - e.y); if (d < bd) { bd = d; best = k; } }); if (best) lay(S, best); return; }
     if (/^flag\d/.test(id)) { if (e.phase !== 'move') return; const V = visits(p), n = +id[4], q = Math.round(G3().along(S, e, [ELW.bar[0], ELW.bar[1], .04], [ELW.bar[2], ELW.bar[1], .04]) * 7), lo = n ? V[n - 1] + 1 : 0, hi = n < 2 ? V[n + 1] - 1 : 7, to = clamp(q, Math.min(lo, hi), hi); if (V[n] !== to) { V[n] = to; [p.look1, p.look2, p.look] = V; setup(S); } return; }

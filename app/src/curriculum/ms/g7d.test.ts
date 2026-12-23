@@ -338,6 +338,8 @@ describe("7D-5 Disruption and Succession — the models", () => {
     expect(M.phyAfter({ ...wild, dir: 180, fire: true }, 1).giants).toBe(12);
     expect(all("biological", [{ live: false, act: 1960 }, { tool: "none", season: "dry" }, { live: false, act: 1975 }, {}])).toEqual(["same", "twice", "ten", "forty"]);
     expect(all("succession", [{ sea: false, wind2: false, birds: false }, { birds: false }, {}])).toEqual(["none", "few", "many"]);
+    /* "I cannot tell yet" is a thing one can sign: the rules must not trip over it */
+    expect(M.argSign({ island: "cruz", found: ["count", "blood"], claim: "cannot" }).result).toBe("empty");
     const two = (island: string, e1: string, e2: string) => M.PREDICT.argue.answer({ p: p({ setup: "argue", island, e1, e2 }) });
     expect([two("cruz", "count", "newcomer"), two("cruz", "count", "blood"), two("cruz", "blood", "food"), two("cruz", "carcass", "blood")]).toEqual(["three", "three", "two", "one"]);
     expect([two("catalina", "count", "food"), two("catalina", "count", "newcomer"), two("catalina", "count", "blood"), two("catalina", "carcass", "food")]).toEqual(["three", "two", "one", "one"]);
