@@ -43,6 +43,20 @@ describe("7F-1 Hazards and Their Reach — the models", () => {
     }
   });
 
+  it("two hillsides: water loosens the grip, dry ground holds, and the drawn soil keeps its volume", () => {
+    const X = M as unknown as { hillOf: (p: P, k: number) => { fs: number; cm: number; slides: boolean; go: number }; soilAt: (u: number) => { X: number[]; w: number; moved: number[] } };
+    const at = (m: number, d: number, wet: number) => X.hillOf({ M: m, dh: d, wetA: wet, wetB: 0 }, 0);
+    near(at(6.9, 10, 0).fs, 1.59, 0.02); near(at(6.9, 10, 100).fs, 1.04, 0.02);
+    expect(at(6.9, 10, 0).slides).toBe(false); expect(at(6.9, 10, 100).slides).toBe(true);
+    for (const m of [4.5, 6, 6.9, 8]) for (const d of [5, 10, 30, 60]) {
+      let grip = Infinity, slip = -1; for (let w = 0; w <= 100; w += 10) { const o = at(m, d, w); expect(Number.isFinite(o.cm)).toBe(true); expect(o.fs).toBeLessThanOrEqual(grip); expect(o.cm).toBeGreaterThanOrEqual(slip); grip = o.fs; slip = o.cm; }
+      expect(at(m, d, 0).slides).toBe(false);
+    }
+    let last = X.soilAt(0).moved; expect(Math.max(...last.map(Math.abs))).toBeLessThan(1e-9);
+    for (let u = 0.05; u <= 1.0001; u += 0.05) { const z = X.soilAt(u); expect(z.X.length).toBe(80); z.moved.forEach((v, i) => expect(v).toBeGreaterThanOrEqual(last[i] - 1e-9)); last = z.moved; }
+    for (const [wetB, want] of [[0, "none"], [100, "B"]] as [number, string][]) expect(M.PREDICT.geologic.answer(run({ setup: "geologic", geo: "hills", wetB }, 0.1))).toBe(want);
+  });
+
   it("flood: NRCS runoff, Manning's river, water kept, and the peak hours after the rain", () => {
     near(H.runoffMm(60, 60), 3.5, 0.03); near(H.runoffMm(60, 90), 35.8, 0.01);          // S11, S12
     near(H.bankfullQ(), 120 * (120 / 46) ** (2 / 3) * Math.sqrt(0.0006) / 0.035, 1e-6);
