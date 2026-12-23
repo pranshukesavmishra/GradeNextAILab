@@ -251,6 +251,23 @@ describe("6C-3 The Heat Transfer Bench — the models", () => {
     all.forEach((p) => { const r = ask(p); expect(r.options).toContain(r.answer); expect(r.why).not.toMatch(/undefined|NaN/); });
   });
 
+  it("asks about the cube that is really there: a cube as warm as the room gives nothing from either face", () => {
+    const r = ask({ setup: "radiation", Tw: 20, Troom: 20 });
+    expect(r.answer).toBe("nil"); expect(r.options).toContain("nil");
+    expect(ask({ setup: "radiation" }).answer).toBe("same");
+  });
+
+  it("does nothing before the clock starts: blocks apart, ice in the air, can above the water", () => {
+    const full = engine.__REG.find((d) => d.id === "g6c-heat-transfer") as unknown as { params: P; setup: (S: unknown) => void; step: (S: unknown, dt: number) => void };
+    for (const [setup, wait] of [["direction", 0.9], ["materials", 5.8], ["equilibrium", 1.8]] as [string, number][]) {
+      const S = { p: { ...full.params, setup }, t: 0, ts: 0 }; full.setup(S);
+      for (let t = 0; t < wait - 0.1; t += 0.05) full.step(S, 0.05);
+      expect(S.ts, setup).toBe(0);
+      for (let t = 0; t < 1; t += 0.05) full.step(S, 0.05);
+      expect(S.ts, setup).toBeGreaterThan(0);
+    }
+  });
+
   it("reaches equilibrium in every cup, so the lab can keep the result: iron in the steel mug meets at 65.6 °C, the water down 14 °C", () => {
     for (const add of ["cold", "iron", "granite"]) for (const cup of ["foam", "glass", "steel"]) {
       expect((M.mixRun({ mH: 0.3, TH: 80, add, mC: 0.05, TC: 20, cup, tEnd: 900 }) as unknown as { tEq: number | null }).tEq).not.toBeNull();
