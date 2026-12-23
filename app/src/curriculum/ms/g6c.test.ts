@@ -61,8 +61,9 @@ describe("6C-1 The Energy Chain Bench — the models", () => {
 
   it("takes the energy that breaks the glass from the ball, and only when a push carries the ball that far", () => {
     const run = (o: P) => N.ballRun({ x0: 0.6, tEnd: 30, glass: true, ...o }) as unknown as { rows: Row[]; E0: number; hit: number | null };
-    expect(run({}).hit).toBeNull(); expect(run({ x0: 0.8 }).hit).toBeNull();
-    [0.3, 0.5].forEach((push) => { const R = run({ push }), end = R.rows[R.rows.length - 1]; expect(R.hit).toBeGreaterThan(2); expect(R.hit).toBeLessThan(3); expect(end.Qg).toBeGreaterThan(0); expect(end.Qg).toBeLessThanOrEqual(0.15); R.rows.forEach((r) => expect(Math.abs((r.KE + r.PE + r.Qa + r.Qb + r.Qp + r.Qg) / R.E0 - 1)).toBeLessThan(1e-3)); });
+    [{}, { x0: 0.8 }, { push: 0.1 }, { push: 0.2 }, { push: 0.3, sail: 0.09 }].forEach((o) => { const R = run(o); expect(R.hit).toBeNull(); expect(R.rows[R.rows.length - 1].Qg).toBe(0); });
+    const N2 = run({ push: 0.2 }) as unknown as { touch: number; nudge: number }; expect(N2.touch).toBeGreaterThan(2); expect(N2.nudge).toBeGreaterThan(0.001); expect(N2.nudge).toBeLessThan(0.02);
+    [0.3, 0.5].forEach((push) => { const R = run({ push }), end = R.rows[R.rows.length - 1]; expect(R.hit).toBeGreaterThan(2); expect(R.hit).toBeLessThan(3); expect(end.Qg).toBe(0.15); R.rows.forEach((r) => expect(Math.abs((r.KE + r.PE + r.Qa + r.Qb + r.Qp + r.Qg) / R.E0 - 1)).toBeLessThan(1e-3)); });
   });
 
   it("warms the charger's case to a temperature a hand can judge, and lets it cool as the charging tapers", () => {
@@ -110,7 +111,8 @@ describe("6C-1 The Energy Chain Bench — the models", () => {
     expect([{}, { v: 1.2, m: 0.6 }, { v: 1.2 }, { v: 0.8, m: 0.2 }, { v: 1.2, m: 0.4 }, { v: 2.0 }].map((o) => ans("kinetic", o))).toEqual(["four", "two", "same", "less", "half", "three"]);
     expect([{}, { g: "moon" }, { h: 0.5, w: 2 }, { h: 0.3 }, { way: "band", x: 0.1 }].map((o) => ans("potential", o))).toEqual(["two", "less", "four", "half", "two"]);
     expect([ans("chain", {}), ans("chain", { tilt: 20 }), ans("chain", { tilt: 25 }), ans("chain", { lamp: "filament", tilt: 0 })]).toEqual(["late", "yes", "late", "early"]);
-    expect([ans("conserve", {}), ans("conserve", { push: 0.3 }), ans("conserve", { mag: "strong" }), ans("conserve", { push: 0.1 })]).toEqual(["just", "hit", "short", "just"]);
+    expect([ans("conserve", {}), ans("conserve", { push: 0.3 }), ans("conserve", { mag: "strong" }), ans("conserve", { push: 0.1 }), ans("conserve", { push: 0.2 })]).toEqual(["just", "hit", "short", "just", "bump"]);
+    for (const x0 of [0.2, 0.8]) for (const push of [0, 0.5]) for (const sail of ["none", "big"]) ans("conserve", { x0, push, sail });
     for (const bm of [50, 110]) for (const bv of [3, 12]) for (const decel of [1, 6]) expect(ans("everyday", { bm, bv, decel })).toBe("brake");
     expect([ans("everyday", { device: "kettle" }), ans("everyday", { device: "phone" }), ans("everyday", { device: "phone", charger: "old" })]).toEqual(["most", "most", "half"]);
   });
