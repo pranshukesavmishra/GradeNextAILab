@@ -173,7 +173,7 @@ describe("6D-2 The Atmosphere Column — the models", () => {
   type Bal = { z: number; v: number; Tin: number; t: number; ground: boolean; vent: boolean };
   const M = engine.InsightLab.models["g6d-atmosphere"] as unknown as {
     airOf: (p: P) => { x: Record<string, number>; M: number; rho: number };
-    air0: (p: P) => { x: Record<string, number> };
+    air0: (p: P) => { x: Record<string, number> }; moleculesOf: (p: P, t: number) => Record<string, number>; co2Left: (p: P, t: number) => number;
     jarOf: (p: P, t: number) => Jar; jarEnd: (p: P) => number; countsOf: (x: Record<string, number>, n: number) => Record<string, number>;
     column: (p: P) => Col; boundaries: (C: unknown) => { z: number; T: number }[]; wxRadius: (C: Col, z: number) => number; uvOf: (p: P) => number; namesOf: (C: unknown) => string[]; layerAt: (C: unknown, z: number) => number;
     baroOf: (p: P) => { P: number; h: number; len: number }; hgOf: (p: P) => { h: number; len: number; full: boolean }; TUBE: number;
@@ -184,7 +184,7 @@ describe("6D-2 The Atmosphere Column — the models", () => {
     PREDICT: Record<string, { answer: (s: P) => string; done: (s: P) => boolean }>;
   };
   const std = { lat: "mid", dTs: 0, ozone: 100, sun: "average", P0: 1013.25 }, table = { alt: 0, wx: 0, fluid: "mercury", tilt: 0, flask: 1000 };
-  const jar = { absorber: "iron", co2: 420, T: 20 }, syr = { v0: 400, Tb: 80, load: 0, pout: 1013.25, clamp: false }, fly = { vol: 2800, mass: 600, Tg: 15, burner: 1000 };
+  const jar = { absorber: "iron", co2: 420, T: 20 }, syr = { v0: 1000, Tb: 80, load: 0, pout: 1013.25, clamp: false }, fly = { vol: 2800, mass: 600, Tg: 15, burner: 1000 };
 
   it("gives dry air 28.97 g/mol and 1.204 kg/m³ at 20 °C, and makes damp air lighter", () => {
     const dry = M.airOf({ co2: 420, hum: 0, T: 20, press: 1013.25 });
@@ -199,8 +199,9 @@ describe("6D-2 The Atmosphere Column — the models", () => {
     expect(M.jarEnd({ ...jar, T: 5 })).toBeGreaterThan(2.5 * M.jarEnd(jar));                  // cold wool rusts slowly
     for (const co2 of [180, 420, 1000]) { const r = M.jarOf({ ...jar, absorber: "soda", co2 }, 1e7).rise * 1e6; expect(r).toBeGreaterThan(co2 * 0.97); expect(r).toBeLessThan(co2 * 1.03); }
     for (const absorber of ["iron", "soda", "candle"]) for (const t of [0, 20, 200, 1e5]) { const J = M.jarOf({ ...jar, absorber }, t); expect(Object.values(J.x).reduce((a, b) => a + b, 0)).toBeCloseTo(1, 9); expect(J.rise).toBeGreaterThanOrEqual(0); }
-    const n0 = M.countsOf(M.air0(jar).x, 100); expect(Object.values(n0).reduce((a, b) => a + b, 0)).toBe(100); expect(n0.N2).toBe(76);
-    expect(M.countsOf(M.jarOf(jar, 1e7).x, 100 * M.jarOf(jar, 1e7).n).N2).toBe(n0.N2);        // the nitrogen is never touched
+    for (const T of [5, 20, 35]) { const c = M.moleculesOf({ ...jar, T }, 0); expect([c.N2, c.O2, c.Ar, c.CO2]).toEqual([78, 21, 1, 0]); }      // the numbers in every book, however damp the jar
+    const c1 = M.moleculesOf(jar, 1e7); expect([c1.N2, c1.O2, c1.Ar]).toEqual([78, 0, 1]);        // the nitrogen is never touched
+    expect(M.co2Left(jar, 0)).toBeCloseTo(420, 6); expect(M.co2Left(jar, 1e7)).toBeCloseTo(420, 6);                                    // and rust makes no carbon dioxide
   });
 
   it("puts out the candle with about 16 % oxygen left, the water rising mostly as the air cools", () => {
@@ -262,15 +263,15 @@ describe("6D-2 The Atmosphere Column — the models", () => {
 
   it("keeps PV = nRT and the mass under the piston at both ends of every control", () => {
     const run = (o: P) => { const p = { ...syr, ...o }; return M.syrStep(M.syrStart(p), p, 600); };
-    expect(run({}).V).toBeCloseTo(481.9, 1);
+    expect(run({}).V).toBeCloseTo(1204.7, 1);
     expect(run({ clamp: true }).P / 1000).toBeCloseTo(122.06, 1);
-    expect(run({ Tb: 20, load: 40 }).V).toBeCloseTo(400 * 101325 / (101325 + 40 * 9.80665 / M.SYR.A), 0);
-    for (const Tb of [0, 95]) for (const load of [0, 40]) for (const v0 of [200, 500]) for (const pout of [700, 1040]) for (const clamp of [false, true]) {
+    expect(run({ Tb: 20, load: 40 }).V).toBeCloseTo(1000 * 101325 / (101325 + 40 * 9.80665 / M.SYR.A), 0);
+    for (const Tb of [0, 95]) for (const load of [0, 40]) for (const v0 of [600, 1000]) for (const pout of [800, 1040]) for (const clamp of [false, true]) {
       const g = run({ Tb, load, v0, pout, clamp });
       expect(g.P * g.V * 1e-6 / (g.n * g.T)).toBeCloseTo(8.3145, 3);
       expect(g.n).toBeCloseTo(101325 * v0 * 1e-6 / (8.314462 * 293.15), 8);                  // sealed in: no air is gained or lost
       expect(M.syrRho(g) * g.V * 1e-6).toBeCloseTo(g.n * 0.0289647, 6);
-      expect(g.V * 1e-6 / M.SYR.A).toBeLessThan(0.24);                                       // the piston stays in its cylinder
+      expect(g.V * 1e-6 / M.SYR.A).toBeLessThan(0.21);                                       // the piston stays in its cylinder
     }
   });
 
@@ -297,7 +298,10 @@ describe("6D-2 The Atmosphere Column — the models", () => {
     const B = M.balStart(fly); expect(Q.rise.answer({ p: fly, B, lift: null, b0: 1000 })).toBe("warm"); expect(Q.rise.answer({ p: { ...fly, mass: 1200 }, B, lift: null, b0: 1000 })).toBe("never");
     const weak = { ...fly, burner: 300 }; expect(Q.rise.done({ p: weak, B: M.balStep(M.balStart(weak), weak, 430), lift: null })).toBe(true);    // it can always finish
     expect(Q.rise.answer({ p: { ...fly, burner: 200 }, B: { ...B, t: 200 }, lift: { t: 180, T: 76 }, b0: 1000 })).toBe("warm");                  // working the burner takes nothing back
-    for (const [ozone, want] of [[0, "mid"], [150, "mid"], [100, "turn"]] as const) { const L = { p: { ...std, ozone }, C: M.column({ ...std, ozone }), top: 119 }; expect(Q.layers.answer(L)).toBe(want); expect(Q.layers.done(L)).toBe(true); }
+    for (const [ozone, want] of [[0, "mid"], [150, "mid"], [100, "turn"]] as const) { const L = { rode0: true, p: { ...std, ozone }, C: M.column({ ...std, ozone }), top: 119 }; expect(Q.layers.answer(L)).toBe(want); expect(Q.layers.done(L)).toBe(true); }
+    expect(Q.layers.answer({ p: { ...std, ozone: 0 }, C: M.column({ ...std, ozone: 0 }), top: 119 })).toBe("turn");                         // before today's air has been ridden through, the plain question
+    const can = (alt: number, crushed: unknown) => D({ alt }, { at: alt, out: 0.95, kind: "can", crushed }); expect(Q.pressure.answer(can(8849, null))).toBe("hold"); expect(Q.pressure.answer(can(3500, { dP: 30000 }))).toBe("crush");
+    const V = D({}, { out: 0.95 }); expect(Q.pressure.done(V)).toBe(true); Object.assign(V, { out: 0 }); (V.p as P).pump = 0; expect(Q.pressure.done(V)).toBe(true); expect(Q.pressure.answer(V)).toBe("less");      // a verdict, once given, stands
   });
 });
 
