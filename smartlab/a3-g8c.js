@@ -47,7 +47,7 @@
     const bp = at('position', pos), bt = at('tan', tan), bd = at('dat', dat), bc = at('col', col); g.setIndex(ix);
     const u = { w: { value: o.w }, gap: { value: o.gap }, al: { value: o.alpha }, tm: { value: 0 }, px: { value: 0.0012 }, clip: { value: new T.Vector4(0, 0, 0, 1e9) } };
     const mt = new T.ShaderMaterial({ transparent: true, depthWrite: false, side: T.DoubleSide, toneMapped: false, uniforms: u, blending: o.add ? T.AdditiveBlending : T.NormalBlending,
-      vertexShader: 'attribute vec3 tan; attribute vec3 dat; attribute vec3 col; uniform float w, px; varying vec3 vD, vC; void main(){ vec4 q = modelViewMatrix * vec4(position, 1.0); vec3 t = (modelViewMatrix * vec4(tan, 0.0)).xyz; vec3 s = cross(t, normalize(-q.xyz)); float l = length(s); s = l > 1e-5 ? s / l : vec3(1.0, 0.0, 0.0); float r = max(w * (0.45 + 0.55 * dat.z), -q.z * px); q.xyz += s * dat.x * r * 3.2; vD = vec3(dat.x * 3.2, dat.y / r, dat.z); vC = col; gl_Position = projectionMatrix * q; }',
+      vertexShader: 'attribute vec3 tan; attribute vec3 dat; attribute vec3 col; uniform float w, px; varying vec3 vD, vC; void main(){ vec4 q = modelViewMatrix * vec4(position, 1.0); vec3 t = (modelViewMatrix * vec4(tan, 0.0)).xyz; vec3 s = cross(t, normalize(-q.xyz)); float l = length(s); s = l > 1e-5 ? s / l : vec3(1.0, 0.0, 0.0); float r = clamp(w * (0.45 + 0.55 * dat.z), -q.z * px, -q.z * px * 3.2); q.xyz += s * dat.x * r * 3.2; vD = vec3(dat.x * 3.2, dat.y / r, dat.z); vC = col; gl_Position = projectionMatrix * q; }',
       fragmentShader: 'uniform float gap, al, tm, w; varying vec3 vD, vC; void main(){ float r = max(w * (0.45 + 0.55 * vD.z), 1e-6), a = abs(vD.x); float core = 1.0 - smoothstep(0.55, 1.05, a); float s = vD.y * r - tm, k = (fract(s / gap) - 0.5) * gap / r + a * 1.5; float head = gap > 1e3 ? 0.0 : step(-0.2, k) * step(k, 4.6) * (1.0 - smoothstep(2.75, 3.1, a)); float e = max(core, head); float f = al * clamp(vD.z * 1.25, 0.0, 1.0) * e; if (f < 0.01) discard; gl_FragColor = vec4(mix(vC, vec3(1.0), 0.30 * head * vD.z), f); }' });
     const me = new T.Mesh(g, mt); me.frustumCulled = false; me.renderOrder = o.order || 5; ((o && o.in) || K.root).add(me); const c = new T.Color();
     me.userData.lit = true;
@@ -69,7 +69,7 @@
   A3.needles = (K, P, o) => {
     o = Object.assign({ len: 0.012, r: 0.0011, a: '#F2A33A', b: '#F4F1E8' }, o); const T = K.T; let geo = o.geo;
     if (!geo) { geo = new T.CylinderGeometry(0, o.r, o.len / 2, 10, 1).rotateZ(-Math.PI / 2).translate(o.len / 4, 0, 0); const h = new T.CylinderGeometry(0, o.r, o.len / 2, 10, 1).rotateZ(Math.PI / 2).translate(-o.len / 4, 0, 0), cc = (q, hex) => { const c = new T.Color(hex), a = new Float32Array(q.attributes.position.count * 3); for (let i = 0; i < a.length; i += 3) { a[i] = c.r; a[i + 1] = c.g; a[i + 2] = c.b; } q.setAttribute('color', new T.BufferAttribute(a, 3)); return q; }; geo = A3.join(T, [cc(geo, o.a), cc(h, o.b)]); }
-    const sw = K.swarm(P.length, geo, 'matt', { cast: o.cast !== false, in: o.in, m: Object.assign({ color: '#FFFFFF', vertexColors: !o.geo, roughness: 0.5 }, o.m) }), X = new T.Vector3(1, 0, 0), q = new T.Quaternion(), d = new T.Vector3(), v = [0, 0, 0];
+    const sw = K.swarm(P.length, geo, o.mat || 'matt', { cast: o.cast !== false, in: o.in, m: Object.assign({ color: '#FFFFFF', vertexColors: !o.geo, roughness: 0.5 }, o.m) }), X = new T.Vector3(1, 0, 0), q = new T.Quaternion(), d = new T.Vector3(), v = [0, 0, 0];
     const Q = P.map((p, i) => new T.Quaternion().setFromUnitVectors(X, d.set(hsh(i, 1) - 0.5, hsh(i, 2) - 0.5, o.flat ? 0 : hsh(i, 3) - 0.5).normalize())), rest = Q.map(a => a.clone());
     sw.points = P;
     /* k(strength) → how fully a needle turns, 0…1; ease 0…1 per call lets them swing round rather than jump */
@@ -138,5 +138,53 @@
     const path = (a, b, sp, seed, N) => { const P = new Array(N); P[0] = a; P[N - 1] = b; let s = sp, id = 0; for (let st = N - 1; st > 1; st >>= 1) { for (let i = 0; i < N - 1; i += st) { const p = P[i], q = P[i + st], h = st >> 1; id++; P[i + h] = [0, 1, 2].map(k => (p[k] + q[k]) / 2 + (hsh(id, seed + k * 7) - 0.5) * s); } s *= 0.46; } return P; };
     const g = { path: null }; g.strike = (a, b, seed, spread, taper) => { const d = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]), P = path(a, b, d * (spread || 0.28), seed, n); g.path = P; L.set(0, P, 1); G.set(0, P, 1); for (let k = 0; k < o.twigs; k++) { const i = Math.floor((0.10 + 0.75 * hsh(k, seed + 3)) * (n - 1)), p = P[i], len = d * (0.10 + 0.22 * hsh(k, seed + 4)) * (1 - i / n * 0.6), dr = [0, 1, 2].map(j => (b[j] - a[j]) / d * 0.8 + (hsh(k, seed + 5 + j) - 0.5) * 1.6), Q = path(p, p.map((v, j) => v + dr[j] * len), len * 0.35, seed + 11 * k + 1, 17); const w = Q.map((_, j) => 0.55 * (1 - j / 17) * (taper == null ? 1 : taper)); L.set(k + 1, Q, w); G.set(k + 1, Q, w); } L.done(); G.done(); return g; };
     g.glow = k => { L.show(k); G.show(k); return g; }; g.glow(0); return g;
+  };
+
+  /* ============================================================
+     PLACES AND PIECES OF 8C-1
+     ============================================================ */
+  /* a dark hall with a polished floor, for looking at a field: floor, far walls, a truss with small lamps */
+  A3.hall = (K, o) => {
+    o = Object.assign({ w: 9, d: 9, h: 3.6 }, o); const g = K.group(o), T = K.T, tx = K.tex.slate().clone(); tx.repeat.set(9, 9); tx.needsUpdate = true; K.sc.trash.push(tx);
+    K.mesh(new T.PlaneGeometry(o.w, o.d), 'slate', { in: g, cast: false, m: { map: tx, color: '#5B6B86', roughness: 0.22, bumpMap: null, clearcoat: 0.8, clearcoatRoughness: 0.25 } });
+    const wall = new T.Mesh(new T.CylinderGeometry(o.w / 2, o.w / 2, o.h, 48, 1, true).rotateX(Math.PI / 2), new T.ShaderMaterial({ side: T.BackSide, toneMapped: false, vertexShader: 'varying vec3 p; void main(){ p = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: 'varying vec3 p; void main(){ float a = atan(p.y, p.x) * 24.0 / 3.14159; float rib = smoothstep(0.46, 0.5, abs(fract(a) - 0.5)); float h = clamp(p.z / ' + o.h.toFixed(1) + ' + 0.5, 0.0, 1.0); vec3 c = mix(vec3(0.050, 0.066, 0.110), vec3(0.018, 0.024, 0.046), h); c += rib * 0.022; c += exp(-h * 26.0) * vec3(0.06, 0.10, 0.17); gl_FragColor = vec4(c, 1.0); }' })); wall.position.z = o.h / 2; g.add(wall);
+    const cl = new T.Mesh(new T.CircleGeometry(o.w / 2, 48).rotateX(Math.PI), new T.MeshBasicMaterial({ color: '#070A12' })); cl.position.z = o.h; g.add(cl);
+    [-1.5, 0, 1.5].forEach(y => { K.box([o.w * 0.9, 0.05, 0.05], 'iron', { in: g, at: [0, y, o.h - 0.3], cast: false, m: { color: '#2A3344' } }); });
+    return g;
+  };
+  /* a frosted globe that glows with its charge: .charge(nC, full) */
+  A3.globe = (K, r, o) => {
+    o = o || {}; const g = K.group(o); g.skin = K.sphere(r, 'plastic', { in: g, m: { color: '#E8ECF2', roughness: 0.30, clearcoat: 1, clearcoatRoughness: 0.12, envMapIntensity: 5, emissive: '#000000', emissiveIntensity: 1 } }); K.cyl(r * 0.16, r * 0.14, 'brass', { in: g, at: [0, 0, r * 0.97] }); if (o.cord) K.cyl(0.0022, o.cord, 'rubber', { in: g, at: [0, 0, r * 1.1], cast: false });
+    g.halo = K.glow('#FFFFFF', r * 7, { in: g, alpha: 0 }); g.lamp = K.lamp('#FFFFFF', 0, { in: g, at: [0, 0, 0] });
+    g.charge = (q, full) => { const k = Math.min(1, Math.abs(q) / full), c = q > 0 ? '#FF3B34' : '#2F74FF'; g.skin.material.color.set('#C9CED8').lerp(new K.T.Color(c), Math.min(1, k * 1.6)); g.skin.material.emissive.set(q ? c : '#000000'); g.skin.material.emissiveIntensity = 0.42 * k; g.halo.material.color.set(c); g.halo.material.opacity = 0.42 * k; g.lamp.color.set(c); g.lamp.intensity = 7 * k; return g; };
+    return g;
+  };
+  /* a sign printed on a globe or ball, always facing the student */
+  A3.sign = (K, size, o) => { const T = K.T, c = document.createElement('canvas'); c.width = c.height = 128; const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; K.sc.trash.push(t); const s = new T.Sprite(new T.SpriteMaterial({ map: t, transparent: true, depthTest: !(o && o.top), depthWrite: false, toneMapped: false })); s.scale.setScalar(size); s.renderOrder = 7; s.userData.lit = true; ((o && o.in) || K.root).add(s); let last; s.write = (q, col) => { const k = q + '|' + col; if (k === last) return s; last = k; const x = c.getContext('2d'); x.clearRect(0, 0, 128, 128); x.fillStyle = col || '#FFFFFF'; x.shadowColor = 'rgba(0,0,0,.45)'; x.shadowBlur = 6; if (q) { x.fillRect(22, 54, 84, 20); if (q > 0) x.fillRect(54, 22, 20, 84); } t.needsUpdate = true; return s; }; return s; };
+
+  /* Coulomb's balance of 1785 at twice its size, its drum cut open at the front: base, glass drum of radius R and height H with a printed ring of
+     centimetres, tall tube, fine wire, knob with a dial. .set(knob degrees, arm angle rad from the fixed ball, twist degrees) */
+  A3.coulomb = (K, o) => {
+    o = Object.assign({ R: 0.25, H: 0.24, a: 0.20, tube: 0.15, ball: 0.015, phi: -1.75 }, o); const g = K.group(o), T = K.T, { R, H, a, tube } = o, zb = H * 0.52, zt = H + 0.03;
+    K.lathe([[0, 0], [R + 0.045, 0], [R + 0.048, 0.006], [R + 0.040, 0.016], [R + 0.028, 0.020], [0, 0.020]], 'wood', { in: g, m: { color: '#8E5A34', roughness: 0.4, clearcoat: 0.6 } }); [0.4, 2.5, 4.6].forEach(q => K.cyl(0.012, 0.014, 'brass', { in: g, at: [(R + 0.03) * Math.cos(q), (R + 0.03) * Math.sin(q), -0.012] }));
+    const arc = (r, z0, h, from, len, m, ox) => { const c = new T.CylinderGeometry(r, r, h, 72, 1, true, 0, len).rotateX(HP).rotateZ(from).translate(0, 0, z0 + h / 2); return K.mesh(c, m, Object.assign({ in: g }, ox)); }, HP = Math.PI / 2;
+    // the drum: glass all round, thinner to the eye at the front where the cut is
+    arc(R, 0.02, H, 0, TAU, 'glass', { order: 4, m: { opacity: 0.05, side: T.DoubleSide } }); K.tube(Array.from({ length: 48 }, (_, i) => [R * Math.cos(i / 48 * TAU), R * Math.sin(i / 48 * TAU), 0.021 + H]), 0.0035, 'brass', { in: g, closed: true, steps: 160, seg: 8 });
+    K.lathe([[0.024, 0], [R + 0.004, 0], [R + 0.004, 0.004], [0.024, 0.004]], 'glass', { in: g, at: [0, 0, H + 0.022], order: 4, m: { opacity: 0.09 } }); K.lathe([[0.020, 0], [0.042, 0], [0.042, 0.006], [0.030, 0.014], [0.020, 0.016]], 'brass', { in: g, at: [0, 0, H + 0.026] });
+    K.lathe([[0.019, 0], [0.019, tube], [0.0175, tube], [0.0175, 0]], 'glass', { in: g, at: [0, 0, H + 0.04], order: 4, m: { opacity: 0.10 } });
+    // the head: a dial of degrees that stays, a knob and pointer that turn
+    const top = H + 0.04 + tube, hd = K.group({ in: g, at: [0, 0, top] }); K.lathe([[0.016, 0], [0.062, 0], [0.064, 0.003], [0.062, 0.006], [0.016, 0.006]], 'brass', { in: g, at: [0, 0, top] });
+    const dl = K.screen(0.122, 0.122, { in: g, at: [0, 0, top + 0.0066], lit: false, clear: true, px: 768 }); dl.paint('d', (x, W) => { const c = W / 2; x.translate(c, c); x.strokeStyle = x.fillStyle = '#2A1C08'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = '700 ' + W * 0.055 + 'px "IBM Plex Sans",sans-serif'; for (let d = 0; d < 360; d += 5) { x.save(); x.rotate(d * Math.PI / 180); x.lineWidth = d % 30 ? 2 : 5; x.beginPath(); x.moveTo(0, -c * 0.97); x.lineTo(0, -c * (d % 30 ? 0.90 : 0.86)); x.stroke(); if (d % 30 === 0) x.fillText(String(d), 0, -c * 0.76); x.restore(); } });
+    const kn = K.group({ in: hd }); K.lathe([[0, 0.006], [0.030, 0.006], [0.032, 0.010], [0.030, 0.030], [0.026, 0.034], [0, 0.034]], 'brass', { in: kn, seg: 24 }); for (let i = 0; i < 28; i++) K.box([0.0022, 0.0022, 0.020], 'brass', { in: kn, at: [0.0315 * Math.cos(i / 28 * TAU), 0.0315 * Math.sin(i / 28 * TAU), 0.020], bevel: 0, cast: false }); K.box([0.004, 0.030, 0.0025], 'gloss', { in: kn, at: [0, 0.040, 0.0085], bevel: 0.0008, m: { color: '#C22B2B' } });
+    // the wire: far finer in life; its painted stripe shows the twist
+    const wl = top - (0.02 + zb) + 0.004, wm = new T.MeshStandardMaterial({ color: '#FFFFFF', metalness: 0.4, roughness: 0.35 }), tw = { value: 0 }, bt = { value: 0 }; wm.onBeforeCompile = sh => { sh.uniforms.tw = tw; sh.uniforms.bt = bt; sh.vertexShader = 'varying vec3 vPw;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvPw = position;'); sh.fragmentShader = 'varying vec3 vPw; uniform float tw, bt;\n' + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\nfloat u = vPw.z / ' + wl.toFixed(4) + '; float an = atan(vPw.y, vPw.x) - bt - tw * u; float st = smoothstep(-0.12, 0.12, sin(an * 2.0)); diffuseColor.rgb = mix(vec3(0.86, 0.30, 0.08), vec3(0.96, 0.92, 0.82), st);'); };
+    K.mesh(new T.CylinderGeometry(0.0034, 0.0034, wl, 20, 1).rotateX(HP).translate(0, 0, wl / 2), wm, { in: g, at: [0, 0, 0.02 + zb] });
+    // the arm: a thin straw of shellac with the ball at one end and a paper vane at the other
+    const arm = K.group({ in: g, at: [0, 0, 0.02 + zb] }); K.rod([-a * 0.62, 0, 0], [a - o.ball, 0, 0], 0.0022, 'plastic', { in: arm, m: { color: '#E8D9A8' } }); K.box([0.020, 0.012, 0.014], 'brass', { in: arm, bevel: 0.002 }); K.box([0.030, 0.0012, 0.034], 'paper', { in: arm, at: [-a * 0.66, 0, 0], bevel: 0 });
+    const mv = K.group({ in: arm, at: [a, 0, 0] }), fx = K.group({ in: g, at: [a * Math.cos(o.phi), a * Math.sin(o.phi), 0.02 + zb] }); g.balls = [mv, fx].map(q => K.sphere(o.ball, 'gloss', { in: q, m: { color: '#F1EDE2', roughness: 0.25 } }));
+    K.rod([a * Math.cos(o.phi), a * Math.sin(o.phi), 0.02 + zb + o.ball], [a * Math.cos(o.phi), a * Math.sin(o.phi), H + 0.05], 0.0026, 'plastic', { in: g, m: { color: '#E8D9A8' } }); K.cyl(0.010, 0.012, 'brass', { in: g, at: [a * Math.cos(o.phi), a * Math.sin(o.phi), H + 0.022] });
+    g.z0 = 0.02 + zb; g.top = top; g.arm = arm; g.phi = o.phi; g.a = a; g.R = R; g.moving = mv; g.fixed = fx; g.fixedAt = [a * Math.cos(o.phi), a * Math.sin(o.phi), g.z0];
+    g.set = (knob, th) => { kn.rotation.z = -knob * Math.PI / 180; arm.rotation.z = o.phi + th; tw.value = -(knob * Math.PI / 180) - th; bt.value = o.phi + th; g.moveAt = [a * Math.cos(o.phi + th), a * Math.sin(o.phi + th), g.z0]; return g; };
+    K.contact(R * 1.5, { in: g }); return g;
   };
 })();
