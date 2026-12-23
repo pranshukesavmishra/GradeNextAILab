@@ -8,7 +8,7 @@
               the same answer as on the problem's own conditions, never a dash and never an error.
      WALK     press Next through the guided steps: a step that asks first holds still until answered.
      DECK/OFF click every choice and every idea under "Try this", the camera left where it is: the deck shows the controls that
-              belong to the choice, and no gold ring opens outside the stage;
+              belong to the choice, and no gold ring opens outside the stage (at 1300 px; the tabs also at 390 and 1280);
      RING     pull every gold ring before and after a run.
      AFRESH   move everything, then Reset: the question is open again, over a stage that does not answer it already.
      WORDS    every word painted or written is read: never NaN, Infinity or undefined.
@@ -132,6 +132,17 @@ for (const id of ids) {
     return { marks, chose, out: [...new Set(out)], asked, sums, steps, pulled };
   });
   r.marks.forEach(q => { const w = printed(q.bold, q.m, q.tol), any = q.bold.some(v => { return [v, v.replace(/[bm]illion|thousand/gi, '')].some(x => { const u = printed([x], q.m, q.tol); return u.ans && u.ok; }) || q.m === 0 && /zero/i.test(v); }); if (!w.ok && !any) r.out.push('PROBLEM  ' + (q.at + 1) + ' (' + q.label + ') marks its own printed answer "' + w.ans.s + '" wrong: from a clean start the lab gives ' + (+q.m).toPrecision(5)); });
+  /* the same tabs on a phone and on a small laptop: every gold ring that is offered can be reached */
+  for (const [w, h] of [[390, 844], [1280, 720]]) {
+    await page.setViewportSize({ width: w, height: h }); const lost = await page.evaluate(async () => {
+      const R = window.__R, frame = () => new Promise(q => requestAnimationFrame(() => q())), tabs = [...document.querySelectorAll('.xtabs button')], cv = () => document.querySelector('.stage canvas'), L = []; if (!R.def.onDrag || !cv()) return L;
+      const out = () => (R.handles || []).filter(h => h.x < 6 || h.y < 6 || h.x > cv().clientWidth - 6 || h.y > cv().clientHeight - 6).map(h => h.id);
+      for (let k = 0; k < Math.max(1, tabs.length); k++) { if (tabs.length) { document.querySelectorAll('.xtabs button')[(k + 1) % tabs.length].click(); await frame(); document.querySelectorAll('.xtabs button')[k].click(); } R.playing = false; await frame(); await frame();
+        let a = '', same = 0; for (let n = 0; n < 240 && same < 4 && out().length; n++) { await frame(); const c = JSON.stringify((R.handles || []).map(h => [Math.round(h.x), Math.round(h.y)])); same = c === a ? same + 1 : 0; a = c; } const o = out(); if (o.length) L.push((tabs.length ? 'tab ' + (k + 1) : 'the lab') + ' opens with a ring outside the stage: ' + o.join(', ')); }
+      return L; });
+    lost.forEach(t => r.out.push('OFF      at ' + w + ' px, ' + t));
+  }
+  await page.setViewportSize({ width: 1300, height: 900 });
   preds += r.asked; sums += r.sums; walked += r.steps; pulled += r.pulled; chose += r.chose; r.out.forEach(x => { bad++; console.log(x.slice(0, 9) + id + ' · ' + x.slice(9)); });
 }
 errs.forEach(e => { bad++; console.log('ERROR    ' + e); });
