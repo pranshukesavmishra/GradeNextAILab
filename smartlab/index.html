@@ -456,7 +456,8 @@ input[type=range]:hover::-webkit-slider-thumb{transform:scale(1.2);}
 .stage-key[hidden]{display:none;}
 .stage-key i{display:inline-grid;place-items:center;width:18px;height:18px;margin-right:6px;border-radius:50%;border:1.3px solid #E7EDFB;font:700 11px var(--sans);}
 .stage-key em{font-style:normal;color:var(--text-2);}
-[data-wait="1"]>:not(.plain){display:none;}[data-wait="1"]>.plain{color:var(--text-2);}
+[data-wait="1"]>:not(.plain){display:none;}[data-wait="0"]>.held{display:none;}.wt-held{margin:10px 0 0;font-size:13px;line-height:1.5;color:var(--text-2);}
+[data-wait="1"]>.plain{color:var(--text-2);}
 .plain{margin:0;font-family:var(--sans);font-size:15.5px;line-height:1.55;color:var(--text);}
 .deeper{margin-top:10px;}.deeper summary{cursor:pointer;font-family:var(--sans);font-size:13px;color:var(--accent);padding:4px 0;}
 .deeper[open] summary{margin-bottom:8px;}
