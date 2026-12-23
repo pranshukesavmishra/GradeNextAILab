@@ -150,15 +150,30 @@ describe("6A-1 The Living Tank — every prediction, worked as a student would",
     expect(verdict(Object.assign(begin({ setup: "shoal", fish: 2, removeTag: true })), 10).told).toBe(false);
   });
 
-  it("waits for the student to move the boundary, and gives each question one right place", () => {
-    const right: Record<string, string> = { dawn: "whole", ammonia: "filter", level: "whole", food: "fish", warm: "room" };
+  it("counts what crosses before it gives a boundary's verdict, and gives each question one right place", { timeout: 60000 }, () => {
+    const right: Record<string, [string, RegExp]> = { ammonia: ["filter", /ammonia went into the filter and .* nitrate came out/], level: ["whole", /vapour/], food: ["fish", /one fish ate/], warm: ["room", /watt-hours/] };
     for (const q of Object.keys(right)) {
-      const S = begin({ setup: "boundary", question: q, bound: "fish" }), A = def.predict.boundary; def.step(S, 0.05);
-      expect(A.done(S)).toBe(false); expect(say(A.answer, S)).toBe(right[q]);
-      S.p.bound = "plants"; def.step(S, 0.05); S.p.bound = right[q] === "whole" ? "tank" : right[q]; def.step(S, 0.05);
-      expect(M.fitOf(S.p)).toBe("good"); expect(A.done(S)).toBe(true);
+      const S = begin({ setup: "boundary", question: q, bound: "plants" }), A = def.predict.boundary; def.step(S, 0.05);
+      expect(A.done(S)).toBe(false); S.p.bound = right[q][0] === "whole" ? "tank" : right[q][0]; def.step(S, 0.05);
+      expect(M.fitOf(S.p)).toBe("good"); expect(A.done(S)).toBe(false);
+      const r = verdict(S, 12); expect(r.told && r.v === right[q][0]).toBe(true); expect(r.s).toBeGreaterThan(5); expect(r.why).toMatch(right[q][1]); expect(r.why).not.toMatch(/NaN|undefined| 0\.00 /);
     }
   });
+
+  it("lets the fish really gasp before it explains why they gasp at dawn", { timeout: 60000 }, () => {
+    const S = begin({ setup: "boundary", question: "dawn", bound: "fish", start: 20, roomT: 31, setT: 26, filter: false, pump: false, heater: false, lamp: false }); def.step(S, 0.05); S.p.bound = "tank";
+    const r = verdict(S, 20); expect(r.told && r.v === "whole").toBe(true); expect(S.tank.y[0]).toBeLessThan(3); expect(r.why).toMatch(/only .* came in/);
+  });
+
+  it("never says ammonia crosses a filter that is unplugged, or heat a room with no power", () => {
+    for (const o of [{ question: "ammonia", filter: false }, { question: "warm", filter: false, pump: false, heater: false, lamp: false }]) {
+      const S = begin(Object.assign({ setup: "boundary", bound: "plants" }, o)); def.step(S, 0.05); S.p.bound = o.question === "warm" ? "room" : "filter";
+      for (let i = 0; i < 400; i++) def.step(S, 0.05);
+      expect(def.predict.boundary.done(S)).toBe(false);
+    }
+  });
+
+  it("opens on a school that has already formed", () => { expect((begin({ setup: "shoal" }) as unknown as { order: { phi: number } }).order.phi).toBeGreaterThan(0.6); });
 
   it("weighs ammonia and nitrate as whole molecules, with the nitrogen in them unchanged", () => {
     const S = begin({ setup: "boundary", bound: "filter" }), L = M.ledger(S), get = (q: string) => L.find((r) => r.q === q)!, f = S.tank.flux;
@@ -172,7 +187,7 @@ describe("6A-1 The Living Tank — every prediction, worked as a student would",
     expect(gap).toBeGreaterThan(3);
   });
 
-  it("finds a single cell taking in oxygen of its own", () => { const S = begin({ setup: "zoom", level: "cell" }); expect(verdict(S, 1).v).toBe("yes"); });
+  it("finds one cell taking in far less than a millionth of the fish's oxygen", () => { const S = begin({ setup: "zoom", level: "cell" }), r = verdict(S, 1); expect(r.v).toBe("far"); expect(r.why).toMatch(/400 million/); });
 });
 
 /* ------------------------------------------------------------------ *
