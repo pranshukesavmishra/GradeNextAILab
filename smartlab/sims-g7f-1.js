@@ -1031,4 +1031,6 @@ M.burntShares = (F, T) => { const b = new Float64Array(400); for (let j = 0; j <
   L.models = L.models || {};
   L.models['g7f-hazards'] = { PREDICT, equation, sayShot, sayBoard, quietAt, clockAt, townMm, rainAt, sayWeather, saySea, sayTowns, sayHills, sayCal, track, seaEnd, harmOf, crossT, hillOf, soilAt, HZ, pgvRock, pgvMud, pgvAt, mmiOf, record, surface, scaleOf, slips, arrivals, crack, fieldNew, fieldStep, gridOf, GR, RECDT, RECN, valley, levelAt, CA, caOf, arriveAt, ashReach, topOf, HAZ, RE, spanAt, alive, judge, spanSay, timeSay,
     SEA, seaOf, waveNew, waveStep, crossing, patch, speedAt, readAt, xOf, japan };
+  /* for labs 2 and 3 of this unit: the same model, the same land, the same ways to hold and to place things */
+  window.G7F1 = Object.assign({ caLand, cX, cY, CZ, CU, CW, CD, CB, WEST, KMX, KMY, valZ, meander, rectOf, tall, shelf, along, onPlane, h01 }, L.models['g7f-hazards']);
 })(window.InsightLab);
