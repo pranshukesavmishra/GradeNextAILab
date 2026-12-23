@@ -81,8 +81,8 @@
     let kn = null;
     if (o.slide !== false) {
       const p = K.screen(w * 0.53, d * 0.9, { in: b, at: [(px0 + px1) / 2, 0, 0.0125], px: 1024, lit: false, clear: true });
-      p.paint('t', (x, W, H) => { const u = v => ((X(v) - (px0 + px1) / 2) / (w * 0.53) + 0.5) * W; x.fillStyle = x.strokeStyle = INK; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = '600 ' + H * (o.big ? 0.22 : 0.17) + 'px ' + F; x.fillText(o.title, W / 2, H * 0.89, W * 0.9);
-        for (let v = 0; v <= o.max + 1e-9; v += o.small || o.step) { const big = Math.abs(v / o.step - Math.round(v / o.step)) < 1e-6; x.lineWidth = big ? 5 : 3; x.beginPath(); x.moveTo(u(v), H * 0.46); x.lineTo(u(v), H * (big ? 0.56 : 0.52)); x.stroke(); if (big) { x.font = '700 ' + H * (o.big ? 0.25 : 0.19) + 'px ' + F; x.fillText(String(+v.toFixed(3)), u(v), H * 0.68); } } });
+      p.paint('t', (x, W, H) => { const u = v => ((X(v) - (px0 + px1) / 2) / (w * 0.53) + 0.5) * W; x.fillStyle = x.strokeStyle = INK; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = '600 ' + H * (o.big ? 0.18 : 0.17) + 'px ' + F; x.fillText(o.title, W / 2, H * (o.big ? 0.915 : 0.90), W * 0.9);
+        for (let v = 0; v <= o.max + 1e-9; v += o.small || o.step) { const big = Math.abs(v / o.step - Math.round(v / o.step)) < 1e-6; x.lineWidth = big ? 5 : 3; x.beginPath(); x.moveTo(u(v), H * 0.46); x.lineTo(u(v), H * (big ? 0.56 : 0.52)); x.stroke(); if (big) { x.font = '700 ' + H * (o.big ? 0.22 : 0.19) + 'px ' + F; x.fillText(String(+v.toFixed(3)), u(v), H * (o.big ? 0.69 : 0.67)); } } });
       K.box([px1 - px0 + 0.010, 0.0034, 0.0012], 'rubber', { in: b, at: [(px0 + px1) / 2, d * 0.20, 0.0126], bevel: 0.0005 });
       kn = K.group({ in: b, at: [0, d * 0.20, 0.013] }); K.box([0.011, 0.020, 0.009], 'plastic', { in: kn, at: [0, 0, 0.0055], m: { color: '#C8412F' }, bevel: 0.002 }); K.box([0.0012, 0.016, 0.0008], 'plastic', { in: kn, at: [0, 0, 0.0101], m: { color: '#FFFFFF' }, bevel: 0 });
     }
