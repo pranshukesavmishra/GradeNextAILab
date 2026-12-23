@@ -675,6 +675,14 @@ describe("6B-1 — slides, and what they do left alone", () => {
     tap("cell-" + L.findIndex((d: R) => d.soma)); run(s, 5); expect(s.ob.told).toBe(true);
   });
 
+  it("no guided step shows its answer before it is revealed, and the lens step then shows both instruments", () => {
+    const at = (t: string) => open(lab.walkthrough.find((w: R) => w.title === t)!.params);
+    const lens = at("One lens against three"); expect(lens.p.check).toBe(false); run(lens, 0.5); expect(lens.p.check).toBe(true);
+    const row = (s: R) => lab.readouts(s).find((q: R) => q.label === "Can reproduce").value;
+    const who = at("Who does the dividing?"); expect(row(who)).toBe("?"); run(who, 0.2); expect(row(who)).toBe("16");
+    for (const w of lab.walkthrough) expect(w.title, w.title).not.toMatch(/ is not | are not /);
+  });
+
   it("a wrong count is told only too many or too few; the number comes on the second try", () => {
     const s = run(open({ setup: "hooke" }), 0.2), done = () => !!s.ob.told;
     s.p.guess = 40; s.p.check = true; run(s, 0.1); expect(done()).toBe(false);
