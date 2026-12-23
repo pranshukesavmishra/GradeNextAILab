@@ -397,3 +397,139 @@ describe("8C-2 Magnets and Electromagnets — the models", () => {
     });
   });
 });
+
+/* ------------------------------------------------------------------ 8C-3 */
+type Rubble = { t: number; n: number; x: Float64Array; y: Float64Array; z: Float64Array; heat: Float64Array; lumps: number; biggest: number; share: number; spin: number; round: boolean; vImpact: number; lost: number; tHalf: number | null };
+type Sums = { px: number; py: number; pz: number; L: number; kin: number; pot: number; hot: number; bind: number; m: number };
+type Cabin = { h: number; v: number; state: string; scale: number; pull: number; tFall: number; vHit: number; t: number };
+type Judge = { ok: boolean; missing: string | null; a: number | null; b: number | null };
+type Cav = { t: number; ang: number; spot: number; F: number; T: number; hit: boolean };
+type Orb = { state: string; near: number | null; far: number | null; year: number | null; r: number; E: number; turns: number; t: number };
+type Dot = { year: number; x: number; y: number; z: number; au: number; hours: number; kms: number };
+type Fall = { t: number; z: number; v: number; vmax: number; trips: number; trip: number | null };
+type Sea = { thing: string; x: number; y: number; head: number };
+type Night = { turned: boolean; twinTurned: boolean | null; trace: [number, number][]; twinTrace: [number, number][] | null };
+type Ghost = { cause: string; dist: number; nights: Night[] };
+type Fly = { state: string; before: number; after: number; r: number; near: number; turn: number; jupSlows: number; speedSun: number; speedJup: number; energy: { motion: number; stored: number; jupiter: number; sum: number } };
+interface Grav {
+  rubbleStart: (p: P) => Rubble; rubbleStep: (s: Rubble, p: P, h: number) => Rubble; rubbleSums: (s: Rubble) => Sums; addHandful: (s: Rubble, x: number, y: number, z: number, n: number) => number; pullsOn: (s: Rubble, i: number, k?: number) => [number, number, number, number][]; fallTime: (m: string) => number;
+  gAt: (h: number, m?: number) => number; scaleReading: (p: P) => number; stationSpeed: (h: number) => number; cabinStart: (p: P) => Cabin; cabinStep: (s: Cabin, p: P, dt: number) => Cabin; judgePins: (p: P[], c: string) => Judge;
+  cavStart: (seed?: number) => Cav; cavStep: (s: Cav, p: P, dt: number) => Cav; cavPull: (b: string, g: number) => number; PULLS: { id: string; N: number; g: number; salt: number }[];
+  weigh: (w: string, kg: number) => number; springScale: (w: string, kg: number) => { N: number; stop: boolean }; kgFor: (w: string, kg: number) => number; balanceRead: (w: string, kg: number, b: number) => number | string; cartPeriod: (kg: number) => number; cartStart: (p: P) => { x: number; T: number | null; t: number; swings: number }; cartStep: (s: unknown, p: P, dt: number) => unknown; shove: (kg: number, N: number, s: number) => number;
+  orbitStart: (p: P) => Orb; orbitStep: (s: Orb, dt: number) => Orb; dots: (n: string, y?: number[]) => Dot[]; starYear: (n: string) => number; fitPath: (p: P) => { misfit: number; verdict: string; near: number; path: V3[] }; judgeCentre: (e: P[], c: string) => { ok: boolean; missing: string | null };
+  MASS: number; gInside: (r: number, u?: boolean) => number; fieldAt: (x: number, y: number, z: number) => V3; fallStart: (p?: P) => Fall; fallStep: (s: Fall, dt: number) => Fall;
+  seaStart: (seed: number, t?: string) => Sea; magAt: (s: Sea, x: number, y: number, h: number) => number; gravAt: (s: Sea, x: number, y: number, h: number) => number; millionths: (m: number) => number; guessMap: (p: { x: number; y: number; v: number }[], nx: number, ny: number) => { v: Float64Array; u: Float64Array }; flagMiss: (s: Sea, x: number, y: number) => number;
+  CAUSES: string[]; ghostStart: (seed: number) => Ghost; nightRun: (s: Ghost, p: P) => Night; suspects: (s: Ghost) => { nights: { struck: string[]; code: string; twin: string | null }[]; left: string[]; solved: string | null }; sourceTurn: (p: P) => number;
+  flybyStart: (p: P) => Fly; flybyStep: (s: Fly, h: number) => Fly; sunEscape: () => number; FACTS: { ratio: number; onePercent: { N: number; earths: number } }; SCALES: { id: string; holds: string; off: Record<string, string> }[];
+}
+const V = loadModel<Grav>("g8c-gravity-fields", "sims-g8c-13.js", "G8C_M3");
+
+describe("8C-3 Gravity and Fields — the models", () => {
+  describe("1 attractive", () => {
+    const run = (p: P, hours: number, dt = 0.01) => { const q = { n: 1000, mat: "rock", size: 1700, stir: 0, seed: 3, ...p }, s = V.rubbleStart(q), a = V.rubbleSums(s); while (s.t < hours - 1e-9) V.rubbleStep(s, q, dt); return { s, a, b: V.rubbleSums(s) }; };
+    it("pulls a still cloud into one lump in about 3 and a half hours, a hill or a moon alike", () => {
+      expect(V.fallTime("rock")).toBeCloseTo(3.57, 2);
+      const moon = run({}, 5).s, hill = run({ size: 10 }, 5).s; expect(moon.share).toBeGreaterThan(0.95); expect(moon.tHalf).toBeGreaterThan(3); expect(moon.tHalf).toBeLessThan(4); expect(hill.tHalf).toBe(moon.tHalf);
+      expect(run({}, 1).s.share).toBeLessThan(0.02); expect(moon.vImpact).toBeGreaterThan(1200); expect(moon.vImpact).toBeLessThan(2600); expect(hill.vImpact).toBeLessThan(16);
+      expect(moon.round).toBe(true); expect(hill.round).toBe(false); expect(Math.max(...moon.heat)).toBeGreaterThan(0.2); expect(Math.max(...hill.heat)).toBeLessThan(1e-3);
+      expect(run({ mat: "iron" }, 5).s.tHalf as number).toBeLessThan(moon.tHalf as number);
+    });
+    it("keeps the mass, the momentum and the spin, and turns lost motion into heat, stirred or not", () => {
+      for (const stir of [0, 40, 100, 150]) { const { a, b } = run({ stir, n: 500 }, 6); expect(b.m).toBeCloseTo(1, 9); expect(Math.hypot(b.px, b.py, b.pz)).toBeLessThan(1e-9); expect(Math.abs(b.L - a.L)).toBeLessThan(0.05 * Math.max(Math.abs(a.L), 0.02)); expect(b.hot).toBeGreaterThan(0); expect(Math.abs(b.kin + b.pot + b.hot - b.bind - a.kin - a.pot)).toBeLessThan(0.12 * (b.hot + b.bind)); }
+    });
+    it("makes a spinning world with leftovers when stirred, and loses the cloud past 100 %", () => {
+      const a = run({ stir: 50 }, 8).s; expect(a.share).toBeGreaterThan(0.2); expect(a.share).toBeLessThan(0.95); expect(a.spin).toBeGreaterThan(0.1); expect(run({ stir: 0 }, 6).s.spin).toBeLessThan(0.05);
+      const c = run({ stir: 150 }, 12).s; expect(c.share).toBeLessThan(0.1); expect(c.lost).toBeGreaterThan(0.4); expect(run({ stir: 50 }, 8).s.lost).toBeLessThan(0.05);
+    });
+    it("gives the same world every time and at every frame rate; takes a late handful; pulls only pull", () => {
+      const a = run({ stir: 30, n: 400 }, 4, 0.01).s, b = run({ stir: 30, n: 400 }, 4, 0.0025).s; expect(b.share).toBe(a.share); expect(b.vImpact).toBe(a.vImpact);
+      const p = { n: 300, mat: "ice", size: 500, stir: 0, seed: 1 }, s = V.rubbleStart(p); V.rubbleStep(s, p, 0.003); expect(V.addHandful(s, 1.5, 0, 0, 60)).toBe(60); expect(s.n).toBe(360); while (s.t < 20) V.rubbleStep(s, p, 0.02); expect(V.rubbleSums(s).m).toBeCloseTo(1.2, 9); expect(s.share).toBeGreaterThan(0.95);
+      const q = V.rubbleStart(p), L = V.pullsOn(q, 5); expect(L.length).toBe(299); for (const [j, x, y, z] of L) expect(x * (q.x[j] - q.x[5]) + y * (q.y[j] - q.y[5]) + z * (q.z[j] - q.z[5])).toBeGreaterThan(0);
+      const back = V.pullsOn(q, L[0][0]).find((k) => k[0] === 5) as number[]; expect(back[1] / L[0][1]).toBeCloseTo(-1, 9);
+      for (const e of [{ n: 0 }, { n: 1 }, { n: 2000, size: 3500, stir: 150, mat: "iron" }]) { const w = run(e, 0.1).s; expect(w.x.every(Number.isFinite)).toBe(true); }
+    });
+  });
+
+  it("2 massdistance: 9.8, 9.5, 8.7, 2.45, 1.1, 0.6 N; twice the load or the planet, twice the pull; a cut cabin reads 0 and is pulled as before", () => {
+    const N = (h: number, o: P = {}) => V.scaleReading({ h, load: 1, planet: 1, ...o }); expect([0, 100, 400, 6371, 12742, 19000].map((h) => N(h).toFixed(2))).toEqual(["9.82", "9.52", "8.69", "2.46", "1.09", "0.62"]);
+    expect(N(400, { load: 2 }) / N(400)).toBeCloseTo(2, 9); expect(N(0, { planet: 2 }) / N(0)).toBeCloseTo(2, 9); expect(N(400, { falling: true })).toBe(0); expect(V.stationSpeed(400) / 1000).toBeCloseTo(7.67, 2);
+    const p = { h: 400, load: 2, planet: 1, cut: true }, s = V.cabinStart(p); V.cabinStep(s, p, 1); expect(s.scale).toBe(0); expect(s.pull).toBeCloseTo(2 * V.gAt(400), 1); while (s.state !== "ground") V.cabinStep(s, p, 1);
+    expect(s.vHit).toBeCloseTo(Math.sqrt(2 * 3.986e14 * (1 / 6.371e6 - 1 / 6.771e6)), -1); expect(s.tFall).toBeCloseTo(300, -1); expect(s.scale).toBeGreaterThan(19);
+    const pin = (h: number, load: number, planet = 1, falling = false) => ({ h, load, planet, falling, N: falling ? 0 : load * V.gAt(h, planet) });
+    expect(V.judgePins([pin(0, 1), pin(400, 2), pin(0, 1, 2)], "planet")).toEqual({ ok: true, missing: null, a: 0, b: 2 }); expect(V.judgePins([pin(0, 1), pin(400, 2)], "distance").missing).toBe("also:load"); expect(V.judgePins([pin(0, 1), pin(400, 2)], "planet").missing).toBe("same");
+    expect(V.judgePins([], "load").missing).toBe("none"); expect(V.judgePins([pin(0, 1)], "load").missing).toBe("one"); expect(V.judgePins([pin(0, 1), pin(6371, 1, 1, true)], "distance").missing).toBe("falling"); expect(V.judgePins([pin(0, 1), pin(400, 1)], "space")).toEqual({ ok: false, missing: "against", a: 0, b: 1 });
+  });
+
+  it("3 unnoticed: 1.5e-7 N turns Cavendish's beam 4 mm in minutes, toward; hollow shells and 40 cm hardly; an open door drowns it", () => {
+    expect(V.cavPull("lead", 0.225) * 1e7).toBeCloseTo(1.52, 2);
+    const run = (o: P, min: number) => { const p = { big: "lead", side: 1, gap: 22.5, door: false, ...o }, s = V.cavStart(2), tr: number[] = []; for (let i = 0; i < min * 20; i++) { V.cavStep(s, p, 3); tr.push(s.spot); } return { s, tr }; };
+    const a = run({}, 180); expect(a.s.spot).toBeGreaterThan(3); expect(a.s.spot).toBeLessThan(4.5); expect(a.tr.indexOf(Math.max(...a.tr)) / 20).toBeCloseTo(7, 0); expect(a.tr[20 * 7]).toBeGreaterThan(1.4 * a.s.spot);
+    expect(run({ side: -1 }, 180).s.spot).toBeCloseTo(-a.s.spot, 6); expect(run({ side: 0 }, 60).s.spot).toBe(0); expect(Math.abs(run({ big: "hollow" }, 60).s.spot)).toBeLessThan(0.25); expect(run({ gap: 40 }, 180).s.spot).toBeLessThan(1.3); expect(run({ big: "iron" }, 180).s.spot).toBeLessThan(a.s.spot);
+    expect(Math.max(...run({ door: true }, 60).tr.map(Math.abs))).toBeGreaterThan(10);
+    const g = Object.fromEntries(V.PULLS.map((q) => [q.id, q.g])); expect(g.everest).toBeGreaterThan(g.moon); expect(g.moon).toBeCloseTo(0.2, 2); expect(g.ship * 1000).toBeCloseTo(4, 0); expect(V.PULLS[0].salt).toBeLessThan(0.5); expect(g.earth / 1000).toBeCloseTo(60, 0);
+  });
+
+  it("4 massweight: the spring scale changes with the world, the balance and the cart do not; in the station only the cart works", () => {
+    expect(["earth", "mars", "moon", "jupiter", "station"].map((w) => Math.round(V.weigh(w, 10)))).toEqual([98, 37, 16, 248, 0]); expect(V.springScale("jupiter", 40)).toEqual({ N: 500, stop: true }); expect(V.weigh("jupiter", 40)).toBeCloseTo(992, 0);
+    for (const w of ["earth", "mars", "moon", "jupiter"]) { expect(V.balanceRead(w, 10, 10)).toBe(0); expect(V.balanceRead(w, 12, 10)).toBe(V.balanceRead("earth", 12, 10)); } expect(V.balanceRead("station", 10, 10)).toBe("cannot tell"); expect(V.kgFor("moon", 10)).toBeCloseTo(60.6, 1);
+    expect([5, 10, 20].map((k) => V.cartPeriod(k).toFixed(2))).toEqual(["0.70", "0.99", "1.40"]); for (const world of ["earth", "station"]) { const s = V.cartStart({ pull: 10 }); while (s.t < 8) V.cartStep(s, { kg: 10, world }, 0.016); expect(s.T).toBeCloseTo(0.993, 2); expect(Math.abs(s.x)).toBeLessThan(0.1); } expect(V.shove(40, 100, 1)).toBe(2.5);
+  });
+
+  describe("5 apply", () => {
+    it("keeps the Earth on its round for the same mass, pulls it in and lets it out again for twice, loses it for half", () => {
+      const run = (mass: number, yr = 50) => { const s = V.orbitStart({ mass }), e = s.E; for (let i = 0; i < yr * 50; i++) V.orbitStep(s, 0.02); expect(Math.abs(s.E - e)).toBeLessThan(1e-4 * Math.max(1, Math.abs(e))); return s; };
+      const one = run(1); expect(one.r).toBeCloseTo(1, 4); expect(one.turns).toBeCloseTo(50, 2); const two = run(2); expect(two.near).toBeCloseTo(1 / 3, 3); expect(two.far).toBeCloseTo(1, 3); expect(two.state).toBe("round"); expect(run(0.5).state).toBe("away"); expect(run(0.4).r).toBeGreaterThan(50); expect(run(0.7).state).toBe("round"); expect(run(0, 5).r).toBeCloseTo(Math.hypot(1, 10 * Math.PI), 3);
+    });
+    it("draws S2 as published: 16.0 years, 120 au, 17 light-hours, 7,700 km/s; only about 4.3 million Suns at the right place fit, for a second star too", () => {
+      expect(V.starYear("S2")).toBeCloseTo(16.04, 1); expect(V.starYear("S55")).toBeCloseTo(12.25, 1); const q = V.dots("S2", [2018.3789])[0]; expect(q.au).toBeCloseTo(119.5, 0); expect(q.hours).toBeCloseTo(16.6, 1); expect(Math.abs(q.kms - 7700)).toBeLessThan(80);
+      const f = (M: number, x = 0, y = 0, star = "S2") => V.fitPath({ M, x, y, star }).verdict; for (const star of ["S2", "S38", "S55"]) { expect(V.fitPath({ M: 4.3, x: 0, y: 0, star }).misfit).toBeLessThan(1e-5); expect(["light", "away"]).toContain(f(3, 0, 0, star)); expect(f(6, 0, 0, star)).toBe("heavy"); }
+      expect(f(4.3)).toBe("fits"); expect(f(4)).toBe("light"); expect(f(4.6)).toBe("heavy"); expect(f(4.3, 0.03, 0)).toBe("place"); expect(f(0)).toBe("away"); expect(f(10)).toBe("heavy");
+      expect(V.judgeCentre([{ k: "fit" }], "unseen").missing).toBe("close"); expect(V.judgeCentre([{ k: "fit" }, { k: "close" }], "unseen").ok).toBe(true); expect(V.judgeCentre([{ k: "close" }], "cluster").missing).toBe("against:close"); expect(V.judgeCentre([], "unseen").missing).toBe("none");
+    });
+  });
+
+  it("6 field: PREM adds up to the Earth; 10.7 N/kg at the core, 0 at the centre; pole to pole in 38 min 11 s at 9.9 km/s, 42 min if even", () => {
+    expect(V.MASS / 5.972e24).toBeCloseTo(1, 3); expect(V.gInside(6371)).toBeCloseTo(9.82, 2); expect(V.gInside(3480)).toBeCloseTo(10.69, 2); expect(V.gInside(3185)).toBeCloseTo(10.0, 1); expect(V.gInside(0)).toBe(0); expect(V.gInside(12742)).toBeCloseTo(2.455, 2); expect(V.gInside(3185.5, true)).toBeCloseTo(4.91, 2);
+    let top = 0; for (let r = 0; r <= 6371; r += 5) { const g = V.gInside(r); top = Math.max(top, g); if (r >= 3480) expect(g).toBeGreaterThan(9.8); } expect(top / 9.82).toBeCloseTo(1.09, 2); const v = V.fieldAt(3000, -2000, 1000); expect(v[0]).toBeLessThan(0); expect(v[1]).toBeGreaterThan(0);
+    for (const [uniform, min, vmax] of [[false, 38.18, 9.92], [true, 42.2, 7.91]] as [boolean, number, number][]) { const s = V.fallStart({ uniform }); while (s.trips < 5) V.fallStep(s, 5); expect((s.trip as number) / 60).toBeCloseTo(min, 1); expect(s.vmax / 1000).toBeCloseTo(vmax, 1); expect(Math.abs(s.z)).toBeLessThan(6371.5); expect(Math.abs(s.z)).toBeGreaterThan(6300); }
+  });
+
+  it("7 map: the ship shows a high beside a low and lies between; ore one bump, over itself; the wrong sensor nothing; the map knows what it does not know", () => {
+    for (let seed = 1; seed <= 12; seed++) {
+      const s = V.seaStart(seed, "ship"); let hi = -1e9, lo = 1e9, a = [0, 0], b = [0, 0]; for (let x = -200; x <= 200; x += 5) for (let y = -200; y <= 200; y += 5) { const v = V.magAt(s, s.x + x, s.y + y, 50); if (v > hi) { hi = v; a = [x, y]; } if (v < lo) { lo = v; b = [x, y]; } }
+      expect(hi).toBeGreaterThan(120); expect(hi).toBeLessThan(250); expect(-lo / hi).toBeGreaterThan(0.2); expect(a[0] * b[0] + a[1] * b[1]).toBeLessThan(0);
+      const o = V.seaStart(seed, "ore"); expect(V.magAt(o, o.x, o.y, 50)).toBe(0); expect(V.gravAt(o, o.x, o.y, 50)).toBeGreaterThan(V.gravAt(o, o.x + 40, o.y, 50)); expect(V.millionths(V.gravAt(o, o.x, o.y, 70))).toBeCloseTo(1.43, 1); const c = V.seaStart(seed, "cave"); expect(V.gravAt(c, c.x, c.y, 50)).toBeLessThan(0); expect(Math.abs(V.gravAt(s, s.x, s.y, 50))).toBeLessThan(0.01);
+      expect(Math.abs(V.magAt(s, s.x, s.y, 300)) / Math.abs(V.magAt(s, s.x, s.y, 50))).toBeLessThan(0.02);
+    }
+    const kinds = new Set(Array.from({ length: 30 }, (_, i) => V.seaStart(i).thing)); expect(kinds.size).toBe(3);
+    const o = V.seaStart(4, "ore"), pins = []; for (let i = 0; i < 5; i++) for (let j = 0; j < 4; j++) { const x = (i - 2) * 300, y = (j - 1.5) * 375; pins.push({ x, y, v: V.gravAt(o, x, y, 50) }); }
+    const m = V.guessMap(pins, 40, 40); let k = 0; m.v.forEach((v, i) => { if (v > m.v[k]) k = i; }); expect(V.flagMiss(o, ((k % 40) + 0.5) / 40 * 1500 - 750, (Math.floor(k / 40) + 0.5) / 40 * 1500 - 750)).toBeLessThan(150);
+    const one = V.guessMap([{ x: 0, y: 0, v: 5 }], 41, 41), c = 20 * 41 + 20; expect(one.v[c]).toBeCloseTo(5, 2); expect(one.u[c]).toBeLessThan(0.02); expect(one.u[0]).toBeGreaterThan(0.99); expect(one.v[0]).toBeCloseTo(0, 3); expect(V.guessMap([], 4, 4).u[0]).toBe(1);
+  });
+
+  describe("8 evidence", () => {
+    it("lets the magnet through wall and mesh, the charge through neither; steel cannot tell them apart; 3 m is lost in the wobble", () => {
+      const t = (cause: string, cover = "none", dist = 1, flip = false) => V.sourceTurn({ cause, cover, dist, flip }); expect(t("magnet", "mesh")).toBe(t("magnet")); expect(t("magnet")).toBeGreaterThan(8); expect(t("magnet", "steel")).toBeLessThan(1); expect(t("plastic", "mesh")).toBe(0); expect(t("plastic", "steel")).toBe(0);
+      expect(t("magnet", "none", 1, true)).toBe(-t("magnet")); expect(t("plastic", "none", 1, true)).toBe(t("plastic")); for (const c of ["magnet", "plastic"]) { expect(t(c, "none", 3)).toBeLessThan(1); expect(t(c, "none", 0.5)).toBeGreaterThan(t(c)); }
+    });
+    it("strikes off only what a night has shown, and never the true cause", () => {
+      const sets: P[] = [{}, { feet: true }, { air: "out" }, { cover: "mesh" }, { cover: "steel" }, { twin: true }, { feet: true, air: "out" }, { feet: true, air: "out", cover: "steel", twin: true }];
+      for (const cause of V.CAUSES) for (let seed = 0; seed < 25; seed++) { const s = V.ghostStart(seed); s.cause = cause; for (const p of sets) { V.nightRun(s, p); const z = V.suspects(s); expect(z.left).toContain(cause); } expect(V.suspects(s).solved).toBe(cause); }
+      const one = (cause: string, p: P) => { const s = V.ghostStart(1); s.cause = cause; const n = V.nightRun(s, p), z = V.suspects(s); return [n.turned, n.twinTurned, z.nights[0].code, z.left.length]; };
+      expect(one("magnet", {})).toEqual([true, null, "plain", 4]); expect(one("magnet", { cover: "steel" })).toEqual([false, null, "which", 2]); expect(one("draught", { feet: true, air: "out" })).toEqual([false, null, "which", 2]); expect(one("magnet", { twin: true })).toEqual([true, false, "plain", 1]); expect(one("draught", { air: "out" })).toEqual([false, null, "named", 1]);
+      expect(new Set(Array.from({ length: 40 }, (_, i) => V.ghostStart(i).cause)).size).toBe(4);
+    });
+  });
+
+  it("9 energy: behind Jupiter 11.2 becomes 22.7 km/s, in front less, held still the same; the three bars add up; Jupiter pays", () => {
+    const run = (aim: number, held = false) => { const s = V.flybyStart({ aim, held }), e = s.energy.sum, k = s.energy.motion, v = s.speedJup; while (s.state !== "burnt" && !(s.state === "out" && s.r >= 150)) { V.flybyStep(s, 2); expect(Math.abs(s.energy.sum - e) / k).toBeLessThan(1e-4); } return { s, v }; };
+    const b = run(5).s; expect(b.before / 1000).toBeCloseTo(11.2, 1); expect(b.after / 1000).toBeCloseTo(22.7, 1); expect(b.turn).toBeCloseTo(102.5, 0); expect(b.near).toBeCloseTo(5, 2); expect(b.jupSlows).toBeGreaterThan(5e-21); expect(b.jupSlows).toBeLessThan(8e-21); expect(b.after).toBeGreaterThan(V.sunEscape()); expect(b.speedSun).toBeGreaterThan(b.after);
+    for (const a of [-4, -5, -10, -30]) expect(run(a).s.after).toBeLessThan(b.before); expect(run(-2).s.after).toBeGreaterThan(b.before);                       // so close in front that it swings right round
+    for (const a of [1.2, 5, 30, -5]) { const q = run(a, true); expect(q.s.after).toBeCloseTo(q.s.before, 6); expect(q.s.speedJup / q.v).toBeCloseTo(1, 1); expect(q.s.jupSlows).toBe(0); } expect(run(0.8).s.state).toBe("burnt"); expect(run(1.2).s.state).toBe("out");
+  });
+
+  it("10 unify: 2.27e39 to 1; one electron in a hundred is near half the weight of an Earth", () => {
+    expect(V.FACTS.ratio / 1e39).toBeCloseTo(2.27, 2); expect(V.FACTS.onePercent.N / 1e25).toBeCloseTo(2.5, 1); expect(V.FACTS.onePercent.earths).toBeCloseTo(0.43, 1);
+    expect(V.SCALES.map((q) => [q.id, q.holds])).toEqual([["atom", "electric"], ["you", "electric"], ["earth", "gravity"], ["sun", "gravity"]]); expect(V.SCALES[0].off.gravity).toBe("none");
+  });
+});
