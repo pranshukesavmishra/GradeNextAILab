@@ -44,8 +44,8 @@
      colours are the chemists' code, sizes are drawn a little apart from each other, not to scale */
   const EL = A.EL = {
     H: { c: '#F4F5F7', r: 0.155, n: 'hydrogen' }, O: { c: '#E2322E', r: 0.225, n: 'oxygen' }, C: { c: '#3E444D', r: 0.235, n: 'carbon' }, N: { c: '#3D62E8', r: 0.228, n: 'nitrogen' },
-    Mg: { c: '#9BE07A', r: 0.31, n: 'magnesium' }, Cl: { c: '#25B34C', r: 0.31, n: 'chlorine' }, Na: { c: '#A66BE8', r: 0.29, n: 'sodium' }, S: { c: '#F2D53C', r: 0.30, n: 'sulfur' },
-    Fe: { c: '#A9B4C2', r: 0.31, n: 'iron' }, Cu: { c: '#E08245', r: 0.31, n: 'copper' }, Ca: { c: '#D8DEE6', r: 0.34, n: 'calcium' }, Al: { c: '#C3B7C9', r: 0.31, n: 'aluminium' },
+    Mg: { c: '#A8703F', r: 0.31, n: 'magnesium' }, Cl: { c: '#25B34C', r: 0.31, n: 'chlorine' }, Na: { c: '#F58CC4', r: 0.29, n: 'sodium' }, S: { c: '#F2D53C', r: 0.30, n: 'sulfur' },
+    Fe: { c: '#A9B4C2', r: 0.31, n: 'iron' }, Cu: { c: '#E08245', r: 0.31, n: 'copper' }, Ca: { c: '#2FB5B0', r: 0.34, n: 'calcium' }, Al: { c: '#C3B7C9', r: 0.31, n: 'aluminium' },
     /* the one particle the student follows is painted violet */
     Vo: { c: '#B04DFF', r: 0.235, n: 'followed' }, Vh: { c: '#E3C2FF', r: 0.16, n: 'followed' }, Vm: { c: '#B04DFF', r: 0.32, n: 'followed' },
     /* parts of big dye molecules, as beads */
