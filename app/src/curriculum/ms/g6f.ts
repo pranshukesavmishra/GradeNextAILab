@@ -42,4 +42,15 @@ export const LABS_6F: MsLab[] = [
       { value: "coral", label: "A reef in a heatwave", teaches: ["F5.5"] },
     ],
   },
+  {
+    id: "g6f-mitigation", grade: 6, unit: "F", topics: ["F6"], subject: "earth",
+    name: "The Mitigation Studio — Choosing What to Do",
+    setups: [
+      { value: "monitor", label: "When will we know it works?", teaches: ["F6.1"] },
+      { value: "mitadapt", label: "A sea wall, or fewer emissions?", teaches: ["F6.2"] },
+      { value: "define", label: "Cool a hot street", teaches: ["F6.3"] },
+      { value: "compare", label: "Power for an island", teaches: ["F6.4"] },
+      { value: "values", label: "Can a test settle it?", teaches: ["F6.5"] },
+    ],
+  },
 ];

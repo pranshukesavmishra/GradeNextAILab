@@ -229,3 +229,56 @@ describe("6F-3 Living Systems Under Warming — the models", () => {
     expect(M.reef({ ...base, peak: 2, kind: "brain" }).live).toBeGreaterThan(hot.live);
   });
 });
+
+describe("6F-4 The Mitigation Studio — the models", () => {
+  const M = engine.InsightLab.models["g6f-mitigation"] as unknown as Record<string, Fn> & { CARDS: { test: boolean; run?: () => string }[]; PLANS: Record<string, P> };
+
+  it("warms 0.45 °C for every 1,000 Gt of CO₂ and stops warming when emissions stop, while the sea goes on", () => {
+    const none = M.world({ start: 0, years: 30 }), cut = M.world({ start: 2027, years: 25 });
+    let c = 0;
+    for (let i = 0; i < 75; i++) c += none[i].E;
+    expect((none[75].T - none[0].T) / c * 1000).toBeCloseTo(0.45, 3);
+    expect(cut[100].T - cut[50].T).toBeLessThan(0.01);
+    expect(cut[100].S).toBeGreaterThan(cut[50].S + 0.1);
+    expect(cut[100].C).toBeLessThan(cut[40].C);
+    expect(none[75].S).toBeGreaterThan(0.4);
+    expect(none[75].S).toBeLessThan(0.7);
+  });
+
+  it("lights the indicators in order: emissions, CO₂, temperature, sea level", () => {
+    const o = { start: 2027, years: 25 }, t = ["stack", "air", "temp", "sea"].map((k) => M.seenAt(k, o));
+    expect([...t].sort((a, b) => a - b)).toEqual(t);
+    expect(t[2] - 2027).toBeGreaterThan(15);
+  });
+
+  it("follows the extreme-value law at the wall: higher walls and lower seas flood less", () => {
+    expect(M.pFlood(1.25, 0)).toBeCloseTo(1 - Math.exp(-1), 6);
+    expect(M.pFlood(2, 0.5)).toBeGreaterThan(M.pFlood(2, 0.2));
+    expect(M.town({ wall: 1.6, cut: false, years: 25 }).floods).toBeGreaterThan(M.town({ wall: 2.5, cut: false, years: 25 }).floods);
+  });
+
+  it("keeps white roofs 25–30 °C cooler than black ones, and lets a street pass its own criteria", () => {
+    const r = M.street({ white: 4, trees: 0, road: "asphalt" });
+    expect(r.S.black - r.S.white).toBeGreaterThan(23);
+    expect(r.S.black - r.S.white).toBeLessThan(31);
+    const lim = { goal: 36, gshade: 0.2, budget: 80, wlim: 1500 };
+    expect(M.judge(lim, { white: 8, trees: 21, road: "asphalt" }).pass).toBe(true);
+    expect(M.judge(lim, { white: 0, trees: 0, road: "asphalt" }).pass).toBe(false);
+  });
+
+  it("powers the island: wind goes as v³, diesel costs 0.70 kg/kWh, and the weights change the winner", () => {
+    expect(M.turbKW(10) / M.turbKW(5)).toBeCloseTo(8, 6);
+    const d = M.island(M.PLANS.diesel);
+    expect(d.co2 / 0.7).toBeGreaterThan(7000);
+    expect(d.dark).toBe(0);
+    const a = M.island(M.PLANS.mix), b = M.island(M.PLANS.windy);
+    expect(M.total(a, { co2: 3, cost: 1, dark: 1, land: 1 })).toBeGreaterThan(M.total(b, { co2: 3, cost: 1, dark: 1, land: 1 }));
+    expect(M.total(a, { co2: 1, cost: 1, dark: 1, land: 5 })).toBeLessThan(M.total(b, { co2: 1, cost: 1, dark: 1, land: 5 }));
+  });
+
+  it("runs a test for every testable claim and for no value judgement; one testable claim is false", () => {
+    expect(M.CARDS.filter((c) => c.test).length).toBe(4);
+    M.CARDS.forEach((c) => expect(!!c.run).toBe(c.test));
+    expect(M.CARDS.filter((c) => c.run && /false/.test(c.run())).length).toBe(1);
+  });
+});
