@@ -412,6 +412,14 @@ describe("8E-3 Orbits, from a Cannon to the Galaxy — the models", () => {
   it("takes the Sun round the Milky Way in about 220 million years, and hardly notices the black hole", () => {
     near(M.galLap(26700), 218, 8); near(M.galKms(26700), 230, 4); near(M.galKms(26700, 0) / M.galKms(26700, 1), 1, 0.0002);
   });
+  it("never calls a long oval a flight away: only from 10.85 km/s does the cabin leave, and a ball that leaves Jupiter stops the run", () => {
+    for (const cv of [10.01, 10.5, 10.8]) { const S = run(lab({ setup: "station", tower: false, cv }), 40, (q) => !!q.cabEnd); expect(S.cabEnd).not.toBe("leaves"); expect(S.cabFast).toBeLessThanOrEqual(4000); } expect(run(lab({ setup: "station", tower: false, cv: 11 }), 60, (q) => !!q.cabEnd).cabEnd).toBe("leaves");
+    for (const vj of [25, 40, 60]) { const S = run(lab({ setup: "small", go: true, round: "jupiter", vj }), 40); expect(S.sm.state).toBe("going"); expect(Number.isFinite(S.sm.r)).toBe(true); expect(S.done).toBe(true); }
+  });
+  it("brings every held body back to its own start, and asks about the tail only where it will fly tail first", () => {
+    for (const o of [{ vs: 0.9 }, { r: 5, vs: 18 }, { round: "jupiter", vj: 24 }, { round: "jupiter", vj: 17.3 }]) { const S = run(lab(Object.assign({ setup: "small", go: true }, o)), 200, (q) => q.done), r0 = S.sm.round === "sun" ? S.p.r : S.p.rj * 1000; near(S.sm.r / r0, 1, 0.01); }
+    for (let r = 2; r <= 40; r += 2) for (const f of [0.1, 0.3, 0.5, 0.7, 0.9, 1]) { const S = lab({ setup: "small", go: true, r, vs: Math.min(20, Math.round(f * M.circleAt(r, "sun") * 100) / 100) }), a = ask(S); if (a.answer !== "ahead") continue; run(S, 60, () => a.done()); expect(a.done(), "r " + r + " f " + f).toBe(true); }
+  });
   it("starts nothing before the student acts: no shot, no cut, no throw", () => {
     const a = run(lab({ setup: "falling" }), 6), b = run(lab({ setup: "holding" }), 6), c = run(lab({ setup: "small" }), 6), d = run(lab({ setup: "galaxy" }), 6); expect(a.ball).toBe(null); expect(b.free).toBe(false); expect(c.sm.t).toBe(0); expect(d.gt).toBe(0);
   });
