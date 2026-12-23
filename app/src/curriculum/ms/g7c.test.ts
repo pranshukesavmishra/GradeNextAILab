@@ -130,6 +130,8 @@ describe("7C-1 The Photosynthesis Chamber — the models", () => {
     expect(at(25, 0)).toBe(0); expect(at(25, 0.05)).toBeLessThan(at(25, 0.5)); expect(at(25, 3) / at(25)).toBeGreaterThan(0.95);
     for (const o of [{}, { bright: 0 }, { bright: 100 }, { nm: 400 }, { nm: 700 }, { cell: "boiled" }, { cell: "onion" }] as P[]) for (const d of [3, 30, 300]) for (const t of [0, 0.1, 100]) expect(M.o2At({ ...spot, ...o }, 0, y + d, 0, t)).toBeGreaterThanOrEqual(0);
     expect(M.probeAt(spot, 1)).toBeGreaterThan(20 * M.probeAt(spot, 2)); expect(M.probeAt({ ...spot, bright: 0 }, 1)).toBe(0);
+    // the meter goes with the oxygen that is made, wherever the ring stands across the thread: no spot that makes less may read clearly more
+    { const R: number[][] = []; for (const z1 of [-22, -12, 0, 12, 22]) for (const x1 of [-30, -20, 20, 45]) { const p = { ...spot, x1, z1, x2: -70, z2: 22 }; R.push([M.spotSource(p, 1).net, M.probeAt(p, 1)]); } for (const a of R) for (const b of R) if (a[0] > 1.35 * b[0]) expect(a[1]).toBeGreaterThan(b[1]); }
   });
 
   it("makes the crowd at the ribbon within 20 s, by swimming: none in the dark, with a boiled cell, or on onion skin", () => {
@@ -143,7 +145,7 @@ describe("7C-1 The Photosynthesis Chamber — the models", () => {
   });
 
   it("answers the spot question from the oxygen made, and the swimmers agree with it", () => {
-    expect(M.spotAnswer(spot)).toBe("one"); expect(M.spotAnswer({ ...spot, x1: spot.x2, x2: spot.x1 })).toBe("two"); expect(M.spotAnswer({ ...spot, x2: 70 })).toBe("both"); expect(M.spotAnswer({ ...spot, x1: 57.5 })).toBe("none"); expect(M.spotAnswer({ ...spot, x2: spot.x1 })).toBe("both");
+    expect(M.spotAnswer(spot)).toBe("one"); expect(M.spotAnswer({ ...spot, x1: spot.x2, x2: spot.x1 })).toBe("two"); expect(M.spotAnswer({ ...spot, x2: -55 })).toBe("both"); expect(M.spotAnswer({ ...spot, x2: 70 })).toBe("more"); expect(M.spotAnswer({ ...spot, x1: 20, x2: -60, bright: 100 })).toBe("more");      // 122 and 74, 141 and 86: not "about equally" expect(M.spotAnswer({ ...spot, x1: 57.5 })).toBe("none"); expect(M.spotAnswer({ ...spot, x2: spot.x1 })).toBe("both");
     for (const o of [{ bright: 100 }, { bright: 20 }, { nm: 440 }, { nm: 660 }, { nm: 480 }] as P[]) { const p = { ...spot, ...o }, B = M.bactRun(p, 20); expect(M.spotAnswer(p)).toBe("one"); expect(B.near1).toBeGreaterThan(5 * Math.max(1, B.near2)); }
     // a rainbow too dim to wake anything draws no crowd; dim light and green light are told apart
     expect(M.rainAnswer({ ...spot, rainbow: true, bright: 5 })).toBe("none"); expect(M.bactRun({ ...spot, rainbow: true, bright: 5 }, 18, 300).up).toBe(0); expect(M.rainAnswer({ ...spot, rainbow: true, bright: 100 })).toBe("ends");
