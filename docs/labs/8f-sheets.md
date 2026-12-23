@@ -723,3 +723,391 @@ Why: "A grown beak is bone in a horny case; its depth is set before the bird lea
 5. **Moths**: Cook, Grant, Saccheri & Mallet 2012 (Biol. Lett. 8: 609, PMC3391436), Table 1, totals as above (they add to 4,864); 9 % lower daily survival of dark moths; eggs per female.
 6. **Rods**: life spans of birds; how steady grown beak depth is from year to year; error of a caliper.
 7. **Egg swap**: size of the parent–young likeness with eggs exchanged, song sparrows; a food effect strong enough to give 0.5 mm; test that the four islands really give the same three-year rise and different test results.
+
+---
+
+# 8F-5 · Artificial Selection and Adaptation — `g8f-breeding` (F5.1–F5.5)
+
+One story: the student picks the ears → the same thing happens with nobody picking → three ways to move one gene → a hundred years of
+picking, generation by generation → what the next ten years will give. Two real series carry the lab: **teosinte to maize** and the
+**Illinois experiment, begun 1896 and still running**.
+
+**The Illinois numbers** (Dudley 2007, *Crop Sci.* 47: S20–S31, read by the teacher 23 December 2026; the scientist reads it too).
+Begun 1896 by C. G. Hopkins on the maize variety Burr's White, about **4.7 % oil** and **10.9 % protein**. Four lines: high oil, low oil, high
+protein, low protein. Each generation the breeder keeps **about one ear in five** (lately 12 ears of 60). By 2005: **106 generations** of
+picking for high oil. Oil in the high line, generation 65 to 100: **16.1 % → 22.4 %**. Gain a generation in the high-oil line: **+0.22 % in
+generations 0–9**, still **+0.16 % in generations 59–100**. The low-oil line: **−0.21 % a generation at first**, then **−0.01 %, which is no
+change at all** — it stopped. How much of the ear-to-ear difference is passed on fell from **0.50** in the first nine generations to **0.08** by
+generation 88. Difference between the high and low oil lines: 4.7 % at 10 generations, 8.4 % at 28, 14.4 % at 50.
+
+**Words.** *Version of a gene* = allele; say "the high-oil version". *How much is passed on* = heritability; never the word itself in a
+readout. *Breeding* = choosing which plants or animals become parents.
+
+| Set-up | A student asks | They do | They see | Wrong idea caught | Picture |
+|---|---|---|---|---|---|
+| breeding · F5.1 · bench + field | Who made corn? | walk a field of teosinte and pick the ears to sow again, year after year | a grassy spike with 7 hard-cased seeds becomes a cob | "Corn has always been corn"; "farmers designed it" | the teosinte spike and the cob of maize, in one hand |
+| same · F5.2 · field, two halves | Is breeding different from nature? | pick in one field; let drought pick in the other; set both to take the same share | the two lines move together, step for step | "Artificial selection is not real evolution" | two fields, one graph, two lines on top of each other |
+| technology · F5.3 · bench | Can we not just put the gene in? | move one known gene three ways: cross, read the seedlings' DNA, edit the letter | years and plants counted; what else came along is shown | "Gene editing changes the whole plant" | one seedling's DNA read in a tray of 400 |
+| track · F5.4 · field + store | How far can picking go? | be the breeder of 1896: keep 12 ears of 60, a hundred times | oil climbs for a century; the low line stops dead | "Selection goes on for ever"; "it must stop soon" | a hundred glass jars of kernels, 1896 to 2005 |
+| predict · F5.5 · bench | What will the next ten years give? | set the share kept and how alike the young are, then predict | their line against the real one; the floor of the low line | "A prediction is a guess" | the student's drawn line laid over a century of dots |
+
+## 8F-5 a · `breeding` (F5.1) — "Who made corn?"
+**Hands.** A field of **teosinte** in the Balsas valley of Mexico. The student walks between the plants, and each year **picks ears into a
+basket** (gold ring: the ear in hand); only what they pick is sown next year. Eight to ten rounds, each 8–12 s. They may also split the basket:
+"pick the biggest" / "pick the ones whose seeds I can get out".
+**Seen.** Year 0: a many-branched grass; each spike holds about **7 to 12 seeds in two ranks**, each sealed in a stony case the student's thumb
+cannot open; a stone and a hand-mill on the bench crack them. Pick for loose seed and within a few rounds the cases open; pick for size and the
+spike lengthens and the ranks double, then double again. The plant also draws in: many tillers become one stalk. By round ten, a cob the student
+can hold against the first spike. A tally keeps every ear's seed count, so the change is counted, not asserted.
+**Why.** Two cards on the bench, turned over only when their change appears: *the case opened* (the gene **tga1**: between maize and teosinte there
+are **seven fixed letter differences in a 1,000-letter stretch**, one of which changes a bead; Wang & Doebley 2005, *Nature* 436: 714) and *one
+stalk instead of many* (**tb1**). Each shows the share of plants carrying the version, rising round by round.
+**Wrong idea.** "Corn was always corn", and "people invented it on purpose." **Honest surprise.** Nobody planned it: each year somebody simply
+sowed the seed that was easiest to eat. And it is still **the same species** — maize and teosinte cross and give fertile young.
+**One picture (light this).** The hand holding both: a 7-seed teosinte spike the size of a finger, and a cob.
+**Predict.** "You will sow only the ears whose seeds come out *easily*, for *ten* rounds. The hard case is in about *half* the plants now. After
+ten rounds it will be in…" · *about half, as now* · *fewer than one in ten* · *none at all* · *more than now*. Rule: from the share in the model at
+round 10. Why: "You chose the parents; the cases they carried are what the field inherits." Before the answer the cards are face down and no
+share is drawn.
+**Controls.** What you pick for: seeds that come out / biggest ear / most ears / nothing (**the honest none**: pick at random) · Ears kept of 60,
+3–60 · Rounds 1–12 · Field 200–2,000 plants · Show: the plants / the two gene cards / both. *Failure end:* pick at random, or keep all 60: ten
+rounds and the field is as it was.
+**Try this.** "Pick for seeds that come out" · "Pick for the biggest ear" · "Pick at random" · "Keep only 3 ears of 60" · "Nine thousand years in
+ten rounds".
+**Guided step.** Ask: "Pick at random for ten rounds. Why does nothing happen, when just as many plants were thrown away?" Reveal: "Throwing
+plants away is not choosing. Only picking *by a difference* moves the field."
+**Problem.** "Read the tally: the first spike held 8 seeds, the cob holds 480. How many times more seed, and how many rounds did it take?"
+(60 times; read the counter.)
+**Simplified, say so.** Ten rounds stand for about **9,000 years** and hundreds of generations; the stage says so on the clock. Five regions of the
+genome carry most of the difference, not two; we draw the two that can be seen. Real teosinte seeds vary; ours follow the published range.
+*Draw: the new form is the teosinte plant and its spike; the cob is the same form at another setting.*
+
+## 8F-5 b · `same` (F5.2) — "Is breeding different from nature?"
+**Hands.** One field cut in two by a fence, the same plants on both sides. **Left:** the student picks the ears to sow. **Right:** nobody picks —
+the student instead sets what the weather does (a dry year, or birds that take the seeds that lie loose). A dial sets **the share that becomes
+parents on each side**, and the student is asked to make the two sides match.
+**Seen.** 10–20 s a round. Left: a basket, a hand. Right: plants wither and are not sown, or birds work the rows. Under each field a bar shows
+the share of plants carrying the loose-seed version; one graph holds both lines. When the shares kept match, **the two lines lie on top of each
+other** and the student can no longer tell which field is which from the graph alone.
+**Why.** Three brass links again, as in 8F-4: *they differ · the difference decides who becomes a parent · the young take after their parents.*
+Only the third box on a card differs: "who does the choosing — a person, or the weather".
+**Wrong idea.** "Breeding is not evolution"; "nature chooses what is best, people choose what they like." **Honest surprise.** The graph cannot
+tell them apart. What differs is the *reason*, not the machinery — and a breeder can choose something that would kill a wild plant (a cob whose
+seeds cannot fall off at all: maize cannot sow itself, and the stage shows a cob left in the ground doing nothing).
+**One picture (this one).** The fence, the two fields, and one line where the student expected two.
+**Predict.** "You keep *1 in 5* on the left. On the right the drought leaves *1 in 5* alive, and it takes the same kind of plants. After five
+rounds the two sides will be…" · *the same* · *the left much further on* · *the right much further on*. Rule: compare the two shares; within
+3 points = the same. Why: "Same spread, same share kept, same likeness — so the same move." Before the answer only one round is drawn.
+**Controls.** Share kept, left 1–60 of 60 · What the right-hand field faces: drought / birds / nothing · Share the right field leaves · Rounds
+1–10 · What the student picks for. *Failure end:* "nothing" on the right: the right line stays flat while the left climbs — the control that shows
+the choosing is what matters.
+**Try this.** "Both one in five" · "The student keeps more" · "Drought alone" · "Nobody picks on either side" · "A cob that cannot drop its seed".
+**Guided step.** Ask: "Make the two fields move together. What did you have to match?" Reveal: "The share that became parents. Choosing is
+choosing, whoever does it. We call it *artificial* selection when a person is the chooser."
+**Problem.** "The left field kept 12 ears of 60 and the right lost all but 12 plants in 60. What share became parents in each? Should their
+lines differ?" (Both 20 %; no.)
+**Simplified.** One trait, one gene, no overlap of generations; the weather's choosiness is set by the student, which real weather is not.
+*Draw: no new form; the teosinte field twice, a fence, a basket, birds as a small swarm.*
+
+## 8F-5 c · `technology` (F5.3) — "Can we not just put the gene in?"
+**Hands.** One job, three benches. A known version of a gene — resistance to a leaf disease — sits in a wild relative; the student must get it
+into the farm variety. They pick a bench and run it. **Bench 1, cross and sow:** cross, then cross the young back to the farm variety, over and
+over; each round the student chooses which seedlings go on, by **looking** at the leaves. **Bench 2, read the DNA:** the same crossing, but a
+tray of 400 seedlings is read and the student picks by what the reading says (gold ring: the tray). **Bench 3, edit:** change the letters in the
+farm variety itself.
+**Seen.** 10–25 s a round. A bar beside each bench counts **years** and **plants grown**. The telling picture is a strip of the chromosome under
+each seedling: with crossing, the wanted gene arrives **with a long stretch of its wild neighbours still attached**, and that stretch shrinks only
+slowly, round after round (a small cob, a bitter leaf, comes with it). Reading the DNA lets the student find the one seedling in hundreds whose
+stretch is already short: six years instead of fifteen. Editing changes the letters and nothing travels with them — but it needs the exact letters
+to be known first, and the bench shows the gene being found by the other two methods in the first place.
+**Wrong idea.** "Gene editing rewrites the whole plant"; "crossing is natural, so it is a small change." **Honest surprise.** Ordinary crossing
+moves **far more** DNA than editing does.
+**One picture (this one).** Four hundred seedlings in a tray, each with its own chromosome strip lit beneath it, one of them short and bright.
+**Predict.** "You will take the gene across by *crossing and looking*, for *six* rounds. How much of the wild plant's DNA will still be in the
+farm variety?" · *none* · *a short stretch beside the gene* · *about a tenth of everything* · *half of everything*. Rule: from the model's
+stretch length at that round. Why: "DNA travels in blocks. What sits beside the gene comes with it until a break falls between them."
+**Controls.** Method · Rounds or years 1–20 · Seedlings grown per round 20–2,000 · What you can measure: the leaf only / the DNA · Cost shown:
+years / plants / both. *Failure end:* 20 seedlings a round with DNA reading: no short stretch is ever found, so the cheap test is wasted.
+**Try this.** "Cross and look" · "Cross and read the DNA" · "Edit the letters" · "Twenty seedlings only" · "All three side by side".
+**Guided step.** Ask: "Bench 3 is the quickest. Why could nobody have used it in 1896?" Reveal: "You must know which letters to change. Reading
+DNA at all is about fifty years old; the first maize genome was read in 2009."
+**Problem.** "Read the counters: years and plants for each bench. Which costs least in years, and which in plants? Are they the same bench?"
+(Two readings each, compared.)
+**Care.** This set-up says what each tool *does*, not whether it should be used; the notes carry one line that countries decide this differently
+and that both the gains and the worries are real. No brand names.
+**Simplified, say so.** Block lengths follow a textbook rule for how often DNA breaks between neighbours, not a real genome map; disease
+resistance is drawn as one gene when many are several.
+*Draw: seedlings in a tray (one small plant form, repeated), a chromosome strip, a bench. No new animal.*
+
+## 8F-5 d · `track` (F5.4) — "How far can picking go?"
+**Hands.** The student takes Hopkins's place in 1896. A bench of **60 ears**, each with its oil reading on a card beside it; the student **lifts 12
+into the keep-tray** (gold ring: the ear in hand) and turns the year. A store behind them fills with one glass jar of kernels a generation. They may
+run the low line as well, picking the 12 *lowest*. "Run on to 1996" plays the rest at speed.
+**Seen.** 8–20 s a generation. The ears of each new year come up a little oilier; the spread of the 60 narrows as the years pass, and after fifty
+generations the student has to look hard to find 12 that differ. The pointer on the wall chart climbs: 4.7 % at the start, 16.1 % by generation 65,
+**22.4 % by generation 100** — and it is still climbing. The low line falls to about 1 % and then **stops**, however carefully the student picks;
+its ears are all alike.
+**Why.** A counter beside the chart shows how much of the ear-to-ear difference is passed on: **0.50** at the start, **0.08** by generation 88. A
+rack of version-counters shows the high-oil versions going from few to nearly all — and when they are all at the top, picking has nothing left to
+work with. That is why the low line stopped: at nearly zero oil there is no lower to go, and the versions that would take it there are gone.
+**Wrong idea.** "Selection must run out quickly"; "it can go on for ever." **Honest surprise.** Both are wrong, in the same experiment: after **more
+than a hundred generations** the high line is still rising, and the low line stopped more than fifty years ago.
+**One picture (this one).** The store: a hundred labelled jars, 1896 at one end and 2005 at the other, the kernels visibly oilier along the row.
+**Predict.** "Oil is now *16.1 %* at generation *65*. You keep the 12 oiliest ears of 60 for *35* more generations. Oil will then be…" · *about
+16 %, it has stopped* · *about 22 %* · *about 40 %* · *it will fall back*. And for the low line at generation 65: same options, with *about 1 %,
+it has stopped* right. Rule: from the line's run. Why: gives the gain a generation and whether versions were left.
+**Controls.** Line: high oil / low oil / high protein / low protein · Ears kept of 60, 1–30 (**gold ring** on the ear) · Generations 1–110 ·
+Show: the ears / the version rack / the store · Start again from Burr's White. *Failure end:* keep all 60: a flat line for a century.
+**Try this.** "Keep the 12 oiliest" · "Keep all sixty" · "The low-oil line" · "Keep only the single best ear" (quick at first, then the plants
+are too alike and ill) · "A hundred years at speed".
+**Guided step.** Ask: "Run the low-oil line to generation 100. You are picking as hard as ever. Why has it stopped?" Reveal: "Look at the rack:
+the versions that lower oil are already in every plant. Picking can only sort what is there — and oil cannot go below nothing."
+**Problem.** "Read the chart: 16.1 % at generation 65 and 22.4 % at generation 100. How much is that per generation?" (6.3 ÷ 35 ≈ 0.18 % a
+generation.)
+**Simplified, say so.** One ear's reading stands for a whole plant; the real experiment also had years lost to weather and changes of method, and
+the plants became closely related (inbred) as the years passed, which the version rack shows but the model keeps simple.
+*Draw: ears and kernels on a bench, jars on a shelf. The field of `breeding` serves behind.*
+
+## 8F-5 e · `predict` (F5.5) — "What will the next ten years give?"
+**Hands.** The chart from `track`, but the line stops at a generation the student chooses. They read two numbers off the bench — **the average of
+the 60** and **the average of the 12 they kept** — set a dial for **how much the young take after their parents**, then **drag a straight rule**
+(gold ring) out across the next ten generations to say where they think it goes. The real dots are then laid over it.
+**Seen.** 10–20 s. The student's line and the real one; the gap between them is read in oil per cent. Run it at generation 5 and the rule fits
+well. Run it at generation 90 with the same dial and it runs far above the dots — because by then the young take after their parents much less.
+Set the dial to what the counter says now (0.08) and the fit comes back.
+**Why.** The prediction is three readings and one multiplication, shown in words: *what you gain = how much is passed on × how much better the ones
+you kept were.* The equation goes behind "Go deeper".
+**Wrong idea.** "You cannot predict evolution"; "the same rule works for ever." **Honest surprise.** You can predict it — ten generations ahead,
+in a real experiment — but only if you measure how alike parents and young are *now*.
+**One picture (this one).** The straight rule laid across a century of real dots, meeting them, or sailing over them.
+**Predict.** "At generation *90* the 60 ears average *20.6 %* and the 12 you kept average *22.6 %*. The young take after their parents by *0.08*.
+What will the next generation average?" · *about 20.6 %, no change* · *about 20.8 %* · *about 22.6 %* · *about 24 %*. Rule: average + dial ×
+(kept − average), rounded. (0.08 × 2.0 = 0.16, so 20.8 %.) Why: "Only part of what made those ears oilier is passed on; the rest was sun, soil and
+luck." Before the answer the rule is not drawn and the next dot is hidden.
+**Controls.** Generation to start from 1–100 · Ears kept of 60 · Dial, 0–1 · Generations ahead 1–20 · Line · Show the real dots: on/off.
+*Failure end:* dial at 0: the rule lies flat and the real dots climb away from it, which is the honest "no difference" case.
+**Try this.** "Predict from generation 5" · "Predict from generation 90" · "Use the dial the counter shows" · "Twenty generations ahead" ·
+"The low-oil line at generation 90".
+**Guided step.** Ask: "Use 0.50 at generation 90. How far out are you after ten generations, and why?" Reveal: "Far too high. 0.50 was true in
+1900. The plants are much more alike now, so less of each ear's advantage is passed on."
+**Problem.** "A breeder keeps ears averaging 1.5 % above the field, and 0.2 of that is passed on. How much will the next generation gain, and how
+many generations to gain 1 %?" (0.3 %; about three or four. Mark "Stretch".)
+**Simplified, say so.** The straight-rule method is exact only for one trait and one generation at a time; the lab tells the student that real
+breeders redo this sum every year for just that reason.
+*Draw: a chart board, a brass rule, the bench. Nothing new.*
+
+## 8F-5 · What the model needs (for the scientist)
+1. **Illinois**: Dudley 2007 (*Crop Sci.* 47: S20) and Dudley & Lambert 2004. Reproduce as tests: start 4.7 % oil and 10.9 % protein; high-oil
+   gain +0.22 %/generation at generations 0–9 and +0.16 % at 59–100; low-oil −0.21 % then −0.01 % (stopped); oil 16.1 → 22.4 % from generation 65
+   to 100; how much is passed on 0.50 → 0.08; high−low oil difference 4.7 % at 10 generations, 8.4 % at 28, 14.4 % at 50; 106 generations by 2005.
+   The ear-by-ear raw data, 1896–2004, is published by the University of Illinois: use it if the licence allows, else fit to these means.
+2. **A picking model** that gives all of the above from one mechanism: many small-effect versions (the paper estimates 54 for oil), their
+   frequencies rising, variation and so heritability falling, and a floor at zero oil. It must also reproduce "keep all 60 → no change" and
+   "keep 1 of 60 → faster, then stuck".
+3. **Teosinte**: ear seed counts and ranks for teosinte and maize, plant height and number of tillers, seed-case hardness; **tga1** (Wang &
+   Doebley 2005, *Nature* 436: 714: one gene, a 1 kb region, seven fixed differences) and **tb1**; the Balsas date, about 9,000 years.
+4. **The three methods**: how fast the stretch beside a gene shrinks with backcrossing (a standard genetics rule, cited), typical years and plant
+   numbers for crossing, marker-assisted selection and editing. Mark every cost figure an estimate unless a source is found.
+5. **The straight rule**: gain = (how much is passed on) × (kept average − field average); test it against the Illinois series at generations 5,
+   40 and 90, and report where it fails.
+
+
+---
+
+# 8F-6 · Population, Consumption and Impact — `g8f-impact` (F6.1–F6.5)
+
+One story: how many of us → how much each of us uses → what the two together do → what that costs other species → what can be done, and what each
+choice costs. MS-ESS3-4 asks for evidence that rising population **and** per-person use both matter. Nothing here is about blame: every set-up
+names a trade-off, and the student makes the choice.
+
+**The real numbers** (World Bank open data, read by the teacher 23 December 2026; the scientist re-pulls and freezes them).
+World population passed **3 billion in 1960, 4 in 1975, 5 in 1987, 6 in 1999, 7 in 2010, 8 in 2023**; **8.14 billion in 2024**. Carbon dioxide per
+person in 2023 (tonnes a year): **world 4.68 · United States 13.71 · China 9.23 · India 2.10 · Nigeria 0.55**. Populations in 2023: United States
+337 million, China 1,411 million, India 1,438 million, Nigeria 228 million. Multiplied out: world about **37.7 billion tonnes** a year; the United
+States holds **4.2 %** of the world's people and Nigeria **2.8 %**, and the United States releases about **37 times** as much as Nigeria in all.
+
+**Words.** *Per person* for per-capita; *how much each person uses* for affluence; *how much is used to make one thing* for technology. "I = P × A × T"
+appears only behind "Go deeper"; on the stage it is three dials and a tower of blocks.
+
+| Set-up | A student asks | They do | They see | Wrong idea caught | Picture |
+|---|---|---|---|---|---|
+| population · F6.1 · bench (counting hall) | How many people are there really? | pour and count beads, one for each million, year by year | a trough fills to 8,140 beads; the doubling times shorten, then stretch | "It keeps doubling for ever" | 8,140 beads in a trough, countable, one lifetime's worth added |
+| consumption · F6.2 · bench | Isn't it just that there are too many of us? | build each country's tower: people × use each · set the dials | 337 million people out-top 1,438 million | "Impact is only about numbers" | two towers: a short, fat country beside a tall, thin one |
+| argue · F6.3 · bench | How do I argue this without shouting? | pick three pieces of evidence from a drawer for a claim; the other side answers | a claim stands or falls on the stage, not on who says it | "Any number supports any claim" | one claim card with three real data cards pinned under it |
+| biodiversity · F6.4 · landscape | If we leave a park, is that enough? | cut the forest and keep a reserve of your chosen size, then wait 25 years | birds counted, one by one, leaving the small reserve | "Any reserve saves the species in it" | a 1-hectare square of trees with the birds counted out of it |
+| manage · F6.5 · landscape + bench | What should we actually do? | spend a fixed budget on four options and run thirty years | every gain shows its cost; nothing is free | "There is a right answer with no cost" | the four dials set, and the one thing the student gave up |
+
+## 8F-6 a · `population` (F6.1) — "How many people are there really?"
+**Hands.** A counting hall: a long brass trough with a scale along it, and a hopper. **One bead = one million people.** The student turns the
+**year wheel** (gold ring) and the hopper pours the beads for that year; they can stop at any year and count a section by eye (the trough is ruled
+in hundreds). A second, shorter trough holds **one country** at the same scale.
+**Seen.** 10–25 s. 1804: a single bead and a mark. 1927: two. 1960: three. Then the pouring quickens — 1975 four, 1987 five, 1999 six, 2010 seven,
+2023 eight — and the student can see the gaps between marks **shortening** (123 years, then 33, 15, 12, 12, 11, 13). After 2023 the hopper slows:
+the pour to the next billion is taking longer than the last. A tape beside the trough shows the years between billions as lengths, so the slowing is
+read, not stated.
+**Why.** A side panel shows what is actually happening: **how many children a woman has** falling in almost every country, while **how long people
+live** rises, so the number still grows for decades after the first falls. Two taps, in and out, feed the trough.
+**Wrong idea.** "It doubles for ever"; "the growth is all from more babies being born." **Honest surprise.** The world's growth **rate** peaked
+about 1963 and has been falling ever since — while the number kept climbing. A falling rate and a rising number at the same time.
+**One picture (this one).** The full trough: 8,140 beads, with the 1,000 or so poured since the student's parents were born lit a different colour.
+**Predict.** "It took *123* years to go from 1 billion to 2, then *33*, *15*, *12*, *12*, *11*. How long will the step from 8 billion to 9 take?"
+· *about 6 years* · *about 12 years* · *about 15 years* · *it will never reach 9*. Rule: from the loaded projection at the current settings. Why:
+"The steps stopped shortening around 1990. Fewer children per family is now pulling the other way." Before the answer the trough is poured only to
+the chosen year and the tape beyond it is blank.
+**Controls.** Year 1800–2100 (**gold ring** on the wheel) · Country or world · Children per woman 1.0–6.0 · How long people live 40–90 years ·
+Beads: 1 = 1 million / 1 = 10 million · Show the two taps. *Failure end:* about 2.1 children per woman and the trough stops filling — the honest
+"no growth" case, which several countries are already at.
+**Try this.** "1800 to today" · "The years between billions" · "Two children per family from now" · "One country" · "What the United Nations expects".
+**Guided step.** Ask: "Set children per woman to 2 — about replacing the parents — from today. Does the trough stop filling at once?" Reveal:
+"No. It fills for another fifty years or so: there are so many young people already alive that births outnumber deaths for a long time yet."
+**Problem.** "Read the marks: 1 billion in 1804, 8 billion in 2023. How many years, and how many times more people?" (219 years; 8 times.)
+**Simplified, say so.** Dates before 1950 are estimates with real disagreement (1804 is the usual figure, give or take years); future years are a
+projection, labelled as such on the trough; the beads are drawn as a swarm but the count on the scale is exact.
+*Draw: beads (one swarm), a brass trough, a hopper, a wheel. No new form.*
+
+## 8F-6 b · `consumption` (F6.2) — "Isn't it just that there are too many of us?"
+**Hands.** A bench with four tower-builders side by side, one per country. Each tower is built from three dials the student can turn: **how many
+people** (beads from the last set-up), **how much each person uses**, and **how much is used to make one thing**. The tower that results is the
+country's impact, and a pan balance at the end weighs any two against each other. Gold ring: the middle dial.
+**Seen.** 8–20 s. The student loads the real figures and the towers build block by block, each block a fixed amount of carbon dioxide. India and
+China have nearly the same number of people (1,438 and 1,411 million) and very different towers (3.0 against 13.0 billion tonnes). The United
+States, with **a quarter** of India's people, builds a tower **one and a half times** India's. Nigeria, with 228 million people, builds a tower so
+short that 37 of them would be needed to match the United States.
+**Why.** Each tower is openly three dials multiplied: the stage shows the three numbers and the product, and turning any one dial changes the tower
+in front of the student's eyes. Halving people and halving use each do the same thing to the tower — which is the whole point.
+**Wrong idea.** "Impact is just population"; "if everyone used less it would be solved whatever the numbers" (both halves of the same error).
+**Honest surprise.** More people does not have to mean more impact, and fewer people does not have to mean less: Nigeria's 228 million and
+America's 337 million are not far apart in number, and 37 times apart in effect.
+**One picture (this one).** The short wide tower and the tall narrow one on the pan balance, tipping the way nobody expects.
+**Predict.** "India has *1,438* million people and each releases *2.1* tonnes a year. The United States has *337* million, each releasing *13.7*.
+Whose total is larger?" · *India* · *the United States* · *about the same*. Then: "Which would cut the world's total more: India's people using
+*one tonne less each*, or America's using *one tonne less each*?" · *India* · *the United States* · *about the same*. Rule: multiply at the current
+settings; within 10 % = about the same. Why: shows both products. (The second answer is India, 1.44 against 0.34 billion tonnes — and the first is
+also worth saying aloud: 3.0 against 4.6.) Before the answer no tower is built and the readouts show the dials only.
+**Controls.** Country, four · People (millions) · Use per person 0–20 tonnes (**gold ring**) · How much is used to make one thing, 0.2–2 × today ·
+What is counted: carbon dioxide / water / land · Compare: any two countries. *Failure end:* use per person at 0: a tower of no blocks, whatever the
+number of people.
+**Try this.** "The real figures for all four" · "India and the United States" · "Nigeria thirty-seven times" · "Everyone at the world average" ·
+"Cleaner ways of making things".
+**Guided step.** Ask: "Set every country to the world average of 4.68 tonnes a person. What happens to the world's total?" Reveal: "It barely
+moves — the same people are still there. Three dials: the number of people, what each uses, and how cleanly it is made. The total needs all three."
+**Problem.** "Read the dials: 337 million people at 13.71 tonnes each. What is the total, in billions of tonnes?" (4.6 billion. Then: how many
+Nigerias?)
+**Simplified, say so.** Only carbon dioxide from fuel and cement is counted, not everything a country does; goods made in one country for another
+are counted where they are made, and the stage says so in one line, because it changes who looks worst.
+*Draw: blocks (one swarm), dials, a pan balance. No new form.*
+
+## 8F-6 c · `argue` (F6.3) — "How do I argue this without shouting?"
+**Hands.** A claim card is set on the stand — for example, *"The world's impact is rising only because there are more people."* A drawer below
+holds **fifteen real data cards** (each a graph or a figure the student has already met in tabs 1 and 2, with its source printed on it). The
+student **pins three** under the claim (gold ring: the card in hand). The bench then does two things: it checks whether each card is **about** the
+claim, and it lets the other side pin two cards of its own.
+**Seen.** 8–20 s. A pinned card lights green when it bears on the claim, amber when it is true but about something else (a favourite trap: a card
+showing the population rising is true and does *not* support this claim on its own), red when it contradicts the claim the student is defending.
+The answering cards swing a beam balance above the stand. The student may then **re-word the claim** from a short list to make it one the evidence
+can carry: *"…because there are more people **and** because each person uses more."*
+**Why.** The lab makes the standard of argument visible: claim · evidence · why the evidence bears on the claim. The beam settles, it is not
+declared.
+**Wrong idea.** "Any number supports any claim"; "an argument is won by the strongest feeling." **Honest surprise.** The student's own first claim
+usually cannot be defended with the real cards — and the fix is to narrow the claim, not to find louder numbers.
+**One picture (this one).** The claim on the stand with three data cards pinned under it and the beam just tipping.
+**Predict.** "You will defend *'the rise is only about numbers'* with the card *'world population tripled since 1960'*. How will the bench mark
+that card?" · *it supports the claim* · *it is true but does not settle it* · *it argues against the claim* · *it is not true*. Rule: from the card
+and claim at hand. Why: "Population tripled and the total rose more than that: the extra must come from somewhere else." Before the answer no card
+is lit and the beam is held level.
+**Controls.** Claim, five of them · Cards pinned 1–3 · The other side: silent / answers · Which drawer: population / use per person / species /
+energy · Re-word the claim. *Failure end:* three amber cards: the beam will not move at all, and the readout says "nothing here is about your
+claim".
+**Try this.** "Only numbers" · "Only rich countries" · "Both together" · "Let the other side answer" · "Re-word until it stands".
+**Guided step.** Ask: "Pin the three best cards you can find for 'only numbers'. Can you make the beam settle on your side?" Reveal: "No, and that
+is the result. A claim the evidence cannot carry has to change. The one that stands is: both the number of people and what each person uses."
+**Problem.** "Your claim is marked 'not supported'. Write the one change to the claim that the cards you pinned would support." (Marked against a
+short list.)
+**Simplified.** Every card carries a real source and a date; the bench's marking is a stored judgement by the writers, and the stage says so, with
+the reason shown for each card so a student can disagree with it out loud.
+*Draw: cards, a stand, a beam balance, a drawer. No new form; the graphs are the ones already drawn.*
+
+## 8F-6 d · `biodiversity` (F6.4) — "If we leave a park, is that enough?"
+**Hands.** A square of Amazon forest north of Manaus, drawn from the **Biological Dynamics of Forest Fragments Project** (begun 1979): the real
+experiment in which **11 patches — five of 1 hectare, four of 10, two of 100 —** were left standing as the forest around them was cleared. The
+student **drags the edges of the reserve** (gold ring on a corner) to set its size, clears the rest, and runs 25 years. Before and after, they
+**count the birds** with a mist net at a station in the reserve: real captures, one bird at a time, each identified and tallied.
+**Seen.** 15–30 s. The clearing happens in seconds; the reserve stands. Then the years run: the edge dries and the big trees along it fall; the
+understorey birds that follow army ants are the first to go — the counter ticks down one species at a time, and the stage names each one as its
+last individual leaves. In 1 hectare, **over 30 %** of species are gone, up to 70 % by 25 years in the smallest; in 100 hectares, under about
+**10 %**. Some return when young forest grows back between the patches, and the counter goes up again — which the student can turn on and off.
+**Why.** A second panel draws the rule the counts obey: **species kept = (share of area kept) raised to about one quarter**. Keep a tenth of the
+forest and you keep a little over half the species; keep a hundredth and you keep about a third. The student's own counts land as dots on that
+curve.
+**Wrong idea.** "A reserve keeps whatever was in it"; "the species die when the trees are cut." **Honest surprise.** The losses come **after** the
+cutting, slowly, for decades — the small reserve looks fine on the day it is made. (Ferraz and colleagues, 2003: to slow the loss tenfold you need
+a reserve **a thousand times** larger.)
+**One picture (this one).** The 1-hectare square standing in cleared ground, with the birds counted out of it one by one.
+**Predict.** "You keep *1 hectare* of the forest and clear the rest. After *25* years, how many of its bird species are still there?" · *all of
+them* · *about nine in ten* · *about half* · *almost none*. Rule: from the run at that size. Why: names what the small reserve could not hold.
+Before the answer the forest is whole, no counter has moved, and the curve panel is blank.
+**Controls.** Reserve size 1–10,000 hectares (**gold ring**) · Years 0–40 · What grows between the patches: nothing / young forest · Shape: square
+/ long strip · Hunting at the edge: none to heavy · Count: birds / trees. *Failure end:* keep the whole forest: nothing is lost, and the counter
+proves it.
+**Try this.** "One hectare" · "A hundred hectares" · "Ten thousand hectares" · "One hectare with young forest around it" · "A long strip of the
+same area".
+**Guided step.** Ask: "Compare one hectare and a hundred, both left for 25 years. How much bigger is the reserve, and how much better the result?"
+Reveal: "A hundred times the land, and the loss falls from most of the species to under a tenth. The gain is real, but it is slow to arrive —
+bigger helps far less than a hundred times."
+**Problem.** "Your counts: 55 species before, 38 after 25 years in a 10-hectare reserve. What share was lost? Use the rule to check what the curve
+expects." (31 %; compare.)
+**Simplified, say so.** One mist-net station stands for the whole reserve; birds are drawn as the real species of that forest, at true size, with
+their names, but one bird on the stage stands for several; the quarter-power rule is an average of many studies and real values run from about
+0.15 to 0.35, which the panel shows as a band, not a line.
+*Draw: the forest as a tree swarm with a cut edge; birds as one small form with several paint jobs; a mist net and a tally board.*
+
+## 8F-6 e · `manage` (F6.5) — "What should we actually do?"
+**Hands.** The same country, 30 years ahead, and a **fixed budget of 100 counters** in a tray. Four options, each a slider the counters pay for:
+**protect land · farm the same land better · cleaner energy · support for smaller families** (schooling and health care). The student
+spends every counter (gold ring: the tray), and runs the thirty years. They may run it again with the counters spent differently.
+**Seen.** 15–30 s. The land, the towers of tab 2 and the bird counter of tab 4 all stand on the stage at once, and each moves as the years run.
+Every gain pulls something: protect land and the same food must come off less ground, so the farming dial has to rise or the food counter falls;
+clean energy cuts the towers but takes 15 of the 30 years to show; support for families barely moves the beads before year 20 and moves them a
+great deal by year 40 — longer than the run, so the student sees a choice whose pay-off arrives after the window closes.
+**Why.** A ledger beside the stage names, for each choice, **what was given up**. There is no best row: three different spendings reach similar
+totals by different routes, and the lab says so.
+**Wrong idea.** "There is one right answer"; "we just have to try harder." **Honest surprise.** The option that does most for species is often not
+the one that does most for the towers — and the student has to say which they chose and why.
+**One picture (this one).** The ledger at year 30: four gains in one column and, beside each, what it cost.
+**Predict.** "You put *all 100* counters into cleaner energy. After *30* years, what will have happened to the bird count in the forest?" · *it
+rises a lot* · *it rises a little* · *it is about the same* · *it falls*. Rule: from the run. Why: "Clean energy does not stop the clearing. Each
+lever moves the thing it is attached to." Before the answer the ledger is empty and no dial but the student's is set.
+**Controls.** Counters on each of the four options (they must total 100) · Years 10–40 · Whose figures: a high-use country / a fast-growing one ·
+Show: towers / birds / food / all three. *Failure end:* all 100 on one option: every time, something else on the stage falls.
+**Try this.** "All on protecting land" · "All on cleaner energy" · "Spread evenly" · "Nothing at all" (the honest zero) · "Your own mix, twice".
+**Guided step.** Ask: "Spend all 100 on protecting land, then all 100 on better farming. Why does the first one cost food and the second does
+not?" Reveal: "The food has to come from somewhere. Taking land out of farming raises what the rest must grow — which is exactly what better
+farming pays for. Options interact."
+**Problem.** "Read the ledger for your run: the change in the towers, in the bird count, and in food. Write which single option you would give the
+next 100 counters to, and the cost you accept." (Claim, evidence and trade-off; marked against a short list, not a sum.)
+**Care.** No country is named as the villain; the two settings are described by what they use, not by name, and the notes say that the real choices
+are made by governments with people disagreeing in good faith.
+**Simplified, say so.** The whole model is a teaching one: the four levers are real kinds of policy, but the sizes and delays are rounded
+estimates, and the stage carries that sentence permanently. Thirty years is short for some of these levers, which is itself the lesson.
+*Draw: counters in a tray, the ledger board; the landscape and towers already exist.*
+
+## 8F-6 · What the model needs (for the scientist)
+1. **Population**: World Bank `SP.POP.TOTL` (or the UN World Population Prospects, if the licence allows), 1950–2024 plus a projection to 2100;
+   the pre-1950 milestones (1 billion about 1804, 2 billion about 1927) with their source and their uncertainty. Reproduce as tests: 3 billion
+   1960, 4 in 1975, 5 in 1987, 6 in 1999, 7 in 2010, 8 in 2023, 8.14 billion in 2024; the growth rate peaking about 1963; the gaps 123, 33, 15,
+   12, 12, 11, 13 years.
+2. **A simple births-and-deaths model** that shows population still rising for decades after children per woman reaches about 2.1, and that can
+   run one country as well as the world.
+3. **Consumption**: World Bank `EN.GHG.CO2.PC.CE.AR5` for 2023 — world 4.68, United States 13.71, China 9.23, India 2.10, Nigeria 0.55 tonnes a
+   person — with the matching populations, and the products: world about 37.7, China 13.0, United States 4.6, India 3.0, Nigeria 0.13 billion
+   tonnes. Check whether the per-person figures are production-based (they are) and print that on the stage. Water and land per person need their
+   own sources or must be dropped.
+4. **The fifteen evidence cards**: each a figure already in the lab, with source and date, and a stored judgement (supports / true but not about
+   this / argues against) for each of the five claims, with the reason written out.
+5. **Species and area**: the Biological Dynamics of Forest Fragments Project — 11 fragments (5 × 1 ha, 4 × 10 ha, 2 × 100 ha) near Manaus,
+   isolated from 1980; Ferraz et al. 2003 (*PNAS*) for the loss-rate scaling (a tenfold slower loss needs a thousandfold larger area) and the
+   bird losses by size (over 30 % at 1 ha, about 5–10 % at 100 ha, up to 70 % at 1 ha after 25 years). The curve: species kept = (share of area
+   kept)^z, with z about 0.25 and a band of 0.15 to 0.35 — reproduce 0.5 → 16 % lost, 0.1 → 44 %, 0.01 → 68 %. Real species names and sizes for
+   the birds drawn.
+6. **The four levers**: a defensible size and delay for each, each one sourced or openly marked an estimate, and a test that no spending of the
+   100 counters makes every meter rise at once.

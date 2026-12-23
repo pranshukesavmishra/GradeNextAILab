@@ -13,4 +13,11 @@ export const LABS_8F: MsLab[] = [
       { value: "trace", label: "Trace a trait to its letter", teaches: ["F1.5"] },
     ],
   },
+  {
+    id: "g8f-fossils", grade: 8, unit: "F", topics: ["F2"], subject: "biology",
+    name: "The Fossil Record",
+    setups: [
+      { value: "formation", label: "How a fossil forms", teaches: ["F2.1"] },
+    ],
+  },
 ];
