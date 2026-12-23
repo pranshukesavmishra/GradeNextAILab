@@ -115,6 +115,26 @@ describe("7F-1 Hazards and Their Reach — the models", () => {
     expect(seen.size).toBeGreaterThan(20);
   }, 120000);
 
+  it("what the earthquake, hillside and California headlines say is true at every moment of every setting", () => {
+    const X = M as unknown as { sayTowns: (S: P, h: boolean) => string; sayHills: (S: P, h: boolean) => string; sayCal: (S: P, h: boolean) => string; hillOf: (p: P, k: number) => { slides: boolean; go: number }; arriveAt: (t: string, k: string) => number; caOf: (t: string) => { quake: number[]; volcano: number[]; F: { name: string } } };
+    for (const m of [4.5, 6, 6.9, 8]) for (const [xa, xb] of [[14, 12], [16, 32], [30, 30], [60, 12], [60, 60]]) {
+      const S = run({ setup: "geologic", M: m, xa, xb }, 0), Q = M.PREDICT.geologic, a = M.pgvAt(m, -xa), b = M.pgvAt(m, xb), tag = [m, xa, xb].join(); let q = "", k = 0;
+      expect(X.sayTowns(S, true)).toContain("about to strike");
+      for (; k < 620 && !Q.done(S); k++) { def.step(S, 0.05); q = X.sayTowns(S, false); const t = Math.max(0, ((S.ts as number) - 1) * 2); expect(q, tag).not.toMatch(/NaN|undefined/); if (!Q.done(S)) expect(q, tag).not.toMatch(/harder|equally/); const out = q.match(/are (\d+) km out/); if (out) expect(+out[1], tag).toBeLessThanOrEqual(Math.min(xa, xb) + 0.5); if (/Both towns are shaking/.test(q)) expect(t, tag).toBeGreaterThan(M.arrivals(Math.max(xa, xb)).s - 6); }
+      q = X.sayTowns(S, false); const ans = Q.answer(S); if (/Town B shook|the mud still/.test(q)) { expect(ans, tag).toBe("B"); expect(b).toBeGreaterThan(1.1 * a); } else if (/Town A shook|the rock still/.test(q)) { expect(ans, tag).toBe("A"); expect(a).toBeGreaterThan(1.1 * b); } else expect(ans, tag + q).toBe("same");
+    }
+    for (const m of [4.5, 6.9, 8]) for (const dh of [5, 30, 60]) for (const [wetA, wetB] of [[0, 0], [0, 100], [100, 0], [100, 100], [80, 90]]) {
+      const S = run({ setup: "geologic", geo: "hills", M: m, dh, wetA, wetB }, 0), [A, B] = [0, 1].map((i) => X.hillOf(S.p as P, i)); for (let k = 0; k < 620; k++) { def.step(S, 0.05); const q = X.sayHills(S, false); if ((S.ts as number) - 1 < A.go) expect(q).not.toMatch(/loose|hold/); }
+      const q = X.sayHills(S, false); expect(q).toBe(A.slides && B.slides ? "Both hillsides have broken loose" : A.slides ? "Hill A has broken loose; Hill B holds" : B.slides ? "Hill B has broken loose; Hill A holds" : "Both hillsides hold");
+    }
+    for (const [town, T] of Object.entries(M.CA.towns)) for (const wake of ["quake", "flood", "fire", "tsunami", "volcano", "all"]) {
+      const S = run({ setup: "california", town, wake }, 0), Q = M.PREDICT.california, seen: string[] = []; for (let k = 0; k < 620 && !Q.done(S); k++) { def.step(S, 0.05); const q = X.sayCal(S, false), u = ((S.ts as number) - (S.t0 as number)) / 4.4, cur = S.cur as string; seen.push(q); expect(q, town).not.toMatch(/NaN|undefined/);
+        if (/has reached/.test(q)) { expect(u, town + cur).toBeGreaterThanOrEqual(X.arriveAt(town, cur) - 1e-9); expect(cur === "tsunami" ? T.c.tsunami : 1, town).toBeGreaterThan(0); }
+        if (/inland sea/.test(q)) expect(town).toBe("sacramento"); if (/far from/.test(q)) expect(T.c.tsunami, town).toBe(0); if (/can fall on/.test(q)) expect(T.c.volcano, town).toBeGreaterThan(1); if (/edge of/.test(q)) expect(T.c.fire, town).toBe(3); if (/stands above the water/.test(q)) expect(T.c.flood, town).toBe(0); const km = q.match(/is (\d+) km away/); if (km) expect(Math.abs(+km[1] - X.caOf(town).volcano[0])).toBeLessThan(0.51); }
+      const end = X.sayCal(S, false); if (wake === "all") { const b = M.topOf(town); expect(end, town).toMatch(b === "none" ? /stand level at the top/ : /stands highest/); expect(Q.answer(S)).toBe(b); } else expect(end, town).toContain(["not on the map", "low", "medium", "high"][T.c[wake]]);
+    }
+  }, 120000);
+
   it("a photograph is good only at the event's full width, and each event leaves at least four steps of the slider to catch it", () => {
     for (const h of Object.keys(M.RE)) { let good = 0; for (let l = 0; l <= 7.5; l += 0.02) { const t = 10 ** l, j = M.judge(h, M.RE[h].w * 1.5, t); if (j === "good") { good++; expect(M.spanAt(h, t), h).toBeGreaterThanOrEqual(0.95 * M.RE[h].w); } if (M.spanAt(h, t) < 0.9 * M.RE[h].w && t < M.RE[h].d) expect(j, h).toBe("early"); } expect(good, h).toBeGreaterThanOrEqual(4); }
   });
