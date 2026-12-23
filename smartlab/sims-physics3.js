@@ -102,8 +102,8 @@
       // they hide behind one another.
       {
         const run = S.len * Math.cos(th), rise = S.len * Math.sin(th);
-        const span = run + S.runout;
-        const tgt = [(-run + S.runout) / 2, 0, rise * 0.34];
+        const steep = Math.max(0, rise * 2.15 - run - S.runout), span = run + S.runout + steep;      // a steep slope is tall: stand further back, look higher
+        const tgt = [(-run + S.runout) / 2, 0, rise * (steep ? 0.44 : 0.34)];
         if (!S.cam) {
           S.cam = Camera({ theta: -2.12, phi: 0.33, dist: span * 1.00, target: tgt });
           S.cam.minDist = 1.0; S.cam.maxDist = 20;

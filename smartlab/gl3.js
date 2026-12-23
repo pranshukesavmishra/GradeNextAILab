@@ -521,5 +521,12 @@
   /* a grab ring the student can see: draws it and registers the engine handle */
   function handle(g, S, p, id, o) { const q = at(S, p, o && o.cam); if (!q.ok) return; const ctx = g.ctx, r = (o && o.r) || 13; ctx.save(); ctx.strokeStyle = 'rgba(5,8,15,.55)'; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(q.x, q.y, r, 0, TAU); ctx.stroke(); ctx.strokeStyle = '#FFD36B'; ctx.lineWidth = 2.2; ctx.stroke(); ctx.fillStyle = 'rgba(255,211,107,.18)'; ctx.fill(); ctx.restore(); if (S._gl3) (S._gl3.rings = S._gl3.rings || {})[id] = { x: q.x - r, y: q.y - r, w: 2 * r, h: 2 * r }; g.handle(q.x, q.y, r, id); return q; }
 
-  window.GL3 = { scene, draw, labels, at, handle, mat: (n, o) => (init(), mat(n, o)), irColour, ok: () => init(), low: v => { LOW = !!v; }, get T() { init(); return T; } };
+  /* the finger e on a rail from a to b: 0 at a, 1 at b (past the ends: below 0, above 1). An even share of the screen line is
+     wrong in perspective: the ring then runs away from the finger. This walks to the place on the rail nearest to the finger */
+  function along(S, e, a, b, cam) {
+    const p = u => at(S, [0, 1, 2].map(k => a[k] + (b[k] - a[k]) * u), cam); let u = 0.5;
+    for (let n = 0; n < 16; n++) { const q = p(u), r = p(u + 1e-3), dx = (r.x - q.x) * 1e3, dy = (r.y - q.y) * 1e3, d2 = dx * dx + dy * dy; if (!q.ok || !r.ok || d2 < 1e-6) break; u += Math.max(-0.3, Math.min(0.3, ((e.x - q.x) * dx + (e.y - q.y) * dy) / d2)); }
+    return u;
+  }
+  window.GL3 = { scene, draw, labels, at, along, handle, mat: (n, o) => (init(), mat(n, o)), irColour, ok: () => init(), low: v => { LOW = !!v; }, get T() { init(); return T; } };
 })();
