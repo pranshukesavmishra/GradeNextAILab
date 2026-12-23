@@ -459,7 +459,7 @@
   const EKG = { e: 1, p: 2, n: 3 };
   function setParticles(S) {
     const p = S.p, [Z, N] = ATOMS[p.atom]; p.oe = clamp(Math.round(p.oe), 0, Z); p.op = clamp(Math.round(p.op), 0, Z); p.on = clamp(Math.round(p.on), 0, N);
-    S.at = { Z: Z - p.op, N: N - p.on, e: Z - p.oe }; S.gone = { e: p.oe, p: p.op, n: p.on }; S.fly = null; S.plate = null; S.last = null; S.pulls = 0; S.dive = S.at.e ? 0 : 1; S.cloud = S.at.e ? 1 : 0; S.settled = p.oe + p.op + p.on ? 2 : 0; S.seen = {}; weighNow(S); S.shown = S.mass;
+    S.at = { Z: Z - p.op, N: N - p.on, e: Z - p.oe }; S.gone = { e: p.oe, p: p.op, n: p.on }; S.fly = null; S.plate = null; S.dive = S.at.e ? 0 : 1; S.cloud = S.at.e ? 1 : 0; S.settled = p.oe + p.op + p.on ? 2 : 0; S.seen = {}; if (p.oe) S.seen.e = M.pullOff(Z, N, Z, 'e'); if (p.op) S.seen.p = M.pullOff(Z, N, Z, 'p'); if (p.on) S.seen.n = M.pullOff(Z, N, Z, 'n'); S.last = p.on ? 'n' : p.op ? 'p' : p.oe ? 'e' : null; weighNow(S); S.shown = S.mass;
   }
   /* what is left on the balance, mass units: the real atom where the nucleus is known, the sum of its pieces where it is not */
   function weighNow(S) { const a = S.at, q = a.Z + a.N > 0 ? M.atomOf(a.Z, a.N, a.e) : null; S.mass = a.Z + a.N === 0 ? a.e * M.MU.e : q && isFinite(q.mass_u) ? q.mass_u : a.Z * M.MU.p + a.N * M.MU.n + a.e * M.MU.e; }
@@ -497,7 +497,7 @@
   }
 
   /* ---------- 4. early ---------- */
-  const LENS = 2.6;                                                         // the little screen catches everything within 2.6 degrees of where it stands
+  const LENS = 8;                                                           // the little screen catches everything within 8 degrees of where it stands
   function setEarly(S) { const p = S.p; S.G = M.streamNew({ seed: 12, metal: p.metal, um: p.um, model: p.model }); S.spots = []; S.count = 0; S.rate = 0; S.look = {}; S.flash = []; S.shots = []; S.shot = null; S.rideT = 0; S.R = M.ride({ metal: p.metal, seed: 4, n: 3 }); S.armAt = p.arm; S.gunT = 0; S.backs = []; }
   function stepEarly(S, dt) {
     const p = S.p, r = S.G.r; S.ts += dt; if (p.look === 'ride') { S.rideT += dt; return; }
@@ -557,11 +557,11 @@
   const cap = t => t[0].toUpperCase() + t.slice(1), many = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
   const NAMES = { H: 'hydrogen', He: 'helium', Li: 'lithium', C: 'carbon' }, PIECE = { e: 'electron', p: 'proton', n: 'neutron' };
   /* a big number in words */
-  const words = v => { if (v < 1000) return String(Math.round(v)); const U = [[1e15, ' million billion'], [1e12, ' thousand billion'], [1e9, ' billion'], [1e6, ' million'], [1e3, ' thousand']]; for (const [k, w] of U) if (v >= k) { const x = v / k; return (x >= 100 ? Math.round(x / 10) * 10 : x >= 10 ? Math.round(x) : +x.toFixed(1)) + w; } };
+  const words = v => { if (v < 1e6) { const k = Math.pow(10, Math.max(0, Math.floor(Math.log10(Math.max(1, v))) - 1)); return (Math.round(v / k) * k).toLocaleString('en-US'); } const U = [[1e15, ' million billion'], [1e12, ' thousand billion'], [1e9, ' billion'], [1e6, ' million']]; for (const [k, w] of U) if (v >= k) { const x = v / k; return (x >= 100 ? Math.round(x / 10) * 10 : x >= 10 ? Math.round(x) : +x.toFixed(1)) + w; } };
   const COLN = 'colour is only paint';
 
   /* ---------- 1. an atom on a balance, and two charged plates ---------- */
-  const GX = -0.105, GR = 0.080, PX = 0.165, PH = 0.115, GZ = 0.0555 + 0.052 + GR;
+  const GX = -0.115, GR = 0.080, PX = 0.205, PH = 0.115, GZ = 0.0555 + 0.052 + GR;
   function atomParts(S) { const a = S.at, t = S.ta, out = []; for (let i = 0; i < a.e; i++) out.push(electronAt(i, S)); return out; }
   /* where each electron is drawn this moment: a new likely place several times a second, never a path */
   function electronAt(i, S) { const [Z] = ATOMS[S.p.atom], tick = Math.floor(S.ta * 2.2 + i * 0.37), q = k => hsh(tick * 7 + i * 131, k), R = GR * 0.52 * (Z > 2 && i < 2 ? 0.28 : 1), c = 2 * q(1) - 1, s = Math.sqrt(1 - c * c), a = TAU * q(2), r = R * (0.35 + 0.75 * q(3)); return [Math.cos(a) * s * r, Math.sin(a) * s * r, c * r]; }
@@ -569,17 +569,17 @@
     const p = S.p, G = window.GL3, K0 = kit(), A = A7(), n = nar(g), a = S.at;
     const sc = G.scene(S, 'particles', K => {
       K.lab({ w: 1.1, d: 0.6, top: 'slate', room: 0.34 }); const ba = K.balance({ at: [GX, 0, 0] }), gl = A.globe(K, GR, { at: [GX, 0.02, 0.0555] }), hz = A.haze(K, GR * 0.985, '#5EA8FF', { in: gl.in }), nu = A.nucleus(K, 14, { in: gl.in }), el = [0, 1, 2, 3, 4, 5].map(() => A.spark(K, 0.0058, { in: gl.in })), nl = K.lamp('#FF9C7A', 0, { in: gl.in, at: [0, -0.02, 0], range: 0.3 });
-      const pl = A.plates(K, 0.130, PH, { at: [PX, 0, 0] }), fe = A.spark(K, 0.0075), fp = K.sphere(0.0085, 'gloss', { m: { color: A.PAINT.p, roughness: 0.3 } }), fn = K.sphere(0.0085, 'gloss', { m: { color: A.PAINT.n, roughness: 0.3 } }), tr = A.ribbon(K, 40, 0.0014, '#FFFFFF', {}), mt = K.meter('PULL NEEDED', { at: [0.030, -0.105, 0], w: 0.098, h: 0.050, tilt: 0.6 });
+      const pl = A.plates(K, 0.130, PH, { at: [PX, 0, 0] }), fe = A.spark(K, 0.0075), fp = K.sphere(0.0085, 'gloss', { m: { color: A.PAINT.p, roughness: 0.3 } }), fn = K.sphere(0.0085, 'gloss', { m: { color: A.PAINT.n, roughness: 0.3 } }), tr = A.ribbon(K, 40, 0.0014, '#FFFFFF', {}), mt = K.meter('PULL NEEDED', { at: [0.062, -0.090, 0], w: 0.104, h: 0.056, tilt: 0.5 });
       return s => {
         const q = s.at, d = ease(s.dive), A0 = q.Z + q.N; hz.set(GR * 0.40, 1.15 * s.cloud, '#5EA8FF'); const r0 = s.p.truth && s.cloud > 0.02 ? 0.00006 : 0.0030, r1 = A0 > 1 ? Math.min(0.0200, 0.042 / Math.cbrt(A0)) : 0.022, r = lerp(r0, r1, d); nu.show(q.Z, q.N, r, s.ta, 0.05 + 0.10 * d); nl.intensity = 0.02 * d;
         el.forEach((e, i) => { const on = i < q.e; e.visible = on; if (on) { const u = s.ta * 2.2 + i * 0.37, f = u - Math.floor(u); e.position.set(...electronAt(i, s)); e.power(Math.sin(Math.PI * f)); } });
         gl.plate.write(s.p.truth ? ['TRUE SCALE', 'magnified ' + words(magOf(s)) + ' times'] : [q.Z ? NAMES[s.p.atom].toUpperCase() + (q.Z !== ATOMS[s.p.atom][0] ? ', once' : '') : '– –', 'magnified ' + words(magOf(s)) + ' times']);
-        ba.show(s.shown.toFixed(1), 'units'); const k = s.last, pull = s.seen[k]; mt.show(!k ? '– –' : k === 'e' ? '1' : pull ? words(pull / (s.seen.e || M.pullOff(...ATOMS[s.p.atom], ATOMS[s.p.atom][0], 'e'))) : 'much more', !k ? '' : 'times', k === 'e' ? '#8FE0FF' : '#FFB27A', !k ? 'to take a piece out' : k === 'e' ? 'an electron: call its pull 1' : 'a ' + PIECE[k] + ', against an electron');
+        ba.show(s.shown.toFixed(1), ''); const k = s.last, pull = s.seen[k]; mt.show(!k ? '– –' : k === 'e' ? '1' : pull ? words(pull / (s.seen.e || M.pullOff(...ATOMS[s.p.atom], ATOMS[s.p.atom][0], 'e'))) : 'much more', !k ? '' : 'times', k === 'e' ? '#8FE0FF' : '#FFB27A', !k ? 'to take a piece out' : k === 'e' ? 'an electron: call its pull 1' : 'a ' + PIECE[k] + ', against an electron');
         const v = s.p.volt === 'off' ? 0 : s.p.volt === 'weak' ? 1 : 2; pl.volt(v); pl.field(v); fe.visible = fp.visible = fn.visible = tr.visible = false;
         if (s.fly) { const u = ease(s.fly.u), o = { e: fe, p: fp, n: fn }[s.fly.k], P = mix([GX, 0, GZ], [PX, -0.002, pl.mid], u); P[2] += 0.05 * Math.sin(Math.PI * u); o.visible = true; o.position.set(...P); if (s.fly.k === 'e') fe.power(1); }
         else if (s.plate) { const w = plateNow(s), o = { e: fe, p: fp, n: fn }[s.plate.k]; o.visible = true; o.position.set(PX, -0.002, w.z); if (s.plate.k === 'e') fe.power(1); if (Math.abs(w.y) > 0.001 && s.plate.k !== 'n') { tr.visible = true; tr.set([[PX, 0.006, pl.mid], [PX, 0.006, w.z]]); } }
       };
-    }, { env: 0.34, key: 1.5, focus: [0.02, 0, 0.12], radius: 0.42, frame: [[-0.215, -0.13, 0], [0.265, 0.07, 0.275]], frameN: [[-0.200, -0.13, 0], [0.245, 0.06, 0.275]], view: { theta: -1.5, phi: 0.16 } });
+    }, { env: 0.34, key: 1.5, focus: [0.02, 0, 0.12], radius: 0.42, frame: [[-0.225, -0.13, 0], [0.300, 0.07, 0.275]], frameN: [[-0.210, -0.13, 0], [0.285, 0.06, 0.275]], view: { theta: -1.5, phi: 0.16 } });
     G.draw(g, S, sc, { bg: BG });
     const Z0 = ATOMS[p.atom][0], N0 = ATOMS[p.atom][1], free = !S.fly, gz = GZ, big = S.dive > 0.95 ? 0.040 : 0.010;
     if (free && a.e) G.handle(g, S, [GX - 0.040, -0.01, gz + 0.036], 'e'); if (free && a.Z) G.handle(g, S, [GX - big - 0.012, -0.02, gz - 0.010 - big * 0.4], 'p', { r: 11 }); if (free && a.N) G.handle(g, S, [GX + big + 0.012, -0.02, gz - 0.010 - big * 0.4], 'n', { r: 11 });
@@ -627,14 +627,14 @@
   }
 
   /* ---------- 3. the atom scale ---------- */
-  const SS = 0.0058, SPAN = 56, IX = -0.170, IY = -0.045;
+  const SS = 0.0066, SPAN = 58, IX = -0.200, IY = -0.035;
   function drawIsotopes(S, g) {
     const p = S.p, G = window.GL3, K0 = kit(), A = A7(), n = nar(g), El = M.element(ELS[p.el]), kinds = S.B.only != null ? [M.nuclide(ELS[p.el], S.B.only)] : S.B.kinds;
     const sc = G.scene(S, 'iso', K => {
       K.lab({ w: 1.2, d: 0.7, top: 'slate', room: 0.34 }); const sp = A.spectro(K, SS, SPAN, { at: [IX, IY, 0] }), z = sp.z, bm = [0, 1, 2].map(() => A.ribbon(K, 64, 0.0011, '#FFB07A', { in: sp })), dt = K.swarm(1400, 0.0011, 'glow', { in: sp, seg: 6, cast: false, m: { color: '#1C2B44' } }), bl = K.swarm(60, 0.0019, 'glow', { in: sp, seg: 8, cast: false, m: { color: '#FFE2B8' } });
       const cx = CUP * SS, cu = K.group({ in: sp, at: [cx, -0.012, z] }); [-1, 1].forEach(q => K.box([0.0016, 0.012, 0.030], 'brass', { in: cu, at: [q * CUPW * SS * 1.6, 0.006, 0], bevel: 0 })); K.box([CUPW * SS * 5, 0.004, 0.036], 'brass', { in: cu, at: [0, -0.004, -0.002], bevel: 0.0006 }); const arrow = K.lathe([[0, 0], [0.005, 0.010], [0, 0.010]], 'glow', { in: cu, at: [0, -0.002, 0.024], m: { color: '#FFD36B' } });
-      const mt = K.meter('ATOMS IN THE CUP', { at: [0.250, -0.120, 0], rot: [0, 0, -0.25], w: 0.108, h: 0.056 }), mm = K.meter('THEIR MASS', { at: [-0.245, -0.130, 0], rot: [0, 0, 0.25], w: 0.100, h: 0.056 }), wh = K.group({ at: [0.005, -0.135, 0.030] }); K.box([0.060, 0.030, 0.020], 'castIron', { at: [0.005, -0.112, 0.010] }); const wl = K.group({ in: wh }); wl.rotation.x = Math.PI / 2; K.mesh(new K.T.TorusGeometry(0.026, 0.0040, 12, 48), 'gloss', { in: wl, m: { color: '#C8412F' } }); [0, 1, 2].forEach(i => { const a = i * TAU / 3; K.rod([0, 0, 0], [Math.cos(a) * 0.026, Math.sin(a) * 0.026, 0], 0.0024, 'chrome', { in: wl }); }); K.cyl(0.006, 0.010, 'chrome', { in: wl, at: [0, 0, -0.005] });
-      const gA = A.globe(K, 0.036, { at: [0.300, 0.085, 0] }), gB = A.globe(K, 0.036, { at: [0.215, 0.115, 0] }), nA = A.nucleus(K, 70, { in: gA.in }), nB = A.nucleus(K, 70, { in: gB.in });
+      const mt = K.meter('ATOMS IN THE CUP', { at: [0.165, -0.150, 0], rot: [0, 0, -0.15], w: 0.108, h: 0.056 }), mm = K.meter('THEIR MASS', { at: [-0.135, -0.155, 0], rot: [0, 0, 0.15], w: 0.108, h: 0.056 }), wh = K.group({ at: [0.005, -0.135, 0.030] }); K.box([0.060, 0.030, 0.020], 'castIron', { at: [0.005, -0.112, 0.010] }); const wl = K.group({ in: wh }); wl.rotation.x = Math.PI / 2; K.mesh(new K.T.TorusGeometry(0.026, 0.0040, 12, 48), 'gloss', { in: wl, m: { color: '#C8412F' } }); [0, 1, 2].forEach(i => { const a = i * TAU / 3; K.rod([0, 0, 0], [Math.cos(a) * 0.026, Math.sin(a) * 0.026, 0], 0.0024, 'chrome', { in: wl }); }); K.cyl(0.006, 0.010, 'chrome', { in: wl, at: [0, 0, -0.005] });
+      const gA = A.globe(K, 0.038, { at: [0.268, -0.075, 0] }), gB = A.globe(K, 0.038, { at: [0.258, 0.085, 0] }), nA = A.nucleus(K, 70, { in: gA.in }), nB = A.nucleus(K, 70, { in: gB.in });
       return s => {
         const q = s.p, Z = ELS[q.el], kk = s.B.only != null ? [M.nuclide(Z, s.B.only)] : s.B.kinds, on = q.beam === 'on', f = clamp(s.beamT / 0.7, 0, 1); sp.glow(M.element(Z).glow || { Cl: '#CBE07A', Cu: '#7FE0A8', Al: '#BFD4FF' }[q.el]); wl.rotation.y = -q.mag / 14; const mxs = Math.max(...kk.map(k => k.share), 1e-6);
         bm.forEach((b, i) => { const k = kk[i]; b.visible = on && !!k && k.known; if (!b.visible) return; const P = [[0, -0.040, z]]; const lim = 2 * sp.R / SS; for (let j = 0; j <= 50 * f; j++) { const a = M.arcAt(k.mass_u, q.volts, BT(q), j / 50); if (Math.hypot(a[0] * SS - sp.cx, a[1] * SS) > sp.R + 0.013) break; P.push([a[0] * SS, a[1] * SS, z]); } b.set(P); b.material.transparent = true; b.material.opacity = s.B.only != null ? 0.9 : 0.16 + 0.75 * Math.pow(k.share / mxs, 0.3); });
@@ -643,7 +643,7 @@
         mt.show(String(s.inCup), '', '#FFD27A', s.inCup ? 'one kind only' : 'cup ' + CUP + ' cm from the slit'); mm.show(s.inCup > 5 && s.cupKind != null ? String(Z + s.cupKind) : '– –', s.inCup > 5 ? 'units' : '', '#7CF0B0', s.inCup > 5 ? Z + ' protons + ' + s.cupKind + ' neutrons' : 'nothing in the cup yet');
         const two = kk.filter(k => k.known).slice().sort((u, v) => v.share - u.share).slice(0, 2), seen = s.B.total > 60; gB.visible = seen && !!two[0]; gA.visible = seen && !!two[1]; if (gB.visible) { nB.show(Z, two[0].N, two[0].A > 40 ? 0.0036 : 0.0054, s.ta, 0.05); gB.plate.write([M.element(Z).name.toUpperCase() + '-' + two[0].A, Z + ' protons, ' + two[0].N + ' neutrons']); } if (gA.visible) { nA.show(Z, two[1].N, two[1].A > 40 ? 0.0036 : 0.0054, s.ta, 0.05); gA.plate.write([M.element(Z).name.toUpperCase() + '-' + two[1].A, Z + ' protons, ' + two[1].N + ' neutrons']); }
       };
-    }, { env: 0.36, key: 1.6, focus: [0, 0, 0.03], radius: 0.5, frame: [[-0.300, -0.165, 0], [0.335, 0.130, 0.10]], frameN: [[-0.200, -0.165, 0], [0.200, 0.130, 0.08]], view: { theta: -1.52, phi: 0.62 } });
+    }, { env: 0.36, key: 1.6, focus: [0, 0, 0.03], radius: 0.5, frame: [[-0.265, -0.180, 0], [0.310, 0.150, 0.08]], frameN: [[-0.230, -0.180, 0], [0.225, 0.150, 0.06]], view: { theta: -1.54, phi: 0.80 } });
     G.draw(g, S, sc, { bg: BG });
     G.handle(g, S, [0.005 + 0.026 * Math.cos(-p.mag / 14 + 1.1), -0.140, 0.030 + 0.026 * Math.sin(1.1)], 'wheel'); if (p.beam !== 'on') G.handle(g, S, [IX, IY - 0.085, 0.052], 'beam');
     const lands = kinds.filter(k => k.known).map(k => ({ k, x: M.landing_cm(k.mass_u, p.volts, BT(p)) })), vis = S.B.total > 25, spots = vis ? lands.filter(l => l.x > 6 && l.x < 58 && (S.B.count[l.k.N] || 0) > (l.k.share < 1 ? 2 : 6)) : [];
@@ -689,7 +689,7 @@
     const p = S.p, G = window.GL3, K0 = kit(), A = A7(), n = nar(g), Rf = M.FOIL[p.metal].R_pm * 1e3, z10 = Math.pow(10, p.zoom), k = AR / (Rf / z10), pud = p.model === 'pudding';
     const sc = G.scene(S, 'aim' + p.model + p.metal, K => {
       K.lab({ w: 1.2, d: 0.62, top: 'slate', room: 0.10 }); const hz = A.haze(K, AR * 3, pud ? '#FF9A5C' : '#5EA8FF', { at: [0, 0, AZ], even: pud }), sp = K.glow('#FFD08A', 0.030, { at: [0, 0, AZ], alpha: 0.9 }), F = M.FOIL[p.metal], nu = A.nucleus(K, 200, { at: [0, 0, AZ] }), Zm = F.Z, Nm = Math.round(F.A) - F.Z; const tr = K.swarm(1500, new K.T.BoxGeometry(1, 1, 1), new K.T.MeshBasicMaterial({ color: '#FFFFFF', toneMapped: false }), { cast: false, receive: false }), hd = A.spark(K, 0.007), gun = K.group({ at: [-0.262, 0, AZ] }); K.box([0.040, 0.032, 0.026], 'lead', { in: gun, bevel: 0.002 }); K.cyl(0.003, 0.004, 'matt', { in: gun, at: [0.0195, 0, 0], dir: [1, 0, 0], m: { color: '#05070A' } }); K.cyl(0.004, 0.36, 'steel', { at: [-0.262, 0.020, 0] }); K.cyl(0.030, 0.008, 'castIron', { at: [-0.262, 0.020, 0] });
-      const X = new K.T.Vector3(1, 0, 0), v = new K.T.Vector3(), q = new K.T.Quaternion(), ln = [0, 1].map(() => A.ribbon(K, 60, 0.0006, '#56709A', {}));
+      const X = new K.T.Vector3(1, 0, 0), v = new K.T.Vector3(), q = new K.T.Quaternion();
       return s => {
         const Rf = F.R_pm * 1e3, z1 = Math.pow(10, s.p.zoom), k = AR / (Rf / z1), pud = s.p.model === 'pudding'; hz.scale.setScalar(1); if (pud) { const R = Math.min(AR * 3, AR * z1); hz.scale.setScalar(R / (AR * 3)); hz.set(AR * 3, 1.1); } else hz.set(Math.min(40, AR * 0.42 * z1), z1 > 30 ? 0.05 : 0.9);
         const rn = 0.95 * k; nu.visible = !pud && rn > 0.0004; if (nu.visible) nu.show(Zm, Nm, rn, s.ta * 0.4, 0.03); sp.visible = !pud; sp.scale.setScalar(rn * 12 > 0.03 ? 0.03 + rn * 20 : 0.026); sp.material.opacity = rn > 0.002 ? 0.25 : 0.9; gun.position.z = AZ + s.p.aim * AR;
@@ -714,7 +714,7 @@
   function drawRide(S, g) {
     const p = S.p, G = window.GL3, K0 = kit(), A = A7(), q = rideAt(S), F = M.FOIL[p.metal], fm = 0.5 / (F.R_pm * 1e3), pud = p.model === 'pudding';
     const sc = G.scene(S, 'ride' + p.metal + p.model, K => {
-      const hz = [], sp = [], cols = pud ? '#FF9A5C' : '#4F92F0'; S.R.forEach((r, i) => { const x = i === 3 ? 0 : i - 3, y = i === 3 ? 0 : r.b_fm * fm * Math.cos(r.az), z = i === 3 ? 0 : r.b_fm * fm * Math.sin(r.az) * 0.8; const h = A.haze(K, 0.5, cols, { at: [x, y, z], even: pud }); h.set(pud ? 0.5 : 0.24, pud ? 1.0 : 0.85); hz.push(h); const s = K.glow('#FFD9A0', 0.02, { at: [x, y, z], alpha: 1 }); s.visible = !pud; sp.push([s, x, y, z]); });
+      const hz = [], sp = [], cols = pud ? '#FF9A5C' : '#4F92F0'; S.R.forEach((r, i) => { const x = i === 3 ? 0 : i - 3, y = i === 3 ? 0 : r.b_fm * fm * Math.cos(r.az), z = i === 3 ? 0 : r.b_fm * fm * Math.sin(r.az) * 0.8; const h = A.haze(K, 0.5, cols, { at: [x, y, z], even: pud }); h.set(pud ? 0.5 : 0.24, pud ? 0.55 : 0.10); hz.push(h); const s = K.glow('#FFD9A0', 0.02, { at: [x, y, z], alpha: 1 }); s.visible = !pud; sp.push([s, x, y, z]); });
       const nu = A.nucleus(K, 200, {}), dust = K.swarm(420, 1, 'glow', { seg: 6, cast: false, m: { color: '#7FC4FF', transparent: true, opacity: 0.8 } });
       return s => { const e = rideAt(s), ex = e.x; sp.forEach(([o, x, y, z]) => { const d = Math.hypot(x - ex, y, z); o.scale.setScalar(clamp(d * 0.05, 1e-7, 0.05)); o.material.opacity = 0.95; }); nu.visible = !pud; if (!pud) nu.show(F.Z, Math.round(F.A) - F.Z, 0.95 * fm, s.ta * 0.5, 0.03);
         /* electrons: brief points of light, here and gone */ let k = 0; for (let i = 0; i < 260; i++) { const u = s.ta * 0.9 + i * 0.71, tk = Math.floor(u), f = u - tk, h = j => hsh(tk * 7 + i * 131, j), a = i % 4, X0 = S.R[a], cx = a === 3 ? 0 : a - 3, cy = a === 3 ? 0 : X0.b_fm * fm * Math.cos(X0.az), cz = a === 3 ? 0 : X0.b_fm * fm * Math.sin(X0.az) * 0.8, c = 2 * h(1) - 1, sn = Math.sqrt(1 - c * c), w = TAU * h(2), r = 0.06 + 0.40 * h(3), P = [cx + Math.cos(w) * sn * r, cy + Math.sin(w) * sn * r, cz + c * r], d = Math.hypot(P[0] - ex, P[1], P[2]); dust.at(k++, P[0], P[1], P[2], clamp(d * 0.0022, 1e-7, 0.0018) * Math.sin(Math.PI * f)); } dust.done(k); };
