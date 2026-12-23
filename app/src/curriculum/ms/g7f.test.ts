@@ -79,7 +79,7 @@ describe("7F-1 Hazards and Their Reach — the models", () => {
   it("round 2: ash stops short of a town the maps leave out, and every run ends in 30 s", () => {
     const X = M as unknown as { ashReach: (t: string) => number; caOf: (t: string) => { volcano: number[] } };
     for (const [t, q] of Object.entries(M.CA.towns)) if (!q.c.volcano) expect(X.ashReach(t)).toBeLessThan(0.7 * X.caOf(t).volcano[0]);
-    const sets: P[] = [{}, { M: 7.8 }, { xa: 30, xb: 30 }, { geo: "hills" }, { geo: "hills", dh: 60 }, { setup: "weather" }, { setup: "weather", burn: true }, { setup: "weather", hrs: 6 }, { setup: "weather", hrs: 6, burn: true, soil: "wet" }, { setup: "tsunami" }, { setup: "tsunami", from: "japan" }, { setup: "california", wake: "all" }, { setup: "california", wake: "fire" }];
+    const sets: P[] = [{}, { M: 7.8 }, { xa: 30, xb: 30 }, { geo: "hills" }, { geo: "hills", dh: 60 }, { setup: "weather" }, { setup: "weather", burn: true }, { setup: "weather", hrs: 6 }, { setup: "weather", hrs: 6, burn: true, soil: "wet" }, { setup: "weather", hrs: 6, burn: true, sx: 3 }, { M: 8, xa: 60, xb: 60 }, { setup: "tsunami" }, { setup: "tsunami", from: "japan" }, { setup: "california", wake: "all" }, { setup: "california", wake: "fire" }];
     for (const p of sets) { const S = run(p, 0), q = M.PREDICT[(S.p as P).setup as string]; let k = 0; while (k < 900 && !q.done(S)) { def.step(S, 0.05); k++; } expect([JSON.stringify(p), k * 0.05 <= 30.01]).toEqual([JSON.stringify(p), true]); }
   }, 60000);
 
