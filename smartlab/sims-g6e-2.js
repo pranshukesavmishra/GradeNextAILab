@@ -587,12 +587,16 @@
   ];
   const BASE = { setup: 'convection',
     burner: 0.5, power: 200, two: false, place2: 1, ice: 'ends', top: false, fluid: 'water', dyeX: 0.13, view: 'dye',
-    day: 24, dT: 50, sunLat: 0, slice: true, bal: 3,
+    day: 24, goal: 240, dT: 50, sunLat: 0, slice: true, bal: 3,
     size: 'playground', rpm: 8, speed: 5, aim: 0, from: 'middle', seat: 'above', stir: 3, hemi: 'N', lat: 25,
     tauS: 1, tauN: 1, land: 'both', turn: true, width: 6000, drop: 'sw',
     SL: 35, TL: 25, SR: 0, TR: 5, frz: 0, gate: false,
     air: 1, sea: 1, sun: 100, iceAlb: true, hand: 0 };
-  const preset = o => Object.assign({}, BASE, o);
+  /* What the student's hand moves in each experiment. A new run (Reset, Predict again, another setting) puts it back to where
+     the experiment began: BASE, or the value its ready-made settings gave (kept in p.home). Everything else stays as it was set. */
+  const HANDS = { cells: ['day'] };
+  const preset = o => Object.assign({}, BASE, o, { home: Object.values(HANDS).flat().filter((k, i, a) => a.indexOf(k) === i && o && k in o).map(k => k + '=' + o[k]).join(';') });
+  const goHome = p => { const H = {}; String(p.home || '').split(';').forEach(q => { const e = q.split('='); if (e[1] != null) H[e[0]] = +e[1]; }); (HANDS[p.setup] || []).forEach(k => { p[k] = k in H ? H[k] : BASE[k]; }); };
   /* a slider or a switch tells the lab that something has changed, unless it says that it need not */
   /* choices that bring other controls with them: the deck is built again, and the button keeps the focus */
   const DECK = ['top', 'two', 'size'], keepFocus = () => { const k = document.activeElement && document.activeElement.closest && document.activeElement.closest('.ctl'); if (!k) return; const key = k.dataset.key; requestAnimationFrame(() => { const b = document.querySelector('.ctl[data-key="' + key + '"] button[aria-pressed="true"], .ctl[data-key="' + key + '"] input'); if (b) b.focus({ preventScroll: true }); }); };
@@ -606,11 +610,11 @@
   /* once the student has predicted, the lab waits for the student's hand: light the burner, throw, tip the ducks in, lift the gate, shut the taps */
   const mine = S => !!A3() && A3().asked(S) === 'run';
   function setup(S) {
-    const p = S.p, key = p.setup + (p.setup === 'coriolis' ? p.size : '');
+    const p = S.p; goHome(p); if (p.setup === 'density') p.gate = false; const key = p.setup + (p.setup === 'coriolis' ? p.size : '');
     if (!S.cam || S.camFor !== key) { const h = HOME[p.setup]; S.cam = Camera({ theta: h[0], phi: h[1], dist: 5, target: [0, 0, 0.2], fov: 0.66 }); S.camFor = key; const s = { convection: [.4, 4], density: [.4, 4], cells: [2.2, 14], heat: [2.2, 14], currents: [1.5, 14], coriolis: p.size === 'sink' ? [.4, 4] : [2, 26] }[p.setup]; S.cam.minDist = s[0]; S.cam.maxDist = s[1]; }
     S.ta = 0;
     if (p.setup === 'convection') setTank(S);
-    if (p.setup === 'cells') { S.dayE = 24; S.target = p.day === 24 ? 240 : p.day; S.rot = 0; S.air = 0; S.bal = null; S.set = 0; S.cp = null; cellsNow(S); }
+    if (p.setup === 'cells') { S.dayE = 24; S.target = p.goal; S.rot = 0; S.air = 0; S.bal = null; S.set = 0; S.cp = null; cellsNow(S); }
     if (p.setup === 'coriolis') { S.ang = 0; S.fly = 0; S.thrown = false; S.wait = 0; S.done = 0; S.B = M.throwBall(p); S.sink = sinkNow(p); S.storm = Math.abs(M.storm({ lat: p.lat }).degPerDay); S.plug = 0; S.dr = 0; S.blow = 0; S.go = false; }
     if (p.setup === 'currents') { S.O = oceanNow(p); S.lift = [p.land === 'none' ? 1 : 0, p.land === 'both' ? 0 : 1]; S.tip = 0; S.go = false; S.days = 0; S.wind = 0; S.lit = 0; S.n0 = 0; S.ducks = ducksAt(p, S.O); S.dropFor = p.drop; }
     if (p.setup === 'density') { S.gk = null; gateNow(S); S.up = 0; S.gt = 0; S.open = p.gate; S.touch = 0; }
@@ -680,7 +684,9 @@
   }
   function step(S, dt) { S.ta += dt; ({ convection: stepTank, cells: stepCells, coriolis: stepSpin, currents: stepOcean, density: stepGate, heat: stepHeat })[S.p.setup](S, dt); }
   const onPointer = () => {};
-  function onDrag(S, e) {
+  /* a ring moves its thing also while the lab is paused */
+  function onDrag(S, e) { drag(S, e); const R = window.__R; if (R && R.S === S && !R.playing) for (let i = 0; i < (S.drag ? 1 : 12); i++) step(S, .04); }
+  function drag(S, e) {
     const p = S.p, A = A3(), end = e.phase === 'end' || e.phase === 'cancel', al = (a, b, x, y) => A.along(S, e, a, b, x, y); S.drag = !end;
     if (e.id === 'burner' || e.id === 'place2') { const z = e.id === 'burner' && p.top ? TK.z + TK.h + .10 : .05, w = M.TANK.burnerW / 2; p[e.id] = Math.round(al([KX(w), 0, z], [KX(M.TANK.L - w), 0, z], 0, 1) * 50) / 50; }
     if (e.id === 'plug') { const z = .25, u = al([0, 0, z], [0, 0, z + .10], 0, 1); S.plug = u > .85 || (end && u > .4) ? 1 : end ? 0 : Math.max(0, u); } if (e.id === 'blow') S.go = true;
@@ -791,7 +797,7 @@
       const plug = K.group(); K.cyl(.029, .014, 'rubber', { in: plug, at: [0, 0, 0], m: { color: '#20242A' } }); K.cyl(.006, .012, 'chrome', { in: plug, at: [0, 0, .012] }); const chain = K.swarm(26, new T.TorusGeometry(.0042, .0012, 6, 12), 'chrome', { cast: false });
       return s => { const q = s.p, dr = s.dr, up = PLUG(s), out = s.plug >= 1; plug.position.set(out ? .285 : 0, out ? .06 : 0, out ? .222 : .026 + up); for (let i = 0; i < 26; i++) { const f = i / 25, a = out ? [.285 + .05 * Math.sin(f * 7), .06 + .10 * f, .234 + .02 * Math.sin(f * PI)] : [0, 0, .042 + up + f * .20]; chain.at(i, a[0], a[1], a[2]); } chain.done();
         const dir = Math.sign(s.sink.spin) || 0, lv = lerp(.165, .075, clamp(dr / 25, 0, 1)), dip = .055 * clamp(dr / 6, 0, 1) * Math.min(1, Math.abs(s.sink.spin) * .5 + .15), rO = lerp(.252, .205, clamp(dr / 25, 0, 1)), zAt = r => lv - dip * Math.exp(-r / .045); for (let j = 0; j <= nr; j++) { const r = .012 + (rO - .012) * Math.pow(j / nr, 1.5); for (let i = 0; i <= na; i++) { const a = i / na * TAU; P.setXYZ(j * (na + 1) + i, r * Math.cos(a), r * Math.sin(a), zAt(r)); } } P.needsUpdate = true; wG.computeVertexNormals(); const dt = clamp(s.ta - tl, 0, .05); tl = s.ta; PP.forEach((e, i) => { e[1] += dr > 0 ? dir * dt * .010 / (e[0] * e[0] + .0012) * Math.min(3, Math.abs(s.sink.spin) + .2) : dir * dt * .05 * Math.abs(s.sink.spin); if (dr > 0) e[0] -= dt * .0011 / e[0]; if (e[0] < .02) { e[0] = .20 + .04 * A.hash(i, Math.floor(s.ta * 9), 6); } const r = Math.min(e[0], rO); pep.at(i, r * Math.cos(e[1]), r * Math.sin(e[1]), zAt(r) + .002); }); pep.done(); void q; };
-    }, { radius: .7, focus: [0, 0, .1], frame: [[-.33, -.33, 0], [.33, .38, .42]], view: { theta: -PI / 2 + .1, phi: .72 } });
+    }, { radius: .7, focus: [0, 0, .1], frame: [[-.28, -.30, .05], [.28, .32, .30]], view: { theta: -PI / 2 + .1, phi: .72 } });
     G.draw(g, S, sc, {}); const held = A.held(S), hp = [0, 0, .25 + PLUG(S)]; if (!held && S.plug < 1) G.handle(g, S, hp, 'plug', { r: 13 }); G.labels(g, S, [S.dr > 3 ? { at: [0, -.12, .10], text: Q.word === 'none' ? 'no steady swirl' : 'swirls ' + Q.word, side: 'b' } : null, held || S.plug >= 1 ? null : { at: hp, r: 13, text: 'pull the plug', side: 'l', colour: '#FFE2A0' }, g.w < 640 ? null : { at: [.14, .02, .155], text: 'pepper floats on the water', side: 'r' }]);
     K0.header(g, S.dr <= 0 ? (Math.abs(p.stir) < .3 ? 'A sink of water that has stood still for a day' : 'A sink of water, still turning slowly from a stir') : S.dr < 3 ? 'The plug is out. Watch the pepper' : Q.word === 'none' ? 'Perfectly still water: Earth’s turning is far too weak to see here' : 'The water drains ' + Q.word + ', the way it was stirred', 'in the ' + (p.hemi === 'N' ? 'northern' : 'southern') + ' half of the Earth' + (S.dr < 3 ? '' : ' · in 10 s the Earth turns this sink by only ' + Q.q.degIn10s.toFixed(2) + '°'));
   }
@@ -803,12 +809,12 @@
     const p = S.p, G = window.GL3, K0 = kit(), A = A3(), sg = p.hemi === 'N' ? 1 : -1, held = A.held(S), St = streamNow(p), u0 = S.blow, side = sg > 0 ? 'right' : 'left', way = sg > 0 ? 'anticlockwise' : 'clockwise', nar = g.w < 640;
     const sc = G.scene(S, 'storm', K => { const T = K.T; K.sky({ elevation: 50, azimuth: 210, clouds: 0, haze: .5, r: 60 }); const sea = D3().sea(K, 36, 36, { at: [0, 0, 0], chop: .14, tile: 46, m: { color: '#1C5F86', opacity: .97 } }); K.plane(36, 36, 'matt', { at: [0, 0, -.02], m: { color: '#123F5C' }, cast: false });
       const cl = D3().cloud(K, { size: [3.6, 3.6, .42], at: [0, 0, .10], ns: .55, dens: 22, steps: 34, soft: .32, u: { rot: 0, sg: 1, gw: 0 }, shape: 'float r = length(p.xy), a = atan(p.y, p.x) * sg; float sp = cos(2.0 * (a + 3.1 * log(r + 0.08)) + rot); float arm = smoothstep(-0.25, 0.75, sp) * smoothstep(1.75, 0.6, r); float wall = smoothstep(0.42, 0.26, abs(r - 0.32) + 0.10) * 1.2; float eye = smoothstep(0.10, 0.20, r); float top = 1.0 - pow(p.z / sz.z / (0.45 + 0.55 * max(wall, arm * 0.7)), 2.0); return max(arm, wall) * eye * max(top, 0.0) * smoothstep(0.0, 1.0, gw) - (1.0 - gw) * 0.55;' });
-      const dots = K.swarm(NS * ND, 1, 'glow', { seg: 8, cast: false, order: 7, m: { color: '#FFFFFF', depthTest: false } }), head = K.swarm(NS, new T.ConeGeometry(.034, .10, 12).rotateX(PI / 2), 'gloss', { order: 8, m: { color: '#FFE2A0', emissive: '#7A5A20', emissiveIntensity: .5 } }), aim = K.swarm(16, new T.BoxGeometry(.045, .012, .004), 'glow', { cast: false, order: 6, m: { color: '#FF9A6A', depthTest: false } }), q0 = new T.Quaternion(), zv = new T.Vector3(0, 0, 1), dv = new T.Vector3();
+      const dots = K.swarm(NS * ND, 1, 'gloss', { seg: 10, cast: false, m: { color: '#FFFFFF', emissive: '#C8DCF0', emissiveIntensity: .7 } }), head = K.swarm(NS, new T.ConeGeometry(.034, .10, 12).rotateX(PI / 2), 'gloss', { order: 8, m: { color: '#FFE2A0', emissive: '#7A5A20', emissiveIntensity: .5 } }), aim = K.swarm(16, new T.BoxGeometry(.050, .022, .006), 'gloss', { cast: false, m: { color: '#FF8A50', emissive: '#FF7A3A', emissiveIntensity: .8 } }), q0 = new T.Quaternion(), zv = new T.Vector3(0, 0, 1), dv = new T.Vector3();
       return s => { const q = s.p, W = streamNow(q), P = W.path, n = P.length - 1, u = s.blow, sg2 = q.hemi === 'N' ? 1 : -1; cl.u.rot = s.ta * .55; cl.u.sg = sg2; const gw = A.sm(.35, 1, u); cl.u.gw = gw; cl.visible = gw > .02; sea.step(s.ta); const at = f => { const x = clamp(f, 0, 1) * n, i = Math.min(n - 1, Math.floor(x)), e = x - i; return [lerp(P[i][0], P[i + 1][0], e) * KM, lerp(P[i][1], P[i + 1][1], e) * KM]; };
-        for (let k = 0; k < NS; k++) { const a = -PI / 2 + k * TAU / NS, c = Math.cos(a), si = Math.sin(a), R = e => [e[0] * c - e[1] * si, e[0] * si + e[1] * c]; for (let j = 0; j < ND; j++) { const f = j / (ND - 1), e = R(at(Math.min(u, f))); dots.at(k * ND + j, e[0], e[1], .56, f <= u && u > 0 ? .011 : .0001); } const e = R(at(u)), e2 = R(at(Math.min(1, u + .02))), e3 = u > .97 ? R(at(.95)) : null; dv.set(e3 ? e[0] - e3[0] : e2[0] - e[0], e3 ? e[1] - e3[1] : e2[1] - e[1], 0).normalize(); q0.setFromUnitVectors(zv, dv); head.at(k, e[0], e[1], .57, 1, q0.clone()); }
-        dots.done(); head.done(); for (let j = 0; j < 16; j++) aim.at(j, 0, 0, .55, j ? 1 : .001); for (let j = 0; j < 16; j++) aim.at(j, 0, -(.08 + j * .08), .55, 1, q0.setFromAxisAngle(zv, PI / 2).clone()); aim.done(); }; }, { env: .8, radius: 3, frame: [[-1.45, -1.40, 0], [1.45, 1.35, .3]], view: { theta: -PI / 2 + .1, phi: .85 } });
+        for (let k = 0; k < NS; k++) { const a = -PI / 2 + k * TAU / NS, c = Math.cos(a), si = Math.sin(a), R = e => [e[0] * c - e[1] * si, e[0] * si + e[1] * c]; for (let j = 0; j < ND; j++) { const f = j / (ND - 1), e = R(at(Math.min(u, f))); dots.at(k * ND + j, e[0], e[1], .56, f <= u && u > 0 ? (k ? .011 : .020) : .0001); } const e = R(at(u)), e2 = R(at(Math.min(1, u + .02))), e3 = u > .97 ? R(at(.95)) : null; dv.set(e3 ? e[0] - e3[0] : e2[0] - e[0], e3 ? e[1] - e3[1] : e2[1] - e[1], 0).normalize(); q0.setFromUnitVectors(zv, dv); head.at(k, e[0], e[1], .57, Math.max(.001, (k ? 1 : 1.5) * A.sm(.16, .5, Math.hypot(e[0], e[1]))), q0.clone()); }
+        dots.done(); head.done(); for (let j = 0; j < 16; j++) aim.at(j, 0, 0, .55, j ? 1 : .001); for (let j = 0; j < 16; j++) aim.at(j, 0, -(.08 + j * .08), .55, 1, q0.setFromAxisAngle(zv, PI / 2).clone()); aim.done(); }; }, { env: .8, radius: 3, frame: [[-1.35, -1.40, .3], [1.35, 1.40, .3]], view: { theta: -PI / 2 + .02, phi: 1.12 } });
     G.draw(g, S, sc, {}); const h0 = [0, -330 * KM, .56]; if (!held && u0 <= 0) G.handle(g, S, h0, 'blow', { r: 14 }); const pk = St.path[Math.round((St.path.length - 1) * Math.min(u0, .5))], done = u0 >= 1;
-    G.labels(g, S, [held || u0 > 0 ? null : { at: h0, r: 14, text: 'let the air in', sub: nar ? null : 'twelve streams, all aimed at the middle', side: 'b', colour: '#FFE2A0' }, u0 > .3 ? { at: [pk[1] * KM, -pk[0] * KM, .56], text: 'bends to the ' + side, side: sg > 0 ? 'r' : 'l' } : null, done ? { at: [0, 0, .3], text: 'the calm eye', side: 't' } : { at: [0, 0, .3], text: 'low pressure pulls air in', side: 't' }, u0 > .3 && !nar ? { at: [0, -.9, .55], text: 'where it was aimed', side: sg > 0 ? 'l' : 'r', colour: '#FF9A6A' } : null]);
+    G.labels(g, S, [held || u0 > 0 ? null : { at: h0, r: 14, text: 'let the air in', sub: nar ? null : 'twelve streams, all aimed at the middle', side: 'b', colour: '#FFE2A0' }, u0 > .3 ? { at: [pk[1] * KM, -pk[0] * KM, .56], text: 'bends to the ' + side, side: sg > 0 ? 'r' : 'l' } : null, done ? { at: [0, 0, .2], r: 34, text: 'the calm eye', side: sg > 0 ? 'l' : 'r' } : { at: [0, 0, .3], text: 'low pressure pulls air in', side: 't' }, u0 > .3 && !nar ? { at: [0, -.9, .55], text: 'where it was aimed', side: sg > 0 ? 'l' : 'r', colour: '#FF9A6A' } : null]);
     K0.header(g, held || u0 <= 0 ? 'A young storm: low pressure in the middle pulls air in from all sides' : !done ? 'Hour ' + f0(u0 * St.hours) + ': each stream is aimed at the middle, and misses it' : 'The storm turns ' + way + ': every stream was bent to the ' + side,
       '600 km across, at ' + f0(p.lat) + '° ' + (sg > 0 ? 'north' : 'south') + (u0 <= 0 || held ? '' : ' · in one day the Earth turns the ground here by ' + f0(S.storm) + '°') + ' · clouds drawn too tall');
   }
@@ -990,7 +996,7 @@
       { name: 'Heat on top, ice below', params: preset({ top: true, ice: 'below' }) },
       { name: 'Two burners', params: preset({ burner: 0.2, two: true, place2: 0.8, dyeX: 0.36, ice: 'none' }) },
       { name: 'Brake it to a 10-day day', params: preset({ setup: 'cells' }) },
-      { name: 'Whip it to 10 hours, like Jupiter', params: preset({ setup: 'cells', day: 10 }) },
+      { name: 'Whip it to 10 hours, like Jupiter', params: preset({ setup: 'cells', goal: 10 }) },
       { name: 'The same warmth everywhere', params: preset({ setup: 'cells', dT: 0 }) },
       { name: 'June: the Sun overhead at 23° north', params: preset({ setup: 'cells', sunLat: 23 }) },
       { name: 'Throw on a turning disc', params: preset({ setup: 'coriolis' }) },
@@ -1028,6 +1034,7 @@
         { key: 'dyeX', label: 'Lay the dye at', min: 0.05, max: 0.95, step: 0.01, unit: '', restructure: false, fmt: v => f0(v * 60) + ' cm' },
         { key: 'view', type: 'select', label: 'See', display: true, options: [{ value: 'dye', label: 'the dye' }, { value: 'warmth', label: 'the dye and the warmth' }] }] },
       { group: 'The planet', when: is('cells'), items: [
+        { key: 'goal', type: 'select', label: 'Your plan', restructure: true, options: [{ value: 240, label: 'brake it to a 10-day day' }, { value: 10, label: 'whip it to a 10-hour day' }] },
         { key: 'day', label: 'One day lasts', min: 6, max: 4800, step: 1, unit: '', restructure: false, fmt: v => daySay(v) },
         { key: 'dT', label: 'Equator warmer than poles by', min: 0, max: 80, step: 5, unit: '°C', fmt: f0 },
         { key: 'sunLat', label: 'Sun overhead at', min: -23, max: 23, step: 1, unit: '°', fmt: v => f0(Math.abs(v)) + (v > 0 ? '° north' : v < 0 ? '° south' : '°, the equator'), restructure: false }] },

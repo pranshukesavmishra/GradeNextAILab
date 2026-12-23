@@ -365,7 +365,11 @@
     seedL: 'tall', seedR: 'short', careL: 0.5, careR: 1, drops: 0,
     pair: 'none', garden: 'top', qg: 'top', summer: 1, from: 'cuttings', year: 0,
     place: 'back', pack: 15, hutch: 20, weeks: 0, kind: 'himalayan', view: 'fur' };
-  const preset = o => Object.assign({}, BASE, o);
+  /* What the student's hand moves in each experiment. A new run (Reset, Predict again, another setting) puts it back to where
+     the experiment began: BASE, or the value its ready-made settings gave (kept in p.home). Everything else stays as it was set. */
+  const HANDS = { environment: ['day'], test: ['day'], genes: ['day'], compare: ['year'], coat: ['weeks'] };
+  const preset = o => Object.assign({}, BASE, o, { home: Object.values(HANDS).flat().filter((k, i, a) => a.indexOf(k) === i && o && k in o).map(k => k + '=' + o[k]).join(';') });
+  const goHome = p => { const H = {}; String(p.home || '').split(';').forEach(q => { const e = q.split('='); if (e[1] != null) H[e[0]] = +e[1]; }); (HANDS[p.setup] || []).forEach(k => { p[k] = k in H ? H[k] : BASE[k]; }); };
   /* a slider or a switch tells the lab that something has changed, unless it says that it need not */
   /* choices that bring other controls with them: the deck is built again, and the button keeps the focus */
   const DECK = ['pair', 'place'], keepFocus = () => { const k = document.activeElement && document.activeElement.closest && document.activeElement.closest('.ctl'); if (!k) return; const key = k.dataset.key; requestAnimationFrame(() => { const b = document.querySelector('.ctl[data-key="' + key + '"] button[aria-pressed="true"], .ctl[data-key="' + key + '"] input'); if (b) b.focus({ preventScroll: true }); }); };
@@ -381,7 +385,7 @@
   const LAST = { environment: 30, test: 28, genes: 60, compare: 1, coat: 10 };
 
   function setup(S) {
-    const p = S.p; if (!S.cam || S.camFor !== p.setup) { const h = HOME[p.setup]; S.cam = Camera({ theta: h[0], phi: h[1], dist: 5, target: [0, 0, 0.6], fov: 0.66 }); S.camFor = p.setup; S.cam.minDist = 1; S.cam.maxDist = 14; }
+    const p = S.p; goHome(p); if (!S.cam || S.camFor !== p.setup) { const h = HOME[p.setup]; S.cam = Camera({ theta: h[0], phi: h[1], dist: 5, target: [0, 0, 0.6], fov: 0.66 }); S.camFor = p.setup; S.cam.minDist = 1; S.cam.maxDist = 14; }
     S.ta = 0; S.drag = false; S.own = false; ['plants', 'batch', 'd1', 'd2', 'd3', 'd4', 'drops'].forEach(k => { p[k] = Math.round(p[k]); });
     const k = TIME[p.setup][0]; p[k] = clamp(p[k], 0, LAST[p.setup]); S.t0 = p[k]; S.now = p[k];
     /* the first act of the hand: the box pulled over, the lever set, the tray carried up, the pack laid on. 0 = not yet, 1 = done */
@@ -418,7 +422,9 @@
   const coatP = (p, w) => ({ place: p.place, pack: p.pack, hutch: p.hutch, weeks: w == null ? p.weeks : w, kind: p.kind });
 
   const onPointer = () => {};
-  function onDrag(S, e) {
+  /* a ring moves its thing also while the lab is paused */
+  function onDrag(S, e) { drag(S, e); const R = window.__R; if (R && R.S === S && !R.playing) for (let i = 0; i < (S.drag ? 1 : 12); i++) step(S, .04); }
+  function drag(S, e) {
     const p = S.p, A = A3(), end = e.phase === 'end' || e.phase === 'cancel', al = (a, b, x, y) => A.along(S, e, a, b, x, y); S.drag = !end; S.own = true;
     if (e.id === 'time') { const k = TIME[p.setup][0], R = RAILS[p.setup], v = al([R.x - R.len / 2, R.y, R.z], [R.x + R.len / 2, R.y, R.z], 0, LAST[p.setup]); p[k] = LAST[p.setup] <= 1 ? Math.round(v * 100) / 100 : Math.round(v * 5) / 5; S.t0 = 0; if (S.act < 1) S.act = p.setup === 'compare' || p.setup === 'coat' ? S.act : 1; }
     if (e.id === 'box') { const v = al([BOXX(0), BOXY, BOXZ], [BOXX(1), BOXY, BOXZ], 0, 1); if (S.act < 1) { S.act = v / Math.max(.05, p.box); if (end) { if (v > p.box - .12) S.act = 1; else S.act = 0; } S.act = Math.min(S.act, end ? 1 : .999); } else { const q = Math.round(v * 20) / 20; if (q !== p.box) { p.box = q; S.look = 0; } } }

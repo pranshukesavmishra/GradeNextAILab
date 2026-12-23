@@ -417,7 +417,11 @@
     kindsN: 10, strength: 0.8, spacing: 0.5, years: 0, drop: 'both', fday: 0, fseed: 13,
     family: 1, more: 0,
     m1: 'T', m2: 't', f1: 'T', f2: 't', perPot: 4, pots: 0, bed: 200, trait: 'height', pseed: 3 };
-  const preset = o => Object.assign({}, BASE, o);
+  /* What the student's hand moves in each experiment. A new run (Reset, Predict again, another setting) puts it back to where
+     the experiment began: BASE, or the value its ready-made settings gave (kept in p.home). Everything else stays as it was set. */
+  const HANDS = { genes: ['day'], sexual: ['count'], resemble: ['up'], asexual: ['lift', 'time'], compare: ['fday'], punnett: ['pots'] };
+  const preset = o => Object.assign({}, BASE, o, { home: Object.values(HANDS).flat().filter((k, i, a) => a.indexOf(k) === i && o && k in o).map(k => k + '=' + o[k]).join(';') });
+  const goHome = p => { const H = {}; String(p.home || '').split(';').forEach(q => { const e = q.split('='); if (e[1] != null) H[e[0]] = +e[1]; }); (HANDS[p.setup] || []).forEach(k => { p[k] = k in H ? H[k] : BASE[k]; }); };
   /* a slider or a switch tells the lab that something has changed, unless it says that it need not */
   const LIVE = G => G.map(g => Object.assign({}, g, { items: g.items.map(it => (!it.type || it.type === 'toggle') && it.restructure === undefined && !it.display ? Object.assign({}, it, { restructure: true }) : it) }));
   const is = (...a) => S => a.indexOf(S.p.setup) >= 0;
@@ -429,7 +433,7 @@
   const mine = S => !!A3() && A3().asked(S) === 'run';
 
   function setup(S) {
-    const p = S.p; if (!S.cam || S.camFor !== p.setup) { const h = HOME[p.setup]; S.cam = Camera({ theta: h[0], phi: h[1], dist: 5, target: [0, 0, 0.6], fov: 0.66 }); S.camFor = p.setup; S.cam.minDist = 1; S.cam.maxDist = 16; }
+    const p = S.p; goHome(p); if (!S.cam || S.camFor !== p.setup) { const h = HOME[p.setup]; S.cam = Camera({ theta: h[0], phi: h[1], dist: 5, target: [0, 0, 0.6], fov: 0.66 }); S.camFor = p.setup; S.cam.minDist = 1; S.cam.maxDist = 16; }
     ['n', 'count', 'litterN', 'litter', 'up', 'kindsN', 'years', 'family', 'more', 'perPot', 'pots', 'bed'].forEach(k => { p[k] = Math.round(p[k]); });
     S.t1 = 0; S.drag = false; S.own = false; S.see = {};
     if (p.setup === 'genes') S.now = p.day;
@@ -470,7 +474,9 @@
   const NEXT = { null: ['B', 'B'], BB: ['B', 'b'], Bb: ['b', 'b'], bb: null };
 
   const onPointer = () => {};
-  function onDrag(S, e) {
+  /* a ring moves its thing also while the lab is paused */
+  function onDrag(S, e) { drag(S, e); const R = window.__R; if (R && R.S === S && !R.playing) for (let i = 0; i < (S.drag ? 1 : 12); i++) step(S, .04); }
+  function drag(S, e) {
     const p = S.p, A = A3(), end = e.phase === 'end' || e.phase === 'cancel', st = e.phase === 'start', al = (a, b, x, y) => A.along(S, e, a, b, x, y); S.drag = !end; S.own = true;
     if (e.id === 'time') { const R = RAILS[p.setup], v = al([R.x - R.len / 2, R.y, R.z], [R.x + R.len / 2, R.y, R.z], 0, 1); if (p.setup === 'genes') p.day = Math.round(v * 70); if (p.setup === 'asexual') p.time = Math.round(v * 100) / 100; if (p.setup === 'compare') { if (S.leaf >= 1 || p.drop === 'none') p.fday = Math.round(v * S.dd * 2) / 2; } if (p.setup === 'sexual') p.count = Math.round(Math.pow(10, v * 3)); }
     if (st && (e.id === 'bead1' || e.id === 'bead2')) { const k = e.id === 'bead1' ? 'b1' : 'b2'; p[k] = p[k] === 'T' ? 't' : 'T'; p.day = 0; S.now = 0; }

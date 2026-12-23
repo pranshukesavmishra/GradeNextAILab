@@ -562,7 +562,11 @@
     where: 'tip', grains: 30, pollen: 'same', noPetals: false, noStamens: false, noTip: false, flower: 'lily',
     net: 0.5, plant: 'bee', planting: 'mixed', bees: 24, loyal: 0.9, breeze: 3,
     seedKind: 'maple', wing: 1, wind: 0.7, tree: 15, shade: 8 };
-  const preset = o => Object.assign({}, BASE, o);
+  /* What the student's hand moves in each experiment. A new run (Reset, Predict again, another setting) puts it back to where
+     the experiment began: BASE, or the value its ready-made settings gave (kept in p.home). Everything else stays as it was set. */
+  const HANDS = { care: ['when'] };
+  const preset = o => Object.assign({}, BASE, o, { home: Object.values(HANDS).flat().filter((k, i, a) => a.indexOf(k) === i && o && k in o).map(k => k + '=' + o[k]).join(';') });
+  const goHome = p => { const H = {}; String(p.home || '').split(';').forEach(q => { const e = q.split('='); if (e[1] != null) H[e[0]] = +e[1]; }); (HANDS[p.setup] || []).forEach(k => { p[k] = k in H ? H[k] : BASE[k]; }); };
   /* a slider or a switch tells the lab that something has changed, unless it says that it need not */
   /* choices that bring other controls with them: the deck is built again, and the button keeps the focus */
   const DECK = ['plant', 'seedKind'], keepFocus = () => { const k = document.activeElement && document.activeElement.closest && document.activeElement.closest('.ctl'); if (!k) return; const key = k.dataset.key; requestAnimationFrame(() => { const b = document.querySelector('.ctl[data-key="' + key + '"] button[aria-pressed="true"], .ctl[data-key="' + key + '"] input'); if (b) b.focus({ preventScroll: true }); }); };
@@ -575,7 +579,7 @@
   /* once the student has predicted, the lab waits for the student's hand: pull the tail, turn the days, carry the brush, pull the net, shake the tree */
   const mine = S => !!A3() && A3().asked(S) === 'run';
   function setup(S) {
-    const p = S.p; if (!S.cam || S.camFor !== p.setup) { const h = HOME[p.setup]; S.cam = Camera({ theta: h[0], phi: h[1], dist: 5, target: [0, 0, 0.8], fov: 0.66 }); S.camFor = p.setup; S.cam.minDist = 1; S.cam.maxDist = 16; }
+    const p = S.p; goHome(p); if (!S.cam || S.camFor !== p.setup) { const h = HOME[p.setup]; S.cam = Camera({ theta: h[0], phi: h[1], dist: 5, target: [0, 0, 0.8], fov: 0.66 }); S.camFor = p.setup; S.cam.minDist = 1; S.cam.maxDist = 16; }
     S.ta = 0; ({ courtship: setTail, care: setCare, flower: setFlower, pollinate: setBed, seeds: setSeeds })[p.setup](S);
   }
   function step(S, dt) { S.ta += dt; ({ courtship: stepTail, care: stepCare, flower: stepFlower, pollinate: stepBed, seeds: stepSeeds })[S.p.setup](S, dt); }
@@ -658,7 +662,9 @@
   function seedLine(S, held) { const p = S.p, D = S.D; if (held || !S.shaken) return p.seedKind === 'maple' ? 'A tree full of seeds, and one giant seed under the scissors' : 'A tree full of ' + (p.seedKind === 'acorn' ? 'acorns' : 'cherries'); if (S.fallT < D.longest && S.years < .01) return p.seedKind === 'maple' ? (D.spin(0) || D.spin(1) || D.spin(2) ? 'They spin, and fall only ' + f1(D.speed) + ' m each second' : 'Too little wing to spin: they drop at ' + f1(D.speed) + ' m a second') : 'Most drop below the tree. ' + (p.seedKind === 'acorn' ? 'Jays carry others off to hide them' : 'Birds swallow others and fly on'); const n = S.grow.count[Math.min(5, Math.ceil(S.years))]; return S.years < 5 ? 'Year ' + Math.ceil(S.years) + ': in the deep shade the seedlings die' : S.yd.length ? S.yd.length + ' of 400 became young trees; half of them stand more than ' + f0(S.median) + ' m out' : 'After five years not one of 400 seeds has become a tree'; void n; }
 
   const onPointer = () => {};
-  function onDrag(S, e) {
+  /* a ring moves its thing also while the lab is paused */
+  function onDrag(S, e) { drag(S, e); const R = window.__R; if (R && R.S === S && !R.playing) for (let i = 0; i < (S.drag ? 1 : 12); i++) step(S, .04); }
+  function drag(S, e) {
     const p = S.p, A = A3(), al = (a, b, x, y) => A.along(S, e, a, b, x, y);
     S.drag = e.phase !== 'end' && e.phase !== 'cancel';
     if (e.id === 'tail') { const t = al([TIPX(10), 0, .9], [TIPX(100), 0, .9], 10, 100), r = Math.round(t / 5) * 5; if (S.on) { if (r !== p.tail) { p.tail = r; setTail(S); S.fit = r; S.drag = e.phase !== 'end'; } } else { S.fit = t; if (!S.drag) { if (Math.abs(t - p.tail) > 6 && Math.abs(t - 50) > 6) { p.tail = r; setTail(S); S.fit = r; } else S.fit = Math.abs(t - p.tail) <= 6 ? p.tail : 50; } } }

@@ -290,7 +290,7 @@ describe("6E-1 Climate from Weather — the runs and their predictions", () => {
     expect(a("build", {})).toBe("none"); expect(["half", "most"]).toContain(a("build", { place: "singapore" })); expect(a("build", { tol: 5 })).not.toBe("none"); expect(a("build", { nr: 1 })).toBe("few");
     expect(a("graphs", {})).toBe("B"); expect(a("graphs", { seA: 1, seB: -1 })).toBe("A"); expect(a("graphs", { seA: 0, seB: 0 })).toBe("same"); expect(a("graphs", { depth: 5 })).toBe("same");
     expect(a("maps", {})).toBe("up"); expect(a("maps", { h: 0 })).toBe("same"); expect(a("maps", { wind: "E" })).toBe("up"); expect(a("maps", { mx: 0.04 })).toBe("same"); expect(a("maps", { task: "flat" })).toBe("down");
-    expect(a("maps", { task: "rain", mx: 0.25 })).toBe("lee"); expect(a("maps", { task: "rain", wind: "E" })).toBe("lee"); expect(a("maps", { task: "temp" })).toBe("top"); expect(a("maps", { task: "temp", h: 0 })).toBe("north");
+    expect(a("maps", { task: "rain", mx: 0.25 })).toBe("e"); expect(a("maps", { task: "rain", wind: "E" })).toBe("w"); expect(a("maps", { task: "rain", wspeed: 0 })).toBe("even"); expect(a("maps", { task: "temp" })).toBe("top"); expect(a("maps", { task: "temp", h: 0 })).toBe("north");
     expect(a("zones", {})).toBe("dw"); expect(a("zones", { aT: -11, aP: 150, bT: 24, bP: 150 })).toBe("wd"); expect(a("zones", { bT: 24, bP: 150 })).toBe("dd"); expect(a("zones", { aT: 25, aP: 3000 })).toBe("ww");
     expect(a("zones", { task: "flags", flag: "denver", wet: 1.4 })).toBe("y"); expect(a("zones", { task: "flags", flag: "denver" })).toBe("n"); expect(a("zones", { task: "flags", flag: "all", dT: 4 })).toBe("1"); expect(a("zones", { task: "flags", flag: "all" })).toBe("0");
   });
@@ -331,6 +331,22 @@ describe("6E-1 Climate from Weather — the runs and their predictions", () => {
     }
     expect([...bad]).toEqual([]);
   }, 60000);
+
+  it("starts afresh on Reset and Predict again: whatever the hand moved is back, and no open question is answered already", () => {
+    type It = { key: string; type?: string; min?: number; max?: number; restructure?: boolean; when?: (s: S) => boolean };
+    const bad = new Set<string>();
+    for (const id of ["g6e-climate", "g6e-circulation", "g6e-generation", "g6e-nurture", "g6e-heredity"]) {
+      const def = defs.find((d) => d.id === id) as unknown as { presets: { name: string; params: Record<string, unknown> }[]; controls: { when?: (s: S) => boolean; items: It[] }[] };
+      const L = engine.InsightLab.models[id] as unknown as { setup: (s: S) => void; step: (s: S, dt: number) => void; PREDICT: Record<string, { done: (s: S) => boolean }> };
+      for (const pr of def.presets) for (const end of ["max", "min"] as const) {
+        const s = { p: { ...pr.params } } as unknown as S, D = L.PREDICT[String(pr.params.setup)]; L.setup(s); if (D.done(s)) bad.add(id + ": " + pr.name + " (at once)");
+        const free = def.controls.filter((g) => !g.when || g.when(s)).flatMap((g) => g.items.filter((i) => !i.type && i.restructure === false && (!i.when || i.when(s))));
+        for (const i of free) (s.p as Record<string, unknown>)[i.key] = i[end]; for (let k = 0; k < 40; k++) L.step(s, 0.05);
+        L.setup(s); L.step(s, 0.02); if (D.done(s)) bad.add(id + ": " + pr.name + " (Reset)");
+      }
+    }
+    expect([...bad]).toEqual([]);
+  }, 90000);
 
   it("never asks two ready-made experiments of a lab in the same words", () => {
     for (const id of ["g6e-climate", "g6e-circulation", "g6e-generation", "g6e-nurture", "g6e-heredity"]) {
@@ -558,7 +574,7 @@ describe("6E-2 Circulation of Air and Ocean — the runs and their predictions",
 
   it("answers each prediction from the state, at the start, at the ends and when nothing can happen", () => {
     expect(a("convection", {})).toBe("toward"); expect(a("convection", { top: true, ice: "below" })).toBe("stays"); expect(a("convection", { power: 0, ice: "none" })).toBe("stays");
-    expect(a("cells", { day: 240 })).toBe("fewer"); expect(a("cells", { day: 10 })).toBe("more"); expect(a("cells", { dT: 0 })).toBe("none");
+    expect(a("cells", {})).toBe("fewer"); expect(a("cells", { goal: 10 })).toBe("more"); expect(a("cells", { dT: 0 })).toBe("none");
     expect(a("coriolis", {})).toBe("behind"); expect(a("coriolis", { rpm: 0 })).toBe("hit"); expect(a("coriolis", { aim: 29 })).toBe("hit"); expect(a("coriolis", { rpm: -8 })).toBe("behind");
     expect(a("currents", {})).toBe("loop"); expect(a("currents", { land: "none" })).toBe("round"); expect(a("currents", { tauS: 0, tauN: 0 })).toBe("stays");
     expect(a("density", {})).toBe("left"); expect(a("density", { SR: 29.5, TR: 5 })).toBe("neither"); expect(a("density", { SL: 35, TL: 2, SR: 35, TR: 2, frz: 30 })).toBe("right");
