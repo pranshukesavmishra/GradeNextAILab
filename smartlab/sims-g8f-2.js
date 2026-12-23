@@ -58,7 +58,7 @@
   const RUN = [0, 4, 10, 22, 30];                                   // the seconds at which the story turns: sink · float or stay · mud · the slab
   function setup(S) {
     const p = S.p; if (!S.cam || S.camFor !== p.setup) { S.cam = Camera({ theta: -1.57, phi: .12, dist: 40, target: [0, 0, 6], fov: .72 }); S.camFor = p.setup; S.cam.minDist = 6; S.cam.maxDist = 120; }
-    S.ta = 0; S.z = p.drop; S.split = 0;
+    S.ta = 0; S.z = p.drop; S.split = 0; S.dug = {};
   }
   function step(S, dt) {
     const p = S.p; S.ta += dt; const G = gates(p);
@@ -115,8 +115,88 @@
       '1 second = about ' + Math.round(Math.pow(10, p.years) / (RUN[3] - RUN[2])).toLocaleString('en') + ' years · the water is drawn broken; nothing else is exaggerated');
   }
 
-  function drawStage(S, g) { ({ formation: drawFormation })[S.p.setup](S, g); }
-  const DEF = { setup: 'formation', part: 'bone', temp: 8, ox: 0.2, rate: 0.18, scav: 'none', years: 5, drop: 2, deep: 20 };
+  /* ============================================================
+     2 · ORDER — a cliff of 18 real rock units, dug layer by layer
+     INTERIM DATA: ages and thicknesses from the published stacks of the Grand Canyon and the Grand
+     Staircase, counts from the teacher's Paleobiology Database pull of 23 December 2026. The unit's
+     scientist is re-pulling and freezing them; nothing here ships until that lands.
+     ============================================================ */
+  const BEDS = [
+    { n: 'Tapeats Sandstone', a: [525, 515], t: 70, f: { shell: 6, trilo: 2 } },
+    { n: 'Bright Angel Shale', a: [515, 505], t: 110, f: { trilo: 10, shell: 6, other: 2 } },
+    { n: 'Muav Limestone', a: [510, 500], t: 140, f: { trilo: 34, shell: 8, other: 3 } },
+    { n: 'Redwall Limestone', a: [345, 325], t: 150, f: { shell: 120, crinoid: 90, fish: 8 } },
+    { n: 'Supai Group', a: [320, 285], t: 300, f: { shell: 40, amphib: 6, track: 20 } },
+    { n: 'Hermit Formation', a: [285, 280], t: 90, f: { plant: 70, track: 14 } },
+    { n: 'Coconino Sandstone', a: [280, 275], t: 95, f: { track: 60 } },
+    { n: 'Toroweap Formation', a: [275, 270], t: 80, f: { shell: 55, crinoid: 12 } },
+    { n: 'Kaibab Limestone', a: [299, 252], t: 110, f: { shell: 420, crinoid: 120, trilo: 31, tooth: 70 } },
+    { n: 'Moenkopi Formation', a: [247, 242], t: 150, f: { amphib: 48, reptile: 30, track: 40 } },
+    { n: 'Chinle Formation', a: [227, 208], t: 160, f: { reptile: 610, plant: 120, fish: 60 } },
+    { n: 'Navajo Sandstone', a: [195, 180], t: 500, f: { reptile: 26, track: 55 } },
+    { n: 'Carmel Formation', a: [170, 165], t: 120, f: { shell: 180, crinoid: 20 } },
+    { n: 'Morrison Formation', a: [157, 148], t: 120, f: { reptile: 520, mammal: 34, plant: 30 } },
+    { n: 'Dakota Formation', a: [100, 94], t: 60, f: { shell: 90, plant: 40, reptile: 25 } },
+    { n: 'Tropic Shale', a: [94, 90], t: 180, f: { shell: 240, reptile: 18, tooth: 40 } },
+    { n: 'Kaiparowits Formation', a: [77, 75], t: 850, f: { reptile: 171, mammal: 51, plant: 22 } },
+    { n: 'Claron Formation', a: [56, 51], t: 220, f: { mammal: 40, shell: 95, plant: 18 } }
+  ];
+  const KIND = { trilo: { s: 'trilobites', one: 'trilobite', c: '#8A7A5E' }, shell: { s: 'shells', one: 'shell', c: '#CFC4AE' }, crinoid: { s: 'sea lilies', one: 'sea lily', c: '#D2C7B2' },
+    tooth: { s: 'teeth', one: 'tooth', c: '#3A3630' }, fish: { s: 'fish', one: 'fish', c: '#B9A47E' }, amphib: { s: 'amphibians', one: 'amphibian', c: '#7E8A6A' },
+    reptile: { s: 'reptiles', one: 'reptile', c: '#8E7E66' }, mammal: { s: 'mammals', one: 'mammal', c: '#A08A6E' }, plant: { s: 'plants', one: 'plant', c: '#6E7F52' },
+    track: { s: 'footprints', one: 'footprint', c: '#9A8E7A' } };
+  const say = (k, n) => n + ' ' + (n === 1 ? KIND[k].one : KIND[k].s);
+  const ROCKC = ['#C9A978', '#8E9478', '#BDB29A', '#A8A08C', '#C2A280', '#B05E4A', '#E0C9A2', '#C8BBA0', '#CFC2A4', '#B4664E', '#9E7F6A', '#E6D3AC', '#C9BC9C', '#A9A58E', '#C6B48E', '#8E9A94', '#B6A98C', '#E2D2BA'];
+  /* a dig of so many hours: how many of each kind come out. More hours find more kinds, and the small
+     ones only come out when the sieve is fine. A short dig can make a kind look absent — which is the lesson. */
+  function dig(i, hours, sieve, hunt) {
+    const b = BEDS[i], out = {}; let n = 0;
+    Object.keys(b.f).forEach(k => { if (hunt !== 'all' && hunt !== k) return;
+      const small = k === 'mammal' || k === 'tooth' || k === 'crinoid', rate = b.f[k] / 640 * (small && sieve === 'big' ? .04 : 1);
+      const found = Math.round(rate * hours * (1 - Math.exp(-hours / 18)) * 2.2);
+      if (found > 0) { out[k] = found; n += found; } });
+    return { out, n };
+  }
+  const firstLast = k => { let lo = null, hi = null; BEDS.forEach(b => { if (b.f[k]) { hi = hi == null ? b.a[0] : Math.max(hi, b.a[0]); lo = lo == null ? b.a[1] : Math.min(lo, b.a[1]); } }); return [hi, lo]; };
+
+  const CL = { w: .52, d: .26, H: 1.05, tray: .085 };
+  function drawOrder(S, g) {
+    const p = S.p, K0 = kit(), G = window.GL3, A = window.A3_8F, nar = S._nar = g.w < K0.NARROW, i = clamp(Math.round(p.layer), 0, BEDS.length - 1);
+    const tT = BEDS.reduce((a2, b) => a2 + Math.pow(b.t, .45), 0), hOf = b => Math.pow(b.t, .45) / tT * CL.H;
+    const zOf = k => { let z = 0; for (let j = 0; j < k; j++) z += hOf(BEDS[j]); return z; };
+    const sc = G.scene(S, 'cliff' + nar, K => {
+      const T = K.T; K.sky({ elevation: 28, azimuth: 140, clouds: .2 });
+      K.terrain(6, 5, 60, 50, (u, v) => .02 * Math.sin(u * 9) + .04 * Math.max(0, v - .7), () => '#8C7F66', { at: [0, 1.6, -.004], skirt: -.4 });
+      BEDS.forEach((b, k) => { const h = hOf(b), z = zOf(k), inset = k * .0035, tex = K.tex.stone();
+        K.box([CL.w - inset, CL.d, h], 'matt', { at: [0, 0, z + h / 2], m: { color: ROCKC[k % ROCKC.length], roughness: .97, map: tex, bumpMap: tex, bumpScale: 2.2 }, bevel: Math.min(.004, h * .25) });
+        K.box([CL.w - inset + .004, .012, Math.max(.002, h * .10)], 'matt', { at: [0, -CL.d / 2 - .004, z + h], m: { color: '#9A907C', roughness: 1 }, bevel: 0 }); });
+      // the trays: one ledge for every layer, on the right, oldest at the bottom
+      const trays = BEDS.map((b, k) => { const z = zOf(k) + hOf(b) / 2, gq = K.group({ at: [CL.w / 2 + .085, -.03, z] });
+        K.box([CL.tray, .058, .004], 'wood', { in: gq, at: [0, 0, 0], m: { color: '#6E5538' }, bevel: .001 });
+        [[-1, 0], [1, 0], [0, -1], [0, 1]].forEach(([a2, b2]) => K.box([a2 ? .003 : CL.tray, b2 ? .003 : .058, .008], 'wood', { in: gq, at: [a2 * CL.tray / 2, b2 * .029, .005], m: { color: '#7A5F3F' }, bevel: .0008 }));
+        return gq; });
+      const finds = [], cap = 26;
+      Object.keys(KIND).forEach(k => { finds.push({ k, sw: K.swarm(cap, k === 'trilo' ? new T.SphereGeometry(.004, 10, 7) : new T.SphereGeometry(.0035, 10, 7), 'matt', { m: { color: KIND[k].c, roughness: .9 } }) }); });
+      const ham = A.hammer(K, { at: [-CL.w / 2 - .05, -.10, .04], rot: [1.2, 0, .5], len: .22 });
+      return s => {
+        const p = s.p, i2 = clamp(Math.round(p.layer), 0, BEDS.length - 1), done = sm(1, 9, s.ta), R = dig(i2, p.hours * done, p.sieve, p.hunt);
+        ham.position.set(-CL.w / 2 - .05 + .012 * Math.sin(s.ta * 7) * (done < 1 ? 1 : 0), -.10, zOf(i2) + hOf(BEDS[i2]) / 2 + .02);
+        const seen2 = {}; finds.forEach(q => { let n = 0; BEDS.forEach((b, k) => { const got = k === i2 ? (R.out[q.k] || 0) : (s.dug[k] && s.dug[k][q.k]) || 0, m = Math.min(8, got);
+            for (let j = 0; j < m && n < 26; j++) { const t2 = trays[k]; n++; q.sw.at(n - 1, t2.position.x + ((j % 4) - 1.5) * .018 + (hsh(k, j, 5) - .5) * .004, t2.position.y + (Math.floor(j / 4) - .5) * .022, t2.position.z + .006, k === i2 ? 1 : .9); } }); q.sw.done(n); });
+        if (done >= 1) s.dug[i2] = R.out;
+      };
+    }, { radius: 1.1, focus: [.05, 0, CL.H * .45], light: [-.5, -.8, .9], frame: [[-CL.w / 2 - .09, -.14, 0], [CL.w / 2 + .17, .14, CL.H]], view: { theta: -1.54, phi: .14 } });
+    G.draw(g, S, sc, { bg: '#20262E' });
+    const b = BEDS[i], R = dig(i, p.hours, p.sieve, p.hunt), kinds = Object.keys(R.out);
+    const L2 = [{ at: [0, -CL.d / 2, zOf(i) + hOf(b) / 2], text: b.n, sub: b.a[0] + '–' + b.a[1] + ' million years ago', side: 'l' }];
+    if (!nar) L2.push({ at: [CL.w / 2 + .085, -.03, zOf(i) + hOf(b) / 2 + .02], text: 'this layer’s tray', side: 'r', tells: true });
+    G.labels(g, S, L2); G.handle(g, S, [-CL.w / 2 - .012, -CL.d / 2, zOf(i) + hOf(b) / 2], 'layer');
+    K0.header(g, S.ta < 1.2 ? 'The hammer goes to the ' + b.n + ', ' + b.a[0] + ' to ' + b.a[1] + ' million years old' : kinds.length ? p.hours + ' hours in the ' + b.n + ': ' + kinds.map(k => say(k, R.out[k])).join(', ') : p.hours + ' hours in the ' + b.n + ' and the tray is empty — nothing found is not the same as nothing there',
+      '18 rock units in their real order · thicknesses drawn to a scale that keeps thin beds visible · ' + (p.sieve === 'big' ? 'big bones only' : 'everything down to teeth'));
+  }
+
+  function drawStage(S, g) { ({ formation: drawFormation, order: drawOrder })[S.p.setup](S, g); }
+  const DEF = { setup: 'formation', layer: 8, hours: 10, sieve: 'fine', hunt: 'all', part: 'bone', temp: 8, ox: 0.2, rate: 0.18, scav: 'none', years: 5, drop: 2, deep: 20 };
   const preset = o => Object.assign({}, DEF, o), is = v => S => S.p.setup === v;
   L.register({
     id: 'g8f-fossils', grade: 8, unit: '8F', topics: ['F2'], subject: 'biology', name: 'The Fossil Record',
@@ -124,7 +204,12 @@
     is3D: true, bloom: false, autoplay: true,
     lede: 'Bury a fish for a hundred thousand years, then split the rock with a hammer.',
     params: preset({}), presets: [{ name: 'Cold water, no oxygen', params: preset({}) }, { name: 'Warm water', params: preset({ temp: 22 }) }],
-    controls: [{ group: 'Set-up', items: [{ key: 'setup', type: 'select', label: 'Experiment', restructure: true, rebuild: true, options: [{ value: 'formation', label: 'How a fossil forms', teaches: ['F2.1'] }] }] },
+    controls: [{ group: 'Set-up', items: [{ key: 'setup', type: 'select', label: 'Experiment', restructure: true, rebuild: true, options: [{ value: 'formation', label: 'How a fossil forms', teaches: ['F2.1'] }, { value: 'order', label: 'Dig a cliff, layer by layer', teaches: ['F2.2'] }] }] },
+      { group: 'The dig', when: is('order'), items: [
+        { key: 'layer', label: 'Layer', min: 0, max: 17, step: 1, unit: '', restructure: true, fmt: v => BEDS[clamp(Math.round(v), 0, 17)].n },
+        { key: 'hours', label: 'Hours of digging', min: 1, max: 50, step: 1, unit: 'h', restructure: true },
+        { key: 'sieve', type: 'select', label: 'Sieve', restructure: true, options: [{ value: 'big', label: 'big bones only' }, { value: 'fine', label: 'everything down to teeth' }] },
+        { key: 'hunt', type: 'select', label: 'Hunt for', restructure: true, options: [{ value: 'all', label: 'anything' }].concat(Object.keys(KIND).map(k => ({ value: k, label: KIND[k].s }))) }] },
       { group: 'The animal', when: is('formation'), items: [
         { key: 'part', type: 'select', label: 'What died', restructure: true, options: Object.keys(PARTS).map(k => ({ value: k, label: PARTS[k].say })) }] },
       { group: 'The lake', when: is('formation'), items: [
