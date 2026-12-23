@@ -218,7 +218,7 @@
     if (p.setup === 'au') sendNow(S);
     if (p.setup === 'data') { S.meas = { earth: { km: W.earth.width, by: 'known', t: -9 } }; S.teamT = 0; S.held = 0; S.gk = ''; }
     if (p.setup === 'impossible') { S.zoomL = Math.log(6); S.sk = ''; S.lit = 0; }
-    if (p.setup === 'compare') { S.rt = -.4; S.rk = ''; S.let = false; tourStart(S); }
+    if (p.setup === 'compare') { S.rt = -.4; S.rk = ''; S.let = false; S.rf = null; tourStart(S); }
     if (p.setup === 'build') { S.x = -6; S.wt = 0; S.mine = {}; S.next = 0; S.bk = p.sun; S.up = 0; S.over = false; S.lc = null; }
     if (!S.cam && L.Camera) S.cam = L.Camera({ theta: -PI / 2, phi: .5, dist: 5, target: [0, 0, 0], fov: .62 });
     const ck = p.setup + (p.setup === 'compare' ? p.act : ''); if (S.cam && S.camFor !== ck) { S.camFor = ck; S.cam._fit = null; S.cam.minDist = .3; S.cam.maxDist = 30; }
