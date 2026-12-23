@@ -1032,7 +1032,10 @@ window.InsightLab = (function () {
       if (R.wtShown) body.appendChild(el('div', 'wt-reveal', st.reveal));
       else {
         if (R.wtHeld) body.appendChild(el('p', 'wt-held', 'The lab is waiting for your answer. It runs when you reveal ours, or when you press Play.'));
-        body.appendChild(miniBtn('Reveal answer', () => { R.wtBegun = true; R.wtShown = true; if (R.wtHeld) { R.wtHeld = false; showPlaying(true); } renderWalkthrough(); }, 'wide'));
+        // the first step is open before it is begun: if its settings are not on the stage, it says so
+        if (!R.wtBegun && R.S && Object.keys(st.params || {}).some(k => R.S.p[k] !== st.params[k])) body.appendChild(miniBtn('Start at this step', () => goStep(i), 'wide primary'));
+        // an answer revealed before the step was begun takes the stage over first, unless the student has already been trying it out
+        body.appendChild(miniBtn('Reveal answer', () => { if (!R.wtBegun && (!st.live || R.ask && R.ask.state === 'ask')) goStep(i); R.wtBegun = true; R.wtShown = true; if (R.wtHeld) { R.wtHeld = false; showPlaying(true); } renderWalkthrough(); }, 'wide'));
       }
     }
     host.appendChild(body);
@@ -1570,13 +1573,14 @@ window.InsightLab = (function () {
   }
   function drawAsk() {
     drawIdea();
-    const A = R.ask, host = R.nodes.ask, S = R.S; if (!host) return; host.innerHTML = ''; host.dataset.state = A.state; host.hidden = !A.P || A.state === 'skip'; if (host.hidden) return;
+    const A = R.ask, host = R.nodes.ask, S = R.S; if (!host) return; host.innerHTML = ''; host.dataset.state = A.state; delete host.dataset.ok; host.hidden = !A.P || A.state === 'skip'; if (host.hidden) return;
+    if (A.state === 'ask') host.style.minHeight = ''; else if (A.high) host.style.minHeight = A.high + 'px';      // the stage must not jump just as the student starts it
     const val = askVal, opts = val(A.P.options), name = v => (opts.find(o => o.v === v) || { label: String(v) }).label;
     if (A.state === 'ask') {
       host.appendChild(el('p', 'ask-q', '<b>Predict first.</b> ' + val(A.P.ask)));
       const row = el('div', 'ask-row');
-      opts.forEach(o => row.appendChild(miniBtn(o.label, () => { A.guess = o.v; A.said = o.label; A.state = 'run'; showPlaying(true); drawAsk(); }, 'ask-opt')));
-      row.appendChild(miniBtn('Just run it', () => setPlaying(true), 'ask-skip')); host.appendChild(row);
+      opts.forEach(o => row.appendChild(miniBtn(o.label, () => { A.high = innerWidth > 760 ? host.offsetHeight : 0; A.q = val(A.P.ask); A.guess = o.v; A.said = o.label; A.state = 'run'; showPlaying(true); drawAsk(); }, 'ask-opt')));
+      row.appendChild(miniBtn(askVal(R.def.skipWord) || 'Just run it', () => setPlaying(true), 'ask-skip')); host.appendChild(row);
     } else if (A.state === 'again') {
       const row = el('div', 'ask-row'); row.appendChild(el('p', 'ask-q', 'You changed the experiment.'));
       row.appendChild(miniBtn('Predict again', () => { S.t = 0; if (R.def.setup) R.def.setup(S); askNow(); syncUI(); }, 'ask-opt')); row.appendChild(miniBtn('Just watch', () => { A.state = 'skip'; drawAsk(); }, 'ask-skip')); host.appendChild(row);
@@ -1585,6 +1589,8 @@ window.InsightLab = (function () {
       const right = val(A.P.answer), ok = right === A.guess; host.dataset.ok = ok ? '1' : '0';
       host.appendChild(el('p', 'ask-q', (ok ? '<b>✓ Your prediction held: ' + name(right) + '.</b> ' : '<b>You predicted ' + A.said + '. The lab shows: ' + name(right) + '.</b> ') + (val(A.P.why) || '')));
     }
+    /* the room the choices leave keeps the question in view while the student watches for its answer */
+    if (A.high && A.q && (A.state === 'run' || A.state === 'told')) { const q = el('p', 'ask-q ask-was', A.q); host.insertBefore(q, host.firstChild); if (host.offsetHeight > A.high + 1) q.remove(); }
   }
   function followAsk() {                                     // each frame: has the set-up changed, has the result shown?
     if (R.wtOn && setupOption(R.def) && String(R.S.p.setup) !== R.wtKey) askNow();

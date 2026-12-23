@@ -74,10 +74,12 @@ for (let k = 0; k < meta.problems; k++) wideJobs.push(pg => problem(pg, k));
 for (const s of meta.setups) { const i = at++; wideJobs.push(pg => snap(pg, i, 'set-up · ' + s.label, { setup: s.value })); }
 for (let k = 0; k < meta.presets.length; k++) { const i = at++; wideJobs.push(pg => snap(pg, i, 'preset · ' + meta.presets[k], { preset: k })); }
 for (const s of meta.setups) { const i = at++; phoneJobs.push(pg => snap(pg, i, '390 px · ' + s.label, { setup: s.value })); }
+const laptopJobs = []; for (const s of meta.setups) { const i = at++; laptopJobs.push(pg => snap(pg, i, '1280 px, a small laptop (narrow stage) · ' + s.label, { setup: s.value })); }
 const work = async (jobs, page) => { while (jobs.length) await jobs.shift()(page); };
 const second = await open(b, url, id, 1500, 1050); errs.push(second.errs);
 await Promise.all([work(wideJobs, first.page), work(wideJobs, second.page).then(() => second.page.close())]);
 await first.page.close(); const ph = await open(b, url, id, 390, 844); errs.push(ph.errs); await work(phoneJobs, ph.page); await ph.page.close();
+const lt = await open(b, url, id, 1280, 800); errs.push(lt.errs); await work(laptopJobs, lt.page); await lt.page.close();
 [...new Set(errs.flat())].forEach(e => fail('page error: ' + e));
 
 { const { out, status } = await student; if (status) out.split('\n').filter(l => l.trim()).forEach(l => fail('student: ' + l)); else console.log('ok       student: ' + out.trim()); }
