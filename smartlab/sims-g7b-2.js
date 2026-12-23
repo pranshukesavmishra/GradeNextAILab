@@ -411,7 +411,7 @@ const M = (function () {
     fuel: 'wool', m: 3, fluff: 0.6, wall2: 'never', fire: 0,
     rx: 'water', na: 2, nb: 1, nums: true, who: 'you',
     rule: 'vanish', oneIn: 1000, bal: 'school', zoom: 6,
-    kind: 'dish', dishA: 1.0, greenA: 10, waxA: 1.0, hidD: 'water', hidG: 'gases', hidC: 'co2', guess: 0, start: 0, org: true
+    kind: 'dish', dishA: 1.0, greenA: 10, waxA: 1.0, hidD: 'water', hidG: 'gases', hidC: 'co2', guess: 0, start: 0, org: 'after'
   };
   function preset(o) { return Object.assign({}, BASE, o); }
   const is = (...v) => S => v.indexOf(S.p.setup) >= 0;
@@ -571,7 +571,7 @@ const M = (function () {
     const live = S.at >= S.hist.length - 1.001; if (live && !c.ever) { const e = S.lxy || [pn[0] + 0.085, -0.040, pn[2] + 0.075]; G.handle(g, S, [e[0] + 0.045, e[1] - 0.006, e[2] + 0.027], 'light', { r: nar ? 11 : 13 }); } G.handle(g, S, [pn[0], 0, pn[2] + S.wz + 0.172], 'wall2', { r: nar ? 10 : 12 }); if (S.hist.length > 6) G.handle(g, S, [-0.215 + 0.310 * railU(S), -0.161, 0.017], 'time', { r: nar ? 10 : 12 });
     G.labels(g, S, [!nar && live && !c.ever && { at: [pn[0] + 0.13, -0.046, pn[2] + 0.102], text: 'touch the flame to it', side: 'r', r: 10 }, { at: [pn[0] - 0.045, -0.01, pn[2] + 0.02], text: wool ? 'steel wool' : 'paper', sub: nar ? null : f1(c.solid) + ' g of solid', side: 'l' }, !nar && { at: [BX + BA, 0, panAt({ beam: { a: -S.beam.a } })[2] + 0.03], text: f1(p.m) + ' g of brass', side: 'b' }], { avoid: p.lens ? [lensBox(L0)] : [] });
     const s = c.shown, walled = S.wz < 0.01;
-    kit().header(g, !live ? 'Winding the fire back' : !c.ever ? 'The beam is level: ' + f1(p.m) + ' g of ' + (wool ? 'steel wool' : 'paper') + ' against brass' : c.burning ? (walled ? 'It is burning inside the wall, and the pan has ' + (Math.abs(s) < 0.03 ? 'not moved' : 'stopped changing') : wool ? 'The steel wool is burning and its pan is sinking: ' + sg(s) + ' g' : 'The paper is burning and its pan is rising: ' + sg(s) + ' g') : !c.done ? 'The fire is out. Wait until it is cool, then read: ' + sg(s) + ' g' : walled && !S.midway ? 'Burned and cool inside the wall: the change is ' + sg(s) + ' g' : wool ? 'It burned, and it is ' + f2(s) + ' g heavier than before' : 'It burned, and only ' + f1(c.solid) + ' g of solid is left on the pan',
+    kit().header(g, !live ? 'Winding the fire back' : !c.ever ? 'The beam is level: ' + f1(p.m) + ' g of ' + (wool ? 'steel wool' : 'paper') + ' against brass' : c.burning ? (walled ? 'It is burning inside the wall, and the pan has ' + (Math.abs(s) < 0.03 ? 'not moved' : 'stopped changing') : wool ? (s < 0.02 ? 'The steel wool has caught. Rising hot air lifts its pan a little: ' + sg(s) + ' g' : 'The steel wool is burning and its pan is sinking: ' + sg(s) + ' g') : 'The paper is burning and its pan is rising: ' + sg(s) + ' g') : !c.done ? 'The fire is out. Wait until it is cool, then read: ' + sg(s) + ' g' : walled && !S.midway ? 'Burned and cool inside the wall: the change is ' + sg(s) + ' g' : wool ? 'It burned, and it is ' + f2(s) + ' g heavier than before' : 'It burned, and only ' + f1(c.solid) + ' g of solid is left on the pan',
       walled ? 'the wall is down: oxygen inside fell from 21 % to ' + f1(c.o2 * 100) + ' %' + (c.out === 'air' ? ' · the fire went out for want of oxygen' : '') : 'open to the air of the room · ' + (wool ? 'only part of the wool burns' : 'its smoke and gases drift away') + ' · 3 times faster than life');
   }
 
@@ -702,7 +702,7 @@ const M = (function () {
       };
     }, { focus: [0, 0, 0.14], radius: 0.55, frame: [[-0.330, -0.235, 0.0], [0.485, 0.05, 0.425]], frameN: [[-0.320, -0.270, 0.0], [0.290, 0.05, 0.45]], view: { theta: -Math.PI / 2 + 0.02, phi: 0.20 } });
     G.draw(g, S, sc, { bg: BG }); if (!sc) return;
-    if (p.kind === 'dish' && p.org && (told || S.orgBy)) { const r = nar ? g.w * 0.19 : g.h * 0.205, L0 = { x: r + (nar ? 10 : 20), y: (nar ? 66 : 76) + r, r }, q = G.at(S, [0.165, -0.010, 0.026]); window.A3_7B.inset(g, S, G.scene(S, 'orig', lensOrigin, LOPT), Object.assign({ cam: lcam(S, 'o'), from: nar ? null : [q.x, q.y], spot: 6, bg: LBG, title: 'where the crystal’s atoms came from', sub: nar ? null : 'orange: powder · green: acid · blue: water' }, L0)); }
+    if (p.kind === 'dish' && (p.org === 'now' || p.org === 'after' && told)) { const r = nar ? g.w * 0.19 : g.h * 0.205, L0 = { x: r + (nar ? 10 : 20), y: (nar ? 66 : 76) + r, r }, q = G.at(S, [0.165, -0.010, 0.026]); window.A3_7B.inset(g, S, G.scene(S, 'orig', lensOrigin, LOPT), Object.assign({ cam: lcam(S, 'o'), from: nar ? null : [q.x, q.y], spot: 6, bg: LBG, title: 'where the crystal’s atoms came from', sub: nar ? null : 'orange: powder · green: acid · blue: water' }, L0)); }
     if (S.locked == null) WTS.forEach((m, i) => { const q = G.at(S, [wtX(i), WY + 0.004, 0.010 + 0.0052 * Math.cbrt(Math.max(0.35, m)) * 1.1]); g.handle(q.x, q.y, 11, 'w' + m); }); const rp = pan5(S, 1), lp = pan5(S, -1);
     if (S.locked == null) { G.handle(g, S, [wtX(5), WY + 0.004, 0.018], 'w1', { r: nar ? 11 : 13 }); if (p.guess > 0) G.handle(g, S, [rp[0] + 0.074, 0, rp[2] + 0.004], 'clear', { r: nar ? 9 : 11 }); G.handle(g, S, [0.165, -0.075, 0.020], 'go', { r: nar ? 12 : 15 }); }
     G.labels(g, S, [S.locked == null && { at: [0.165, -0.075, 0.020], text: 'start', side: 'b', r: 12, colour: '#FFE3A0' }, { at: [rp[0], 0, rp[2] - 0.004], text: 'your weights: ' + f1(load) + ' g', side: 'b' }, S.swing > 0.98 && { at: [lp[0], 0, lp[2] - 0.004], text: told ? 'caught: ' + f1(bk.hidden_g) + ' g' : 'what was caught', side: 'b' }, !nar && S.locked == null && p.guess > 0 && { at: [rp[0] + 0.074, 0, rp[2] + 0.004], text: 'take them off', side: 't', r: 12 }], {});
@@ -826,7 +826,7 @@ const M = (function () {
     exams: ['NGSS MS-PS1-5', 'NGSS SEP 2 · using models', 'CAST'],
     weight: 'Investigation',
     is3D: true, autoplay: true, bloom: false,
-    stageHint: S => 'Drag to turn · scroll to zoom · ' + ({ closed: 'gold rings: tip it in, the top, the wall, the red bead', open: 'gold rings: the lighter, the wall, the red bead', atoms: 'gold rings: molecules in, moulds over the tray', why: 'gold rings: the lever, the zoom ring', apply: S.locked == null ? 'gold rings: load brass weights, then start' : 'watch the beam' })[S.p.setup],
+    stageHint: S => ({ closed: 'Gold rings: tip it in, the top, the wall, the red bead', open: 'Gold rings: the lighter, the wall, the red bead', atoms: 'Gold rings: molecules in, moulds over the tray', why: 'Gold rings: the lever, the zoom ring', apply: S.locked == null ? 'Gold rings: load brass weights, then start' : 'watch the beam' })[S.p.setup],
     predict: PREDICT,
     plain: S => PLAIN[S.p.setup],
     lede: 'One gram of powder went into a dish of acid, and <b>three and a half grams</b> of crystals came out. Was mass made from nothing? Seal a fizzing bottle, burn steel wool on an oak beam, and lower <b>the wall</b> over anything you like: ' +
@@ -893,7 +893,7 @@ const M = (function () {
       { group: 'Your weights', when: is('apply'), items: [
         { key: 'guess', label: 'On the right pan', min: 0, max: 110, step: 0.1, unit: 'g', fmt: f1, restructure: false },
         sel('start', 'The reaction', [[0, 'Not started'], [1, 'Start it']], { restructure: false }),
-        { key: 'org', type: 'toggle', onChange: S => { S.orgBy = true; }, label: 'Show where the atoms came from', display: true, restructure: false, when: S => S.p.kind === 'dish' }] }
+        { key: 'org', type: 'select', label: 'Where the crystal’s atoms came from', display: true, restructure: false, options: [{ value: 'after', label: 'Show after the weighing' }, { value: 'now', label: 'Show now' }, { value: 'no', label: 'Hide' }], when: S => S.p.kind === 'dish' }] }
     ],
     setup, step, drawStage, onDrag,
     plots: [

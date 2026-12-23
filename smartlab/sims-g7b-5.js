@@ -538,7 +538,7 @@ const M = (function () {
     exams: ['NGSS MS-PS1-6', 'NGSS MS-ETS1', 'NGSS SEP 6 · designing solutions', 'CAST'],
     weight: 'Investigation',
     is3D: true, autoplay: true, bloom: false,
-    stageHint: S => ({ criteria: 'Gold rings: block, time, two flags', process: S.p.p2 === 'click' ? 'Gold ring: click the disc' : 'Gold ring: carry the scoop', data: 'Gold rings: squeeze, probe', modify: 'Gold rings: powder, water, sleeve', report: 'Gold ring: hand the pack over' })[S.p.setup] + ' · drag to turn',
+    stageHint: S => ({ criteria: 'Gold rings: block, time, two flags', process: S.p.p2 === 'click' ? 'Gold ring: click the disc' : 'Gold ring: carry the scoop', data: 'Gold rings: squeeze, probe', modify: 'Gold rings: powder, water, sleeve', report: 'Gold ring: hand the pack over' })[S.p.setup],
     predict: PREDICT,
     plain: S => PLAIN[S.p.setup],
     lede: 'It is 5 °C at the bus stop, and <b>Noor’s fingers hurt</b>. Leo has bruised his hand in goal, and the pitch has no freezer. ' +

@@ -528,7 +528,7 @@ const M = (function () {
     exams: ['NGSS MS-PS1-4', 'NGSS SEP 2 · using models', 'NGSS SEP 4 · analysing data', 'CAST'],
     weight: 'Investigation',
     is3D: true, autoplay: true, bloom: false,
-    stageHint: S => 'Drag to turn · scroll to zoom · ' + ({ motion: 'gold rings: shake the floor plate, press the cold block, take a photo', forces: S.p.view === 'hand' ? 'take hold of any particle and pull' : 'gold ring: tray B’s pull', read: 'gold rings: the lever, and a finger on the red line', plateau: S.p.grains === 'hand' ? 'gold ring: carry a grain of energy' : 'gold ring: pull the heater out', predict: S.p.go ? 'gold ring: stop and draw again' : 'gold rings: lift each flat part, then start' })[S.p.setup],
+    stageHint: S => ({ motion: 'Gold rings: shake the floor plate, press the cold block, take a photo', forces: S.p.view === 'hand' ? 'Take hold of any particle and pull' : 'Gold ring: tray B’s pull', read: 'Gold rings: the lever, and a finger on the red line', plateau: S.p.grains === 'hand' ? 'Gold ring: carry a grain of energy' : 'Gold ring: pull the heater out', predict: S.p.go ? 'Gold ring: stop and draw again' : 'Gold rings: lift each flat part, then start' })[S.p.setup],
     predict: PREDICT,
     plain: S => PLAIN[S.p.setup],
     lede: 'The heater is on, the ice is melting, and the thermometer <b>will not move</b>. Is it broken, or is the energy going somewhere else? Shake a tray of particles with your own hand, <b>pull one off its neighbours</b>, ' +
