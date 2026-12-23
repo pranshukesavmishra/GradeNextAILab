@@ -216,7 +216,7 @@
       o = o || {}; const c = document.createElement('canvas'); c.width = o.px || 512; c.height = Math.round(c.width * h / w);
       const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8;
       const m = o.lit === false ? new T.MeshPhysicalMaterial({ map: t, roughness: o.rough == null ? 0.7 : o.rough, transparent: !!o.clear, side: o.side || T.FrontSide }) : new T.MeshBasicMaterial({ map: t, toneMapped: false, transparent: !!o.clear, side: o.side || T.FrontSide });
-      const s = put(new T.Mesh(new T.PlaneGeometry(w, h), m), Object.assign({ cast: false }, o)); let last;
+      const s = put(new T.Mesh(new T.PlaneGeometry(w, h), m), Object.assign({ cast: false }, o)); let last; s.userData.lit = o.lit !== false;   // a lit display stays readable in the thermal view
       s.paint = (key, fn) => { if (key === last) return; last = key; const x = c.getContext('2d'); x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, c.width, c.height); fn(x, c.width, c.height); t.needsUpdate = true; };
       sc.trash.push(t); return s;
     };
@@ -448,7 +448,7 @@
     sc.scene.background = o.bg ? (sc.bg && sc.bgk === o.bg ? sc.bg : (sc.bgk = o.bg, sc.bg = new T.Color(o.bg))) : null;
     R.setViewport(0, 0, pw, ph); R.setScissor(0, 0, pw, ph); R.setScissorTest(true);
     const swap = [];
-    if (o.ir) { const tm = R.toneMapping; sc.scene.traverse(m => { if (!m.isMesh && !m.isSprite) return; if (m.isSprite) { swap.push([m, m.material, m.visible]); m.visible = false; return; } let n = m, t = null; while (n && t == null) { t = n.userData.temp; n = n.parent; } swap.push([m, m.material, m.visible]); if (m.material.transparent && t == null) { m.visible = false; return; } m.material = irMat(((typeof t === 'number' ? t : o.ir.room == null ? 20 : o.ir.room) - o.ir.lo) / (o.ir.hi - o.ir.lo), typeof t !== 'number'); }); R.render(sc.scene, C); swap.forEach(([m, mt, v]) => { m.material = mt; m.visible = v; }); R.toneMapping = tm; }
+    if (o.ir) { const tm = R.toneMapping; sc.scene.traverse(m => { if (!m.isMesh && !m.isSprite || m.userData.lit) return; if (m.isSprite) { swap.push([m, m.material, m.visible]); m.visible = false; return; } let n = m, t = null; while (n && t == null) { t = n.userData.temp; n = n.parent; } swap.push([m, m.material, m.visible]); if (m.material.transparent && t == null) { m.visible = false; return; } m.material = irMat(((typeof t === 'number' ? t : o.ir.room == null ? 20 : o.ir.room) - o.ir.lo) / (o.ir.hi - o.ir.lo), typeof t !== 'number'); }); R.render(sc.scene, C); swap.forEach(([m, mt, v]) => { m.material = mt; m.visible = v; }); R.toneMapping = tm; }
     else R.render(sc.scene, C);
     ctx.drawImage(cv, 0, cv.height - ph, pw, ph, r.x, r.y, r.w, r.h);
     sc.held = []; if (o.ir) {                                     // the camera's colour scale, which the labels then keep off
@@ -464,7 +464,7 @@
      list: [{ at: [x,y,z] | xy: [x,y], text, sub?, colour?, r? (px radius to clear), side? 'l'|'r'|'t'|'b' }]
      avoid: rectangles { x, y, w, h } the labels must not enter (cards, the header).
      Tries places round each point, nearest first, and takes the first that is free of every other
-     label, every anchor and every kept-out rectangle; a label with no free place is left out. */
+     label, every anchor and every kept-out rectangle; a label with no free place becomes a number on the stage and a line in the key under it. */
   function labels(g, S, list, o) {
     if (g.labels === false) return; o = o || {}; const ctx = g.ctx, r = o.rect || { x: 0, y: 0, w: g.w, h: g.h }, nar = g.w < 640, fs = nar ? 11 : 12.5;
     const taken = (o.avoid || []).slice(), soft = [], out = [], sc = S._gl3; ctx.save();
@@ -487,9 +487,11 @@
         { const tx = clamp(a.q.x, b.x + 6, b.x + w - 6), ty = clamp(a.q.y, b.y, b.y + h), inn = (t, x, y) => x > t.x && x < t.x + t.w && y > t.y && y < t.y + t.h; let cross = false; for (let i = 1; i < 12 && !cross; i++) { const x = a.q.x + (tx - a.q.x) * i / 12, y = a.q.y + (ty - a.q.y) * i / 12; cross = kept.some(t => inn(t, x, y) && !inn(t, a.q.x, a.q.y)) || out.some(o2 => inn(o2[1], x, y)); } if (cross) continue; }   // its pointer may not cross an instrument or a label
         best = b; break; } if (best) break; } }
       if (best) { taken.push(best); out.push([a, best]); }
+      else if (g.missed) g.missed.push({ n: g.missed.length + 1, x: a.q.x, y: a.q.y, text: a.l.text, sub: a.l.sub });   // numbered here, named under the stage
     });
     out.forEach(([a, b]) => { const c = a.l.colour || '#E7EDFB', tx = clamp(a.q.x, b.x + 6, b.x + b.w - 6), ty = clamp(a.q.y, b.y, b.y + b.h); ctx.strokeStyle = 'rgba(5,8,15,.6)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(a.q.x, a.q.y); ctx.lineTo(tx, ty); ctx.stroke(); ctx.strokeStyle = c; ctx.lineWidth = 1.2; ctx.stroke(); ctx.fillStyle = c; ctx.beginPath(); ctx.arc(a.q.x, a.q.y, 2.6, 0, TAU); ctx.fill(); });
     out.forEach(([a, b]) => { const c = a.l.colour || '#E7EDFB'; ctx.fillStyle = 'rgba(9,13,23,.86)'; ctx.strokeStyle = 'rgba(150,170,210,.28)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.roundRect(b.x, b.y, b.w, b.h, 6); ctx.fill(); ctx.stroke(); ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillStyle = c; ctx.font = '600 ' + fs + 'px "IBM Plex Sans",sans-serif'; ctx.fillText(a.l.text, b.x + 8, b.y + (a.l.sub ? fs * 0.5 + 6 : b.h / 2 + 0.5)); if (a.l.sub) { ctx.fillStyle = '#A9B6D3'; ctx.font = '500 ' + (fs - 1.5) + 'px "IBM Plex Sans",sans-serif'; ctx.fillText(a.l.sub, b.x + 8, b.y + b.h - fs * 0.5 - 5); } });
+    (g.missed || []).forEach(k => { if (k.drawn) return; k.drawn = true; ctx.beginPath(); ctx.arc(k.x, k.y, 8.5, 0, TAU); ctx.fillStyle = 'rgba(9,13,23,.9)'; ctx.fill(); ctx.strokeStyle = '#E7EDFB'; ctx.lineWidth = 1.3; ctx.stroke(); ctx.fillStyle = '#FFFFFF'; ctx.font = '700 10.5px "IBM Plex Sans",sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(k.n, k.x, k.y + 0.5); });
     ctx.restore(); return out.length;
   }
   /* a grab ring the student can see: draws it and registers the engine handle */

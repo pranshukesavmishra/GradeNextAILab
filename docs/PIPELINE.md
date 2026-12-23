@@ -115,7 +115,7 @@ every lab touched, and only then asks the founder about release.
 cd smartlab && node ship.mjs <labId>
 ```
 ```bash
-cd app && (npx tsc -b --noEmit & npx vitest run & wait) && npm run build
+cd app && (npx tsc -b --noEmit & npx vitest run & wait) && npm run build && cd ../smartlab && node sitechk.mjs   # the site loads each lab on its own: open them all
 ```
 
 `tsc` and `vitest` must both be green, then the build. After a change to `gl3.js`, `lab-core.js`,
