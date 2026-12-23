@@ -1,0 +1,45 @@
+
+describe("8E-4 The Scale of the Solar System — the models", () => {
+  const L = engine.InsightLab.models["g8e-scale"] as Any, M = L.M();
+  const near = (v: number, w: number, tol: number) => expect(Math.abs(v - w)).toBeLessThanOrEqual(tol);
+
+  it("times a hello to Mars as JPL Horizons does: 5.6 minutes in February 2027, 19.4 in March 2026", () => {
+    near(M.hello("mars", M.jd(2027, 2, 19, 0)).up / 60, 5.64, 0.02);
+    near(M.hello("mars", M.jd(2026, 3, 3, 0)).up / 60, 19.45, 0.05);
+  });
+
+  it("finds one AU from a single echo off Venus", () => near(M.auFromVenus(M.jd(2026, 10, 24, 0)).au / 1e6, 149.6, 0.3));
+
+  it("reads 14,934 widths for Mars on 19 February 2027, and a tenth too wide makes it a tenth too big", () => {
+    const v = M.view("mars", M.jd(2027, 2, 19, 0));
+    near(v.widths, 14934, 15);
+    near(M.screw(v.seen * 1.1, v, "mars").off, 0.1, 1e-9);
+    expect(M.screw(v.seen, v, "mars").says).toBe("touching");
+  });
+
+  it("needs a place of 925 m before Neptune fits and Mercury can be seen", () => {
+    near(M.needM(1), 925, 1);
+    for (const m of [10, 30, 91.4]) {
+      const l = M.lamps(M.scale({ neptuneM: m }), m);
+      expect(l.fits && l.seen).toBe(false);
+    }
+    const l = M.lamps(M.scale({ neptuneM: 926 }), 926);
+    expect(l.fits && l.seen).toBe(true);
+  });
+
+  it("sorts the readings: years rise, speeds fall, Venus is out of line in temperature, pulls jump about", () => {
+    expect(["year", "speed", "temp", "pull", "day"].map(M.askRow)).toEqual(["rise", "fall", "one out", "jumps", "jumps"]);
+    expect(M.race("mercury", "mars", 5).first).toBe("dead heat");
+  });
+
+  it("puts Neptune 30 times as far as Earth at every size of Sun, and on the bridge with 84 cm", () => {
+    for (const s of [0.1, 0.84, 3]) near(M.bridge(s).flags.neptune / M.bridge(s).flags.earth, 30.2, 0.05);
+    expect(M.bridge(0.84).on.neptune).toBe(true);
+    expect(M.bridge(0.9).on.neptune).toBe(false);
+    near(M.bridge(0.84).flags.jupiter, 470, 0.5);
+  });
+
+  it("asks the size question only where one answer is fair", () => {
+    expect([10, 30, 91, 1000, 5700].map(M.askSize)).toEqual(["speck", null, "sand", "pepper", "marble"]);
+  });
+});

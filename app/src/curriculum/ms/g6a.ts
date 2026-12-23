@@ -29,11 +29,11 @@ export const LABS_6A: MsLab[] = [
     id: "g6a-four-spheres", grade: 6, unit: "A", topics: ["A4"], subject: "earth",
     name: "Earth’s Four Spheres — Rock, Water, Air and Life",
     setups: [
-      { value: "geo", label: "Find the core without digging", teaches: ["A4.1"] },
-      { value: "hydro", label: "Where the water is, and how long it stays", teaches: ["A4.2"] },
-      { value: "atmo", label: "Climb through the air", teaches: ["A4.3"] },
-      { value: "bio", label: "What limits life here?", teaches: ["A4.4"] },
-      { value: "links", label: "Carbon through the four spheres", teaches: ["A4.5", "A4.6"] },
+      { value: "geo", label: "Listen through the planet", teaches: ["A4.1"] },
+      { value: "hydro", label: "Lift the water off the Earth", teaches: ["A4.2"] },
+      { value: "atmo", label: "Race a weather balloon", teaches: ["A4.3"] },
+      { value: "bio", label: "A dome in the wild", teaches: ["A4.4"] },
+      { value: "links", label: "71 black cubes", teaches: ["A4.5", "A4.6"] },
     ],
   },
   {

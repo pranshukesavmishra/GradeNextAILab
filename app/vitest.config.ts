@@ -11,5 +11,5 @@ export default defineConfig({
     },
   },
   // the models are run for days of their own time: a busy machine must not call them wrong
-  test: { environment: "node", include: ["src/**/*.test.ts"], testTimeout: 120000 },
+  test: { environment: "node", include: ["src/**/*.test.ts"], testTimeout: 120000, setupFiles: ["./vitest.setup.ts"] },
 });

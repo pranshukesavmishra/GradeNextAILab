@@ -242,6 +242,7 @@
     const p = whole(S); if (p._su && p._su !== p.setup && !p.pre) Object.assign(p, ENTER[p.setup]); p._su = p.setup; S.tyf = p.ty; S.t = 0; S.ta = 0; S.K = tankStart(p); S.rows = [[0, 0, 0]]; S.hr = 0; S.co = null; S.calm = 0; S.coast = 0;
     if (p.setup === 'graphs' && p.claim !== 'none' && p.was != null && p.was !== p.claim) { const c = CLAIMS[p.claim]; p.series = c.series; p.a = c.w[0]; p.b = c.w[1]; }
     if (p.setup === 'graphs') { const s = SERIES[p.series]; p.a = clamp(Math.round(p.a), s.y0, s.y1 - 2); p.b = clamp(Math.round(p.b), p.a + 2, s.y1); } p.was = p.claim; p.pre = 0;
+    if (p.setup === 'cause' && p.sun >= .28 && p.z >= 20) p.z = ENTER.cause.z;      // Reset with the task done: the balloon comes down, to be raised again
     if (!S.cam && L.Camera) S.cam = L.Camera({ theta: -1.57, phi: .3, dist: 3, target: [0, 0, 0], fov: .62 });
     if (S.cam && S.camFor !== p.setup) { S.camFor = p.setup; S.cam._fit = null; S.cam.minDist = .1; S.cam.maxDist = 14; }
   }
