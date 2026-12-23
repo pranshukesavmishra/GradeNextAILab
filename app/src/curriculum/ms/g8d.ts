@@ -13,4 +13,15 @@ export const LABS_8D: MsLab[] = [
       { value: "data", label: "Read the sea floor", teaches: ["D1.5"] },
     ],
   },
+  {
+    id: "g8d-light-matter", grade: 8, unit: "D", topics: ["D2"], subject: "physics",
+    name: "Light Meets Matter",
+    setups: [
+      { value: "outcomes", label: "Where does the light go?", teaches: ["D2.1"] },
+      { value: "model", label: "Dive: who took the red?", teaches: ["D2.2"] },
+      { value: "colour", label: "Change the light, change the colour", teaches: ["D2.3"] },
+      { value: "refraction", label: "Aim at the fish", teaches: ["D2.4"] },
+      { value: "evidence", label: "Look under the painting", teaches: ["D2.5"] },
+    ],
+  },
 ];

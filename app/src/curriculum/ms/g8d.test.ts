@@ -190,3 +190,142 @@ describe("8D-1 Waves on a Rope, a Spring and a Tank — the models", () => {
     expect(M.steepness(0.1, 10, 10).over).toBeGreaterThan(0.09);
   });
 });
+
+type RGB = number[];
+type Share = { back: number; thru: number; kept: number };
+type Sea = { depth: number; lamp?: boolean; near?: number; dist?: number };
+type Shot = { result: string; hit: boolean; miss: number; above: number; beyond: number };
+type Scan = { reach: number; ground: number; diff: number; shows: boolean; onGround: Record<string, number>; onCharcoal: Record<string, number> };
+
+describe("8D-2 Light Meets Matter — the models", () => {
+  const M = engine.InsightLab.models["g8d-light-matter"] as unknown as {
+    tally: (p: number[], q?: number) => number[]; shares: (s: string, tilt: number) => Share; meter: (phi: number, s: string, tilt: number) => { units: number; part: string; blocked: number };
+    roomLight: (s: string, tilt: number) => { front: number; behind: number }; warm: (s: string, tilt: number, t: number) => { W: number; rise: number }; spill: (tilt: number, beam?: number) => number;
+    skinRays: (s: string, tilt: number, n?: number) => { pts: number[][]; end: string }[];
+    waterLeft: (d: number) => RGB; halfDistance: RGB; sponge: (o: Sea) => { look: string; byShare: string; q: number }; OBJ: Record<string, RGB>; seaLook: (c: RGB, o: Sea) => RGB; seaGain: (o: Sea) => number; veil: (depth: number, d: number) => RGB; seaChain: (c: RGB, o: Sea) => Record<string, number>[];
+    THINGS: Record<string, RGB>; patch: (c: RGB, l: RGB) => { total: number; name: string }; colourAnswer: (t: string, l: RGB) => string; secretCard: (l: RGB) => { reads: string; left: number; right: number }; lookGap: (a: RGB, b: RGB, l: RGB) => number;
+    snell: (deg: number, n1: number, n2: number) => number | null; criticalAngle: (n1: number, n2: number) => number | null; shoot: (o: object) => Shot; aimLower: (l: string, a: number) => number;
+    scan: (s: string, coats: number, l: string) => Scan; bestLight: (s: string, coats: number) => string;
+  };
+  const SHEETS = ["mirror", "card", "velvet", "glass", "tracing"];
+  const add = (a: number[]) => a.reduce((x, y) => x + y, 0);
+
+  it("accounts for every one of the 100 units, on every sheet at every tilt", () => {
+    for (const s of SHEETS) for (let t = 0; t <= 60; t += 5) {
+      const q = M.shares(s, t);
+      expect(q.back + q.thru + q.kept).toBeCloseTo(1, 12);
+      expect(Math.min(q.back, q.thru, q.kept)).toBeGreaterThanOrEqual(0);
+      expect(add(M.tally([q.back, q.thru, q.kept]))).toBe(100);
+    }
+    expect(M.spill(60)).toBeLessThan(1e-9);
+  });
+
+  it("Scheuten Float 4 mm data sheet (EN 410): 91 of 100 through, 8 sent back; more is sent back at a slant", () => {
+    const g = M.shares("glass", 0);
+    expect(Math.abs(100 * g.thru - 91)).toBeLessThan(0.6);
+    expect(Math.abs(100 * g.back - 8)).toBeLessThan(0.5);
+    expect(M.shares("glass", 60).back).toBeGreaterThan(1.8 * g.back);
+  });
+
+  it("sends a mirror's light one way, at twice the tilt, and a card's light every way", () => {
+    expect(M.meter(60, "mirror", 30).units).toBeGreaterThan(35);
+    expect(M.meter(90, "mirror", 30).units).toBe(0);
+    for (const a of [-50, 0, 60, 100].map((x) => x + 15)) expect(M.meter(a, "card", 30).units).toBeGreaterThan(0.01);
+    let u = 0; const n = 500;
+    for (let i = 0; i < n; i++) { const th = ((i + 0.5) / n) * (Math.PI / 2), m = M.meter(150 + (th * 180) / Math.PI, "card", 150); u += ((m.units / (Math.PI * (0.02 / 0.4) ** 2)) * 2 * Math.PI * Math.sin(th) * Math.PI) / 2 / n; }
+    expect(u).toBeCloseTo(85, 1);
+    expect(M.roomLight("card", 30).front).toBeGreaterThan(10 * M.roomLight("mirror", 30).front);
+  });
+
+  it("warms the velvet by 35 °C and the mirror and the card by about 4 °C", () => {
+    expect(M.warm("velvet", 30, 1e6).rise).toBeCloseTo(35, 0);
+    for (const s of ["mirror", "card"]) expect(Math.abs(M.warm(s, 30, 1e6).rise - 4)).toBeLessThan(0.6);
+  });
+
+  it("draws 60 light paths that end in the same shares as the tally, the same every time", () => {
+    for (const s of SHEETS) {
+      const R = M.skinRays(s, 30), q = M.shares(s, 30), n = (e: string) => R.filter((r) => r.end === e).length;
+      expect(R.length).toBe(60);
+      expect(Math.abs(n("back") - 60 * q.back)).toBeLessThanOrEqual(1);
+      expect(Math.abs(n("thru") - 60 * q.thru)).toBeLessThanOrEqual(1);
+      expect(R.every((r) => r.pts.every((p) => p.every(Number.isFinite)))).toBe(true);
+      expect(JSON.stringify(M.skinRays(s, 30))).toBe(JSON.stringify(R));
+    }
+  });
+
+  it("Pope & Fry (Appl. Opt. 36, 8710, 1997): pure water halves red every 2.0 m, green every 12 m, blue every 75 m", () => {
+    [2.0, 12, 75].forEach((h, i) => expect(Math.abs(M.halfDistance[i] / h - 1)).toBeLessThan(0.03));
+    expect(100 * M.waterLeft(8)[0]).toBeCloseTo(6.6, 1);
+  });
+
+  it("dulls the sponge below 2.7 m and turns it dark below 8.3 m, just as the share of red says", () => {
+    for (let d = 0; d <= 40; d += 0.25) { const s = M.sponge({ depth: d }); expect(s.look).toBe(s.byShare); }
+    expect(M.sponge({ depth: 2 }).look).toBe("red");
+    expect(M.sponge({ depth: 5 }).look).toBe("dull");
+    expect(M.sponge({ depth: 25 }).look).toBe("grey");
+  });
+
+  it("brings the red back with a lamp 1 m away at any depth, and not with one 5 m away", () => {
+    for (let d = 0; d <= 40; d += 5) expect(M.sponge({ depth: d, lamp: true, near: 1 }).look).toBe("red");
+    expect(M.sponge({ depth: 25, lamp: true, near: 5 }).look).toBe("grey");
+    for (let y = 0.5; y < 5.9; y += 0.25) expect(M.sponge({ depth: 25, lamp: true, near: y + 0.25 }).q).toBeLessThan(M.sponge({ depth: 25, lamp: true, near: y }).q);
+  });
+
+  it("fades far things to the blue of the water and never tints the white card's brightness", () => {
+    const far = M.veil(10, 1e4), s = M.seaLook(M.OBJ.sponge, { depth: 10, dist: 200 });
+    expect(far[2]).toBeGreaterThan(far[1]); expect(far[1]).toBeGreaterThan(far[0]);
+    expect(Math.abs(s[2] / far[2] - 1)).toBeLessThan(0.1);
+    for (const depth of [0, 10, 40]) expect(Math.max(...M.seaLook(M.OBJ.cardWhite, { depth })) * M.seaGain({ depth })).toBeCloseTo(0.9, 9);
+  });
+
+  it("follows red, green and blue down a chain that always adds to 100", () => {
+    for (const o of [{ depth: 0 }, { depth: 8 }, { depth: 40 }, { depth: 25, lamp: true, near: 1 }]) M.seaChain(M.OBJ.sponge, o).forEach((c) => expect(c.surface + c.water + c.thing + c.waterBack + c.camera).toBeCloseTo(100, 9));
+  });
+
+  it("shows a tomato red whenever the lamps hold 25 % red or more, and almost black with none", () => {
+    for (let r = 0; r <= 100; r += 25) for (let g = 0; g <= 100; g += 20) for (let b = 0; b <= 100; b += 20) expect(M.colourAnswer("tomato", [r / 100, g / 100, b / 100])).toBe(r ? "red" : "black");
+    expect(M.patch(M.THINGS.tomato, [0.5, 0.5, 0]).total).toBeCloseTo(33, 9);
+  });
+
+  it("gives one secret card two opposite orders", () => {
+    expect(M.secretCard([1, 0, 0]).reads).toBe("right");
+    expect(M.secretCard([0, 1, 0]).reads).toBe("left");
+    expect(M.secretCard([1, 1, 1]).reads).toBe("both");
+    expect(M.secretCard([0, 0, 0]).reads).toBe("none");
+    expect(M.lookGap(M.THINGS.tomato, M.THINGS.cloth, [0, 1, 0])).toBeLessThan(0.05);
+  });
+
+  it("OpenStax College Physics 2e, ch. 25: 30.0° bends to 22.0° in water and 11.9° in diamond; critical angle 48.6°", () => {
+    expect(Math.abs((M.snell(30, 1, 1.333) as number) - 22.0)).toBeLessThan(0.1);
+    expect(Math.abs((M.snell(30, 1, 2.419) as number) - 11.9)).toBeLessThan(0.05);
+    expect(Math.abs((M.criticalAngle(1.333, 1) as number) - 48.6)).toBeLessThan(0.05);
+    expect(M.snell(49, 1.333, 1)).toBeNull();
+  });
+
+  it("sends the spear over the fish by more the lower you look, and the laser always into it", () => {
+    const at = (tool: string, liquid: string, angle: number, lower = 0) => M.shoot({ tool, liquid, angle, lower });
+    expect(at("spear", "water", 30).beyond).toBeCloseTo(0.10, 2);
+    expect(at("spear", "water", 50).beyond).toBeCloseTo(0.29, 2);
+    expect(at("spear", "water", 50).above).toBeCloseTo(0.25, 2);
+    for (let a = 0; a <= 65; a += 5) {
+      expect(at("laser", "water", a).hit).toBe(true);
+      expect(at("spear", "empty", a).hit).toBe(true);
+      expect(at("spear", "water", a).result).toBe(a < 15 ? "hit" : "over");
+      expect(at("spear", "syrup", a).miss).toBeGreaterThanOrEqual(at("spear", "water", a).miss);
+      if (a) expect(at("spear", "water", a, M.aimLower("water", a)).miss).toBeLessThan(1e-9);
+    }
+    expect(at("spear", "water", 50, 0.6).result).toBe("under");
+    expect(at("laser", "water", 50, 0.25).result).toBe("under");
+  });
+
+  it("shows the drawing in infrared through up to 4 coats of sky, never through 5, and never under the black quay", () => {
+    ([[1, 39], [2, 19], [3, 9], [5, 2]] as const).forEach(([c, d]) => expect(Math.abs(M.scan("sky", c, "infrared").diff - d)).toBeLessThan(0.5));
+    expect(M.scan("sky", 2, "infrared").reach).toBeCloseTo(49, 9);
+    for (let c = 1; c <= 5; c++) {
+      expect(M.bestLight("sky", c)).toBe(c < 5 ? "infrared" : "none");
+      expect(M.bestLight("roof", c)).toBe("infrared");
+      expect(M.bestLight("quay", c)).toBe("none");
+      for (const s of ["sky", "roof", "quay"]) for (const l of ["blue", "red", "infrared"]) { const q = M.scan(s, c, l); for (const h of [q.onGround, q.onCharcoal]) expect(add(Object.values(h))).toBeCloseTo(100, 9); expect(q.ground).toBeLessThan(100); }
+    }
+  });
+});
