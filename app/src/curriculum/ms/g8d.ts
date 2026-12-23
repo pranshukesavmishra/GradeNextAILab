@@ -52,7 +52,7 @@ export const LABS_8D: MsLab[] = [
     setups: [
       { value: "encode", label: "A wave as numbers", teaches: ["D5.1"] },
       { value: "reliable", label: "A copy of a copy", teaches: ["D5.2"] },
-      { value: "noise", label: "A message that mends itself", teaches: ["D5.3"] },
+      { value: "noise", label: "A storm of tiles", teaches: ["D5.3"] },
       { value: "compare", label: "Which radio to buy?", teaches: ["D5.4"] },
       { value: "device", label: "A photo from the Moon", teaches: ["D5.5"] },
     ],
