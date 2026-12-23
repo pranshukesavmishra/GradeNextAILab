@@ -56,7 +56,7 @@
     const V = { s, r: COL.r / s, H: COL.H / s, zo: COL.zo / s, d: dmm / 1000 / s, leakZ: COL.leakZ / s, leakD: COL.leakD / s };
     V.A = Math.PI * V.r * V.r;
     V.h = clamp(h0, 0, V.H); V.h0 = V.h; V.head0 = V.h - V.zo; V.t = 0; V.caught = 0; V.leaked = 0;
-    V.half = null; V.stall = null; V.q = { qin: 0, dr: { Q: 0, v: 0 }, lk: { Q: 0, v: 0 }, ev: 0 };
+    V.half = null; V.stall = null; V.q = { qin: 0, dr: { Q: 0, v: 0 }, lk: { Q: 0, v: 0 }, ev: 0, over: 0 };
     return V;
   }
   function flowsOf(V, h, fx, fl, Qin) {
@@ -64,7 +64,8 @@
     const lk = fl.leak ? hole(h - V.leakZ, V.leakD, fx) : { Q: 0, v: 0, Cd: 0, Re: 0, hs: 0 };
     const ev = fl.evap && fx.evap ? EVAP * V.A : 0;
     const qin = fl.tap ? Qin : 0;
-    return { qin, dr, lk, ev, dhdt: (qin - dr.Q - lk.Q - ev) / V.A };
+    const net = qin - dr.Q - lk.Q - ev, over = h >= V.H - 1e-9 && net > 0 ? net : 0;   // a full column spills what it cannot hold
+    return { qin, dr, lk, ev, over, dhdt: (net - over) / V.A };
   }
   const OPEN = { tap: true, drain: true, leak: false, evap: true };
   /* advance a column by dt seconds (midpoint steps of at most 10 ms), recording when its head
@@ -78,7 +79,7 @@
       const a = flowsOf(V, V.h, fx, fl, Qin);
       const b = flowsOf(V, clamp(V.h + a.dhdt * h1 / 2, 0, V.H), fx, fl, Qin);
       V.h = clamp(V.h + b.dhdt * h1, 0, V.H);
-      V.caught += b.dr.Q * h1; V.leaked += b.lk.Q * h1;
+      V.caught += (b.dr.Q + b.over) * h1; V.leaked += b.lk.Q * h1;
       V.t += h1;
       if (V.half == null && V.h - V.zo <= V.head0 / 2) V.half = V.t;
       if (V.stall == null && b.qin === 0 && fl.drain && b.dr.v < V_JET / Math.sqrt(V.s)) V.stall = V.t;
@@ -95,7 +96,7 @@
   const drainTime = (dmm, h0, fx, s) => runTo(s || 1, dmm, h0, fx, { tap: false, drain: true, leak: false, evap: true }, 0, 4000, V => V.stall != null).stall;
   /* leaves: the time for the water to fall to a red mark 5 cm up the scale, which a student can see */
   const MARK = 0.05;
-  const markTime = (dmm, h0, fx) => runTo(1, dmm, h0, fx, { tap: false, drain: true, leak: false, evap: true }, 0, 4000, V => V.h <= MARK).t;
+  const markTime = (dmm, h0, fx) => { let t0 = 0, y0 = h0; const V = runTo(1, dmm, h0, fx, { tap: false, drain: true, leak: false, evap: true }, 0, 4000, V => { if (V.h <= MARK) return true; t0 = V.t; y0 = V.h; return false; }); return V.h < y0 ? t0 + (y0 - MARK) / (y0 - V.h) * (V.t - t0) : V.t; };
   const halfTime = (dmm, h0, fx, s) => runTo(s || 1, dmm, h0, fx, { tap: false, drain: true, leak: false, evap: true }, 0, 4000, V => V.half != null || V.stall != null).half;
   /* the level at which a tap and the hole balance, cm on the column's scale */
   function steadyLevel(dmm, Qin, fx) {
@@ -261,9 +262,13 @@
   /* the test: the fitted model run with the tap on, beside what the sensor reads now */
   function testRun(S) {
     const p = S.p, F = fittedNow(S), key = p.fam + '|' + p.qv + '|' + S.col.h0 + '|' + p.dmm + '|' + S.data.length; if (!F || !p.validate) return null; if (S._tr && S._tr.key === key) return S._tr;
-    const pr = S._tr && S._tr.pk === key.replace(/\|\d+$/, '') ? S._tr.pr : predictWith(F, S.col.h0 - COL.zo, p.qv / 60000 / S.col.A, 1500), at = t => pr[Math.min(pr.length - 1, Math.round(t / 0.1))][1] + COL.zo;
+    const pr = S._tr && S._tr.pk === key.replace(/\|\d+$/, '') ? S._tr.pr : predictWith(F, S.col.h0 - COL.zo, p.qv / 60000 / S.col.A, 1500).map(q => [q[0], Math.min(q[1], COL.H - COL.zo)]), at = t => pr[Math.min(pr.length - 1, Math.round(t / 0.1))][1] + COL.zo;
     return (S._tr = Object.assign({ key, pk: key.replace(/\|\d+$/, ''), pr, at }, leftOver(S.data.map(d => d.h - at(d.t)))));
   }
+  /* what a test run's leftovers say, by the same rule as the first run: noise, a small steady miss, or a pattern */
+  const GOOD = 0.005;                                          // 5 mm: small beside the level the test asks for
+  const testSays = T2 => T2.random ? 'noise' : T2.rms < GOOD ? 'small' : 'pattern';
+  const SAYS = { noise: ['noise', 'ok', '#7CF0B0'], small: ['a small steady miss', 'ok', '#FFE08A'], pattern: ['a pattern', 'warn', '#FFB27A'] };
   /* drain time against start height, for the apparatus and each law (revise, plot 2) */
   function landscape(S) {
     const p = S.p, key = p.dmm;
@@ -286,7 +291,7 @@
   function setup(S) {
     const p = S.p;
     if (!S.cam || S.camFor !== p.setup) { S.cam = Camera({ theta: -1.44, phi: 0.17, dist: 2, target: [0, 0, 0.4], fov: 0.42 }); S.cam.minDist = 0.3; S.cam.maxDist = 12; S.camFor = p.setup; }
-    S.res = null; S.tried = {}; S.pull = null; S.dg = null; S.cam2 = null;
+    S.res = null; S.tried = {}; S.lvKey = null; S.pull = null; S.dg = null; S.cam2 = null;
     S.seed = 20260925; S.ta = 0;
     S.col = vessel(1, p.dmm, (p.setup === 'scale' ? 50 : p.h0) / 100);
     S.mini = p.setup === 'scale' ? vessel(p.model, p.dmm, 0.5 / p.model) : null;
@@ -297,6 +302,8 @@
     S.tm = null;
     if (p.setup === 'revise' && p.validate) calibration(S);
   }
+  function again(S) { S.col = vessel(1, S.p.dmm, S.p.h0 / 100); S.data = []; S.nextRead = 0; S.flowHist = []; }
+  const raced = S => S.col.t >= Math.max(effects(S).t0, leavesModel(S).mark);
   function step(S, dt) {
     const p = S.p;
     S.ta += dt;
@@ -313,13 +320,15 @@
       }
       return;
     }
+    if (p.setup === 'leaves') { const k = TILES.map(t => p[t[0]]).join(); if (S.lvKey !== k) { if (S.lvKey != null) again(S); S.lvKey = k; } }   // a changed model races the water again, from the start level
     const fl = valves(p), q = qinOf(p);
     // step from one sensor reading to the next, so each reading is taken at its own moment
     for (let left = dt * fasterOf(p); left > 1e-9;) {
       const h1 = Math.min(left, Math.max(1e-6, S.nextRead - S.col.t)); advance(S.col, h1, ALL, fl, q); if (S.mini) advance(S.mini, h1, ALL, fl, 0); left -= h1;
       if (S.col.t >= S.nextRead - 1e-6) { if (S.col.stall == null) S.data.push({ t: S.nextRead, h: reading(S, S.col.h) }); /* no more readings once the jet stops: the run is over */ if (S.mini) S.miniData.push({ t: S.nextRead, h: S.mini.h }); S.nextRead += SAMPLE; if (S.data.length > 4000) S.data.shift(); }
     }
-    if (p.setup === 'leaves') TILES.forEach(t => { if (!p[t[0]]) S.tried[t[1]] = true; });
+    // leaves: once the model and the water have both reached the mark, the race has measured what the missing effect does
+    if (p.setup === 'leaves' && raced(S)) { const out = TILES.filter(t => !p[t[0]]); if (out.length === 1) S.tried[out[0][1]] = true; }
     // the flows, for the diagram's second graph
     const FH = S.flowHist;
     if (!FH.length || S.col.t - FH[FH.length - 1].t >= 0.25) FH.push({ t: S.col.t, qin: S.col.q.qin, dr: S.col.q.dr.Q, lk: S.col.q.lk.Q });
@@ -345,6 +354,13 @@
     ctx.save(); ctx.beginPath(); ctx.roundRect(r.x, r.y, r.w, r.h, 12); ctx.clip(); G3.draw(g, S, sc, { bg: BG, cam: c2, rect: r }); ctx.restore(); ctx.save(); ctx.strokeStyle = '#BFD4F2'; ctx.lineWidth = 2; ctx.beginPath(); ctx.roundRect(r.x, r.y, r.w, r.h, 12); ctx.stroke(); ctx.fillStyle = 'rgba(9,13,23,.86)'; ctx.fillRect(r.x + 1, r.y + r.h - 23, r.w - 2, 22); text(ctx, cap, r.x + r.w / 2, r.y + r.h - 11.5, '600 11.5px ' + SANS, '#E7EDFB', 'center'); ctx.restore(); S._inset = r;
   }
 
+  /* the hole cut open: the water comes in from all sides, cannot turn the sharp corner at once, and the jet goes on narrowing outside */
+  function cutaway(g, S, r, dh, dj, nar) {
+    const G3 = window.GL3, A = window.A3_6A, k = Math.round(dj / dh * 100) / 100, sc = G3.scene(S, 'cut' + dh + '|' + k + (nar ? 'n' : ''), K => A.jetCut(K, { k }), { env: 0.7, key: 2.4, focus: [0, 0, 0], radius: 3, frame: [[-1.5, 0, -1.1], [2.6, 0, 1.1]], view: { theta: -1.45, phi: 0.12 } }); if (!sc) return;
+    inset(g, S, sc, r, { theta: -1.47, phi: 0.10, target: [0.62, 0, 0.0], dist: 8.6 }, nar ? 'the hole, cut open' : 'the real hole, cut open'); const c2 = S.cam2, ctx = g.ctx, tag = (x, z, a, b, col, up) => { const q = G3.at(S, [x, -0.02, z], c2); ctx.save(); ctx.font = '700 ' + (nar ? 10.5 : 13) + 'px ' + SANS; const w = Math.max(ctx.measureText(a).width, 0) + 8, y = q.y + (up ? -13 : 13); ctx.fillStyle = 'rgba(9,13,23,.86)'; ctx.beginPath(); ctx.roundRect(q.x - w / 2, y - 9, w, 18, 4); ctx.fill(); text(ctx, a, q.x, y + 0.5, ctx.font, col, 'center'); ctx.restore(); void b; };
+    tag(-0.25, 1.05, (nar ? '' : 'hole ') + dh.toFixed(1) + ' mm', '', '#FFD36B', true); tag(1.75, 0.72, (nar ? '' : 'jet ') + dj.toFixed(1) + ' mm', '', '#8FE6FF', true);
+  }
+
   /* ---------------- why: the town at dusk ---------------- */
   const TOWER_AT = [-0.42, 0.95], CLOCK_AT = [0.62, -0.10], hourA = tH => (tH / 12 + 0.5) * TAU;
   function drawTown(S, g) {
@@ -359,7 +375,7 @@
         const T = s.tw, h = 18 + T.t, el = h < 24 ? 9 - (h - 18) * 7.5 : -36 + (h - 24) * 6.2, e = clamp(el, -30, 14); sky.sun(e, 285 - (h - 18) * 3); const n = clamp((8 - e) / 14, 0, 1); K.sc.scene.environmentIntensity = 0.16 + 0.42 * (1 - n); if (n > 0.8) { K.sc.sun.intensity = 0.35; K.sc.sun.color.set('#8FA8E0'); K.sc.sun.position.set(-3, -4, 6); }
         const late = clamp((h - 21.5) / 3, 0, 1); tn.night(n, (T.dry != null ? 0.55 : 0.72) * (1 - 0.62 * late)); tk.level(T.V / TOWER_V); const M = modelOf(s), mv = M.pts.reduce((b, q) => Math.abs(q[0] - T.t) < Math.abs(b[0] - T.t) ? q : b, M.pts[0])[1]; tk.model(mv / TOWER_V); tk.night(n, s.ta); fl.intensity = n * 0.55; up.intensity = n * 0.5; if (n > 0.8) { K.sc.sun.intensity = 0.20; K.sc.scene.environmentIntensity = 0.10; } ft.run(T.V > 0, s.ta);
         ck.paint([!!s.ta, Math.round(T.t * 20), M.dry, s.p.guess, T.dry].join(), (x, w) => { const c = w / 2, R = w * 0.48; x.fillStyle = '#FBF7EA'; x.beginPath(); x.arc(c, c, R, 0, TAU); x.fill(); for (let i = 0; i < 60; i++) { const a = i / 60 * TAU, b = i % 5 === 0; x.strokeStyle = '#1E2630'; x.lineWidth = b ? 12 : 4; x.beginPath(); x.moveTo(c + Math.sin(a) * R * (b ? 0.88 : 0.93), c - Math.cos(a) * R * (b ? 0.88 : 0.93)); x.lineTo(c + Math.sin(a) * R * 0.97, c - Math.cos(a) * R * 0.97); x.stroke(); } for (let i = 1; i <= 12; i++) { const a = i / 12 * TAU; text(x, String(i), c + Math.sin(a) * R * 0.745, c - Math.cos(a) * R * 0.745 + 4, '700 82px ' + SANS, '#1E2630', 'center'); }
-          const hand = (tH, col, len, wd) => { const a = hourA(tH); x.strokeStyle = col; x.lineCap = 'round'; x.lineWidth = wd; x.beginPath(); x.moveTo(c - Math.sin(a) * 40, c + Math.cos(a) * 40); x.lineTo(c + Math.sin(a) * R * len, c - Math.cos(a) * R * len); x.stroke(); }; if (s.ta && M.dry != null && M.dry <= 12) hand(M.dry, '#0FA3C4', 0.60, 16); hand(s.p.guess, '#E0A100', 0.62, 16); hand(Math.min(T.t, 12), '#11161D', 0.52, 30); x.fillStyle = '#11161D'; x.beginPath(); x.arc(c, c, 26, 0, TAU); x.fill(); });
+          const hand = (tH, col, len, wd) => { const a = hourA(tH); x.strokeStyle = col; x.lineCap = 'round'; x.lineWidth = wd; x.beginPath(); x.moveTo(c - Math.sin(a) * 40, c + Math.cos(a) * 40); x.lineTo(c + Math.sin(a) * R * len, c - Math.cos(a) * R * len); x.stroke(); }; if (s.ta && M.dry != null) hand(M.dry, '#0FA3C4', 0.60, 16); hand(s.p.guess, '#E0A100', 0.62, 16); hand(T.dry != null ? T.dry : T.t, '#11161D', 0.52, 30); x.fillStyle = '#11161D'; x.beginPath(); x.arc(c, c, 26, 0, TAU); x.fill(); });
       };
     }, { env: 0.5, key: 2.6, focus: [0, 0.8, 0.3], radius: 2.2, frame: [[-0.80, 0.3, 0.05], [0.86, 0.7, 1.13]], view: { theta: -1.62, phi: 0.075 } });
     phone(sc, nar, [[-0.66, 0.3, 0.05], [1.06, 0.7, 1.10]], 0.075); G3.draw(g, S, sc, { bg: '#0B1220' });
@@ -374,44 +390,45 @@
   /* ---------------- diagram: the same system as an apparatus, a flow diagram and an equation ---------------- */
   /* the flowchart: the steps the model repeats, with the path it is taking now in colour */
   function flowchart(x, w, h, s) {
-    const V = s.col, q = V.q, inn = q.qin * 1e6, out = (q.dr.Q + q.lk.Q + q.ev) * 1e6, d = inn - out, now = Math.abs(d) < 0.4 ? 1 : d > 0 ? 2 : 0, ink = '#1D2733', on = '#1C7ED6', pale = '#9AA5B1';
+    const V = s.col, q = V.q, inn = q.qin * 1e6, out = (q.dr.Q + q.lk.Q + q.ev + q.over) * 1e6, d = inn - out, now = Math.abs(d) < 0.4 ? 1 : d > 0 ? 2 : 0, ink = '#1D2733', on = '#1C7ED6', pale = '#9AA5B1';
     const box = (cx, cy, bw, bh, a, b, act, kind) => { x.lineWidth = act ? 11 : 6; x.strokeStyle = act ? on : ink; x.fillStyle = act ? '#E3F1FD' : '#FFFFFF'; x.beginPath(); if (kind === 'ask') { x.moveTo(cx - bw / 2, cy); x.lineTo(cx, cy - bh / 2); x.lineTo(cx + bw / 2, cy); x.lineTo(cx, cy + bh / 2); x.closePath(); } else x.roundRect(cx - bw / 2, cy - bh / 2, bw, bh, 22); x.fill(); x.stroke(); text(x, a, cx, cy - (b ? 27 : 0), '700 50px ' + SANS, ink, 'center'); if (b) text(x, b, cx, cy + 31, '600 47px ' + SANS, act ? '#0B5CA8' : '#4A5866', 'center'); };
     const go = (P, act, t, tx, ty) => { x.strokeStyle = x.fillStyle = act ? on : pale; x.lineWidth = act ? 13 : 7; x.beginPath(); P.forEach((p, i) => i ? x.lineTo(p[0], p[1]) : x.moveTo(p[0], p[1])); x.stroke(); const [a, b] = P.slice(-2), g = Math.atan2(b[1] - a[1], b[0] - a[0]); x.beginPath(); x.moveTo(b[0] + 6 * Math.cos(g), b[1] + 6 * Math.sin(g)); [2.6, -2.6].forEach(r => x.lineTo(b[0] + 38 * Math.cos(g + r), b[1] + 38 * Math.sin(g + r))); x.fill(); if (t) text(x, t, tx, ty, '700 46px ' + SANS, act ? on : '#5D6A78', 'center'); };
     const X = [w * 0.18, w * 0.5, w * 0.82], y1 = h * 0.12, y2 = h * 0.31, y3 = h * 0.575, y4 = h * 0.85;
     go([[X[1], y1 + 66], [X[1], y2 - 72]], true); go([[X[1], y2 + 66], [X[1], y3 - 112]], true); go([[X[1] - 250, y3], [X[0], y3], [X[0], y4 - 76]], now === 0, 'less in', X[0] + 104, y3 - 40); go([[X[1], y3 + 108], [X[1], y4 - 76]], now === 1, 'the same', X[1] + 118, y3 + 134); go([[X[1] + 250, y3], [X[2], y3], [X[2], y4 - 76]], now === 2, 'more in', X[2] - 104, y3 - 40);
     box(X[1], y1, 560, 124, 'Read the level', (V.h * 100).toFixed(1) + ' cm', true); box(X[1], y2, 820, 124, 'Work out the flows', 'in ' + inn.toFixed(1) + ' mL/s   out ' + out.toFixed(1) + ' mL/s', true); box(X[1], y3, 500, 220, 'Compare', 'in and out', true, 'ask');
-    box(X[0], y4, 400, 144, 'Move level down', now === 0 ? Math.abs(q.dhdt * 1000).toFixed(2) + ' mm' : '', now === 0); box(X[1], y4, 380, 144, 'Leave level', now === 1 ? 'it has settled' : '', now === 1); box(X[2], y4, 380, 144, 'Move level up', now === 2 ? (q.dhdt * 1000).toFixed(2) + ' mm' : '', now === 2); text(x, 'then wait one second and start again at the top', w / 2, h * 0.965, '600 44px ' + SANS, '#4A5866', 'center');
+    box(X[0], y4, 400, 144, 'Move level down', now === 0 ? Math.abs(q.dhdt * 1000).toFixed(2) + ' mm' : '', now === 0); box(X[1], y4, 380, 144, 'Leave level', now === 1 ? q.over > 0 ? 'full: it spills' : 'it has settled' : '', now === 1); box(X[2], y4, 380, 144, 'Move level up', now === 2 ? (q.dhdt * 1000).toFixed(2) + ' mm' : '', now === 2); text(x, 'then wait one second and start again at the top', w / 2, h * 0.965, '600 44px ' + SANS, '#4A5866', 'center');
   }
   function drawDiagram(S, g) {
     const p = S.p, K0 = kit(), G3 = window.GL3, V = S.col, q = V.q, nar = g.w < K0.NARROW, A = window.A3_6A, BD = [0.46, 0.235, 0];
-    const sc = G3.scene(S, 'diagram' + p.dmm, K => {
-      K.lab({ w: 2.3, d: 0.9 }); const c = A.drainColumn(K, { at: [CX, CY, 0], d: p.dmm, tap: true, collar: true, push: true }), b = A.board(K, 0.90, 0.55, { at: BD, z: 0.235, tilt: -0.05 }), mL = A.bigMeter(K, 'LEVEL', { at: [-0.05, -0.215, 0], w: 0.19, h: 0.095 }), mR = A.bigMeter(K, 'CHANGE EACH SECOND', { at: [0.21, -0.215, 0], w: 0.26, h: 0.095 });
-      return s => { const W = s.col, Q = W.q, fl = valves(s.p); c.show(shown(s, W)); mL.show((W.h * 100).toFixed(1), 'cm', '#8FD0FF'); mR.show((Q.dhdt >= 0 ? '+' : '−') + Math.abs(Q.dhdt * 1000).toFixed(2), 'mm', Q.dhdt > 0 ? '#7CF0B0' : '#FFB27A');
-        b.paint([Math.floor(s.ta * 6), s.p.tap, s.p.drain, s.p.leak, s.p.evap, s.p.board].join(), (x, w, h) => {
+    const sc = G3.scene(S, 'diagram' + p.dmm + (nar ? 'n' : ''), K => {
+      K.lab({ w: 2.3, d: 0.9 }); const c = A.drainColumn(K, { at: [CX, CY, 0], d: p.dmm, tap: true, collar: true, push: true }), b = A.board(K, 0.90, 0.55, { at: BD, z: 0.235, tilt: -0.05 }), mL = A.bigMeter(K, 'LEVEL, cm', { at: [0.55, -0.20, 0], w: 0.20, h: 0.100 }), mR = A.bigMeter(K, 'mm EACH REAL SECOND', { at: [0.81, -0.20, 0], w: 0.27, h: 0.100 });
+      return s => { const W = s.col, Q = W.q, fl = valves(s.p); c.show(shown(s, W)); mL.show((W.h * 100).toFixed(1), '', '#8FD0FF'); mR.show((Q.dhdt >= 0 ? '+' : '−') + Math.abs(Q.dhdt * 1000).toFixed(2), '', Q.dhdt > 0 ? '#7CF0B0' : '#FFB27A');
+        b.paint([nar, Math.floor(s.ta * 6), s.p.tap, s.p.drain, s.p.leak, s.p.evap, s.p.board].join(), (x, w, h) => {
           x.fillStyle = '#FCFCFA'; x.fillRect(0, 0, w, h); if (s.p.board === 'flow') { flowchart(x, w, h, s); return; } const bx = w * 0.36, by = h * 0.30, bw = w * 0.28, bh = h * 0.36, f = clamp(W.h / COL.H, 0, 1); x.lineCap = 'round';
           x.fillStyle = 'rgba(58,156,222,.55)'; x.fillRect(bx, by + bh * (1 - f), bw, bh * f); x.strokeStyle = '#1D2733'; x.lineWidth = 9; x.strokeRect(bx, by, bw, bh); text(x, 'STOCK', bx + bw / 2, by + 44, '700 44px ' + SANS, '#1D2733', 'center'); text(x, (W.h * W.A * 1000).toFixed(2) + ' L', bx + bw / 2, by + bh / 2 + 26, '700 78px ' + SANS, '#1D2733', 'center');
           const pipe = (k, x0, y0, x1, y1, v, nm, tx, ty, al, mx) => { const on = fl[k], c1 = on ? COLR[k] : '#B9C0C8', lw = on ? 12 + 26 * clamp(Math.sqrt(v / mx), 0, 1) : 10, a = Math.atan2(y1 - y0, x1 - x0); x.strokeStyle = c1; x.lineWidth = lw; x.setLineDash(on ? [] : [16, 26]); x.beginPath(); x.moveTo(x0, y0); x.lineTo(x1 - Math.cos(a) * 36, y1 - Math.sin(a) * 36); x.stroke(); x.setLineDash([]); x.fillStyle = c1; const s1 = 24 + lw * 0.8; x.beginPath(); x.moveTo(x1 + Math.cos(a) * 8, y1 + Math.sin(a) * 8); x.lineTo(x1 - Math.cos(a) * s1 * 1.5 - Math.sin(a) * s1, y1 - Math.sin(a) * s1 * 1.5 + Math.cos(a) * s1); x.lineTo(x1 - Math.cos(a) * s1 * 1.5 + Math.sin(a) * s1, y1 - Math.sin(a) * s1 * 1.5 - Math.cos(a) * s1); x.fill();
-            const vx = (x0 + x1) / 2 - Math.cos(a) * 20, vy = (y0 + y1) / 2 - Math.sin(a) * 20, r = 34; x.save(); x.translate(vx, vy); x.rotate(a); x.fillStyle = on ? '#FFFFFF' : '#E3E6EA'; x.strokeStyle = '#1D2733'; x.lineWidth = 7; x.beginPath(); x.moveTo(-r, -r); x.lineTo(-r, r); x.lineTo(r, -r); x.lineTo(r, r); x.closePath(); x.fill(); x.stroke(); x.restore(); text(x, nm, tx, ty, '700 46px ' + SANS, on ? c1 : '#8A939D', al); text(x, on ? (k === 'evap' ? (v * 1e9).toFixed(1) + ' µL/s' : mls(v)) : 'closed', tx, ty + 52, '600 46px ' + SANS, on ? '#1D2733' : '#8A939D', al); };
+            const vx = (x0 + x1) / 2 - Math.cos(a) * 20, vy = (y0 + y1) / 2 - Math.sin(a) * 20, r = 34; x.save(); x.translate(vx, vy); x.rotate(a); x.fillStyle = on ? '#FFFFFF' : '#E3E6EA'; x.strokeStyle = '#1D2733'; x.lineWidth = 7; x.beginPath(); x.moveTo(-r, -r); x.lineTo(-r, r); x.lineTo(r, -r); x.lineTo(r, r); x.closePath(); x.fill(); x.stroke(); x.restore(); text(x, nar && k === 'over' ? 'spills' : nar && k === 'evap' ? 'dries up' : nm, tx, ty - (nar ? 34 : 0), (nar ? '700 80px ' : '700 46px ') + SANS, on ? c1 : '#8A939D', al); if (!nar || k !== 'evap') text(x, on ? (k === 'evap' ? (v * 3.6e9).toFixed(1) + ' mL/h' : mls(v)) : 'closed', tx, ty + (nar ? 46 : 52), (nar ? '600 68px ' : '600 46px ') + SANS, on ? '#1D2733' : '#8A939D', al); };
           pipe('tap', 60, by + bh * 0.28, bx - 8, by + bh * 0.28, Q.qin, 'tap', 70, by + bh * 0.28 - 122, 'left', 5e-5); pipe('drain', bx + bw + 8, by + bh * 0.74, w - 60, by + bh * 0.74, Q.dr.Q, 'hole', w - 70, by + bh * 0.74 - 122, 'right', 5e-5); pipe('leak', bx + bw * 0.5, by + bh + 8, bx + bw * 0.5, h * 0.845, Q.lk.Q, 'leak', bx + bw * 0.5 + 70, h * 0.735, 'left', 5e-5); pipe('evap', bx + bw * 0.5, by - 8, bx + bw * 0.5, h * 0.055, Q.ev, 'evaporation', bx + bw * 0.5 + 70, h * 0.115, 'left', 5e-6);
+          if (Q.over > 0) { fl.over = true; COLR.over = '#0B7285'; pipe('over', bx + bw + 8, by + bh * 0.14, w - 60, by + bh * 0.14, Q.over, 'over the brim', w - 70, by + bh * 0.14 - 122, 'right', 5e-5); }
           // the equation: one term for each open valve
-          const T = []; if (fl.tap) T.push(['+ ' + (Q.qin * 1e6).toFixed(1), COLR.tap]); if (fl.drain) T.push(['− ' + (Q.dr.Q * 1e6).toFixed(1), COLR.drain]); if (fl.leak) T.push(['− ' + (Q.lk.Q * 1e6).toFixed(1), COLR.leak]); if (fl.evap) T.push(['− 0.0', COLR.evap]); T.push(['= ' + (Q.dhdt * W.A * 1e6 >= 0 ? '+' : '−') + Math.abs(Q.dhdt * W.A * 1e6).toFixed(1) + ' mL/s', '#1D2733']); let fz = 66; const lead = 'stock changes by  ', wide = () => { x.font = '700 ' + fz + 'px ' + SANS; return x.measureText(lead).width + T.reduce((a, t) => a + x.measureText(t[0] + '  ').width, 0); }; while (wide() > w * 0.94 && fz > 40) fz -= 2; const tot = wide(), ft = '700 ' + fz + 'px ' + SANS; let X = (w - tot) / 2; const y = h * 0.925; text(x, lead, X, y, ft, '#1D2733'); X += x.measureText(lead).width; T.forEach(t => { text(x, t[0], X, y, ft, t[1]); X += x.measureText(t[0] + '  ').width; }); }); };
+          const T = []; if (fl.tap) T.push(['+ ' + (Q.qin * 1e6).toFixed(1), COLR.tap]); if (fl.drain) T.push(['− ' + (Q.dr.Q * 1e6).toFixed(1), COLR.drain]); if (fl.leak) T.push(['− ' + (Q.lk.Q * 1e6).toFixed(1), COLR.leak]); if (fl.evap) T.push(['− 0.0', COLR.evap]); if (Q.over > 0) T.push(['− ' + (Q.over * 1e6).toFixed(1), '#0B7285']); T.push(['= ' + (Q.dhdt * W.A * 1e6 >= 0 ? '+' : '−') + Math.abs(Q.dhdt * W.A * 1e6).toFixed(1) + ' mL/s', '#1D2733']); let fz = nar ? 92 : 66; const lead = nar ? '' : 'stock changes by  ', wide = () => { x.font = '700 ' + fz + 'px ' + SANS; return x.measureText(lead).width + T.reduce((a, t) => a + x.measureText(t[0] + '  ').width, 0); }; while (wide() > w * 0.94 && fz > 40) fz -= 2; const tot = wide(), ft = '700 ' + fz + 'px ' + SANS; let X = (w - tot) / 2; const y = h * 0.925; text(x, lead, X, y, ft, '#1D2733'); X += x.measureText(lead).width; T.forEach(t => { text(x, t[0], X, y, ft, t[1]); X += x.measureText(t[0] + '  ').width; }); }); };
     }, { focus: [0.2, 0, 0.3], radius: 1.1, frame: FRAME, view: VIEW });
-    phone(sc, nar, [[-0.46, -0.1, 0.02], [0.92, 0.05, 0.84]], 0.17); G3.draw(g, S, sc, { bg: BG });
+    phone(sc, nar, [[-0.46, -0.1, 0.02], [0.94, 0.05, 0.84]], 0.17); G3.draw(g, S, sc, { bg: BG });
     const Hn = [['tapv', [CX - 0.13 - 0.045 * Math.cos(clamp(q.qin / 5e-5, 0, 1) * 1.35), CY + 0.022, PLAT * 0 + 0.50 + 0.045 * Math.sin(clamp(q.qin / 5e-5, 0, 1) * 1.35)]], ['sw:drain', [CX + 0.06, CY - 0.01, PLAT + 0.01]], ['sw:leak', [CX + 0.058, CY - 0.01, PLAT + 0.30]], ['sw:evap', [CX + 0.034, CY - 0.02, PLAT + 0.625]], ['h0', [CX - 0.05, CY - 0.045, PLAT + V.h0]], ['flip', [0.875, 0.215, 0.772]]]; Hn.forEach(([id, at]) => G3.handle(g, S, at, id, { r: nar ? 9 : 12 }));
     const L = [{ at: Hn[0][1], r: 11, text: 'tap ' + (p.tap ? p.qin.toFixed(1) + ' L/min' : 'shut'), sub: 'lift the lever', side: 'l', colour: '#9CCBF7' }, { at: Hn[1][1], r: 11, text: p.drain ? 'hole open' : 'hole plugged', side: 'l', colour: '#A8E6B4' }, { at: Hn[2][1], r: 11, text: p.leak ? 'leak open' : 'leak taped', side: 'r', colour: '#FFC296' }, { at: Hn[3][1], r: 11, text: p.evap ? 'lid off' : 'lid on', side: 'r', colour: '#D8C2F5' }, { at: Hn[4][1], r: 11, text: 'start level ' + p.h0 + ' cm', side: 'l', colour: '#FFB3AC' }, { at: Hn[5][1], r: 11, text: 'turn the board over', side: 't' }, ...(nar || V.h < 0.28 ? [] : [{ at: [CX + 0.03, CY - 0.03, PLAT + 0.10], text: 'deeper water pushes harder', side: 'l' }])]; if (nar) { L.forEach(q => { delete q.sub; q.side = 'r'; }); ['tap', 'hole', 'leak', 'lid', 'start'].forEach((w, i) => { L[i].text = w; }); L[5].text = 'turn over'; L[5].side = 't'; } G3.labels(g, S, L);
-    const out = q.dr.Q + q.lk.Q + q.ev, d = q.qin - out;
-    K0.header(g, (Math.abs(d) < 4e-7 ? 'In = out: the level holds' : d > 0 ? 'More flows in than out: the level rises' : 'More flows out than in: the level falls') + ' at ' + Math.abs(q.dhdt * 1000).toFixed(2) + ' mm/s', 'in ' + mls(q.qin) + ' · out ' + mls(out) + ' · one real column, and models of it on the board · tap a ring to open or shut a valve · tap the board’s ring to turn it over');
+    const out = q.dr.Q + q.lk.Q + q.ev + q.over, d = q.qin - out;
+    K0.header(g, q.over > 0 ? 'Full: the water spills over the brim as fast as it comes in' : (Math.abs(d) < 4e-7 ? 'In = out: the level holds' : d > 0 ? 'More flows in than out: the level rises' : 'More flows out than in: the level falls') + (q.over > 0 ? '' : ' at ' + Math.abs(q.dhdt * 1000).toFixed(2) + ' mm/s'), 'in ' + mls(q.qin) + ' · out ' + mls(out) + ' · one real column, and models of it on the board · tap a ring to open or shut a valve · tap the board’s ring to turn it over');
   }
 
   /* ---------------- scale: the column and its copy ---------------- */
   const COPY = { 2: [-0.92, -0.05, 0], 4: [-0.80, -0.12, 0.11], 10: [-0.74, -0.16, 0.20] };
   function drawScale(S, g) {
     const p = S.p, K0 = kit(), G3 = window.GL3, V = S.col, M = S.mini, nar = g.w < K0.NARROW, A = window.A3_6A, at = COPY[M.s] || COPY[4], Tz = at[2] + (PLAT + COL.H) / M.s;
-    const sc = G3.scene(S, 'scale' + p.dmm + '|' + M.s, K => {
+    const sc = G3.scene(S, 'scale' + p.dmm + '|' + M.s + (nar ? 'n' : ''), K => {
       K.lab({ w: 2.3, d: 0.9 }); const c = A.drainColumn(K, { at: [CX, CY, 0], d: p.dmm }), k = A.drainColumn(K, { at, d: p.dmm, s: M.s, sensor: false }); if (at[2] > 0) { const w = M.s === 4 ? 0.36 : 0.24, x = at[0] + (M.s === 4 ? 0.09 : 0.03); K.box([w, 0.16, 0.012], 'wood', { at: [x, at[1], at[2] - 0.006] }); [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([a, b]) => K.box([0.016, 0.016, at[2] - 0.012], 'wood', { at: [x + a * (w / 2 - 0.012), at[1] + b * 0.064, (at[2] - 0.012) / 2] })); }
-      const m1 = A.bigMeter(K, 'FULL SIZE', { at: [0.03, -0.225, 0], w: 0.22, h: 0.105 }), m2 = A.bigMeter(K, 'COPY 1:' + M.s, { at: [M.s === 2 ? -0.60 : -0.50, -0.275, 0], w: 0.22, h: 0.105 }), scr = A.board(K, 0.52, 0.42, { at: [0.40, 0.235, 0], z: 0.36, monitor: true, tilt: -0.05, px: 1000 }), dg = (() => { const V0 = vessel(1, p.dmm, 0.5), o = [[0, 0.5]]; while (V0.t < 900 && V0.stall == null) { advance(V0, 0.5, ALL, { tap: false, drain: true, leak: false, evap: true }, 0); o.push([V0.t, V0.h]); } return { o, half: V0.half }; })();
-      return s => { const a = s.col, b = s.mini; c.show(shown(s, a, { half: COL.zo + a.head0 / 2 })); k.show(shown(s, b, { half: b.zo + b.head0 / 2 })); scr.paint([Math.floor(s.ta * 5), a.half != null, b.half != null, b.stall != null].join(), (x, w, h) => { x.fillStyle = '#0B1420'; x.fillRect(0, 0, w, h); const run = Math.min(dg.o[dg.o.length - 1][0], s.ta * 60), hd = dg.o[Math.min(dg.o.length - 1, Math.round(run / 0.5))][1], done = run >= (dg.half || 0); text(x, 'DIGITAL MODEL', 40, 58, '700 62px ' + SANS, '#39E4FF'); text(x, 'full size, in the computer', 40, 122, '600 46px ' + SANS, '#9FC3E6'); const cx = 60, cy = 180, cw = 190, ch = h - 250; x.strokeStyle = '#9FC3E6'; x.lineWidth = 8; x.strokeRect(cx, cy, cw, ch); x.fillStyle = 'rgba(57,228,255,.55)'; const f = hd / 0.6; x.fillRect(cx + 4, cy + ch * (1 - f), cw - 8, ch * f - 4); x.strokeStyle = '#FF7A6A'; x.lineWidth = 6; const yh = cy + ch * (1 - (0.01 + 0.245) / 0.6); x.beginPath(); x.moveTo(cx - 24, yh); x.lineTo(cx + cw + 24, yh); x.stroke();
-          text(x, 'time to half', 320, 230, '600 50px ' + SANS, '#9FC3E6'); [['digital', done ? dg.half.toFixed(1) + ' s' : '…', '#39E4FF'], ['full size', a.half != null ? a.half.toFixed(1) + ' s' : '…', '#FFFFFF'], ['copy 1:' + b.s, b.half != null ? b.half.toFixed(1) + ' s' : b.stall != null ? 'never' : '…', '#FFD9A0']].forEach((q, i) => { text(x, q[0], 320, 330 + i * 130, '700 56px ' + SANS, q[2]); text(x, q[1], w - 40, 330 + i * 130, '700 72px ' + SANS, q[2], 'right'); }); text(x, 'answered in a blink, at full size', 320, h - 60, '600 40px ' + SANS, '#9FC3E6'); }); m1.show(a.half != null ? a.half.toFixed(1) : a.t.toFixed(1), 's', a.half != null ? '#7CF0B0' : '#8FD0FF'); m2.show(b.half != null ? b.half.toFixed(1) : b.stall != null ? 'never' : b.t.toFixed(1), b.half == null && b.stall != null ? '' : 's', b.half != null ? '#7CF0B0' : b.stall != null ? '#FF6B6B' : '#8FD0FF'); };
+      const m1 = A.bigMeter(K, 'FULL SIZE, seconds', { at: [0.42, -0.225, 0], w: 0.22, h: 0.105 }), m2 = A.bigMeter(K, 'COPY 1:' + M.s + ', seconds', { at: [M.s === 2 ? -0.60 : -0.50, -0.275, 0], w: 0.22, h: 0.105 }), scr = A.board(K, 0.52, 0.42, { at: [0.40, 0.235, 0], z: 0.36, monitor: true, tilt: -0.05, px: 1000 }), dg = (() => { const V0 = vessel(1, p.dmm, 0.5), o = [[0, 0.5]]; while (V0.t < 900 && V0.stall == null) { advance(V0, 0.5, ALL, { tap: false, drain: true, leak: false, evap: true }, 0); o.push([V0.t, V0.h]); } return { o, half: V0.half }; })();
+      return s => { const a = s.col, b = s.mini; c.show(shown(s, a, { half: COL.zo + a.head0 / 2 })); k.show(shown(s, b, { half: b.zo + b.head0 / 2 })); scr.paint([Math.floor(s.ta * 5), a.half != null, b.half != null, b.stall != null].join(), (x, w, h) => { x.fillStyle = '#0B1420'; x.fillRect(0, 0, w, h); const run = Math.min(dg.o[dg.o.length - 1][0], s.ta * 60), hd = dg.o[Math.min(dg.o.length - 1, Math.round(run / 0.5))][1], done = run >= (dg.half || 0); text(x, 'DIGITAL MODEL', 40, nar ? 84 : 58, (nar ? '700 96px ' : '700 62px ') + SANS, '#39E4FF'); if (!nar) text(x, 'full size, in the computer', 40, 122, '600 46px ' + SANS, '#9FC3E6'); const cx = 60, cy = 180, cw = 190, ch = h - 250; x.strokeStyle = '#9FC3E6'; x.lineWidth = 8; x.strokeRect(cx, cy, cw, ch); x.fillStyle = 'rgba(57,228,255,.55)'; const f = hd / 0.6; x.fillRect(cx + 4, cy + ch * (1 - f), cw - 8, ch * f - 4); x.strokeStyle = '#FF7A6A'; x.lineWidth = 6; const yh = cy + ch * (1 - (0.01 + 0.245) / 0.6); x.beginPath(); x.moveTo(cx - 24, yh); x.lineTo(cx + cw + 24, yh); x.stroke();
+          text(x, 'time to half', 320, 230, (nar ? '600 70px ' : '600 50px ') + SANS, '#9FC3E6'); [['digital', done ? dg.half.toFixed(1) + ' s' : '…', '#39E4FF'], ['full size', a.half != null ? a.half.toFixed(1) + ' s' : '…', '#FFFFFF'], ['copy 1:' + b.s, b.half != null ? b.half.toFixed(1) + ' s' : b.stall != null ? 'never' : '…', '#FFD9A0']].forEach((q, i) => { text(x, q[0], nar ? 290 : 320, 330 + i * (nar ? 150 : 130), (nar ? '700 84px ' : '700 56px ') + SANS, q[2]); text(x, q[1], w - (nar ? 24 : 40), 330 + i * (nar ? 150 : 130), (nar ? '700 92px ' : '700 72px ') + SANS, q[2], 'right'); }); if (!nar) text(x, 'answered in a blink, at full size', 320, h - 60, '600 40px ' + SANS, '#9FC3E6'); }); m1.show(a.half != null ? a.half.toFixed(1) : a.t.toFixed(1), '', a.half != null ? '#7CF0B0' : '#8FD0FF'); m2.show(b.half != null ? b.half.toFixed(1) : b.stall != null ? 'never' : b.t.toFixed(1), '', b.half != null ? '#7CF0B0' : b.stall != null ? '#FF6B6B' : '#8FD0FF'); };
     }, { focus: [-0.15, 0, 0.3], radius: 1.15, id: 'scale' + M.s, frame: [[M.s === 2 ? -1.03 : -0.92, -0.22, 0], [0.66, 0.05, 0.85]], view: { theta: -1.5, phi: 0.17 } });
     phone(sc, nar, [[M.s === 2 ? -1.0 : -0.90, -0.2, 0.0], [0.62, 0.05, 0.84]], 0.17); G3.draw(g, S, sc, { bg: BG });
     // a close-up of a small copy, through a second camera
@@ -419,7 +436,7 @@
     const hp = [at[0], at[1] - 0.05 / M.s, Tz]; G3.handle(g, S, hp, 'size');
     G3.labels(g, S, [{ at: hp, r: 12, text: 'copy 1:' + M.s, sub: nar ? null : (60 / M.s).toFixed(0) + ' cm tall · pull to resize', side: M.s === 10 ? 'l' : 'r', colour: '#FFD36B' }, { at: [CX + 0.055, CY - 0.01, PLAT + 0.42], text: 'full size', sub: nar ? null : 'level ' + (V.h * 100).toFixed(1) + ' cm', side: 'r' }, { at: [CX + 0.05, CY - 0.03, PLAT + COL.zo + V.head0 / 2], text: 'half way', side: 'r', colour: '#FF9D92' }], { avoid: S._inset ? [S._inset] : [] });
     const both = V.half != null && M.half != null, dead = M.stall != null && M.half == null;
-    K0.header(g, dead ? 'The 1:' + M.s + ' copy has stopped with ' + ((M.h - M.zo) * 1000).toFixed(0) + ' mm of water still in it: the water’s skin holds it up' : both ? 'The copy is ' + M.s + ' times smaller but only ' + (V.half / M.half).toFixed(1) + ' times faster' : 'Both started together. Will a copy ' + M.s + ' times smaller empty ' + M.s + ' times faster?', dead ? 'a physical model can fail to behave like the real thing · a digital model of the full size has no such limit' : both ? 'less depth pushes the water out more slowly, so time does not shrink like length · the digital model said ' + V.half.toFixed(1) + ' s at once, with no copy to build' : 'red rings mark half of each starting depth · the copy’s hole is ' + (p.dmm / M.s).toFixed(1) + ' mm, the full column’s ' + p.dmm + ' mm · the screen runs a digital model of the full size');
+    K0.header(g, dead ? 'The 1:' + M.s + ' copy has stopped with ' + ((M.h - M.zo) * 1000).toFixed(0) + ' mm of water still in it: the water’s skin holds it up' : both ? 'The copy is ' + M.s + ' times smaller but only ' + (V.half / M.half).toFixed(1) + ' times faster' : 'Both started together. Will a copy ' + M.s + ' times smaller empty ' + M.s + ' times faster?', dead ? 'this lab counts the pull in a flowing jet; a still skin can hold even more · a digital model of the full size has no such limit' : both ? 'less depth pushes the water out more slowly, so time does not shrink like length · the digital model said ' + V.half.toFixed(1) + ' s at once, with no copy to build' : 'red rings mark half of each starting depth · the copy’s hole is ' + (p.dmm / M.s).toFixed(1) + ' mm, the full column’s ' + p.dmm + ' mm · the screen runs a digital model of the full size');
   }
 
   /* ---------------- leaves: which effects does the model need? ---------------- */
@@ -427,46 +444,58 @@
   function drawLeaves(S, g) {
     const p = S.p, K0 = kit(), G3 = window.GL3, V = S.col, nar = g.w < K0.NARROW, A = window.A3_6A, X = effects(S), lm = leavesModel(S);
     const mAt = t => { const i = Math.min(lm.pts.length - 1, Math.round(t / 0.5)); return lm.pts[i][1]; };
-    const sc = G3.scene(S, 'leaves' + p.dmm, K => {
+    const sc = G3.scene(S, 'leaves' + p.dmm + (nar ? 'n' : ''), K => {
       K.lab({ w: 2.3, d: 1.0, at: [0, -0.05, 0] }); const c = A.drainColumn(K, { at: [CX, CY, 0], d: p.dmm, collar: true, push: true }), b = A.board(K, 0.88, 0.50, { at: [0.47, 0.235, 0], z: 0.275, monitor: true, tilt: -0.06 });
-      const TL = TILES.map((t, i) => { const u = K.group({ at: [TX(i), TY, 0] }); K.box([0.220, 0.080, 0.040], 'wood', { in: u, at: [0, 0, 0.020], bevel: 0.005 }); const s = K.screen(0.158, 0.030, { in: u, at: [0.028, -0.0404, 0.020], rot: [Math.PI / 2, 0, 0], px: 800, lit: false }); s.paint(t[2], (x, w, h) => { x.fillStyle = '#F8F4E8'; x.fillRect(0, 0, w, h); let z = 104; do { x.font = '700 ' + z + 'px ' + SANS; } while (x.measureText(t[2]).width > w * 0.94 && (z -= 4) > 40); text(x, t[2], w / 2, h * 0.55, '700 ' + z + 'px ' + SANS, '#1D2733', 'center'); }); K.cyl(0.010, 0.026, 'brass', { in: u, at: [-0.090, -0.040, 0.020], dir: [0, -1, 0] }); K.sphere(0.013, 'brass', { in: u, at: [-0.090, -0.070, 0.020] }); K.cyl(0.021, 0.005, 'aluminium', { in: u, at: [0, 0.004, 0.040] }); K.lathe([[0.0155, 0], [0.0170, 0], [0.0170, 0.125], [0.0155, 0.125], [0.0155, 0]], 'glass', { in: u, at: [0, 0.004, 0.044], order: 5 }); const bar = K.cyl(0.0148, 1, 'gloss', { in: u, at: [0, 0.004, 0.045], bevel: 0, m: { color: '#2FBF71', emissive: '#1B8F50', emissiveIntensity: 0.25 } }); K.keep(K.group({ in: u, at: [0, 0, 0.02] }), 0.22, 0.07, 0.04); return [u, bar]; }), k = TILES.map(t => S.p[t[0]] ? 0 : 1);
+      const TL = TILES.map((t, i) => { const u = K.group({ at: [TX(i), TY, 0] }); K.box([0.220, 0.080, 0.040], 'wood', { in: u, at: [0, 0, 0.020], bevel: 0.005 }); const s = K.screen(0.158, 0.030, { in: u, at: [0.028, -0.0404, 0.020], rot: [Math.PI / 2, 0, 0], px: 800, lit: false }); const nm = nar ? ['JET', 'STICKY', 'SURFACE', 'DRYING'][i] : t[2]; s.paint(nm, (x, w, h) => { x.fillStyle = '#F8F4E8'; x.fillRect(0, 0, w, h); let z = nar ? 136 : 104; do { x.font = '700 ' + z + 'px ' + SANS; } while (x.measureText(nm).width > w * 0.94 && (z -= 4) > 40); text(x, nm, w / 2, h * 0.55, '700 ' + z + 'px ' + SANS, '#1D2733', 'center'); }); K.cyl(0.010, 0.026, 'brass', { in: u, at: [-0.090, -0.040, 0.020], dir: [0, -1, 0] }); K.sphere(0.013, 'brass', { in: u, at: [-0.090, -0.070, 0.020] }); K.cyl(0.021, 0.005, 'aluminium', { in: u, at: [0, 0.004, 0.040] }); K.lathe([[0.0155, 0], [0.0170, 0], [0.0170, 0.125], [0.0155, 0.125], [0.0155, 0]], 'glass', { in: u, at: [0, 0.004, 0.044], order: 5 }); const bar = K.cyl(0.0148, 1, 'gloss', { in: u, at: [0, 0.004, 0.045], bevel: 0, m: { color: '#2FBF71', emissive: '#1B8F50', emissiveIntensity: 0.25 } }); K.keep(K.group({ in: u, at: [0, 0, 0.02] }), 0.22, 0.07, 0.04); return [u, bar]; }), k = TILES.map(t => S.p[t[0]] ? 0 : 1);
       return s => { const W = s.col, L = leavesModel(s), E2 = effects(s), mx = Math.max(...E2.rows.map(r => Math.abs(r.dt)), 1e-9), i0 = Math.min(L.pts.length - 1, Math.round(W.t / 0.5)); c.show(shown(s, W, { ghost: L.pts[i0][1], half: MARK }));
         TILES.forEach((t, i) => { const want = s.pull && s.pull.k === t[0] ? s.pull.v : s.p[t[0]] ? 0 : 1; k[i] += (want - k[i]) * 0.4; TL[i][0].position.set(TX(i), TY - 0.055 * k[i], 0); TL[i][0].rotation.set(0, 0, 0.16 * k[i]); const r = E2.rows.find(q => q.k === t[1]); TL[i][1].scale.z = s.tried[t[1]] ? Math.max(0.0012, Math.abs(r.dt) / mx * 0.118) : 0.0012; TL[i][1].material.color.set(k[i] > 0.5 ? '#9AA3AD' : '#2FBF71'); TL[i][1].material.emissiveIntensity = k[i] > 0.5 ? 0 : 0.25; });
         b.paint([Math.floor(W.t * 2), L.key].join(), (x, w, h) => { x.fillStyle = '#0B1420'; x.fillRect(0, 0, w, h); const x0 = 130, y0 = h - 110, x1 = w - 50, y1 = 110, tm = Math.max(E2.t0 * 1.35, L.stall || 0) * 1.04, X2 = t => x0 + t / tm * (x1 - x0), Y2 = q => y0 - q / 0.6 * (y0 - y1); text(x, 'LEVEL AGAINST TIME', x0, 52, '700 46px ' + SANS, '#9FC3E6'); x.strokeStyle = '#2C445C'; x.lineWidth = 3; x.fillStyle = '#9FB4CC'; for (let q = 0; q <= 60; q += 20) { x.beginPath(); x.moveTo(x0, Y2(q / 100)); x.lineTo(x1, Y2(q / 100)); x.stroke(); text(x, String(q), x0 - 18, Y2(q / 100), '600 42px ' + SANS, '#9FB4CC', 'right'); } text(x, 'cm', x0 - 18, y1 - 48, '600 38px ' + SANS, '#9FB4CC', 'right'); const st = [20, 50, 100, 200, 400].find(q => tm / q < 6) || 500; for (let q = 0; q < tm * 0.94; q += st) text(x, String(q), X2(q), y0 + 42, '600 42px ' + SANS, '#9FB4CC', 'center'); text(x, 's', x1, y0 + 42, '600 42px ' + SANS, '#9FB4CC', 'right');
-          x.fillStyle = '#F4F1E8'; const D = s.data, sk = Math.max(1, Math.ceil(D.length / 90)); D.forEach((q, j) => { if (j % sk) return; x.beginPath(); x.arc(X2(q.t), Y2(q.h), 8, 0, TAU); x.fill(); }); x.strokeStyle = '#39E4FF'; x.lineWidth = 9; x.beginPath(); L.pts.forEach((q, j) => j ? x.lineTo(X2(q[0]), Y2(q[1])) : x.moveTo(X2(q[0]), Y2(q[1]))); x.stroke(); text(x, 'model', x1 - 330, 52, '700 44px ' + SANS, '#39E4FF'); text(x, 'sensor', x1 - 150, 52, '700 44px ' + SANS, '#F4F1E8'); }); };
+          x.fillStyle = '#F4F1E8'; const D = s.data, sk = Math.max(1, Math.ceil(D.length / 90)); D.forEach((q, j) => { if (j % sk) return; x.beginPath(); x.arc(X2(q.t), Y2(q.h), 8, 0, TAU); x.fill(); }); x.strokeStyle = '#39E4FF'; x.lineWidth = 9; x.beginPath(); L.pts.forEach((q, j) => { if (q[0] > W.t + 0.25) return; j ? x.lineTo(X2(q[0]), Y2(q[1])) : x.moveTo(X2(q[0]), Y2(q[1])); }); x.stroke(); x.strokeStyle = '#FF5A4A'; x.lineWidth = 4; x.setLineDash([18, 14]); x.beginPath(); x.moveTo(x0, Y2(MARK)); x.lineTo(x1, Y2(MARK)); x.stroke(); x.setLineDash([]); [[L.mark, '#39E4FF', 1], [E2.t0, '#F4F1E8', 0]].forEach(q => { if (W.t < q[0]) return; x.fillStyle = q[1]; x.beginPath(); x.arc(X2(q[0]), Y2(MARK), 17, 0, TAU); x.fill(); { const lf = q[2] === (L.mark <= E2.t0 ? 1 : 0); text(x, q[0].toFixed(1) + ' s', X2(q[0]) + (lf ? -24 : 16), Y2(MARK) + (lf ? 27 : -44), '700 46px ' + SANS, q[1], lf ? 'right' : 'left'); } }); text(x, 'model', x1 - 330, 52, '700 44px ' + SANS, '#39E4FF'); text(x, 'sensor', x1 - 150, 52, '700 44px ' + SANS, '#F4F1E8'); }); };
     }, { focus: [0.2, 0, 0.3], radius: 1.1, frame: [[-0.62, -0.27, 0], [0.94, 0.05, 0.84]], view: { theta: -1.53, phi: 0.19 } });
     phone(sc, nar, [[-0.44, -0.27, 0], [0.90, 0.05, 0.83]], 0.19); G3.draw(g, S, sc, { bg: BG });
     TILES.forEach((t, i) => { const v = S.pull && S.pull.k === t[0] ? S.pull.v : p[t[0]] ? 0 : 1; G3.handle(g, S, [TX(i) - 0.094, TY - 0.055 * v - 0.07, 0.020], 'tile:' + t[0], { r: nar ? 8 : 11 }); }); G3.handle(g, S, [CX - 0.05, CY - 0.045, PLAT + V.h0], 'h0', { r: nar ? 9 : 12 });
     const pc = d => Math.abs(d) < 0.001 ? '< 0.001 %' : (d >= 0 ? '+' : '−') + (Math.abs(d) >= 1 ? Math.abs(d).toFixed(1) : Math.abs(d).toPrecision(2)) + ' %', mh = mAt(V.t);
-    if (nar) S._inset = null; else inset(g, S, sc, { x: 14, y: g.h - 236, w: 176, h: 178 }, { theta: -1.5708, phi: 0.04, target: [CX + 0.066, CY, PLAT + 0.0105], dist: 0.115 }, 'hole ' + p.dmm.toFixed(1) + ' mm, jet ' + (p.dmm * Math.sqrt(V.q.dr.Cd || 0.61)).toFixed(1) + ' mm');
+    cutaway(g, S, nar ? { x: 8, y: 62, w: 118, h: 112 } : { x: 14, y: g.h - 246, w: 206, h: 188 }, p.dmm, p.dmm * Math.sqrt(V.q.dr.Cd || 0.61), nar);
     G3.labels(g, S, TILES.map((t, i) => { const r = X.rows.find(q => q.k === t[1]); return { at: [TX(i), TY - 0.055 * (p[t[0]] ? 0 : 1), 0.166], text: (nar ? ['jet', 'sticky', 'surface', 'evap.'][i] + ' ' : '') + (S.tried[t[1]] ? pc(r.dt) + (nar ? '' : ' time') : '?'), side: 't', colour: p[t[0]] ? '#8DF0AE' : '#C3CBD6' }; }).concat(nar ? [] : [{ at: [CX - 0.052, CY - 0.03, PLAT + mh], text: 'model says ' + (mh * 100).toFixed(1) + ' cm', side: 'l', colour: '#6FEBFF' }, { at: [CX + 0.054, CY - 0.02, PLAT + V.h], text: 'water ' + (V.h * 100).toFixed(1) + ' cm', side: 'r', colour: '#A9DAFF' }]), { avoid: S._inset ? [S._inset] : [] });
     const e = (lm.mark - X.t0) / X.t0 * 100, out = TILES.filter(t => !p[t[0]]).map(t => ({ vena: 'the narrowing jet', visc: 'stickiness', tension: 'surface pull', mEvap: 'evaporation' })[t[0]]), n = 4 - out.length;
-    K0.header(g, n === 4 ? 'All four effects are in the model. It says ' + (mh * 100).toFixed(1) + ' cm; the water is at ' + (V.h * 100).toFixed(1) + ' cm' : 'Without ' + (out.length > 2 ? out.length + ' effects' : out.join(' and ')) + ' the model reaches the 5 cm mark ' + (Math.abs(e) < 0.05 ? 'at the right moment' : Math.abs(e).toFixed(1) + ' % ' + (e < 0 ? 'too soon' : 'too late')) + (Math.abs(e) < 2 ? ': the answer hardly changes' : ': that one matters'),
-      'pull a block out by its ring to drop that effect from the model · its tube then shows how much the answer changes · cyan ring = the model’s level now');
+    const fin = raced(S), D = Math.abs(lm.mark - X.t0), who = out.length > 2 ? out.length + ' effects' : out.join(' and ');
+    K0.header(g, n === 4 ? (fin ? 'All four effects are in the model, and it reached the mark with the water' : 'All four effects are in the model: it says ' + (mh * 100).toFixed(1) + ' cm, the water is at ' + (V.h * 100).toFixed(1) + ' cm') : !fin ? 'Without ' + who + ': which gets to the 5 cm mark first, the model or the water?' : 'Without ' + who + ' the model ' + (D < 0.05 ? 'still arrives with the water: leave it out if you like' : 'arrives ' + D.toFixed(1) + ' s too ' + (e < 0 ? 'soon' : 'late') + ', ' + Math.abs(e).toFixed(1) + ' %' + (Math.abs(e) < 2 ? ': the answer hardly changes' : ': that one matters')),
+      n === 4 ? 'pull one block out by its ring to drop that effect, and the race to the red mark starts again' : n < 3 ? 'put a block back to test each effect on its own' : fin ? 'its tube now shows how much the answer changed · push the block back in, then pull out the next' : 'cyan ring = the model’s level · its tube fills when both have reached the red mark');
   }
 
   /* ---------------- revise: fit, look at what is left over, revise, test ---------------- */
   const KEYS = [['const', 'STEADY', 'flow never changes'], ['prop', 'FADING', 'half deep, half flow'], ['sqrt', 'SQUARE ROOT', 'half deep, 0.7 flow']], KX = i => 0.05 + i * 0.275, KY = -0.215;
   function drawRevise(S, g) {
     const p = S.p, K0 = kit(), G3 = window.GL3, V = S.col, nar = g.w < K0.NARROW, A = window.A3_6A, F = fittedNow(S);
-    const sc = G3.scene(S, 'revise' + p.dmm, K => {
+    const sc = G3.scene(S, 'revise' + p.dmm + (nar ? 'n' : ''), K => {
       K.lab({ w: 2.3, d: 0.95, at: [0, -0.03, 0] }); const c = A.drainColumn(K, { at: [CX, CY, 0], d: p.dmm, tap: true, collar: true }), b = A.board(K, 0.90, 0.56, { at: [0.47, 0.235, 0], z: 0.225, monitor: true, tilt: -0.05, px: 1600 }); K.cable([[CX + 0.03, CY + 0.02, PLAT + 0.68], [CX + 0.10, 0.12, 0.88], [0.0, 0.25, 0.80], [0.1, 0.26, 0.6]], '#20262E');
-      const kb = K.group({ at: [KX(1), KY, 0.004], rot: [0.62, 0, 0] }); K.box([0.86, 0.098, 0.020], 'plastic', { in: kb, at: [0, 0, 0.030], m: { color: '#2A313B' }, bevel: 0.006 }); [-0.38, 0.38].forEach(q => K.box([0.02, 0.05, 0.05], 'castIron', { at: [KX(1) + q, KY + 0.02, 0.024] })); K.keep(kb, 0.85, 0.09, 0.09); const ks = KEYS.map((q, i) => { const u = K.group({ in: kb, at: [KX(i) - KX(1), 0, 0.040] }), m = K.box([0.262, 0.078, 0.016], 'plastic', { in: u, at: [0, 0, 0.006], m: { color: '#E9E6DE', emissive: '#39E4FF', emissiveIntensity: 0 }, bevel: 0.005 }), s = K.screen(0.196, 0.068, { in: u, at: [0.031, 0, 0.0144], px: 760, clear: true }); s.paint(q[1], (x, w, h) => { text(x, q[1], w / 2, h * 0.34, '700 92px ' + SANS, '#17212C', 'center'); text(x, q[2], w / 2, h * 0.74, '600 72px ' + SANS, '#3C4A59', 'center'); }); return [u, m]; });
+      const kb = K.group({ at: [KX(1), KY, 0.004], rot: [0.62, 0, 0] }); K.box([0.86, 0.098, 0.020], 'plastic', { in: kb, at: [0, 0, 0.030], m: { color: '#2A313B' }, bevel: 0.006 }); [-0.38, 0.38].forEach(q => K.box([0.02, 0.05, 0.05], 'castIron', { at: [KX(1) + q, KY + 0.02, 0.024] })); K.keep(kb, 0.85, 0.09, 0.09); const ks = KEYS.map((q, i) => { const u = K.group({ in: kb, at: [KX(i) - KX(1), 0, 0.040] }), m = K.box([0.262, 0.078, 0.016], 'plastic', { in: u, at: [0, 0, 0.006], m: { color: '#E9E6DE', emissive: '#39E4FF', emissiveIntensity: 0 }, bevel: 0.005 }), s = K.screen(0.196, 0.068, { in: u, at: [0.031, 0, 0.0144], px: 760, clear: true }); s.paint(q[1], (x, w, h) => { if (nar) { let z = 170; do { x.font = '700 ' + z + 'px ' + SANS; } while (x.measureText(q[1]).width > w * 0.97 && (z -= 4) > 60); text(x, q[1], w / 2, h * 0.52, '700 ' + z + 'px ' + SANS, '#17212C', 'center'); return; } text(x, q[1], w / 2, h * 0.34, '700 92px ' + SANS, '#17212C', 'center'); text(x, q[2], w / 2, h * 0.74, '600 72px ' + SANS, '#3C4A59', 'center'); }); return [u, m]; });
       return s => { const W = s.col, f = fittedNow(s), val = s.p.validate, tr = testRun(s), at = t => f ? tr ? tr.at(t) : f.pred(t) + COL.zo : null; const mg = at(W.t); c.show(shown(s, W, { ghost: mg != null ? clamp(mg, 0, COL.H) : null })); KEYS.forEach((q, i) => { const on = s.p.fam === q[0]; ks[i][0].position.z = on ? 0.034 : 0.040; ks[i][1].material.color.set(on ? '#8FEFFF' : '#E9E6DE'); ks[i][1].material.emissiveIntensity = on ? 0.25 : 0; });
         b.paint([Math.floor(W.t * 2), s.p.fam, val, s.p.qv, s.p.resid].join(), (x, w, h) => { x.fillStyle = '#0B1420'; x.fillRect(0, 0, w, h); const D = s.data, res = s.p.resid, x0 = 130, x1 = w - 40, y1 = 105, y0 = res ? h * 0.62 : h - 90, tm = Math.max(40, D.length ? D[D.length - 1].t * 1.12 : 0), hm = val ? 0.6 : Math.max(0.2, Math.ceil(W.h0 * 10) / 10), X2 = t => x0 + t / tm * (x1 - x0), Y2 = q => y0 - clamp(q / hm, -0.05, 1.08) * (y0 - y1);
           text(x, val ? 'TEST RUN: TAP ON' : 'LEVEL, cm', x0, 50, '700 48px ' + SANS, '#9FC3E6'); text(x, 'model', x1 - 340, 50, '700 46px ' + SANS, '#39E4FF'); text(x, 'sensor', x1 - 160, 50, '700 46px ' + SANS, '#F4F1E8'); x.strokeStyle = '#2C445C'; x.lineWidth = 3; for (let q = 0; q <= hm + 1e-9; q += hm > 0.35 ? 0.2 : 0.1) { x.beginPath(); x.moveTo(x0, Y2(q)); x.lineTo(x1, Y2(q)); x.stroke(); text(x, (q * 100).toFixed(0), x0 - 18, Y2(q), '600 44px ' + SANS, '#9FB4CC', 'right'); }
           const st = [10, 20, 50, 100, 200].find(q => tm / q < 7) || 200; for (let q = 0; q < tm * 0.97; q += st) text(x, q + (q ? '' : ' s'), X2(q), (res ? h - 40 : y0 + 44), '600 42px ' + SANS, '#9FB4CC', 'center'); const sk = Math.max(1, Math.ceil(D.length / 130)); x.fillStyle = '#F4F1E8'; D.forEach((q, j) => { if (j % sk) return; x.beginPath(); x.arc(X2(q.t), Y2(q.h), 8, 0, TAU); x.fill(); }); if (f) { x.strokeStyle = '#39E4FF'; x.lineWidth = 8; x.beginPath(); for (let j = 0; j <= 160; j++) { const t = tm * j / 160, q = at(t); j ? x.lineTo(X2(t), Y2(q)) : x.moveTo(X2(t), Y2(q)); } x.stroke(); }
-          if (res) { const c0 = h * 0.79, sco = val ? tr : f, okk = sco && (val ? sco.rms < 0.012 : sco.random), mm = sco ? Math.max(4, sco.rms * 2600) : 10, ys = q => c0 - clamp(q * 1000 / mm, -1, 1) * h * 0.105; text(x, 'LEFT OVER (sensor − model), mm', x0, h * 0.675, '700 42px ' + SANS, okk ? '#7CF0B0' : '#FFB27A'); x.strokeStyle = '#3E5B78'; x.lineWidth = 3; x.beginPath(); x.moveTo(x0, c0); x.lineTo(x1, c0); x.stroke(); text(x, '+' + mm.toFixed(0), x0 - 18, ys(mm / 1000), '600 38px ' + SANS, '#9FB4CC', 'right'); text(x, '−' + mm.toFixed(0), x0 - 18, ys(-mm / 1000), '600 38px ' + SANS, '#9FB4CC', 'right'); if (f) D.forEach((q, j) => { if (j % sk || (!val && q.h - COL.zo <= FIT_FROM)) return; const e = q.h - at(q.t); x.fillStyle = okk ? '#7CF0B0' : '#FFB27A'; x.fillRect(X2(q.t) - 4, Math.min(c0, ys(e)), 8, Math.max(3, Math.abs(ys(e) - c0))); }); } }); };
+          if (res) { const c0 = h * 0.79, sco = val ? tr : f, lc = sco ? SAYS[val ? testSays(sco) : sco.random ? 'noise' : 'pattern'][2] : '#FFB27A', mm = sco ? Math.max(4, sco.rms * 2600) : 10, ys = q => c0 - clamp(q * 1000 / mm, -1, 1) * h * 0.105; text(x, 'LEFT OVER (sensor − model), mm', x0, h * 0.675, '700 42px ' + SANS, lc); x.strokeStyle = '#3E5B78'; x.lineWidth = 3; x.beginPath(); x.moveTo(x0, c0); x.lineTo(x1, c0); x.stroke(); text(x, '+' + mm.toFixed(0), x0 - 18, ys(mm / 1000), '600 38px ' + SANS, '#9FB4CC', 'right'); text(x, '−' + mm.toFixed(0), x0 - 18, ys(-mm / 1000), '600 38px ' + SANS, '#9FB4CC', 'right'); if (f) D.forEach((q, j) => { if (j % sk || (!val && q.h - COL.zo <= FIT_FROM)) return; const e = q.h - at(q.t); x.fillStyle = lc; x.fillRect(X2(q.t) - 4, Math.min(c0, ys(e)), 8, Math.max(3, Math.abs(ys(e) - c0))); }); } }); };
     }, { focus: [0.2, 0, 0.3], radius: 1.1, frame: [[-0.55, -0.27, 0], [0.96, 0.05, 0.85]], view: { theta: -1.53, phi: 0.19 } });
     phone(sc, nar, [[-0.44, -0.27, 0], [0.92, 0.05, 0.84]], 0.19); G3.draw(g, S, sc, { bg: BG });
     KEYS.forEach((q, i) => G3.handle(g, S, [KX(i) - 0.118, KY - 0.035, 0.044], 'fam:' + q[0], { r: nar ? 8 : 10 })); G3.handle(g, S, [CX - 0.05, CY - 0.045, PLAT + V.h0], 'h0', { r: nar ? 9 : 12 }); const kq = clamp(V.q.qin / 5e-5, 0, 1) * 1.35, tv = [CX - 0.13 - 0.045 * Math.cos(kq), CY + 0.022, 0.50 + 0.045 * Math.sin(kq)]; G3.handle(g, S, tv, 'tapv', { r: nar ? 9 : 12 });
     if (!nar) G3.labels(g, S, [{ at: tv, r: 11, text: p.validate ? 'tap ' + p.qv.toFixed(1) + ' L/min' : 'tap shut', sub: p.validate ? null : 'lift it to test the model', side: 'l', colour: '#9CCBF7' }, { at: [CX - 0.05, CY - 0.045, PLAT + V.h0], r: 11, text: 'start ' + p.h0 + ' cm', side: 'l', colour: '#FFB3AC' }]);
-    const hs = steadyLevel(p.dmm, p.qv / 60000, ALL), nm = { const: 'steady', prop: 'fading', sqrt: 'square-root' }[p.fam], mm = F ? (F.rms * 1000).toFixed(1) : '', T2 = testRun(S); let vq = null; if (p.validate && F && p.fam !== 'const') { const pr = predictWith(F, V.h0 - COL.zo, p.qv / 60000 / V.A, 600); vq = pr[pr.length - 1][1] + COL.zo; }
-    K0.header(g, !F ? 'Collecting readings: the sensor takes two a second' : p.validate && Math.abs(V.q.dhdt) > 1.2e-4 && V.h < COL.H - 0.002 ? 'New test, tap on: the ' + nm + ' model says ' + (vq == null ? 'the level will never settle' : 'it will settle at ' + (vq * 100).toFixed(0) + ' cm') + '. The column is at ' + (V.h * 100).toFixed(1) + ' cm' : p.validate ? (vq == null ? 'New test, tap on: the steady model never settles, but the real column does, at ' + (hs * 100).toFixed(0) + ' cm' : 'New test, tap on: the ' + nm + ' model says it settles at ' + (vq * 100).toFixed(0) + ' cm; the column settles at ' + (hs > COL.H ? 'the brim' : (hs * 100).toFixed(0) + ' cm')) : F.random && p.fam !== 'sqrt' && V.stall == null ? 'So far the ' + nm + ' model fits to ' + mm + ' mm. Let the run go on before you trust it' : F.random ? 'The ' + nm + ' model misses by only ' + mm + ' mm, and what is left over is just noise' : 'The ' + nm + ' model misses by ' + mm + ' mm, and what is left over makes a pattern: revise it',
-      p.validate ? 'it misses this new run by ' + (T2 ? (T2.rms * 1000).toFixed(0) : '…') + ' mm so far · a model earns trust on a run it has not seen · press another key to compare' : (F ? S.data.length + ' readings · ' + FAMILY[p.fam].law + ' · ' : '') + 'press a key to choose a model · then lift the tap to test it on a new run');
+    const hs = steadyLevel(p.dmm, p.qv / 60000, ALL), nm = { const: 'steady', prop: 'fading', sqrt: 'square-root' }[p.fam], mm = F ? (F.rms * 1000).toFixed(1) : '', T2 = testRun(S); let vq = '…'; if (p.validate && T2) { const y = T2.pr[Math.min(T2.pr.length - 1, 8000)][1] + COL.zo; vq = y > COL.H - 0.003 ? 'fill to the brim' : y < COL.zo + 0.004 ? 'run empty' : 'settle at ' + (y * 100).toFixed(0) + ' cm'; } const real = hs > COL.H ? 'fills to the brim' : 'settles at ' + (hs * 100).toFixed(0) + ' cm', still = p.validate && V.t > endOf(p).t;
+    K0.header(g, !F ? 'Collecting readings: the sensor takes two a second' : p.validate ? 'New test, tap on: the ' + nm + ' model says it will ' + vq + '. ' + (still ? 'The column ' + real : 'The column is at ' + (V.h * 100).toFixed(1) + ' cm') : F.random && p.fam !== 'sqrt' && V.stall == null ? 'So far the ' + nm + ' model fits to ' + mm + ' mm. Let the run go on before you trust it' : F.random ? 'The ' + nm + ' model misses by only ' + mm + ' mm, and what is left over is just noise' : 'The ' + nm + ' model misses by ' + mm + ' mm, and what is left over makes a pattern: revise it',
+      p.validate ? 'it misses this new run by ' + (T2 ? (T2.rms * 1000).toFixed(0) : '…') + ' mm' + (T2 && testSays(T2) === 'small' ? ', mostly on one side: not perfect, but good enough to say where the water settles' : ' so far · a model earns trust on a run it has not seen') + ' · press another key to compare' : (F ? S.data.length + ' readings · ' + FAMILY[p.fam].law + ' · ' : '') + 'press a key to choose a model · then lift the tap to test it on a new run');
   }
 
   function drawStage(S, g) { ({ why: drawTown, diagram: drawDiagram, scale: drawScale, leaves: drawLeaves, revise: drawRevise })[S.p.setup](S, g); }
+
+  /* where the bench run ends (cm level it goes to) and how long it takes to get within 3 mm of it, from
+     the apparatus itself in half-second steps: the verdict and the playing speed both come from here */
+  const ENDS = {}, NICE = [1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 25, 30, 40, 50, 60];
+  function endOf(p) {
+    const fl = valves(p), Q = qinOf(p), key = [p.dmm, p.h0, Q, fl.tap, fl.drain, fl.leak, fl.evap].join('|'); if (ENDS[key]) return ENDS[key];
+    const V = vessel(1, p.dmm, p.h0 / 100), dt = 0.5, H = [V.h]; let t = 0, over = false;
+    while (t < 8000) { const a = flowsOf(V, V.h, ALL, fl, Q), b = flowsOf(V, clamp(V.h + a.dhdt * dt / 2, 0, V.H), ALL, fl, Q); if (a.over > 0) { over = true; break; } if (Math.abs(a.dhdt) < 1e-6) break; V.h = clamp(V.h + b.dhdt * dt, 0, V.H); t += dt; H.push(V.h); }
+    let i = H.length - 1; while (i > 0 && Math.abs(H[i - 1] - V.h) < 0.003) i--;
+    return (ENDS[key] = { h: V.h, t: i * dt, over });
+  }
 
   /* ---------------- the student's hands ---------------- */
   function onDrag(S, e) {
@@ -484,21 +513,27 @@
   }
 
   /* ---------------- predict first, then words (GL3_GUIDE §7) ---------------- */
-  /* how much faster than life each bench run is played, so that what it teaches takes 10 to 25 s */
-  const fasterOf = p => ({ diagram: 14, scale: 3, leaves: 5, revise: p.validate ? 16 : 6 })[p.setup] || 1;
+  /* how much faster than life each bench run is played: from how long this very run will take, so that
+     what it teaches takes about 10 to 20 s whatever the hole and the start level */
+  const RATES = {};
+  function fasterOf(q) {
+    const p = Object.assign({}, BASE, q), key = [p.setup, p.dmm, p.h0, p.validate, p.setup === 'diagram' ? [p.tap, p.qin, p.drain, p.leak, p.evap] : p.setup === 'scale' ? p.model : p.qv].join('|'); if (RATES[key]) return RATES[key]; if (p.setup === 'why') return 1;
+    const want = p.setup === 'diagram' ? endOf(p).t / 15 : p.setup === 'scale' ? halfTime(p.dmm, 0.5, ALL) / 14 : p.setup === 'leaves' ? markTime(p.dmm, p.h0 / 100, ALL) / 10 : p.validate ? endOf(p).t / 16 : drainTime(p.dmm, p.h0 / 100, ALL) / 20;
+    return (RATES[key] = p.setup === 'diagram' && want < 1 ? 5 : NICE.reduce((a, b) => Math.abs(Math.log(b / Math.max(want, 1))) < Math.abs(Math.log(a / Math.max(want, 1))) ? b : a));
+  }
   const PREDICT = {
-    why: { about: S => S.p.pop + '|' + S.p.saving, ask: S => 'The pump that fills the tower has failed at 18:00. ' + S.p.pop.toLocaleString('en') + ' people keep using water. When will the taps run dry?', options: [{ v: 0, label: 'Before 22:00' }, { v: 1, label: '22:00 to 02:00' }, { v: 2, label: '02:00 to 06:00' }, { v: 3, label: 'Later than that' }], answer: S => S.tw.dry == null ? 3 : S.tw.dry < 4 ? 0 : S.tw.dry < 8 ? 1 : S.tw.dry < 12 ? 2 : 3, done: S => S.tw.dry != null || S.tw.t >= 15.9,
+    why: { about: S => S.p.pop + '|' + S.p.saving, ask: S => 'The pump that fills the tower has failed at 18:00. ' + S.p.pop.toLocaleString('en') + ' people keep using water. When will the taps run dry?', options: [{ v: 0, label: 'Before 23:00' }, { v: 1, label: '23:00 to 01:00' }, { v: 2, label: '01:00 to 03:00' }, { v: 3, label: 'After 03:00' }], answer: S => S.tw.dry == null ? 3 : S.tw.dry < 5 ? 0 : S.tw.dry < 7 ? 1 : S.tw.dry < 9 ? 2 : 3, done: S => S.tw.dry != null || S.tw.t >= 15.9,
       now: 'Set the gold hand to your exact time, then compare it with the model and the town.', why: S => { const m = modelOf(S).dry; return (S.tw.dry != null ? 'It ran dry at ' + clockOf(S.tw.dry) + '. ' : '') + (m != null ? 'The model said ' + clockOf(m) + ' at the start, before anyone had to go thirsty. That is why we build models.' : ''); } },
     diagram: { about: S => [S.p.tap ? S.p.qin : 0, S.p.drain, S.p.leak, S.p.h0, S.p.dmm].join('|'),
       ask: S => 'The water starts ' + S.p.h0 + ' cm deep. ' + (S.p.tap ? 'The tap lets in ' + S.p.qin.toFixed(1) + ' litres a minute' : 'The tap is shut') + (S.p.drain ? ' and a ' + S.p.dmm + ' mm hole lets water out' : ' and the hole at the bottom is shut') + (S.p.leak ? ', with a small leak at 30 cm' : '') + '. If you wait, what will the level do?',
       options: [{ v: 'empty', label: 'Fall to the bottom' }, { v: 'settle', label: 'Change, then settle at a new level' }, { v: 'over', label: 'Rise to the brim' }, { v: 'same', label: 'Stay where it is' }],
-      answer: S => S.col.h > COL.H - 0.002 ? 'over' : S.col.h < COL.zo + 0.006 ? 'empty' : Math.abs(S.col.h - S.p.h0 / 100) < 0.005 ? 'same' : 'settle', done: S => S.col.t > 5 && (Math.abs(S.col.q.dhdt) < 6e-5 || S.col.h > COL.H - 0.002),
+      answer: S => { const e = endOf(S.p); return e.over ? 'over' : e.h < COL.zo + 0.006 ? 'empty' : Math.abs(e.h - S.p.h0 / 100) < 0.003 ? 'same' : 'settle'; }, done: S => S.col.t > 3 * fasterOf(S.p) && (endOf(S.p).over ? S.col.q.over > 0 : Math.abs(S.col.h - endOf(S.p).h) < 0.003),
       now: 'Watch the arrows on the board. Then turn the board over: the flowchart shows the steps the model repeats.',
-      why: S => { const w = PREDICT.diagram.answer(S), cm = (S.col.h * 100).toFixed(0) + ' cm'; return w === 'over' ? 'More came in than could get out, even with the column full, so the water rose to the brim.' : w === 'empty' ? 'More went out than came in all the way down, so the column emptied to the hole.' : w === 'same' ? 'The flow in and the flow out were already equal, so nothing built up and nothing ran down.' : 'It stopped at ' + cm + ', where the flow in equals the flow out. Less depth pushes the water out more slowly, so the two flows meet.'; } },
+      why: S => { const w = PREDICT.diagram.answer(S), cm = (endOf(S.p).h * 100).toFixed(0) + ' cm'; return w === 'over' ? 'More came in than could get out, so the water rose to the brim. Now it spills over as fast as it fills.' : w === 'empty' ? 'More went out than came in all the way down, so the column emptied to the hole.' : w === 'same' ? 'The flow in and the flow out were already equal, so nothing built up and nothing ran down.' : 'It stopped at ' + cm + ', where the flow in equals the flow out. Less depth pushes the water out more slowly, so the two flows meet.'; } },
     scale: { about: S => S.p.model + '|' + S.p.dmm, ask: S => 'The copy is ' + S.p.model + ' times smaller in every way. Both start together. How much sooner will the copy be half empty?', options: S => [{ v: 'M', label: S.p.model + ' times sooner' }, { v: 'R', label: 'Sooner, but not ' + S.p.model + ' times' }, { v: 'S', label: 'Both at the same time' }, { v: 'N', label: 'It will never get there' }], answer: S => S.mini.half == null ? 'N' : S.col.half / S.mini.half > 0.85 * S.p.model ? 'M' : S.col.half / S.mini.half < 1.08 ? 'S' : 'R', done: S => S.mini && ((S.col.half != null && S.mini.half != null) || (S.mini.stall != null && S.mini.half == null && S.col.half != null)),
       why: S => S.mini.half == null ? 'Water clings to a tiny hole. That pull does not shrink with the copy, so the copy stopped.' : 'It was only ' + (S.col.half / S.mini.half).toFixed(1) + ' times sooner. The copy is less deep, so its jet is slower too. Time does not shrink like length.' },
     leaves: { ask: 'The model holds four real effects. Which one will spoil the model most if you leave it out?', options: [{ v: 'vena', label: 'The jet narrows' }, { v: 'visc', label: 'The water is a little sticky' }, { v: 'tension', label: 'The surface pulls' }, { v: 'evap', label: 'Water dries up' }], answer: S => effects(S).rows.reduce((a, b) => Math.abs(b.dt) > Math.abs(a.dt) ? b : a).k, done: S => Object.keys(S.tried || {}).length >= 4 && !S.pull,
-      now: 'Pull out each block in turn. Its tube fills to show how much the answer changes.', why: S => { const R = effects(S).rows.slice().sort((a, b) => Math.abs(b.dt) - Math.abs(a.dt)), N = { vena: 'the narrowing jet', visc: 'the stickiness of water', tension: 'the pull of the surface', evap: 'evaporation' }, q = v => Math.abs(v) < 0.1 ? 'less than 0.1 %' : Math.abs(v).toFixed(Math.abs(v) < 10 ? 1 : 0) + ' %'; return 'Leaving out ' + N[R[0].k] + ' changes the time to reach the mark by ' + q(R[0].dt) + '. Next comes ' + N[R[1].k] + ', with ' + q(R[1].dt) + '. A good model keeps what matters and leaves out the rest on purpose.'; } },
+      now: 'Pull out one block, watch the race to the red mark, then push it back and try the next.', why: S => { const R = effects(S).rows.slice().sort((a, b) => Math.abs(b.dt) - Math.abs(a.dt)), N = { vena: 'the narrowing jet', visc: 'the stickiness of water', tension: 'the pull of the surface', evap: 'evaporation' }, q = v => Math.abs(v) < 0.1 ? 'less than 0.1 %' : Math.abs(v).toFixed(Math.abs(v) < 10 ? 1 : 0) + ' %'; return 'Leaving out ' + N[R[0].k] + ' changes the time to reach the mark by ' + q(R[0].dt) + '. Next comes ' + N[R[1].k] + ', with ' + q(R[1].dt) + '. A good model keeps what matters and leaves out the rest on purpose.'; } },
     revise: { ask: 'Three models want to describe this falling level. Which will leave only random noise when you compare it with the sensor?', options: [{ v: 'const', label: 'Steady: the flow never changes' }, { v: 'prop', label: 'Fading: half as deep, half the flow' }, { v: 'sqrt', label: 'Square root: half as deep, 0.7 of the flow' }, { v: 'all', label: 'More than one of them' }, { v: 'none', label: 'None of them' }], answer: S => { const w = ['const', 'prop', 'sqrt'].filter(f => { const F = fit(f, S.p.validate ? calibration(S).data : S.data, COL.zo); return F && F.random; }); return w.length > 1 ? 'all' : w[0] || 'none'; }, done: S => S.col.stall != null && S.p.fam === 'sqrt' && !S.p.validate, now: 'Press each key while the column drains and look at what is left over.', why: S => PREDICT.revise.answer(S) === 'all' ? 'This run was too short to tell them apart. Start from a higher level and try again.' : 'A bend in what is left over means the shape is wrong. Only the square-root model leaves no pattern. Now lift the tap and test it on a new run.' }
   };
   /* a verdict, once reached, stands until the question changes */
@@ -509,7 +544,7 @@
   });
   const PLAIN = {
     why: 'water left = full tower − everything the town has used so far. The model adds up the town’s use one minute at a time.',
-    diagram: S => 'change in the stock each second = flow in − all the flows out. Now: <b>' + (S.col.q.qin * 1e6).toFixed(1) + '</b> − <b>' + ((S.col.q.dr.Q + S.col.q.lk.Q + S.col.q.ev) * 1e6).toFixed(1) + '</b> mL.',
+    diagram: S => 'change in the stock each second = flow in − all the flows out. Now: <b>' + (S.col.q.qin * 1e6).toFixed(1) + '</b> − <b>' + ((S.col.q.dr.Q + S.col.q.lk.Q + S.col.q.ev + S.col.q.over) * 1e6).toFixed(1) + '</b> mL.',
     scale: 'The deeper the water, the faster it is pushed out. A copy is less deep, so its water leaves more slowly, and time shrinks less than length does.',
     leaves: 'A model is simpler than the real thing on purpose. Leave something out if your answer hardly changes. Keep it if the answer does.',
     revise: 'left over = what the sensor read − what the model said. If that looks random, the model has the right shape. If it bends, change the model.'
@@ -536,7 +571,7 @@
     Kk.draw(P);
     const ctx = g.ctx;
     P.clip(() => {
-      if (p.setup === 'leaves') { const lm = leavesModel(S); P.line(lm.pts.map(q => [q[0], q[1] * 100]), '#FFD36B', 2); }
+      if (p.setup === 'leaves') { const lm = leavesModel(S); P.line(lm.pts.filter(q => q[0] <= V.t + 0.25).map(q => [q[0], q[1] * 100]), '#FFD36B', 2); }
       if (p.setup === 'revise' && fittedNow(S)) {
         const F = fittedNow(S);
         if (p.validate) P.line(testRun(S).pr.filter(q => q[0] <= tEnd).map(q => [q[0], (q[1] + COL.zo) * 100]), '#FFD36B', 2);
@@ -554,8 +589,8 @@
   function towerPlot(S, g) {
     const K = kit(), p = S.p, tw = S.tw, m = modelOf(S);
     const Kk = K.plotKey(g, [{ c: '#9FF0FF', label: 'the model, made at 18:00' }, { c: '#FFD27A', label: 'the real tower' }]);
-    const P = g.Plot({ xmin: 0, xmax: 12, ymin: 0, ymax: 100, pad: { t: Kk.t }, xlabel: 'clock', ylabel: 'water in the tower, %',
-      xticks: [0, 2, 4, 6, 8, 10, 12], xfmt: v => clockOf(v), yfmt: v => v.toFixed(0) }).frame();
+    const P = g.Plot({ xmin: 0, xmax: 14, ymin: 0, ymax: 100, pad: { t: Kk.t }, xlabel: 'clock', ylabel: 'water in the tower, %',
+      xticks: [0, 2, 4, 6, 8, 10, 12, 14], xfmt: v => clockOf(v), yfmt: v => v.toFixed(0) }).frame();
     Kk.draw(P);
     P.clip(() => {
       if (S.ta) P.line(m.pts.map(q => [q[0], 100 * q[1] / TOWER_V]), '#9FF0FF', 2, [6, 4]); else P.tag(6, 50, 'the model’s answer waits for yours', g.theme['text-3'], 'center');
@@ -569,11 +604,11 @@
     const K = kit(), p = S.p, t = th(g), ctx = g.ctx;
     if (p.setup === 'why') {
       const Kk = K.plotKey(g, [{ c: '#FFD27A', label: 'what the town uses' }, { c: '#9FF0FF', label: 'what the model thinks it uses', dash: [6, 4] }]);
-      const P = g.Plot({ xmin: 0, xmax: 12, ymin: 0, ymax: Math.max(50, meanUse(p) * 2.2), pad: { t: Kk.t }, xlabel: 'clock', ylabel: 'm³ an hour',
-        xticks: [0, 2, 4, 6, 8, 10, 12], xfmt: v => clockOf(v), yfmt: v => v.toFixed(0) }).frame();
+      const P = g.Plot({ xmin: 0, xmax: 14, ymin: 0, ymax: Math.max(50, meanUse(p) * 2.2), pad: { t: Kk.t }, xlabel: 'clock', ylabel: 'm³ an hour',
+        xticks: [0, 2, 4, 6, 8, 10, 12, 14], xfmt: v => clockOf(v), yfmt: v => v.toFixed(0) }).frame();
       Kk.draw(P);
       const A = [], B = [];
-      for (let x = 0; x <= 12; x += 0.1) { A.push([x, realUse(x, p)]); B.push([x, modelUse(x, p)]); }
+      for (let x = 0; x <= 14; x += 0.1) { A.push([x, realUse(x, p)]); B.push([x, modelUse(x, p)]); }
       P.clip(() => { P.area(A, 0, g.alpha('#FFD27A', 0.12)); P.line(A, '#FFD27A', 2); P.line(B, '#9FF0FF', 2, [6, 4]); P.vline(S.tw.t, g.alpha(t['text-2'], .5), [2, 3]); });
       ctx.save(); ctx.font = '500 9.5px "IBM Plex Mono",monospace'; ctx.fillStyle = t['text-2']; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
       ctx.fillText('the gap is the mains leaking: ' + (LEAKAGE * meanUse(p)).toFixed(0) + ' m³ an hour' + (p.leakModel ? ' — now in the model' : ' — not in the model'), P.x0 + 6, P.y1 + 4);
@@ -685,8 +720,8 @@
       { label: 'Flow in (tap)', value: (q.qin * 1e6).toFixed(1), unit: 'mL/s', hint: p.tap ? (p.qin).toFixed(1) + ' L/min on the meter' : 'tap closed' },
       { label: 'Out: the hole', value: (q.dr.Q * 1e6).toFixed(1), unit: 'mL/s', hint: 'jet at ' + q.dr.v.toFixed(2) + ' m/s' },
       { label: 'Out: the leak', value: (q.lk.Q * 1e6).toFixed(2), unit: 'mL/s', hint: p.leak ? (V.h > COL.leakZ ? 'water above the leak' : 'water below it: nothing') : 'taped over' },
-      { label: 'Evaporation', value: (q.ev * 1e9).toFixed(2), unit: 'µL/s', hint: p.evap ? 'off the surface' : 'lid on' },
-      { label: 'Level changes', value: (q.dhdt * 1000).toFixed(2), unit: 'mm/s', flag: q.dhdt > 0 ? 'ok' : '', hint: '(in − out) ÷ area' }
+      { label: 'Evaporation', value: (q.ev * 3.6e9).toFixed(1), unit: 'mL/h', hint: p.evap ? 'off the surface' : 'lid on' },
+      { label: 'Level changes', value: (q.dhdt * 1000).toFixed(2), unit: 'mm/s', flag: q.dhdt > 0 ? 'ok' : '', hint: q.over > 0 ? 'full: it spills as fast as it fills' : '(in − out) ÷ area' }
     ]);
     if (p.setup === 'scale') {
       const M = S.mini;
@@ -694,16 +729,16 @@
         { label: 'Copy scale', value: '1:' + M.s, hint: 'hole ' + (p.dmm / M.s).toFixed(2) + ' mm' },
         { label: 'Full half-time', value: V.half != null ? V.half.toFixed(1) : '—', unit: 's' },
         { label: 'Copy half-time', value: M.half != null ? M.half.toFixed(1) : M.stall != null ? 'never' : '—', unit: M.half != null ? 's' : '', flag: M.stall != null && M.half == null ? 'crit' : '' },
-        { label: 'Full ÷ copy', value: V.half != null && M.half != null ? (V.half / M.half).toFixed(2) : '—', flag: 'accent', hint: V.half != null && M.half != null ? '√' + M.s + ' = ' + Math.sqrt(M.s).toFixed(2) : 'how many times sooner the copy got there' },
+        { label: 'Full ÷ copy', value: V.half != null && M.half != null ? (V.half / M.half).toFixed(2) : '—', flag: 'accent', hint: V.half != null && M.half != null ? '√' + M.s + ' is ' + Math.sqrt(M.s).toFixed(2) + '; the water’s skin slows the small copy a little' : 'how many times sooner the copy got there' },
         { label: 'Water left hanging in the copy', value: M.stall != null ? ((M.h - M.zo) * 1000).toFixed(0) : '—', unit: M.stall != null ? 'mm' : '', hint: M.stall != null ? 'the pull of the surface at the hole holds it up' : 'the copy is still running' }
       ]);
     }
     if (p.setup === 'leaves') {
       const lm = leavesModel(S), X = effects(S);
       return base.concat([
-        { label: 'Model at the 5 cm mark', value: lm.mark.toFixed(1), unit: 's', flag: 'accent' },
+        { label: 'Model at the 5 cm mark', value: V.t >= lm.mark ? lm.mark.toFixed(1) : '—', unit: V.t >= lm.mark ? 's' : '', flag: 'accent', hint: V.t >= lm.mark ? '' : 'the model is still draining' },
         { label: 'Water at the 5 cm mark', value: V.h <= MARK ? X.t0.toFixed(1) : '—', unit: V.h <= MARK ? 's' : '', hint: V.h <= MARK ? 'read off the column' : 'the column is still draining' },
-        { label: 'Model error', value: V.h <= MARK ? ((lm.mark - X.t0) / X.t0 * 100).toFixed(1) : '—', unit: V.h <= MARK ? '%' : '', flag: V.h > MARK ? '' : Math.abs(lm.mark - X.t0) / X.t0 > 0.05 ? 'warn' : 'ok' },
+        { label: 'Model error', value: raced(S) ? ((lm.mark - X.t0) / X.t0 * 100).toFixed(1) : '—', unit: raced(S) ? '%' : '', flag: !raced(S) ? '' : Math.abs(lm.mark - X.t0) / X.t0 > 0.05 ? 'warn' : 'ok' },
         { label: 'The jet’s area', value: (100 * (q.dr.Cd || 0)).toFixed(0), unit: '% of the hole’s', hint: 'so it is ' + (p.dmm * Math.sqrt(q.dr.Cd || 0)).toFixed(1) + ' mm wide, from a ' + p.dmm + ' mm hole' },
         { label: 'Jet speed', value: q.dr.v.toFixed(2), unit: 'm/s', hint: 'range ' + (q.dr.v * Math.sqrt(2 * (PLAT + COL.zo) / G) * 100).toFixed(0) + ' cm' }
       ]);
@@ -711,10 +746,10 @@
     const F = fittedNow(S), T2 = testRun(S);
     return base.concat([
       { label: 'Model', value: FAMILY[p.fam].name, hint: FAMILY[p.fam].law },
-      { label: p.validate ? 'Misses the new run by' : 'Misses by', value: (p.validate ? T2 : F) ? ((p.validate ? T2 : F).rms * 1000).toFixed(1) : '—', unit: 'mm', flag: F ? ((p.validate ? T2 && T2.rms < 0.012 : F.random) ? 'ok' : 'warn') : '', hint: p.validate && F ? 'it missed the run it learned from by ' + (F.rms * 1000).toFixed(1) + ' mm' : 'a typical miss, reading by reading' },
-      { label: 'What is left over', value: F ? (F.random ? 'noise' : 'a pattern') : '—', flag: F ? (F.random ? 'ok' : 'warn') : '', hint: F ? (p.validate ? 'in the run it learned from' : F.runs + ' sign changes in ' + F.n + ' · the last 3 cm are left out') : '' },
+      { label: p.validate ? 'Misses the new run by' : 'Misses by', value: (p.validate ? T2 : F) ? ((p.validate ? T2 : F).rms * 1000).toFixed(1) : '—', unit: 'mm', flag: F ? ((p.validate ? T2 && T2.rms < GOOD : F.random) ? 'ok' : 'warn') : '', hint: p.validate && F ? 'it missed the run it learned from by ' + (F.rms * 1000).toFixed(1) + ' mm' : 'a typical miss, reading by reading' },
+      { label: 'What is left over', value: p.validate && T2 ? SAYS[testSays(T2)][0] : F ? (F.random ? 'noise' : 'a pattern') : '—', flag: p.validate && T2 ? SAYS[testSays(T2)][1] : F ? (F.random ? 'ok' : 'warn') : '', hint: F ? (p.validate ? (T2 && testSays(T2) === 'small' ? 'mostly on one side, but under 5 mm' : 'in this new run') : F.runs + ' sign changes in ' + F.n + ' · the last 3 cm are left out') : '' },
       { label: 'Predicts empty at', value: F ? (F.empty < Infinity ? F.empty.toFixed(0) : 'never') : '—', unit: F && F.empty < Infinity ? 's' : '', hint: 'with the tap shut' },
-      { label: 'Tap (the test)', value: p.validate ? p.qv.toFixed(1) : 'off', unit: p.validate ? 'L/min' : '', hint: p.validate ? Math.abs(V.q.dhdt) < 1.2e-4 ? 'the column has settled at ' + cm(V.h) + ' cm' : 'the column is still moving' : 'lift the tap to test the model on a new run' }
+      { label: 'Tap (the test)', value: p.validate ? p.qv.toFixed(1) : 'off', unit: p.validate ? 'L/min' : '', hint: p.validate ? V.t > endOf(p).t ? 'the column has settled at ' + cm(V.h) + ' cm' : 'the column is still moving' : 'lift the tap to test the model on a new run' }
     ]);
   }
   function equation(S) {
@@ -732,7 +767,7 @@
       if (fl.tap) terms.push(E.n(q.qin * 1e6, 'mL/s') + E.sub('tap'));
       if (fl.drain) terms.push(E.op('−') + ' ' + E.n(q.dr.Q * 1e6, 'mL/s') + E.sub('hole'));
       if (fl.leak) terms.push(E.op('−') + ' ' + E.n(q.lk.Q * 1e6, 'mL/s') + E.sub('leak'));
-      if (fl.evap) terms.push(E.op('−') + ' ' + E.n(q.ev * 1e6, 'mL/s') + E.sub('evaporation'));
+      if (fl.evap) terms.push(E.op('−') + ' ' + E.n(q.ev * 1e6, 'mL/s') + E.sub('evaporation')); if (q.over > 0) terms.push(E.op('−') + ' ' + E.n(q.over * 1e6, 'mL/s') + E.sub('over the brim'));
       return E.v('A') + '·' + E.v('dh/dt') + ' ' + E.op('=') + ' ' + (terms.length ? terms.join(' ') : '0') + ' ' + E.op('=') + ' ' + E.n(q.dhdt * V.A * 1e6, 'mL/s') +
         '<br><span style="font-size:12px;color:var(--text-3)">each arrow in the diagram is one term; ' + E.v('A') + ' = ' + (V.A * 1e4).toFixed(1) + ' cm², so the level moves ' + (q.dhdt * 1000).toFixed(3) + ' mm every second</span>';
     }
@@ -786,8 +821,8 @@
       { name: 'The 1:4 copy', params: preset({ setup: 'scale', model: 4 }) },
       { name: 'Too small: the 1:10 copy', params: preset({ setup: 'scale', model: 10 }) },
       { name: 'Leave out the narrowing jet', params: preset({ setup: 'leaves', vena: false }) },
-      { name: 'Fit a straight line and test it', params: preset({ setup: 'revise', fam: 'const' }) },
-      { name: 'The square-root law, tested with the tap on', params: preset({ setup: 'revise', fam: 'sqrt', validate: true, qv: 2 }) }
+      { name: 'Fit the steady model, then test it', params: preset({ setup: 'revise', fam: 'const' }) },
+      { name: 'The square-root model, tested with the tap on', params: preset({ setup: 'revise', fam: 'sqrt', validate: true, qv: 2 }) }
     ],
 
     controls: [
@@ -795,7 +830,7 @@
         { key: 'setup', type: 'select', label: 'Experiment', restructure: true, options: SETUPS, onChange: S => { Object.assign(S.p, BASE, { setup: S.p.setup }); } } ] },
       { group: 'The town', when: is('why'), items: [
         { key: 'guess', label: 'Your prediction: the taps run dry at', min: 0, max: 12, step: 0.25, fmt: v => clockOf(v) },
-        { key: 'pop', label: 'People the tower serves', min: 5000, max: 40000, step: 1000, fmt: v => v.toLocaleString('en'), restructure: true },
+        { key: 'pop', label: 'People the tower serves', min: 18000, max: 40000, step: 1000, fmt: v => v.toLocaleString('en'), restructure: true },
         { key: 'saving', type: 'toggle', label: 'Ask everyone to save water from 21:00', restructure: true },
         { key: 'leakModel', type: 'toggle', label: 'Put the leaking mains into the model' } ] },
       { group: 'The column', when: among('diagram', 'leaves', 'revise'), items: [
@@ -862,7 +897,7 @@
         working: 'Read the two arrows on the board. The tap always brings in 25 mL each second. The hole lets out less as the water gets shallower: ' +
           '40 mL a second at 29 cm, 25 mL a second near 12 cm. There in = out, so the level stops at about <b>12 cm</b>.' },
       { source: 'NGSS · physical and digital models',
-        q: 'The full column’s head falls to half in about 42 s. How long does the 1:4 copy take?',
+        q: 'The water above the full column’s hole falls to half its depth in about 42 s. How long does the 1:4 copy take?',
         params: preset({ setup: 'scale', model: 4 }),
         predict: { label: 'half-time', unit: 's', tol: 0.12 },
         measure: S => halfTime(S.p.dmm, 0.5 / 4, ALL, 4),
@@ -873,14 +908,14 @@
         params: preset({ setup: 'leaves', vena: false }),
         predict: { label: 'change', unit: '%', tol: 0.12 },
         measure: S => { const t0 = markTime(S.p.dmm, S.p.h0 / 100, ALL), t1 = markTime(S.p.dmm, S.p.h0 / 100, Object.assign({}, ALL, { vena: false })); return (t1 - t0) / t0 * 100; },
-        working: 'About <b>−39 %</b>: from 141 s down to 86 s. A real jet has only 61 % of its hole’s area, so less water gets through than you ' +
+        working: 'About <b>−39 %</b>: from 104 s down to 63 s. A real jet has only 61 % of its hole’s area, so less water gets through than you ' +
           'would think. Leave that out and the model empties far too soon. Evaporation changes the answer by almost nothing, so it can stay out.' },
       { source: 'NGSS · build, test and revise',
         q: 'The square-root model has learned from a run with the tap shut. Now the tap runs at 2 L/min. At what level on the scale does the column settle?',
         params: preset({ setup: 'revise', fam: 'sqrt', validate: true, qv: 2 }),
         predict: { label: 'level', unit: 'cm', tol: 0.1 },
         measure: S => steadyLevel(S.p.dmm, S.p.qv / 60000, ALL) * 100,
-        working: 'The model settles at about 21 cm and the real column at about <b>20 cm</b>. The model was never shown a run with the tap on, so this is a fair ' +
+        working: 'The model and the real column both settle at about <b>20 cm</b>. The model was never shown a run with the tap on, so this is a fair ' +
           'test. Press the other keys: the steady model never settles, and the fading model settles in the wrong place.' }
     ],
 
@@ -895,7 +930,7 @@
           'With it added the model and the town agree to within minutes. A model is only as good as the flows it contains.', params: preset({ leakModel: true }) },
       { title: '3 · The diagram is the model',
         ask: 'The hole is shut and only the tap is open. When the clock starts, what will the level do?',
-        reveal: '<b>It rises at a steady rate</b>: one arrow in, none out, so the stock grows by just what the tap brings. Each valve you tap changes the column, the ' +
+        reveal: '<b>It rises at a steady rate</b>: one arrow in, none out, so the stock grows by just what the tap brings, until the column is full and spills. Each valve you tap changes the column, the ' +
           'diagram and the equation together — one real system, and two models of it.', params: preset({ setup: 'diagram', drain: false, h0: 20 }) },
       { title: '4 · Where in balances out',
         ask: 'Now the tap and the hole are both open. When the clock starts, will the level fall until the column is empty?',
@@ -954,7 +989,7 @@
     diagram: 'Every arrow in the diagram is a term in the equation, and every term is a valve on the bench. The stock changes by ' +
       '<b>everything in minus everything out</b>; divide by the column’s area to get how fast the level moves.',
     scale: 'A copy keeps the shape but not the physics of every effect. Gravity-driven flow scales with <b>√size</b> (the Froude ' +
-      'rule); viscosity and surface tension do not scale at all, which is why a copy that is too small stops working like the original.',
+      'rule); viscosity and surface tension do not scale at all, which is why a copy that is too small stops working like the original. The lab uses the pull of the skin on a flowing jet, 2σ/d; a still skin across the hole could hold about twice as much.',
     leaves: 'The apparatus always has all four effects. The model has the ones you leave in. <b>A model is simpler than the thing ' +
       'on purpose</b> — the skill is knowing which simplifications change the answer to your question and which do not.',
     revise: 'Fit a model, then look at what it misses. If what is left over scatters like the sensor’s own noise, the shape is right; ' +
