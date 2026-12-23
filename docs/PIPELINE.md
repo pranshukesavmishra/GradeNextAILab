@@ -129,7 +129,9 @@ pass: the design is wrong — return to stage 1.
 the lab's lines in `docs/labs/<unit>.md`: critic scores, bugs found, what is left.
 
 **8 · Integrate.** The lead merges the lanes, runs the whole gate, looks at a contact sheet of
-every lab touched, and only then asks the founder about release.
+every lab touched. The founder has said: publish what passes. `smartlab/held.json` lists the labs the
+critic has not passed; `smartlab/release.mjs` makes the live tree without them. A lab under rework goes into
+that list, and leaves it with 9 or more on every line.
 
 ## 4. The critic's prompt (copy it, fill in the blanks)
 
