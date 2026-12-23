@@ -64,7 +64,7 @@
     const N = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, 0, 1], [0, 0, -1]]; let id = 0;
     for (let k = -14; k < 28; k++) for (let i = -17; i <= 17; i++) for (let j = 0; j < 14; j++) { const x = (i + (k & 1) * .5) * q, z = k * q * .9, y = j * q * .95 + .01, a = big(x, y, z), b = !a && small(x, y, z); if (!(a || b) || inRoom(x, y, z)) continue; const f = a ? big : small; if (j && N.every(n => { const X = x + n[0] * q * 1.1, Y = y + n[1] * q * 1.1, Z = z + n[2] * q * 1.1; return f(X, Y, Z) && !inRoom(X, Y, Z); })) continue; id++; B.push([x + (hash(id, 1) - .5) * .030, y + (hash(id, 2) - .5) * .030, z + (hash(id, 3) - .5) * .030, .82 + .5 * hash(id, 4), a, fbm(x * 2.6 + 40, z * 2.6 + y * 2, 2, a ? 31 : 57)]); }
     const sw = K.swarm(B.length, new T.IcosahedronGeometry(q * .74, 2), 'matt', { in: g, m: { color: '#FFFFFF', roughness: .62, sheen: .3 } }), c = new T.Color(), C = o.colours || { a: ['#D8C3A5', '#C2A98A', '#9C8FC0'], b: ['#A9C3CC', '#8CAAB8', '#6FA39A'] };
-    B.forEach((p, i) => { sw.at(i, p[0], p[1], p[2], p[3]); c.set(p[5] > .60 ? (p[4] ? C.a : C.b)[2] : hash(i, 7) < .5 ? (p[4] ? C.a : C.b)[0] : (p[4] ? C.a : C.b)[1]); c.multiplyScalar(.80 + .25 * hash(i, 9)); sw.tint(i, c); }); sw.done(B.length);
+    B.forEach((p, i) => { sw.at(i, p[0], p[1], p[2], p[3]); c.set(p[5] > .60 ? (p[4] ? C.a : C.b)[2] : hash(i, 7) < .5 ? (p[4] ? C.a : C.b)[0] : (p[4] ? C.a : C.b)[1]); c.multiplyScalar(.80 + .25 * hash(i, 9)); const deep = p[1] > .05 && p[1] < .60 && (inRoom(p[0], p[1] - .10, p[2]) || inRoom(p[0] - .11, p[1], p[2]) || inRoom(p[0] + .11, p[1], p[2]) || inRoom(p[0], p[1], p[2] - .1)); if (deep) c.multiplyScalar(.42); sw.tint(i, c); }); sw.done(B.length);
     g.tunnel = z => { const t = tun(Math.max(1.0001, z)); return [t[0], .06, z]; }; g.exit = 1.90; g.ptc = .95; return g;
   };
 
@@ -135,4 +135,19 @@
   };
   /* a small block of a bone: wrist, ankle. size [x, y, z] half-widths */
   A3.pebble = (K, at, size, o) => { o = o || {}; const T = K.T, g = new T.SphereGeometry(1, 20, 14), P = g.attributes.position, sd = o.seed || 1; for (let i = 0; i < P.count; i++) { const v = [P.getX(i), P.getY(i), P.getZ(i)], e = Math.pow(Math.pow(Math.abs(v[0]), 3.4) + Math.pow(Math.abs(v[1]), 3.4) + Math.pow(Math.abs(v[2]), 3.4), -1 / 3.4) * (.92 + .22 * (noise(v[0] * 1.6 + sd * 5, v[1] * 1.6 + v[2] * 1.3 + 7, sd) - .5)); P.setXYZ(i, v[0] * e * size[0], v[1] * e * size[1], v[2] * e * size[2]); } g.computeVertexNormals(); const m = new T.Mesh(g, o.mat || A3.boneMat(K, o.m)); m.position.set(...at); if (o.rot) m.rotation.set(...o.rot); return K.put(m, { in: o.in }); };
+
+  /* a pointed plate of printed words that slides behind the message: words = [[text, colour, edge], …], each `w` long */
+  A3.wordRail = (K, o) => {
+    const g = K.group(o), w = o.w, h = o.h || .15, per = 14, S = []; g.words = (key, list) => { if (key === g.key) return; g.key = key; const n = Math.ceil(list.length / per); while (S.length < n) { const s = K.screen(w * per, h, { in: g, px: 2048, lit: false, clear: true, rot: [Math.PI / 2, 0, 0], at: [(S.length + .5) * per * w - w / 2, 0, 0], receive: false }); if (o.plane) s.material.clippingPlanes = [o.plane]; S.push(s); }
+      S.forEach((s, k) => { s.visible = k < n; if (k < n) s.paint(key, (x, W, H) => { const u = W / per; for (let i = 0; i < per; i++) { const q = list[k * per + i]; if (!q) continue; x.fillStyle = q[1]; x.beginPath(); x.roundRect(i * u + 5, 4, u - 10, H - 8, 12); x.fill(); if (q[2]) { x.strokeStyle = q[2]; x.lineWidth = 7; x.stroke(); } x.fillStyle = q[3] || '#10161F'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = '700 ' + H * .60 + 'px ' + SANS; x.fillText(q[0], i * u + u / 2, H * .53, u * .86); } }); }); }; return g;
+  };
+
+  /* the ring that holds the iron: a flat plate of four small rings, dark red with oxygen, with its iron. unit = one bead step */
+  A3.haem = (K, o) => {
+    const T = K.T, g = K.group(o), r = o.r || .1, m = K.mat('gloss', { color: '#B3261E', roughness: .35, side: T.DoubleSide }), t = r * .10; for (let i = 0; i < 4; i++) { const a = i * TAU / 4 + TAU / 8, c = [Math.cos(a) * r * .62, Math.sin(a) * r * .62, 0], P = []; for (let k = 0; k < 5; k++) { const b = a + k * TAU / 5; P.push([c[0] + Math.cos(b) * r * .30, c[1] + Math.sin(b) * r * .30, 0]); } K.tube(P, t, m, { in: g, closed: true, tension: .3, steps: 30, seg: 8 }); const a2 = a + TAU / 4; K.tube([[Math.cos(a + .42) * r * .74, Math.sin(a + .42) * r * .74, 0], [Math.cos(a + TAU / 8) * r * .86, Math.sin(a + TAU / 8) * r * .86, 0], [Math.cos(a2 - .42) * r * .74, Math.sin(a2 - .42) * r * .74, 0]], t, m, { in: g, steps: 14, seg: 8 }); K.rod([Math.cos(a) * r * .40, Math.sin(a) * r * .40, 0], [Math.cos(a) * r * .14, Math.sin(a) * r * .14, 0], t * .6, m, { in: g, bevel: 0 }); }
+    g.iron = K.sphere(r * .20, 'gloss', { in: g, m: { color: '#E8803A', roughness: .2 }, seg: 20 }); g.tone = c => m.color.set(c); return g;
+  };
+  /* where the ring sits in one β chain and in the four-chain protein: iron and the plate's normal, from the atoms */
+  A3.HEM = { A: [[81, 51, -161], [.75, -.65, -.10]], B: [[90, -89, 176], [.97, .24, .03]], C: [[-58, 100, 147], [-.92, -.37, .14]], D: [[-119, -87, -159], [-.84, .53, -.09]] };
+  A3.HB0 = (() => { const c = [0, 0, 0]; for (let i = 0; i < 146; i++) for (let k = 0; k < 3; k++) c[k] += HB.B[i * 3 + k] / 146; return c; })();       // the β chain's own middle
 })();
