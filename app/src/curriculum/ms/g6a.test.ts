@@ -1174,6 +1174,17 @@ describe("6A-4 One Event, Four Spheres — the models", () => {
     expect([...seen].sort()).toEqual(["many", "more", "same"]);
   });
 
+  it("asks which world gets colder, and answers from the two thermometers for every height and size", { timeout: 60000 }, () => {
+    const lab = defs.find((d) => d.id === "g6a-one-event")! as unknown as { predict: Record<string, { answer: (S: unknown) => string; why: (S: unknown) => string; ask: (S: unknown) => string; done: (S: unknown) => boolean }>; setup: (S: unknown) => void; step: (S: unknown, dt: number) => void };
+    const V = (engine.InsightLab.models["g6a-one-event"] as unknown as { eruptionVerdict: (p: object) => { a: number; b: number; up: number } }).eruptionVerdict, seen = new Set<string>(), P = lab.predict.eruption;
+    for (const so2 of [1, 17, 51, 100]) for (const plume of [8, 14, 15, 16, 18, 40]) {
+      const S = { p: { ...M.BASE(), setup: "eruption", so2, plume }, t: 0 }, tag = [so2, plume].join(); lab.setup(S); expect(P.done(S)).toBe(false); let t = 0; for (; t < 40 && !P.done(S); t += 0.05) lab.step(S, 0.05);
+      const v = V(S.p), a = P.answer(S), w = P.why(S); seen.add(a); expect(t, tag).toBeLessThan(20); expect(w + P.ask(S), tag).not.toMatch(/NaN|undefined|null/); expect(v.b, tag).toBeCloseTo(-0.383, 2);
+      expect(a, tag).toBe(v.a - v.b < -0.03 ? "mine" : v.a - v.b > 0.03 ? "theirs" : "same"); if (plume <= 14) { expect(a, tag).toBe("theirs"); expect(w, tag).toMatch(/did not change/); }
+    }
+    expect([...seen].sort()).toEqual(["mine", "same", "theirs"]);
+  });
+
   it("puts Fresno's yearly evaporation demand near the CIMIS figure, and sinks the land for good when a drought is pumped through", () => {
     let e0 = 0; for (let m = 0; m < 12; m++) e0 += M.et0Month(m, 0);
     expect(e0).toBeGreaterThan(1350);

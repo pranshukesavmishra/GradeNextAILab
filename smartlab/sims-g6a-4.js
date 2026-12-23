@@ -226,7 +226,7 @@
   const is = v => S => S.p.setup === v;
   const BASE = {
     setup: 'eruption',
-    so2: 17, plume: 34, band: 'tropics',
+    so2: 51, plume: 12, band: 'tropics',
     sst: 28.5, rmax: 40, speed: 5, shelf: 90, marsh: 0,
     temp: 35, rh: 15, wind: 30, dry: 9, windFrom: 'west', ignite: 'west', storm: 50, line: 2, day: 'hot',
     rain: 55, warm: 1, years: 4, pump: 0.75
@@ -355,7 +355,7 @@
     S.tw = 0;                                                    // wildfire: the scripted clock, s
     S.td = DR_T0;                                                    // drought: years
     S._block = null;
-    if (p.setup === 'eruption') eruptionOf(S);
+    if (p.setup === 'eruption') { eruptionOf(S); if (typeof window !== 'undefined' && window.EARTH && window.EARTH.load && !window.EARTH.ready()) window.EARTH.load(); }
     if (p.setup === 'hurricane') hurricaneOf(S);
     if (p.setup === 'wildfire') fireOf(S);
     if (p.setup === 'drought') droughtOf(S);
@@ -363,7 +363,7 @@
   function step(S, dt) {
     const p = S.p;
     S.ta += dt;
-    if (p.setup === 'eruption') S.te = Math.min(ER_YEARS, S.te + dt * erRate(S.te));
+    if (p.setup === 'eruption') { S.te = Math.min(ER_T, S.te + dt * ER_T / ER_S); if (S.te >= ER_T) { if (!S.done) { const V = eruptionVerdict(p), k = [p.so2, p.band].join(); if (S.erKey !== k) { S.erKey = k; S.erLog = []; } S.erLog = S.erLog.filter(q => q.h !== p.plume).concat([{ h: p.plume, T: V.a }]); } S.done = true; S.after += dt; } }
     else if (p.setup === 'hurricane') { S.th = Math.min(HT1, S.th + dt); if (S.th >= HT1) { if (!S.done) { const V = hurricaneVerdict(p), k = [p.sst, p.rmax, p.speed].join(), u = shelfKm(p); if (S.huKey !== k) { S.huKey = k; S.huLog = [{ u: STEEP, v: V.b }]; } S.huLog = S.huLog.filter(q => q.u !== u).concat([{ u, v: V.a }]); } S.done = true; S.after += dt; } }
     else if (p.setup === 'wildfire') { S.tw = Math.min(WF_END, S.tw + dt); if (S.tw >= WF_END) { if (!S.done) { const V = wfVerdict(p), k = [p.temp, p.wind, p.storm].join(); if (S.wfKey !== k) { S.wfKey = k; S.wfLog = []; } S.wfLog = S.wfLog.filter(q => q.line !== p.line).concat([{ line: p.line, ha: V.ha, pools: V.pools, pools0: V.pools0 }]); } S.done = true; S.after += dt; } }
     else { const e = dryEnd(p); if (S.td < e) S.td = Math.min(e, S.td + dt * (e - DR_T0) / 20); if (S.td >= e) { if (!S.done) { const V = droughtVerdict(p), k = [p.rain, p.warm, p.years].join(), u = pc(pumpOf(p)); if (S.drKey !== k) { S.drKey = k; S.drLog = []; } S.drLog = S.drLog.filter(q => q.u !== u).concat([{ u, sub: V.sub * 100, crop: V.crop * 100 }]); } S.done = true; S.after += dt; } }
@@ -821,7 +821,7 @@
   const chip = (g, x, y, a, col, fs) => { const c = g.ctx; fs = fs || 12.5; c.save(); c.font = '700 ' + fs + 'px ' + SANS; const w = c.measureText(a).width + 14; x = clamp(x, w / 2 + 4, g.w - w / 2 - 4); c.fillStyle = 'rgba(9,13,23,.90)'; c.beginPath(); c.roundRect(x - w / 2, y - fs * 0.8, w, fs * 1.6, 5); c.fill(); text(c, a, x, y + 0.5, c.font, col, 'center'); c.restore(); };
   const h1 = i => { const v = Math.sin(i * 127.1 + 3.7) * 43758.5453; return v - Math.floor(v); };
   const mixH = (a, b, u) => { const A = parseInt(a.slice(1), 16), B = parseInt(b.slice(1), 16), f = k => Math.round(((A >> k) & 255) + (((B >> k) & 255) - ((A >> k) & 255)) * clamp(u, 0, 1)); return '#' + ((1 << 24) + (f(16) << 16) + (f(8) << 8) + f(0)).toString(16).slice(1); };
-  const isNew = p => p.setup !== 'eruption';
+  const isNew = () => true;
   /* four brass-framed plates, one for each sphere: "?" until the verdict, then each turns to its own number, in the order it moved */
   const SPHERES = { rock: ['ROCK AND SOIL', '#F0C48A'], water: ['WATER', '#8FD0FF'], air: ['AIR', '#CFE3F2'], life: ['LIVING THINGS', '#A9E37C'] };
   function dials(K, o) {
@@ -915,6 +915,7 @@
   const droughtDials = (p, V) => [{ sphere: 'air', big: p.rain < 100 ? '−' + (100 - p.rain) + ' % rain' : 'normal rain', small: 'for ' + p.years + ' year' + (p.years > 1 ? 's' : '') }, { sphere: 'water', big: V.low > 0.05 ? '−' + V.low.toFixed(1) + ' m' : '0 m', small: 'water level at its lowest' }, { sphere: 'life', big: Math.round(V.crop * 100) + ' %', small: 'of their water for the crops' }, { sphere: 'rock', big: V.sub > 0.005 ? '−' + Math.round(V.sub * 100) + ' cm' : '0 cm', small: 'clay squeezed, ground sunk' }];
   function onDrag(S, e) {
     if (e.phase !== 'move') return; const p = S.p, G = window.GL3, tiny = !!S._tiny;
+    if (e.id === 'plume') { const L1 = earGeo(tiny), X = tiny ? L1.x[0] : L1.x[0] + 1.9, a = G.at(S, [X, -1.1, 1.2 + 0.8]), b = G.at(S, [X, -1.1, 1.2 + 4.0]), dx = b.x - a.x, dy = b.y - a.y, u = clamp(((e.x - a.x) * dx + (e.y - a.y) * dy) / (dx * dx + dy * dy || 1), 0, 1), v = Math.round(8 + 32 * u); if (v !== p.plume) { p.plume = v; setup(S); } return; }
     if (e.id === 'line') { const a = G.at(S, [-3, -4.12, 0.2]), b = G.at(S, [3, -4.12, 0.2]), dx = b.x - a.x, dy = b.y - a.y, u = clamp(((e.x - a.x) * dx + (e.y - a.y) * dy) / (dx * dx + dy * dy || 1), 0, 1), v = Math.round((-3 + 6 * u) * 4) / 4; if (v !== p.line) { p.line = v; setup(S); } return; }
     if (e.id === 'shelf') { const L1 = huGeo(tiny), X = km => coastX(L1, 0) - km * seaK(L1), a = G.at(S, [X(15), FY - 0.12, -3.0]), b = G.at(S, [X(120), FY - 0.12, -3.0]), dx = b.x - a.x, dy = b.y - a.y, u = clamp(((e.x - a.x) * dx + (e.y - a.y) * dy) / (dx * dx + dy * dy || 1), 0, 1), v = Math.round((15 + 105 * u) / 5) * 5; if (v !== p.shelf) { p.shelf = v; setup(S); } return; }
     if (e.id === 'pump') { const X = drGeo(tiny).lev + 0.24, a = G.at(S, [X, LEV.y - 0.14, LEV.z0]), b = G.at(S, [X, LEV.y - 0.14, LEV.z0 + LEV.h]), dx = b.x - a.x, dy = b.y - a.y, u = clamp(((e.x - a.x) * dx + (e.y - a.y) * dy) / (dx * dx + dy * dy || 1), 0, 1), v = Math.round(u * 20) / 20; if (v !== pumpOf(p)) { p.pump = v; setup(S); } }
@@ -1044,8 +1045,66 @@
   }
   const ease2 = x => x * x * (3 - 2 * x);
   const wfDials = (p, V) => [{ sphere: 'air', big: p.temp.toFixed(0) + ' °C, ' + p.wind + ' km/h', small: 'hot, dry wind drove the fire' }, { sphere: 'life', big: Math.round(V.share * 100) + ' % burned', small: 'of the valley’s plants' }, { sphere: 'rock', big: V.shed.toFixed(0) + ' of ' + p.storm + ' mm', small: 'ran off the burnt soil' }, { sphere: 'water', big: V.small ? 'no change' : V.k === Infinity ? 'far more' : '× ' + (V.k >= 10 ? Math.round(V.k) : V.k.toFixed(1)), small: 'water in the creek, against the twin' }];
+  /* ---------------- eruption: the student's volcano beside Pinatubo, each under its own world. Heights: 1 unit = 10 km ---------------- */
+  const PINA = { so2: 17, plume: 34, lat: 15 }, ER_T = 2.25, ER_S = 18, CEIL = 16;             // years shown, in seconds; the ceiling of the weather, km
+  function worldOf(S, k) { if (!k) return eruptionOf(S); if (!S._pi) { const rows = eruptionRun(Object.assign({ years: ER_YEARS }, PINA)); S._pi = { key: 'pinatubo', rows, peak: peakOf(rows, 'T') }; } return S._pi; }
+  function eruptionVerdict(p) {
+    const low = o => { const r = eruptionRun(Object.assign({ years: ER_T }, o)).filter(q => q.t <= ER_T + 1e-6), m = k => Math.min(...r.map(q => q[k])); return { T: m('T'), sl: m('sl'), dR: m('dR') }; }, a = low({ so2: p.so2, plume: p.plume, lat: bandLat(p) }), b = low(PINA), gap = a.T - b.T;
+    return { ans: gap < -0.03 ? 'mine' : gap > 0.03 ? 'theirs' : 'same', a: a.T, b: b.T, up: p.so2 * stratFrac(p.plume), f: stratFrac(p.plume), sl: a.sl, breath: a.dR / 110 };
+  }
+  const deg = v => (v < -0.004 ? '−' : '') + Math.abs(v).toFixed(2) + ' °C';
+  const earGeo = tiny => tiny ? { x: [-2.35, 2.35], r: 1.25, gz: 6.35, th: [-0.42, 0.42] } : { x: [-5.0, 5.0], r: 1.75, gz: 4.6, th: [-0.62, 0.62] };
+  function paintGlobe(x, w, h) { const E = window.EARTH; if (!E || !E.ready()) { x.fillStyle = '#2C5D8A'; x.fillRect(0, 0, w, h); return; } const W = 1024, H = 512, c = document.createElement('canvas'); c.width = W; c.height = H; const y = c.getContext('2d'), d = y.createImageData(W, H); for (let j = 0, k = 0; j < H; j++) for (let i = 0; i < W; i++, k += 4) { const la = 90 - (j + 0.5) / H * 180, lo = (i + 0.5) / W * 360 - 180, q = E.colourAt(la, lo), n = E.landAt(la, lo); d.data[k] = Math.min(255, q[0] * 1.22 + (n ? 8 : 0)); d.data[k + 1] = Math.min(255, q[1] * 1.22 + (n ? 8 : 4)); d.data[k + 2] = Math.min(255, q[2] * 1.18 + (n ? 0 : 18)); d.data[k + 3] = 255; } y.putImageData(d, 0, 0); x.drawImage(c, 0, 0, w, h); }
+  function drawEruptionNew(S, g) {
+    const p = S.p, K0 = kit(), G = window.GL3, tiny = g.w < 480, L1 = earGeo(tiny), ready = !!(window.EARTH && window.EARTH.ready && window.EARTH.ready()), t = Math.min(S.te, ER_T), V = S.done ? eruptionVerdict(p) : null, now = [0, 1].map(k => erAt(worldOf(S, k), t)); S._tiny = tiny;
+    const cz = 1.2, tz = 4.2, TS = tiny ? 2.1 : 2.6;                               // the columns' ground level; the thermometers' zero mark and length for 1.2 °C
+    const sc = G.scene(S, 'eruption' + (tiny ? 'p' : '') + ready, K => {
+      const T = K.T, bk = K.screen(80, 34, { at: [0, 12, 9], rot: [Math.PI / 2, 0, 0], px: 900, lit: false }); bk.material.toneMapped = false; bk.paint('bk', (x, W, H) => { const q = x.createLinearGradient(0, 0, 0, H); q.addColorStop(0, '#0B1524'); q.addColorStop(0.55, '#1D3450'); q.addColorStop(0.76, '#46637E'); q.addColorStop(1, '#46637E'); x.fillStyle = q; x.fillRect(0, 0, W, H); for (let i = 0; i < 150; i++) { x.fillStyle = 'rgba(255,255,255,' + (0.15 + 0.5 * h1(i)).toFixed(2) + ')'; x.fillRect(h1(i + 9) * W, h1(i + 19) * H * 0.6, 1.4, 1.4); } }); K.box([80, 26, 0.3], 'slate', { at: [0, 0, -0.16], bevel: 0, cast: false, m: { color: '#39424C', roughness: 0.75 } });
+      const lump = (() => { const q = new T.IcosahedronGeometry(0.085, 2), P = q.attributes.position; for (let i = 0; i < P.count; i++) { const a = [P.getX(i), P.getY(i), P.getZ(i)], k = 1 + 0.20 * Math.sin(a[0] * 62 + 1) * Math.sin(a[1] * 57) + 0.16 * Math.sin(a[2] * 74 + a[0] * 31); P.setXYZ(i, a[0] * k, a[1] * k, a[2] * k); } q.computeVertexNormals(); return q; })();
+      const worlds = L1.x.map((x0, k) => {
+        const s = k ? 1 : -1, gx = tiny ? x0 : x0 + s * 1.7, spin = K.group({ at: [gx, 1.2, L1.gz], rot: [0.35, 0, 0] }), ball = K.planet(L1.r, 'er' + ready, paintGlobe, { in: spin, px: 2048, m: { roughness: 0.62 } });
+        const veil = K.screen(1, 1, { at: [0, 0, -50], px: 512, lit: false }); veil.visible = false; const vc = document.createElement('canvas'); vc.width = 256; vc.height = 256; const vt = new T.CanvasTexture(vc), vm = new T.MeshStandardMaterial({ color: '#FFFFFF', alphaMap: vt, transparent: true, opacity: 0, roughness: 1, emissive: '#C9D2DA', emissiveIntensity: 0.35, depthWrite: false }), vs = new T.Mesh(new T.SphereGeometry(L1.r * 1.03, 72, 48).rotateX(Math.PI / 2), vm); vs.renderOrder = 6; spin.add(vs);
+        if (!tiny) { K.cyl(0.05, L1.gz - L1.r + 0.05, 'brass', { at: [gx, 1.25, 0] }); K.lathe([[0, 0], [0.8, 0], [0.8, 0.05], [0.2, 0.14], [0, 0.14]], 'castIron', { at: [gx, 1.25, 0] }); }
+        // the cut block with its volcano, and a painted height board behind the column
+        const cx = tiny ? x0 : x0 - s * 1.9, bw = tiny ? 2.7 : 3.4; K.box([bw, 1.8, cz], 'matt', { at: [cx, -0.6, cz / 2], bevel: 0.02, m: { color: '#6A5442', roughness: 1 } }); const fc = K.screen(bw, cz, { at: [cx, -1.505, cz / 2], rot: [Math.PI / 2, 0, 0], px: 900, lit: false }); fc.paint('f', (x, W, H) => { ['#7B6A58', '#8D7860', '#6C5A4A', '#83705A', '#5C4C40'].forEach((c, i) => { x.fillStyle = c; x.fillRect(0, H * i / 5, W, H / 5 + 1); }); for (let i = 0; i < 900; i++) { x.fillStyle = h1(i) > 0.5 ? 'rgba(230,210,180,.10)' : 'rgba(20,12,8,.18)'; x.fillRect(h1(i + 9) * W, h1(i + 19) * H, 9, 3); } const q = x.createLinearGradient(0, H, 0, 0); q.addColorStop(0, '#FF5A1E'); q.addColorStop(1, '#FFB23E'); x.fillStyle = q; x.beginPath(); x.ellipse(W / 2, H * 0.80, W * 0.17, H * 0.17, 0, 0, TAU); x.fill(); x.fillRect(W / 2 - 14, 0, 28, H * 0.75); });
+        const cone = K.lathe([[0.95, 0], [0.62, 0.08], [0.34, 0.20], [0.14, 0.34], [0.10, 0.34], [0.05, 0.26], [0, 0.25]], 'stone', { at: [cx, -0.6, cz], m: { color: '#7A6A5A' } }), glow = K.glow('#FF8A30', 0.7, { at: [cx, -0.6, cz + 0.36], alpha: 0.8 }); void cone;
+        const bd = K.screen(bw, 4.1, { at: [cx, 0.32, cz + 2.05], rot: [Math.PI / 2, 0, 0], px: 800, lit: false }); bd.paint('b', (x, W, H) => { const Y = z => H * (1 - z / 41), q = x.createLinearGradient(0, H, 0, 0); q.addColorStop(0, '#A9CFE8'); q.addColorStop(0.36, '#5B93CC'); q.addColorStop(0.7, '#1C3F78'); q.addColorStop(1, '#0A1630'); x.fillStyle = q; x.fillRect(0, 0, W, H); for (let z = 0; z <= 40; z += 5) { x.fillStyle = 'rgba(255,255,255,.75)'; x.fillRect(0, Y(z) - 2, z % 10 ? 34 : 60, 4); if (z % 10 === 0 && z) text(x, z + (z === 40 ? ' km' : ''), 72, Y(z) + (z === 40 ? 26 : 0), '700 ' + (tiny ? 62 : 46) + 'px ' + SANS, '#FFFFFF'); } x.fillStyle = 'rgba(245,250,255,.95)'; x.beginPath(); x.moveTo(W * 0.80, Y(0)); x.lineTo(W * 0.88, Y(8.8)); x.lineTo(W * 0.97, Y(0)); x.fill(); if (!tiny) text(x, 'Everest', W * 0.98, Y(10.6), '600 34px ' + SANS, '#FFFFFF', 'right'); });
+        // the ceiling of the weather: a pane of glass, with storm clouds spread flat beneath it
+        K.box([bw, 0.9, 0.03], 'glass', { at: [cx, -0.15, cz + CEIL / 10], order: 5, cast: false, m: { color: '#E9F6FF', opacity: 0.45 } }); const cl = K.swarm(60, 0.13, 'matt', { seg: 12, cast: false, m: { color: '#EEF2F5' } }); for (let i = 0; i < 60; i++) { const q = i < 30 ? -1 : 1; cl.at(i, cx + q * bw * 0.36 + 0.5 * (h1(i) - 0.5), 0.05 - 0.3 * h1(i + 5), cz + 0.55 + 0.95 * Math.pow(h1(i + 9), 0.6), [1.2 + h1(i + 3), 1, 0.7]); } cl.done(60);
+        const ash = K.swarm(1000, lump, 'matt', { m: { color: '#FFFFFF', roughness: 1 } }), drops = K.swarm(260, 0.018, 'glow', { seg: 6, cast: false, m: { color: '#BFD6E2' } }); for (let i = 0; i < 1000; i++) ash.tint(i, ['#A19A92', '#B7B0A7', '#8D867F', '#CBC4BA', '#7C756E'][i % 5]);
+        return { spin, vc, vt, vm, cx, bw, ash, drops, glow, last: '' };
+      });
+      // two thermometers side by side: the change in each whole world's average temperature
+      const ths = L1.th.map((x, k) => { const u = K.group({ at: [x, -0.4, tz - TS - 0.25] }); K.lathe([[0.13, 0], [0.13, TS + 0.4], [0.10, TS + 0.4], [0.10, 0]], 'glass', { in: u, order: 5 }); K.sphere(0.22, 'gloss', { in: u, at: [0, 0, -0.08], m: { color: '#E0402F' } }); const m = K.cyl(0.085, 1, 'gloss', { in: u, bevel: 0, m: { color: '#E0402F' } }); void k; return { u, m }; }), ts = K.screen(tiny ? 0.46 : 0.62, TS + 0.4, { at: [0, -0.35, tz - TS / 2 - 0.05], rot: [Math.PI / 2, 0, 0], px: 240, lit: false }); ts.paint('s', (x, W, H) => { x.fillStyle = '#F6F4EC'; x.fillRect(0, 0, W, H); for (let i = 0; i <= 12; i++) { const y = H * (0.2 + i / 12 * TS) / (TS + 0.4), b = i % 4 === 0; x.fillStyle = '#222B36'; [0, 1].forEach(q => x.fillRect(q ? W - (b ? 44 : 26) : 0, y - 3, b ? 44 : 26, 6)); if (b) text(x, i ? '−' + (i / 10).toFixed(1) : '0', W / 2, y, '700 62px ' + SANS, '#222B36', 'center'); } });
+      K.box([tiny ? 1.4 : 2.1, 0.5, 0.12], 'wood', { at: [0, -0.35, 0.05] }); K.cyl(0.05, tz - TS - 0.4, 'steel', { at: [0, -0.30, 0.1] });
+      const dl = dials(K, { at: [0, -2.7, 0], w: tiny ? 8.4 : 15.6, gap: tiny ? 0.14 : 0.28, h: tiny ? 1.15 : 1.2 });
+      return s => {
+        const q = s.p, tt = Math.min(s.te, ER_T), sec = s.ta; worlds.forEach((c, k) => {
+          const W1 = worldOf(s, k), r = erAt(W1, tt), top = k ? PINA.plume : q.plume, so2 = k ? PINA.so2 : q.so2, up = stratFrac(top), cover = 1 - 0.65 * Math.exp(-tt / 0.3), key = Math.round(cover * 60) + '';
+          if (c.last !== key) { c.last = key; const x = c.vc.getContext('2d'), lat0 = k ? 15 : bandLat(q), half = 18 + 78 * Math.pow(clamp((cover - 0.35) / 0.65, 0, 1), 0.8); for (let j = 0; j < 256; j++) { const la = 90 - j / 256 * 180, a = 0; void a; for (let i = 0; i < 64; i++) { const u = i / 64 * TAU, wv = 5 * Math.sin(u * 3 + j * 0.05) + 3 * Math.sin(u * 5 + j * 0.11), v = clamp((half + wv - Math.abs(la - lat0)) / 18 + 0.5, 0, 1) * (0.86 + 0.14 * Math.sin(u * 4 + la * 0.16) * Math.sin(u * 2 + la * 0.07)), q8 = Math.round(255 * v); x.fillStyle = 'rgb(' + q8 + ',' + q8 + ',' + q8 + ')'; x.fillRect(i * 4, j, 4, 1); } } if (0) { const j = 0, a = 0; x.fillStyle = 'rgb(' + [a, a, a].map(v => Math.round(255 * v)).join() + ')'; x.fillRect(0, j, 256, 1); for (let i = 0; i < 9; i++) { x.fillStyle = 'rgba(0,0,0,' + (0.16 * h1(i + j * 3)).toFixed(2) + ')'; x.fillRect(h1(i * 7 + Math.floor(j / 5)) * 256, j, 40, 1); } } c.vt.needsUpdate = true; }
+          c.vm.opacity = clamp(r.aod / 0.20, 0, 1) * 0.80; c.spin.rotation.z = 1.2 + sec * 0.10;
+          // the column: up through the weather, then a wide flat head; it thins away as the gas moves on
+          const grow = clamp(sec / 1.6, 0, 1), fade = clamp(1 - (sec - 4) / 3, 0, 1), H = top / 10, n = s.ta ? Math.round(1000 * clamp(0.55 + so2 / 110, 0.5, 1) * fade) : 0, wide = 0.55 + 0.45 * Math.pow(so2 / 51, 0.4); for (let i = 0; i < n; i++) { const u = h1(i + 7), a = h1(i + 17) * TAU, head = i % 5 < 2, z = head ? H * (0.90 + 0.10 * h1(i + 27)) : H * u, R = head ? Math.min(c.bw * 0.43, wide * 1.5) * Math.sqrt(h1(i + 37)) * grow : 0.12 + 0.26 * u * wide, w = 0.05 * Math.sin(sec * 1.3 + i); c.ash.at(i, c.cx + Math.cos(a) * R + w, -0.6 + Math.sin(a) * R * 0.35, cz + 0.30 + Math.max(0.02, (z - 0.30) * grow), (0.7 + 0.9 * h1(i + 47)) * (head ? 1.1 : 0.75 + 0.5 * u)); } c.ash.done(n);
+          c.glow.material.opacity = 0.8 * (s.ta ? fade : 0.25); const low = 1 - up, nd = sec > 1.4 && sec < 9 ? Math.round(260 * low) : 0; for (let i = 0; i < nd; i++) { const u = (h1(i) + sec * 0.55) % 1; c.drops.at(i, c.cx + (h1(i + 60) - 0.5) * c.bw * 0.84, -0.9 + 0.5 * h1(i + 70), cz + 0.05 + Math.min(H, CEIL / 10) * (1 - u), [1, 1, 5]); } c.drops.done(nd);
+          ths[k].m.scale.z = Math.max(0.05, TS + 0.05 + Math.max(-1.2, r.T) / 1.2 * TS);
+        });
+        const Vd = s.done ? eruptionVerdict(q) : null; dl.show(Vd ? erDials(q, Vd) : [{ sphere: 'rock' }, { sphere: 'air' }, { sphere: 'water' }, { sphere: 'life' }], Vd ? Math.floor((s.after || 0) / 0.8) + 1 : 0);
+      };
+    }, { focus: [0, 0, 2.5], radius: tiny ? 6 : 9, env: 0.5, key: 2.6, light: [-5, -7, 6], frame: tiny ? [[-3.9, -2.9, 0], [3.9, 1.2, 7.7]] : [[-8.5, -2.9, -0.1], [8.5, 1.2, 6.7]], view: { theta: -1.5708, phi: 0.08 } });
+    G.draw(g, S, sc, { bg: '#10161F' });
+    const s = -1, hx = tiny ? L1.x[0] : L1.x[0] - s * 1.9, hp = [hx, -1.1, cz + p.plume / 10]; G.handle(g, S, hp, 'plume', { r: tiny ? 11 : 14 }); { const a = G.at(S, hp); chip(g, a.x, a.y - (tiny ? 21 : 25), p.plume + ' km high', '#FFD36B', tiny ? 11 : 12.5); }
+    { const a = G.at(S, [tiny ? L1.x[1] : L1.x[1] - 1.9, -0.6, cz + CEIL / 10]); chip(g, a.x, a.y + (tiny ? 13 : 15), 'top of the weather, 16 km', '#D9EEFF', tiny ? 10 : 11.5); }
+    ['YOURS', 'PINATUBO, 1991'].forEach((nm, k) => { const a = G.at(S, [tiny ? L1.x[k] : L1.x[k] + (k ? 1.7 : -1.7), 0, tiny ? 7.75 : L1.gz + L1.r + 0.38]); chip(g, a.x, a.y, nm + (tiny ? '' : ' · ' + (k ? PINA.so2 : p.so2) + ' million tonnes'), k ? '#CFE3F2' : '#FFD36B', tiny ? 11 : 12.5); const b = G.at(S, [L1.th[k], -0.4, tz + 0.55]); chip(g, b.x + (k ? 1 : -1) * (tiny ? 13 : 12), b.y, S.ta ? deg(now[k].T).replace(' °C', '°') : k ? 'theirs' : 'yours', k ? '#CFE3F2' : '#FFD36B', tiny ? 10.5 : 12.5); });
+    K0.header(g, V ? (V.ans === 'same' ? 'Too close to tell apart: ' + deg(V.a) + ' and ' + deg(V.b) : 'Your world changed by ' + deg(V.a) + ', Pinatubo’s by ' + deg(V.b)) : !S.ta ? 'Your volcano gives ' + (p.so2 === 51 ? 'three times Pinatubo’s gas' : p.so2 + ' million tonnes of gas') + '. How high shall it go?' : t < 0.12 ? 'Both volcanoes erupt' : (t < 1 ? Math.max(1, Math.round(t * 12)) + ' month' + (Math.round(t * 12) > 1 ? 's' : '') : t.toFixed(1) + ' years') + ' after the eruptions',
+      V ? (V.up < 10 ? V.up.toFixed(1).replace('.0', '') : Math.round(V.up)) + ' of your ' + p.so2 + ' million tonnes got above the weather' + (tiny ? '' : '; all of Pinatubo’s 17 did') : tiny ? 'heights drawn far larger than the globes' : 'the heights are drawn far larger than the globes · the thermometers show the change in each world’s average temperature');
+  }
+  const erDials = (p, V) => [{ sphere: 'rock', big: p.so2 + ' Mt', small: 'of gas came out of the rock' }, { sphere: 'air', big: V.up < 0.05 ? 'no veil' : V.up.toFixed(V.up < 10 ? 1 : 0) + ' Mt', small: V.up < 0.05 ? 'rain washed the gas out' : 'stayed up as a white veil' }, { sphere: 'water', big: V.sl > -0.05 ? '0 mm' : '−' + Math.abs(V.sl).toFixed(1) + ' mm', small: 'the cooler sea shrank' }, { sphere: 'life', big: V.breath > -0.0005 ? '0 %' : '−' + (Math.abs(V.breath) * 100).toFixed(1) + ' %', small: 'CO₂ breathed out by soils' }];
   /* ---------------- predict first, then words (GL3_GUIDE §7) ---------------- */
   const pc = v => Math.round(v * 100), PREDICT = {
+    eruption: { about: S => [S.p.so2, S.p.plume, S.p.band].join('|'),
+      ask: S => 'In 1991 Pinatubo sent 17 million tonnes of gas 34 km up. Your volcano sends out ' + (S.p.so2 === 51 ? '51 million tonnes, three times as much,' : S.p.so2 + ' million tonnes') + ' and its column rises ' + S.p.plume + ' km. Over the next two years, which whole world gets colder?',
+      options: [{ v: 'mine', label: 'My volcano’s world' }, { v: 'theirs', label: 'Pinatubo’s world' }, { v: 'same', label: 'Both the same' }], answer: S => eruptionVerdict(S.p).ans, done: S => !!S.done, now: 'Watch the white veil on each globe, and the two thermometers.',
+      why: S => { const V = eruptionVerdict(S.p), up = V.up < 10 ? V.up.toFixed(1).replace('.0', '') : Math.round(V.up); return V.up < 0.05 ? 'Your world did not change. Your column stayed in the weather, and rain washed all the gas out within weeks. Pinatubo’s gas got above the rain, and its world cooled by ' + Math.abs(V.b).toFixed(2) + ' °C.' : (V.ans === 'same' ? 'Too close to tell apart. ' : '') + up + ' of your ' + S.p.so2 + ' million tonnes got above the weather, where no rain falls. There the gas became a white veil that sent sunlight back: your world cooled by ' + Math.abs(V.a).toFixed(2) + ' °C, Pinatubo’s by ' + Math.abs(V.b).toFixed(2) + ' °C.'; } },
     wildfire: { about: S => [S.p.line, S.p.temp, S.p.wind, S.p.storm].join('|'),
       ask: S => 'You cut one firebreak to hold the fire. Then a storm drops the same ' + S.p.storm + ' mm of rain on your valley and on its twin, which never burned. How much water will your creek carry, compared with the twin’s?',
       options: [{ v: 'less', label: 'Less' }, { v: 'same', label: 'About the same' }, { v: 'more', label: 'More, up to 20 times' }, { v: 'many', label: 'More than 20 times' }], answer: S => wfVerdict(S.p).ans, done: S => !!S.done, now: 'First the fire, then the rain. Watch the two glass tanks.',
@@ -1063,6 +1122,7 @@
   const seen = S => !!S.done;
   function drawStage(S, g) {
     const K = kit(), p = S.p;
+    if (p.setup === 'eruption') return drawEruptionNew(S, g);
     if (p.setup === 'drought') return drawDroughtNew(S, g);
     if (p.setup === 'hurricane') return drawHurricaneNew(S, g);
     if (p.setup === 'wildfire') return drawWildfireNew(S, g);
@@ -1083,49 +1143,14 @@
      THE GRAPHS
      ============================================================ */
   function eruptionPlot(S, g) {
-    const K = kit(), E = eruptionOf(S), ctx = g.ctx, T = th(g);
-    const Kk = K.plotKey(g, [{ c: '#7FD4FF', label: 'the world’s temperature change, °C' }, { c: 'rgba(236,232,226,.55)', box: true, label: 'sunlight blocked, W/m² (right)' }]);
-    const ymin = Math.min(-0.5, Math.floor(E.peak.T * 10 - 1) / 10);
-    const P = g.Plot({ xmin: 0, xmax: ER_YEARS, ymin, ymax: 0.1, pad: { t: Kk.t, r: 44 }, xlabel: 'years after the eruption', ylabel: 'change, °C', xfmt: v => v.toFixed(0), yfmt: v => v.toFixed(1) }).frame();
-    Kk.draw(P);
-    const Fmax = Math.max(1, ...E.rows.map(r => -r.F)), fy = v => v / Fmax * -ymin;     // W/m² drawn down from zero, the most at the bottom
-    P.clip(() => {
-      P.area(E.rows.map(r => [r.t, fy(r.F)]), 0, 'rgba(236,232,226,.22)');
-      P.hline(0, g.alpha(T['text-2'], .4));
-      P.line(E.rows.filter(r => r.t <= S.te).map(r => [r.t, r.T]), '#7FD4FF', 2.4);
-      P.line(E.rows.filter(r => r.t > S.te).map(r => [r.t, r.T]), g.alpha('#7FD4FF', .35), 1.4, [4, 3]);
-      P.dot(E.peak.t, E.peak.T, 4.5, '#7FD4FF', g.alpha('#0B1020', .9));
-      P.vline(S.te, g.alpha(T['text-2'], .5), [2, 3]);
-    });
-    ctx.save(); ctx.font = mono(9); ctx.fillStyle = 'rgba(236,232,226,.8)'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-    [0, 0.5, 1].forEach(f => ctx.fillText((f * Fmax).toFixed(1), P.x1 + 5, P.Y(f * ymin)));
-    ctx.restore();
+    const K = kit(), A1 = eruptionOf(S), B1 = worldOf(S, 1), done = seen(S), Kk = K.plotKey(g, [{ c: '#FFD36B', label: 'your world' }, { c: '#8FD0FF', label: 'Pinatubo’s world' }].concat(done ? [{ c: '#E7EDFB', box: true, label: 'measured after Pinatubo' }] : [])), low = -1.4;
+    const P = g.Plot({ xmin: 0, xmax: ER_T + 0.15, ymin: low, ymax: 0.1, pad: { t: Kk.t }, xlabel: 'years after the eruptions', ylabel: 'change, °C', xticks: [0, 0.5, 1, 1.5, 2], yticks: [-1.2, -0.8, -0.4, 0], xfmt: v => v.toFixed(1), yfmt: v => v.toFixed(1).replace('-', '−') }).frame(); Kk.draw(P);
+    P.clip(() => { [[B1, '#8FD0FF'], [A1, '#FFD36B']].forEach(([W, c]) => P.line(W.rows.filter(q => q.t <= Math.min(S.te, ER_T)).map(q => [q.t, q.T]), c, 2.4)); if (done) { const c = g.ctx; c.strokeStyle = '#E7EDFB'; c.lineWidth = 6; c.beginPath(); c.moveTo(P.X(ER_T + 0.07), P.Y(-0.3)); c.lineTo(P.X(ER_T + 0.07), P.Y(-0.5)); c.stroke(); } });
   }
-  /* the landscape: peak cooling against SO₂ for every size of eruption, and the real ones */
   function eruptionLand(S, g) {
-    const K = kit(), p = S.p, ctx = g.ctx, E = eruptionOf(S);
-    const key = 'land';
-    if (!eruptionLand.c) {
-      const pts = { tropics: [], high: [] };
-      for (let lg = 0; lg <= 2.3; lg += 0.1) { const m = Math.pow(10, lg); pts.tropics.push([lg, -peakOf(eruptionRun({ so2: m, lat: 15, plume: 34, years: 4 }), 'T').T]); pts.high.push([lg, -peakOf(eruptionRun({ so2: m, lat: 60, plume: 34, years: 4 }), 'T').T]); }
-      eruptionLand.c = pts;
-    }
-    void key;
-    const Kk = K.plotKey(g, [{ c: '#FFB35C', label: 'the model, a tropical volcano' }, { c: 'rgba(255,179,92,.5)', label: 'high latitude', dash: [4, 3] }, { c: '#FFFFFF', dot: true, label: 'measured (range)' }, { c: '#7FD4FF', dot: true, label: 'this eruption' }]);
-    const P = g.Plot({ xmin: 0, xmax: 2.3, ymin: 0, ymax: 1.6, pad: { t: Kk.t }, xticks: [0, 0.5, 1, 1.5, 2], xfmt: v => fmtN(Math.pow(10, v), v < 1 ? 1 : 0), xlabel: 'SO₂ into the stratosphere, Mt (log scale)', ylabel: 'peak cooling, °C', yfmt: v => v.toFixed(1) }).frame();
-    Kk.draw(P);
-    P.clip(() => {
-      P.line(eruptionLand.c.tropics, '#FFB35C', 2.2);
-      P.line(eruptionLand.c.high, 'rgba(255,179,92,.5)', 1.4, [4, 3]);
-      ERUPTIONS.forEach(e => {
-        const x = Math.log10(e.so2);
-        ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(P.X(x), P.Y(e.cool[0])); ctx.lineTo(P.X(x), P.Y(e.cool[1])); ctx.stroke();
-        P.dot(x, (e.cool[0] + e.cool[1]) / 2, 3, '#FFFFFF');
-        P.tag(x, e.cool[1], e.name, g.theme['text-2'], e.name.startsWith('Agung') ? 'right' : 'left', e.name.startsWith('Agung') ? -8 : -20);
-      });
-      const fr = stratFrac(p.plume);
-      if (fr > 0) P.dot(Math.log10(Math.max(1, p.so2 * fr)), -E.peak.T, 5.5, '#7FD4FF', g.alpha('#0B1020', .9));
-    });
+    const K = kit(), L1 = S.erLog || [], Kk = K.plotKey(g, [{ c: '#FFD36B', dot: true, label: 'your runs with this much gas' }]);
+    const P = g.Plot({ xmin: 5, xmax: 42, ymin: -1.4, ymax: 0.1, pad: { t: Kk.t }, xlabel: 'height of your column, km', ylabel: 'coldest change, °C', xticks: [10, 20, 30, 40], yticks: [-1.2, -0.8, -0.4, 0], xfmt: v => v.toFixed(0), yfmt: v => v.toFixed(1).replace('-', '−') }).frame(); Kk.draw(P);
+    P.clip(() => L1.forEach(q => P.dot(q.h, q.T, 5, '#FFD36B'))); if (!L1.length) P.tag(23, -0.7, 'each run puts a point here', g.theme['text-3'], 'center');
   }
   function hurricanePlot(S, g) {
     const K = kit(), A1 = hurricaneOf(S), B1 = coastOf(S, 1), Kk = K.plotKey(g, [{ c: '#FFD36B', label: 'your coast' }, { c: '#8FD0FF', label: 'your neighbour’s' }, { c: 'rgba(160,190,130,.9)', label: 'height of the street', dash: [4, 3] }]);
@@ -1183,14 +1208,13 @@
   function readouts(S) {
     const p = S.p;
     if (p.setup === 'eruption') {
-      const E = eruptionOf(S), now = erAt(E, S.te);
+      const t = Math.min(S.te, ER_T), A1 = erAt(eruptionOf(S), t), B1 = erAt(worldOf(S, 1), t), V = S.done ? eruptionVerdict(p) : null;
       return [
-        { label: 'Since the eruption', value: yearSay(S.te), hint: 'days slowly, then a month a second' },
-        { label: 'Into the stratosphere', value: (p.so2 * stratFrac(p.plume)).toFixed(0), unit: 'Mt SO₂', flag: stratFrac(p.plume) > 0 ? 'accent' : 'warn', hint: 'of ' + p.so2.toFixed(0) + ' Mt · the column reaches ' + p.plume.toFixed(0) + ' km' },
-        { label: 'Sunlight blocked', value: Math.abs(now.F).toFixed(2), unit: 'W/m²', hint: 'optical depth ' + now.aod.toFixed(3) },
-        { label: 'Temperature', value: now.T.toFixed(2), unit: '°C', flag: 'accent', hint: 'coldest ' + E.peak.T.toFixed(2) + ' at ' + Math.round(E.peak.t * 12) + ' months' },
-        { label: 'Sea level', value: now.sl.toFixed(1), unit: 'mm', hint: 'the ocean shrinks as it cools' },
-        { label: 'CO₂ growth', value: E.co2.toFixed(2), unit: 'ppm/yr', hint: 'change in the second year' }
+        { label: 'Since the eruptions', value: t < 1 ? String(Math.round(t * 12)) : t.toFixed(1), unit: t < 1 ? 'months' : 'years', hint: 'six weeks a second' },
+        { label: 'Your world', value: deg(A1.T).replace(' °C', ''), unit: '°C', flag: 'accent', hint: 'change in its average temperature' },
+        { label: 'Pinatubo’s world', value: deg(B1.T).replace(' °C', ''), unit: '°C', hint: 'change in its average temperature' },
+        { label: 'Above the weather', value: V ? (V.up < 10 ? V.up.toFixed(1) : V.up.toFixed(0)) : '—', unit: V ? 'million t' : '', hint: V ? 'of your ' + p.so2 + ' million tonnes' : 'after two years' },
+        { label: 'Your column', value: String(p.plume), unit: 'km', hint: 'the weather ends at 16 km' }
       ];
     }
     if (p.setup === 'hurricane') {
@@ -1228,8 +1252,9 @@
   function equation(S) {
     const p = S.p, Eq = L.E, note = s => '<br><span style="font-size:12px;color:var(--text-3)">' + s + '</span>';
     if (p.setup === 'eruption') {
-      const E = eruptionOf(S), now = erAt(E, S.te);
-      return Eq.v('C') + ' ' + Eq.frac(Eq.v('dT'), Eq.v('dt')) + ' ' + Eq.op('=') + ' ' + Eq.v('F') + ' ' + Eq.op('−') + ' λ' + Eq.v('T') + ' ' + Eq.op('−') + ' γ(' + Eq.v('T') + ' ' + Eq.op('−') + ' ' + Eq.v('T') + Eq.sub('deep') + '),  ' + Eq.v('F') + ' ' + Eq.op('=') + ' ' + Eq.n(now.F, 'W/m²') +
+      if (S.done) { const V = eruptionVerdict(p); return p.so2 + ' million t × ' + Eq.n(V.f * 100, '%') + ' above the weather ' + Eq.op('=') + ' ' + Eq.n(V.up, 'million t') + ' in the veil'; }
+      return 'gas in the veil = gas from the volcano × the share that got above the weather';
+      const E = eruptionOf(S), now = erAt(E, S.te); return Eq.v('C') + ' ' + Eq.frac(Eq.v('dT'), Eq.v('dt')) + ' ' + Eq.op('=') + ' ' + Eq.v('F') + ' ' + Eq.op('−') + ' λ' + Eq.v('T') + ' ' + Eq.op('−') + ' γ(' + Eq.v('T') + ' ' + Eq.op('−') + ' ' + Eq.v('T') + Eq.sub('deep') + '),  ' + Eq.v('F') + ' ' + Eq.op('=') + ' ' + Eq.n(now.F, 'W/m²') +
         note('F = −25 × the veil’s optical depth; C = 7.3 and 106 W yr m⁻² K⁻¹ for the upper and deep ocean, λ = 1.13, γ = 0.73 (the CMIP5 models’ mean)');
     }
     if (p.setup === 'hurricane') {
@@ -1262,7 +1287,7 @@
     is3D: true,
     autoplay: true,
     bloom: 0.18,
-    stageHint: S => S.p.setup === 'wildfire' ? 'Drag to turn · scroll to zoom · drag your firebreak' : S.p.setup === 'hurricane' ? 'Drag to turn · scroll to zoom · drag the edge of your shallow sea' : S.p.setup === 'drought' ? 'Drag to turn · scroll to zoom · drag the pump’s gold ring' : 'Drag to turn the land · scroll to zoom · every link is computed',
+    stageHint: S => S.p.setup === 'eruption' ? 'Drag to turn · scroll to zoom · drag the top of your column' : S.p.setup === 'wildfire' ? 'Drag to turn · scroll to zoom · drag your firebreak' : S.p.setup === 'hurricane' ? 'Drag to turn · scroll to zoom · drag the edge of your shallow sea' : S.p.setup === 'drought' ? 'Drag to turn · scroll to zoom · drag the pump’s gold ring' : 'Drag to turn the land · scroll to zoom · every link is computed',
     lede: 'Something happens in one sphere, and all four answer. <b>A volcano</b> puts sulfur into the stratosphere and the whole world cools — ' +
       'the model is checked against Pinatubo. <b>A hurricane</b> draws its power from warm water and pushes the sea over the land — checked ' +
       'against Katrina, Camille, Ike and Andrew. <b>A wildfire</b> runs with the wind and up the slopes, and the next storm runs off the bare ' +
@@ -1270,8 +1295,8 @@
 
     params: preset({}),
     presets: [
-      { name: 'Pinatubo, 1991: 17 Mt of SO₂ to 34 km', params: preset({}) },
-      { name: 'Tambora, 1815: the year without a summer', params: preset({ so2: 60, plume: 43 }) },
+      { name: 'Pinatubo, 1991: 17 Mt of SO₂ to 34 km', params: preset({ so2: 17, plume: 34 }) },
+      { name: 'Tambora, 1815: the year without a summer', params: preset({ so2: 60, plume: 40 }) },
       { name: 'A big eruption whose column stays in the weather', params: preset({ so2: 30, plume: 12 }) },
       { name: 'A Katrina-sized storm on a wide shelf', params: preset({ setup: 'hurricane', sst: 27, rmax: 55, speed: 6, shelf: 120, marsh: 2 }) },
       { name: 'The same storm with 10 km of marsh', params: preset({ setup: 'hurricane', sst: 27, rmax: 55, speed: 6, shelf: 120, marsh: 10 }) },
@@ -1288,8 +1313,8 @@
       { group: 'Set-up', items: [
         { key: 'setup', type: 'select', label: 'Event', restructure: true, options: SETUPS } ] },
       { group: 'The eruption', when: is('eruption'), items: [
-        { key: 'so2', label: 'Sulfur dioxide erupted', min: 1, max: 100, step: 1, unit: 'Mt', fmt: v => v.toFixed(0), restructure: RESTART },
-        { key: 'plume', label: 'Height of the column', min: 8, max: 45, step: 1, unit: 'km', fmt: v => v.toFixed(0), restructure: RESTART },
+        { key: 'so2', label: 'Gas from your volcano', min: 1, max: 100, step: 1, unit: 'Mt', fmt: v => v.toFixed(0), restructure: RESTART },
+        { key: 'plume', label: 'Height of your column', min: 8, max: 40, step: 1, unit: 'km', fmt: v => v.toFixed(0), restructure: RESTART },
         { key: 'band', type: 'select', label: 'The volcano is', restructure: RESTART, options: [{ value: 'tropics', label: 'In the tropics' }, { value: 'high', label: 'Far north' }] } ] },
       { group: 'The storm', when: is('hurricane'), items: [
         { key: 'sst', label: 'Sea-surface temperature', min: 26, max: 31, step: 0.1, unit: '°C', fmt: v => v.toFixed(1), restructure: RESTART },
@@ -1321,9 +1346,9 @@
     },
 
     plots: [
-      { title: S => ({ eruption: 'The world after the eruption: temperature, and the sunlight blocked', hurricane: 'The sea on both coasts, hour by hour', wildfire: 'The fire, hour by hour', drought: 'Water level and ground, year by year' })[S.p.setup],
+      { title: S => ({ eruption: 'Two worlds, month by month', hurricane: 'The sea on both coasts, hour by hour', wildfire: 'The fire, hour by hour', drought: 'Water level and ground, year by year' })[S.p.setup],
         draw(S, g) { plot1(S, g); } },
-      { title: S => ({ eruption: 'Every size of eruption — and the real ones', hurricane: 'How far out it is shallow, and how high the sea climbs', wildfire: 'Where you cut, and what the creek carried', drought: 'What pumping gives, and what it costs' })[S.p.setup],
+      { title: S => ({ eruption: 'How high it went, and how cold it got', hurricane: 'How far out it is shallow, and how high the sea climbs', wildfire: 'Where you cut, and what the creek carried', drought: 'What pumping gives, and what it costs' })[S.p.setup],
         draw(S, g) { plot2(S, g); } }
     ],
 
@@ -1334,7 +1359,7 @@
     problems: [
       { source: 'NGSS MS-ESS2 · one sphere changes the others',
         q: 'Pinatubo put about 17 Mt of SO₂ into the stratosphere in 1991. By how many degrees does the model say the world cooled at its coldest?',
-        params: preset({}),
+        params: preset({ so2: 17, plume: 34 }),
         predict: { label: 'cooling', unit: '°C', tol: 0.1 },
         measure: S => -peakOf(eruptionRun({ so2: S.p.so2, plume: S.p.plume, lat: 15, years: ER_YEARS }), 'T').T,
         working: 'The SO₂ turns into sulfuric-acid droplets within about a month; they block about 3 W/m² of sunlight at their thickest and fall out over ' +
@@ -1395,7 +1420,7 @@
       { title: '1 · A volcano in the geosphere',
         ask: 'Can one volcano in the Philippines change the temperature of the whole world?',
         reveal: '<b>Yes — if its column reaches the stratosphere.</b> The SO₂ becomes droplets that spread round the planet and reflect sunlight; the ' +
-          'whole world cooled about 0.4 °C after Pinatubo. Watch the veil spread on the globe.', params: preset({}) },
+          'whole world cooled about 0.4 °C after Pinatubo. Watch the veil spread on the globe.', params: preset({ so2: 17, plume: 34 }) },
       { title: '2 · The threshold',
         ask: 'Make the eruption bigger but keep its column at 12 km. What happens to the world?',
         reveal: '<b>Almost nothing.</b> Below the stratosphere the rain washes the SO₂ out in weeks. Height, not just size, decides whether an eruption ' +
@@ -1403,7 +1428,7 @@
       { title: '3 · A loop back',
         ask: 'After Pinatubo, CO₂ rose more slowly for a year. Why would a volcano slow CO₂ down?',
         reveal: '<b>The biosphere answered.</b> Cooler soils breathe out less CO₂, so the air gained about 1 ppm less that year — the atmosphere changed the ' +
-          'biosphere, which changed the atmosphere back.', params: preset({}) },
+          'biosphere, which changed the atmosphere back.', params: preset({ so2: 17, plume: 34 }) },
       { title: '4 · What powers a hurricane',
         ask: 'Lower the sea temperature to 25 °C. What happens to the storm?',
         reveal: '<b>It cannot become a hurricane.</b> The storm’s energy is the heat and water the warm sea gives the air: every degree of sea ' +
@@ -1468,7 +1493,7 @@
   };
 
   const MODEL = { eruptionRun, peakOf, stratFrac, ERUPTIONS, stormTide, hurricaneRun, HURRICANES, mpi, pcOf, catOf, ffdi, dangerOf, headRos, byram,
-    flameLength, crownThreshold, scsRunoff, droughtRun, yearOf, et0Month, fireOf, burnedHa, FIRE, CN_FOREST, CN_BURNED, MARSH_LOSS, droughtVerdict, dryEnd, hurricaneVerdict, wfVerdict, DAYS, BASE: () => BASE };
+    flameLength, crownThreshold, scsRunoff, droughtRun, yearOf, et0Month, fireOf, burnedHa, FIRE, CN_FOREST, CN_BURNED, MARSH_LOSS, droughtVerdict, dryEnd, hurricaneVerdict, wfVerdict, eruptionVerdict, DAYS, BASE: () => BASE };
   L.models = L.models || {};
   L.models['g6a-one-event'] = MODEL;
 })(window.InsightLab);
