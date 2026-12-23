@@ -158,4 +158,15 @@
     const q = new T.Quaternion(), e = new T.Euler(), v = new T.Vector3(), OFF = [[1, 1, 0], [-1, -1, 0], [1, -1, 1], [-1, 1, 1]], c1 = new T.Color(), c2 = new T.Color(); g.keep = back;
     g.set = (m, col, t) => { c1.set(col); c2.copy(c1).multiplyScalar(.72); let j = 0; H.forEach((h, i) => { const u = sm(.15 + .5 * hash(i, 8, 5), .5 + .5 * hash(i, 8, 5), m), tw = h.col * .55 + (h.row % 2) * Math.PI, L = (h.col - 6.5) * k * 1.95, z0 = (Math.floor(h.row / 2) - 1) * r * .52, R = [L, Math.sin(tw) * k * 1.0, z0 + Math.cos(tw) * k * 1.0], tilt = .42, rx = R[0] * Math.cos(tilt) - R[2] * Math.sin(tilt), rz = R[0] * Math.sin(tilt) + R[2] * Math.cos(tilt), wx = Math.sin(t * .7 + h.a) * k * .9, wz = Math.cos(t * .6 + h.b) * k * .9, x = lerp(h.f[0] + wx, rx, u), y = lerp(h.f[1], R[1], u), z = lerp(h.f[2] + wz, rz, u); const out = Math.hypot(x, z) > r * .90; e.set(lerp(h.a + t * .5, tw, u), lerp(h.b + t * .4, -tilt, u), 0); q.setFromEuler(e); OFF.forEach((p, w) => { v.set(p[0] * k * .52, p[1] * k * .52, (p[2] - .5) * k * .8).applyQuaternion(q); sw.at(j, x + v.x, y + v.y, z + v.z, out ? .0001 : 1); sw.tint(j++, w % 2 ? c1 : c2); }); }); sw.done(j); }; return g;
   };
+
+  /* a strand seen from above: two backbones and the base pairs lying flat between them, their letters printed
+     face up. o: { len, n, w }. .paint(key, letterAt(i) → [letter, tint]) · .x(i) where letter i sits */
+  A3.ribbon = (K, o) => {
+    const T = K.T, g = K.group(o), L = o.len, n = o.n, w = o.w || .030, dx = L / n;
+    [-1, 1].forEach(q => { const P = []; for (let i = 0; i <= 80; i++) { const u = i / 80; P.push([-L / 2 + u * L, q * w * .40 * Math.cos(u * TAU * (o.turns || 2.2)), w * .12 * Math.sin(u * TAU * (o.turns || 2.2)) * q]); } K.tube(P, w * .085, 'gloss', { in: g, steps: 160, seg: 8, m: { color: o.bone || '#AFC0D8', roughness: .45 } }); });
+    const s = K.screen(L, w * .74, { in: g, at: [0, 0, w * .02], px: Math.min(4096, n * 42), lit: false, clear: true, receive: false });
+    g.x = i => -L / 2 + (i + .5) * dx;
+    g.paint = (key, at) => s.paint(key, (x, W, H) => { const u = W / n; for (let i = 0; i < n; i++) { const q = at(i); if (!q) continue; const c = LET[q[0]] || '#8894A8'; if (q[1]) { x.fillStyle = q[1]; x.beginPath(); x.roundRect(i * u + u * .06, 1, u * .88, H - 2, u * .22); x.fill(); } x.fillStyle = q[2] || c; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = '700 ' + H * (q[1] ? .86 : .74) + 'px ' + SANS; x.fillText(q[0], i * u + u / 2, H * .54); } });
+    return g;
+  };
 })();

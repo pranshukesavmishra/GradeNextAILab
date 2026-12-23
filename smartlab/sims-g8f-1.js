@@ -11,7 +11,7 @@
   const clamp = (v, a, b) => v < a ? a : v > b ? b : v, lerp = (a, b, t) => a + (b - a) * t, sm = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
   const kit = () => window.KITMS;
 
-  /*MODEL — written and audited by the unit's scientist; sources in docs/labs/8f.md */
+  /*MODEL — written and audited by the unit's scientist; every number carries its source (sources-1.md), summarised in docs/labs/8f.md */
   /* Lab 8F-1 "The Mutation Lab" — model only, no drawing, no DOM.
    * Deterministic: no Date, no Math.random, no Float32Array.
    * Every published number used here is listed with its source in sources-1.md.
@@ -364,7 +364,7 @@
         loss += 0.025 * dSize + 0.02 * dWater + 0.1 * dChg;
         why.push('half buried');
       } else { why.push('faces the water on the outside'); }
-      if (ifc < 4.5 && nb >= 11) { loss += 0.12 + 0.03 * dSize; why.push('touches another chain'); }
+      if (ifc < 4.5) { loss += 0.18 + 0.03 * dSize; why.push('touches another chain'); }
       if (to === 'P') { loss += (nb >= 13 ? 0.7 : 0.35); why.push('proline breaks the spiral'); }
       if (from === 'G' && nb >= 18) { loss += 0.3; why.push('only the smallest bead fits here'); }
       if (from === 'C' || to === 'C') { loss += 0.05; }
@@ -410,6 +410,588 @@
       return { known: false, variant: null, mutation: m, says: est.verdict || '', estimate: est, source: 'ESTIMATE — rule stated in sources-1.md' };
     }
 
+    // The class shares of this gene's 1,332 single-letter swaps, worked out once
+    // at load (used by part 5 as the stand-in for any coding letter).
+    var M_SURVEY_SHARES = (function () { return survey(CDS).shares; })();
+
+    // ---------------------------------------------------- seeded randomness
+    // mulberry32: same seed, same stream, on every machine, for ever.
+    function rng(seed) {
+      var a = (typeof seed === 'string') ? hash(seed) : (seed | 0) >>> 0;
+      a = (a + 0x6D2B79F5) >>> 0;
+      return function () {
+        a = (a + 0x6D2B79F5) >>> 0;
+        var t = Math.imul(a ^ (a >>> 15), 1 | a);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+    }
+    function hash(s) {
+      var h = 2166136261, i;
+      for (i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
+      return h >>> 0;
+    }
+    function gauss(r) {                       // Box-Muller, no Date, no Math.random
+      var u = 1 - r(), v = r();
+      return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+    }
+    function poisson(r, mean) {               // exact for small means, normal above 30
+      if (mean <= 0) return 0;
+      if (mean > 30) return Math.max(0, Math.round(mean + Math.sqrt(mean) * gauss(r)));
+      var L = Math.exp(-mean), k = 0, p = 1;
+      do { k++; p *= r(); } while (p > L);
+      return k - 1;
+    }
+
+    // ---------------------------------------------------------------- part 4
+    // Red cells with Hb S: what fraction of them is sickled.
+    // Read off Fig. 11 of Henry, Cellmer, Dunkelberger, Metaferia, Hofrichter,
+    // Li, Ostrowski, Ghirlando, Louis, Moussa, Schechter, Eaton (2020) PNAS
+    // 117:15018, by digitising the published curves (10 torr = 10 mmHg).
+    //  equilibrium = how many cells would hold fibres if there were all the time
+    //                in the world; invivo = after a 1 s (fast) or 4 s (slow)
+    //                fall of the oxygen pressure, which is what a cell really has.
+    var PO2_GRID = [0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50];
+    var SICKLE = {
+      AA: {                                   // two usual copies: no Hb S at all
+        equilibrium: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+        fast: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+        slow: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+      },
+      AS: {                                   // one copy: 38% Hb S, 58% Hb A, 4% A2
+        equilibrium: [0.985, 0.985, 0.984, 0.977, 0.965, 0.937, 0.840, 0.669, 0.410, 0.203, 0.080],
+        fast: [0.010, 0.008, 0.004, 0.003, 0.001, 0, 0, 0, 0, 0, 0],
+        slow: [0.027, 0.020, 0.011, 0.009, 0.002, 0, 0, 0, 0, 0, 0]
+      },
+      SS: {                                   // two copies: 88% Hb S
+        equilibrium: [1.000, 1.000, 1.000, 1.000, 0.998, 0.991, 0.977, 0.955, 0.930, 0.870, 0.797],
+        fast: [0.384, 0.339, 0.277, 0.218, 0.181, 0.160, 0.140, 0.125, 0.102, 0.083, 0.066],
+        slow: [0.677, 0.629, 0.548, 0.440, 0.339, 0.245, 0.183, 0.152, 0.133, 0.116, 0.094]
+      }
+    };
+    var GENOTYPE_SHOWN = { AA: 'A + A', AS: 'A + T', SS: 'T + T', AC: 'A + C (G-Makassar)', CC: 'C + C (G-Makassar)' };
+
+    // fraction of red cells sickled at an oxygen pressure, in mmHg
+    function sickled(pO2, genotype, mode) {
+      var g = SICKLE[genotype === 'CC' || genotype === 'AC' ? 'AA' : genotype];
+      if (!g) throw new Error('genotype must be AA, AS, SS (or AC/CC)');
+      var row = g[mode || 'slow'];
+      if (!row) throw new Error('mode must be equilibrium, fast or slow');
+      if (pO2 <= 0) return row[0];
+      if (pO2 >= 50) return row[row.length - 1];
+      var i = Math.floor(pO2 / 5), f = (pO2 - 5 * i) / 5;
+      return row[i] + f * (row[i + 1] - row[i]);
+    }
+    // Oxygen on the haemoglobin, Hill equation with the paper's own constants
+    // (p50 = 28.5 torr, n = 2.6; Henry et al. 2020, same paper).
+    function oxygenSaturation(pO2) {
+      var x = Math.pow(Math.max(pO2, 0) / 28.5, 2.6);
+      return x / (1 + x);
+    }
+    // The delay: measured sickling times of single cells at zero oxygen,
+    // Zarkowsky & Hochmuth 1975, J Clin Invest 56:1023 (room temperature).
+    var DELAY = {
+      SS_seconds: 2.0, AS_seconds: 70,
+      capillaryTransit_seconds: [0.2, 1.5],   // animal muscle, quoted by Henry 2020
+      says: 'a trait cell needs about 35 times longer to bend than a disease cell, ' +
+        'and both are usually out of the narrow vessel before it happens'
+    };
+    // Malaria. Published risk of severe falciparum malaria for a carrier (HbAS).
+    var MALARIA = {
+      severe_OR: 0.09, severe_CI: [0.06, 0.12], severe_src: 'Taylor, Parobek & Fairhurst 2012, Lancet Infect Dis 12:457 (meta-analysis of case-control studies)',
+      severe_OR_multicentre: 0.14, severe_CI_multicentre: [0.12, 0.16], multicentre_src: 'MalariaGEN 2014, Nat Genet 46:1197 (11,890 cases)',
+      cohort: { mild: 0.50, admitted: 0.75, severe: 0.90 },
+      cohort_src: 'Williams et al. 2005, J Infect Dis 192:178 (two Kenyan cohorts): 50% protected against mild malaria, 75% against admission, almost 90% against severe or complicated malaria',
+      uncomplicated_IRR: 0.69, uncomplicated_CI: [0.61, 0.79],
+      HbC_homozygous_OR: 0.27, HbC_heterozygous_OR: 0.83
+    };
+    function malariaProtection(genotype, outcome) {
+      if (genotype !== 'AS') return { protection: 0, note: 'only the carrier (A + T) is protected', estimate: false };
+      var p = MALARIA.cohort[outcome || 'severe'];
+      if (p === undefined) throw new Error('outcome must be mild, admitted or severe');
+      return {
+        protection: p, oddsRatio: outcome === 'severe' ? MALARIA.severe_OR : null,
+        note: Math.round(p * 100) + '% fewer episodes than a child with two usual copies',
+        source: MALARIA.cohort_src, estimate: false
+      };
+    }
+    /* Why the sickle letter stays in the population: the carrier is fittest.
+     * q* = s_AA / (s_AA + s_SS) is the textbook equilibrium of a balanced
+     * polymorphism (Haldane 1949; Allison 1954 applied it to Hb S). */
+    function alleleEquilibrium(sAA, sSS) {
+      var q = sAA / (sAA + sSS);
+      return {
+        q: q, p: 1 - q,
+        carriers: 2 * q * (1 - q), disease: q * q,
+        fitness: { AA: 1 - sAA, AS: 1, SS: 1 - sSS },
+        observed: { YRI: 0.139, AFR_1000G: 0.0998, note: '1000 Genomes phase 3 frequency of the rs334 sickle allele' },
+        estimate: true, why: 'the selection coefficients are chosen within published ranges; the equilibrium itself is exact'
+      };
+    }
+
+    /* Malaria in the two bloods. Documented anchors:
+     *  - growth is the same in A+A, A+T and T+T cells at high oxygen (18%),
+     *    and parasites are destroyed in A+T and T+T cells at 1-5% oxygen
+     *    (Friedman 1978, PNAS 75:1994, as set out by Taylor, Cerami &
+     *    Fairhurst 2013, PLoS Pathog 9:e1003327);
+     *  - infected A+T cells sickle more readily than uninfected ones
+     *    (Roth et al. 1978, quoted in the same review);
+     *  - the ring-to-ring cycle of P. falciparum is 48 h.
+     * ESTIMATE: the number of new parasites per cycle (8) and the exact shape
+     * of the oxygen effect. The suppression is taken to be the share of cells
+     * that hold fibres at equilibrium — the parasite sits in the cell for
+     * hours, so the slow (equilibrium) curve is the right one, not the
+     * one-second curve that decides whether a cell jams a vessel.          */
+    var PARASITE = { perCycle: 8, cycleHours: 48, estimate: true };
+    function sickledEquilibriumWide(pO2, genotype) {   // extended past 50 mmHg
+      if (genotype === 'AA' || genotype === 'AC' || genotype === 'CC') return 0;
+      if (pO2 <= 50) return sickled(pO2, genotype, 'equilibrium');
+      var end = genotype === 'SS' ? 100 : 70, at50 = sickled(50, genotype, 'equilibrium');
+      if (pO2 >= end) return 0;
+      return at50 * (end - pO2) / (end - 50);          // ESTIMATE: linear run-out
+    }
+    function oxygenPercentToMmHg(pct) { return pct * 7.6; }   // of one atmosphere
+    /* parasiteGrowth(o): o.genotype, o.oxygenPercent (or o.pO2), o.cycles
+     * (48 h each), o.startPer1000 infected cells per 1,000 at the start.  */
+    function parasiteGrowth(o) {
+      o = o || {};
+      var pO2 = o.pO2 === undefined ? oxygenPercentToMmHg(o.oxygenPercent === undefined ? 13 : o.oxygenPercent) : o.pO2;
+      var g = o.genotype || 'AA', cycles = o.cycles === undefined ? 2 : o.cycles;
+      var kill = sickledEquilibriumWide(pO2, g);
+      var per = PARASITE.perCycle * (1 - kill), n = o.startPer1000 === undefined ? 1 : o.startPer1000, i, track = [n];
+      for (i = 0; i < cycles; i++) { n = Math.min(n * per, 1000); track.push(n); }
+      return {
+        genotype: g, pO2: pO2, oxygenPercent: pO2 / 7.6, perCycle: per, killedShare: kill,
+        infectedPer1000: n, track: track, hours: cycles * PARASITE.cycleHours,
+        estimate: true,
+        says: kill < 0.05 ? 'the parasite grows as it would in any blood'
+          : (per <= 1 ? 'the parasite cannot keep up: infected cells bend and are destroyed'
+            : 'the parasite grows, but more slowly')
+      };
+    }
+
+    // ---------------------------------------------------------------- part 5
+    var GENOME = {
+      bases: 3055000000, src_bases: 'Nurk et al. 2022, Science 376:44 (T2T-CHM13, 3.055 Gbp)',
+      codingExonShare: 0.012, src_coding: 'ENCODE Project Consortium 2012, Nature 489:57 ("protein coding exons (1.2%)")',
+      constrainedShare: 0.082, src_constrained: 'Rands, Meader, Ponting & Lunter 2014, PLoS Genet 10:e1004525 (8.2%, 7.1-9.2%)',
+      genes: 19116, src_genes: 'Piovesan et al. 2019, BMC Res Notes 12:315',
+      perBasePerGeneration: 1.2e-8, src_rate: 'Kong et al. 2012, Nature 488:471 (fathers aged 29.7 on average)',
+      deNovoMean: 70.3, src_deNovo: 'Jonsson et al. 2017, Nature 549:519 (1,548 Icelandic trios)',
+      fatherPerYear: 1.51, motherPerYear: 0.37,
+      fatherOffset: 6.05, motherOffset: 3.61,
+      exonicShareOfDeNovo: 73 / 4933, src_exonic: 'Kong et al. 2012: of 4,933 new mutations, 73 were in exons (2 new stops, 60 amino-acid changes)'
+    };
+    // Jonsson et al. 2017 fitted lines, added together.
+    function deNovoMean(fatherAge, motherAge) {
+      if (motherAge === undefined) motherAge = fatherAge - 2;
+      return (GENOME.fatherOffset + GENOME.fatherPerYear * fatherAge) +
+        (GENOME.motherOffset + GENOME.motherPerYear * motherAge);
+    }
+    /* newborn(seed, fatherAge, motherAge)
+     * Drops one baby's real number of brand-new mutations on the genome at
+     * random and says where each one lands and whether it changes a protein.
+     * The three places are: inside a protein-coding exon (1.2% of the genome),
+     * in a control region that is kept the same by selection but spells no
+     * protein (8.2% constrained minus the coding part), or neither. */
+    function newborn(seed, fatherAge, motherAge) {
+      var r = rng(seed), mean = deNovoMean(fatherAge === undefined ? 30 : fatherAge, motherAge);
+      var n = poisson(r, mean), hits = [], i;
+      var sh = M_SURVEY_SHARES, coding = GENOME.codingExonShare, control = GENOME.constrainedShare - coding;
+      var counts = { coding: 0, control: 0, neither: 0, changesProtein: 0, silent: 0, stops: 0 };
+      for (i = 0; i < n; i++) {
+        var u = r(), pos = Math.floor(r() * GENOME.bases), region, cls = null, changes = false;
+        if (u < coding) {
+          region = 'gene-coding'; counts.coding++;
+          var v = r();
+          if (v < sh.silent) cls = 'silent';
+          else if (v < sh.silent + sh.missense) cls = 'missense';
+          else if (v < sh.silent + sh.missense + sh.nonsense) cls = 'nonsense';
+          else cls = 'startOrStop';
+          changes = (cls !== 'silent');
+          if (changes) counts.changesProtein++; else counts.silent++;
+          if (cls === 'nonsense') counts.stops++;
+        } else if (u < coding + control) { region = 'control region'; counts.control++; }
+        else { region = 'neither'; counts.neither++; }
+        hits.push({ pos: pos, region: region, cls: cls, changesProtein: changes });
+      }
+      return {
+        fatherAge: fatherAge === undefined ? 30 : fatherAge,
+        motherAge: motherAge === undefined ? (fatherAge === undefined ? 28 : fatherAge - 2) : motherAge,
+        expected: mean, n: n, hits: hits, counts: counts,
+        says: n + ' new letters; ' + counts.coding + ' landed where letters spell a protein; ' +
+          counts.changesProtein + ' changed a protein'
+      };
+    }
+
+    // ---------------------------------------------------------------- part 6
+    // Mutation happens by chance, before the need.
+    // Rate used: streptomycin resistance in wild-type E. coli B, 3.08e-10 per
+    // cell per generation (Hutchison et al. 2022, J Microbiol Biol Educ 23:e00050-22,
+    // Table 2 — a modern fluctuation test, measured with the same method as 1943).
+    var BACTERIA = {
+      rate: 3.08e-10, rate_src: 'Hutchison et al. 2022, Table 2 (wild-type E. coli B, streptomycin)',
+      mutSRateFactor: 3.66e-8 / 9.76e-9,  // mismatch-repair mutant / wild type, same table
+      genomeRate: 1e-3, genomeRate_src: 'Lee, Popodi, Tang & Foster 2012, PNAS 109:E2774 (about 1 per 1,000 genomes per generation; 2.2e-10 per base)',
+      classroom: {
+        individual: { mean: 31.5, variance: 3793.3, cellsPlated: 3.23e9, frequency: 9.76e-9 },
+        batch: { mean: 4.6, variance: 60.3, cellsPlated: 2.85e9, frequency: 1.62e-9 },
+        src: 'Hutchison et al. 2022, Tables 1-2'
+      },
+      velvetTransfer: 0.2, velvet_estimate: true,
+      velvet_why: 'ESTIMATE: the velvet lifts only part of each colony. Lederberg & Lederberg 1952 ' +
+        '(J Bacteriol 63:399) could not be read in full here, so 10-30% is used as a stated guess.'
+    };
+
+    /* Grow one population from `start` cells to `start * 2^g` cells, letting
+     * copying mistakes happen at every division. This IS the Luria-Delbruck
+     * process (not a curve fitted to it): a mistake made early is copied into a
+     * huge family — a "jackpot" — and one made late gives a family of one.
+     * Returns the families and the total number of resistant cells.        */
+    function growCulture(r, generations, rate, start) {
+      var cells = start || 1, families = [], mutants = 0, g, m, i;
+      for (g = 0; g < generations; g++) {
+        m = poisson(r, cells * rate);          // this generation's divisions
+        for (i = 0; i < m; i++) {
+          var size = Math.pow(2, generations - g - 1);
+          families.push({ bornAtGeneration: g + 1, cells: size });
+          mutants += size;
+        }
+        cells = cells * 2;
+      }
+      return { families: families, mutants: mutants, cells: cells, events: families.length };
+    }
+
+    /* replicaPlate(seed, o) — the Lederbergs' experiment, 1952.
+     * The master plate is a lawn grown on the plate itself from `spread` cells
+     * up to `cells` cells. Copying mistakes happen while it grows, so each
+     * resistant cell's family sits as one patch. The velvet lifts part of every
+     * patch and prints it on each drug plate, so the SAME patches grow on all
+     * the prints: they were there before any drug was.
+     *   o.cultureCells  cells in the overnight culture that is spread (3.2e9,
+     *                   the size used in the published fluctuation test below)
+     *   o.inoculum      cells the culture was started from (default 1e3)
+     *   o.lawnGenerations  doublings on the plate itself (default 4)
+     *   o.rate    mutations to resistance per cell per generation
+     *   o.plates  how many drug plates are printed (default 3)
+     *   o.velvet  share of a patch the velvet carries (default 0.2, an ESTIMATE)
+     *   o.turn    degrees the velvet block is turned before printing
+     *   o.drug    'full' (default), 'weak' (a tenth as deadly) or 'none'     */
+    function replicaPlate(seed, o) {
+      o = o || {};
+      var r = rng(seed),
+        cultureCells = o.cultureCells || 3.2e9,     // the overnight culture
+        inoculum = o.inoculum || 1e3,               // what it was started from
+        lawnGens = o.lawnGenerations === undefined ? 4 : o.lawnGenerations,
+        rate = o.rate === undefined ? BACTERIA.rate : o.rate,
+        plates = o.plates || 3, velvet = o.velvet === undefined ? BACTERIA.velvetTransfer : o.velvet,
+        turn = (o.turn || 0) * Math.PI / 180, drug = o.drug || 'full',
+        gens = Math.max(1, Math.round(Math.log(cultureCells / inoculum) / Math.LN2));
+      // 1. the culture: mistakes made while it grew, long before any plate
+      var c = growCulture(r, gens, rate, inoculum), master = [], i, p, k, id = 0;
+      var grown = Math.pow(2, lawnGens), cells = cultureCells * grown;
+      // 2. spread it: each resistant cell lands on its own and grows with the lawn
+      for (i = 0; i < c.mutants; i++) {
+        var ang0 = r() * 2 * Math.PI, rad0 = 38 * Math.sqrt(r());
+        master.push({
+          id: id++, x: rad0 * Math.cos(ang0), y: rad0 * Math.sin(ang0),
+          resistantCells: grown, bornAtGeneration: 0, bornIn: 'the culture'
+        });
+      }
+      // 3. more mistakes while the lawn itself grows on the plate
+      var lawn = growCulture(r, lawnGens, rate, cultureCells);
+      for (i = 0; i < lawn.families.length; i++) {
+        var ang = r() * 2 * Math.PI, rad = 38 * Math.sqrt(r());   // 9 cm plate, 38 mm of agar
+        master.push({
+          id: id++, x: rad * Math.cos(ang), y: rad * Math.sin(ang),
+          resistantCells: lawn.families[i].cells,
+          bornAtGeneration: lawn.families[i].bornAtGeneration, bornIn: 'the lawn'
+        });
+      }
+      c = { mutants: c.mutants * grown + lawn.mutants };
+      var prints = [], survive = drug === 'weak' ? 0.1 : 1, spots = [], seen = {};
+      for (p = 0; p < plates; p++) {
+        if (drug === 'none') { prints.push('lawn'); spots.push('lawn'); continue; }
+        var grew = [];
+        for (k = 0; k < master.length; k++) {
+          var f = master[k];
+          // at least one resistant cell has to be carried over on the velvet
+          var carried = 1 - Math.exp(-velvet * f.resistantCells * survive);
+          if (r() < carried) {
+            grew.push({
+              id: f.id, resistantCells: f.resistantCells,
+              x: f.x * Math.cos(turn) - f.y * Math.sin(turn),
+              y: f.x * Math.sin(turn) + f.y * Math.cos(turn)
+            });
+            seen[f.id] = 1;
+          }
+        }
+        prints.push(grew); spots.push(grew.length);
+      }
+      var onAll = 0, distinct = 0, kk;
+      if (drug !== 'none' && prints.length) {
+        for (k = 0; k < prints[0].length; k++) {
+          var id = prints[0][k].id, every = true;
+          for (p = 1; p < prints.length; p++) {
+            var here = false;
+            for (i = 0; i < prints[p].length; i++) if (prints[p][i].id === id) here = true;
+            if (!here) every = false;
+          }
+          if (every) onAll++;
+        }
+      }
+      for (kk in seen) if (seen.hasOwnProperty(kk)) distinct++;
+      return {
+        master: master, prints: prints, generations: gens,
+        resistantFamilies: master.length, resistantCells: c.mutants,
+        spotsPerPlate: spots, spotsOnEveryPlate: onAll, differentPlacesSeen: distinct,
+        turnedBy: o.turn || 0, cellsOnPlate: cells, mutantFrequency: c.mutants / cells,
+        fromTheCulture: master.filter(function (f) { return f.bornIn === 'the culture'; }).length,
+        says: 'the resistant patches sit in the same places on every print, because they were there before the drug'
+      };
+    }
+
+    /* Pick a point on the master plate with a toothpick and streak it on a drug
+     * plate. It grows only if that point is on a resistant patch — and that part
+     * of the plate never met the drug. */
+    function pickFromMaster(result, x, y, radiusMm) {
+      var rad = radiusMm === undefined ? 3 : radiusMm, i, best = null, bd = 1e9;
+      for (i = 0; i < result.master.length; i++) {
+        var f = result.master[i], d = Math.sqrt((f.x - x) * (f.x - x) + (f.y - y) * (f.y - y));
+        if (d < bd) { bd = d; best = f; }
+      }
+      var hit = !!best && bd <= rad;
+      return {
+        grows: hit, family: hit ? best.id : null, distance: bd,
+        says: hit ? 'this patch never met the drug, and it already resists it'
+          : 'nothing grows: nearly all of the lawn is not resistant'
+      };
+    }
+
+    /* luriaDelbruck(seed, o) — the fluctuation test.
+     *  mode 'chance'  : mutations happen at random during growth (real biology)
+     *  mode 'induced' : the drug makes each cell resist with a fixed chance
+     * If mutation is by chance, variance >> mean (jackpots). If the drug caused
+     * it, the counts are Poisson: variance = mean.                           */
+    function luriaDelbruck(seed, o) {
+      o = o || {};
+      var r = rng(seed), cultures = o.cultures || 20, cells = o.cells || 3.2e9,
+        start = o.start || 1e3,
+        rate = o.rate === undefined ? BACTERIA.rate : o.rate,
+        mode = o.mode || 'chance', gens = Math.round(Math.log(cells / start) / Math.LN2),
+        counts = [], i, c;
+      // the same expected number of resistant cells either way, so only the
+      // SHAPE of the spread can tell the two stories apart
+      var expected = rate * cells * gens / 2;
+      for (i = 0; i < cultures; i++) {
+        if (mode === 'chance') { c = growCulture(r, gens, rate, start); counts.push(c.mutants); }
+        else counts.push(poisson(r, expected));
+      }
+      var n = counts.length, mean = 0, j;
+      for (j = 0; j < n; j++) mean += counts[j];
+      mean /= n;
+      var vr = 0;
+      for (j = 0; j < n; j++) vr += (counts[j] - mean) * (counts[j] - mean);
+      vr = n > 1 ? vr / (n - 1) : 0;
+      var zeros = 0;
+      for (j = 0; j < n; j++) if (counts[j] === 0) zeros++;
+      var p0 = zeros / n, m = p0 > 0 ? -Math.log(p0) : null;
+      return {
+        mode: mode, counts: counts, cultures: n, cellsPerCulture: cells,
+        generations: gens, expected: expected,
+        mean: mean, variance: vr, ratio: mean > 0 ? vr / mean : 0,
+        frequency: mean / cells, zeroCultures: zeros,
+        rateFromP0: m === null ? null : m / cells,   // the p0 method
+        says: mode === 'chance'
+          ? 'a few cultures have jackpots: the spread is far wider than the mean'
+          : 'every culture is much alike: spread equals the mean'
+      };
+    }
+
+    // ---------------------------------------------------------------- part 7
+    /* Lactase persistence: MCM6 intron 13, the letter 13,910 before the start
+     * of LCT. rs4988235, chr2:135,851,076 on GRCh38 (Ensembl, fetched
+     * 2026-12-23). The DNA below is the real human reference sequence
+     * chr2:135,851,016-135,851,136 (UCSC hg38 API, fetched the same day).
+     * LCT and MCM6 are read from the minus strand, so the famous C>T of the
+     * gene strand is G>A on the plus strand printed by the browser.        */
+    var LCT = {
+      rs: 'rs4988235', chrom: 'chr2', pos38: 135851076, gene: 'MCM6 intron 13',
+      upstreamOfLCT: 13910, ancestral: 'C (gene strand) = G (plus strand)',
+      persistence: 'T (gene strand) = A (plus strand)',
+      plusStrand: 'TCTAAAAATCAAACATTATACAAATGCAACCTAAGGAGGAGAGTTCCTTTGAGGCCAGGGG' +
+        'CTACATTATCTTATCTGTATTGCCAGCGCAGAGGCCTACTAGTACATTGTAGGGTCTAAG',
+        // 61st letter of plusStrand is the one that varies
+      geneStrand: 'CTTAGACCCTACAATGTACTAGTAGGCCTCTGCGCTGGCAATACAGATAAGATAATGTAGC' +
+        'CCCTGGCCTCAAAGGAACTCTCCTCCTTAGGTTGCATTTGTATAATGTTTGATTTTTAGA',
+      variantIndex: 60,                        // 0-based, in both strings
+      found: 'Enattah, Sahi, Savilahti, Terwilliger, Peltonen & Jarvela 2002, ' +
+        'Nat Genet 30:233: C/T-13910 fitted every one of 236 people tested; ' +
+        'the next best place, G/A-22018, fitted 229 of them.',
+      africanAlleles: ['-14010*C', '-13915*G', '-13907*G'],
+      african_src: 'Tishkoff et al. 2007, Nat Genet 39:31 (470 Tanzanians, Kenyans and Sudanese)',
+      breathTest: { dose_g: 50, riseThreshold_ppm: 20, src: 'standard lactose hydrogen breath test (e.g. Sendino et al. 2020; Ruzsanyi et al. 2016): a rise of 20 ppm over baseline counts as malabsorption' }
+    };
+    // Allele frequency of the persistence letter, from the 1000 Genomes phase 3
+    // and gnomAD genomes entries for rs4988235 (Ensembl, fetched 2026-12-23).
+    var LCT_FREQ = [
+      { group: 'Britain (GBR)', q: 0.720, src: '1000G phase 3' },
+      { group: 'Utah, European ancestry (CEU)', q: 0.737, src: '1000G phase 3' },
+      { group: 'Finland (FIN)', q: 0.591, src: '1000G phase 3' },
+      { group: 'Spain (IBS)', q: 0.458, src: '1000G phase 3' },
+      { group: 'Tuscany, Italy (TSI)', q: 0.089, src: '1000G phase 3' },
+      { group: 'Punjab (PJL)', q: 0.260, src: '1000G phase 3' },
+      { group: 'South Asia (all)', q: 0.114, src: '1000G phase 3' },
+      { group: 'Africa (all 1000G)', q: 0.027, src: '1000G phase 3' },
+      { group: 'Gambia (GWD)', q: 0.009, src: '1000G phase 3' },
+      { group: 'East Asia (gnomAD)', q: 0.002, src: 'gnomAD genomes' },
+      { group: 'Americas (gnomAD)', q: 0.228, src: 'gnomAD genomes' }
+    ];
+    var LCT_ANCIENT = [
+      { when: '-6700', what: 'milk fats in pots across Europe: people were already milking', src: 'Evershed et al. 2022, Nature 608:336 (about 7,000 pot fat residues, 9,000 years)' },
+      { when: '-2300', what: 'earliest carrier of the persistence letter in the ancient DNA screened: a Bell Beaker man, central Europe, 2300-2200 BC', src: 'Mathieson et al. 2015, Nature 528:499 (230 ancient Eurasians; individual I0112)' },
+      { when: '-1200', what: 'still rare in Bronze Age Europe (Tollense, 3,200 years ago)', src: 'Burger et al. 2020, Curr Biol 30:4307' },
+      { when: 'now', what: 'common in northern Europe; the letter has been rising for about 3,000 years, selection coefficient about 0.06', src: 'Burger et al. 2020' }
+    ];
+    /* Lactase activity against age, as a share of the level in a baby.
+     * Persistence is dominant: one T is enough.
+     * ESTIMATE: the shape of the fall is a fitted curve, anchored to Sardinian
+     * children (Schirru et al. 2007, J Pediatr Gastroenterol Nutr 45:501):
+     * among C/C children the breath test is positive in 85% by age 9. */
+    function lactaseActivity(genotype, age) {
+      var floor = (genotype === 'TT') ? 0.85 : (genotype === 'CT') ? 0.55 : 0.08;
+      var fall = 1 / (1 + Math.exp((age - 5.5) / 1.3));
+      return { activity: floor + (1 - floor) * fall, estimate: true, genotype: genotype, age: age };
+    }
+    var TESTABLE_AGE = 10;                     // old enough for the test to mean something
+    var DIGEST_THRESHOLD = 0.25;               // ESTIMATE: below this a glass of milk is not digested
+    function digestsMilk(genotype, age) {
+      return lactaseActivity(genotype, age).activity >= DIGEST_THRESHOLD;
+    }
+    /* The breath test. Undigested milk sugar reaches the gut bacteria, which
+     * make hydrogen; it crosses into the blood and is breathed out. A rise of
+     * 20 ppm over the starting level after 50 g of lactose counts as
+     * malabsorption (LCT.breathTest). ESTIMATE: the height and shape of the
+     * curve; only the threshold, the dose and the timing are from the sources. */
+    function breathHydrogen(genotype, age, minutes) {
+      var act = lactaseActivity(genotype, age).activity;
+      var undigested = Math.max(0, 1 - act / DIGEST_THRESHOLD);     // 0 when fully digested
+      var peak = 8 + 80 * undigested;                               // ppm above baseline
+      var t = minutes === undefined ? 120 : minutes;
+      var shape = Math.exp(-Math.pow((t - 120) / 70, 2));           // peaks around 2 hours
+      var base = 8;
+      return {
+        ppm: Math.round((base + peak * shape) * 10) / 10,
+        baseline: base, rise: Math.round(peak * shape * 10) / 10,
+        positive: peak * shape >= LCT.breathTest.riseThreshold_ppm,
+        minutes: t, genotype: genotype, age: age, estimate: true
+      };
+    }
+
+    /* A seeded family of four generations whose letters explain who drinks milk.
+     * Founder letters are drawn from a real population frequency (default
+     * Finland, where the letter was found). */
+    function pedigree(seed, o) {
+      o = o || {};
+      var r = rng(seed), q = o.q === undefined ? 0.591 : o.q, people = [], id = 0;
+      function draw() { return (r() < q) ? 'T' : 'C'; }
+      function make(gen, age, a, b, father, mother) {
+        var g = [a, b].sort().join('');          // CC, CT or TT
+        var p = {
+          id: id++, generation: gen, age: age, alleles: a + b, genotype: g === 'TC' ? 'CT' : g,
+          father: father === undefined ? null : father, mother: mother === undefined ? null : mother
+        };
+        p.lactase = Math.round(lactaseActivity(p.genotype, age).activity * 100) / 100;
+        p.drinksMilk = digestsMilk(p.genotype, age);
+        people.push(p); return p;
+      }
+      var gg1 = make(1, 86, draw(), draw()), gg2 = make(1, 83, draw(), draw());
+      var gh1 = make(1, 84, draw(), draw()), gh2 = make(1, 81, draw(), draw());
+      function child(gen, age, f, m) {
+        return make(gen, age, f.alleles[Math.floor(r() * 2)], m.alleles[Math.floor(r() * 2)], f.id, m.id);
+      }
+      var g2a = child(2, 58, gg1, gg2), g2b = child(2, 56, gh1, gh2);
+      var g3a = child(3, 31, g2a, g2b), g3b = child(3, 29, g2a, g2b);
+      var spouse = make(3, 30, draw(), draw());
+      var g4 = [child(4, 7, g3a, spouse), child(4, 4, g3a, spouse), child(4, 11, g3a, spouse)];
+      return {
+        people: people,
+        note: 'one T is enough: persistence is dominant. Children under about 5 digest milk whatever their letters.',
+        adultsDrinking: people.filter(function (p) { return p.age >= 18 && p.drinksMilk; }).length,
+        adults: people.filter(function (p) { return p.age >= 18; }).length,
+        founders: [gg1.id, gg2.id, gh1.id, gh2.id], youngest: g4.map(function (p) { return p.id; }),
+        alsoTested: [g3b.id]
+      };
+    }
+
+    /* tracePanel(seed) — the hunt itself, as it was really done.
+     * Twelve people are read at the eight places where this family's DNA
+     * differs. Place 0 is the real one (-13910 C>T). Place 1 is its neighbour
+     * -22018 G>A (rs182549), which travels with it: in the family it fits
+     * perfectly, so two places survive. Among 236 people, Enattah et al. 2002
+     * found -13910 fitting all 236 and -22018 fitting 229 — so the second place
+     * breaks once enough people are tested (7 misses in 236 = 1 person in 34).
+     * The other six places are a teaching construction, not real genotypes:
+     * their letters are drawn by the seed and checked not to fit.           */
+    function tracePanel(seed, o) {
+      o = o || {};
+      var fam = pedigree(seed, o), r = rng('trace:' + seed), i, j;
+      var people = fam.people.map(function (p) {
+        return {
+          id: p.id, generation: p.generation, age: p.age, drinksMilk: p.drinksMilk,
+          breath_ppm: breathHydrogen(p.genotype, p.age).ppm,
+          letters: [p.genotype, p.genotype === 'CC' ? 'GG' : (p.genotype === 'CT' ? 'GA' : 'AA')]
+        };
+      });
+      var names = ['-13910 C>T (rs4988235)', '-22018 G>A (rs182549)'];
+      // six places that vary but do not fit
+      var tries = 0;
+      while (names.length < 8 && tries < 500) {
+        tries++;
+        var col = [], ok = true;
+        for (i = 0; i < people.length; i++) {
+          var a = r() < 0.5 ? 'A' : 'G', b = r() < 0.5 ? 'A' : 'G';
+          col.push([a, b].sort().join(''));
+        }
+        // a place "fits" if carrying at least one A goes with digesting milk
+        // in everyone old enough to test (younger children digest milk anyway:
+        // the switch has not finished turning down, Schirru et al. 2007)
+        for (i = 0; i < people.length; i++) {
+          if (people[i].age < TESTABLE_AGE) continue;
+          var has = col[i].indexOf('A') >= 0;
+          if (has !== people[i].drinksMilk) { ok = false; break; }
+        }
+        if (ok) continue;                       // by luck it fits: throw it away
+        for (j = 0; j < people.length; j++) people[j].letters.push(col[j]);
+        names.push('place ' + (names.length + 1) + ' (made up for the lesson)');
+      }
+      function fits(place) {
+        var k;
+        for (k = 0; k < people.length; k++) {
+          if (people[k].age < TESTABLE_AGE) continue;
+          var carries = place === 0
+            ? people[k].letters[0].indexOf('T') >= 0
+            : people[k].letters[place].indexOf('A') >= 0;
+          if (carries !== people[k].drinksMilk) return false;
+        }
+        return true;
+      }
+      var fitting = [];
+      for (i = 0; i < names.length; i++) if (fits(i)) fitting.push(i);
+      // how many places still fit when more people are tested
+      function withPeople(n) {
+        // the family of 12 was chosen so that both places fit; every further
+        // person has the published 7-in-236 chance of breaking -22018
+        var misses = poisson(rng('more:' + seed + ':' + n), Math.max(0, n - people.length) * 7 / 236);
+        return { tested: n, fitting: misses > 0 ? 1 : 2, mismatchesAtMinus22018: misses };
+      }
+      return {
+        people: people, places: names, fitting: fitting, fits: fits, withPeople: withPeople,
+        says: fitting.length + ' of the 8 places fit everyone in this family; only one of them is the cause',
+        source: LCT.found
+      };
+    }
+
     // ---------------------------------------------------------------- export
     var M = {
       about: 'Grade 8 Unit F lab 1 — mutation model (HBB NM_000518.5)',
@@ -423,7 +1005,24 @@
       VARIANTS: VARIANTS, BENCH: BENCH,
       transcribe: transcribe, translate: translate,
       mutate: mutate, survey: survey,
-      variant: variant, estimateMissense: estimateMissense, consequence: consequence
+      variant: variant, estimateMissense: estimateMissense, consequence: consequence,
+      // 4 — what a change does to a red cell
+      PO2_GRID: PO2_GRID, SICKLE: SICKLE, GENOTYPE_SHOWN: GENOTYPE_SHOWN, DELAY: DELAY, MALARIA: MALARIA,
+      sickled: sickled, oxygenSaturation: oxygenSaturation,
+      malariaProtection: malariaProtection, alleleEquilibrium: alleleEquilibrium,
+      PARASITE: PARASITE, parasiteGrowth: parasiteGrowth, oxygenPercentToMmHg: oxygenPercentToMmHg,
+      // 5 — why most changes are neutral
+      GENOME: GENOME, deNovoMean: deNovoMean, newborn: newborn, surveyShares: M_SURVEY_SHARES,
+      // 6 — chance, before the need
+      BACTERIA: BACTERIA, replicaPlate: replicaPlate, pickFromMaster: pickFromMaster,
+      luriaDelbruck: luriaDelbruck, growCulture: growCulture,
+      // 7 — lactase persistence
+      LCT: LCT, LCT_FREQ: LCT_FREQ, LCT_ANCIENT: LCT_ANCIENT,
+      lactaseActivity: lactaseActivity, digestsMilk: digestsMilk, pedigree: pedigree,
+      breathHydrogen: breathHydrogen, tracePanel: tracePanel,
+      DIGEST_THRESHOLD: DIGEST_THRESHOLD, TESTABLE_AGE: TESTABLE_AGE,
+      // seeded randomness, exported so a lab can keep its own stream
+      rng: rng, poisson: poisson
     };
 
     var w = (typeof window !== 'undefined' && window) ? window
@@ -462,12 +1061,14 @@
   const RATE = 5.6;                                              // beads a second in a living cell
   function setup(S) {
     const p = S.p; if (!S.cam || S.camFor !== p.setup) { S.cam = Camera({ theta: -1.5, phi: 0.14, dist: 6, target: [0, 0, 0.4], fov: 0.72 }); S.camFor = p.setup; S.cam.minDist = 1.5; S.cam.maxDist = 16; }
-    S.ta = 0; S.c = 0; S.tf = 0; S.tc = 0; S.stack = 0;
-    if (p.setup === 'outcomes') { S.o2 = 13; S.day = 0; S.bl = [p.tube1, p.tube2].map((t, k) => bloodStart(t, k)); }
+    /* every set-up's state is made afresh, whichever tab is open, so nothing can be read before it exists */
+    S.ta = 0; S.c = 0; S.tf = 0; S.tc = 0; S.stack = 0; S.pins = []; S.tFire = -9; S.lastW = 1;
+    S.o2 = 13; S.day = 0; S.bl = [p.tube1, p.tube2].map((t, k) => bloodStart(t, k));
   }
   const COPY = 3;                                                // seconds: the working copy lifts off and slides to its start
   function step(S, dt) {
     const p = S.p; S.ta += dt;
+    if (p.setup === 'neutral' && p.target === 'protein' && S.ta > 1.6 && !S.pins.length) fire(S, p.bead, p.to);
     if (p.setup === 'source') S.stack = clamp(S.stack + ((p.stack && S.ta > 23 ? 1 : 0) - S.stack > 0 ? dt * .8 : -dt * 1.6), 0, 1);
     if (p.setup === 'outcomes') { const go = S.ta > 3; if (go) S.o2 += clamp(p.o2 - S.o2, -3 * dt, 3 * dt); if (p.test === 'malaria') S.day = Math.min(4, S.day + dt / 3.75); S.bl.forEach(B => bloodStep(B, S.o2, dt, p.test === 'malaria')); }
     if (p.setup === 'change') {
@@ -553,11 +1154,11 @@
   /* ============================================================
      2 · OUTCOMES — two channels under one microscope. 1 unit = the radius of a red cell, 4 µm
      ============================================================ */
-  const CH = { X: 22, H: 5.0, N: 52, gaps: [-3.2, 0, 3.2], gw: .92, U: 9 }, TUBES = { AA: 'A + A', AT: 'A + T', TT: 'T + T', CC: 'C + C' };
-  const MMHG = 7.13;                                             // mmHg in one per cent of oxygen, in warm wet gas
-  /* share of cells bent out of shape when a sample has long been at this much oxygen */
-  const bentShare = (t, o) => { const P = o * MMHG; return t === 'TT' ? .97 / (1 + Math.pow(P / 24, 3.2)) : t === 'AT' ? .85 / (1 + Math.pow(P / 7, 2.6)) : 0; };
-  const redness = o => { const P = o * MMHG, h = Math.pow(P / 26.6, 2.7); return h / (1 + h); };           // the oxygen haemoglobin carries
+  const CH = { X: 22, H: 5.0, N: 52, gaps: [-3.2, 0, 3.2], gw: .92, U: 9 }, TUBES = { AA: 'A + A', AS: 'A + T', SS: 'T + T', CC: 'C + C' };
+  /* the share of cells bent out of shape, from measurements of blood held at this oxygen for minutes (Henry 2020);
+     at equilibrium almost every T + T cell bends, but in the body a cell is through the narrow vessel before it can */
+  const bentShare = (t, o) => M8.sickled(M8.oxygenPercentToMmHg(o), t, 'slow');
+  const redness = o => M8.oxygenSaturation(M8.oxygenPercentToMmHg(o));
   const hsh = (i, j, k) => { let h = Math.imul(i | 0, 374761393) + Math.imul(j | 0, 668265263) + Math.imul((k || 0) | 0, 1440662683) | 0; h = Math.imul(h ^ h >>> 13, 1274126177); return ((h ^ h >>> 16) >>> 0) / 4294967296; };
   function bloodStart(t, k) {
     const C = []; for (let i = 0; i < CH.N; i++) { const r = ((i * 37 + 11) % CH.N + .5) / CH.N; C.push({ x: -CH.X + (i + .5) / CH.N * 2 * CH.X, z: ((i * 5) % 7 - 3) * 1.32 + (hsh(i, k, 1) - .5) * .5, y: ((i % 3) - 1) * .55, m: 0, r, a: hsh(i, k, 2) * TAU, b: (hsh(i, k, 3) - .5) * 1.3, w: (hsh(i, k, 4) - .5) * 1.2, stuck: 0, para: hsh(i, k, 9) }); }
@@ -565,17 +1166,16 @@
   }
   function bloodStep(B, o2, dt, still) {
     const C = B.C, n = C.length, share = bentShare(B.t, o2); let shut = [0, 0, 0];
-    C.forEach(c => { const want = c.r < share ? 1 : 0; c.m += (want - c.m) * Math.min(1, dt / (want ? 1.3 : 1.0)); if (c.stuck && c.m < .35) c.stuck = 0; if (c.stuck) shut[c.gap] = 1; }); if (still) return;
+    C.forEach(c => { const want = c.r < share ? 1 : 0; c.m += (want - c.m) * Math.min(1, dt / (want ? 1.3 : 1.0)); if (c.stuck && c.m < .30) c.stuck = 0; if (c.stuck) shut[c.gap] = 1; }); if (still) return;
     const open = 1 - (shut[0] + shut[1] + shut[2]) / 3; let passed = 0;
     for (let q = 0; q < 2; q++) { const h = dt / 2; C.forEach(c => { let vx = 0, vz = 0; if (!c.stuck) { const near = Math.exp(-Math.pow((c.x + 1.2) / 3.2, 2)), g = CH.gaps.reduce((b, z, i) => Math.abs(z - c.z) + shut[i] * .0 < Math.abs(CH.gaps[b] - c.z) ? i : b, 0); vx = CH.U * (.10 + .90 * open) * (1 + .9 * near); if (shut[g] && c.x < 0 && c.x > -9) vx *= clamp((-1.6 - c.x) / 8, 0, 1) * (open ? .35 : 0) + (c.x < -7 ? .3 * open : 0); if (open === 0) vx *= c.x > 1 ? .25 : clamp((-3 - c.x) / 30, 0, .06); vz = c.x < .9 ? -(c.z - CH.gaps[g]) * 5.0 * near : 0; }
         c.vx = vx; c.vz = vz; });
       for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) { const a = C[i], b = C[j], dx = b.x - a.x; if (dx > 2.1 || dx < -2.1) continue; const dz = b.z - a.z, dy = (b.y - a.y) * .8, d2 = dx * dx + dz * dz + dy * dy; if (d2 > 3.4 || d2 < 1e-6) continue; const d = Math.sqrt(d2), f = (1.85 - d) * 6.5, ux = dx / d, uz = dz / d; if (!a.stuck) { a.vx -= f * ux; a.vz -= f * uz; } if (!b.stuck) { b.vx += f * ux; b.vz += f * uz; } }
-      C.forEach(c => { if (c.stuck) return; const x0 = c.x; c.x += clamp(c.vx, -4, 22) * h; c.z = clamp(c.z + c.vz * h, -CH.H + .95, CH.H - .95); if (x0 < -.55 && c.x >= -.55) { let g = 0; CH.gaps.forEach((z, i) => { if (Math.abs(z - c.z) < Math.abs(CH.gaps[g] - c.z)) g = i; }); if (shut[g]) { c.x = -.9; return; } if (c.m > .6) { c.stuck = 1; c.gap = g; c.x = -.25; c.z = CH.gaps[g]; shut[g] = 1; return; } c.z = lerp(c.z, CH.gaps[g], .7); } if (x0 < 0 && c.x >= 0) passed++; if (c.x > CH.X) { c.x -= 2 * CH.X; c.z = (hsh(B.id++, n, 5) - .5) * 7.4; } c.a += c.w * dt * (.3 + open); }); }
+      C.forEach(c => { if (c.stuck) return; const x0 = c.x; c.x += clamp(c.vx, -4, 22) * h; c.z = clamp(c.z + c.vz * h, -CH.H + .95, CH.H - .95); if (x0 < -.55 && c.x >= -.55) { let g = 0; CH.gaps.forEach((z, i) => { if (Math.abs(z - c.z) < Math.abs(CH.gaps[g] - c.z)) g = i; }); if (shut[g]) { c.x = -.9; return; } if (c.m > .55) { c.stuck = 1; c.gap = g; c.x = -.25; c.z = CH.gaps[g]; shut[g] = 1; return; } c.z = lerp(c.z, CH.gaps[g], .7); } if (x0 < 0 && c.x >= 0) passed++; if (c.x > CH.X) { c.x -= 2 * CH.X; c.z = (hsh(B.id++, n, 5) - .5) * 7.4; } c.a += c.w * dt * (.3 + open); }); }
     B.out += passed; B.flow += (passed / dt / (CH.U * CH.N / (2 * CH.X)) - B.flow) * Math.min(1, dt / 1.6);
   }
   /* parasites: cells infected in every 1,000, day by day; one round of growth takes 48 hours */
-  const growth = (t, o) => { const base = 7; if (t !== 'AT' && t !== 'TT') return base; const low = 1 / (1 + Math.pow(o / 4.2, 4)); return lerp(base * .9, t === 'TT' ? .8 : 1.15, low); };
-  const infected = (t, o, n0, day) => { if (!n0) return 0; const f = Math.pow(growth(t, o), day / 2), K = 600; return K * n0 * f / (K + n0 * (f - 1)); };
+  const infected = (t, o, n0, day) => n0 > 0 ? M8.parasiteGrowth({ oxygenPercent: o, genotype: t, cycles: day / 2, startPer1000: n0 }).infectedPer1000 : 0;
   /* the slide that mixes the gas: per cent of oxygen → place on the panel. The scale opens up at the low end, where the body works */
   const OX = { x0: -23, x1: 3.5, z: -13.6 }, oxAt = o => Math.sqrt(o / 21), oxOf = u => 21 * u * u, NOTCH = [[0, 'none'], [2, 'working muscle'], [5, 'resting tissue'], [13, 'lungs'], [21, 'air']];
   const oxX = (S, o) => { const w = S._nar ? 11.5 : 0; return S._nar ? lerp(-w, w, oxAt(o)) : lerp(OX.x0, OX.x1, oxAt(o)); };
@@ -609,16 +1209,13 @@
   /* ============================================================
      3 · SOURCE — the Lederbergs' velvet stamp, 1952. 1 unit = 1 cm of bench
      ============================================================ */
-  const PL = { r: 4.3, gap: 9.8, z: 0 }, MU = 2.4e-8;           // resistant mutants per cell per division (order of the published rate)
-  /* the families on the master plate: a Luria–Delbrück draw — a change in an early division makes a big family, a late one a small family */
-  function families(p) {
-    const N = p.cells, mu = p.rate === 'none' ? 0 : MU * (p.rate === 'x10' ? 10 : 1), out = []; let id = 0;
-    for (let g = 1; Math.pow(2, g) <= N; g++) { const cells = Math.pow(2, g - 1), size = N / Math.pow(2, g), exp = cells * mu * 2; let n = 0; const k = Math.exp(-exp); let P = k, u = hsh(g, p.seed, 7); while (u > P && n < 40) { u -= P; n++; P *= exp / n; }
-      for (let i = 0; i < n; i++) { const a = hsh(id, p.seed, 11) * TAU, d = Math.sqrt(hsh(id, p.seed, 12)) * PL.r * .86; out.push({ x: Math.cos(a) * d, y: Math.sin(a) * d, size, id: id++ }); } }
-    return out;
-  }
-  /* a family prints when the velvet happens to lift at least one of its cells: a big family always, a family of two only half the time */
-  const VEL = .30, seen = (F, p, k) => F.filter(f => hsh(f.id, k, 21) < 1 - Math.pow(1 - VEL, Math.min(40, f.size)));
+  const PL = { r: 4.3, gap: 9.8, z: 0 };
+  /* the whole experiment, run by the model: the culture, the lawn, the velvet, every printed plate */
+  const TUBE_SAY = v => TUBES[v] + (v === 'CC' ? ' · the Makassar letter' : v === 'SS' ? ' · two sickle letters' : v === 'AS' ? ' · one sickle letter' : ' · the usual letters');
+  const PLATED = {};
+  function plated(p) { const key = [p.cells, p.rate, p.drug, p.plates, p.turn, p.seed].join();
+    return PLATED[key] || (PLATED[key] = M8.replicaPlate('plate:' + p.seed, { cultureCells: p.cells, rate: p.rate === 'none' ? 0 : M8.BACTERIA.rate * (p.rate === 'x10' ? M8.BACTERIA.mutSRateFactor : 1), plates: p.plates, turn: p.turn, drug: p.drug })); }
+  const families = p => plated(p).master, seen = (F, p, k) => { const pr = plated(p).prints[k]; return pr === 'lawn' ? [] : (pr || []); };
   const PHASE = [[0, 6, 'grow'], [6, 9, 'press'], [9, 12, 'print'], [12, 24, 'night'], [24, 99, 'read']];
   const phaseAt = t => (PHASE.find(q => t >= q[0] && t < q[1]) || PHASE[4])[2];
   function drawSource(S, g) {
@@ -659,27 +1256,409 @@
   const fmtBig = v => v >= 1e9 ? (v / 1e9).toFixed(v < 1e10 ? 1 : 0).replace('.0', '') + ' billion' : v >= 1e6 ? (v / 1e6).toFixed(v < 1e7 ? 1 : 0).replace('.0', '') + ' million' : String(v);
 
   /* ============================================================
-     HANDS
+     4 · NEUTRAL — aim at one bead of the real protein; then at a whole genome. Metres on a bench
      ============================================================ */
-  function drawStage(S, g) { ({ change: drawChange, outcomes: drawOutcomes, source: drawSource })[S.p.setup](S, g); }
-  function along(S, a, b, e) { const G = window.GL3, p = G.at(S, a), q = G.at(S, b), dx = q.x - p.x, dy = q.y - p.y; return clamp(((e.x - p.x) * dx + (e.y - p.y) * dy) / (dx * dx + dy * dy || 1), 0, 1); }
-  function onDrag(S, e) {
-    const p = S.p; if (p.setup === 'outcomes' && e.id === 'o2') { const a = oxX(S, 0), b = oxX(S, 21); p.o2 = Math.round(oxOf(along(S, [a, -.9, -13.2], [b, -.9, -13.2], e)) * 2) / 2; }
-    if (p.setup === 'change' && e.id === 'pos') { const RL = lay(S).RL, v = clamp(Math.round(along(S, [-RL, -.13, ZR + .02], [RL, -.13, ZR + .02], e) * 444 + .5), 1, 444); if (v !== p.pos) { p.pos = p.kind === 'out' ? Math.min(v, 445 - p.nOut) : v; setup(S); } }
+  const MOD = { at: [-.22, .02, .24], k: .00082 }, GEN = { x0: -.60, x1: .60, z: .02 };   // the model's middle and metres per unit of the atom data
+  const HIT = w => w > .8 ? '#9AA6B8' : w > .45 ? '#F2B33D' : '#E2453C';
+  const worksOf = (bead, to) => to === REF[bead - 1] ? 1 : M8.estimateMissense(bead, to).works;
+  /* the shots the student has fired, in the order fired: each is a bead, a new letter and what it did */
+  function fire(S, bead, to) { const w = worksOf(bead, to); S.pins.push({ bead, to, w }); S.lastW = w; S.tFire = S.ta; }
+  const CODING = M8.GENOME.codingExonShare, KM = Math.round(M8.GENOME.bases / 1e6);   // the share that spells protein; the strand drawn as a distance, one letter to the millimetre
+  const BABY = {}, baby = p => BABY[p.dad + ':' + p.seed] || (BABY[p.dad + ':' + p.seed] = M8.newborn('baby:' + p.seed + ':' + p.dad, p.dad, p.dad - 2));
+  const newN = p => baby(p).n;
+  const pins = p => baby(p).hits.map(h => ({ u: h.pos / M8.GENOME.bases, gene: h.region === 'gene-coding', hits: h.changesProtein }));
+  function drawNeutral(S, g) {
+    const p = S.p, K0 = kit(), G = window.GL3, A = window.A3_8F, nar = S._nar = g.w < K0.NARROW, big = p.target === 'genome';
+    const sc = big ? genomeScene(S, G, A, nar) : modelScene(S, G, A, nar);
+    G.draw(g, S, sc, { bg: big ? '#070B14' : '#121A26' });
+    if (big) { const P = pins(p), inG = P.filter(q => q.gene).length, hit = P.filter(q => q.hits).length;
+      G.labels(g, S, [{ at: [0, 0, .40], text: newN(p) + ' new letters', sub: 'that neither parent has', side: 't', tells: true }].concat(nar ? [] : [{ at: [GEN.x0, 0, .02], text: 'one letter = 1 mm', sub: 'the whole strand is 3,055 km long', side: 'l' }]));
+      K0.header(g, S.ta < 3 ? 'One baby’s own new letters, dropped on the whole genome' : hit ? 'Of ' + newN(p) + ' new letters, ' + inG + ' landed in a gene and ' + hit + ' changed a protein' : 'Of ' + newN(p) + ' new letters, not one changed a protein',
+        'a father of ' + p.dad + ' · letters that spell proteins glow gold: about 1.2 % of the strand · 3,055 km, drawn as 1.2 m');
+      return; }
+    const b = p.bead, aa = REF[b - 1], L2 = [];
+    L2.push({ at: beadAt(b), text: SHORT[aa] + ' ' + b, sub: nar ? null : SITE_SAY(b), side: 'r' });
+    G.labels(g, S, L2); G.handle(g, S, beadAt(b), 'bead');
+    const n = S.pins.length, bad = S.pins.filter(q => q.w <= .45).length, same = S.pins.filter(q => q.w > .8).length;
+    K0.header(g, !n ? 'A model of real haemoglobin: pick a bead and swap it' : S.ta - S.tFire < 4 && n ? 'Bead ' + S.pins[n - 1].bead + ' swapped for ' + NAME[S.pins[n - 1].to] + ': the protein carries ' + Math.round(S.pins[n - 1].w * 100) + ' % of the oxygen it did' : n + ' shots fired: ' + same + ' changed nothing much, ' + bad + ' wrecked it',
+      'four chains, 574 beads, each with its iron-holding ring · the drawn effect of an untried change is an estimate');
+  }
+  let BEADS = null;
+  const beadAt = b => { const F = A3fold(), q = F[clamp(b - 2, 0, 145)]; return [MOD.at[0] + q[0] * MOD.k * 38, MOD.at[1] + q[1] * MOD.k * 38, MOD.at[2] + q[2] * MOD.k * 38]; };
+  const A3fold = () => (BEADS = BEADS || window.A3_8F.betaFold());
+  function modelScene(S, G, A, nar) {
+    return G.scene(S, 'prot' + nar, K => {
+      const T = K.T; K.lab({ w: 1.5, d: .8, top: 'slate', room: .35 });
+      const tt = K.group({ at: MOD.at }); K.cyl(.19, .012, 'castIron', { at: [MOD.at[0], MOD.at[1], .004], m: { color: '#2A3039' } }); K.cyl(.012, MOD.at[2] - .01, 'chrome', { at: [MOD.at[0], MOD.at[1], .016] });
+      const ch = ['A', 'B', 'C', 'D'].map(c => A.chain(K, { in: tt, cap: 150, r: MOD.k * 13 })), hm = ['A', 'B', 'C', 'D'].map(() => A.haem(K, { in: tt, r: MOD.k * 52 }));
+      const pinSw = K.swarm(120, new T.ConeGeometry(MOD.k * 11, MOD.k * 66, 10).rotateX(-Math.PI / 2), 'gloss', { in: tt, m: { color: '#FFFFFF', roughness: .3 } });
+      const mtr = K.meter('OXYGEN CARRIED, % OF USUAL', { at: [.30, -.16, 0], w: .17, h: .09 }), nz = new T.Vector3(0, 0, 1), nv = new T.Vector3(), q = new T.Quaternion(), v = new T.Vector3();
+      const HB = A.HB, mid = A.HB0, pt = (c, i) => [(HB[c][i * 3] - mid[0]) * MOD.k, (HB[c][i * 3 + 1] - mid[1]) * MOD.k, (HB[c][i * 3 + 2] - mid[2]) * MOD.k];
+      return s => {
+        const p = s.p; ['A', 'B', 'C', 'D'].forEach((c, k) => { const n = HB[c].length / 3, P = []; for (let i = 0; i < n; i++) P.push(pt(c, i)); const mine = c === 'B';
+          ch[k].set(P, i => { if (!mine) return k === 1 || k === 3 ? '#4C5B70' : '#3E4A5C'; if (p.show === 'out' && NBof(i + 2) >= 16) return '#2F3A49'; const q2 = s.pins.find(x => x.bead === i + 2); return q2 ? HIT(q2.w) : '#7FC4E8'; }, i => mine && s.pins.some(x => x.bead === i + 2) ? 1.5 : 1);
+          const h = A.HEM[c]; hm[k].position.set((h[0][0] - mid[0]) * MOD.k, (h[0][1] - mid[1]) * MOD.k, (h[0][2] - mid[2]) * MOD.k); nv.set(...h[1]); q.setFromUnitVectors(nz, nv); hm[k].quaternion.copy(q); hm[k].tone(k === 1 ? '#C0362C' : '#8E3A33'); });
+        tt.rotation.z = p.spin ? s.ta * .22 : 0;
+        s.pins.forEach((x, i) => { if (i >= 120) return; const a = beadAt(x.bead).map((w, k2) => w - MOD.at[k2]); v.set(a[0], a[1], a[2]).normalize(); q.setFromUnitVectors(nz, v); pinSw.at(i, a[0] + v.x * MOD.k * 40, a[1] + v.y * MOD.k * 40, a[2] + v.z * MOD.k * 40, 1, q); pinSw.tint(i, HIT(x.w)); }); pinSw.done(Math.min(120, s.pins.length));
+        const w = s.pins.length ? s.pins[s.pins.length - 1].w : 1; mtr.show(Math.round(w * 100), '%', w > .8 ? '#7CF0B0' : w > .45 ? '#FFC65C' : '#FF8A7A', s.pins.length ? 'estimate' : 'the usual protein');
+      };
+    }, { radius: .7, focus: [MOD.at[0], 0, MOD.at[2]], frame: [[-.46, -.17, 0], [.42, .12, .40]], view: { theta: -1.5, phi: .22 } });
+  }
+  /* where a bead sits in the real structure (2HHB), whatever is swapped into it */
+  const SITEOF = b => { const i = clamp(b - 2, 0, 145); return { nb: M8.STRUCT.nb[i], hem: M8.STRUCT.haem[i] / 10, ifc: M8.STRUCT.iface[i] / 10 }; };
+  const SITE_SAY = b => { const q = SITEOF(b); return q.hem < 4.5 ? 'touches the iron-holding ring' : q.nb >= 18 ? 'packed inside the fold' : q.nb >= 13 ? 'half buried' : 'faces the water on the outside'; };
+  const NBof = b => M8.STRUCT.nb[clamp(b - 2, 0, 145)];
+  function genomeScene(S, G, A, nar) {
+    return G.scene(S, 'gen' + nar + S.p.dad, K => {
+      const T = K.T, sky = K.sky({ elevation: -4, azimuth: 160, haze: .55 }); K.terrain(4.2, 3.0, 110, 70, (u, v) => .018 * Math.sin(u * 9 + v * 5) + .09 * Math.pow(Math.max(0, v - .55), 2) + .012 * Math.sin(u * 31 + v * 17), (u, v, z) => z > .05 ? '#6A6E79' : v > .5 ? '#4A5450' : '#525B52', { at: [0, .7, -.015], skirt: -.3 });
+      const P = []; for (let i = 0; i <= 240; i++) { const u = i / 240; P.push([lerp(GEN.x0, GEN.x1, u), .04 * Math.sin(u * 7.2) + .02 * Math.sin(u * 23), GEN.z + .004 * Math.sin(u * 15)]); }
+      const curve = new T.CatmullRomCurve3(P.map(q => new T.Vector3(...q))), strand = K.mesh(new T.TubeGeometry(curve, 420, .0105, 12), 'gloss', { m: { color: '#5E7694', roughness: .35, emissive: '#1E3148', emissiveIntensity: 1 } });
+      const gold = K.swarm(300, new T.CylinderGeometry(.0122, .0122, 1, 10).rotateX(Math.PI / 2), new T.MeshBasicMaterial({ color: '#F6C64A', toneMapped: false }), { cast: false }); let ng = 0; const qq = new T.Quaternion(), zz = new T.Vector3(0, 0, 1), vv = new T.Vector3();
+      for (let i = 0; i < 300; i++) { const u = (i + .5) / 300, a = curve.getPointAt(Math.max(0, u - .0012)), b = curve.getPointAt(Math.min(1, u + .0012)); if (hsh(i, 3, 61) > CODING * 9) continue; vv.copy(b).sub(a); qq.setFromUnitVectors(zz, vv.clone().normalize()); gold.at(ng, (a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2, [1, 1, vv.length()], qq); gold.tint(ng++, '#F6C64A'); } gold.done(ng);
+      const pinSw = K.swarm(140, new T.ConeGeometry(.0072, .052, 9).rotateX(Math.PI / 2), 'gloss', { m: { color: '#FFFFFF', roughness: .3 } });
+      const rule = K.screen(GEN.x1 - GEN.x0, .038, { at: [0, .115, .001], px: 2048, lit: false, clear: true }); rule.paint('r', (x, W, H) => { x.fillStyle = '#C8D8F4'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = '600 ' + H * .58 + 'px ' + A.SANS; [[0, '0'], [.25, '764 km'], [.5, '1,528 km'], [.75, '2,291 km'], [1, '3,055 km']].forEach(([u, t]) => { x.fillRect(u * W - 1, H * .05, 2, H * .3); x.fillText(t, clamp(u * W, W * .05, W * .95), H * .72); }); });
+      return s => { const L = pins(s.p), k = sm(0, 2.6, s.ta); let n = 0; L.forEach((q, i) => { if (i / L.length > k * 1.3) return; const a = curve.getPointAt(clamp(q.u, 0, 1)), fall = sm(0, 1, (k * 1.3 - i / L.length) * 4); pinSw.at(n, a.x, a.y, a.z + lerp(.26, .026, fall), 1); pinSw.tint(n++, q.gene ? '#F6C64A' : '#C8D4EA'); }); pinSw.done(n); sky.sun(-12, 150); };
+    }, { radius: 1.1, focus: [0, .06, .05], env: .34, key: 1.5, keyColour: '#BFD4FF', light: [-.3, -.9, .55], frame: [[GEN.x0 - .02, -.14, -.03], [GEN.x1 + .02, .18, .16]], view: { theta: -1.52, phi: .20 } });
   }
 
   /* ============================================================
+     5 · TRACE — twelve people, twelve strands, one column that keeps step. Metres on a bench
+     ============================================================ */
+  /* the hunt itself, from the model: twelve people, eight places, the breath test */
+  const TPC = {}, TP = p => TPC[p.seed] || (TPC[p.seed] = M8.tracePanel('fam:' + p.seed));
+  const FAM = { n: 12, sites: 8 }, SHORT_PLACE = n => (n.match(/^(-?\d+)/) || ['', '?'])[1];
+  const PERSON = i => { const q = TP({ seed: 5 }).people[i]; return q; };
+  const carries = (i, k, p) => { const L = TP(p).people[i].letters[k]; return k === 0 ? L.indexOf('T') >= 0 : L.indexOf('A') >= 0; };
+  const AGEOF = (i, p) => TP(p).people[i].age, TESTABLE = 10;          // under ten the switch has not finished turning down, so the test says nothing
+  /* hydrogen in the breath three hours after the drink: above 20 ppm means the milk sugar was not digested */
+  const breath = (i, p) => p.drink === 'water' ? 8 : TP(p).people[i].breath_ppm;
+  const digests = (i, p) => p.drink === 'water' ? true : TP(p).people[i].drinksMilk;
+  /* a place fits when carrying its letter and digesting the milk sugar go together in everyone old enough to test */
+  function fits(k, n, p) { if (p.drink === 'water') return false;
+    if (n > FAM.n) return TP(p).withPeople(n).fitting > (k === 0 ? 0 : 1) ? k <= 1 : k === 0;
+    for (let i = 0; i < Math.min(n, FAM.n); i++) { if (AGEOF(i, p) < TESTABLE) continue; if (carries(i, k, p) !== digests(i, p)) return false; }
+    return true; }
+  const fitting = (n, p) => { let c = 0; for (let k = 0; k < FAM.sites; k++) if (fits(k, n, p)) c++; return c; };
+  const PLACE = (k, p) => SHORT_PLACE(TP(p).places[k]);
+  const NLET = 41, COLS = [4, 9, 14, 19, 24, 29, 34, 39];        // the letters shown of each strand, and which of them are the eight places that differ
+  function drawTrace(S, g) {
+    const p = S.p, K0 = kit(), G = window.GL3, A = window.A3_8F, nar = S._nar = g.w < K0.NARROW, RL = nar ? .62 : .80, X0 = .02;
+    const Y = i => (FAM.n / 2 - i - .5) * .0455, colX = j => X0 - RL / 2 + (COLS[j] + .5) * RL / NLET, T0 = TP(p);
+    const sc = G.scene(S, 'trace' + nar, K => {
+      const T = K.T; K.lab({ w: 1.25, d: .72, top: 'laminate', room: .6 });
+      const rib = [], glass = [], disp = [], rowN = [];
+      for (let i = 0; i < FAM.n; i++) { const y = Y(i);
+        rib.push(A.ribbon(K, { at: [X0, y, .004], len: RL, n: NLET, w: .036 }));
+        glass.push(K.vessel([[0, 0], [.0125, 0], [.014, .004], [.014, .034]], { at: [X0 - RL / 2 - .110, y, .001], t: .0009 }));
+        disp.push(K.screen(.086, .026, { at: [X0 - RL / 2 - .058, y, .0022], px: 448, lit: false, clear: true }));
+        rowN.push(K.screen(.105, .0115, { at: [X0 - RL / 2 - .150, y - .0, .0022], px: 448, lit: false, clear: true })); }
+      // the brass frame the student slides along the columns, standing clear of the strands
+      const fr = K.group(); const yT = Y(0) + .030, yB = Y(FAM.n - 1) - .030;
+      [yT, yB].forEach(q => { K.box([.030, .009, .009], 'brass', { in: fr, at: [0, q, .0045] }); K.cyl(.0055, .013, 'chrome', { in: fr, at: [0, q, .009] }); });
+      [-1, 1].forEach(q => K.rod([q * .0135, yB, .012], [q * .0135, yT, .012], .0019, 'brass', { in: fr }));
+      K.rod([X0 - RL / 2 - .02, yT + .013, .004], [X0 + RL / 2 + .02, yT + .013, .004], .0028, 'chrome'); K.rod([X0 - RL / 2 - .02, yB - .013, .004], [X0 + RL / 2 + .02, yB - .013, .004], .0028, 'chrome');
+      const mark = K.screen(RL, .0145, { at: [X0, yT + .030, .0022], px: 2048, lit: false, clear: true });
+      return s => {
+        const p = s.p, n = Math.min(FAM.n, p.people), held = K.veiled && K.veiled(), shown = s.ta > 7, T1 = TP(p);
+        for (let i = 0; i < FAM.n; i++) { const on = i < n;
+          rib[i].paint([on, p.site, held, shown].join(), j => { const c = COLS.indexOf(j); if (c < 0) return ['ACGT'[Math.floor(hsh(i * 31 + j, 7, 91) * 4)], null, on ? null : '#3A4454'];
+            const L2 = T1.people[i].letters[c], has = c === 0 ? L2.indexOf('T') >= 0 : L2.indexOf('A') >= 0, ltr = L2[0] === L2[1] ? L2[0] : L2[0] + '/' + L2[1];
+            if (!on) return [L2[0], null, '#3A4454'];
+            const lit = c === p.site && !held && shown; return [L2[0], lit ? (has ? '#1E6B3A' : '#6B2420') : '#2A3342', lit ? '#EAF7EE' : null]; });
+          glass[i].fill(i < n && s.ta > .6 ? .003 + .026 * (1 - sm(1, 7, s.ta)) : .029, p.drink === 'water' ? '#CFE6F2' : '#F6F3EC', p.drink === 'water' ? .3 : .95);
+          const v = breath(i, p), ok = i < n;
+          disp[i].paint([ok, shown, held, v.toFixed(0)].join(), (x, W2, H) => { x.fillStyle = ok ? '#0A1512' : '#141A22'; x.beginPath(); x.roundRect(0, 0, W2, H, 6); x.fill(); x.textBaseline = 'middle'; x.textAlign = 'left'; x.fillStyle = !ok ? '#39424F' : shown && !held ? (v > 20 ? '#FF9A6A' : '#7CF0B0') : '#5E6B7E'; x.font = '700 ' + H * .66 + 'px ' + A.MONO; x.fillText(!ok ? '—' : held ? '?' : shown ? v.toFixed(0) : '···', W2 * .06, H * .52); if (ok && shown && !held) { x.font = '600 ' + H * .30 + 'px ' + A.SANS; x.fillStyle = '#8FA0B8'; x.fillText('ppm', W2 * .62, H * .54); } });
+          rowN[i].paint(String(ok), (x, W2, H) => { x.fillStyle = ok ? '#C7D4E8' : '#49536340'; x.textAlign = 'right'; x.textBaseline = 'middle'; x.font = '600 ' + H * .86 + 'px ' + A.SANS; x.fillText('age ' + T1.people[i].age, W2 - 1, H * .5); }); }
+        fr.position.x = colX(p.site);
+        mark.paint('m' + p.site + n + held + shown, (x, W2, H) => { COLS.forEach((c, j) => { const u = (c + .5) / NLET * W2, ok = !held && shown && fits(j, p.people, p); x.fillStyle = j === p.site ? '#F6C64A' : ok ? '#7CF0B0' : '#5A6478'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = '700 ' + H * .80 + 'px ' + A.SANS; x.fillText(PLACE(j, p), u, H * .5); }); });
+      };
+    }, { radius: .8, focus: [X0 - .06, 0, .01], frame: [[X0 - RL / 2 - .205, Y(FAM.n - 1) - .034, 0], [X0 + RL / 2 + .018, Y(0) + .050, .025]], view: { theta: -1.57, phi: 1.02 } });
+    G.draw(g, S, sc, { bg: '#111822' });
+    G.handle(g, S, [colX(p.site), Y(FAM.n - 1) - .030, .014], 'site');
+    const nf = fitting(p.people, p), ok = fits(p.site, p.people, p), shown = S.ta > 7;
+    G.labels(g, S, nar ? [] : [{ at: [colX(p.site), Y(FAM.n - 1) - .034, .012], text: 'the place you are reading', side: 'b' }, { at: [X0 - RL / 2 - .058, Y(FAM.n - 1) - .028, .01], text: 'breath meters', sub: 'hydrogen, parts per million', side: 'b', tells: true }, { at: [X0 - RL / 2 - .110, Y(0) + .030, .02], text: 'the drink', side: 't' }]);
+    K0.header(g, !shown ? 'Twelve people drink the milk sugar; their breath is measured three hours later' : ok ? 'At ' + PLACE(p.site, p) + ' the letters keep step with every breath meter' + (p.people > FAM.n ? ', in all ' + p.people + ' people' : '') : 'At ' + PLACE(p.site, p) + ' the letters do not keep step: someone breaks it',
+      (p.people > FAM.n ? p.people + ' people tested' : Math.min(p.people, FAM.n) + ' of the family tested') + ' · ' + (shown ? nf + ' of ' + FAM.sites + ' places still fit' : 'the meters are still counting') + (p.drink === 'water' ? ' · a check: water, not milk sugar' : ''));
+  }
+
+  /* ============================================================
+     HANDS
+     ============================================================ */
+  function drawStage(S, g) { ({ change: drawChange, outcomes: drawOutcomes, source: drawSource, neutral: drawNeutral, trace: drawTrace })[S.p.setup](S, g); }
+  function along(S, a, b, e) { const G = window.GL3, p = G.at(S, a), q = G.at(S, b), dx = q.x - p.x, dy = q.y - p.y; return clamp(((e.x - p.x) * dx + (e.y - p.y) * dy) / (dx * dx + dy * dy || 1), 0, 1); }
+  function onPointer(S, x, y, down, type) { if (type === 'pointerdown' && kit()) kit().chipHit(S, x, y); }
+  function onDrag(S, e) {
+    const p = S.p;
+    if (p.setup === 'trace' && e.id === 'site') { const RL = S._nar ? .62 : .80, cx = j => .02 - RL / 2 + (COLS[j] + .5) * RL / NLET, v = Math.round(along(S, [cx(0), .26, .014], [cx(7), .26, .014], e) * 7); if (v !== p.site) { p.site = v; setup(S); } }
+    if (p.setup === 'neutral' && e.id === 'bead') { const G = window.GL3; let b = p.bead, d = 1e9; for (let i = 2; i <= 147; i++) { const q = G.at(S, beadAt(i)); if (!q.ok) continue; const r2 = (q.x - e.x) * (q.x - e.x) + (q.y - e.y) * (q.y - e.y); if (r2 < d) { d = r2; b = i; } } if (b !== p.bead) { p.bead = b; setup(S); } } if (p.setup === 'outcomes' && e.id === 'o2') { const a = oxX(S, 0), b = oxX(S, 21); p.o2 = Math.round(oxOf(along(S, [a, -.9, -13.2], [b, -.9, -13.2], e)) * 2) / 2; }
+    if (p.setup === 'change' && e.id === 'pos') { const RL = lay(S).RL, v = clamp(Math.round(along(S, [-RL, -.13, ZR + .02], [RL, -.13, ZR + .02], e) * 444 + .5), 1, 444); if (v !== p.pos) { p.pos = p.kind === 'out' ? Math.min(v, 445 - p.nOut) : v; setup(S); } }
+  }
+
+
+  const DEF = { setup: 'change', kind: 'swap', pos: 20, base: 'T', nOut: 1, speed: 'true', ghost: true, tube1: 'SS', tube2: 'AS', o2: 2, test: 'flow', seed: 5, cells: 1e9, rate: 'usual', drug: 'full', plates: 3, turn: 0, stack: false, target: 'protein', bead: 7, to: 'V', show: 'all', spin: false, dad: 30, site: 0, people: 12, drink: 'milk' }, preset = o => Object.assign({}, DEF, o), is = v => S => S.p.setup === v;
+  /* ============================================================
+     THE PAGE — predict first, plain words, readouts, graphs, problems, steps, quiz
+     ============================================================ */
+  const pct = v => Math.round(v * 100) + ' %';
+  const PREDICT = {
+    change: {
+      ask: S => { const p = S.p; return 'You will ' + (p.kind === 'swap' ? 'swap letter ' + p.pos + ', ' + CDS[p.pos - 1] + ', for ' + p.base : p.kind === 'out' ? (p.nOut === 1 ? 'take out letter ' + p.pos : 'take out letters ' + p.pos + ' to ' + (p.pos + p.nOut - 1)) : 'put an extra ' + p.base + ' in before letter ' + p.pos) + '. The usual chain has 147 beads. What will the builder make?'; },
+      about: S => [S.p.kind, S.p.pos, S.p.base, S.p.nOut].join(),
+      options: S => { const E = edit(S.p), stop = S.p.pos > 441; return stop ? [{ v: 'same', label: 'The same chain' }, { v: 'long', label: 'A longer chain' }, { v: 'early', label: 'A shorter chain' }]
+        : [{ v: 'same', label: 'The same chain' }, { v: 'one', label: 'One bead changed' }, { v: 'after', label: 'Every bead after that point' }, { v: 'early', label: 'The chain stops early' }].concat(S.p.pos <= 3 ? [{ v: 'lost', label: 'No chain at all' }] : []); },
+      answer: S => { const c = edit(S.p).cls; return c === 'short' ? 'one' : c; },
+      done: S => S.tf > 3.4 || (edit(S.p).lost && S.tf > 1),
+      why: S => { const E = edit(S.p), p = S.p;
+        return E.cls === 'same' ? 'Several three-letter words name the same bead, so this swap changes nothing in the chain. About a quarter of all one-letter swaps are like this.'
+          : E.cls === 'one' ? 'Three letters name one bead, so a swap inside one word changes at most that one bead: number ' + (E.first + 1) + ', ' + NAME[REF[E.first]] + ' for ' + NAME[E.p[E.first]] + '.'
+          : E.cls === 'short' ? 'Three letters out is one whole word out: the chain loses one bead and every other word stays in step.'
+          : E.cls === 'after' ? 'The builder reads in threes from the start. One letter missing or added shifts every word after it, so the chain goes wrong from bead ' + (E.first + 1) + ' and runs into a stop word after ' + E.n + '.'
+          : E.cls === 'early' ? 'The swap turned a bead’s word into a stop word, so the builder lets go after ' + E.n + ' of 147 beads.'
+          : E.cls === 'long' ? 'The stop word is gone, so the builder reads on past the end of the message: ' + E.n + ' beads.'
+          : 'The start word ATG is how the builder knows where to begin. Without it, nothing is built here at all.'; } },
+    outcomes: {
+      ask: S => S.p.test === 'malaria' ? 'Blood 1 is ' + TUBES[S.p.tube1] + ' and blood 2 is ' + TUBES[S.p.tube2] + '. Malaria parasites are added, and the oxygen is held at ' + S.p.o2 + ' %. After four days, which blood will hold fewer parasites?'
+        : 'Blood 1 is ' + TUBES[S.p.tube1] + ' and blood 2 is ' + TUBES[S.p.tube2] + '. The oxygen will fall to ' + S.p.o2 + ' %. Where will the cells jam in the narrow place?',
+      about: S => [S.p.test, S.p.tube1, S.p.tube2, S.p.o2].join(),
+      options: S => S.p.test === 'malaria' ? [{ v: '1', label: 'Blood 1' }, { v: '2', label: 'Blood 2' }, { v: 'same', label: 'About the same' }]
+        : [{ v: '1', label: 'Only in 1' }, { v: '2', label: 'Only in 2' }, { v: 'both', label: 'In both' }, { v: 'none', label: 'In neither' }],
+      answer: S => { const p = S.p; if (p.test === 'malaria') { const a = infected(p.tube1, p.o2, p.seed, 4), b = infected(p.tube2, p.o2, p.seed, 4); return Math.abs(a - b) < .2 * Math.max(a, b, 1) ? 'same' : a < b ? '1' : '2'; }
+        const j = [p.tube1, p.tube2].map(t => bentShare(t, p.o2) > .30); return j[0] && j[1] ? 'both' : j[0] ? '1' : j[1] ? '2' : 'none'; },
+      done: S => S.p.test === 'malaria' ? S.day >= 3.98 : S.ta > 13,
+      why: S => { const p = S.p; if (p.test === 'malaria') { const a = infected(p.tube1, p.o2, p.seed, 4), b = infected(p.tube2, p.o2, p.seed, 4); return a.toFixed(0) + ' against ' + b.toFixed(0) + ' infected cells in every thousand. Where the cells carry the T version, a parasite at low oxygen grows badly — which is why one copy of this letter is a strong guard against severe malaria.'; }
+        return 'Only haemoglobin made from the T version sticks into long stiff ropes, and only after it has let go of its oxygen. Two copies (T + T) bend at the oxygen of resting tissue; one copy (A + T) bends only far lower; A + A and C + C never bend. The C version changes the same bead to a different one, and does no known harm.'; } },
+    source: {
+      ask: S => 'About ' + fmtBig(S.p.cells) + ' cells grow on the first plate, with ' + (S.p.rate === 'none' ? 'no copying mistakes' : S.p.rate === 'x10' ? 'ten times the usual copying mistakes' : 'the usual copying mistakes') + '. ' + S.p.plates + ' plates ' + (S.p.drug === 'none' ? 'without' : 'with') + ' the drug will be printed from it. Where will colonies grow?',
+      about: S => [S.p.cells, S.p.rate, S.p.drug, S.p.plates].join(),
+      options: [{ v: 'same', label: 'In the same places on all of them' }, { v: 'diff', label: 'In different places on each' }, { v: 'all', label: 'All over every plate' }, { v: 'none', label: 'Nowhere' }],
+      answer: S => { const p = S.p; if (p.drug === 'none') return 'all'; const F = families(p); if (!F.length || !seen(F, p, 0).length) return 'none'; return 'same'; },
+      done: S => S.ta > 26,
+      why: S => { const p = S.p, F = families(p), m = seen(F, p, 0).length;
+        return p.drug === 'none' ? 'With no drug in the jelly every cell the velvet carried grows: a full lawn each time. The drug is what makes the few resistant cells stand out.'
+          : !m ? 'With no copying mistakes there is no resistant cell to find, however much drug is used. Choosing cannot use a version that does not exist.'
+          : 'The colonies match because the resistant cells were already there, in the lawn, before any drug was on the bench. If the drug had caused the change, each plate would have made its own colonies in its own places. About ' + m + ' colonies grew from ' + fmtBig(p.cells) + ' cells.'; } },
+    neutral: {
+      ask: S => S.p.target === 'genome' ? 'This baby has about ' + newN(S.p) + ' letters that neither parent has. How many of them land where letters spell a protein?'
+        : 'Bead ' + S.p.bead + ' is ' + NAME[REF[S.p.bead - 1]] + ', and it ' + SITE_SAY(S.p.bead) + '. You will swap it for ' + NAME[S.p.to] + '. How much oxygen will the protein carry then?',
+      about: S => [S.p.target, S.p.bead, S.p.to, S.p.dad].join(),
+      options: S => S.p.target === 'genome' ? [{ v: 'few', label: 'None to three' }, { v: 'ten', label: 'About ten' }, { v: 'half', label: 'About half' }, { v: 'most', label: 'Nearly all' }]
+        : [{ v: 'same', label: 'About as much as before' }, { v: 'less', label: 'Clearly less' }, { v: 'none', label: 'Almost none' }],
+      answer: S => { if (S.p.target === 'genome') { const g2 = pins(S.p).filter(q => q.gene).length; return g2 <= 3 ? 'few' : g2 <= 15 ? 'ten' : g2 <= newN(S.p) * .7 ? 'half' : 'most'; }
+        const w = worksOf(S.p.bead, S.p.to); return w > .8 ? 'same' : w > .45 ? 'less' : 'none'; },
+      done: S => S.p.target === 'genome' ? S.ta > 4 : S.pins.length > 0 && S.ta - S.tFire > 1.2,
+      why: S => { if (S.p.target === 'genome') { const P = pins(S.p), g2 = P.filter(q => q.gene).length; return g2 + ' of ' + P.length + ' fell in a gene. Only about one letter in a hundred spells a protein at all, so nearly every new letter lands in the long stretches between genes, where it makes no difference anyone can measure.'; }
+        if (S.p.to === REF[S.p.bead - 1]) return 'That is the bead the gene already spells, so nothing changed. Pick a different one.';
+        const e = M8.estimateMissense(S.p.bead, S.p.to); return 'This bead ' + e.why + '. The model estimates ' + pct(e.works) + ' of the usual oxygen — an estimate, not a measurement. A bead that faces the water can usually be swapped for almost anything; one that touches the iron, or is packed inside, cannot.'; } },
+    trace: {
+      ask: S => 'You have tested ' + (S.p.people > FAM.n ? S.p.people : Math.min(S.p.people, FAM.n)) + ' people. At 8 places along this stretch of DNA their letters differ. In how many of those places do the letters keep step with the breath test in every single person?',
+      about: S => [S.p.people, S.p.drink].join(),
+      options: [{ v: '0', label: 'None' }, { v: '1', label: 'One' }, { v: '2', label: 'Two' }, { v: '3+', label: 'Three or more' }],
+      answer: S => { const n = fitting(S.p.people, S.p); return n === 0 ? '0' : n === 1 ? '1' : n === 2 ? '2' : '3+'; },
+      done: S => S.ta > 8.5,
+      why: S => { const n = fitting(S.p.people, S.p), p = S.p;
+        return p.drink === 'water' ? 'With water nobody’s hydrogen rises, so the breath test tells the places apart no longer: that is what a check is for.'
+          : p.people <= 2 ? n + ' places fit two people. With so few, places fit by luck: two people cannot tell you which letter matters.'
+          : p.people <= FAM.n ? n + ' places still fit. Each extra person can only knock places out, never add one — but a family shares long stretches of DNA, so more than one place can survive a family.'
+          : 'Only one place is left: −13,910, and it is not inside the lactase gene at all. It lies 13,910 letters in front of it, in a switch that decides whether the gene keeps working after childhood.'; } }
+  };
+  const PLAIN = {
+    change: 'The builder reads the working copy three letters at a time, and each three-letter word names one bead. Swap a letter and at most one bead changes. Take one letter out, or put one in, and every word after it is read in the wrong place.',
+    outcomes: 'Haemoglobin made from the T version sticks to itself once it has let go of its oxygen. The less oxygen, the more cells stiffen into hooks, and the more they jam. One copy of the letter bends cells only at very low oxygen — and makes the blood a poor home for the malaria parasite.',
+    source: 'A copying mistake happens by chance while the cells divide, and the family of that one cell grows with the lawn. The drug does not make resistant cells: it only kills the rest, so the few that were already there show up.',
+    neutral: 'Whether a change matters depends on where it lands. Most of the strand does not spell a protein at all; of the changes that do, a quarter name the same bead; and of the beads, those that face the water can be swapped with little effect.',
+    trace: 'A letter that causes a trait must go with that trait in every person tested. Each extra person knocks out places that fit by luck, until one place is left.'
+  };
+  const EQ = S => ({ change: 'letters ÷ 3 = beads &nbsp;·&nbsp; a shift of 1 or 2 letters re-reads every word after it',
+    outcomes: 'cells bent = 1 ⁄ (1 + (oxygen ⁄ P<sub>½</sub>)<sup>n</sup>) &nbsp;·&nbsp; flow ∝ gaps still open',
+    source: 'resistant families ≈ mutation rate × cells &nbsp;·&nbsp; a family of <i>s</i> cells prints with chance 1 − (1 − 0.3)<sup>s</sup>',
+    neutral: 'oxygen carried ≈ 1 − (how buried + touches the iron + change in size and charge)',
+    trace: 'a place fits when, for every person, (carries the letter) = (digests the milk sugar)' })[S.p.setup];
+  const EQN = { change: 'The gene in the cell also holds two gaps of about 1,600 letters, which the cell cuts out before the builder reads it. We join the 444 letters that spell the chain. The copy uses U where DNA has T.',
+    outcomes: 'The curve of bent cells against oxygen is fitted to published measurements of sickled fraction and of flow through narrow channels; it is a fit, not a law. One narrow place stands for millions of small vessels.',
+    source: 'The chance that the velvet carries a family is taken as 1 − (1 − 0.3)<sup>size</sup>: a big family always prints, a family of two only about half the time. That is why a plate can miss a small colony.',
+    neutral: 'The effect of swapping one bead is an <b>estimate</b> from the real structure (how buried the bead is, how far it is from the iron-holding ring and from the other chains) and from the two beads’ size and water-liking. Real human versions are used where they are known.',
+    trace: 'The twelve people are built to match the published pattern, not a real family’s records. Eight places stand for all the letters that vary along this stretch.' };
+  function readouts(S) {
+    const p = S.p;
+    if (p.setup === 'change') { const E = edit(p), i = Math.floor(S.c);
+      return [{ label: 'Your edit', value: editSay(p) }, { label: 'The builder’s speed', value: p.speed === 'true' ? '5.6 beads a second, as in life' : p.speed === 'x3' ? '3 times faster than life' : 'one bead a second, 6 times slower' }, { label: 'Beads built so far', value: S.tc < COPY || E.lost ? '0' : Math.min(E.n, i + 1) + ' of ' + E.n },
+        { label: 'The usual chain', value: '147 beads' }, { label: 'First bead that differs', value: E.cls === 'same' ? 'none' : 'number ' + (E.first + 1), later: true },
+        { label: 'What the builder made', value: E.cls === 'same' ? 'the same chain' : E.cls === 'one' ? 'one bead changed' : E.cls === 'short' ? (147 - E.n) + ' beads fewer, the rest in step' : E.cls === 'early' ? 'stopped after ' + E.n : E.cls === 'after' ? 'wrong from bead ' + (E.first + 1) : E.cls === 'long' ? E.n + ' beads: ran past the end' : 'no chain', later: true }]; }
+    if (p.setup === 'outcomes') { const B = S.bl;
+      return [{ label: 'Oxygen now', value: S.o2.toFixed(1) + ' %' }, { label: 'Blood 1', value: TUBES[B[0].t] }, { label: 'Blood 2', value: TUBES[B[1].t] },
+        { label: 'Cells bent, blood 1', value: pct(bentShare(B[0].t, S.o2)), later: true }, { label: 'Cells bent, blood 2', value: pct(bentShare(B[1].t, S.o2)), later: true },
+        p.test === 'malaria' ? { label: 'Infected in 1,000, after ' + S.day.toFixed(1) + ' days', value: infected(B[0].t, p.o2, p.seed, S.day).toFixed(0) + ' and ' + infected(B[1].t, p.o2, p.seed, S.day).toFixed(0), later: true }
+          : { label: 'Flow', value: Math.round(Math.min(1, B[0].flow) * 100) + ' % and ' + Math.round(Math.min(1, B[1].flow) * 100) + ' %', later: true }]; }
+    if (p.setup === 'source') { const F = families(p), m = seen(F, p, 0).length;
+      return [{ label: 'Cells grown', value: fmtBig(p.cells) }, { label: 'Copying mistakes', value: p.rate === 'none' ? 'none' : p.rate === 'x10' ? '10 × usual' : 'usual (about 2 in 100 million per division)' },
+        { label: 'Colonies on plate 1', value: String(m), later: true }, { label: 'That is one resistant family in', value: m ? fmtBig(Math.round(p.cells / m)) + ' cells' : '— none found', later: true },
+        { label: 'Colonies in the same place on every plate', value: p.plates > 1 ? String(F.filter(f => [...Array(p.plates).keys()].every(k => seen(F, p, k).includes(f))).length) : '—', later: true }]; }
+    if (p.setup === 'neutral') { if (p.target === 'genome') { const P = pins(p), gn = P.filter(q => q.gene).length;
+        return [{ label: 'New letters in this baby', value: String(newN(p)) }, { label: 'Father’s age', value: p.dad + ' years' }, { label: 'Letters that spell protein', value: 'about 1.2 % of the strand' },
+          { label: 'Landed in a gene', value: gn + ' of ' + P.length, later: true }, { label: 'Changed a protein', value: P.filter(q => q.hits).length + ' of ' + P.length, later: true }]; }
+      const q = SITEOF(p.bead), n = S.pins.length;
+      return [{ label: 'Bead', value: p.bead + ' · ' + NAME[REF[p.bead - 1]] }, { label: 'Where it sits', value: SITE_SAY(p.bead) },
+        { label: 'To the iron-holding ring', value: q.hem.toFixed(1) + ' ångström' }, { label: 'Oxygen carried after the swap', value: p.to === REF[p.bead - 1] ? 'the same bead' : pct(worksOf(p.bead, p.to)) + ' (estimate)', later: true },
+        { label: 'Shots fired', value: n + (n ? ': ' + S.pins.filter(q => q.w > .8).length + ' changed little, ' + S.pins.filter(q => q.w <= .45).length + ' wrecked it' : ''), later: true }]; }
+    const nf = fitting(p.people, p);
+    return [{ label: 'People tested', value: String(p.people > FAM.n ? p.people : Math.min(p.people, FAM.n)) }, { label: 'The drink', value: p.drink === 'milk' ? '50 g of milk sugar' : 'water (a check)' },
+      { label: 'Place being read', value: PLACE(p.site, p) + ' letters from the gene' },
+      { label: 'Does this place keep step?', value: fits(p.site, p.people, p) ? 'yes, in everyone tested' : 'no', later: true },
+      { label: 'Places that still fit', value: nf + ' of 8', later: true }];
+  }
+  /* ---------------- graphs ---------------- */
+  function plot1(S, g) {
+    const p = S.p, K = kit();
+    if (p.setup === 'change') { const E = edit(p), n = Math.max(E.n, 147), Kk = K.plotKey(g, [{ c: '#5FB2EA', label: 'as usual', box: 1 }, { c: '#F25CB8', label: 'different', box: 1 }].concat(p.ghost ? [{ c: '#7A8BA6', label: 'the usual chain', box: 1 }] : []));
+      const P = g.Plot({ xmin: 0, xmax: n, ymin: 0, ymax: 1.6, pad: { t: Kk.t }, xlabel: 'bead', ylabel: '', yticks: [], xfmt: v => v.toFixed(0) }).frame();
+      P.clip(() => { const w = Math.max(1, (P.X(1) - P.X(0)) - .5); for (let i = 0; i < n; i++) { const x = P.X(i); if (i < E.n) { P.ctx.fillStyle = E.diff(i) ? '#F25CB8' : '#5FB2EA'; P.ctx.fillRect(x, P.Y(1.02), w, P.Y(.06) - P.Y(1.02)); } if (p.ghost && i < 147) { P.ctx.fillStyle = '#7A8BA6'; P.ctx.fillRect(x, P.Y(1.52), w, P.Y(1.16) - P.Y(1.52)); } } });
+      P.tag(1, .62, 'your chain: ' + E.n + ' beads', '#C7D4E8', 'left', 0); if (p.ghost) P.tag(1, 1.12, 'the usual chain: 147', '#9FB0C8', 'left', 0); Kk.draw(P); return; }
+    if (p.setup === 'outcomes') {
+      if (p.test === 'malaria') { const Kk = K.plotKey(g, [{ c: '#7CC7FF', label: '1 · ' + TUBES[S.bl[0].t] }, { c: '#FFC56B', label: '2 · ' + TUBES[S.bl[1].t] }], '48 hours for each round of growth');
+        const ym = Math.max(30, infected(S.bl[0].t, p.o2, p.seed, 4), infected(S.bl[1].t, p.o2, p.seed, 4)) * 1.2, P = g.Plot({ xmin: 0, xmax: 4, ymin: 0, ymax: ym, pad: { t: Kk.t }, xlabel: 'days', ylabel: 'infected cells in 1,000', xfmt: v => v.toFixed(0), yfmt: v => v.toFixed(0) }).frame();
+        P.clip(() => [0, 1].forEach(k => { const pts = []; for (let d = 0; d <= S.day + 1e-9; d += .1) pts.push([d, infected(S.bl[k].t, p.o2, p.seed, d)]); if (pts.length > 1) P.line(pts, k ? '#FFC56B' : '#7CC7FF', 2.4); })); Kk.draw(P); return; }
+      const Kk = K.plotKey(g, [{ c: '#7CC7FF', label: '1 · ' + TUBES[S.bl[0].t] }, { c: '#FFC56B', label: '2 · ' + TUBES[S.bl[1].t] }], 'measured as the oxygen falls');
+      const P = g.Plot({ xmin: 0, xmax: 21, ymin: 0, ymax: 105, pad: { t: Kk.t }, xlabel: 'oxygen, %', ylabel: 'flow, % of start', xfmt: v => v.toFixed(0), yfmt: v => v.toFixed(0) }).frame();
+      P.clip(() => { [0, 1].forEach(k => { const pts = []; for (let j = 42; j >= 0; j--) { const o = j / 2; pts.push([o, 100 * (1 - clamp((bentShare(S.bl[k].t, o) - .15) / .55, 0, 1))]); } P.line(pts, k ? '#FFC56B' : '#7CC7FF', 2.4); }); P.vline(S.o2, 'rgba(230,240,250,.45)', [3, 3]); [0, 1].forEach(k => P.dot(S.o2, Math.min(100, S.bl[k].flow * 100), 4, k ? '#FFC56B' : '#7CC7FF', '#0B0F18')); });
+      P.tag(S.o2, 96, 'now', '#E6F0FA', S.o2 > 13 ? 'right' : 'left', 0); Kk.draw(P); return; }
+    if (p.setup === 'source') { const F = families(p), bars = []; for (let k = 0; k < p.plates; k++) bars.push(seen(F, p, k).length);
+      const Kk = K.plotKey(g, [{ c: '#7CC7FF', label: 'colonies that grew', box: 1 }], 'from one lawn of ' + fmtBig(p.cells) + ' cells');
+      const P = g.Plot({ xmin: .4, xmax: p.plates + .6, ymin: 0, ymax: Math.max(4, ...bars) * 1.35, pad: { t: Kk.t }, xlabel: 'printed plate', ylabel: 'colonies', xticks: bars.map((_, i) => i + 1), xfmt: v => v.toFixed(0), yfmt: v => v.toFixed(0) }).frame();
+      P.clip(() => bars.forEach((v, i) => { P.bar(i + 1, v, Math.min(26, (P.X(2) - P.X(1)) * .28), 0, '#7CC7FF'); P.tag(i + 1, v, String(v), '#EAF1FB', 'center', -8); })); Kk.draw(P); return; }
+    if (p.setup === 'neutral') {
+      if (p.target === 'genome') { const P2 = pins(p), Kk = K.plotKey(g, [{ c: '#C8D4EA', label: 'fell between genes' }, { c: '#F6C64A', label: 'fell where letters spell a protein' }]);
+        const P = g.Plot({ xmin: 0, xmax: KM, ymin: 0, ymax: 1, pad: { t: Kk.t }, xlabel: 'km along the strand', ylabel: '', yticks: [], xfmt: v => v.toFixed(0) }).frame();
+        P.clip(() => { P.line([[0, .22], [KM, .22]], '#3A4A64', 3); P2.forEach(q => P.line([[q.u * KM, .22], [q.u * KM, .78]], q.gene ? '#F6C64A' : '#C8D4EA', 1.6)); }); Kk.draw(P); return; }
+      const Kk = K.plotKey(g, [{ c: '#9AA6B8', label: 'made little difference', box: 1 }, { c: '#F2B33D', label: 'weakened it', box: 1 }, { c: '#E2453C', label: 'wrecked it', box: 1 }], 'estimated');
+      const P = g.Plot({ xmin: 0, xmax: Math.max(6, S.pins.length + 1), ymin: 0, ymax: 105, pad: { t: Kk.t }, xlabel: 'shot', ylabel: 'oxygen carried, %', xticks: S.pins.map((_, i) => i + 1), xfmt: v => v.toFixed(0), yfmt: v => v.toFixed(0) }).frame();
+      P.clip(() => S.pins.forEach((q, i) => { P.bar(i + 1, q.w * 100, Math.min(18, (P.X(2) - P.X(1)) * .3), 0, HIT(q.w)); P.tag(i + 1, q.w * 100, 'bead ' + q.bead, '#A9B6CC', 'center', -8); })); Kk.draw(P); return; }
+    const ppl = Math.min(p.people, FAM.n), Kk = K.plotKey(g, [{ c: '#7CF0B0', label: 'digests the milk sugar', box: 1 }, { c: '#FF9A6A', label: 'does not', box: 1 }, { c: '#F6C64A', label: 'carries the letter at this place', dot: 1 }]);
+    const P = g.Plot({ xmin: .4, xmax: FAM.n + .6, ymin: 0, ymax: 72, pad: { t: Kk.t }, xlabel: 'person', ylabel: 'hydrogen in the breath, ppm', xticks: Array.from({ length: FAM.n }, (_, i) => i + 1), xfmt: v => v.toFixed(0), yfmt: v => v.toFixed(0) }).frame();
+    P.clip(() => { for (let i = 0; i < FAM.n; i++) { const v = breath(i, p), on = i < ppl; P.bar(i + 1, on ? Math.min(70, v) : 0, Math.min(14, (P.X(2) - P.X(1)) * .3), 0, !on ? '#2A3442' : v > 20 ? '#FF9A6A' : '#7CF0B0'); if (on && carries(i, p.site, p)) P.dot(i + 1, 4, 3.6, '#F6C64A', '#0B0F18'); } P.hline(20, 'rgba(230,240,250,.45)', [4, 4]); });
+    P.tag(FAM.n + .5, 23, '20 ppm', '#E6F0FA', 'right', 0); Kk.draw(P);
+  }
+  let SURV = null;
+  function plot2(S, g) {
+    const p = S.p, K = kit();
+    if (p.setup === 'change') { SURV = SURV || M8.survey(); const C = SURV.counts, tot = SURV.total, rows = [['the same chain', C.silent, '#5FB2EA'], ['one bead changed', C.missense, '#F2B33D'], ['the chain stops early', C.nonsense, '#E2453C'], ['start or stop spoiled', C.startLost + C.stopLost, '#B07CD8']];
+      const Kk = K.plotKey(g, [], 'all 1,332 swaps you could make in this gene');
+      const P = g.Plot({ xmin: 0, xmax: 100, ymin: -.6, ymax: rows.length - .4, pad: { t: Kk.t, l: 20 }, xlabel: '% of every one-letter swap', ylabel: '', yticks: [], xfmt: v => v.toFixed(0) }).frame();
+      P.clip(() => rows.forEach((r, i) => { const v = r[1] / tot * 100, y = rows.length - 1 - i, h = Math.min(24, Math.abs(P.Y(1) - P.Y(0)) * .55); P.ctx.fillStyle = r[2]; P.ctx.fillRect(P.X(0), P.Y(y) - h / 2, P.X(v) - P.X(0), h); P.tag(1.5, y, r[0] + ' — ' + r[1] + ' (' + v.toFixed(0) + ' %)', '#0B111B', 'left', 4); })); Kk.draw(P); return; }
+    if (p.setup === 'outcomes') { const Kk = K.plotKey(g, ['SS', 'AS', 'AA'].map((t, i) => ({ c: ['#FF8A7A', '#FFC56B', '#7CC7FF'][i], label: TUBES[t] })), 'C + C behaves like A + A');
+      const P = g.Plot({ xmin: 0, xmax: 21, ymin: 0, ymax: 100, pad: { t: Kk.t }, xlabel: 'oxygen, %', ylabel: 'cells bent out of shape, %', xfmt: v => v.toFixed(0), yfmt: v => v.toFixed(0) }).frame();
+      P.clip(() => { ['SS', 'AS', 'AA'].forEach((t, i) => { const pts = []; for (let j = 63; j >= 0; j--) { const o = j / 3; pts.push([o, bentShare(t, o) * 100]); } P.line(pts, ['#FF8A7A', '#FFC56B', '#7CC7FF'][i], 2.4); }); P.vline(S.o2, 'rgba(230,240,250,.45)', [3, 3]); });
+      P.tag(S.o2, 94, 'now', '#E6F0FA', S.o2 > 13 ? 'right' : 'left', 0); Kk.draw(P); return; }
+    if (p.setup === 'source') { const pts = [5, 6, 7, 8, 9].map(e => { const q = Object.assign({}, p, { cells: Math.pow(10, e) }); return [e, seen(families(q), q, 0).length]; });
+      const Kk = K.plotKey(g, [{ c: '#7CC7FF', label: 'colonies found', dot: 1 }], 'ten times the cells, about ten times the colonies');
+      const P = g.Plot({ xmin: 4.7, xmax: 9.3, ymin: 0, ymax: Math.max(6, ...pts.map(q => q[1])) * 1.25, pad: { t: Kk.t }, xlabel: 'cells grown', ylabel: 'colonies', xticks: [5, 6, 7, 8, 9], xfmt: v => '10' + '⁰¹²³⁴⁵⁶⁷⁸⁹'[Math.round(v)], yfmt: v => v.toFixed(0) }).frame();
+      P.clip(() => { P.line(pts, '#7CC7FF', 2.2); pts.forEach(q => P.dot(q[0], q[1], 4, '#7CC7FF', '#0B0F18')); P.vline(Math.log10(p.cells), 'rgba(246,198,74,.5)', [3, 3]); }); P.tag(Math.log10(p.cells), Math.max(6, ...pts.map(q => q[1])) * 1.15, 'your run', '#F6C64A', 'right', 0); Kk.draw(P); return; }
+    if (p.setup === 'neutral') { const w = []; for (let b = 2; b <= 147; b++) w.push([b, worksOf(b, p.to) * 100]);
+      const Kk = K.plotKey(g, [{ c: '#7CC7FF', label: 'swapped for ' + NAME[p.to] }], 'an estimate from the real structure');
+      const P = g.Plot({ xmin: 2, xmax: 147, ymin: 0, ymax: 105, pad: { t: Kk.t }, xlabel: 'bead', ylabel: 'oxygen carried, %', xfmt: v => v.toFixed(0), yfmt: v => v.toFixed(0) }).frame();
+      P.clip(() => { P.line(w, '#7CC7FF', 1.8); if (p.target === 'protein') { P.vline(p.bead, 'rgba(246,198,74,.5)', [3, 3]); P.dot(p.bead, worksOf(p.bead, p.to) * 100, 4.5, '#F6C64A', '#0B0F18'); } }); if (p.target === 'protein') P.tag(p.bead, 98, 'your bead', '#F6C64A', p.bead > 80 ? 'right' : 'left', 0); Kk.draw(P); return; }
+    const steps = [2, 6, 12, 236].map(n => [n, fitting(n, p)]), Kk = K.plotKey(g, [{ c: '#7CC7FF', label: 'places that still fit', dot: 1 }], 'each extra person can only knock places out');
+    const P = g.Plot({ xmin: 0, xmax: 248, ymin: 0, ymax: 8.6, pad: { t: Kk.t }, xlabel: 'people tested', ylabel: 'places that fit', xticks: [2, 50, 100, 150, 200, 236], xfmt: v => v.toFixed(0), yfmt: v => v.toFixed(0) }).frame();
+    P.clip(() => { P.line(steps, '#7CC7FF', 2.2); steps.forEach(q => P.dot(q[0], q[1], 4, '#7CC7FF', '#0B0F18')); P.vline(p.people, 'rgba(246,198,74,.5)', [3, 3]); }); P.tag(p.people, 8.2, 'your test', '#F6C64A', p.people > 150 ? 'right' : 'left', 0); Kk.draw(P);
+  }
+  /* ---------------- problems, steps, quiz ---------------- */
+  const PROBLEMS = [
+    { source: 'NGSS MS-LS3-1 · reading the apparatus', params: preset({ pos: 118, base: 'T' }),
+      q: 'Swap letter 118 for T and run the builder. The counter shows the chain stopped early. About what fraction of the usual 147 beads was built? Give it as a percentage.',
+      predict: { label: 'Of the usual chain', unit: '%', tol: .04 }, measure: S => edit(S.p).n / 147 * 100,
+      working: '39 beads were built of the usual 147. 39 ÷ 147 = 0.265, so about <b>27 %</b> — rather more than a quarter.' },
+    { source: 'CAST pattern · reading in threes', params: preset({ kind: 'out', pos: 20, nOut: 1 }),
+      q: 'Take out letter 20 and run the builder, then take out letters 19 to 21 instead. How many more beads does the second chain have than the first?',
+      predict: { label: 'More beads', unit: 'beads', tol: .02 }, measure: S => edit(Object.assign({}, S.p, { kind: 'out', pos: 19, nOut: 3 })).n - edit(Object.assign({}, S.p, { kind: 'out', pos: 20, nOut: 1 })).n,
+      working: 'One letter out shifts every word after it and the chain ends at 18 beads. Three letters out take one whole word, and the rest stay in step: 146 beads. 146 − 18 = <b>128 beads</b>.' },
+    { source: 'CAST pattern · a share of the whole', params: preset({ setup: 'neutral', target: 'genome', dad: 30 }),
+      q: 'About 1.2 % of the 3,055 million letters of a genome spell proteins. How many of its letters spell a protein?',
+      predict: { label: 'Letters that spell protein', unit: 'letters', tol: .05 }, measure: () => M8.GENOME.bases * CODING,
+      working: '1.2 % of 3,055 million = 0.012 × 3,055 = <b>37 million</b> letters. The other 3,018 million spell no protein at all.' },
+    { source: 'CAST pattern · rates and big numbers', params: preset({ setup: 'source', cells: 1e9 }),
+      q: 'About a billion cells grew on the first plate. Count the colonies on the first drug plate and work out one resistant family in how many cells. Give the answer in millions.',
+      predict: { label: 'One family in', unit: 'cells', tol: .3 }, measure: S => { const m = Math.max(1, seen(null, S.p, 0).length); return S.p.cells * 16 / m; },
+      working: 'The lawn holds about 51 billion cells by morning and the plate shows about 9 colonies. 51,000,000,000 ÷ 9 = about <b>6 billion</b> cells for each resistant family. Rare — yet a smear of bacteria holds so many cells that rare still means several.' },
+    { source: 'NGSS MS-LS3-1 · reading two meters', params: preset({ setup: 'outcomes', test: 'malaria', tube1: 'AA', tube2: 'AS', o2: 3, seed: 5 }),
+      q: 'Run the malaria test to four days and read the two counters: infected cells in every 1,000 for A + A blood and for A + T blood. How many times more parasites are there in the A + A blood?',
+      predict: { label: 'Times more', unit: '×', tol: .08 }, measure: S => infected('AA', S.p.o2, S.p.seed, 4) / Math.max(1e-6, infected('AT', S.p.o2, S.p.seed, 4)),
+      working: 'The counters read about 145 and about 21 infected cells in every thousand. 145 ÷ 21 = about <b>7 times</b> more in the blood with no sickle letter.' },
+    { source: 'Grade 6 inheritance · one copy is enough', params: preset({ setup: 'trace', people: 12 }),
+      q: 'One T at −13,910 is enough to digest milk as an adult. Two parents are each C + T, and both digest milk. Out of four children, how many would be expected not to digest it?',
+      predict: { label: 'Children in four', unit: 'children', tol: .01 }, measure: () => 1,
+      working: 'The pairs a child can get are C+C, C+T, T+C and T+T. Only C + C cannot digest milk: <b>1</b> child in 4.' }
+  ];
+  const STEPS = [
+    { title: 'One letter, one bead', ask: 'Swap letter 20 from A to T and start the builder. The chain is 147 beads long. How many of those beads do you think will be different?', reveal: 'Exactly one: bead 7. Three letters name one bead, so a swap inside one word can change that word and no other. This one letter is the sickle-cell change, carried by millions of people.', params: preset({ pos: 20, base: 'T' }) },
+    { title: 'Why three is kinder than one', ask: 'Now take out letter 20. Then instead take out letters 19, 20 and 21. Which loses more of the chain?', reveal: 'One letter out. The builder reads in threes, so one missing letter shifts every word after it: the chain goes wrong from bead 7 and stops at 18. Three letters out is one whole word out — 146 beads, and every other bead in its usual place.', params: preset({ kind: 'out', pos: 20, nOut: 1 }) },
+    { title: 'The same letter, a different result', ask: 'Blood 1 is T + T and blood 2 is C + C — the same letter of the same gene, changed two different ways. At 2 % oxygen, the oxygen of a working muscle, which will jam?', reveal: 'Only T + T. The C version (first found in Makassar) changes bead 7 to a different bead, and does no known harm. Harmful, helpful or neither is not a property of “a mutation”: it depends on which change, how many copies, and where you live.', params: preset({ setup: 'outcomes', tube1: 'SS', tube2: 'CC', o2: 2 }) },
+    { title: 'Where a change lands', ask: 'Fire five shots at beads on the outside of the protein, then five at beads beside the iron. What do you expect the oxygen meter to do?', reveal: 'Beads that face the water can be swapped for almost anything with little effect. Beads that touch the iron-holding ring, or are packed inside the fold, wreck it. It is hard to break haemoglobin unless you know where to aim.', params: preset({ setup: 'neutral', bead: 64, to: 'P' }) },
+    { title: 'Seventy letters of your own', ask: 'This baby carries about 70 letters that neither parent has. Where do you think most of them land?', reveal: 'Between genes. Only about one letter in a hundred spells a protein, so nearly every new letter lands where it changes nothing we can measure. You carry about 70 of your own.', params: preset({ setup: 'neutral', target: 'genome', dad: 30 }) },
+    { title: 'Before the need, or because of it?', ask: 'Set copying mistakes to none and print the plates again. What does the drug have to work with?', reveal: 'Nothing. Choosing can only use versions that already exist, and every version began as a copying mistake. With the usual rate the colonies land on the same places on every plate — because those cells were already resistant, in a lawn that never met the drug.', params: preset({ setup: 'source', rate: 'none' }) },
+    { title: 'Outside the gene', ask: 'Before you slide the frame: where do you expect the milk letter to be — inside the part that spells lactase, or outside it?', reveal: 'Outside, 13,910 letters in front of the gene, in a switch. Everyone’s lactase recipe is the same; in most of the world’s adults the switch turns it down after childhood, and in some people it stays on. Being able to drink milk as an adult is the newer version.', params: preset({ setup: 'trace', site: 5, people: 236 }) }
+  ];
+  const QUIZ = [
+    { q: 'A swap of one letter changes at most how much of the protein chain?', options: ['one bead', 'every bead', 'half the beads', 'none of it, ever'], answer: 0, why: 'Three letters name one bead, so a swap inside one word can only change that word — unless the new word says stop.' },
+    { q: 'Taking one letter out of the middle of a gene usually does more harm than taking three out, because', options: ['every word after it is read in the wrong place', 'one letter weighs more', 'three letters are easier to repair', 'the builder works backwards'], answer: 0, why: 'The builder reads in threes from the start. Three out keeps the frame; one out shifts it.' },
+    { q: 'Most new letters in a baby make no difference that we can measure, mainly because', options: ['most of the strand does not spell a protein', 'the body repairs them all', 'they happen only in old people', 'they are always in the same gene'], answer: 0, why: 'About 1.5 % of the genome spells protein; and of the changes that do land in a gene, about a quarter name the same bead.' },
+    { q: 'In the velvet-stamp experiment, colonies grow in the same places on every drug plate. This shows that', options: ['the resistant cells were there before the drug', 'the drug made the cells resistant', 'the velvet carries the drug', 'resistance spreads from plate to plate'], answer: 0, why: 'If the drug caused the change, each plate would make its own colonies in its own places.' },
+    { q: 'The letter that lets an adult digest milk sits', options: ['outside the lactase gene, in a switch', 'inside the lactase gene', 'in a different chromosome entirely', 'nowhere: it is not genetic'], answer: 0, why: 'It is 13,910 letters in front of the gene. The recipe is the same in everyone; the switch is what differs.' },
+    { q: 'One copy of the sickle letter is common in places where malaria is common because', options: ['it protects strongly against severe malaria', 'it makes people immune to everything', 'mosquitoes avoid those people', 'it was bred deliberately'], answer: 0, why: 'A carrier’s blood is a poor home for the parasite. Two copies, though, cause sickle cell disease: the same letter, a different outcome.' }
+  ];
+  const NOTES = '<p><b>One letter.</b> The haemoglobin beta gene is 444 letters long and spells 147 beads. Of the 1,332 different one-letter swaps you could make, 325 (24 %) leave the chain exactly as it was, 957 change one bead, 34 stop the chain early, and 16 spoil the start or the stop.</p>' +
+    '<p><b>Not good, not bad — it depends.</b> Letter 20 changed to T gives haemoglobin S: two copies cause sickle cell disease, while one copy protects strongly against severe malaria. The same letter changed to C gives a version first found in Makassar with no known harm. A change is harmful, helpful or neither only in a place and a body — never on its own.</p>' +
+    '<p><b>Chance, not need.</b> Esther and Joshua Lederberg showed in 1952 that resistant bacteria are already in a lawn that has never met the drug: printed plates grow colonies in the same places every time. The drug does not make resistance; it uncovers it.</p>' +
+    '<p><b>Living with it.</b> Sickle cell disease is serious and is treated with medicines, transfusions and, since 2023, gene treatments. The lab shows blood and cells, never a verdict on a person.</p>' +
+    '<p><b>Simplified here.</b> The gene in the cell also holds two gaps that the cell cuts out before the builder reads it. The effect of a bead swap that nobody has reported is an estimate from the real structure, marked as such. The family in the last experiment is built to match the published pattern; it is nobody’s private data.</p>';
+  /* ============================================================
      REGISTRATION
      ============================================================ */
-  const DEF = { setup: 'change', kind: 'swap', pos: 20, base: 'T', nOut: 1, speed: 'true', ghost: true, tube1: 'TT', tube2: 'AT', o2: 4, test: 'flow', seed: 5, cells: 1e9, rate: 'usual', drug: 'full', plates: 3, turn: 0, stack: false }, preset = o => Object.assign({}, DEF, o), is = v => S => S.p.setup === v;
   L.register({
     id: 'g8f-mutations', grade: 8, unit: '8F', topics: ['F1'], subject: 'biology', name: 'The Mutation Lab', chapter: 'Evolution and Sustaining Biodiversity', exams: ['NGSS MS-LS3-1', 'CAST'], weight: 'Unit anchor', is3D: true, bloom: false, autoplay: true,
     lede: 'Change one letter of a real gene and stand inside the machine that reads it.',
-    params: preset({}), presets: [{ name: 'Letter 20: A to T', params: preset({}) }],
-    controls: [{ group: 'Set-up', items: [{ key: 'setup', type: 'select', label: 'Experiment', restructure: true, rebuild: true, options: [{ value: 'change', label: 'Change one letter', teaches: ['F1.1'] }, { value: 'outcomes', label: 'Good, bad or neither?', teaches: ['F1.2'] }, { value: 'source', label: 'Before the need, or because of it?', teaches: ['F1.4'] }] }] },
+    params: preset({}), presets: [
+      { name: 'Letter 20: A to T', params: preset({}) },
+      { name: 'Letter 9: T to C', params: preset({ pos: 9, base: 'C' }) },
+      { name: 'Letter 118: C to T', params: preset({ pos: 118, base: 'T' }) },
+      { name: 'Take out letter 20', params: preset({ kind: 'out', pos: 20, nOut: 1 }) },
+      { name: 'Take out letters 19 to 21', params: preset({ kind: 'out', pos: 19, nOut: 3 }) },
+      { name: 'Put a letter in at 100', params: preset({ kind: 'in', pos: 100, base: 'G' }) },
+      { name: 'Spoil the start word', params: preset({ pos: 1, base: 'G' }) },
+      { name: 'Two sickle letters, in a working muscle', params: preset({ setup: 'outcomes', tube1: 'SS', tube2: 'AS', o2: 2 }) },
+      { name: 'The same two bloods in the lungs', params: preset({ setup: 'outcomes', tube1: 'SS', tube2: 'AS', o2: 13 }) },
+      { name: 'The same letter, changed two ways', params: preset({ setup: 'outcomes', tube1: 'SS', tube2: 'CC', o2: 2 }) },
+      { name: 'Four days with malaria parasites', params: preset({ setup: 'outcomes', test: 'malaria', tube1: 'AA', tube2: 'AS', o2: 3, seed: 5 }) },
+      { name: 'Malaria in the lungs’ oxygen', params: preset({ setup: 'outcomes', test: 'malaria', tube1: 'AA', tube2: 'AS', o2: 13, seed: 5 }) },
+      { name: 'Print three plates with the drug', params: preset({ setup: 'source' }) },
+      { name: 'Turn the velvet a quarter turn', params: preset({ setup: 'source', turn: 90 }) },
+      { name: 'Lay the plates one on another', params: preset({ setup: 'source', stack: true }) },
+      { name: 'A strain that never makes a mistake', params: preset({ setup: 'source', rate: 'none' }) },
+      { name: 'Print on plates with no drug', params: preset({ setup: 'source', drug: 'none' }) },
+      { name: 'A hundred million cells only', params: preset({ setup: 'source', cells: 1e8 }) },
+      { name: 'A bead on the outside', params: preset({ setup: 'neutral', bead: 122, to: 'W' }) },
+      { name: 'A bead beside the iron', params: preset({ setup: 'neutral', bead: 64, to: 'P' }) },
+      { name: 'The sickle bead itself', params: preset({ setup: 'neutral', bead: 7, to: 'V' }) },
+      { name: 'A baby with a father of 20', params: preset({ setup: 'neutral', target: 'genome', dad: 20 }) },
+      { name: 'A baby with a father of 55', params: preset({ setup: 'neutral', target: 'genome', dad: 55 }) },
+      { name: 'Two sisters only', params: preset({ setup: 'trace', people: 2 }) },
+      { name: 'The whole family', params: preset({ setup: 'trace', people: 12 }) },
+      { name: 'Two hundred and thirty-six people', params: preset({ setup: 'trace', people: 236, site: 1 }) },
+      { name: 'Water instead of milk sugar', params: preset({ setup: 'trace', drink: 'water' }) }],
+    controls: [{ group: 'Set-up', items: [{ key: 'setup', type: 'select', label: 'Experiment', restructure: true, rebuild: true, options: [{ value: 'change', label: 'Change one letter', teaches: ['F1.1'] }, { value: 'outcomes', label: 'Good, bad or neither?', teaches: ['F1.2'] }, { value: 'source', label: 'Before the need, or because of it?', teaches: ['F1.4'] }, { value: 'neutral', label: 'Why most changes do nothing', teaches: ['F1.3'] }, { value: 'trace', label: 'Trace a trait to its letter', teaches: ['F1.5'] }] }] },
+      { group: 'The family', when: is('trace'), items: [{ key: 'site', label: 'Place you read', min: 0, max: 7, step: 1, unit: 'of 8', fmt: v => v + 1 + ' of 8', restructure: true }, { key: 'people', type: 'select', label: 'People tested', restructure: true, options: [{ value: 2, label: 'two sisters' }, { value: 6, label: 'six of them' }, { value: 12, label: 'the whole family' }, { value: 236, label: '236 people' }] }, { key: 'drink', type: 'select', label: 'The drink', restructure: true, options: [{ value: 'milk', label: 'milk sugar' }, { value: 'water', label: 'water (a check)' }] }] },
+      { group: 'Your shot', when: is('neutral'), items: [{ key: 'target', type: 'select', label: 'Target', restructure: true, rebuild: true, options: [{ value: 'protein', label: 'the protein' }, { value: 'genome', label: 'a newborn’s whole genome' }] }, { key: 'bead', label: 'Bead', min: 2, max: 147, step: 1, unit: 'of 147', when: S => S.p.target === 'protein' }, { key: 'to', type: 'select', label: 'New bead', when: S => S.p.target === 'protein', options: 'ACDEFGHIKLMNPQRSTVWY'.split('').map(c => ({ value: c, label: NAME[c] })) }, { key: 'show', type: 'select', label: 'Show', display: true, when: S => S.p.target === 'protein', options: [{ value: 'all', label: 'every bead' }, { value: 'out', label: 'only the outside' }] }, { key: 'spin', type: 'toggle', label: 'Turn the model', display: true, when: S => S.p.target === 'protein' }, { key: 'dad', label: 'Father’s age', min: 18, max: 60, step: 1, unit: 'years', when: S => S.p.target === 'genome', restructure: true }] },
+      { group: 'The blood', when: is('outcomes'), items: [
+        { key: 'tube1', type: 'select', label: 'Channel 1', restructure: true, options: ['SS', 'AS', 'AA', 'CC'].map(v => ({ value: v, label: TUBE_SAY(v) })) },
+        { key: 'tube2', type: 'select', label: 'Channel 2', restructure: true, options: ['AS', 'SS', 'AA', 'CC'].map(v => ({ value: v, label: TUBE_SAY(v) })) },
+        { key: 'o2', label: 'Oxygen in the gas', min: 0, max: 21, step: .5, unit: '%', restructure: true, fmt: v => v.toFixed(1) + (v <= 0 ? ' · none' : v <= 2.5 ? ' · working muscle' : v <= 5.5 ? ' · resting tissue' : v <= 14 ? ' · lungs' : ' · air') },
+        { key: 'test', type: 'select', label: 'The test', restructure: true, options: [{ value: 'flow', label: 'flow through the narrow place' }, { value: 'malaria', label: 'four days with malaria parasites' }] },
+        { key: 'seed', label: 'Parasites at the start', min: 1, max: 10, step: 1, unit: 'in 1,000 cells', restructure: true, when: S => S.p.test === 'malaria' }] },
       { group: 'The plates', when: is('source'), items: [{ key: 'cells', type: 'select', label: 'Cells grown', restructure: true, options: [{ value: 1e6, label: 'a million' }, { value: 1e8, label: 'a hundred million' }, { value: 1e9, label: 'a billion' }] }, { key: 'rate', type: 'select', label: 'Copying mistakes', restructure: true, options: [{ value: 'none', label: 'none (imagined)' }, { value: 'usual', label: 'the usual rate' }, { value: 'x10', label: 'ten times the usual' }] }, { key: 'drug', type: 'select', label: 'In the printed plates', restructure: true, options: [{ value: 'full', label: 'the drug' }, { value: 'none', label: 'no drug' }] }, { key: 'plates', label: 'Plates printed', min: 1, max: 4, step: 1, unit: '', restructure: true }, { key: 'turn', label: 'Velvet turned', min: 0, max: 90, step: 15, unit: '°' }, { key: 'stack', type: 'toggle', label: 'Lay the plates one on another' }] },
       { group: 'Your change', when: is('change'), items: [{ key: 'pos', label: 'Letter', min: 1, max: 444, step: 1, unit: 'of 444', restructure: true }, { key: 'kind', type: 'select', label: 'Edit', restructure: true, options: [{ value: 'swap', label: 'swap it' }, { value: 'out', label: 'take out' }, { value: 'in', label: 'put one in' }] }, { key: 'base', type: 'select', label: 'New letter', restructure: true, when: S => S.p.kind !== 'out', options: BASES.map(b => ({ value: b, label: b })) }, { key: 'nOut', label: 'How many out', min: 1, max: 3, step: 1, unit: 'letters', restructure: true, when: S => S.p.kind === 'out' }] },
       { group: 'The builder', when: is('change'), items: [{ key: 'speed', type: 'select', label: 'Speed', options: [{ value: 'true', label: 'as in life' }, { value: 'x3', label: '3 times faster' }, { value: 'slow', label: 'one bead a second' }] }, { key: 'ghost', type: 'toggle', label: 'Usual chain beside it' }] }],
-    setup, step, drawStage, onDrag, plots: [], readouts: () => [], problems: [], walkthrough: [], quiz: [], notes: ''
+    setup, step, drawStage, onDrag, onPointer, predict: PREDICT, plain: S => PLAIN[S.p.setup], equation: EQ, eqNote: S => EQN[S.p.setup],
+    stageHint: S => ({ change: 'Gold ring: slide along the gene', outcomes: 'Gold ring: the oxygen valve', source: 'Gold ring: the velvet block', neutral: S.p.target === 'protein' ? 'Gold ring: pick a bead' : 'Watch where the pins fall', trace: 'Gold ring: slide the frame along the places' })[S.p.setup] + ' · drag to turn',
+    plots: [{ title: S => ({ change: 'The chain, bead by bead', outcomes: S.p.test === 'malaria' ? 'Parasites day by day' : 'Flow through the narrow place', source: 'Colonies on each plate', neutral: S.p.target === 'protein' ? 'Your shots' : 'Where the new letters fell', trace: 'Breath test, person by person' })[S.p.setup], draw: plot1 },
+      { title: S => ({ change: 'Every one of the 1,332 one-letter swaps', outcomes: 'Cells bent out of shape, against oxygen', source: 'How many colonies, against cells grown', neutral: 'Every bead of the chain, in order', trace: 'Which places still fit, as more people are tested' })[S.p.setup], draw: plot2 }],
+    readouts, problems: PROBLEMS, walkthrough: STEPS, quiz: QUIZ, notes: NOTES
   });
 })();

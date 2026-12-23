@@ -1,4 +1,16 @@
 import type { MsLab } from "../msLabs";
 
 /** Grade 8 Unit F labs, in lab order (docs/BATCH_PLAN.md). One file per unit so units can be built in parallel. */
-export const LABS_8F: MsLab[] = [];
+export const LABS_8F: MsLab[] = [
+  {
+    id: "g8f-mutations", grade: 8, unit: "F", topics: ["F1"], subject: "biology",
+    name: "The Mutation Lab",
+    setups: [
+      { value: "change", label: "Change one letter", teaches: ["F1.1"] },
+      { value: "outcomes", label: "Good, bad or neither?", teaches: ["F1.2"] },
+      { value: "source", label: "Before the need, or because of it?", teaches: ["F1.4"] },
+      { value: "neutral", label: "Why most changes do nothing", teaches: ["F1.3"] },
+      { value: "trace", label: "Trace a trait to its letter", teaches: ["F1.5"] },
+    ],
+  },
+];
