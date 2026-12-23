@@ -475,7 +475,7 @@ function reinVerdict(R) {
   const lakeAnswer = p => { const e = lakeEnd(p); return e.A.green && e.B.green ? 'both' : e.A.green ? 'A' : e.B.green ? 'B' : 'none'; };
   function lakeWhy(p) {
     const e = lakeEnd(p), a = lakeAnswer(p), noP = k => p['P' + k] === 0, noN = k => p['P' + k] > 0 && !e[k].green;
-    if (a === 'none') return noP('A') && noP('B') ? 'Neither half got phosphorus, and that is what this lake is short of. Extra nitrogen and sugar lie in the water unused.' : 'Neither half had everything algae need. The one missing thing held them back.';
+    if (a === 'none') return ['CA', 'NA', 'PA', 'CB', 'NB', 'PB'].every(k => !p[k]) ? 'Nothing was added, and the lake stayed as it had always been.' : noP('A') && noP('B') ? 'Neither half got phosphorus, and that is what this lake is short of. Extra nitrogen and sugar lie in the water unused.' : 'Neither half had everything algae need. The one missing thing held them back.';
     if (a === 'both') return 'Both halves got the thing this lake was short of, phosphorus, and enough nitrogen to go with it.';
     const w = a === 'A' ? 'left' : 'right', o = a === 'A' ? 'B' : 'A'; return 'The ' + w + ' half got phosphorus, the one thing this lake was short of. ' + (noP(o) ? 'The other half never got any, so its nitrogen could not be used.' : noN(o) ? 'The other half got phosphorus too, but then ran short of nitrogen.' : '');
   }
@@ -490,7 +490,7 @@ function reinVerdict(R) {
   const span = p => { const a = Math.min(p.y0, p.y1), b = Math.max(p.y0, p.y1); return a === b ? [a, b === 2023 ? b : b + 1, b === 2023] : [a, b, false]; };
   const Y0 = p => span(p)[0] - (span(p)[2] ? 1 : 0), Y1 = p => span(p)[1];
   const dryCount = p => { let d = 0, n = 0; for (let y = Y0(p) + 1; y <= Y1(p); y++) { const w = rainWord(y); if (w) { n++; if (w === 'dry') d++; } } return { d, n }; };
-  function rainPhrase(p) { const c = dryCount(p); return !c.n ? 'The rain was not recorded for these years.' : c.d === c.n ? (c.n === 1 ? 'That year was dry.' : c.n === 2 ? 'Both of those years were dry.' : 'All ' + c.n + ' of those years were dry.') : c.d ? c.d + ' of the ' + c.n + ' years with a rain record were dry.' : 'None of those years was dry.'; }
+  function rainPhrase(p) { const c = dryCount(p); return !c.n ? 'The rain was not recorded for these years.' : c.d === c.n ? (c.n === 1 ? 'That year was dry.' : c.n === 2 ? 'Both of those years were dry.' : 'All ' + c.n + ' of those years were dry.') : c.d ? c.d + ' of the ' + c.n + ' years with a rain record ' + (c.d === 1 ? 'was' : 'were') + ' dry.' : 'None of those years was dry.'; }
   function dataAsk(p) {
     const a = Y0(p), b = Y1(p), n = elkAt(a); if (n == null) return 'Nobody counted the elk in ' + a + '. What can the two flags tell you about the change up to ' + b + '?';
     return 'In ' + a + ' there are <b>' + n + ' elk</b>. ' + rainPhrase(p) + ' By ' + b + ' the herd will…';
@@ -503,7 +503,9 @@ function reinVerdict(R) {
     if (!q.n) return t + 'No rain record goes back this far, so rain cannot be named as a reason or ruled out.'; if (Math.abs(c.share - 1) <= .05) return t + 'That is hardly a change at all. A count can be a few animals out.';
     if (q.d === q.n) return t + (fell ? (q.n === 1 ? 'It was a dry year' : 'Every year was dry') + ', which makes poor food, and the herd was large, so there was little to spare.' : 'Dry, and still it grew' + (small ? ': the herd was small and had food to spare.' : '.'));
     if (!q.d) return t + (fell ? 'No year was dry, and still the herd fell. Drought is not the only reason a herd shrinks.' : 'No year was dry. That fits a growing herd, but it is not proof.');
-    return t + 'Some years were dry and some were not (' + q.d + ' of ' + q.n + ' dry)' + (small && !fell ? ', and the small herd grew through them all. It had food to spare.' : ', so these two counts alone cannot tell you why. Move the flags closer together and compare year by year.');
+    let rose = true, prev = null; for (let y = a; y <= b; y++) { const n = elkAt(y); if (n == null) continue; if (prev != null && n <= prev) rose = false; prev = n; }
+    if (!rose && b - a > 5) return t + 'But the herd rose and fell in between, and two counts hide that. Look at the graph: compare short spans, year by year, with the rain.';
+    return t + 'Some years were dry and some were not (' + q.d + ' of ' + q.n + ' dry)' + (small && !fell && rose ? ', and the small herd grew through them all. It had food to spare.' : ', so these two counts alone cannot tell you why. Move the flags closer together and compare year by year.');
   }
   /* the island: a run from the landing, or from 1963 on with the student's rule */
   const scarEndY = p => p.from === 1963 && !p.rule && p.hard ? 1966 : 1994;
@@ -515,17 +517,18 @@ function reinVerdict(R) {
   function scarAnswer(p) {
     if (scarEndY(p) === 1966) { const a = herdAt(p, 1963), b = herdAt(p, 1966); return b < 100 ? 'few' : b < .25 * a ? 'tenth' : b < .75 * a ? 'half' : 'all'; }
     const v = scarVer(p), end = herdAt(p, 1994); if (v.worstDrop > .5 || (!p.rule && v.peak > 200 && end < v.peak * .3)) return 'crash'; if (end < 10) return p.from === 1963 ? 'cut' : 'low';
-    return v.word === 'running down' ? 'run' : p.from === 1963 && p.rule && p.rule < .5 * herdAt(p, 1963) ? 'cut' : 'steady';
+    const L0 = reinAt(scarRun(p), 1963).lichen, L1 = reinAt(scarRun(p), 1993.99).lichen, cut = p.from === 1963 && p.rule && p.rule < .5 * herdAt(p, 1963);      // cut down and saved only if the food has begun to come back
+    return v.word === 'running down' || (cut && L1 <= L0) ? 'run' : cut ? 'cut' : 'steady';
   }
   function scarWhy(p) {
     const v = scarVer(p), a = scarAnswer(p), end = herdAt(p, 1994), L = reinAt(scarRun(p), 1993.99).lichen;
     if (scarEndY(p) === 1966) return f0(herdAt(p, 1966)) + ' were left, as in the real count of 42. Thousands had to live on what little lichen was left under deep snow.';
-    const left = 'In 1994 ' + f0(end) + ' are alive, and ' + f0(L * 100) + ' % of the lichen is left. ';
+    const R0 = scarRun(p), last = R0.hist[R0.hist.length - 1], falls = last.eaten + last.trampled > last.regrown, left = 'In 1994 ' + f0(end) + ' are alive, and ' + f0(L * 100) + ' % of the lichen is left. ';
     if (a === 'crash' && p.from === 1963 && p.rule && p.rule < 3000) return 'The hunters came too late. By 1963 so little lichen was left that even ' + fmt(p.rule) + ' reindeer ate more than grew back, and most of them starved. ' + left;
     if (a === 'crash') return 'The herd reached ' + fmt(Math.round(v.peak / 100) * 100) + ' and ate the lichen faster than it grows back. Then most of them starved. ' + left;
     if (a === 'cut') return left + 'This herd shrank because hunters shot reindeer, not because they starved. With so few mouths the lichen has begun to grow back.';
     if (a === 'run') return left + 'The herd looks well, but every year it takes more than grows back. This rule is too high to last for ever.';
-    if (a === 'low') return 'The herd stayed too small to last.'; return left + 'The herd takes no more than grows back, so this can go on.';
+    if (a === 'low') return 'The herd stayed too small to last.'; return left + (falls ? 'The lichen still shrinks a little each year, but more slowly each time, and it will level off. This herd can last.' : 'The herd takes no more than grows back, so this can go on.');
   }
   const compKinds = p => [p.partner === 'bursaria' ? 'green' : 'small', 'large'], compFood = p => ({ bacteria: p.bact, yeast: p.yeast });
   const compEnd = memo(p => { const T = parStart(compKinds(p), [p.n1, p.n2], {}); parTo(T, compFood(p), COMPD); return { s: parLast(T).kind[0].sample, l: parLast(T).kind[1].sample, ls: parLostDay(T, 0), ll: parLostDay(T, 1) }; }, p => [p.partner, p.n1, p.n2, p.bact, p.yeast].join());
@@ -673,11 +676,12 @@ function reinVerdict(R) {
     POND.PX.forEach((x, i) => G.handle(g, S, [x, POND.PY + .02, top], 'sack' + i, { r: N ? 12 : 15 }));
     ['A', 'B'].forEach((k, i) => { const x = POND.X[k] + (i ? .02 : -.02); if (!i) G.handle(g, S, [x, -.985, -p.disk * POND.dz], 'disk', { r: N ? 11 : 13 });
       const w = SACK.filter(f => v.load[k][f.k] > 0).map(f => fmt(v.load[k][f.k]) + ' ' + f.name).join(' + ') || 'nothing';
-      L.push({ at: [POND.X[k] + (i ? .10 : -.10), .0, .0], text: (i ? 'right half' : 'left half'), sub: N ? SACK.filter(f => v.load[k][f.k] > 0).map(f => f.name.slice(0, f.k === 'P' ? 5 : 4).replace('suga', 'sugar') + ' ' + fmt(v.load[k][f.k])).join(', ') || 'nothing' : 'each week: ' + w, side: 't', colour: '#F3F6FF' });
+      L.push({ at: [POND.X[k] + (i ? .10 : -.10), .0, .0], text: (i ? 'right half' : 'left half'), sub: N ? '' : 'each week: ' + w, side: 't', colour: '#F3F6FF' });
       if (p.disk >= v[k].sec && !N) L.push({ at: [x, -.985, -p.disk * POND.dz], text: 'disk out of sight', sub: 'you lose it at ' + fmt(v[k].sec, 1) + ' m', side: i ? 'l' : 'r' }); });
-    L.push({ at: [-1.27, -1.36, .07], text: N ? 'left drop' : 'a drop from the left', sub: N ? '' : 'magnified', side: 't' }, { at: [1.27, -1.36, .07], text: N ? 'right drop' : 'a drop from the right', sub: N ? '' : 'magnified', side: 't' });
+    if (N) L.push({ at: [-1.27, -1.38, -.44], text: 'left drop', side: 'b' }, { at: [1.27, -1.38, -.44], text: 'right drop', side: 'b' }); else L.push({ at: [-1.27, -1.36, .07], text: 'a drop from the left', sub: 'magnified', side: 't' }, { at: [1.27, -1.36, .07], text: 'a drop from the right', sub: 'magnified', side: 't' });
     if (N) POND.PX.forEach((x, i) => L.push({ at: [x, POND.PY - .15, POND.PZ - .06], text: SACK[i].name, side: 'b' }));
     G.labels(g, S, L);
+    if (N) ['A', 'B'].forEach(k => { const q = G.at(S, [POND.X[k], -.55, .02]), c = g.ctx; c.save(); c.font = '700 11px "IBM Plex Sans",sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; SACK.forEach((f, i) => { const x = q.x + (i - 1) * 30; c.fillStyle = f.col; c.beginPath(); c.roundRect(x - 13, q.y - 9, 26, 18, 4); c.fill(); c.strokeStyle = '#1D232C'; c.lineWidth = 1; c.stroke(); c.fillStyle = i === 1 ? '#FFFFFF' : '#1D232C'; c.fillText(fmt(v.load[k][f.k]), x, q.y + .5); }); c.restore(); });      // a phone: the week's sacks, in the colours of the pallets
     const gr = (k, n) => v[k].isGreen ? n + ' half is green' : '';
     const h = v.week < .05 ? 'One lake, two halves, a curtain between. Nothing has been added yet' : v.A.isGreen && v.B.isGreen ? 'Both halves have turned green' : gr('A', 'The left') || gr('B', 'The right') || (v.week >= 20 ? 'Twenty weeks of sacks, and neither half is green' : 'Week ' + fmt(v.week) + ': sacks go in, the algae are being counted');
     kit().header(g, h, 'Lake 226, Ontario · depth drawn 9 times too deep · trees and boats drawn large · disk at ' + fmt(p.disk, 1) + ' m');
@@ -709,11 +713,11 @@ function reinVerdict(R) {
     G.labels(g, S, L);
     const near = Math.abs(v.A.n - v.B.n) <= .12 * Math.max(v.A.n, v.B.n, 1), d = fmt(v.day);
     const h = v.day < 1 ? 'Two tubes of pond water. In each sample: ' + fmt(v.A.n) + ' animals in A, ' + fmt(v.B.n) + ' in B' : v.done ? (near ? 'Both tubes have settled at about ' + fmt((v.A.n + v.B.n) / 2) + ' in a sample' : 'Day ' + d + ': A has settled at ' + fmt(v.A.n) + ', B at ' + fmt(v.B.n)) : 'Day ' + d + ': A ' + (v.A.dir > 0 ? 'climbs to ' : v.A.dir < 0 ? 'falls to ' : 'holds at ') + fmt(v.A.n) + ', B ' + (v.B.dir > 0 ? 'climbs to ' : v.B.dir < 0 ? 'falls to ' : 'holds at ') + fmt(v.B.n);
-    kit().header(g, h, 'a sample is half a millilitre (0.5 mL) · animals drawn about 5 times larger than their water · ' + p.vol + ' mL tubes');
+    kit().header(g, h, (N ? 'animals drawn 5 times too big · sample: 0.5 mL · ' : 'a sample is half a millilitre (0.5 mL) · animals drawn about 5 times larger than their water · ') + p.vol + ' mL tubes');
   }
 
   /* ---------------- 3 · Tomales Point ---------------- */
-  const HEAD = { W: 3.6, y0: -.98, fence: .10, x0: -1.56, dx: .0690, gy: .20, row: .045, len: .034 };
+  const HEAD = { W: 3.6, y0: -.98, fence: .10, x0: -1.56, dx: .0690, gy: .20, row: .056, len: .034 };
   const colX = y => HEAD.x0 + (y - 1978) * HEAD.dx;
   function drawData(S, g) {
     const G = G3(), a = A(), v = S.v, p = S.p, E = HEAD;
@@ -725,7 +729,7 @@ function reinVerdict(R) {
       const land = a.land(K, 4.4, 3.4, H, base('#6F9440', '#93A650', '#4C6636'), { nx: 230, second: base('#C2A45C', '#DCC27C', '#8C8348'), at: [0, .33, 0], bump: .8 });
       const sea = a.sea(K, 4.4, 3.4, H, { deep: '#1A5A78', at: [0, .33] });
       const ok = (x, y) => y < E.fence - .07 && y > -1 && H(x, y - 0) > .085 && e(x, y) > .10, pts = a.scatter(600, 3.4, 1.1, ok, 7, [0, -.45]), cow = a.herd(K, a.deer(K, { kind: 'elk', far: 1 }), 600, Object.assign({ rate: 5 }, a.NECK.elk)), bull = a.herd(K, a.deer(K, { kind: 'elk', far: 1, bull: 1 }), 150, Object.assign({ rate: 5 }, a.NECK.elk)), Zr = pts.map(() => [r() * TAU, .85 + .3 * r(), r(), r()]);
-      const NG = 720, line = a.herd(K, a.miniDeer(K, 'elk'), NG, Object.assign({ rate: 5, cast: true, m: { emissive: '#8A6C46', emissiveIntensity: .18 } }, a.NECK.elk)); let gi = 0; const where = {}; ELKN.forEach((n, i) => { if (n == null) return; const y = 1978 + i, m = Math.round(n / 20); where[y] = [gi, gi + m]; for (let k = 0; k < m; k++) { const x = colX(y) + .012, yy = E.gy + k * E.row; line.put(gi++, x, yy, H(x, yy) + .001, Math.PI, E.len * .82, 0, 0); } }); line.done(gi); const tint = { last: '' };
+      const NG = 580, line = a.herd(K, a.miniDeer(K, 'elk'), NG, Object.assign({ rate: 5, cast: true, m: { emissive: '#8A6C46', emissiveIntensity: .18 } }, a.NECK.elk)); let gi = 0; const where = {}; ELKN.forEach((n, i) => { if (n == null) return; const y = 1978 + i, m = Math.max(1, Math.round(n / 25)); where[y] = [gi, gi + m]; for (let k = 0; k < m; k++) { const x = colX(y) + .012, yy = E.gy + k * E.row; line.put(gi++, x, yy, H(x, yy) + .001, (i % 2 ? Math.PI : 0) - .9 * (i % 2 ? -1 : 1) + .4 * (r() - .5), E.len * .90, 0, k % 4 === 1 ? 1 : 0); } }); line.done(gi); const tint = { last: '' };
       /* the fence: one post for each year, wire between, the year on every fifth */
       const N = ELKN.length, post = K.swarm(N, new K.T.BoxGeometry(.012, .012, .085), 'wood', { m: { color: '#E8D9BC' } }); for (let i = 0; i < N; i++) { const x = colX(1978 + i); post.at(i, x, E.fence, H(x, E.fence) + .040); } post.done(); [.025, .048, .070].forEach(z => K.tube([...Array(N)].map((_, i) => [colX(1978 + i), E.fence, H(colX(1978 + i), E.fence) + z]), .0014, 'steel', { seg: 4, steps: N * 2, cast: false }));
       for (let y = 1980; y <= 2020; y += 5) { const x = colX(y), s = plate(K, .125, .046, [x, E.fence - .012, H(x, E.fence) + .098], String(y), { bg: '#4A3A28', ink: '#FFF6DE', rot: [1.15, 0, 0] }); void s; }
@@ -745,9 +749,10 @@ function reinVerdict(R) {
     [['from', p.y0], ['to', p.y1]].forEach(([id, y]) => G.handle(g, S, [colX(y), HEAD.fence, fz], id, { r: N ? 12 : 14 }));
     const val = y => ELKN[y - 1978] == null ? 'nobody counted' : ELKN[y - 1978] + ' elk';
     L.push({ at: [colX(p.y0), HEAD.fence, fz], text: p.y0 + (v.now >= p.y0 ? ': ' + val(p.y0) : ''), side: 'l', r: 8, colour: '#A9CFFF' }); L.push({ at: [colX(p.y1), HEAD.fence, fz], text: p.y1 + (v.done ? ': ' + val(p.y1) : ''), side: 'r', r: 8, colour: '#FFB3A4' });
-    if (p.rain) L.push({ at: [1.40, -1.24, N ? .56 : .40], text: N ? (v.known ? 'rain ' + fmt(v.inches) + ' in' : 'no rain record') : 'rain this year', sub: N ? '' : v.rainSaid, side: N ? 't' : 'l' }); if (p.line) L.push({ at: [colX(1990), .62, .10], text: N ? '1 elk here = 20' : 'the herd, lined up by year', sub: N ? '' : 'here one elk stands for 20', side: N ? 't' : 'l' });
+    if (p.rain) L.push({ at: [1.40, -1.24, N ? .56 : .40], text: N ? (v.known ? 'rain ' + fmt(v.inches) + ' in' : 'no rain record') : 'rain this year', sub: N ? '' : v.rainSaid, side: N ? 't' : 'l' }); if (p.line) L.push({ at: [colX(1990), .62, .10], text: N ? '1 elk here = 25' : 'the herd, lined up by year', sub: N ? '' : 'here one elk stands for 25', side: N ? 't' : 'l' });
+    if (N) [1980, 2000, 2020].forEach(y => L.push({ at: [colX(y), HEAD.fence - .02, .20], text: String(y), side: 'b' }));
     G.labels(g, S, L);
-    kit().header(g, v.head, v.sub);
+    kit().header(g, v.head, N ? 'every elk is drawn, 5 times too big · Tomales Point, California' : v.sub);
   }
 
   /* ---------------- 4 · St Matthew Island ---------------- */
@@ -775,14 +780,14 @@ function reinVerdict(R) {
         const lo = q.here, sx = s.p.sx, sy = s.p.sy; for (let i = 0; i < nb; i++) { const f = clamp(lo * 1.35 - (i % 9) * .04 * (1 - lo), 0, 1), e = .050 + .016 * Math.sin(i * 7), hh = q.depthMax * .0125 * f; if (lo * nb * 1.6 < i) { bl.at(i, 0, 0, -9, 0); continue; } bl.at(i, bp[i][0], bp[i][1], .150 + hh * (.25 + .5 * ((i * .618) % 1)), [e, e, Math.max(.004, e * .7 * f)]); bl.tint(i, ['#E6E6CE', '#D6DCC2', '#EFEBD8', '#C9D1B2'][i % 4]); } bl.done(); sn.visible = q.snowCm > .5; sn.scale.z = Math.max(.001, q.snowCm * .0025); sn.position.z = .150 + q.snowCm * .00125;
         pin.position.set(sx, sy, H(sx, sy)); pc.scale.z = Math.max(.001, ph * clamp(q.n / 7200, 0, 1)); pm.visible = s.p.rule > 0; pm.position.z = .02 + ph * s.p.rule / 7200;
       };
-    }, { radius: 2.4, focus: [0, 0, 0], frame: [[-1.50, -1.42, 0], [1.50, .80, .22]], frameN: [[-1.74, -1.42, 0], [1.66, .80, .25]], view: { theta: -1.57, phi: .60 } });
+    }, { radius: 2.4, focus: [0, 0, 0], frame: [[-1.50, -1.42, 0], [1.50, .80, .22]], frameN: [[-1.74, -1.42, 0], [1.66, .80, .25]], view: { theta: -1.57, phi: nar(g) ? .92 : .60 } });
     G.draw(g, S, sc, { bg: '#AFC3D3' });
     const N = nar(g), L = []; G.handle(g, S, [p.sx, p.sy, .29], 'shovel', { r: N ? 12 : 14 }); G.handle(g, S, [ISL.px, ISL.py - .02, .02 + .62 * p.rule / 7200], 'rule', { r: N ? 11 : 13 });
     L.push({ at: [-.92, -1.50, .22], text: 'lichen here: ' + fmt(v.hereCm, 1) + ' cm', sub: N ? '' : 'ground under the shovel, cut out and enlarged' + (v.snowCm > .5 ? ' · snow on top' : ''), side: 'r' });
-    L.push({ at: [ISL.px, ISL.py, .02 + .62 * clamp(v.n / 7200, 0, 1)], text: fmt(v.n) + (N ? '' : ' reindeer'), sub: N ? '' : 'every one is drawn', side: 't', colour: '#FFB3A4' });
+    L.push({ at: [ISL.px, ISL.py, .02 + .62 * clamp(v.n / 7200, 0, 1)], text: fmt(v.n) + ' reindeer', sub: N ? '' : 'every one is drawn', side: 'l', r: 14, colour: '#FFB3A4' });
     L.push({ at: [ISL.px, ISL.py - .02, .02 + .62 * p.rule / 7200], text: p.rule ? 'hunt down to ' + fmt(p.rule) : 'no hunting', sub: N ? '' : p.rule ? 'every autumn; calves then add to the summer count' : 'pull the ring up to set a rule', side: 'l', r: 8, colour: '#A9CFFF' });
     if (v.bones > 600 && !N) L.push({ at: [.55, -.35, .08], text: 'bones of the starved', side: 't' });
-    G.labels(g, S, L); kit().header(g, v.head, v.sub);
+    G.labels(g, S, L); kit().header(g, v.head, N ? 'reindeer drawn larger than life · a model fitted to real counts' : v.sub);
   }
 
   /* ---------------- 5 · two kinds, one food ---------------- */
@@ -801,7 +806,7 @@ function reinVerdict(R) {
     L.push({ at: [C.X[0], C.y - C.d / 2, z], text: 'start with ' + p.n1, sub: N ? '' : 'of the ' + pn + ' kind, here and in the middle', side: 't', r: 6 }, { at: [C.X[2], C.y - C.d / 2, z], text: 'start with ' + p.n2, sub: N ? '' : 'of the large kind, here and in the middle', side: 't', r: 6 });
     if (N) [pn + ' alone', 'both', 'large alone'].forEach((t, i) => L.push({ at: [C.X[i], C.FY, .004], text: t, side: 'b' }));
     const alone = Math.round(v.tube[1].l); if (alone === 1 && v.day > 1 && S.lastL) L.push({ at: S.lastL, text: 'the last large one', side: 't', colour: '#A9D8FF' }); else if (!alone && p.n2 && v.day > 1) L.push({ at: [C.X[1], C.y - C.d / 2, C.z0 + C.h], text: 'no large ones left', side: 't', colour: '#FF9E8E' });
-    G.labels(g, S, L); kit().header(g, v.head, v.sub);
+    G.labels(g, S, L); kit().header(g, v.head, N ? 'animals drawn too big · food: ' + foodSaid(p) : v.sub);
   }
   const DRAW = { limits: drawLimits, capacity: drawCapacity, data: drawData, scarcity: drawScarcity, competition: drawCompetition };
   /* ============================================================
@@ -827,7 +832,7 @@ function reinVerdict(R) {
       const P = g.Plot({ xmin: a, xmax: b, ymin: 0, ymax: top, pad: { t: k.t, r: 40 }, xlabel: 'year', ylabel: 'reindeer', xfmt: x => String(Math.round(x)), yfmt: f0 }).frame(); P.clip(() => { P.line(L.map(q => [q[0], q[1] * top / 1.12]), PALE, 2.2); P.line(H, RED, 2.8); if (p.rule) P.hline(p.rule, CA_, [4, 3]); }); const c = g.ctx; c.save(); c.font = '500 10px "IBM Plex Mono",monospace'; c.fillStyle = PALE; c.textAlign = 'left'; c.textBaseline = 'middle'; [0, 50, 100].forEach(q => c.fillText(q + '%', P.x1 + 5, P.Y(q / 100 * top / 1.12))); c.restore(); k.draw(P); return;
     }
     const T = S.C[1], g1 = compKinds(p)[0], D = T.days, top = Math.max(60, ...D.map(d => Math.max(d.kind[0].sample, d.kind[1].sample))) * 1.12, k = key([{ c: g1 === 'green' ? GREEN : '#FFDC9A', label: g1 + ' kind' }, { c: '#A9D8FF', label: 'large kind' }]);
-    const P = g.Plot({ xmin: 0, xmax: COMPD, ymin: 0, ymax: top, pad: { t: k.t }, xlabel: 'days', ylabel: 'in one sample, both together', xfmt: f0, yfmt: f0 }).frame(); P.clip(() => { P.line(D.map(d => [d.day, d.kind[0].sample]), g1 === 'green' ? GREEN : '#FFDC9A', 2.8); P.line(D.map(d => [d.day, d.kind[1].sample]), '#A9D8FF', 2.8); }); k.draw(P);
+    const P = g.Plot({ xmin: 0, xmax: COMPD, ymin: 0, ymax: top, pad: { t: k.t }, xlabel: 'days', ylabel: 'in one sample, both together', xfmt: f0, yfmt: f0 }).frame(); P.clip(() => { P.line(D.map(d => [d.day, d.kind[0].sample]), g1 === 'green' ? GREEN : '#FFDC9A', 2.8); P.line(D.map(d => [d.day, d.kind[1].sample]), '#A9D8FF', 2.8); D.forEach(d => { P.dot(d.day, d.kind[0].count, 2.8, g1 === 'green' ? GREEN : '#FFDC9A'); P.dot(d.day, d.kind[1].count, 2.8, '#A9D8FF'); }); }); k.draw(P);
   }
   const restK = memo(q => [0, .25, .5, 1, 1.5, 2, 2.5, 3].map(f => [f, f ? parRest('large', { bacteria: f }, q.vol) : 0]), q => String(q.vol));
   const rules = memo(() => [0, 20, 100, 200, 300, 400, 500, 700, 1000, 1500, 2000, 3000].map(r => { const R = reinStart({ landed: 29 }); while (R.y < 1994) reinYear(R, { rule: r, winter: 'hard' }); return [r, R.F + R.M, R.L / reinFull()]; }), () => 'r');
@@ -842,7 +847,7 @@ function reinVerdict(R) {
     }
     if (p.setup === 'capacity') { if (!v.done) return waitCard(g, 'This graph shows how food sets the limit. It appears when the 16 days are over.'); const D = restK({ vol: +p.vol }), k = key([{ c: GREEN, label: 'where a tube settles' }, { c: CA_, label: 'A', dot: 1 }, { c: CB_, label: 'B', dot: 1 }]), P = g.Plot({ xmin: 0, xmax: 3, ymin: 0, ymax: 190, pad: { t: k.t }, xlabel: 'scoops of food a day', ylabel: 'animals in one sample', xfmt: x => x.toFixed(1), yfmt: f0 }).frame(); P.clip(() => { P.line(D, GREEN, 2.6); P.dot(p.foodA, v.A.n, 6, CA_); P.dot(p.foodB, v.B.n, 4.5, CB_); }); k.draw(P); return; }
     if (p.setup === 'data') { const k = key([{ c: '#D8B45C', label: 'drier than usual', box: 1 }, { c: '#5AA9E6', label: 'wetter than usual', box: 1 }]), P = g.Plot({ xmin: 1977, xmax: 2024, ymin: -70, ymax: 100, pad: { t: k.t }, xlabel: 'year (October to September)', ylabel: 'rain, % from usual', xfmt: String, yfmt: x => (x > 0 ? '+' : x < 0 ? '−' : '') + Math.abs(x) }).frame(), c = g.ctx; P.clip(() => { for (let y = 1987; y <= 2023; y++) { const r = rainAt(y); if (r == null) continue; const x0 = P.X(y - .38), x1 = P.X(y + .38), y0 = P.Y(0), yy = P.Y(r); c.globalAlpha = y > v.y0 && y <= v.y1 ? 1 : .38; c.fillStyle = r < 0 ? '#D8B45C' : '#5AA9E6'; c.fillRect(x0, Math.min(y0, yy), x1 - x0, Math.max(1.5, Math.abs(yy - y0))); } c.globalAlpha = 1; P.hline(0, '#8FA0C0'); }); k.draw(P); return; }
-    if (p.setup === 'scarcity') { if (!v.done) return waitCard(g, 'This graph compares every hunters’ rule. It appears when your run is over.'); const D = rules({}), top = Math.max(800, ...D.map(d => d[1])) * 1.15, k = key([{ c: RED, label: 'alive in 1994 (29 landed in 1944)', dot: 1 }, { c: PALE, label: 'lichen left then, % (right)', dot: 1 }]), P = g.Plot({ xmin: 0, xmax: 3000, ymin: 0, ymax: top, pad: { t: k.t, r: 40 }, xlabel: 'hunt down to (0 = no hunting)', ylabel: 'reindeer in 1994', xfmt: f0, yfmt: f0 }).frame(); P.clip(() => { const LI = D.map(d => [d[0], d[2] * top / 1.15]); P.line(LI, 'rgba(233,227,200,.55)', 1.4); LI.forEach(d => P.dot(d[0], d[1], 3.4, PALE)); P.line(D.map(d => [d[0], d[1]]), '#A86A5E', 1.4); D.forEach(d => P.dot(d[0], d[1], 4, RED)); P.vline(p.rule, CA_, [4, 3]); }); const c = g.ctx; c.save(); c.font = '500 10px "IBM Plex Mono",monospace'; c.fillStyle = PALE; c.textAlign = 'left'; c.textBaseline = 'middle'; [0, 50, 100].forEach(q => c.fillText(q + '%', P.x1 + 5, P.Y(q / 100 * top / 1.15))); c.restore(); k.draw(P); return; }
+    if (p.setup === 'scarcity') { if (!v.done) return waitCard(g, 'This graph compares every hunters’ rule. It appears when your run is over.'); const D = rules({}).slice(), top = Math.max(800, ...D.map(d => d[1])) * 1.15, k = key([{ c: RED, label: 'alive in 1994 (29 landed in 1944)', dot: 1 }, { c: PALE, label: 'lichen left then, % (right)', dot: 1 }]), P = g.Plot({ xmin: 0, xmax: 3000, ymin: 0, ymax: top, pad: { t: k.t, r: 40 }, xlabel: 'hunt down to (0 = no hunting)', ylabel: 'reindeer in 1994', xfmt: f0, yfmt: f0 }).frame(); P.clip(() => { const Z = D.shift(), LI = D.map(d => [d[0], d[2] * top / 1.15]); P.dot(0, Z[2] * top / 1.15, 4.5, '#8E8A78'); P.dot(0, Z[1], 4.5, '#8A4A44'); { const c = g.ctx; c.save(); c.font = '500 11px "IBM Plex Sans",sans-serif'; c.fillStyle = '#C8C2AC'; c.textAlign = 'left'; c.textBaseline = 'middle'; c.fillText('Grey dots: no hunting. The herd died out,', P.X(1080), P.Y(top * .80)); c.fillText('and then the lichen came back.', P.X(1080), P.Y(top * .80) + 16); c.restore(); } P.line(LI, 'rgba(233,227,200,.55)', 1.4); LI.forEach(d => P.dot(d[0], d[1], 3.4, PALE)); P.line(D.map(d => [d[0], d[1]]), '#A86A5E', 1.4); D.forEach(d => P.dot(d[0], d[1], 4, RED)); P.vline(p.rule, CA_, [4, 3]); }); const c = g.ctx; c.save(); c.font = '500 10px "IBM Plex Mono",monospace'; c.fillStyle = PALE; c.textAlign = 'left'; c.textBaseline = 'middle'; [0, 50, 100].forEach(q => c.fillText(q + '%', P.x1 + 5, P.Y(q / 100 * top / 1.15))); c.restore(); k.draw(P); return; }
     const g1 = compKinds(p)[0], a = S.C[0].days, b = S.C[2].days, top = Math.max(60, ...a.map(d => d.kind[0].sample), ...b.map(d => d.kind[0].sample)) * 1.12, k = key([{ c: g1 === 'green' ? GREEN : '#FFDC9A', label: g1 + ' alone' }, { c: '#A9D8FF', label: 'large alone' }]), P = g.Plot({ xmin: 0, xmax: COMPD, ymin: 0, ymax: top, pad: { t: k.t }, xlabel: 'days', ylabel: 'in one sample, each alone', xfmt: f0, yfmt: f0 }).frame(); P.clip(() => { P.line(a.map(d => [d.day, d.kind[0].sample]), g1 === 'green' ? GREEN : '#FFDC9A', 2.8); P.line(b.map(d => [d.day, d.kind[0].sample]), '#A9D8FF', 2.8); }); k.draw(P);
   }
   const SHORT = { phosphorus: 'phosphorus', nitrogen: 'nitrogen', light: 'light', none: 'nothing yet' };
@@ -952,6 +957,7 @@ function reinVerdict(R) {
       { source: 'NGSS MS-LS2-1 · CAST pattern: sharing a food', params: preset({ setup: 'competition' }), q: 'A day’s food can feed 240 small animals or 60 large ones. 120 small ones already live in the tube. How many large ones can the rest of the food feed?', predict: { label: 'Large ones', unit: 'animals', tol: .01 }, measure: () => 60 * (1 - 120 / 240), working: '120 of 240 small animals use half of the food. The other half feeds half of 60, which is <b>30</b> large animals. As the small kind goes on growing, even that is taken.' }
     ],
     walkthrough: [
+      { title: 'What did only one half get?', ask: 'Each week both halves of the lake get the same sugar and the same nitrogen. Only the right half also gets one sack of phosphorus. Which half will turn green?', reveal: '<b>Only the right half.</b> Sugar and nitrogen were in both, so they are not the reason. Phosphorus was the one thing this lake was short of.', params: preset({}) },
       { title: 'One missing thing', ask: 'Both halves of the lake now get 20 sacks of nitrogen a week, and no phosphorus. Will all that nitrogen turn the lake green?', reveal: '<b>No. Both halves stay clear.</b> Nitrogen was not the missing thing. Now drag <b>one</b> sack of phosphorus onto the right half and press Reset.', params: preset({ NA: 20, NB: 20, PB: 0 }) },
       { title: 'From above and from below', ask: 'Tube A starts with 2 animals in a sample, tube B with 200. Both get one scoop of food a day. What will happen to tube B?', reveal: '<b>It shrinks</b>, until its number fits the food. Tube A climbs to the same number. That number is the <b>carrying capacity</b>.', params: preset({ setup: 'capacity' }) },
       { title: 'Room or food?', ask: 'These two tubes hold twice as much water, but the food is the same as before. Will each tube now hold twice as many animals?', reveal: '<b>No.</b> The same food keeps about the same number alive in the whole tube, so each sample holds half as many. Food sets the limit here, not room.', params: preset({ setup: 'capacity', vol: 10 }) },
@@ -968,7 +974,7 @@ function reinVerdict(R) {
       { q: 'Two kinds need the same scarce food. Neither ever attacks the other. What is the likely end?', options: ['Both stay for ever', 'The larger one always wins', 'The one that can live on less food stays', 'They become one kind'], answer: 2, why: 'Competition is about taking up the food first and needing less of it, not about fighting.' }
     ],
     notes: '<b>Where this comes from.</b><ul><li><b>Lake 226</b>, Ontario, Canada. In 1973 David Schindler’s team divided it with a plastic curtain. Both halves got sugar and nitrogen; only one also got phosphorus, and only that one turned green (<i>Science</i>, 1974).</li><li><b>Paramecium in tubes:</b> G. F. Gause counted them day by day in Moscow (<i>The Struggle for Existence</i>, 1934). His tubes all began with 2 animals in a sample. The start with 200 is our own run of the model.</li><li><b>Tule elk of Tomales Point:</b> yearly counts and rain of the US National Park Service. Nobody counted in 2010. The 1998 count may hold some elk twice.</li><li><b>St Matthew Island:</b> D. R. Klein counted 29 reindeer landed in 1944, 1,350 in 1957, 6,000 in 1963 and 42 in 1966.</li></ul>' +
-      '<b>What the lab assumes.</b> One sack holds 2.5 kg of its substance. Another lake may be short of nitrogen instead of phosphorus. The microscope animals are drawn larger than their water. The headland and the island are models, not maps. How fast lichen grows back, and what the hunters’ rule does, come from a simple model fitted to the four real counts; so does the course of the years in between. How the green kind shares its food is still being studied.' +
+      '<b>What the lab assumes.</b> One sack holds 2.5 kg of its substance. Another lake may be short of nitrogen instead of phosphorus. The lab’s algae grow at a steady summer pace; the real lake may have turned green more slowly. The microscope animals are drawn larger than their water. The headland and the island are models, not maps. How fast lichen grows back, and what the hunters’ rule does, come from a simple model fitted to the four real counts; so does the course of the years in between. How the green kind shares its food is still being studied.' +
       '<div class="pyq"><em>Misconceptions to catch</em> “More of anything makes things grow.” Only more of the missing thing does. “Carrying capacity is how many fit in.” It is how many the food and other needs can keep going. “A growing herd is a safe herd.” It can be eating next year’s food.</div>'
   });
   L.models = L.models || {};
