@@ -22,7 +22,7 @@ export const LABS_8A: MsLab[] = [
       { value: "rink", label: "A floor that never stops you", teaches: ["A3.1", "A3.4"] },
       { value: "piano", label: "A grand piano on a rope: draw its forces", teaches: ["A3.2", "A3.3"] },
       { value: "cloth", label: "The tablecloth trick, slowed fifty times", teaches: ["A3.1", "A3.5"] },
-      { value: "pods", label: "Pushing cargo where nothing has weight", teaches: ["A4.2"] },
+      { value: "pods", label: "Pushing cargo where a scale reads zero", teaches: ["A4.2"] },
       { value: "sleds", label: "A graph made of sleds: plan a fair test", teaches: ["A4.1", "A4.3"] },
       { value: "gap", label: "Race your own prediction", teaches: ["A4.4"] },
       { value: "robot", label: "The robot that reads only your report", teaches: ["A4.5"] },

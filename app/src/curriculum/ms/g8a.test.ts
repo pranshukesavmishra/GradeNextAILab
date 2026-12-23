@@ -409,7 +409,7 @@ describe.skipIf(!engine.InsightLab.models["g8a-newton-bench"])("8A-2 Newton's La
     ask("sleds", sleds, [[{}, "bend"], [{ src: "aboard" }, "line"], [{ vary: "mass" }, "fall"], [{ n1: 3, n2: 3, n4: 3, n5: 3 }, "level"], [{ src: "aboard", n1: 5, n2: 4, n4: 2, n5: 1 }, "fall"], [{ stop: 2 }, "bend"], [{ vary: "mass", m1: 400, m2: 400, m3: 400, m4: 400, m5: 400 }, "level"], [{ n1: 5, n2: 1 }, "mixed"], [{ src: "aboard", door: 3 }, "line"]]);
     ask("gap", gap, [[{}, "short"], [{ gw: "hover" }, "at"], [{ gw: "hard" }, "short"], [{ gw: "flat", gf: 100 }, "still"], [{ gm: 800, gf: 100 }, "still"]]);
     const none = Object.fromEntries(M.CARD.map((c) => [c, false]));
-    ask("robot", card, [[{}, "same"], [{ r_mass: false }, "line"], [{ r_same: false }, "bend"], [{ r_unit: false }, "line"], [{ r_stop: false }, "line"], [{ r_surf: false }, "line"], [{ r_force: false }, "line"], [{ r_runs: false }, "bend"], [none, "none"]]);
+    ask("robot", card, [[{}, "same"], [{ r_mass: false }, "line"], [{ r_same: false }, "bend"], [{ r_unit: false }, "far"], [{ r_stop: false }, "line"], [{ r_surf: false }, "line"], [{ r_force: false }, "line"], [{ r_runs: false }, "bend"], [none, "none"]]);
   });
 
   it("holds the sheet's problems to the numbers", () => {
