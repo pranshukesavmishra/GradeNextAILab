@@ -7,7 +7,7 @@
    ============================================================ */
 (function () {
   'use strict';
-  const A3 = window.A3 = window.A3 || {}, TAU = Math.PI * 2;
+  const A3 = window.A3_6A = window.A3_6A || {}, TAU = Math.PI * 2;
   const clamp = (v, a, b) => v < a ? a : v > b ? b : v, lerp = (a, b, t) => a + (b - a) * t;
   const ss = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
   const rng = seed => { let a = seed | 0; return () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; };
@@ -393,7 +393,7 @@
    ============================================================ */
 (function () {
   'use strict';
-  const A3 = window.A3, TAU = Math.PI * 2, clamp = (v, a, b) => v < a ? a : v > b ? b : v, lerp = (a, b, t) => a + (b - a) * t, GR = 9.81;
+  const A3 = window.A3_6A, TAU = Math.PI * 2, clamp = (v, a, b) => v < a ? a : v > b ? b : v, lerp = (a, b, t) => a + (b - a) * t, GR = 9.81;
 
   /* a tube whose path and thickness change every frame: .set([[x,y,z]…], [r…]) */
   A3.stream = (K, n, seg, m, o) => {
@@ -463,7 +463,7 @@
 /* the town at dusk for lab 2: 1 unit = 40 m */
 (function () {
   'use strict';
-  const A3 = window.A3, TAU = Math.PI * 2, clamp = (v, a, b) => v < a ? a : v > b ? b : v, lerp = (a, b, t) => a + (b - a) * t;
+  const A3 = window.A3_6A, TAU = Math.PI * 2, clamp = (v, a, b) => v < a ? a : v > b ? b : v, lerp = (a, b, t) => a + (b - a) * t;
   /* a steel water tower: a tank 12 m across holding 10 m of water, 25 m up on six braced legs, the
      near third of its wall cut away. .level(0…1), .model(0…1 | null), .night(0…1) */
   A3.waterTower = (K, o) => {

@@ -348,7 +348,7 @@
   /* ---------------- why: the town at dusk ---------------- */
   const TOWER_AT = [-0.42, 0.95], CLOCK_AT = [0.62, -0.10], hourA = tH => (tH / 12 + 0.5) * TAU;
   function drawTown(S, g) {
-    const p = S.p, K0 = kit(), G3 = window.GL3, tw = S.tw, m = modelOf(S), nar = g.w < K0.NARROW, A = window.A3;
+    const p = S.p, K0 = kit(), G3 = window.GL3, tw = S.tw, m = modelOf(S), nar = g.w < K0.NARROW, A = window.A3_6A;
     const hz = (x, y) => 0.10 * Math.max(0, y - 1.7) * (0.6 + 0.5 * Math.sin(x * 1.3 + 0.6)) + 0.012 * Math.sin(x * 2.1) * Math.sin(y * 1.7);
     const sc = G3.scene(S, 'town', K => {
       const sky = K.sky({ elevation: 6, azimuth: 285, haze: 0.5, clouds: 0.35, r: 30 }); K.terrain(9, 7.6, 120, 100, (u, v) => hz((u - 0.5) * 9, (v - 0.5) * 7.6 + 2.6), (u, v) => { const n = A.noise3(u * 40, v * 34, 2); return n > 0.6 ? '#6E8C4A' : n > 0.4 ? '#5F7F42' : '#547339'; }, { at: [0, 2.6, 0], cast: false });
@@ -383,7 +383,7 @@
     box(X[0], y4, 400, 144, 'Move level down', now === 0 ? Math.abs(q.dhdt * 1000).toFixed(2) + ' mm' : '', now === 0); box(X[1], y4, 380, 144, 'Leave level', now === 1 ? 'it has settled' : '', now === 1); box(X[2], y4, 380, 144, 'Move level up', now === 2 ? (q.dhdt * 1000).toFixed(2) + ' mm' : '', now === 2); text(x, 'then wait one second and start again at the top', w / 2, h * 0.965, '600 44px ' + SANS, '#4A5866', 'center');
   }
   function drawDiagram(S, g) {
-    const p = S.p, K0 = kit(), G3 = window.GL3, V = S.col, q = V.q, nar = g.w < K0.NARROW, A = window.A3, BD = [0.46, 0.235, 0];
+    const p = S.p, K0 = kit(), G3 = window.GL3, V = S.col, q = V.q, nar = g.w < K0.NARROW, A = window.A3_6A, BD = [0.46, 0.235, 0];
     const sc = G3.scene(S, 'diagram' + p.dmm, K => {
       K.lab({ w: 2.3, d: 0.9 }); const c = A.drainColumn(K, { at: [CX, CY, 0], d: p.dmm, tap: true, collar: true, push: true }), b = A.board(K, 0.90, 0.55, { at: BD, z: 0.235, tilt: -0.05 }), mL = A.bigMeter(K, 'LEVEL', { at: [-0.05, -0.215, 0], w: 0.19, h: 0.095 }), mR = A.bigMeter(K, 'CHANGE EACH SECOND', { at: [0.21, -0.215, 0], w: 0.26, h: 0.095 });
       return s => { const W = s.col, Q = W.q, fl = valves(s.p); c.show(shown(s, W)); mL.show((W.h * 100).toFixed(1), 'cm', '#8FD0FF'); mR.show((Q.dhdt >= 0 ? '+' : '−') + Math.abs(Q.dhdt * 1000).toFixed(2), 'mm', Q.dhdt > 0 ? '#7CF0B0' : '#FFB27A');
@@ -406,7 +406,7 @@
   /* ---------------- scale: the column and its copy ---------------- */
   const COPY = { 2: [-0.92, -0.05, 0], 4: [-0.80, -0.12, 0.11], 10: [-0.74, -0.16, 0.20] };
   function drawScale(S, g) {
-    const p = S.p, K0 = kit(), G3 = window.GL3, V = S.col, M = S.mini, nar = g.w < K0.NARROW, A = window.A3, at = COPY[M.s] || COPY[4], Tz = at[2] + (PLAT + COL.H) / M.s;
+    const p = S.p, K0 = kit(), G3 = window.GL3, V = S.col, M = S.mini, nar = g.w < K0.NARROW, A = window.A3_6A, at = COPY[M.s] || COPY[4], Tz = at[2] + (PLAT + COL.H) / M.s;
     const sc = G3.scene(S, 'scale' + p.dmm + '|' + M.s, K => {
       K.lab({ w: 2.3, d: 0.9 }); const c = A.drainColumn(K, { at: [CX, CY, 0], d: p.dmm }), k = A.drainColumn(K, { at, d: p.dmm, s: M.s, sensor: false }); if (at[2] > 0) { const w = M.s === 4 ? 0.36 : 0.24, x = at[0] + (M.s === 4 ? 0.09 : 0.03); K.box([w, 0.16, 0.012], 'wood', { at: [x, at[1], at[2] - 0.006] }); [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([a, b]) => K.box([0.016, 0.016, at[2] - 0.012], 'wood', { at: [x + a * (w / 2 - 0.012), at[1] + b * 0.064, (at[2] - 0.012) / 2] })); }
       const m1 = A.bigMeter(K, 'FULL SIZE', { at: [0.03, -0.225, 0], w: 0.22, h: 0.105 }), m2 = A.bigMeter(K, 'COPY 1:' + M.s, { at: [M.s === 2 ? -0.60 : -0.50, -0.275, 0], w: 0.22, h: 0.105 }), scr = A.board(K, 0.52, 0.42, { at: [0.40, 0.235, 0], z: 0.36, monitor: true, tilt: -0.05, px: 1000 }), dg = (() => { const V0 = vessel(1, p.dmm, 0.5), o = [[0, 0.5]]; while (V0.t < 900 && V0.stall == null) { advance(V0, 0.5, ALL, { tap: false, drain: true, leak: false, evap: true }, 0); o.push([V0.t, V0.h]); } return { o, half: V0.half }; })();
@@ -425,7 +425,7 @@
   /* ---------------- leaves: which effects does the model need? ---------------- */
   const TILES = [['vena', 'vena', 'JET NARROWS'], ['visc', 'visc', 'STICKINESS'], ['tension', 'tension', 'SURFACE PULL'], ['mEvap', 'evap', 'EVAPORATION']], TX = i => -0.045 + i * 0.235, TY = -0.225;
   function drawLeaves(S, g) {
-    const p = S.p, K0 = kit(), G3 = window.GL3, V = S.col, nar = g.w < K0.NARROW, A = window.A3, X = effects(S), lm = leavesModel(S);
+    const p = S.p, K0 = kit(), G3 = window.GL3, V = S.col, nar = g.w < K0.NARROW, A = window.A3_6A, X = effects(S), lm = leavesModel(S);
     const mAt = t => { const i = Math.min(lm.pts.length - 1, Math.round(t / 0.5)); return lm.pts[i][1]; };
     const sc = G3.scene(S, 'leaves' + p.dmm, K => {
       K.lab({ w: 2.3, d: 1.0, at: [0, -0.05, 0] }); const c = A.drainColumn(K, { at: [CX, CY, 0], d: p.dmm, collar: true, push: true }), b = A.board(K, 0.88, 0.50, { at: [0.47, 0.235, 0], z: 0.275, monitor: true, tilt: -0.06 });
@@ -448,7 +448,7 @@
   /* ---------------- revise: fit, look at what is left over, revise, test ---------------- */
   const KEYS = [['const', 'STEADY', 'flow never changes'], ['prop', 'FADING', 'half deep, half flow'], ['sqrt', 'SQUARE ROOT', 'half deep, 0.7 flow']], KX = i => 0.05 + i * 0.275, KY = -0.215;
   function drawRevise(S, g) {
-    const p = S.p, K0 = kit(), G3 = window.GL3, V = S.col, nar = g.w < K0.NARROW, A = window.A3, F = fittedNow(S);
+    const p = S.p, K0 = kit(), G3 = window.GL3, V = S.col, nar = g.w < K0.NARROW, A = window.A3_6A, F = fittedNow(S);
     const sc = G3.scene(S, 'revise' + p.dmm, K => {
       K.lab({ w: 2.3, d: 0.95, at: [0, -0.03, 0] }); const c = A.drainColumn(K, { at: [CX, CY, 0], d: p.dmm, tap: true, collar: true }), b = A.board(K, 0.90, 0.56, { at: [0.47, 0.235, 0], z: 0.225, monitor: true, tilt: -0.05, px: 1600 }); K.cable([[CX + 0.03, CY + 0.02, PLAT + 0.68], [CX + 0.10, 0.12, 0.88], [0.0, 0.25, 0.80], [0.1, 0.26, 0.6]], '#20262E');
       const kb = K.group({ at: [KX(1), KY, 0.004], rot: [0.62, 0, 0] }); K.box([0.86, 0.098, 0.020], 'plastic', { in: kb, at: [0, 0, 0.030], m: { color: '#2A313B' }, bevel: 0.006 }); [-0.38, 0.38].forEach(q => K.box([0.02, 0.05, 0.05], 'castIron', { at: [KX(1) + q, KY + 0.02, 0.024] })); K.keep(kb, 0.85, 0.09, 0.09); const ks = KEYS.map((q, i) => { const u = K.group({ in: kb, at: [KX(i) - KX(1), 0, 0.040] }), m = K.box([0.262, 0.078, 0.016], 'plastic', { in: u, at: [0, 0, 0.006], m: { color: '#E9E6DE', emissive: '#39E4FF', emissiveIntensity: 0 }, bevel: 0.005 }), s = K.screen(0.196, 0.068, { in: u, at: [0.031, 0, 0.0144], px: 760, clear: true }); s.paint(q[1], (x, w, h) => { text(x, q[1], w / 2, h * 0.34, '700 92px ' + SANS, '#17212C', 'center'); text(x, q[2], w / 2, h * 0.74, '600 72px ' + SANS, '#3C4A59', 'center'); }); return [u, m]; });
