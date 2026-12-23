@@ -34,6 +34,11 @@ ball falls beside the drop of the round ground; the first question of `sunmass` 
 | look | commit | realism | composition | legibility | agency | science | teaching | wonder |
 |---|---|---|---|---|---|---|---|---|
 | 1 | 88d42dc | 6 | 6 | 6 | 5 | 6 | 5 | 6 |
+| 2 | 36b8749 | 7 | 7 | 6 | 7 | 7 | 7 | 7 |
+
+Second look, the worst: the star question was answered by its own picture; "it has fallen all the way" read as nonsense; the telescope window hid the Sun; the speed ring was too coarse. Mended:
+Jupiter × 100 catches fire after the guess, small and red; new headlines; a fixed telescope; 0.01 km/s for each pixel near orbit speed; the Milky Way has its bar, dust and pink clouds;
+a dark nucleus with jets that start on it; the question comes back when the experiment is changed after a skipped guess.
 
 First look, the worst: the gate called visible hits missed; headlines answered open questions; FIRE before a guess froze the lab; Ceres was the comet's lump; the push
 sideways had no question. Mended: the gate is a hoop judged where it is drawn, and says how many days too early or late; fall marks go all the way round the Earth (Newton's own
