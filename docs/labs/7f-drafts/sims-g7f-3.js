@@ -230,6 +230,48 @@ Q.YEAR1971 = { opened: 'December 1970', quake: '9 February 1971', storeys: 6, se
     return Q;
   })();
   /* <<< audited model */
+  /* ============================================================
+     RULES: one motion of each building, and everything that is said, read from it.
+     ============================================================ */
+  const Q = SHAKE, clamp = (v, a, b) => v < a ? a : v > b ? b : v, lerp = (a, b, f) => a + (b - a) * f, sm = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }, G0 = 9.81;
+  const LEN = 18, DT = .02;                                      /* a run shows 18 s of the ground, at true speed */
+  /* the strongest 18 s of each ground, faded in and out over a second. Every number of the lab comes from these 18 s */
+  const groundOf = (() => { const C = {}; return k => { if (C[k]) return C[k]; const q = k === 'usc' || k === 'sylmar' ? Q.jan1994(k) : Q.quake({ site: k }), n = Math.round(LEN / DT), N = q.a.length; let e = 0, best = 0, from = 0; const E = new Float64Array(N + 1); for (let i = 0; i < N; i++) E[i + 1] = E[i] + q.a[i] * q.a[i]; for (let i = 0; i + n <= N; i += 5) { e = E[i + n] - E[i]; if (e > best * 1.0001) { best = e; from = i; } } const a = new Float64Array(n); let pk = 0; for (let i = 0; i < n; i++) { const t = i * DT; a[i] = q.a[from + i] * sm(0, 1, t) * sm(LEN, LEN - 1, t); pk = Math.max(pk, Math.abs(a[i])); }
+    /* how far the ground itself moves: twice added up, slow drift taken out */
+    const x = new Float64Array(n); let v = 0, d = 0; for (let i = 0; i < n; i++) { v = v * .996 + a[i] * DT; d = d * .996 + v * DT; x[i] = d; } return (C[k] = { a, x, pk: pk / G0, n, from, kept: best / E[N] }); }; })();
+  /* one building through one ground: where every floor is at every step, how hard it jolts, and the peaks so far */
+  const motionOf = (() => { const C = new Map(); return (d, ground, dial) => { const k = JSON.stringify(d) + '|' + ground + '|' + dial; let M = C.get(k); if (M) return M; const g = groundOf(ground), L0 = Q.live(d, DT / 2), F = L0.F, n = F.n, N = g.n, U = Array.from({ length: n }, () => new Float32Array_(N)), J = Array.from({ length: n + 1 }, () => new Float32Array_(N)), lean = new Float32Array_(N), jolt = new Float32Array_(N), top = new Float32Array_(N), foot = new Float32Array_(N); let p = 0, pl = 0, pj = 0, pt = 0, pf = 0, hits = 0, was = false;
+    const leanBy = new Float64Array(n); for (let i = 0; i < N; i++) { const b = g.a[i] * dial; for (let h = 0; h < 2; h++) { L0.step(h ? b : (p + b) / 2); for (let j = 0; j < n; j++) { const x = Math.abs(L0.drift[j]); if (x > leanBy[j]) leanBy[j] = x; if (x > pl) pl = x; } for (let j = 0; j <= n; j++) { const x = Math.abs(L0.A[j]) / G0; if (x > pj) pj = x; } pt = Math.max(pt, Math.abs(L0.A[n]) / G0); pf = Math.max(pf, Math.abs(L0.foot)); if (L0.hit && !was) hits++; was = L0.hit; } p = b; for (let j = 0; j < n; j++) U[j][i] = L0.u[j + F.f]; for (let j = 0; j <= n; j++) J[j][i] = L0.A[j] / G0; lean[i] = pl; jolt[i] = pj; top[i] = pt; foot[i] = F.f ? L0.u[0] : 0; }
+    M = { F, n, U, J, lean, jolt, top, foot, N, hits, leanBy, leanMax: pl, joltMax: pj, joltTop: pt, footCm: pf * 100, leanAt: leanBy.indexOf(Math.max(...leanBy)), cost: Q.cost(d) }; if (C.size > 90) C.delete(C.keys().next().value); C.set(k, M); return M; }; })();
+  /* the test machine has no 32-bit arrays; the page has */
+  function Float32Array_(n) { return typeof Float32Array === 'undefined' ? new Float64Array(n) : new Float32Array(n); }
+  const at = (A, t) => { const i = clamp(t / DT, 0, A.length - 1), k = Math.min(A.length - 2, Math.floor(i)); return lerp(A[k], A[k + 1], i - k); };
+  /* what the shaking has done so far, in the order in which it does it as the strength grows */
+  const breaksOf = (M, s) => Q.BREAKS.map(b => { const v = b.by === 'lean' ? M.leanMax : b.floor === 'roof' ? M.joltTop : M.joltMax; return Object.assign({ dial: v > 0 ? s * b.at / v : Infinity }, b); }).sort((a, b) => a.dial - b.dial);
+  const BASE = { setup: 'problem', who: 'hospital', ground: 'rock', dial: 5, markL: 1, markJ: 1.2, tg: .6, build: 9, cd: 3, brace: 6, foot: 2.5, pick: 'plain', wL: 1, wJ: 1, wP: 1, wO: 1, test: 'usc', round: 1, hallB: false, upB: false, oil: false, feet: false, net: 1, gap: 30 };
+  const preset = o => Object.assign({}, BASE, o), T0 = 1, two = v => v.toFixed(2), one = v => v.toFixed(1), num = n => Math.round(n).toLocaleString('en-US'), plural = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
+  const tt = S => clamp(S.ts - T0, 0, LEN), shown = S => S.look != null ? S.look : tt(S), ranOut = S => S.ts >= T0 + LEN;
+
+  /* ---------- 1 · what does safe mean? The table works up to the strength the student has set, a quarter at a time ---------- */
+  const RISE = 1.2, WHO = { hospital: { d: { type: 'hospital' }, name: 'hospital', must: 'stay open all night', never: ['pipes', 'walls2', 'bend', 'topple', 'roof', 'stop'] }, school: { d: { type: 'school' }, name: 'school', must: 'let everyone walk out', never: ['bend', 'topple', 'stop'] }, shed: { d: { type: 'shed' }, name: 'store shed', must: 'only not fall', never: ['stop'] } };
+  const strength = S => Math.min(S.p.dial, .5 + .25 * Math.floor(Math.max(0, S.ts - T0) / RISE)), riseEnd = p => T0 + (Math.round((p.dial - .5) / .25) + 1) * RISE, unitOf = p => motionOf(WHO[p.who].d, p.ground, 1), orderOf = p => breaksOf(unitOf(p), 1), brokenAt = (p, s) => orderOf(p).filter(b => b.dial <= s + 1e-9);
+  const KIND = { tiles: 'inside', rock: 'inside', pipes: 'inside', topple: 'inside', roof: 'inside', walls: 'walls', walls2: 'walls', bend: 'frame', stop: 'frame' };
+  /* which family of things goes first? 'same' when another family follows within one step of the dial */
+  const firstOf = p => { const o = orderOf(p), a = o[0], b = o.find(q => KIND[q.key] !== KIND[a.key]); return b.dial - a.dial < .1 ? 'same' : KIND[a.key]; };
+  function sayProblem(S, hush) { const p = S.p, W = WHO[p.who]; if (hush || S.ts < T0) return 'A ' + W.name + ' stands on the table. The shaking will grow step by step'; const s = strength(S), B = brokenAt(p, s), done = S.ts >= riseEnd(p), l = B[B.length - 1];
+    if (!done) return 'Strength ' + two(s) + ': ' + (l ? l.what : 'nothing is broken yet'); if (!B.length) return 'Strength ' + two(s) + ', and nothing is broken'; const f = brokenAt(p, s).some(b => KIND[b.key] === 'frame'); return 'First ' + B[0].what + (f ? '. The frame gave way later' : '. The frame still stands straight'); }
+  /* the marks: what would still be allowed to break under them? */
+  const allowed = p => Q.BREAKS.filter(b => b.at < (b.by === 'lean' ? p.markL : p.markJ)), markSay = p => { const W = WHO[p.who], bad = allowed(p).filter(b => W.never.includes(b.key)), lim = by => Math.min(...Q.BREAKS.filter(b => b.by === by && W.never.includes(b.key)).map(b => b.at)), ll = lim('lean'), lj = lim('jolt'); if (bad.length) return { v: 'loose', text: 'Your marks would let this happen: ' + bad[0].what + '. The ' + W.name + ' must ' + W.must }; if (p.markL < .5 * ll || lj < 9 && p.markJ < .5 * lj) return { v: 'strict', text: 'Your marks are safe, and stricter than a ' + W.name + ' needs. That will cost money' }; return { v: 'fit', text: 'Your marks fit: below them the ' + W.name + ' can ' + W.must }; };
+
+  /* ---------- 2 · the beat of a building ---------- */
+  const TOWERS = [3, 6, 12], beatOf = n => Q.beatOfStoreys(n), swayOf = (n, tg) => Q.swayTimes(beatOf(n), tg, Q.TYPES.tower.z);
+  const mostOf = (tg, L) => { const v = L.map(n => swayOf(n, tg)), i = v.indexOf(Math.max(...v)), r = v.slice().sort((a, b) => b - a); return { n: L[i], by: r[0] / r[1], v }; };
+  function sayBeat(S, hush) { const p = S.p; if (hush || S.ts < T0) return 'Three towers on one table. The crank is about to turn'; const m = mostOf(p.tg, TOWERS); return m.by < 1.25 ? 'Once every ' + two(p.tg) + ' s: no tower stands out' : 'Once every ' + two(p.tg) + ' s: the tower of ' + m.n + ' storeys dances, ' + (m.by >= 2 ? num(m.by) + ' times as far as the next' : 'more than the others'); }
+
+  /* ---------- 3 · three ways to protect one hospital ---------- */
+  const CAND = p => ({ plain: { type: 'hospital' }, braced: { type: 'hospital', braces: Array.from({ length: 6 }, (_, i) => i < p.brace ? 1 : 0) }, feet: { type: 'hospital', feet: { T: p.foot, z: .2, gap: p.gap / 100 } } }), CN = { plain: 'the plain one', braced: 'the braced one', feet: 'the one on rubber feet' }, KEYS = ['plain', 'braced', 'feet'];
+  const threeOf = p => KEYS.map(k => motionOf(CAND(p)[k], p.ground, p.cd)), pickBy = (M, f) => { const v = M.map(f), i = v.indexOf(Math.max(...v)), j = v.indexOf(Math.min(...v)); return { most: KEYS[i], least: KEYS[j], v, flat: v[i] < 1.15 * v[j] }; };
+  function sayCand(S, hush) { const p = S.p; if (hush || S.ts < T0) return 'The same quake is about to go through three hospitals'; const M = threeOf(p); if (!ranOut(S)) return tt(S).toFixed(0) + ' s: one ground, three answers'; const j = pickBy(M, m => m.joltTop), l = pickBy(M, m => m.leanMax), hit = M[2].hits > 0; return hit ? 'The rubber feet ran into the edge of their gap ' + (M[2].hits === 1 ? 'once' : M[2].hits + ' times') + ': too narrow a gap' : 'Hardest jolt on top: ' + CN[j.most] + '. Least lean: ' + CN[l.least]; }
   L.models = L.models || {};
   L.models['g7f-shake-table'] = { Q: SHAKE };
 })(window.InsightLab);
