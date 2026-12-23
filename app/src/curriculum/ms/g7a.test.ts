@@ -178,6 +178,22 @@ describe("7A-2 Inside the Atom — the models", () => {
     const S3 = run({ setup: "early", gun: "on" }, S2 => { S2.p.arm = 135; })[0]; for (let k = 0; k < 330; k++) step(S3, 0.05); const want = m.shareBeyond("gold", 1, 90) * (S3.G.fired - S3.n0); expect(Math.abs(S3.count - want)).toBeLessThan(4 * Math.sqrt(want));
   });
 
+  it("one atom at a time: pull and width come from the atom on the stage, by either route, and never from an earlier one", () => {
+    const { setup, step } = m.defs, N: M = { H: [1, 0], He: [2, 2], Li: [3, 4], C: [6, 6] }, zero = { oe: 0, op: 0, on: 0 };
+    const S: M = { p: { ...m.BASE(), setup: "particles", atom: "C", oe: 6, pre: 1, show: 1 }, t: 0, cam: { minDist: 0 } }; setup(S); near(S.pullNow / S.pull1, 43.5, 0.01);
+    Object.assign(S.p, m.BASE(), { atom: "He", oe: 2, pre: 1, show: 1 }); setup(S); near(S.pullNow / S.pull1, 2.21, 0.01);
+    Object.assign(S.p, m.BASE(), { atom: "C", oe: 6, pre: 1, show: 1 }); setup(S); Object.assign(S.p, m.BASE(), { atom: "Li", oe: 3, pre: 1 }); setup(S); expect(S.last).toBe(null);
+    for (let k = 0; k < 200; k++) step(S, 0.05); near(S.pullNow / S.pull1, 22.7, 0.01);
+    for (const atom of Object.keys(N)) for (let oe = 0; oe <= N[atom][0]; oe++) for (let op = 0; op <= N[atom][0]; op++) for (const on of [0, N[atom][1]]) {
+      const A: M = { p: { ...m.BASE(), setup: "particles", atom, oe, op, on, pre: 1, show: 1 }, t: 0, cam: { minDist: 0 } }; setup(A);
+      const B: M = { p: { ...m.BASE(), setup: "particles", atom, ...zero, pre: 1, show: 1 }, t: 0, cam: { minDist: 0 } }; setup(B); Object.assign(B.p, { oe, op, on }); for (let k = 0; k < 420; k++) step(B, 0.05);
+      expect(B.last).toBe(A.last); expect(B.loose).toBe(A.loose); if (Number.isFinite(A.pullNow)) near(B.pullNow, A.pullNow, 1e-9); else expect(Number.isFinite(B.pullNow)).toBe(false);
+      const w = m.widthLeft(A); if (!oe) expect(w).toBe(1); if (oe === N[atom][0]) expect(w).toBe(0); expect(w).toBeLessThanOrEqual(1);      // the electrons give the size: no electron out, no narrower
+    }
+    // a new pull cleans the plate, also while the lab is paused: every drawing and reading asks for it
+    const I: M = { p: { ...m.BASE(), setup: "isotopes", beam: "on", pre: 1 }, t: 0, cam: { minDist: 0 } }; setup(I); for (let k = 0; k < 100; k++) step(I, 0.05); expect(m.spotsOf(I).length).toBeGreaterThan(0); I.p.mag = 104; m.defs.readouts(I); expect(I.dots).toHaveLength(0); expect(m.spotsOf(I)).toHaveLength(0);
+  });
+
   it("one rule for one thing: the gas names, the spots on the plate and the clicks of the net", () => {
     const { setup, step } = m.defs, make = (o: M) => { const S: M = { p: { ...m.BASE(), ...o, pre: 1 }, t: 0, cam: { minDist: 0 } }; setup(S); return S; };
     for (const [tube, gases] of Object.entries(m.TUBES) as [string, string[]][]) { const S = make({ setup: "lamp", tube, lamp: "on" }); for (let k = 0; k < 30; k++) step(S, 0.05); for (let e = 700; e >= 400; e -= 5) { S.p.eye = e; step(S, 0.05); } expect(m.identify(Object.keys(S.found).map(Number)).sort()).toEqual([...gases].sort()); }
