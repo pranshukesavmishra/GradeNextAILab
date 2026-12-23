@@ -465,7 +465,7 @@ const M = (function () {
     }
     if (p.setup === 'open') M.beam.step(S.beam, cur(S).change * 3.2, 0, Math.min(0.1, dt * 2));
     if (p.setup === 'atoms') stepAtoms(S, dt);
-    if (p.setup === 'why') { S.zz += (p.zoom - S.zz) * Math.min(1, dt * 3); if (S.ta > 1) { M.why.step(S.w, {}, dt); if (S.w.done) earn(S, 'why'); } }
+    if (p.setup === 'why') { const a1 = (levOf(p.oneIn) - 2) * 0.34; S.lv = S.lv == null ? a1 : S.lv + (a1 - S.lv) * Math.min(1, dt * 8); S.zz += (p.zoom - S.zz) * Math.min(1, dt * 3); if (S.ta > 1) { M.why.step(S.w, {}, dt); if (S.w.done) earn(S, 'why'); } }
     if (p.setup === 'apply') {
       if (p.start > 0 && S.locked == null) S.locked = p.guess; if (S.locked != null) { M.apply.step(S.a, { go: 1, lapse: M.apply.BOOK[p.kind].secs / 9 }, dt); if (S.a.done) S.swing = Math.min(1, S.swing + dt / 2.2); }
       M.beam.step(S.beam, S.swing >= 1 ? S.a.book.hidden_g * 1 : 0, S.locked == null ? p.guess * 0 + (p.guess > 0 ? p.guess : 0) : S.locked, Math.min(0.1, dt)); if (S.swing >= 1 && S.beam.done) { S.level = Math.abs(S.locked - S.a.book.hidden_g) < 0.101; earn(S, 'apply'); }
@@ -657,7 +657,7 @@ const M = (function () {
       const pl = K.screen(0.156, 0.040, { in: L, at: [0, -0.0482, 0.0265], rot: [Math.PI / 2, 0, 0], px: 1000, lit: false }), plate = rule => pl.paint('p' + rule, (x, X, H) => { x.fillStyle = '#F6D64A'; x.fillRect(0, 0, X, H); x.fillStyle = '#1D2530'; for (let i = -1; i < 26; i++) { x.save(); x.beginPath(); x.rect(0, 0, X, H * 0.13); x.rect(0, H * 0.87, X, H * 0.13); x.clip(); x.beginPath(); x.moveTo(i * 44, 0); x.lineTo(i * 44 + 22, 0); x.lineTo(i * 44 + 22 - 50, H); x.lineTo(i * 44 - 50, H); x.fill(); x.restore(); } x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = '800 ' + H * 0.40 + 'px ' + SANS; x.fillText('NOT REAL', X / 2, H * 0.36); x.font = '700 ' + H * 0.24 + 'px ' + SANS; x.fillText(rule === 'vanish' ? 'how many atoms vanish?' : 'how much lighter do they get?', X / 2, H * 0.68, X * 0.94); });
       const tk = K.screen(0.170, 0.026, { in: L, at: [0, -0.026, 0.0506], px: 1200, lit: false, clear: true }); tk.paint('t', (x, X, H) => { x.fillStyle = '#1D2530'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = '700 ' + H * 0.36 + 'px ' + SANS; ['none', '1 in|100,000', '1 in|10,000', '1 in|1,000', '1 in|100'].forEach((t, i) => t.split('|').forEach((q, j, a) => x.fillText(q, X * (0.10 + 0.20 * i), H * (a.length > 1 ? 0.28 + 0.42 * j : 0.5), X * 0.19))); });
       A.card(K, 0.080, 0.036, ['THE REAL BOTTLE', 'change: 0.00 g'], { at: [SX - 0.052, -0.080, PT] }); A.goggles(K, { at: [-0.10, 0.24, 0], rot: [0, 0, 0.2] }); puzzleDish(K, [0.06, 0.14, 0]);
-      return s => { plate(s.p.rule); const q = s.w, x = q.x, d = DG[s.p.bal]; B.show((131.6).toFixed(d), sg(q.shown, d), Math.abs(q.shown) < 1e-9 ? '#7CF0B0' : '#FF9E8A'); fz.step(s.ta, clamp(1.4 * (1 - x) * Math.min(1, x * 12), 0, 1), 0.0355); fm.set(0.0355, 0.014 * (1 - x) * Math.min(1, x * 9), z => b.v.rAt(z), s.ta); gas.emit = x; gas.step(s.ta); const a = (levOf(s.p.oneIn) - 2) * 0.34; pv.rotation.y += (a - pv.rotation.y) * 0.25; };
+      return s => { plate(s.p.rule); const q = s.w, x = q.x, d = DG[s.p.bal]; B.show((131.6).toFixed(d), sg(q.shown, d), Math.abs(q.shown) < 1e-9 ? '#7CF0B0' : '#FF9E8A'); fz.step(s.ta, clamp(1.4 * (1 - x) * Math.min(1, x * 12), 0, 1), 0.0355); fm.set(0.0355, 0.014 * (1 - x) * Math.min(1, x * 9), z => b.v.rAt(z), s.ta); gas.emit = x; gas.step(s.ta); pv.rotation.y = s.lv == null ? (levOf(s.p.oneIn) - 2) * 0.34 : s.lv; };
     }, { focus: [0, 0, 0.1], radius: 0.5, frame: [[-0.300, -0.225, 0.0], [0.410, 0.04, 0.285]], frameN: [[-0.275, -0.240, 0.0], [0.185, 0.04, 0.42]], view: { theta: -Math.PI / 2 + 0.02, phi: 0.30 } });
     G.draw(g, S, sc, { bg: BG }); if (!sc) return; const L0 = lensAt(g, nar ? 1.02 : 1.0), q = G.at(S, [SX, -0.02, PT + 0.02]);
     window.A3_7B.inset(g, S, G.scene(S, 'count', lensCount, LOPT), Object.assign({ cam: lcam(S, 'c'), from: [q.x, q.y], spot: 7, bg: LBG, title: POWW(S.zz), sub: nar ? null : S.zz > 2.5 ? 'too many to draw: each dot stands for a crowd' : 'baking soda and vinegar changing partners' }, L0));
@@ -702,7 +702,7 @@ const M = (function () {
       };
     }, { focus: [0, 0, 0.14], radius: 0.55, frame: [[-0.330, -0.235, 0.0], [0.485, 0.05, 0.425]], frameN: [[-0.320, -0.270, 0.0], [0.290, 0.05, 0.45]], view: { theta: -Math.PI / 2 + 0.02, phi: 0.20 } });
     G.draw(g, S, sc, { bg: BG }); if (!sc) return;
-    if (p.kind === 'dish' && p.org && told) { const r = nar ? g.w * 0.19 : g.h * 0.205, L0 = { x: r + (nar ? 10 : 20), y: (nar ? 66 : 76) + r, r }, q = G.at(S, [0.165, -0.010, 0.026]); window.A3_7B.inset(g, S, G.scene(S, 'orig', lensOrigin, LOPT), Object.assign({ cam: lcam(S, 'o'), from: nar ? null : [q.x, q.y], spot: 6, bg: LBG, title: 'where the crystal’s atoms came from', sub: nar ? null : 'orange: powder · green: acid · blue: water' }, L0)); }
+    if (p.kind === 'dish' && p.org && (told || S.orgBy)) { const r = nar ? g.w * 0.19 : g.h * 0.205, L0 = { x: r + (nar ? 10 : 20), y: (nar ? 66 : 76) + r, r }, q = G.at(S, [0.165, -0.010, 0.026]); window.A3_7B.inset(g, S, G.scene(S, 'orig', lensOrigin, LOPT), Object.assign({ cam: lcam(S, 'o'), from: nar ? null : [q.x, q.y], spot: 6, bg: LBG, title: 'where the crystal’s atoms came from', sub: nar ? null : 'orange: powder · green: acid · blue: water' }, L0)); }
     if (S.locked == null) WTS.forEach((m, i) => { const q = G.at(S, [wtX(i), WY + 0.004, 0.010 + 0.0052 * Math.cbrt(Math.max(0.35, m)) * 1.1]); g.handle(q.x, q.y, 11, 'w' + m); }); const rp = pan5(S, 1), lp = pan5(S, -1);
     if (S.locked == null) { G.handle(g, S, [wtX(5), WY + 0.004, 0.018], 'w1', { r: nar ? 11 : 13 }); if (p.guess > 0) G.handle(g, S, [rp[0] + 0.074, 0, rp[2] + 0.004], 'clear', { r: nar ? 9 : 11 }); G.handle(g, S, [0.165, -0.075, 0.020], 'go', { r: nar ? 12 : 15 }); }
     G.labels(g, S, [S.locked == null && { at: [0.165, -0.075, 0.020], text: 'start', side: 'b', r: 12, colour: '#FFE3A0' }, { at: [rp[0], 0, rp[2] - 0.004], text: 'your weights: ' + f1(load) + ' g', side: 'b' }, S.swing > 0.98 && { at: [lp[0], 0, lp[2] - 0.004], text: told ? 'caught: ' + f1(bk.hidden_g) + ' g' : 'what was caught', side: 'b' }, !nar && S.locked == null && p.guess > 0 && { at: [rp[0] + 0.074, 0, rp[2] + 0.004], text: 'take them off', side: 't', r: 12 }], {});
@@ -893,7 +893,7 @@ const M = (function () {
       { group: 'Your weights', when: is('apply'), items: [
         { key: 'guess', label: 'On the right pan', min: 0, max: 110, step: 0.1, unit: 'g', fmt: f1, restructure: false },
         sel('start', 'The reaction', [[0, 'Not started'], [1, 'Start it']], { restructure: false }),
-        { key: 'org', type: 'toggle', label: 'Show where the atoms came from', display: true, restructure: false, when: S => S.p.kind === 'dish' }] }
+        { key: 'org', type: 'toggle', onChange: S => { S.orgBy = true; }, label: 'Show where the atoms came from', display: true, restructure: false, when: S => S.p.kind === 'dish' }] }
     ],
     setup, step, drawStage, onDrag,
     plots: [
