@@ -198,7 +198,7 @@
   const roadO = p => ({ power: p.power, mast: p.mast }), tryO = S => ({ wave: S.p.wave, code: S.p.code, checks: S.p.chk, mast: S.mx, power: S.p.watt, off: S.off || 0 });
 
   /* pressing a button that starts something starts the clock too, if the lab was paused */
-  const wake = () => { const R = window.__R; if (R && R.playing === false && R.nodes && R.nodes.playBtn) R.nodes.playBtn.click(); };
+  const wake = () => { const R = window.__R; if (R && R.playing === false && !(R.ask && R.ask.state === 'ask') && R.nodes && R.nodes.playBtn) R.nodes.playBtn.click(); };
   function setup(S) {
     hush(); { const sig = JSON.stringify(S.p); if (!S.keep || !S.t && S.sig === sig && !S.p.at) S.keep = { score: [], sheet: {}, marks: {} }; S.sig = sig; } S.msg = null; S.idleT = 0; const p = S.p, moment = p.at === 'moment', fresh = !S.t || S.for !== p.setup || !!p.at; p.at = ''; S.for = p.setup; S.ta = 0; S.done = false; S.quiet = moment; S._btn = [];
     if (p.setup === 'encode') { S.cut = 0; S.over = 0; S.gx = 0.5; S.grab = false; if (p.src === 'hand') { S.H = new Array(400).fill(0); S.hy = 0; S.started = false; } if (fresh) S.triesE = []; remakePegs(S); }
