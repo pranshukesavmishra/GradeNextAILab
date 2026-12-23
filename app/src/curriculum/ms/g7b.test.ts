@@ -73,3 +73,40 @@ describe("7B-1 The Change Detective — the models", () => {
     for (const k of ["fe_cuso4", "hcl_naoh", "hcl_soda", "cacl_carb", "cuso_carb", "mgoh2_hcl", "mg_o2", "fe_s", "dehyd", "soda_vin"]) expect(M.atoms.balanced(k)).toBe(true);
   });
 });
+
+/* ------------------------------------------------------------------ *
+ * 7B-2 The Conservation of Mass Balance (the longer audit: docs/labs/7b-models/test2.mjs)
+ * ------------------------------------------------------------------ */
+describe("7B-2 The Conservation of Mass Balance — the models", () => {
+  /* eslint-disable @typescript-eslint/no-explicit-any */
+  const M = engine.InsightLab.models["g7b-mass-balance"] as any;
+  const close = (a: number, b: number, d: number) => expect(Math.abs(a - b)).toBeLessThanOrEqual(d);
+  const fizz = (o: object) => M.closed.run({ mix: "fizz", soda_g: 2.1, top: "cap", t: 200, ...o });
+
+  it("sealed: 1.10 g of gas is made and the reading does not move; opened, it falls by less than that", () => {
+    const a = fizz({}); close(a.made_g, 1.1, 0.02); close(a.shown, 0, 0.005);                    // 2.1 g ÷ 84.0 × 44.0
+    const b = fizz({ openAt: 60 }); expect(b.shown).toBeLessThan(-0.6); expect(-b.shown).toBeLessThan(b.made_g);
+  });
+  it("a full balloon reads lighter by the air it pushes aside, and not at all inside the wall", () => {
+    const a = fizz({ top: "balloon" }); close(-a.shown, (a.Vb / 1000) * 1.204, 0.02); expect(a.left_g).toBeLessThan(0.001);
+    close(fizz({ top: "balloon", wall: true }).shown, 0, 0.005);
+  });
+  it("a new solid from two clear liquids changes nothing, with any top", () => { for (const top of ["cap", "none", "balloon"]) close(M.closed.run({ mix: "cloud", top, t: 200 }).shown, 0, 0.005); });
+  it("steel wool gains the oxygen it catches, paper loses its gases, and inside the wall both read 0.00", () => {
+    const w = M.open.run({ fuel: "wool", m_g: 3, fluff: 0.6, wall: "never" }); expect(w.shown).toBeGreaterThan(0.3); expect(w.shown).toBeLessThan(3 * 0.382); close(w.solid_g - 3, w.o2in_g, 0.01);
+    const p = M.open.run({ fuel: "paper", m_g: 1, fluff: 0.6, wall: "never" }); expect(p.shown).toBeLessThan(-0.5); expect(p.solid_g).toBeGreaterThan(0);
+    for (const fuel of ["wool", "paper"]) { const q = M.open.run({ fuel, m_g: 3, fluff: 1, wall: "before" }); close(q.shown, 0, 0.005); expect(q.o2).toBeLessThan(0.2095); expect(q.o2).toBeGreaterThan(0.05); }
+  });
+  it("a mould closes only on its own atoms, and no atom is ever made or lost", () => {
+    const s = M.atoms.init({ rx: "water", n: [1, 1] }); expect(M.atoms.scoop(s, 0).closed).toBe(true); const r = M.atoms.scoop(s, 0); expect(r.closed).toBe(false); expect(r.gaps).toEqual({ H: 2 }); expect(M.atoms.bare(s)).toBe(false);
+    expect(M.atoms.bring_more("water", [1, 1])).toEqual([1, 0]); M.atoms.bring(s, 0); expect(M.atoms.scoop(s, 0).closed).toBe(true); expect(M.atoms.bare(s)).toBe(true); expect(M.atoms.audit(s).ok).toBe(true);
+  });
+  it("what if atoms vanished: 1 in 1,000 of 102 g shows as 0.10 g, 1 in 100,000 does not show on a school balance", () => {
+    close(M.why.world({ rule: "vanish", oneIn: 1000, balance: 0.01 }).shown, -0.1, 0.001); expect(M.why.world({ rule: "vanish", oneIn: 100000, balance: 0.01 }).seen).toBe(false); expect(M.why.world({ rule: "vanish", oneIn: 100000, balance: 0.0001 }).seen).toBe(true);
+    expect(M.why.ATOMS).toBeGreaterThan(9e24); expect(M.why.ATOMS).toBeLessThan(1.1e25);
+  });
+  it("the book balances to 0.1 g for every reaction, amount and hidden part", () => {
+    for (const [k, lo, hi, d] of [["dish", 0.2, 1, 0.1], ["green", 2, 10, 1], ["candle", 0.5, 2, 0.1]] as const) for (let a = lo; a <= hi + 1e-9; a += d) { const b = M.apply.book(k, a), sum = (l: { show: number }[]) => Math.round(l.reduce((t, q) => t + q.show, 0) * 10); expect(sum(b.ins)).toBe(sum(b.outs)); }
+    close(M.apply.book("green", 10, "gases").hidden_g, 2.8, 0.05); close(M.apply.book("dish", 1, "crystals").hidden_g, 3.5, 0.05); close(M.apply.book("candle", 1, "co2").hidden_g, 3.1, 0.05);
+  });
+});

@@ -15,4 +15,15 @@ export const LABS_7B: MsLab[] = [
       { value: "unknown", label: "Crack the case", teaches: ["B2.3", "B2.5", "B2.4"] },
     ],
   },
+  {
+    id: "g7b-mass-balance", grade: 7, unit: "B", topics: ["B3"], subject: "chemistry",
+    name: "The Conservation of Mass Balance — Where Did the Grams Go?",
+    setups: [
+      { value: "closed", label: "Seal it", teaches: ["B3.1", "B3.2"] },
+      { value: "open", label: "Burn it", teaches: ["B3.2"] },
+      { value: "atoms", label: "Count atoms", teaches: ["B3.3"] },
+      { value: "why", label: "Break the law", teaches: ["B3.4"] },
+      { value: "apply", label: "Balance the book", teaches: ["B3.5"] },
+    ],
+  },
 ];
