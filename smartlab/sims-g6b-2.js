@@ -407,7 +407,7 @@
     if (p.setup === 'nucleus') { S.pieces = acetPieces(p.op, p.nuc, p.age, p.stalk); record(S, true); }
     if (p.setup === 'mito') record(S, true);
     if (p.setup === 'chloro' && p.cexp === 'engelmann') engSetup(S);
-    const newSetup = S._lastS !== p.setup; S._lastS = p.setup; if (window.A3) a3().quiz.sync(S, askKey(p), fresh || newSetup);
+    const newSetup = S._lastS !== p.setup; S._lastS = p.setup; if (window.A3_6B) a3().quiz.sync(S, askKey(p), fresh || newSetup);
     if (p.setup === 'membrane') { S.sim = memSim(p.seed * 13 + 1); for (let i = 0; i < 30; i++) memStep(S.sim, memTargets(S), 0.05); }
     if (!S.cam || S.camFor !== p.setup) { S.cam = Camera({ theta: -1.45, phi: 0.3, dist: 2, target: [0, 0, 0], fov: 0.62 }); S.cam.minDist = 0.05; S.cam.maxDist = 40; S.camFor = p.setup; }
   }
@@ -593,7 +593,7 @@
   const fmtN = v => String(Math.round(v)).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
   const fmtT = s => s < 3600 ? (s / 60).toFixed(s < 600 ? 1 : 0) + ' min' : (s / 3600).toFixed(2) + ' h';
   const fmtUm = v => v >= 1000 ? (v / 1000).toFixed(v >= 10000 ? 0 : 2) + ' mm' : v >= 10 ? v.toFixed(0) + ' µm' : v >= 1 ? v.toFixed(1) + ' µm' : (v * 1000).toFixed(0) + ' nm';
-  const g3 = () => window.A3 ? window.A3.GL() : null, a3 = () => window.A3, nrm = n => { const l = Math.hypot(...n); return n.map(x => x / l); };
+  const g3 = () => window.A3_6B ? window.A3_6B.GL() : null, a3 = () => window.A3_6B, nrm = n => { const l = Math.hypot(...n); return n.map(x => x / l); };
 
   /* ---------- the student predicts first: a question for every set-up, its answers, and which the model gives ---------- */
   /* the flow of every experiment: a question; the apparatus waits at time zero until the student answers; it runs;

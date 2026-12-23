@@ -181,7 +181,7 @@
     if (p.setup === 'receptors') S.touch = touchTrials(p);
     if (p.setup === 'processing') S.choice = choiceTrials(p);
     if (p.setup === 'memory') { S.list = listRun(p); S.forget = forgetRun(p); }
-    const newSetup = S._lastS !== p.setup; S._lastS = p.setup; if (window.A3) window.A3.quiz.sync(S, askKey(p), fresh || newSetup);     // a new question: a new prediction
+    const newSetup = S._lastS !== p.setup; S._lastS = p.setup; if (window.A3_6B) window.A3_6B.quiz.sync(S, askKey(p), fresh || newSetup);     // a new question: a new prediction
     S.mine = []; S.throws = []; S.lp = null; S.bl = null; S.rxr = 0; S.mm = null; if (p.setup === 'memory' && p.mexp === 'list') memStart(S);
     if (!S.cam || S.camFor !== p.setup) { S.cam = Camera({ theta: -1.45, phi: 0.2, dist: 2, target: [0, 0, 0], fov: 0.62 }); S.cam.minDist = 0.05; S.cam.maxDist = 40; S.camFor = p.setup; }
   }
@@ -197,7 +197,7 @@
   /* ============================================================
      THE QUESTION — asked first; nothing is touched, tapped or thrown until it is answered
      ============================================================ */
-  const g3 = () => window.A3 ? window.A3.GL() : null, a3 = () => window.A3, GOLD = '#FFD36B', BAD = '#FF9A8A', OKC = '#7CF0B0';
+  const g3 = () => window.A3_6B ? window.A3_6B.GL() : null, a3 = () => window.A3_6B, GOLD = '#FFD36B', BAD = '#FF9A8A', OKC = '#7CF0B0';
   const askKey = p => [p.setup].concat({ receptors: p.tmode === 'weight' ? ['w', p.base, p.added, p.trials, p.seed] : [p.site, p.sep, p.trials, p.seed], pathway: [p.from, p.stim, p.height, p.limbT, p.demy], processing: [p.cwho, p.n, p.compat, p.practice, p.ctrials], reflex: [p.rx, p.jend, p.cut, p.height], memory: p.mexp === 'forget' ? ['f', p.reviews, p.gap, p.meaning] : [p.mwho, p.list, p.N, p.rate, p.delay, p.seed], together: [p.bwho, p.speed, p.dist, p.skill, p.distract, p.view, p.hand] }[p.setup]).join('|');
   const said = S => S.p.say !== '' && S.p.say != null ? +S.p.say : -1, ready = S => S._lastS === S.p.setup;
   const Q = S => a3() && ready(S) ? a3().quiz.get(S, question, evidence) : null, wait = S => { const A = Q(S); return !!A && said(S) < 0; }, early = S => !!Q(S) && !S._done && !S._free;
@@ -655,7 +655,12 @@
         q: 'A ball is thrown at 90 km/h from 10 m. How long is it in the air?',
         predict: { label: 'Flight time', unit: 's', tol: 0.01 },
         measure: S => flightOf(S.p),
-        working: '90 km/h = 25 m/s; 10 ÷ 25 = <b>0.40 s</b> — just enough for a practised catcher’s ~0.3 s of stages.' }
+        working: '90 km/h = 25 m/s; 10 ÷ 25 = <b>0.40 s</b> — just enough for a practised catcher’s ~0.3 s of stages.' },
+      { source: 'CAST pattern · analysing data', params: preset({ setup: 'memory', mexp: 'forget', reviews: 0 }),
+        q: 'Someone learns 100 new words and never looks at them again. A day later about 30 % are left. How many words have been forgotten?',
+        predict: { label: 'Words forgotten', unit: 'words', tol: 0.03 },
+        measure: S => 100 * (1 - forgetRun(S.p).at(1440)),
+        working: '30 % of 100 is 30 words left, so 100 − 30 = <b>70</b> are forgotten. Most of them go in the first hour; a review the next day slows the loss.' }
     ],
 
     walkthrough: [

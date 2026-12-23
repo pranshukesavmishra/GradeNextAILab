@@ -570,7 +570,7 @@
   const fmtUm = v => v >= 1000 ? (v / 1000).toFixed(v >= 10000 ? 0 : 2) + ' mm' : v >= 10 ? v.toFixed(0) + ' µm' : v >= 1 ? v.toFixed(v < 2 ? 2 : 1) + ' µm' : (v * 1000).toFixed(0) + ' nm';
   const fmtN = n => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
   const mono = (s, w) => (w || 500) + ' ' + s + 'px "IBM Plex Mono",monospace';
-  const g3 = () => window.GL3, a3 = () => window.A3;
+  const g3 = () => window.GL3, a3 = () => window.A3_6B;
   const BIG = { hooke: 1, theory: 1, living: 1, scale: 1 };           // set-ups where the eyepiece is the larger window
   const cycOf = S => S.p.run ? (S.t * 0.045 + 0.30) % 1 : S.p.cyc;
   const STAGE_T = [[0, 'interphase', 'I'], [0.06, 'prophase', 'P'], [0.51, 'metaphase', 'M'], [0.645, 'anaphase', 'A'], [0.735, 'telophase', 'T'], [0.96, 'two new cells', 'I']];   // the clock of one division: prophase half of it, metaphase 15 %, anaphase 10 %, telophase 25 %

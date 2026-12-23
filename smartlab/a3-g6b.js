@@ -8,7 +8,7 @@
    ============================================================ */
 (function (W) {
   'use strict';
-  const A3 = W.A3 = W.A3 || {}, TAU = Math.PI * 2;
+  const A3 = W.A3_6B = W.A3_6B || {}, TAU = Math.PI * 2;
   const clamp = (x, a, b) => Math.max(a, Math.min(b, x)), lerp = (a, b, u) => a + (b - a) * u;
   const rng = seed => { let a = seed | 0; return () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; };
   A3.rng6b = rng;
@@ -206,7 +206,7 @@
    ============================================================ */
 (function (W) {
   'use strict';
-  const A3 = W.A3, TAU = Math.PI * 2, clamp = (x, a, b) => Math.max(a, Math.min(b, x)), lerp = (a, b, u) => a + (b - a) * u, rng = A3.rng6b, spline = A3.spline6b;
+  const A3 = W.A3_6B, TAU = Math.PI * 2, clamp = (x, a, b) => Math.max(a, Math.min(b, x)), lerp = (a, b, u) => a + (b - a) * u, rng = A3.rng6b, spline = A3.spline6b;
   const mixHex = (a, b, u) => { const p = s => [1, 3, 5].map(i => parseInt(s.slice(i, i + 2), 16)), A = p(a), B = p(b); return '#' + A.map((v, i) => Math.round(v + (B[i] - v) * clamp(u, 0, 1)).toString(16).padStart(2, '0')).join(''); };
   A3.congo = pH => mixHex('#D2362E', '#3B3FA8', (5.2 - pH) / 2.2);
   /* a part in either look: mat(K, look, colour, {trans options}, lit material, lit overrides) */
@@ -426,7 +426,7 @@
    ============================================================ */
 (function (W) {
   'use strict';
-  const A3 = W.A3, TAU = Math.PI * 2, clamp = (x, a, b) => Math.max(a, Math.min(b, x)), rng = A3.rng6b, mix = A3.mixHex;
+  const A3 = W.A3_6B, TAU = Math.PI * 2, clamp = (x, a, b) => Math.max(a, Math.min(b, x)), rng = A3.rng6b, mix = A3.mixHex;
   /* flat pieces of many cells in one mesh: each { v: outline, c: colour } */
   A3.polys = (K, list, tr, o) => { const T = K.T, P = [], C = [], c = new T.Color(); list.forEach(q => { c.set(q.c); const n = q.v.length; let x = 0, y = 0; q.v.forEach(p => { x += p[0] / n; y += p[1] / n; }); for (let i = 0; i < n; i++) { const a = q.v[i], b = q.v[(i + 1) % n]; P.push(x, y, q.z || 0, a[0], a[1], q.z || 0, b[0], b[1], q.z || 0); C.push(c.r, c.g, c.b, c.r, c.g, c.b, c.r, c.g, c.b); } }); const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setAttribute('color', new T.Float32BufferAttribute(C, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(P.map((_, i) => i % 3 === 2 ? 1 : 0), 3)); const m = K.mesh(g, A3.trans(K, '#FFFFFF', Object.assign({ vc: true, flat: 1, edge: 0, side: T.DoubleSide }, tr)), o); m.frustumCulled = false; return m; };
   /* strokes with a real width: [x0, y0, x1, y1, width, colour, z] */
@@ -553,7 +553,7 @@
    ============================================================ */
 (function (W) {
   'use strict';
-  const A3 = W.A3, TAU = Math.PI * 2, clamp = (x, a, b) => Math.max(a, Math.min(b, x)), lerp = (a, b, u) => a + (b - a) * u, rng = A3.rng6b, mix = A3.mixHex;
+  const A3 = W.A3_6B, TAU = Math.PI * 2, clamp = (x, a, b) => Math.max(a, Math.min(b, x)), lerp = (a, b, u) => a + (b - a) * u, rng = A3.rng6b, mix = A3.mixHex;
   const ringRim = (g, cx, cy, R, lw) => { const ctx = g.ctx, q = ctx.createLinearGradient(cx - R, cy - R, cx + R, cy + R); q.addColorStop(0, '#6C7482'); q.addColorStop(0.35, '#20252E'); q.addColorStop(0.7, '#0E1117'); q.addColorStop(1, '#4A515E'); ctx.save(); ctx.strokeStyle = q; ctx.lineWidth = lw; ctx.beginPath(); ctx.arc(cx, cy, R + lw / 2, 0, TAU); ctx.stroke(); ctx.restore(); };
   /* a round window onto a second 3D scene, with its own fixed camera; returns that camera for labels and handles */
   A3.porthole = (S, g, o) => {
@@ -775,7 +775,7 @@ get: (S, ask, evidence) => { const p = S.p, no = p.say === '' || p.say == null; 
    ============================================================ */
 (function (W) {
   'use strict';
-  const A3 = W.A3, TAU = Math.PI * 2, clamp = (x, a, b) => Math.max(a, Math.min(b, x)), lerp = (a, b, u) => a + (b - a) * u, mix = A3.mixHex, rng = A3.rng6b;
+  const A3 = W.A3_6B, TAU = Math.PI * 2, clamp = (x, a, b) => Math.max(a, Math.min(b, x)), lerp = (a, b, u) => a + (b - a) * u, mix = A3.mixHex, rng = A3.rng6b;
   /* distance fields: negative inside. smooth union with radius k */
   const smin = (a, b, k) => { const h = Math.max(k - Math.abs(a - b), 0) / k; return Math.min(a, b) - h * h * k * 0.25; }, smax = (a, b, k) => -smin(-a, -b, k);
   const ell = (c, r) => { const m = Math.min(r[0], r[1], r[2]); return (x, y, z) => { const a = (x - c[0]) / r[0], b = (y - c[1]) / r[1], d = (z - c[2]) / r[2], k = Math.sqrt(a * a + b * b + d * d); const e = Math.sqrt((a / r[0]) ** 2 + (b / r[1]) ** 2 + (d / r[2]) ** 2); return k < 1e-6 ? -m : k * (k - 1) / Math.max(1e-6, e); }; };
@@ -880,7 +880,7 @@ get: (S, ask, evidence) => { const p = S.p, no = p.say === '' || p.say == null; 
    ============================================================ */
 (function (W) {
   'use strict';
-  const A3 = W.A3, TAU = Math.PI * 2, clamp = (x, a, b) => Math.max(a, Math.min(b, x)), lerp = (a, b, u) => a + (b - a) * u, mix = A3.mixHex, rng = A3.rng6b, { ell, cone, join, path, smin, smax } = A3.sdf;
+  const A3 = W.A3_6B, TAU = Math.PI * 2, clamp = (x, a, b) => Math.max(a, Math.min(b, x)), lerp = (a, b, u) => a + (b - a) * u, mix = A3.mixHex, rng = A3.rng6b, { ell, cone, join, path, smin, smax } = A3.sdf;
   const paint = (K, w, h, f, o) => { const T = K.T, c = document.createElement('canvas'); c.width = w; c.height = h; f(c.getContext('2d'), w, h); const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8; if (o && o.repeat) { t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.set(o.repeat[0], o.repeat[1]); } K.sc.trash.push(t); return t; };
   A3.paint = paint;
   /* the banding of striated muscle: dark A bands, pale I bands, a thin Z line; u runs along the fibre */
@@ -969,7 +969,7 @@ get: (S, ask, evidence) => { const p = S.p, no = p.say === '' || p.say == null; 
    ============================================================ */
 (function (W) {
   'use strict';
-  const A3 = W.A3, TAU = Math.PI * 2, clamp = (x, a, b) => Math.max(a, Math.min(b, x)), lerp = (a, b, u) => a + (b - a) * u, mix = A3.mixHex, rng = A3.rng6b, paint = A3.paint, { cone, join, ell, smin, path } = A3.sdf;
+  const A3 = W.A3_6B, TAU = Math.PI * 2, clamp = (x, a, b) => Math.max(a, Math.min(b, x)), lerp = (a, b, u) => a + (b - a) * u, mix = A3.mixHex, rng = A3.rng6b, paint = A3.paint, { cone, join, ell, smin, path } = A3.sdf;
   const stripes = (K, n, dark, light) => paint(K, 64, 64, (x, w, h) => { const r = rng(4), g = x.createLinearGradient(0, 0, w, 0); [[0, light], [0.2, light], [0.32, dark], [0.68, dark], [0.8, light], [1, light]].forEach(([u, c]) => g.addColorStop(u, c)); x.fillStyle = g; x.fillRect(0, 0, w, h); x.fillStyle = 'rgba(90,16,22,.5)'; x.fillRect(0, 0, 2, h); for (let i = 0; i < 20; i++) { x.fillStyle = 'rgba(70,8,16,' + (0.04 + r() * 0.1) + ')'; x.fillRect(0, r() * h, w, 1); } }, { repeat: [n, 1] });
 
   /* an open sheet: like A3.skin, but its two long edges stay apart */
@@ -1090,7 +1090,7 @@ get: (S, ask, evidence) => { const p = S.p, no = p.say === '' || p.say == null; 
    ============================================================ */
 (function (W) {
   'use strict';
-  const A3 = W.A3, TAU = Math.PI * 2, clamp = (x, a, b) => Math.max(a, Math.min(b, x)), lerp = (a, b, u) => a + (b - a) * u, mix = A3.mixHex, rng = A3.rng6b, paint = A3.paint, { cone, join, ell, smin, smax, path, box } = A3.sdf;
+  const A3 = W.A3_6B, TAU = Math.PI * 2, clamp = (x, a, b) => Math.max(a, Math.min(b, x)), lerp = (a, b, u) => a + (b - a) * u, mix = A3.mixHex, rng = A3.rng6b, paint = A3.paint, { cone, join, ell, smin, smax, path, box } = A3.sdf;
 
   /* a white spotting tile, 4 × 3 wells of iodine. .set([colour or null × 12]) ; metres */
   A3.spotTile = (K, o) => { const T = K.T, g = K.group(o), geo = A3.nets(K, 'tile', (x, y, z) => { let d = box([0, 0, 0.005], [0.066, 0.050, 0.005], 0.002)(x, y, z); const u = x - (Math.round((x + 0.048) / 0.032) * 0.032 - 0.048), v = y - Math.round(y / 0.032) * 0.032; return smax(d, -(Math.hypot(u, v, z - 0.017) - 0.0145), 0.0012); }, [-0.072, -0.056, -0.003], [0.072, 0.056, 0.013], 0.0021); K.mesh(geo, 'gloss', { in: g, m: { color: '#F6F7F5', roughness: 0.16, clearcoat: 1 } }); const D = K.swarm(12, new T.SphereGeometry(0.0098, 26, 14).scale(1, 1, 0.34), 'gloss', { in: g, m: { color: '#FFFFFF', roughness: 0.08, clearcoat: 1 } }); g.wells = Array.from({ length: 12 }, (_, i) => [-0.048 + (i % 4) * 0.032, 0.032 - Math.floor(i / 4) * 0.032, 0.0058]); g.set = c => { g.wells.forEach((p, i) => { D.at(i, p[0], p[1], p[2], c[i] ? 1 : 0); if (c[i]) D.tint(i, c[i]); }); D.done(); }; return g; };
@@ -1156,7 +1156,7 @@ get: (S, ask, evidence) => { const p = S.p, no = p.say === '' || p.say == null; 
    ============================================================ */
 (function (W) {
   'use strict';
-  const A3 = W.A3, TAU = Math.PI * 2, clamp = (x, a, b) => Math.max(a, Math.min(b, x)), lerp = (a, b, u) => a + (b - a) * u, mix = A3.mixHex, rng = A3.rng6b, { cone, join, ell, smin, smax, path, box } = A3.sdf;
+  const A3 = W.A3_6B, TAU = Math.PI * 2, clamp = (x, a, b) => Math.max(a, Math.min(b, x)), lerp = (a, b, u) => a + (b - a) * u, mix = A3.mixHex, rng = A3.rng6b, { cone, join, ell, smin, smax, path, box } = A3.sdf;
 
   /* a rider on an exercise bike, facing +x, the chest see-through. metres.
      .set({ phase rad, beat 0…1, breath 0…1, sweat 0…1, heat 0…1, off: organ, t }) ; .knob where the load is set */

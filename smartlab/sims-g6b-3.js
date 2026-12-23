@@ -331,7 +331,7 @@
     S._places = null;                                   // a fresh start: the labels find their places again
     const p = S.p, first = S._lastSetup === undefined, fresh = p.pre;
     if (first ? p.setup !== BASE.setup : (!p.pre && S._lastSetup !== p.setup)) Object.assign(p, SETUP_DEFAULTS[p.setup] || {}, { say: '' });
-    p.pre = 0; S._lastSetup = p.setup; const newSetup = S._lastS !== p.setup; S._lastS = p.setup; if (window.A3) window.A3.quiz.sync(S, askKey(p), fresh || newSetup); S.race = 0; S.snap = false;     // a new question: a new prediction
+    p.pre = 0; S._lastSetup = p.setup; const newSetup = S._lastS !== p.setup; S._lastS = p.setup; if (window.A3_6B) window.A3_6B.quiz.sync(S, askKey(p), fresh || newSetup); S.race = 0; S.snap = false;     // a new question: a new prediction
     if (p.setup === 'hierarchy') p.zoom = clamp(p.zoom, ZMIN[p.path], ZMAX[p.path]);
     S.ts = 0; S.hist = []; S._lastRec = -1; S.beat = 0; S.flow = 0;
     S.meal = null; S.bodyR = null; S.lt = 0;
@@ -368,7 +368,7 @@
   const lenT = m => { const f = (v, u) => (v >= 100 ? v.toFixed(0) : v >= 10 ? v.toFixed(0) : +v.toFixed(1)) + ' ' + u; return m >= 1 ? +m.toFixed(2) + ' m' : m >= 0.01 ? f(m * 100, 'cm') : m >= 0.001 ? f(m * 1000, 'mm') : m >= 1e-6 ? f(m * 1e6, 'µm') : f(m * 1e9, 'nm'); };
   const fmtMs = s => s >= 60 ? (s / 60).toFixed(1) + ' min' : s >= 1 ? s.toFixed(1) + ' s' : s >= 1e-3 ? (s * 1000).toFixed(s < 0.01 ? 1 : 0) + ' ms' : (s * 1e6).toFixed(0) + ' µs';
   const fmtN = v => v >= 1000 ? Math.round(v).toLocaleString('en-US') + ' N' : v >= 100 ? v.toFixed(0) + ' N' : v >= 1 ? v.toFixed(1) + ' N' : (v * 1000).toFixed(v < 0.01 ? 2 : 0) + ' mN';
-  const g3 = () => window.A3 ? window.A3.GL() : null, a3 = () => window.A3, uni = (a, b, u) => a.map((x, i) => x + (b[i] - x) * u);
+  const g3 = () => window.A3_6B ? window.A3_6B.GL() : null, a3 = () => window.A3_6B, uni = (a, b, u) => a.map((x, i) => x + (b[i] - x) * u);
 
   /* ---------- the question of each set-up, and what counts as its evidence (A3.quiz) ---------- */
   const Q = S => a3() && S._lastS === S.p.setup ? a3().quiz.get(S, question, evidence) : null, said = S => S.p.say === '' || S.p.say == null ? -1 : +S.p.say, wait = S => { const A = Q(S); return !!A && said(S) < 0; };
@@ -844,7 +844,12 @@
         q: 'At rest you hold about 1.3 L of oxygen in your lungs and blood, and use 250 mL a minute. You black out when about 590 mL is left. How long after your last breath?',
         predict: { label: 'Time to blackout', unit: 'min', tol: 0.08 },
         measure: S => S.bodyR.fails.sat / 60,
-        working: '(1316 − 590) ÷ 250 ≈ <b>2.9 min</b>. Breathe pure oxygen first and the lungs hold 2.1 L of it: about 10 minutes.' }
+        working: '(1316 − 590) ÷ 250 ≈ <b>2.9 min</b>. Breathe pure oxygen first and the lungs hold 2.1 L of it: about 10 minutes.' },
+      { source: 'CAST pattern · using mathematics', params: preset({ setup: 'organs', knock: 'none', waves: 3 }),
+        q: 'The stomach’s muscle squeezes in waves, about 3 every minute. A meal stays in it for about 4 hours. How many waves mix the meal?',
+        predict: { label: 'Waves in 4 hours', unit: 'waves', tol: 0.02 },
+        measure: S => effective(S.p).waves * 60 * 4,
+        working: '3 waves a minute × 60 minutes × 4 hours = <b>720</b> waves. Muscle does the squeezing, nerves set the beat, blood feeds both: one organ, several tissues.' }
     ],
 
     walkthrough: [

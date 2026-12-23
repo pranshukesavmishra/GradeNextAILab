@@ -62,7 +62,8 @@
     const sub = subject(p);
     const s = { vo2: sub.vo2rest, L: 1.0, temp: 37, water: 0, pv: sub.pv0, paco2: 40, urine: 0, ve: 6 }, out = [];
     for (let t = 0; t <= T + 1e-9; t += dt) {
-      const P = power(t), G = GAS[gas(t)], CaO2Full = sub.hb * 1.34;
+      if (s.temp >= 40) s.stop = true;   // a rider this hot cannot go on
+      const P = s.stop ? 0 : power(t), G = GAS[gas(t)], CaO2Full = sub.hb * 1.34;
       const vmax = vo2maxOf(sub, s.pv), need = vo2Need(sub, P), target = Math.min(need, vmax);
       s.vo2 += (target - s.vo2) * (1 - Math.exp(-dt / (target > s.vo2 ? 30 : 45)));
       // lactate: made past ~60 % of VO₂max (and fast if the need exceeds the max), cleared with a 10-min time constant
@@ -84,7 +85,8 @@
       const CO = clamp(Math.max(5 * (p.mass / 70) + 5.5 * (s.vo2 - sub.vo2rest), s.vo2 * 1000 / Math.max(20, (CaO2 - 30) * 0.85)) + skinX, 3, COmax);
       const svRest = svMax * 0.82, SV = svRest + (svMax - svRest) * clamp((CO - 5) / 8, 0, 1), HR = clamp(CO * 1000 / SV, 35, sub.HRmax);
       // heat: 22 % efficient, so ~3.5 W of heat for each watt on the pedals; sweat follows core temperature
-      const M = 1.2 * p.mass + P * (1 / 0.22 - 1), dry = 0.075 * p.mass * (s.temp - p.airT), Emax = 1000 * Math.max(0.05, 1 - p.rh / 100) / 0.6;
+      const M = 1.2 * p.mass + P * (1 / 0.22 - 1), dry = 0.075 * p.mass * (s.temp - p.airT) * clamp(1 - 1.2 * (37 - s.temp), 0.45, 1),   // a cooling body narrows its skin vessels and keeps its heat
+        Emax = 1000 * Math.max(0.05, 1 - p.rh / 100) / 0.6;
       const sweat = clamp(600 * (s.temp - 37), 0, Math.min(1000, Emax));
       s.temp += (M - dry - sweat) / (3470 * p.mass) * dt;
       s.sweat = sweat;
@@ -95,9 +97,10 @@
       s.pv = clamp(sub.pv0 - s.water * 0.08, 0.55, 1.1);
       // blood shared out: brain fixed, heart 4 %, skin with heat, gut and kidneys squeezed as effort rises, muscle the rest
       const effort = clamp((s.vo2 - sub.vo2rest) / Math.max(0.1, vmax - sub.vo2rest), 0, 1);
-      const brain = 0.75, heart = 0.04 * CO, skin = clamp(0.3 + 0.006 * Math.max(0, sweat) + 0.08 * Math.max(0, p.airT - 25), 0.2, 3), gut = 1.4 * (1 - 0.7 * effort), kid = 1.1 * (1 - 0.7 * effort);
-      const muscle = Math.max(0.6, CO - brain - heart - skin - gut - kid - 0.5);
-      out.push({ t, P, need, vo2: s.vo2, vmax, L: s.L, VE, paco2: pc, pao2: po, sat, CO, SV, HR, temp: s.temp, sweat, water: s.water, pv: s.pv, urine: s.urine * 1000, flow: { brain, heart, skin, gut, kidneys: kid, muscle, other: 0.5 }, effort, frac });
+      // organs ask in proportion to body size; if the heart pumps less than they ask for, all but the brain and a trickle to muscle get the same smaller share
+      const sz = p.mass / 70, brain = 0.75, least = 0.6 * sz, ask = [0.04 * CO, clamp(0.3 + 0.006 * Math.max(0, sweat) + 0.08 * Math.max(0, p.airT - 25), 0.2, 3), 1.4 * sz * (1 - 0.7 * effort), 1.1 * sz * (1 - 0.7 * effort), 0.5 * sz];
+      const fit = Math.min(1, Math.max(0.05, (CO - brain - least) / ask.reduce((a, b) => a + b, 0))), [heart, skin, gut, kid, other] = ask.map(q => q * fit), muscle = CO - brain - heart - skin - gut - kid - other;
+      out.push({ t, P, need, vo2: s.vo2, vmax, L: s.L, VE, paco2: pc, pao2: po, sat, CO, SV, HR, temp: s.temp, sweat, water: s.water, pv: s.pv, urine: s.urine * 1000, flow: { brain, heart, skin, gut, kidneys: kid, muscle, other }, stop: !!s.stop, effort, frac });
     }
     return out;
   }
@@ -145,13 +148,13 @@
     if (p.reinn) { const alive = out.filter(u => !u.dead), lost = out.filter(u => u.dead).reduce((u, v) => u + v.P, 0); alive.forEach(u => { u.P += lost / Math.max(1, alive.length) * 1.0; }); }
     return out;
   }
-  const rateGain = f => (1 - Math.exp(-Math.pow(f / 15, 2))) / (1 - Math.exp(-Math.pow(MU.fMax / 15, 2)));
-  const rateOf = (u, E) => E < u.thr ? 0 : Math.min(MU.fMax, MU.fMin + MU.gain * (E - u.thr) * 100);
-  function forceAt(U, E, total) { let F = 0; U.forEach(u => { if (u.dead) return; const f = rateOf(u, E); if (f > 0) F += u.P * u.cap * rateGain(f); }); return F / total; }
-  function solveE(U, target, total) { if (forceAt(U, 1, total) < target) return 1.01; let lo = 0, hi = 1; for (let k = 0; k < 30; k++) { const m = (lo + hi) / 2; if (forceAt(U, m, total) < target) lo = m; else hi = m; } return hi; }
+  const exp = Math.exp, GAIN1 = 1 / (1 - exp(-((MU.fMax / 15) ** 2))), rateGain = f => (1 - exp(-f * f / 225)) * GAIN1;
+  const rateOf = (u, E) => { if (E < u.thr) return 0; const f = MU.fMin + MU.gain * (E - u.thr) * 100; return f > MU.fMax ? MU.fMax : f; };
+  function forceAt(U, E, total) { let F = 0; for (let i = 0; i < U.length; i++) { const u = U[i]; if (u.dead || E < u.thr) continue; F += u.P * u.cap * rateGain(rateOf(u, E)); } return F / total; }
+  function solveE(U, target, total) { if (forceAt(U, 1, total) < target) return 1.01; let lo = 0, hi = 1; for (let k = 0; k < 17; k++) { const m = (lo + hi) / 2; if (forceAt(U, m, total) < target) lo = m; else hi = m; } return hi; }
   /* hold a force for T s: units tire in proportion to how hard they work (bigger, faster units tire faster) */
   const FATIGUE_K = 0.03;
-  function holdRun(p, T, dt) {
+  function holdRun(p, T, dt, untilFail) {
     const U = unitsOf(p), total = U.reduce((u, v) => u + (v.dead ? 0 : v.P), 0) || 1, fresh = unitsOf(Object.assign({}, p, { loss: 0, reinn: false })).reduce((u, v) => u + v.P, 0);
     const tgt = p.force / 100 * fresh / total, out = []; let fail = null;
     for (let t = 0; t <= T + 1e-9; t += dt) {
@@ -159,13 +162,13 @@
       let emg = 0, n = 0;
       U.forEach(u => { u.rate = u.dead ? 0 : rateOf(u, Eo); u.on = u.rate > 0; if (u.on) { emg += Math.sqrt(u.P) * u.rate; n++; } if (p.fatigue) u.cap = Math.max(0.05, u.cap - FATIGUE_K * u.cap * (u.on ? rateGain(u.rate) ** 2 : 0) * (0.3 + 0.7 * u.size) * dt); });
       const F = forceAt(U, Eo, total) * total / fresh * 100;
-      if (fail == null && E > 1) fail = t;
+      if (fail == null && E > 1) { fail = t; if (untilFail) break; }
       out.push({ t, E: Eo, F, emg, n, need: E });
     }
     return { out, fail, U, total, fresh };
   }
   const emgMax = p => { const U = unitsOf(Object.assign({}, p, { loss: 0 })); return U.reduce((s, u) => s + Math.sqrt(u.P) * MU.fMax, 0); };
-  function endurance(p, force) { const R = holdRun(Object.assign({}, p, { force, fatigue: true }), 1200, 2); return R.fail == null ? Infinity : R.fail; }
+  function endurance(p, force) { const R = holdRun(Object.assign({}, p, { force, fatigue: true }), 1200, 2, true); return R.fail == null ? Infinity : R.fail; }
 
   /* ============================================================
      SET-UPS AND PARAMETERS
@@ -204,7 +207,7 @@
     S._places = null;                                   // a fresh start: the labels find their places again
     const p = S.p, first = S._lastSetup === undefined, fresh = p.pre;
     if (first ? p.setup !== BASE.setup : (!p.pre && S._lastSetup !== p.setup)) Object.assign(p, SETUP_DEFAULTS[p.setup] || {}, { say: '' });
-    p.pre = 0; S._lastSetup = p.setup; const newSetup = S._lastS !== p.setup; S._lastS = p.setup; if (window.A3) window.A3.quiz.sync(S, askKey(p), fresh || newSetup); S.beatN = 0; S.beat = 0; S.br = 0; S.brN = 0; S.flow = 0; S.door = 0;     // a new question: a new prediction
+    p.pre = 0; S._lastSetup = p.setup; const newSetup = S._lastS !== p.setup; S._lastS = p.setup; if (window.A3_6B) window.A3_6B.quiz.sync(S, askKey(p), fresh || newSetup); S.beatN = 0; S.beat = 0; S.br = 0; S.brN = 0; S.flow = 0; S.door = 0;     // a new question: a new prediction
     S.ts = 0; S.R = null; S.Rh = null; S.meal = null; S.hold = null; S.phase = 0;
     const pr = PROTO[p.setup];
     if (pr) {
@@ -232,7 +235,7 @@
   /* ============================================================
      THE QUESTION — asked first; the body waits at rest until it is answered
      ============================================================ */
-  const g3 = () => window.A3 ? window.A3.GL() : null, a3 = () => window.A3, GOLD = '#FFD36B', BAD = '#FF9A8A';
+  const g3 = () => window.A3_6B ? window.A3_6B.GL() : null, a3 = () => window.A3_6B, GOLD = '#FFD36B', BAD = '#FF9A8A';
   const askKey = p => [p.setup].concat({ meal: [p.carbs, p.food, p.diab, p.insulin, p.walkW, p.walkAt, p.walkMin], oxygen: [p.gas, p.power, p.fit, p.age, p.mass], move: [p.force, p.mus, p.fatigue, p.loss, p.reinn, p.seed], balance: [p.airT, p.rh, p.drink, p.hours, p.power, p.fit, p.age, p.mass], exercise: [p.power, p.fit, p.age, p.mass, p.ride], break: [p.power, p.fit, p.age, p.mass, p.ride, p.fault] }[p.setup]).join('|');
   const said = S => S.p.say !== '' && S.p.say != null ? +S.p.say : -1;
   const ready = S => S._lastS === S.p.setup && !!({ meal: S.meal, move: S.hold }[S.p.setup] || S.R), Q = S => a3() && ready(S) ? a3().quiz.get(S, question, evidence) : null, wait = S => { const A = Q(S); return !!A && said(S) < 0; }, early = S => !!Q(S) && !S._done && !S._free;
@@ -322,7 +325,7 @@
     if (p.setup === 'oxygen') { const r = now(S), r0 = rowAt(S.R, 10), re = rowAt(S.R, 290); if (k < 0) return [A.q, 'breathing now: ' + r.VE.toFixed(1) + ' litres of air a minute']; if (!done) return [(S.ts < GAS0 ? 'Room air first: ' : 'Breathing ' + GN[p.gas] + ': ') + r.VE.toFixed(1) + ' litres a minute', join(you, 'watch the lungs, the bag and the blood')]; return ['Breathing went from ' + r0.VE.toFixed(1) + ' to ' + re.VE.toFixed(1) + ' litres a minute', join(mine, p.gas === 'co2' ? 'the brain feels even a little extra CO₂' : p.gas === 'hypox' ? 'the blood’s oxygen fell to ' + re.pao2.toFixed(0) + ', yet the brain hardly noticed' : p.gas === 'o2' ? 'extra oxygen changes nothing: CO₂ is what counts' : 'CO₂ stays steady, so breathing does too')]; }
     if (p.setup === 'move') { const r = holdNow(S), f = S.hold.fail; if (k < 0) return [A.q, 'the weight waits for your answer']; if (!done) return ['Holding for ' + fmtClock(S.ts) + ': ' + r.n + ' of ' + MU.N + ' nerve cells firing', join(you, 'tired fibres pull less, so the brain calls up more')]; return [f == null ? 'Still holding after 5 minutes' : 'The arm gave way after ' + fmtClock(f), join(mine, f == null ? 'at this weight the fibres hardly tire' : 'every nerve cell was firing and there were no more to call')]; }
     const r = now(S);
-    if (p.setup === 'balance') { const e = rowAt(S.R, p.hours * 3600 - 10); if (k < 0) return [A.q, join(p.power + ' W', p.rh + ' % humidity', 'the ride waits for your answer')]; if (!done) return [fmtClock(S.ts) + ': ' + r.water.toFixed(2) + ' litres short', join(you, 'heart ' + r.HR.toFixed(0) + ' a minute', 'body ' + r.temp.toFixed(1) + ' °C')]; return ['After ' + p.hours + ' h: ' + e.water.toFixed(1) + ' litres short, and a body at ' + e.temp.toFixed(1) + ' °C', join(mine, e.temp > 39 ? 'in damp air sweat cannot dry, so the heat stays in' : 'the kidneys made only ' + e.urine.toFixed(0) + ' mL of urine to save water')]; }
+    if (p.setup === 'balance') { const e = rowAt(S.R, p.hours * 3600 - 10); if (k < 0) return [A.q, join(p.power + ' W', p.rh + ' % humidity', 'the ride waits for your answer')]; if (!done) return [fmtClock(S.ts) + ': ' + r.water.toFixed(2) + ' litres short', join(you, r.stop ? 'too hot: the rider has stopped' : 'heart ' + r.HR.toFixed(0) + ' a minute', 'body ' + r.temp.toFixed(1) + ' °C')]; return ['After ' + p.hours + ' h: ' + e.water.toFixed(1) + ' litres short, and a body at ' + e.temp.toFixed(1) + ' °C', join(mine, e.stop ? 'at 40 °C inside, the rider had to stop pedalling' : e.temp > 39 ? 'in damp air sweat cannot dry, so the heat stays in' : 'the kidneys made only ' + e.urine.toFixed(0) + ' mL of urine to save water')]; }
     if (p.setup === 'break') { const m = mid(p), e = rowAt(S.R, m), h = rowAt(S.Rh, m); if (k < 0) return [A.q, 'tap another gold ring for a different trouble']; if (!done) return [S.ts < RIDE0 ? 'Resting: the ride starts in a moment' : 'Riding: heart ' + r.HR.toFixed(0) + ', a healthy one ' + rowAt(S.Rh, S.ts).HR.toFixed(0), you]; return ['Heart ' + e.HR.toFixed(0) + ' a minute; the healthy rider’s, ' + h.HR.toFixed(0), join(mine, { anaemia: 'thin blood must go round faster to bring the same oxygen', heart: 'smaller beats, so it needs more of them', dehyd: 'less water, less blood in each beat', asthma: 'the heart cannot help here: CO₂ builds up to ' + e.paco2.toFixed(0) + ' instead of 40', artery: 'the leg gets too little blood, so its muscles tire and burn' }[p.fault])]; }
     const e = rowAt(S.R, mid(p)), r0 = rowAt(S.R, 10); if (k < 0) return [A.q, join(p.age + ' years old', FIT[p.fit].name, 'the ride waits for your answer')]; if (!done) return [(S.ts < RIDE0 ? 'Resting' : 'Riding at ' + r.P + ' W') + ': heart ' + r.HR.toFixed(0) + ', breathing ' + r.VE.toFixed(0) + ' litres a minute', you]; return ['The heart went from ' + r0.HR.toFixed(0) + ' to ' + e.HR.toFixed(0) + ' beats a minute', join(mine, 'the leg muscles used ' + (e.vo2 / r0.vo2).toFixed(0) + ' times the oxygen', S.ts > RIDE0 + p.ride * 60 ? 'now it is recovering' : '')];
   }
@@ -580,7 +583,17 @@
         q: 'Rohmert found a person can hold half their maximum force for about a minute. How long does this model’s hand hold 50 %?',
         predict: { label: 'Time', unit: 's', tol: 0.25 },
         measure: S => S.hold.fail,
-        working: 'The units tire in proportion to how hard they work; at 50 % the last unit is recruited after about <b>60–80 s</b> — Rohmert’s minute. At 15 % they hardly tire at all.' }
+        working: 'The units tire in proportion to how hard they work; at 50 % the last unit is recruited after about <b>60–80 s</b> — Rohmert’s minute. At 15 % they hardly tire at all.' },
+      { source: 'CAST pattern · stability and change', params: preset({ setup: 'balance', airT: 32, drink: 0.4, hours: 2 }),
+        q: 'On a hot ride a body loses about 0.8 L of water an hour (sweat, breath and urine). The rider drinks 0.4 L an hour. How much water is the body short of after 2 hours?',
+        predict: { label: 'Water short', unit: 'L', tol: 0.12 },
+        measure: S => rowAt(S.R, S.p.hours * 3600 - 10).water,
+        working: 'Out: 0.8 × 2 = 1.6 L. In: 0.4 × 2 = 0.8 L. Short by 1.6 − 0.8 = <b>0.8 L</b>, about three glasses.' },
+      { source: 'CAST pattern · cause and effect', params: preset({ setup: 'break', fault: 'anaemia', power: 100 }),
+        q: 'A litre of healthy blood has 150 g of haemoglobin and carries about 195 mL of oxygen. This rider’s blood has only 90 g in a litre. How much oxygen does a litre of it carry?',
+        predict: { label: 'Oxygen in a litre of blood', unit: 'mL', tol: 0.03 },
+        measure: S => subject(S.p).hb * 1.34 * rowAt(S.R, 300).sat,
+        working: '195 × 90 ÷ 150 = <b>117 mL</b>. Each litre carries less, so the heart must send more litres every minute.' }
     ],
 
     walkthrough: [
@@ -588,6 +601,7 @@
       { title: 'Why do we breathe harder?', ask: 'Breathe 5 % CO₂ with plenty of oxygen. Will your breathing change?', reveal: '<b>It nearly quadruples.</b> The brain watches CO₂ closely: each mmHg extra adds 2 L/min. Exercise makes more CO₂ — that, not a shortage of O₂, is what drives the breathing.', params: preset({ setup: 'oxygen', gas: 'co2' }) },
       { title: 'And thin air?', ask: 'Breathe 12 % O₂, as on a high mountain. Breathing must shoot up?', reveal: '<b>Only a little.</b> O₂ falls to ~40 mmHg and SpO₂ to ~75 %, yet breathing rises a few L/min: blowing off CO₂ brakes it again.', params: preset({ setup: 'oxygen', gas: 'hypox' }) },
       { title: 'Small units first', ask: 'Hold 50 % of your best. What does the brain’s signal do while you hold?', reveal: '<b>It keeps rising.</b> Tired units pull less, so the brain recruits more to keep the force. After about a minute none are left: the force falls.', params: preset({ setup: 'move', force: 50 }) },
+      { title: 'What does the heart change?', ask: 'Ride at 100 W and watch the heart. Does it only beat faster?', reveal: '<b>No: it beats faster and also pumps more with each beat.</b> Together they send more than twice as much blood each minute, and most of the extra goes to the leg muscles.', params: preset({ setup: 'exercise', power: 100 }) },
       { title: 'One limit at a time', ask: 'Ride at 100 W, then break the blood with anaemia. Which system works harder?', reveal: '<b>The heart.</b> Each litre carries 40 % less oxygen, so the heart pumps faster to deliver the same — and once it is at its maximum, lactate climbs.', params: preset({ setup: 'break', fault: 'anaemia' }) },
       { title: 'Water and the heat', ask: 'Two hours at 32 °C without drinking: what happens to the heart rate?', reveal: '<b>It drifts up</b> as water lost from the plasma leaves less blood for each beat, while the kidneys make almost no urine to save water.', params: preset({ setup: 'balance', airT: 32, drink: 0 }) }
     ],

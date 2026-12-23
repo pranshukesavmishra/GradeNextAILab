@@ -489,6 +489,27 @@ describe("6B-5 The Body During Exercise — the models", () => {
     expect(run({ setup: "break", fault: "asthma", power: 100 })[300].paco2).toBeGreaterThan(45);
   });
 
+  it("keeps the rider's water: sweat + breath + urine − drink is what the body is short of, within 2 %", () => {
+    for (const drink of [0, 0.4]) {
+      const R = run({ setup: "balance", airT: 32, power: 120, drink, hours: 2 }, 10).slice(0, 720) as unknown as (Row & { sweat: number; urine: number })[];
+      const out = R.reduce((a, r) => a + (r.sweat / 2.43e6 + (0.01 / 3600) * (r.VE / 10)) * 10, 0) + R[719].urine / 1000, short = out - drink * 2;
+      expect(Math.abs(R[719].water - short) / short).toBeLessThan(0.02);
+    }
+  });
+
+  it("stays believable at both ends of the ride: heart under its maximum, body under 42 °C, blood shared out adds up", () => {
+    for (const setup of ["exercise", "balance", "break"]) for (const power of [0, 300]) for (const airT of [10, 40]) for (const mass of [40, 100]) {
+      const R = run({ setup, power, airT, mass, fault: "anaemia" }, setup === "balance" ? 10 : 1), q = p({ mass });
+      for (const r of R) {
+        expect(r.HR).toBeLessThanOrEqual(208 - 0.7 * (q.age as number) + 1e-6); expect(r.HR).toBeGreaterThan(34);
+        expect(r.temp).toBeLessThan(42); expect(r.temp).toBeGreaterThan(36); expect(r.sat).toBeLessThanOrEqual(1);
+        const sum = Object.values(r.flow).reduce((a, b) => a + b, 0);
+        expect(Math.abs(sum - r.CO) / r.CO).toBeLessThan(0.02);
+        for (const f of Object.values(r.flow)) expect(f).toBeGreaterThan(0);
+      }
+    }
+  });
+
   it("two hours in the heat: water lost, the heart drifts up, drinking softens it", () => {
     const dry = run({ setup: "balance", airT: 32, power: 80, drink: 0, hours: 2 }, 10), wet = run({ setup: "balance", airT: 32, power: 80, drink: 0.8, hours: 2 }, 10);
     expect(dry[719].water).toBeGreaterThan(0.8); expect(dry[719].HR).toBeGreaterThan(dry[60].HR);
