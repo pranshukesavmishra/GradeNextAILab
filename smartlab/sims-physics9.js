@@ -1600,14 +1600,14 @@
     },
 
     equation(S) {
-      const p = S.p, O = S.O;
+      const p = S.p, O = S.O, got = S.vMeas != null, vm = got ? E.n(S.vMeas * 100, 'cm') : '— (no image yet)', mm = got ? E.n(S.mMeas, '') : '—';
       if (O.mirror) {
         return E.frac('1', E.v('v')) + ' ' + E.op('+') + ' ' + E.frac('1', E.v('u')) + ' ' +
           E.op('=') + ' ' + E.frac('1', E.v('f')) + ' ' + E.op('=') + ' ' + E.frac('2', E.v('R')) +
           E.op('·') + ' ' + E.v('f') + ' ' + E.op('=') + ' ' + E.n(O.f * 100, 'cm') +
-          '<br>traced ' + E.v('v') + ' ' + E.op('=') + ' ' + E.n(S.vMeas * 100, 'cm') +
+          '<br>traced ' + E.v('v') + ' ' + E.op('=') + ' ' + vm +
           E.op('·') + ' formula ' + E.n(S.vPred * 100, 'cm') +
-          E.op('·') + ' ' + E.v('m') + ' ' + E.op('=') + ' ' + E.n(S.mMeas, '');
+          E.op('·') + ' ' + E.v('m') + ' ' + E.op('=') + ' ' + mm;
       }
       return E.frac('1', E.v('f')) + ' ' + E.op('=') + ' (' + E.v('n') + E.op('−') + '1)(' +
         E.frac('1', E.v('R') + '₁') + E.op('−') + E.frac('1', E.v('R') + '₂') + ')' + E.op('·') +
@@ -1615,9 +1615,9 @@
         E.n(Math.abs(2 * (p.nGlass - 1) * O.f) * 100, 'cm') +
         '<br>' + E.frac('1', E.v('v')) + ' ' + E.op('−') + ' ' + E.frac('1', E.v('u')) + ' ' +
         E.op('=') + ' ' + E.frac('1', E.v('f')) + E.op('→') + ' ' + E.v('v') + ' ' + E.op('=') + ' ' +
-        E.n(S.vPred * 100, 'cm') + E.op(',') + ' traced ' + E.n(S.vMeas * 100, 'cm') +
+        E.n(S.vPred * 100, 'cm') + E.op(',') + ' traced ' + vm +
         '<br>' + E.v('m') + ' ' + E.op('=') + ' ' + E.frac(E.v('v'), E.v('u')) + ' ' + E.op('=') + ' ' +
-        E.n(S.mMeas, '') + E.op('·') + ' ' + E.v('P') + ' ' + E.op('=') + ' 1/' + E.v('f') + ' ' +
+        mm + E.op('·') + ' ' + E.v('P') + ' ' + E.op('=') + ' 1/' + E.v('f') + ' ' +
         E.op('=') + ' ' + E.n(1 / O.f, 'D');
     },
 
