@@ -67,6 +67,9 @@ for (const id of ids) {
       wt.querySelectorAll('.wt-nav button')[1].click(); const st = W[(k + 1) % W.length]; if (!st.ask || !st.params) continue; steps++;
       await frame(); await frame(); if (!st.live && (R.playing || R.S.t > 0)) out.push('WALK     "' + st.title + '" runs before the student has answered');
       const b = [...wt.querySelectorAll('button')].find(q => q.textContent === 'Reveal answer'); if (!b) { out.push('WALK     "' + st.title + '" has no way to see the answer'); continue; }
+      const shut = () => ['idea', 'notes'].every(n => { const q = n === 'idea' ? (R.nodes.idea || {}).body : R.nodes.notes; return !q || q.dataset.wait === '1'; });
+      if (!shut()) out.push('WALK     "' + st.title + '" asks, but the idea beside it tells');
+      if (tabs().length > 1 && k === 0) { const o = tabs().find(t => t.getAttribute('aria-pressed') !== 'true'); o.click(); await frame(); await frame(); if (wt.querySelector('.wt-held')) out.push('WALK     a tab was opened, yet the step still says it is waiting'); wt.querySelectorAll('.wt-nav button')[0].click(); wt.querySelectorAll('.wt-nav button')[1].click(); await frame(); [...wt.querySelectorAll('button')].find(q => q.textContent === 'Reveal answer').click(); if (!R.playing || shut()) out.push('WALK     "' + st.title + '" does not open after Reveal'); continue; }
       if (st.live && !R.playing) out.push('WALK     "' + st.title + '" is live but stands still');   // Play would pause a step that is already running
       if (st.live || k % 2) b.click(); else R.nodes.playBtn.click(); if (!R.playing) out.push('WALK     "' + st.title + '" does not run when asked to'); if (wt.querySelector('.wt-held')) out.push('WALK     "' + st.title + '" still says it is waiting');
     }
