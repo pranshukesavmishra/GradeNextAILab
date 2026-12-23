@@ -234,7 +234,7 @@
   const g3 = () => window.A3 ? window.A3.GL() : null, a3 = () => window.A3, GOLD = '#FFD36B', BAD = '#FF9A8A';
   const askKey = p => [p.setup].concat({ meal: [p.carbs, p.food, p.diab, p.insulin, p.walkW, p.walkAt, p.walkMin], oxygen: [p.gas, p.power, p.fit, p.age, p.mass], move: [p.force, p.mus, p.fatigue, p.loss, p.reinn, p.seed], balance: [p.airT, p.rh, p.drink, p.hours, p.power, p.fit, p.age, p.mass], exercise: [p.power, p.fit, p.age, p.mass, p.ride], break: [p.power, p.fit, p.age, p.mass, p.ride, p.fault] }[p.setup]).join('|');
   const said = S => S.p.say !== '' && S.p.say != null ? +S.p.say : -1;
-  const ready = S => S._lastS === S.p.setup && !!({ meal: S.meal, move: S.hold }[S.p.setup] || S.R), Q = S => a3() && ready(S) ? a3().quiz.get(S, question, evidence) : null, wait = S => { const A = Q(S); return !!A && said(S) < 0; }, early = S => !!Q(S) && !S._done;
+  const ready = S => S._lastS === S.p.setup && !!({ meal: S.meal, move: S.hold }[S.p.setup] || S.R), Q = S => a3() && ready(S) ? a3().quiz.get(S, question, evidence) : null, wait = S => { const A = Q(S); return !!A && said(S) < 0; }, early = S => !!Q(S) && !S._done && !S._free;
   const FOODQ = { drink: 'drink', bread: 'eat', pasta: 'eat' }, WHO = { none: '', type2: ' You have type 2 diabetes.', type1: ' You have type 1 diabetes.' };
   const SAYF = { anaemia: 'This rider’s blood carries less oxygen', asthma: 'This rider’s airways are squeezed narrow', artery: 'An artery to this rider’s leg is partly blocked', dehyd: 'This rider is 2 litres short of water', heart: 'This rider’s heart pushes out less blood each beat' };
   const mid = p => RIDE0 + Math.min(180, p.ride * 60 - 5);
@@ -316,7 +316,7 @@
 
   /* the headline: the question, then what is happening, then what was found */
   function headerOf(S) {
-    const p = S.p, A = Q(S), k = said(S), done = !A || S._done, join = (...a) => a.filter(Boolean).join(' · '), mine = !A || k < 0 || !done || S._free ? '' : k === A.a ? 'you predicted it' : 'you said “' + A.o[k] + '”', you = k >= 0 && A ? 'you said “' + A.o[k] + '”' : '';
+    const p = S.p, A = Q(S), k = said(S), done = !A || S._done, join = (...a) => a.filter(Boolean).join(' · '), mine = !A || k < 0 || !done || S._free ? '' : k === A.a ? 'you predicted it' : 'you said “' + A.o[k] + '”', you = k >= 0 && A && !S._free ? 'you said “' + A.o[k] + '”' : '';
     if (p.setup === 'meal') { const M = S.meal, r = M.at(S.ts / 60), m = S.ts / 60; if (k < 0) return [A.q, 'blood sugar now: ' + r.G.toFixed(1) + ' · it waits for your answer']; if (!done) return ['Blood sugar ' + r.G.toFixed(1) + ', ' + m.toFixed(0) + ' minutes after eating', join(you, 'follow the yellow dots: gut, liver, heart, muscles')]; const walk = p.walkW > 0 ? 'the walk burned some of it' : ''; return [M.g2h >= 7.8 ? 'At 2 hours the sugar is still ' + M.g2h.toFixed(1) + (M.g2h >= 11.1 ? ': a doctor would say diabetes' : ': higher than it should be') : 'It rose to ' + M.peak.G.toFixed(1) + ' and came back to ' + M.g2h.toFixed(1) + ' by 2 hours', join(mine, p.diab === 'type1' && !p.insulin ? 'no insulin, so the muscle cells’ doors stay shut' : p.diab === 'type2' ? 'the cells hardly listen to insulin' : 'insulin let the muscles and liver take it in', walk)]; }
     if (p.setup === 'oxygen') { const r = now(S), r0 = rowAt(S.R, 10), re = rowAt(S.R, 290); if (k < 0) return [A.q, 'breathing now: ' + r.VE.toFixed(1) + ' litres of air a minute']; if (!done) return [(S.ts < GAS0 ? 'Room air first: ' : 'Breathing ' + GN[p.gas] + ': ') + r.VE.toFixed(1) + ' litres a minute', join(you, 'watch the lungs, the bag and the blood')]; return ['Breathing went from ' + r0.VE.toFixed(1) + ' to ' + re.VE.toFixed(1) + ' litres a minute', join(mine, p.gas === 'co2' ? 'the brain feels even a little extra CO₂' : p.gas === 'hypox' ? 'the blood’s oxygen fell to ' + re.pao2.toFixed(0) + ', yet the brain hardly noticed' : p.gas === 'o2' ? 'extra oxygen changes nothing: CO₂ is what counts' : 'CO₂ stays steady, so breathing does too')]; }
     if (p.setup === 'move') { const r = holdNow(S), f = S.hold.fail; if (k < 0) return [A.q, 'the weight waits for your answer']; if (!done) return ['Holding for ' + fmtClock(S.ts) + ': ' + r.n + ' of ' + MU.N + ' nerve cells firing', join(you, 'tired fibres pull less, so the brain calls up more')]; return [f == null ? 'Still holding after 5 minutes' : 'The arm gave way after ' + fmtClock(f), join(mine, f == null ? 'at this weight the fibres hardly tire' : 'every nerve cell was firing and there were no more to call')]; }
@@ -406,7 +406,7 @@
      ============================================================ */
   const PACE = { 0.25: 'shown slowly', 1: 'speeded up', 4: 'speeded up a lot' };
   function readouts(S) {
-    const p = S.p, A = Q(S), k = !A || S._done, h = v => k ? v : '?', live = said(S) >= 0 || !A;
+    const p = S.p, A = Q(S), k = !A || S._done || S._free, h = v => k ? v : '?', live = said(S) >= 0 || !A;
     if (p.setup === 'meal') { const M = S.meal, r = M.at(S.ts / 60); return [
       { label: 'Sugar in the blood', value: r.G.toFixed(1), unit: 'mmol a litre', flag: 'accent', hint: (S.ts / 60).toFixed(0) + ' min after eating, ' + PACE[p.lapse] },
       { label: 'The highest it gets', value: h(M.peak.G.toFixed(1)), hint: k ? 'after ' + M.peak.m.toFixed(0) + ' min' : 'predict first' },

@@ -199,7 +199,7 @@
   const g3 = () => window.A3 ? window.A3.GL() : null, a3 = () => window.A3, GOLD = '#FFD36B', BAD = '#FF9A8A', OKC = '#7CF0B0';
   const askKey = p => [p.setup].concat({ receptors: p.tmode === 'weight' ? ['w', p.base, p.added, p.trials, p.seed] : [p.site, p.sep, p.trials, p.seed], pathway: [p.from, p.stim, p.height, p.limbT, p.demy], processing: [p.cwho, p.n, p.compat, p.practice, p.ctrials], reflex: [p.rx, p.jend, p.cut, p.height], memory: p.mexp === 'forget' ? ['f', p.reviews, p.gap, p.meaning] : [p.mwho, p.list, p.N, p.rate, p.delay, p.seed], together: [p.bwho, p.speed, p.dist, p.skill, p.distract, p.view, p.hand] }[p.setup]).join('|');
   const said = S => S.p.say !== '' && S.p.say != null ? +S.p.say : -1, ready = S => S._lastS === S.p.setup;
-  const Q = S => a3() && ready(S) ? a3().quiz.get(S, question, evidence) : null, wait = S => { const A = Q(S); return !!A && said(S) < 0; }, early = S => !!Q(S) && !S._done;
+  const Q = S => a3() && ready(S) ? a3().quiz.get(S, question, evidence) : null, wait = S => { const A = Q(S); return !!A && said(S) < 0; }, early = S => !!Q(S) && !S._done && !S._free;
   const WHERE = { finger: 'a fingertip', lip: 'the upper lip', palm: 'the palm', forearm: 'the forearm', back: 'the back' }, ON = { toe: 'your big toe', finger: 'your fingertip', back: 'your back' };
   const meanOf = a => a.length ? a.reduce((u, v) => u + v, 0) / a.length : 0, slowest = p => Math.max(...STIM[p.stim].map(f => arrival(p, f)).filter(isFinite), 0.05);
   function question(S) {
@@ -333,7 +333,7 @@
 
   /* the headline: the question, then what is happening, then what was found */
   function headerOf(S) {
-    const p = S.p, A = Q(S), k = said(S), done = !A || S._done, join = (...a) => a.filter(Boolean).join(' · '), mine = !A || k < 0 || !done || S._free ? '' : k === A.a ? 'you predicted it' : 'you said “' + A.o[k] + '”', you = k >= 0 && A ? 'you said “' + A.o[k] + '”' : '';
+    const p = S.p, A = Q(S), k = said(S), done = !A || S._done, join = (...a) => a.filter(Boolean).join(' · '), mine = !A || k < 0 || !done || S._free ? '' : k === A.a ? 'you predicted it' : 'you said “' + A.o[k] + '”', you = k >= 0 && A && !S._free ? 'you said “' + A.o[k] + '”' : '';
     if (p.setup === 'receptors') { const T = S.touch, n = T.length, i = Math.min(n, Math.floor((S.ran || 0) / ST.TRIAL)), yes = T.filter(Boolean).length; if (k < 0) return [A.q, join('volunteer ' + Math.round(p.seed), n + ' tries', 'nothing touches until you answer')]; if (!done) return ['Try ' + Math.min(n, i + 1) + ' of ' + n + ': ' + T.slice(0, i).filter(Boolean).length + (p.tmode === 'weight' ? ' right so far' : ' felt as two so far'), you]; return p.tmode === 'weight' ? ['Right ' + yes + ' times in ' + n + ' (guessing gives half)', join(mine, 'to notice, ' + p.base + ' g needs about ' + (WEBER * vol(p) * p.base).toFixed(0) + ' g more: 5 in every 100')] : ['Felt as two points ' + yes + ' times in ' + n, join(mine, pTwo(p.site, p.sep, vol(p)) < 0.5 ? 'both points press on the same receptor’s patch' : 'the points reach different receptors')]; }
     if (p.setup === 'pathway') { const fs = STIM[p.stim], a = fs.map(f => arrival(p, f)); if (k < 0) return [A.q, join(p.height + ' cm tall', 'tap another ring for another place')]; if (!done) return ['On the way: ' + pathT(S).toFixed(2) + ' s', join(you, 'shown at half speed')]; return [fs.map((f, i) => FN[f][0].toUpperCase() + FN[f].slice(1) + ': ' + fmtMs(a[i])).join(' · '), join(mine, a.some(x => !isFinite(x)) ? 'too much wrapping is gone: the message dies on the way' : p.stim === 'touch' ? 'wrapped fibres are fast' : 'the ache crawls along bare fibres')]; }
     if (p.setup === 'processing') { const n = Math.round(p.n), me = p.cwho === 'me', C = me ? S.mine || [] : S.choice, m = meanOf(C.map(q => q.rt)), bad = C.filter(q => q.wrong).length; if (k < 0) return [A.q, me ? 'five tries make your average' : join(n + (n > 1 ? ' lamps' : ' lamp'), 'practised ' + Math.round(p.practice) + '×')]; if (!done) return [me ? 'Press as fast as you can: ' + C.length + ' of 5 done' : 'A person at the board: try ' + (((S.lp || {}).k || 0) + 1), you]; return [(me ? 'You take ' : 'They take ') + m.toFixed(2) + ' s with ' + n + (n > 1 ? ' lamps' : ' lamp') + (bad ? ', ' + bad + ' wrong' : ''), join(mine, me ? 'now change the number of lamps and try again' : n > 1 ? 'one lamp takes ' + hickRT(p, 1).toFixed(2) + ' s: the rest is choosing' : 'nothing to choose, so it is quick')]; }
@@ -441,7 +441,7 @@
      ============================================================ */
   function readouts(S) {
     const p = S.p; if (!ready(S)) return [];
-    const A = Q(S), k = !A || S._done, h = v => k ? v : '?', live = said(S) >= 0 || !A;
+    const A = Q(S), k = !A || S._done || S._free, h = v => k ? v : '?', live = said(S) >= 0 || !A;
     if (p.setup === 'receptors') { const T = S.touch, n = T.length, i = live ? Math.min(n, Math.floor((S.ran || 0) / ST.TRIAL)) : 0, yes = T.slice(0, i).filter(Boolean).length; return p.tmode === 'weight' ? [
       { label: 'First, then second', value: p.base + ', ' + (p.base + p.added), unit: 'g', hint: p.added + ' g more' },
       { label: 'Right so far', value: String(yes), unit: 'of ' + n, flag: 'accent', hint: 'guessing gives about half' },

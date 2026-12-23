@@ -391,7 +391,7 @@
   }
   function evidence(S, A) {
     const p = S.p, r = S.ran || 0;
-    if (p.setup === 'hierarchy') return levelNow(p) >= A.lv;
+    if (p.setup === 'hierarchy') return S._free || levelNow(p) >= A.lv;
     if (p.setup === 'special') return p.cell === 'neuron' ? S.race >= 1 : r > 4;
     if (p.setup === 'tissues') return p.tissue === 'muscle' ? r > 5.2 : p.tissue === 'skin' ? p.strips >= A.n && S.ts > 14 : S.snap || p.load / p.csaT > utsOf(p.digest);
     if (p.setup === 'organs') return A.meal ? S.ts >= 4 * 3600 : r > 4;
@@ -488,7 +488,7 @@
      THE HEADLINE — the question, the watching, then the finding with its number
      ============================================================ */
   function headerOf(S) {
-    const p = S.p, A = Q(S), k = said(S), join = (...a) => a.filter(Boolean).join(' · '), done = S._done, mine = !A || !done || S._free ? '' : k === A.a ? 'you predicted it' : 'you said “' + A.o[k] + '”', you = k >= 0 && A ? 'you said “' + A.o[k] + '”' : '';
+    const p = S.p, A = Q(S), k = said(S), join = (...a) => a.filter(Boolean).join(' · '), done = S._done, mine = !A || !done || S._free ? '' : k === A.a ? 'you predicted it' : 'you said “' + A.o[k] + '”', you = k >= 0 && A && !S._free ? 'you said “' + A.o[k] + '”' : '';
     if (p.setup === 'hierarchy') { const i = levelNow(p), lv = PATHS[p.path][i], now = lv.name.replace(/^[^:]*: /, ''), an = ANIMALS[p.animal]; if (k < 0) return [A.q, join('you are at: ' + now, 'answer, then drag the ring down')]; if (!done) return ['Go deeper: drag the ring down the ladder', join('you are at: ' + now, you)]; if (p.path === 'human' && p.animal !== 'human') return [an.name[0].toUpperCase() + an.name.slice(1) + ' has ' + sci(cellsIn(an.kg)) + ' cells; its red cells are ' + an.rbc + ' µm wide, ours 7.8', join(mine, 'bigger animals have more cells, not bigger ones')]; return [(i < 3 ? 'You can see an organ; its tissues need a microscope' : now[0].toUpperCase() + now.slice(1) + ', ' + lenT(lv.size) + ' across'), join(mine, 'seen with ' + lv.inst.split(' (')[0].split(';')[0], i ? (lv.inUp > 1 ? sci(lv.inUp) + ' ' : '') + lv.up : '')]; }
     if (p.setup === 'special') {
       if (p.cell === 'rbc') { const sh = rbcShape(p.sph); if (k < 0) return [A.q, 'nothing flows until you answer · its skin cannot stretch, only bend']; if (!done) return ['The blood flows: watch it squeeze in', you]; return [sh.tube > p.dcap ? 'Stuck: a cell this round needs ' + sh.tube.toFixed(1) + ' µm' : 'It folds and slips through, and fills ' + Math.round(loaded(sh, p.transit) * 100) + ' % with oxygen', join(mine, p.sph > 0.3 ? 'a ball has no spare skin to fold' : 'a disc has skin to spare: it could pass ' + sh.tube.toFixed(1) + ' µm')]; }
@@ -508,7 +508,7 @@
      PLOTS
      ============================================================ */
   /* a graph drawn from the model would give the answer away: it waits for the evidence */
-  const early = S => { const p = S.p; return p.setup !== 'hierarchy' && !!Q(S) && !S._done; };
+  const early = S => { const p = S.p; return p.setup !== 'hierarchy' && !!Q(S) && !S._done && !S._free; };
   function plot1(S, g) {
     if (early(S)) return a3().quiz.hold(g);
     const p = S.p, K = kit();
@@ -644,7 +644,7 @@
      READOUTS, EQUATION
      ============================================================ */
   function readouts(S) {
-    const p = S.p, A = Q(S), k = !A || S._done, h = v => k ? v : '?', live = said(S) >= 0 || !A;
+    const p = S.p, A = Q(S), k = !A || S._done || S._free, h = v => k ? v : '?', live = said(S) >= 0 || !A;
     if (p.setup === 'hierarchy') {
       const P = PATHS[p.path], i = levelNow(p), lv = P[i], a = ANIMALS[p.animal];
       return [{ label: 'Level', value: lv.lv, flag: 'accent', hint: (i + 1) + ' of ' + P.length }, { label: 'One of these', value: lenT(lv.size), hint: lv.unit + ', across' }, { label: 'View', value: lenT(Math.pow(10, p.zoom)), hint: 'how wide the scene is' }, { label: 'Seen with', value: h(lv.inst.split(' (')[0].split(';')[0].replace(/^an? /, '')), hint: k ? '' : 'you decide' }, { label: 'How many', value: i ? sci(lv.inUp) : '1', hint: i ? lv.up : 'the whole living thing' }].concat(p.path === 'human' ? [{ label: 'Cells in ' + a.name, value: h(sci(cellsIn(a.kg))), hint: k ? 'its mass sets the number' : 'predict first' }, { label: 'Its red cells', value: h(a.rbc.toFixed(1)), unit: k ? 'µm' : '', hint: 'ours are 7.8 µm' }] : [{ label: 'Chloroplasts in one leaf', value: sci(2.4e7 * 40), hint: 'the green makers of food' }]);
