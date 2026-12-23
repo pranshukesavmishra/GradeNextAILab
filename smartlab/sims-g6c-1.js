@@ -687,7 +687,7 @@
     is3D: true,
     autoplay: true,
     stageHint: S => 'Drag to turn · scroll to zoom · ' + (S.p.setup === 'forms' ? 'gold rings: turn the crank, move the plug' : S.p.setup === 'kinetic' ? 'gold ring: set the speed' : S.p.setup === 'potential' ? (S.p.way === 'band' ? 'gold ring: stretch the band' : 'gold ring: lift the weight') : S.p.setup === 'chain' ? (S.ts <= DAYT ? 'gold ring: tilt the panel' : 'Reset, or change a link, for another day') : S.p.setup === 'conserve' ? (S.go ? 'Reset, or change something, to try again' : 'gold ring: pull the ball back') : { bike: 'gold ring: how hard to squeeze', kettle: 'gold ring: set the water level', phone: 'gold ring: change the charger' }[S.p.device]),
-    predict: PREDICT,
+    predict: PREDICT, skipWord: 'Skip the guess',                              // nothing runs until the student lets it go
     plain: S => { const t = PLAIN[S.p.setup]; return typeof t === 'function' ? t(S) : t; },
     lede: 'A torch goes dim, a ball stops, tea goes cold. <b>Where does the energy go?</b> Turn a crank into light, sound or height, then <b>ask for it back</b>. Dent clay, drive nails, keep a lamp lit until morning, ' +
       'and let a heavy ball go <b>right beside a glass</b>. Each time, ask the same question.',
