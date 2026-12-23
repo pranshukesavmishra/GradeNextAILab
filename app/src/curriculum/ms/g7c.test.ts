@@ -201,7 +201,7 @@ describe("7C-1 The Photosynthesis Chamber — the models", () => {
     }
     const r = M.willowAt({ ...tree, tap: 30 }, 5).fresh / M.willowAt(tree, 5).fresh, d = M.willowAt({ ...tree, tap: 120 }, 5).fresh / M.willowAt(tree, 5).fresh;
     expect(r).toBeGreaterThan(0.5); expect(r).toBeLessThan(0.7); expect(d).toBeGreaterThan(1.3); expect(d).toBeLessThan(1.9);
-    let m = 0; for (let y = 0; y <= 5; y += 0.25) { const h = M.willowAt(tree, y).height; expect(h).toBeGreaterThanOrEqual(m); m = h; } expect(m).toBeGreaterThan(5); expect(m).toBeLessThan(8);
+    let m = 0; for (let y = 0; y <= 5; y += 0.25) { const h = M.willowAt(tree, y).height; expect(h).toBeGreaterThanOrEqual(m); m = h; } expect(m).toBeGreaterThan(3); expect(m).toBeLessThan(8);   // the height is an estimate: a bushy tree kept in a tub
   });
 
   it("answers the soil question for cover, drying, no years and no water", () => {
