@@ -501,8 +501,8 @@ met the thing, always with their meaning in the same line.
 each bone and lays it on the part of the arm it matches; a good match seats, a poor one rocks and lifts off. (2) *Stretch*: they pick
 any bone of the human arm and **pull its end** (gold ring). Its neighbours follow at the joints. A pale outline of the chosen target lies
 under the arm. (3) *Cover*: skin or flipper flesh closes over the result.
-**Seen.** 10–25 s of real work. For the bat: lower arm out, wrist hardly changed, then the fingers: pull, pull, pull, until they are the
-longest things on the bench, and the skin drops over them like an umbrella. For the dolphin: the arm bones shrink to thick blocks and the
+**Seen.** 10–25 s of real work. For the bat: lower arm out, wrist hardly changed, then **the palm and the fingers**: pull, pull, pull, until they are the
+longest things on the bench (scale-free factors from a human arm to a flying fox's: lower arm ×2.1, wrist ×1.5, **palm ×7.1**, fingers ×9.7 — the ordering is what to trust, the sizes are the scientist's estimates), and the skin drops over them like an umbrella. For the dolphin: the arm bones shrink to thick blocks and the
 hand becomes a paddle; here the fingers need **more finger bones**, and the bench says so when the student runs out.
 **Place.** Bench, the finished human arm, brass scale; every limb drawn to one hand-length with its true length stated (**a flying fox's whole forelimb is about 0.6 m** — the 0.2 m the scientist found in the literature is the *forearm*, the bone bat biologists publish; dolphin about 0.4 m).
 **Why.** A counter shows "bones used" beside "bones in the human arm: 30". Colour follows the bone, not the shape, but only once it has been seated.
