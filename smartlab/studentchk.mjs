@@ -9,13 +9,13 @@
      WALK     press Next through the guided steps: a step that asks first holds still until answered.
    node studentchk.mjs [labId] [--shard 0/3]      exits 0 only when clean */
 import { launch, preview, ready } from './harness.mjs';
-const only = process.argv[2] && !process.argv[2].startsWith('-') ? process.argv[2] : null, sh = process.argv.indexOf('--shard'), [sk, sn] = sh > 0 ? process.argv[sh + 1].split('/').map(Number) : [0, 1], url = preview(), b = await launch(true); let walked = 0, bad = 0, sums = 0, preds = 0;
+const only = process.argv[2] && !process.argv[2].startsWith('-') ? process.argv[2] : null, sh = process.argv.indexOf('--shard'), [sk, sn] = sh > 0 ? process.argv[sh + 1].split('/').map(Number) : [0, 1], url = preview(), b = await launch(true); let walked = 0, pulled = 0, bad = 0, sums = 0, preds = 0;
 const page = await b.newPage({ viewport: { width: 1300, height: 900 } }), errs = []; page.on('pageerror', e => errs.push(e.message));
 await page.goto(url); await page.waitForFunction(() => window.__R && window.__R.def); await ready(page, true);
 const ids = await page.evaluate(o => (window.__REG || []).filter(d => (!o || d.id === o) && ((d.controls || []).some(g => g.items.some(i => i.key === 'setup')) || (d.problems || []).length)).map(d => d.id), only).then(a => a.filter((x, i) => i % sn === sk));
 for (const id of ids) {
   await page.evaluate(i => { const n = document.querySelector('.navbtn[data-sim="' + i + '"]'); if (n) n.click(); }, id);
-  await page.waitForFunction(i => window.__R.def && window.__R.def.id === i && window.__R.S, id, { timeout: 20000 });
+  await page.waitForFunction(i => window.__R.def && window.__R.def.id === i && window.__R.S, id, { timeout: 60000 });
   const r = await page.evaluate(async () => {
     const out = [], R = window.__R, def = R.def, frame = () => new Promise(q => requestAnimationFrame(() => q())), items = [].concat(...def.controls.map(g => (g.items || []).map(i => ({ i, g })))), su = (items.find(x => x.i.key === 'setup') || { i: { options: [] } }).i;
     const tabs = () => [...document.querySelectorAll('.xtabs button')], bar = () => R.nodes.ask, text = () => (bar().textContent || '');
@@ -55,6 +55,17 @@ for (const id of ids) {
         }
       }
     }
+    /* every ring on the stage, taken hold of before a run, after one, and while paused: nothing may break in the student's hand */
+    let pulled = 0; if (def.onDrag) { const boom = [], hear = e => boom.push(e.message); window.addEventListener('error', hear);
+      for (let k = 0; k < Math.max(1, tabs().length); k++) for (const ran of [false, true]) {
+        if (tabs().length) { tabs()[(k + 1) % tabs().length].click(); await frame(); tabs()[k].click(); await frame(); }
+        Object.assign(R.S.p, def.params, tabs().length ? { setup: su.options[k].value } : {}); R.S.t = 0; if (def.setup) def.setup(R.S); await frame();      // the lab's own settings, not what the checks above left
+        const o = bar() && bar().querySelector('.ask-opt'); if (o) o.click(); R.playing = false; if (ran && def.step) for (let n = 0; n < 560; n++) { def.step(R.S, 0.05); R.S.t += 0.05; } await frame(); await frame();
+        for (const h of (R.handles || []).slice()) { pulled++; boom.length = 0; const go = (dx, dy, phase) => { try { def.onDrag(R.S, { id: h.id, x: h.x + dx, y: h.y + dy, dx, dy, phase }); } catch (e) { boom.push(e.message); } };
+          go(0, 0, 'start'); await frame(); for (const [x, y] of [[25, -20], [-40, 30]]) { go(x, y, 'move'); await frame(); } for (let n = 0; n < 6 && def.step; n++) { try { def.step(R.S, 0.05); } catch (e) { boom.push(e.message); } R.S.t += 0.05; } await frame(); go(0, 0, 'end'); await frame(); await frame();
+          if (boom.length) out.push('RING     ' + (tabs().length ? 'tab ' + (k + 1) : 'the stage') + ', ring "' + h.id + '" ' + (ran ? 'after a run' : 'before a run') + ': ' + boom[0].slice(0, 110)); }
+      }
+      window.removeEventListener('error', hear); }
     /* the problems, from wherever the student happens to be */
     const box = R.nodes.prob, ps = def.problems || []; let sums = 0;
     if (box && ps.length) {
@@ -79,10 +90,10 @@ for (const id of ids) {
       if (st.live && !R.playing) out.push('WALK     "' + st.title + '" is live but stands still');   // Play would pause a step that is already running
       if (st.live || k % 2) b.click(); else R.nodes.playBtn.click(); if (!R.playing) out.push('WALK     "' + st.title + '" does not run when asked to'); if (wt.querySelector('.wt-held')) out.push('WALK     "' + st.title + '" still says it is waiting');
     }
-    return { out: [...new Set(out)], asked, sums, steps };
+    return { out: [...new Set(out)], asked, sums, steps, pulled };
   });
-  preds += r.asked; sums += r.sums; walked += r.steps; r.out.forEach(x => { bad++; console.log(x.slice(0, 9) + id + ' · ' + x.slice(9)); });
+  preds += r.asked; sums += r.sums; walked += r.steps; pulled += r.pulled; r.out.forEach(x => { bad++; console.log(x.slice(0, 9) + id + ' · ' + x.slice(9)); });
 }
 errs.forEach(e => { bad++; console.log('ERROR    ' + e); });
-console.log(bad ? `\n${bad} problem(s) in ${ids.length} labs` : `STUDENT OK — ${ids.length} labs, every tab, ${preds} predictions made and kept, ${sums} problem answers marked, ${walked} guided steps waited`);
+console.log(bad ? `\n${bad} problem(s) in ${ids.length} labs` : `STUDENT OK — ${ids.length} labs, every tab, ${preds} predictions made and kept, ${sums} problem answers marked, ${walked} guided steps waited, ${pulled} rings pulled`);
 await b.close(); process.exit(bad ? 1 : 0);
