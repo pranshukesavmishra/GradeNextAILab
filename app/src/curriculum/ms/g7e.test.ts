@@ -194,7 +194,7 @@ describe("7E-3 Fast and Slow Earth — the models", () => {
   type Land = { summit: number; liftedTop: number; wornTop: number; summitShell: string; t: number };
   type Bed = { kind: string; thick: number; t0: number; t1: number };
   type Floor = { layers: Bed[]; t: number; thick: number };
-  type Block = { hits: number; showing: number; showing100: number; stopped: number; buried: number };
+  type Block = { hits: number; showing: number; large: number; stopped: number; buried: number };
   type Core = { ground: number; column: { key: string; from: number; to: number }[]; ledge: number | null };
   const M = engine.InsightLab.models["g7e-fast-slow"] as unknown as {
     fst: { run: (p: P) => Hole; at: (f: Hole, t: number) => { holeR: number; holeDepth: number } };
@@ -210,6 +210,7 @@ describe("7E-3 Fast and Slow Earth — the models", () => {
     const F = rock({}); expect(F.D / 1186).toBeCloseTo(1, 1); expect(F.depth).toBeGreaterThan(150); expect(F.depth).toBeLessThan(230); expect(F.times).toBeGreaterThan(20);
     for (let angle = 15; angle <= 90; angle += 5) expect(rock({ angle, size: 300 }).ratio).toBeLessThan(1.05); expect(rock({ angle: 8, size: 300 }).ratio).toBeGreaterThan(1.3);
     const S = rock({ kind: "stone", size: 20, speed: 19 }); expect(S.crater).toBe(false); expect(S.burst).toBeGreaterThan(15000);
+    let was = 0; for (const size of [1, 3, 5, 10, 20, 30, 40, 50, 100, 300]) { const H = rock({ size }); expect(H.crater).toBe(true); expect(H.D).toBeGreaterThan(was); was = H.D; }      // iron always lands
     expect(say("fast", {})).toBe("round"); expect(say("fast", { angle: 8, size: 300 })).toBe("long"); expect(say("fast", { made: "stone", size: 20 })).toBe("none");
   });
 
@@ -224,10 +225,11 @@ describe("7E-3 Fast and Slow Earth — the models", () => {
     expect(say("layers", {})).toBe("mud"); expect(say("layers", { begin: "cliff" })).toBe("gap"); expect(M.lay.match(M.lay.play(M.PLAN.cliff.map((q) => (q[0] === "current" ? [q[0], q[1], 0.004] : q))))).toBeGreaterThan(90);
   });
 
-  it("hits Moon and Earth alike and keeps the holes only where nothing wears them", () => {
-    const run = (o: P) => M.com.run({ n: 64 }, { wear: 50, air: false, water: true, lift: true, ...o }, 4000, 8), now = run({}), still = run({ wear: 0 });
-    expect(now.moon.hits).toBe(now.earth.hits); expect(now.earth.stopped).toBe(0); expect(now.moon.showing).toBeGreaterThan(3000); expect(now.earth.showing).toBeLessThan(0.05 * now.moon.showing);
-    expect(still.earth.showing).toBeGreaterThan(0.8 * still.moon.showing); expect(say("combine", {})).toBe("few"); expect(say("combine", { wear: 0 })).toBe("same");
+  it("hits Moon and Earth alike and keeps the large holes only where nothing wears them; air has no say in it", () => {
+    const run = (o: P) => M.com.run({ n: 48 }, { wear: 3, air: false, water: true, lift: true, ...o }, 4000, 8), now = run({}), still = run({ wear: 0, air: true });
+    expect(now.moon.hits).toBe(now.earth.hits); expect(now.earth.stopped).toBe(0); expect(now.moon.showing).toBeGreaterThan(3000); expect(now.earth.large).toBeLessThan(0.05 * now.moon.large);
+    expect(still.earth.showing).toBeLessThan(0.2 * still.moon.showing); expect(still.earth.large).toBeGreaterThan(0.8 * still.moon.large);      // air stops the small ones only
+    expect(say("combine", {})).toBe("few"); expect(say("combine", { wl: 0, cover: "on" })).toBe("same");
   }, 60000);
 
   it("hides the Niagara ledge about 3 km under the middle of Michigan, from a tilt of half a degree at the cliff", () => {
