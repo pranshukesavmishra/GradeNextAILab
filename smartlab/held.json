@@ -1,7 +1,5 @@
 {
   "6F-1": { "id": "g6f-energy-balance", "file": "sims-g6f-1.js", "also": ["art-g6f.js"] },
-  "6F-4": { "id": "g6f-mitigation", "file": "sims-g6f-4.js" },
-  "8D-2": { "id": "g8d-light-matter", "file": "sims-g8d-2.js", "also": ["a3-g8d-2.js"] },
   "8D-3": { "id": "g8d-em-spectrum", "file": "sims-g8d-3.js", "also": ["a3-g8d-3.js"] },
   "8D-4": { "id": "g8d-sound", "file": "sims-g8d-4.js", "also": ["a3-g8d-4.js"] },
   "8D-5": { "id": "g8d-signals", "file": "sims-g8d-5.js", "also": ["a3-g8d-5.js"] },
@@ -14,5 +12,13 @@
   "6E-2": { "id": "g6e-circulation", "file": "sims-g6e-2.js", "also": ["art-g6e.js"] },
   "6E-3": { "id": "g6e-generation", "file": "sims-g6e-3.js", "also": ["art-g6e.js", "art-g6e-life.js"] },
   "6E-4": { "id": "g6e-nurture", "file": "sims-g6e-4.js", "also": ["art-g6e.js", "art-g6e-life.js"] },
-  "6E-5": { "id": "g6e-heredity", "file": "sims-g6e-5.js", "also": ["art-g6e-gene.js"] }
+  "6E-5": { "id": "g6e-heredity", "file": "sims-g6e-5.js", "also": ["art-g6e-gene.js"] },
+  "8C-3": { "id": "g8c-gravity-fields", "file": "sims-g8c-3.js", "also": ["sims-g8c-13.js"] },
+  "7D-2": { "id": "g7d-food-webs", "file": "sims-g7d-2.js" },
+  "7D-3": { "id": "g7d-cycles", "file": "sims-g7d-3.js" },
+  "7D-4": { "id": "g7d-interactions", "file": "sims-g7d-4.js" },
+  "7D-5": { "id": "g7d-disruption", "file": "sims-g7d-5.js" },
+  "7D-6": { "id": "g7d-biodiversity", "file": "sims-g7d-6.js" },
+  "8F-2": { "id": "g8f-fossils", "file": "sims-g8f-2.js" },
+  "8F-1": { "id": "g8f-mutations", "file": "sims-g8f-1.js", "also": ["a3-g8f.js"] }
 }
