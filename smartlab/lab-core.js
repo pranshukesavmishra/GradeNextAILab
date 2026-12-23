@@ -1250,8 +1250,9 @@ window.InsightLab = (function () {
     sp.appendChild(stageBox);
     R.nodes.key = el('div', 'stage-key'); R.nodes.key.hidden = true; sp.appendChild(R.nodes.key); R.keyText = '';
     if (def.stageHint) {
-      const live = typeof def.stageHint === 'function', hint = el('div', 'stage-hint', live ? def.stageHint(R.S) : def.stageHint); stageBox.appendChild(hint);
-      if (live) R.liveTitles.push({ node: hint, fn: def.stageHint });
+      /* on a phone only the hint's last part, the one about this experiment: it must not hide the bench */
+      const live = typeof def.stageHint === 'function', say = S => { const t = live ? def.stageHint(S) : def.stageHint, q = t.split(' · '); return window.innerWidth < 640 && q.length > 2 ? q[q.length - 1][0].toUpperCase() + q[q.length - 1].slice(1) : t; }, hint = el('div', 'stage-hint', say(R.S)); stageBox.appendChild(hint);
+      if (live) R.liveTitles.push({ node: hint, fn: say });
       // it has done its job once the student takes hold of the stage
       stageBox.addEventListener('pointerdown', () => hint.classList.add('done'), { once: true });
     }
@@ -1471,7 +1472,7 @@ window.InsightLab = (function () {
      def.predict[setup] = { ask, options: [{ v, label }], answer(S) → v, done(S), why(S) }. The lab waits,
      asks above the stage, starts on the student's choice, and compares the two when the result shows.
      The student's words are kept as chosen. If a control changes the question (its words, its options, or
-     what `about(S)` returns), the old guess no longer answers it, so the lab asks again. */
+     what `about(S)` returns), the old guess no longer answers it: the lab runs on and offers another go. */
   const askVal = f => typeof f === 'function' ? f(R.S) : f;
   const askSig = P => P ? [askVal(P.ask), askVal(P.options).map(o => o.v + o.label).join('|'), P.about ? askVal(P.about) : ''].join('#') : '';
   function setPlaying(on) {
@@ -1495,6 +1496,9 @@ window.InsightLab = (function () {
       const row = el('div', 'ask-row');
       opts.forEach(o => row.appendChild(miniBtn(o.label, () => { A.guess = o.v; A.said = o.label; A.state = 'run'; showPlaying(true); drawAsk(); }, 'ask-opt')));
       row.appendChild(miniBtn('Just run it', () => setPlaying(true), 'ask-skip')); host.appendChild(row);
+    } else if (A.state === 'again') {
+      const row = el('div', 'ask-row'); row.appendChild(el('p', 'ask-q', 'You changed the experiment.'));
+      row.appendChild(miniBtn('Predict again', () => { if (R.def.setup) R.def.setup(S); S.t = 0; askNow(); syncUI(); }, 'ask-opt')); row.appendChild(miniBtn('Just watch', () => { A.state = 'skip'; drawAsk(); }, 'ask-skip')); host.appendChild(row);
     } else if (A.state === 'run') host.appendChild(el('p', 'ask-q', 'You predicted <b>' + A.said + '</b>. ' + (val(A.P.now) || 'Watch what happens.')));
     else {
       const right = val(A.P.answer), ok = right === A.guess; host.dataset.ok = ok ? '1' : '0';
@@ -1505,7 +1509,8 @@ window.InsightLab = (function () {
     const A = R.ask; if (!A) return;
     if (setupOption(R.def) && String(R.S.p.setup) !== A.key) { askNow(); return; }
     if (!A.P || A.state === 'skip') return;
-    if (askSig(A.P) !== A.sig) { if (A.state === 'ask') { A.sig = askSig(A.P); drawAsk(); } else askNow(); return; }
+    if (askSig(A.P) !== A.sig) { A.sig = askSig(A.P); if (A.state !== 'ask') A.state = 'again'; drawAsk(); return; }
+    if (A.state === 'again') return;
     if (A.state === 'ask') return;
     const d = !!A.P.done(R.S); if (d !== (A.state === 'told')) { A.state = d ? 'told' : 'run'; drawAsk(); }
   }
