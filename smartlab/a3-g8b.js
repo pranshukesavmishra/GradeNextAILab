@@ -139,10 +139,10 @@
   /* ============================================================
      SHARED BY THE UNIT'S LABS: a second camera, small graphs, the energy account
      ============================================================ */
-  const NARW = 560;
+  const NARW = 640;
   /* two cameras on one scene. o = { theta, phi, box, cap, stack, frac, ir } — see 8B-1. Returns the two rectangles and the second camera */
   A3.split = (S, g, sc, o) => {
-    const G = window.GL3, L = window.InsightLab, nar = g.w < NARW, st = nar && o.stack || o.stack === 'always', wr = Math.round(g.w * (o.frac || (nar ? 0.42 : 0.36))), hs = Math.round(g.h * (o.low || 0.42)), a = st ? { x: 0, y: 0, w: g.w, h: g.h - hs } : { x: 0, y: 0, w: g.w - wr, h: g.h }, b = st ? { x: 0, y: g.h - hs + 2, w: g.w, h: hs - 2 } : { x: g.w - wr + 2, y: 46, w: wr - 2, h: g.h - 46 };
+    const G = window.GL3, L = window.InsightLab, nar = g.w < NARW, tall = g.w < 520, st = tall && o.stack || o.stack === 'always', wr = Math.round(g.w * (o.frac || (tall ? 0.42 : nar ? 0.40 : 0.36))), hs = Math.round(g.h * (o.low || 0.42)), a = st ? { x: 0, y: 0, w: g.w, h: g.h - hs } : { x: 0, y: 0, w: g.w - wr, h: g.h }, b = st ? { x: 0, y: g.h - hs + 2, w: g.w, h: hs - 2 } : { x: g.w - wr + 2, y: 46, w: wr - 2, h: g.h - 46 };
     // in the thermal view the colour scale lies at the foot of each picture, clear of the caption and the account
     const KM = window.KITMS, hd = KM && KM.HDR, low = r => { if (KM && o.ir) KM.HDR = r.h - 44; }, back = () => { if (KM && o.ir) KM.HDR = hd; };
     S.wide = true; low(a); try { G.draw(g, S, sc, { bg: o.bg || '#141A24', rect: a, ir: o.irMain ? o.ir : null }); } finally { back(); } S.wide = false; const held = sc ? (sc.held || []).slice() : [];

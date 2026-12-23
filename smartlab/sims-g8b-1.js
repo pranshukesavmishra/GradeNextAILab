@@ -289,7 +289,7 @@
   const W0 = BLOCK.n * BLOCK.pitch + 0.004;
   function drawBench(S, g) {
     const p = S.p, G = gl(), K0 = kit(), A = art(), mode = p.setup, Z = BLOCK.z;
-    const sc = G.scene(S, 'bench-' + (mode === 'curve' ? 'c' : 'a') + (g.w < 560 ? 'n' : ''), K => {
+    const sc = G.scene(S, 'bench-' + (mode === 'curve' ? 'c' : 'a') + (g.w < 520 ? 'n' : ''), K => {
       K.lab({ w: 1.5, d: 0.9, at: [0, 0.0, 0] });
       const cl = A.clay(K, { at: [0, 0, Z], n: BLOCK.n, pitch: BLOCK.pitch, L: BLOCK.L, r: BLOCK.r, h: BLOCK.h, lean: 0.42 }), W = cl.W;
       K.box([W + 0.03, BLOCK.L + 0.03, Z - BLOCK.h - 0.004], 'wood', { at: [0, BLOCK.L / 2, (Z - BLOCK.h - 0.004) / 2], bevel: 0.003 });
@@ -328,10 +328,10 @@
         across.visible = all && q.setup === 'mass' && q.balls === 'mystery' && !!D[3] && D[3].d <= BLOCK.L; if (across.visible) across.set([[laneX(3), D[3].d + 0.001, Z + 0.0125], [W / 2 + 0.004, D[3].d + 0.001, Z + 0.004], [W / 2 + 0.022, D[3].d + 0.001, Z - BLOCK.h + 0.003]]);      // the mystery ball's end, carried straight across to the ruler
         if (chalk) { chalk.position.set(0, q.line, Z + 0.0004); chalk.visible = open > 0.02; const T = s.tries.slice(); board.paint(T.map(z => z.v + ':' + z.d).join() + q.line + q.mc, (x, w, h) => paintGlass(x, w, h, T, q)); }
       };
-    }, { focus: [0.02, 0.0, 0.05], radius: 0.55, frame: mode === 'curve' ? [[-0.22, -0.47, 0], [0.15, 0.38, 0.17]] : [[-0.27, -0.47, 0], [0.16, 0.23, 0.08]], frameN: g.w < 560 ? (mode === 'curve' ? [[-0.10, -0.33, 0], [0.10, 0.28, 0.12]] : [[-0.10, -0.33, 0], [0.10, 0.17, 0.05]]) : mode === 'curve' ? [[-0.17, -0.40, 0], [0.14, 0.38, 0.16]] : [[-0.20, -0.40, 0], [0.14, 0.23, 0.08]], view: { theta: -0.62, phi: mode === 'curve' ? 0.52 : 0.62 } });
+    }, { focus: [0.02, 0.0, 0.05], radius: 0.55, frame: mode === 'curve' ? [[-0.22, -0.47, 0], [0.15, 0.38, 0.17]] : [[-0.27, -0.47, 0], [0.16, 0.23, 0.08]], frameN: g.w < 520 ? (mode === 'curve' ? [[-0.10, -0.33, 0], [0.10, 0.28, 0.12]] : [[-0.10, -0.33, 0], [0.10, 0.17, 0.05]]) : mode === 'curve' ? [[-0.17, -0.40, 0], [0.14, 0.38, 0.16]] : [[-0.20, -0.40, 0], [0.14, 0.23, 0.08]], view: { theta: -0.62, phi: mode === 'curve' ? 0.52 : 0.62 } });
     const topY = Math.max(0.125, ...(S.b ? S.b.dug : []).filter(q => q).map(q => Math.min(BLOCK.L, q.d) + 0.050));      // on a phone: from above the deepest tunnel down to the lane names, which stay clear of the hint
-    const V = split(S, g, sc, { theta: -Math.PI / 2, phi: 1.5695, fov: 0.05, stack: true, frac: g.w < 560 ? 0.42 : 0.36, low: 0.56, cap: 'from above: the foam and its ruler', box: g.w < 560 ? [[-W0 / 2 - 0.004, -(0.044 + 0.19 * topY) / 0.81, Z], [W0 / 2 + 0.044, topY, Z]] : [[-W0 / 2 - 0.004, -0.060, Z], [W0 / 2 + 0.044, 0.225, Z]], flat: true });
-    const b = S.b, L = [], T2 = [], ok = b.lid > 0.98 && b.mode !== 'close', nar = g.w < 560;
+    const V = split(S, g, sc, { theta: -Math.PI / 2, phi: 1.5695, fov: 0.05, stack: true, frac: g.w < 520 ? 0.42 : 0.36, low: 0.56, cap: 'from above: the foam and its ruler', box: g.w < 520 ? [[-W0 / 2 - 0.004, -(0.044 + 0.19 * topY) / 0.81, Z], [W0 / 2 + 0.044, topY, Z]] : [[-W0 / 2 - 0.004, -0.060, Z], [W0 / 2 + 0.044, 0.225, Z]], flat: true });
+    const b = S.b, L = [], T2 = [], ok = b.lid > 0.98 && b.mode !== 'close', nar = g.w < 640;
     if (ok) b.dug.forEach((q, i) => { if (!q) return; const out = q.d > BLOCK.L; T2.push({ lane: i, at: [laneX(i), out ? BLOCK.L - 0.004 : q.d + 0.003, Z + 0.004], text: q.myst ? '?' : out ? 'burst out' : cm(q.d), sub: q.myst ? null : shown(S) || mode === 'curve' ? (mode === 'curve' ? q.v.toFixed(1) + ' m/s' : q.E.toFixed(1) + ' J') : null, side: 't', r: q.myst ? 24 : 8, colour: mode === 'curve' && i && hitLine(S, q) ? '#8DF0B4' : null }); });
     if (mode === 'curve' && ok && !nar) L.push({ at: [0.108, p.line, Z], text: 'chalk line ' + cm(p.line), side: 'r', r: 16 });
     if (S.hold != null) L.push({ at: S.knob || [laneX(3), REST - S.hold, Z], text: 'pulled ' + cm(S.hold), sub: 'gives ' + (S.aim || 0).toFixed(1) + ' m/s', side: 'b', r: 16 });
@@ -423,7 +423,7 @@
       };
     }, { focus: [W / 2, 0.1, 0.1], radius: W * 0.75, env: 0.75, key: 2.1, rim: 0.4, frame: [[-0.24, Y1 - 0.06, 0.04], [W - 0.18, yB, zB + Hb * 0.94]], refit: true, view: { theta: -1.50, phi: 0.27 } });
     G.draw(g, S, sc, { bg: '#20303F' });
-    const t = whyT(S), a = R.one, b = R.two, q1 = a.at(Math.max(0, t)), q2 = b.at(Math.max(0, t)), s1 = t < 0 ? p.v1 : q1.v, s2 = t < 0 ? v2 : q2.v, L = [], nar = g.w < 560, X1 = t < 0 ? p.v1 * t : q1.x, X2 = t < 0 ? v2 * t : q2.x, done = whyDone(S), same = v2 === p.v1, r = v2 / p.v1;
+    const t = whyT(S), a = R.one, b = R.two, q1 = a.at(Math.max(0, t)), q2 = b.at(Math.max(0, t)), s1 = t < 0 ? p.v1 : q1.v, s2 = t < 0 ? v2 : q2.v, L = [], nar = g.w < 640, X1 = t < 0 ? p.v1 * t : q1.x, X2 = t < 0 ? v2 * t : q2.x, done = whyDone(S), same = v2 === p.v1, r = v2 / p.v1;
     L.push({ at: [X1, Y1 - 0.06, 0.09], text: t >= a.tStop ? 'stopped: ' + f2(a.d) + ' m, ' + f2(a.tStop) + ' s' : s1.toFixed(1) + ' m/s', side: 'b', colour: '#FFC36B' });
     L.push({ at: [X2, Y2 + 0.03, 0.125], text: t >= b.tStop ? (b.hit ? 'hit the end at ' + b.vHit.toFixed(1) + ' m/s' : 'stopped: ' + f2(b.d) + ' m, ' + f2(b.tStop) + ' s') : s2.toFixed(1) + ' m/s', side: 't', r: 6, colour: '#8CCBFF' });
     
@@ -484,8 +484,8 @@
     }, { focus: [p.gap * RS - 0.4, 0, 0.05], radius: 1.7, env: 0.5, frame: [[(p.gap - 11) * RS, -3.4 * RS, 0], [(p.gap + 4.5) * RS, 3.6 * RS, 2.3 * RS]], refit: true, view: { theta: -1.05, phi: 0.27 }, id: 'crash' });
     if (sc) { const f = p.gap * RS - 0.35, r = sc.sun._r; if (sc._fx !== f) { sc._fx = f; const d = sc.sun.position.clone().sub(sc.sun.target.position); sc.sun.target.position.set(f, 0, 0.05); sc.sun.position.copy(sc.sun.target.position).add(d); } const tc = crashT(S), lead = Math.min(...[R.a, R.b].map((r, i) => tc < 0 ? (i ? p.s2 : p.s1) * MPH * tc : rowAt(r, Math.min(tc, r.tEnd)).x)); sc.o.frame = [[Math.min(p.gap - 9, lead - 6) * RS, -3.4 * RS, 0], [(p.gap + 4.5) * RS, 3.6 * RS, 2.3 * RS]]; }
     const t0 = crashT(S), fin = t0 >= Math.max(R.a.tEnd, R.b.tEnd) - 0.30 / Math.max(0.35, crashRate(S)) * crashRate(S), xm = [R.a, R.b].reduce((q, r, i) => q + (t0 < 0 ? (i ? p.s2 : p.s1) * MPH * t0 : rowAt(r, Math.min(t0, r.tEnd)).x) / 2, 0), sp2 = Math.abs((S.carX || [0, 0])[0] - (S.carX || [0, 0])[1]) / 2;
-    const V = fin ? null : split(S, g, sc, { theta: -1.12, phi: 0.15, stack: 'always', low: g.w < 560 ? 0.44 : 0.50, cap: 'a camera car drives alongside', box: [[(xm - 6.4 - sp2) * RS, -2.4 * RS, 0], [(xm + 2.4 + sp2) * RS, 2.4 * RS, 1.9 * RS]] }); if (fin) G.draw(g, S, sc, { bg: BG });
-    const t = t0, nar = g.w < 560, L = [], res = [R.a, R.b], sp = [p.s1, p.s2], now = res.map((r, i) => t < 0 ? sp[i] : t >= r.tEnd ? 0 : rowAt(r, t).mph), xs = res.map((r, i) => t < 0 ? sp[i] * MPH * t : rowAt(r, t).x), done = crashDone(S);
+    const V = fin ? null : split(S, g, sc, { theta: -1.12, phi: 0.15, stack: 'always', low: g.w < 640 ? 0.44 : 0.50, cap: 'a camera car drives alongside', box: [[(xm - 6.4 - sp2) * RS, -2.4 * RS, 0], [(xm + 2.4 + sp2) * RS, 2.4 * RS, 1.9 * RS]] }); if (fin) G.draw(g, S, sc, { bg: BG });
+    const t = t0, nar = g.w < 640, L = [], res = [R.a, R.b], sp = [p.s1, p.s2], now = res.map((r, i) => t < 0 ? sp[i] : t >= r.tEnd ? 0 : rowAt(r, t).mph), xs = res.map((r, i) => t < 0 ? sp[i] * MPH * t : rowAt(r, t).x), done = crashDone(S);
     res.forEach((r, i) => { const y = i ? -LANE : LANE, end = t >= r.tEnd, x = (S.carX || xs)[i]; L.push({ at: [(x - 2.2) * RS, y * RS, 1.55 * RS], text: 'car ' + 'AB'[i] + ': ' + (end ? (r.stops ? 'stopped' : 'hit at ' + r.mphHit.toFixed(0) + ' mph') : now[i].toFixed(0) + ' mph'), sub: nar || t < p.react ? null : 'began at ' + sp[i] + ' mph', side: 't', colour: i ? '#FF9C92' : '#9CC8FF' }); });
     if (done) res.forEach((r, i) => { const y = i ? -LANE : LANE, bk = Math.min(r.dBrake, p.gap - r.dReact); if (nar && i === 0) return; L.push({ at: [Math.max(Math.min(...S.carX) - 4.4, i ? (r.braked ? r.dReact + Math.min(1.2, bk / 2) : p.gap / 2) : Math.min(r.dReact, p.gap) * 0.45) * RS, (y + (i ? -0.4 : 0.4)) * RS, 0.01], text: 'AB'[i] + (r.braked ? ' braked for ' + bk.toFixed(1) + ' m' : ' never braked'), sub: nar ? null : 'after ' + Math.min(r.dReact, p.gap).toFixed(1) + ' m of thinking', side: i ? Math.PI * 0.8 : 'l', colour: '#FFB27A' }); });
     G.handle(g, S, [(p.gap + 0.9) * RS, 0, 0.9 * RS], 'foam'); if (t <= -ROLL + 0.02) L.push({ at: [(p.gap + 0.4) * RS, -LANE * RS, 1.3 * RS], text: 'foam targets', sub: nar ? null : p.gap + ' m from the yellow line', side: 't' });
@@ -542,7 +542,7 @@
       };
     }, { focus: [0, 0, 0.1], radius: Math.max(0.6, Hm * GS * 0.62), env: W.env || 0.55, key: W.key, light: [-0.6, -0.75, p.world === 'moon' ? 0.55 : 0.95], frame: [[-0.95 * GS, -0.2 * GS, 0], [0.85 * GS, 0.5 * GS, (Math.max(hs, 1.4) + 1.15) * GS]], refit: true, view: { theta: -1.25, phi: 0.12 } });
     if (sc && S.lift == null) sc.o.frame = [[-0.95 * GS, -0.2 * GS, 0], [0.85 * GS, 0.5 * GS, (Math.max(hs, 1.4) + 1.15) * GS]];
-    const R = dropRun(S), P = dropPhase(S), n = R.now, L = [], nar = g.w < 560, end = P.ph === 'end', ride = P.z > 0.55, deep = Math.max(0.17, n.depth + 0.05, R.ref.depth + 0.05), zc = ride ? TOP + P.z + 0.30 : 0;
+    const R = dropRun(S), P = dropPhase(S), n = R.now, L = [], nar = g.w < 640, end = P.ph === 'end', ride = P.z > 0.55, deep = Math.max(0.17, n.depth + 0.05, R.ref.depth + 0.05), zc = ride ? TOP + P.z + 0.30 : 0;
     const V = split(S, g, sc, { theta: -1.571, phi: ride ? 0.06 : 0.001, cap: ride ? 'close-up: riding with the probe' : 'close-up: the spikes in the soil', box: ride ? [[-0.42 * GS, -0.2 * GS, (zc - 0.45) * GS], [0.48 * GS, -0.1 * GS, (zc + 0.45) * GS]] : [[-0.36 * GS, -0.2 * GS, (TOP - deep) * GS], [0.13 * GS, -0.1 * GS, (TOP + 0.20) * GS]] });
     if (P.ph !== 'fall' && P.ph !== 'sink') G.handle(g, S, [0.03 * GS, -0.25 * GS, (TOP + P.z + 0.5) * GS], 'probe');
     if (!nar || !end) L.push({ at: [0.14 * GS, -0.15 * GS, (TOP + P.z + 0.62) * GS], text: p.mp + ' kg', sub: P.ph === 'lift' || P.ph === 'hang' ? 'up ' + P.z.toFixed(1) + ' m' : P.ph === 'fall' ? P.v.toFixed(1) + ' m/s' : null, side: 'r', r: 6 });
@@ -594,8 +594,8 @@
         const f = P.ph === 'rise' || P.ph === 'top' ? 0 : q.k * Math.max(0, -yp) / 1000; mt.show(f.toFixed(0), 'kN', '#FFB27A', 'force in the spring');
       };
     }, { focus: [0, 0.2, 1.4], radius: 2.3, refit: true, env: 0.55, key: 1.6, light: [-0.35, -1, 0.7], frame: [[-0.55, -0.15, -0.10], [0.55, 0.6, 3.22]], view: { theta: -1.40, phi: 0.03 } });
-    const R = towRun(S), n = R.now, P = towPhase(S), nar = g.w < 560, L = [], end = P.ph === 'end', uP = S.ta - WIND - READY, kc = S.lift != null || !n.leaves ? 0 : sm(uP / (PUSH + 0.5)), zc = -0.35 + (clamp(P.y + 2.2, 2.4, 29) + 0.35) * kc, hc = 3.25 + 2.35 * kc; if (sc) { sc.o.frame = [[-0.34 + 0.0 * kc, -0.1, (zc - hc) * ES], [0.34, 0.1, (zc + hc) * ES]]; sc.o.refit = true; }      // the camera starts at the spring and rides up with the capsule
-    const V = split(S, g, sc, { theta: -1.45, phi: 0.02, cap: g.w < 560 ? 'capsule drawn 2 × larger' : 'the whole tower · capsule drawn twice as large', box: [[-0.9, -0.1, -0.36], [0.9, 0, 3.50]] });
+    const R = towRun(S), n = R.now, P = towPhase(S), nar = g.w < 640, L = [], end = P.ph === 'end', uP = S.ta - WIND - READY, kc = S.lift != null || !n.leaves ? 0 : sm(uP / (PUSH + 0.5)), zc = -0.35 + (clamp(P.y + 2.2, 2.4, 29) + 0.35) * kc, hc = 3.25 + 2.35 * kc; if (sc) { sc.o.frame = [[-0.34 + 0.0 * kc, -0.1, (zc - hc) * ES], [0.34, 0.1, (zc + hc) * ES]]; sc.o.refit = true; }      // the camera starts at the spring and rides up with the capsule
+    const V = split(S, g, sc, { theta: -1.45, phi: 0.02, cap: g.w < 640 ? 'capsule drawn 2 × larger' : 'the whole tower · capsule drawn twice as large', box: [[-0.9, -0.1, -0.36], [0.9, 0, 3.50]] });
     if (P.ph === 'wind' || P.ph === 'ready') G.handle(g, S, [0, -0.09, (P.y - 0.06) * ES], 'pull'); else if (end) G.handle(g, S, n.leaves ? [0, -0.045, (P.y + 0.32) * ES] : [0, -0.09, (P.y - 0.06) * ES], 'pull');
     if (P.ph !== 'end') L.push({ at: [0.042, -0.02, (P.y + 1.75) * ES], text: P.ph === 'rise' ? P.v.toFixed(0) + ' m/s' : 'experiment capsule', sub: nar ? null : p.mb + ' kg', side: 'r', r: kc < 0.5 ? 40 : 14 }); else L.push({ at: [0.12, -0.05, Math.min(31, n.top) * ES], text: !n.leaves ? 'still on the spring' : n.roof ? 'the padded roof' : 'level with ' + flo(n), sub: 'spring held ' + (n.stored / 1000).toFixed(1) + ' kJ', side: 'r', r: 14, colour: '#FFC58A' });
     if (P.ph === 'wind' || P.ph === 'ready') L.push({ at: [-0.06, -0.06, (P.y - 0.05) * ES], text: 'pulled ' + (-Math.min(0, P.y)).toFixed(2) + ' m', side: 'l' });
@@ -624,7 +624,7 @@
   }
   function drawSystem(S, g) {
     const p = S.p, G = gl(), K0 = kit(), A = art();
-    const nw = g.w < 560, sc = G.scene(S, 'system' + p.pair + (nw ? 'n' : ''), K => {
+    const nw = g.w < 640, sc = G.scene(S, 'system' + p.pair + (nw ? 'n' : ''), K => {
       const T = K.T; K.lab({ w: 1.9, d: 0.9, top: 'slate', room: 0.42 }); const z0 = 0.050, tr = A.track(K, 1.16, { at: [-0.58, 0, z0], every: 10 });
       const cols = ['#2C6BB0', '#D8622B'], mk = i => { const c = A.cart(K, { colour: cols[i], l: LC, w: 0.088, wr: 0.0145 }), s = i ? -1 : 1, plain = i && p.pair === 'plain', flip = i && p.pair === 'attract'; K.box([0.012, 0.050, 0.044], 'plastic', { in: c, at: [s * (LC / 2 - 0.010), 0, 0.040], m: { color: '#20262F' }, bevel: 0.002 }); const disc = (x, col, t) => K.cyl(0.0125, t, plain ? 'brass' : 'gloss', { in: c, at: [x, 0, MZ], dir: [s, 0, 0], m: plain ? null : { color: col, roughness: 0.25 }, bevel: 0.0008 }); const near = i ? (flip ? '#2F62D8' : '#D8312C') : '#D8312C', far = near === '#D8312C' ? '#2F62D8' : '#D8312C'; disc(s * (LC / 2 - 0.004), far, 0.004); disc(s * LC / 2, near, 0.004); c.face = s * (LC / 2 + 0.004);
         const q = K.screen(0.062, 0.022, { in: c, at: [0, -0.0443, 0.0270], rot: [Math.PI / 2, 0, 0], px: 256, clear: true }); q.paint('n', (x, w, h) => { x.fillStyle = '#FFFFFF'; x.font = '700 ' + h * 0.8 + 'px "IBM Plex Sans",sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(i ? 'RIGHT' : 'LEFT', w / 2, h * 0.55, w); }); return c; }, cs = [mk(0), mk(1)];
@@ -645,7 +645,7 @@
     }, { focus: [0, 0, 0.05], radius: 0.7, env: 0.55, key: 2.3, frame: [[-0.33, -0.07, 0.035], [0.33, 0.13, 0.235]], frameN: [[-0.215, -0.07, 0.030], [0.235, 0.13, 0.30]], view: { theta: -1.53, phi: 0.40 } });
     const P0 = pairPhase(S), R0 = pairRun(S); if (sc) { const k = P0.ph === 'go' || P0.ph === 'end' ? sm((S.ta - PUSHT - HOLDT) / 1.6) : 0, wd = c => c && R0.moves && p.pair === 'repel' ? 0.185 * k : 0, hw = nw ? 0.215 : 0.265, B = [[-hw - wd(p.open !== 'right'), -0.24, 0.0], [hw + wd(p.open !== 'left'), 0.02, nw ? 0.225 : 0.205]]; sc.o.frame = B; sc.o.frameN = B; sc.o.refit = true; }      // close on the magnets while they are pushed together; the camera draws back to keep the cart that leaves
     G.draw(g, S, sc, { bg: '#16202E' });
-    const P = pairPhase(S), R = pairRun(S), L = [], nar = g.w < 560, gap = P.x2 - P.x1, z0 = 0.05, who = { left: 'left', right: 'right', both: 'both' }[p.open], v1 = R.v1, v2 = R.v2;
+    const P = pairPhase(S), R = pairRun(S), L = [], nar = g.w < 640, gap = P.x2 - P.x1, z0 = 0.05, who = { left: 'left', right: 'right', both: 'both' }[p.open], v1 = R.v1, v2 = R.v2;
     if (P.ph === 'push' || P.ph === 'hold' || P.ph === 'end') { S.pushAt = [P.x1 - LC - 0.012, 0, z0 + 0.034]; G.handle(g, S, S.pushAt, 'push'); }
     if (P.ph !== 'end') L.push({ at: [(P.x1 + P.x2) / 2, 0, z0 + MZ + 0.012], text: 'gap ' + (gap * 100).toFixed(1) + ' cm', side: 't', r: 34 });
     if (p.pair !== 'plain' && !nar) L.push({ at: [P.x1 - 0.010, 0, z0 + MZ + 0.045], text: 'the magnets’ field', sub: 'drawn in: your eyes cannot see it', side: -2.2 });
@@ -696,8 +696,8 @@
           x.setLineDash([22, 14]); x.lineWidth = 5; x.strokeStyle = '#7CF0B0'; x.beginPath(); x.moveTo(0, Yb(s.p.h0)); x.lineTo(W, Yb(s.p.h0)); x.stroke(); x.setLineDash([]); x.fillStyle = '#7CF0B0'; x.textBaseline = 'bottom'; x.textAlign = 'right'; x.fillText('all the energy it has', W * 0.985, Yb(s.p.h0) - 6); x.textAlign = 'left'; });
       };
     }, { focus: [LT / 2, 0.05, 0.15], radius: 1.25, env: 0.55, frame: [[0.10, -0.02, 0.07], [LT - 0.10, 0.10, BZ + BH - 0.02]], view: { theta: -1.46, phi: 0.16 } });
-    const run0 = arrT(S) > 0 && !(arrDone(S) && arrRun(S).passes), cx = run0 ? clamp(rowAt(arrRun(S), arrT(S)).x, 0.28, 1.76) : TRACK.xMag, hw = g.w < 560 ? 0.20 : 0.28, rz = run0 ? trackCurve(p.hill)(cx).z : 0, V = split(S, g, sc, { theta: -1.46, phi: 0.16, cap: run0 ? 'close-up: riding with the cart' : 'close-up: over the hidden magnet', stack: 'always', low: g.w < 560 ? 0.40 : 0.38, box: [[cx - hw, -0.05, 0.098 + rz], [cx + hw, 0.02, 0.232 + rz]] });
-    const R = arrRun(S), t = arrT(S), r = S.lift != null ? { x: trackStart(S.lift), v: 0 } : rowAt(R, t), L = [], nar = g.w < 560, zc = trackCurve(p.hill), done = arrDone(S), hold = t <= 0;
+    const run0 = arrT(S) > 0 && !(arrDone(S) && arrRun(S).passes), cx = run0 ? clamp(rowAt(arrRun(S), arrT(S)).x, 0.28, 1.76) : TRACK.xMag, hw = g.w < 640 ? 0.20 : 0.28, rz = run0 ? trackCurve(p.hill)(cx).z : 0, V = split(S, g, sc, { theta: -1.46, phi: 0.16, cap: run0 ? 'close-up: riding with the cart' : 'close-up: over the hidden magnet', stack: 'always', low: g.w < 640 ? 0.40 : 0.38, box: [[cx - hw, -0.05, 0.098 + rz], [cx + hw, 0.02, 0.232 + rz]] });
+    const R = arrRun(S), t = arrT(S), r = S.lift != null ? { x: trackStart(S.lift), v: 0 } : rowAt(R, t), L = [], nar = g.w < 640, zc = trackCurve(p.hill), done = arrDone(S), hold = t <= 0;
     if (hold || done) G.handle(g, S, hold ? [r.x, -0.03, ZR + zc(r.x).z + 0.030] : [trackStart(p.h0), -0.03, ZR + p.h0 + 0.030], 'start', { r: 9 }); G.handle(g, S, [TRACK.xHill, -0.02, ZR + p.hill - 0.012], 'hill', { r: 9 }); if (p.pole !== 'none') G.handle(g, S, [TRACK.xMag, -0.02, ZR + CMAG - p.dm - 0.012], 'mag', { r: 9 });
     if (!hold && !done) L.push({ at: [r.x, 0, ZR + zc(r.x).z + 0.030], text: Math.abs(r.v).toFixed(2) + ' m/s', side: 't', r: 8 });
     const sp = [[0.95, R.vBefore], [TRACK.xMag, R.vMag], [1.55, R.vAfter]]; if (done || !hold) sp.forEach(([x, v]) => { if (v == null) return; const q = R.rows.find(z => z.x >= x); if (!q || q.t > t) return; L.push({ at: [x, -0.04, ZR - 0.03], text: v.toFixed(2) + ' m/s', side: 'b', colour: '#8DF0B4' }); });
@@ -749,7 +749,7 @@
         rv.step(s.ta * 0.8); const th = R.hit ? t - R.tRiver : -1; sp.emit = th > 0 && th < 1.2 ? 1 - th / 1.2 : 0; sp.step(Math.max(0, th) * 1.4); bag.visible = !(th > 0.05); cord.visible = true; const near = R.hit ? th : (s.ta - WAITB) / BSLOW - R.tLow, ok = R.hit || R.clear < 4; rip.forEach((m, i) => { const u = near - i * 0.35; m.material.opacity = ok && u > 0 && u < 2.4 ? 0.7 * (1 - u / 2.4) : 0; m.scale.setScalar(0.5 + Math.max(0, u) * 3.4); });
       };
     }, { focus: [0, 0.6, -1.0], radius: 2.6, env: 0.62, frame: [[-27 * CS, -6 * CS, -51.5 * CS], [27 * CS, 2 * CS, 3.5 * CS]], view: { theta: -1.49, phi: 0.045 }, light: [-0.35, -0.9, 0.9] });
-    const R = bunRun(S), t = bunT(S), r = rowAt(R, t), V = split(S, g, sc, { theta: -1.42, phi: 0.05 + 0.17 * sm((r.y - 36) / 11), cap: 'a camera that rides with the bag', box: [[-2.6 * CS, -4.2 * CS, (-Math.min(r.y, HB - 1.6) - 6.4) * CS], [6.4 * CS, -4 * CS, (-Math.min(r.y, HB - 1.6) + 2.6) * CS]] }), L = [], nar = g.w < 560, done = bunDone(S), wait = t <= 0;
+    const R = bunRun(S), t = bunT(S), r = rowAt(R, t), V = split(S, g, sc, { theta: -1.42, phi: 0.05 + 0.17 * sm((r.y - 36) / 11), cap: 'a camera that rides with the bag', box: [[-2.6 * CS, -4.2 * CS, (-Math.min(r.y, HB - 1.6) - 6.4) * CS], [6.4 * CS, -4 * CS, (-Math.min(r.y, HB - 1.6) + 2.6) * CS]] }), L = [], nar = g.w < 640, done = bunDone(S), wait = t <= 0;
     if (wait || done) { S.tieAt = [0.9 * CS, -4 * CS, -Math.max(2, p.L / 2) * CS]; if (wait) G.handle(g, S, S.tieAt, 'cord'); else G.handle(g, S, [0, -4 * CS, 1.2 * CS], 'cord'); }
     if (wait) L.push({ at: [0.4 * CS, -4 * CS, -p.L / 2 * CS], text: p.L + ' m cord', side: 'l' }); else L.push({ at: [0, -4 * CS, (-r.y - 2.4) * CS], text: R.hit && t >= R.tRiver ? 'splash' : r.v > 0.3 || t < R.tLow - 0.05 || r.v < -0.3 ? Math.abs(r.v).toFixed(1) + ' m/s' : 'stopped, for a moment', side: 'l', r: 6 });
     if (!nar && !wait) L.push({ at: [-3 * CS, -4.2 * CS, (-HB + 2) * CS], text: 'ribbon, 2 m above the water', side: -2.3, colour: '#FF9CC0' });
@@ -916,7 +916,7 @@
   L.register({
     id: 'g8b-launcher', grade: 8, unit: '8B', topics: ['B1', 'B2'], subject: 'physics', chapter: 'Energy in Moving Systems',
     name: 'The Energy Launcher — Motion and Stored Energy', exams: ['NGSS MS-PS3-1', 'NGSS MS-PS3-2', 'CAST'], weight: 'Core model', is3D: true, autoplay: true,
-    stageHint: S => S.p.setup === 'arrangement' ? cap(HINT.arrangement) : 'Drag to look around · scroll to zoom · ' + HINT[S.p.setup],
+    stageHint: S => is('mass', 'speed', 'curve', 'gravity', 'elastic', 'arrangement', 'tradeoff')(S) ? cap(HINT[S.p.setup]) : 'Drag to look around · scroll to zoom · ' + HINT[S.p.setup],
     predict: PREDICT, plain: S => PLAIN[S.p.setup],
     lede: 'You cannot see energy, so make it do something you can measure. Throw brass balls into <b>foam</b> and read the tunnels, stop two cars at one <b>foam wall</b>, drop a probe on the <b>Moon</b>, launch a capsule up a <b>glass tower</b>, and find a <b>hill that is not there</b>. Every bench asks one question: how much energy was it, and where was it kept?',
     params: preset({}),
