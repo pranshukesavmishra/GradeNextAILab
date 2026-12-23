@@ -335,7 +335,7 @@
   function whole(S) { const p = S.p; for (const k in BASE0) if (p[k] === undefined) p[k] = BASE0[k]; return p; }
   function setup(S) {
     const p = whole(S); if (S.su && S.su !== p.setup && !p.pre) Object.assign(p, ENTER[p.setup]); else if (S.pl !== undefined && S.pl !== p.place && PLACE[p.place] && !p.pre) p.lat = PLACE[p.place].lat; S.su = p.setup; S.pl = p.place; p.date = mod(Math.round(p.date), 365); p.pre = 0;
-    S.t = 0; S.ta = 0; S.d = p.date; S.adv = 0; S.hr = 0; S.trails = []; S.snap = null; S.spinA = 0; S.rec = [];
+    S._places = null; S.t = 0; S.ta = 0; S.d = p.date; S.adv = 0; S.hr = 0; S.trails = []; S.snap = null; S.spinA = 0; S.rec = [];
     if (!S.cam && L.Camera) S.cam = L.Camera({ theta: 0, phi: .4, dist: 5, target: [0, 0, 0], fov: .62 });
     if (S.cam && S.camFor !== p.setup) { S.camFor = p.setup; S.cam._fit = null; S.cam.minDist = .3; S.cam.maxDist = 30; }
   }

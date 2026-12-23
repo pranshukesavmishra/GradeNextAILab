@@ -10,7 +10,7 @@ export const LABS_8E: MsLab[] = [
       { value: "phases", label: "Make a phase", teaches: ["E1.2"] },
       { value: "eclipses", label: "Stand under an eclipse", teaches: ["E1.3"] },
       { value: "notmonthly", label: "Why not every month?", teaches: ["E1.4"] },
-      { value: "tides", label: "Why two tides a day?", teaches: ["E1.5"] },
+      { value: "tides", label: "Why does the sea rise and fall?", teaches: ["E1.5"] },
     ],
   },
 ];

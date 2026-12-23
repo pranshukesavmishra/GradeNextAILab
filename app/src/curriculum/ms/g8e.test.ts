@@ -47,9 +47,9 @@ describe("8E-1 The Earth–Moon–Sun Orrery — the models", () => {
     P.filter((q: Any) => q.seen).forEach((q: Any) => expect(q.el).toBeGreaterThanOrEqual(4));
   });
 
-  it("two photographs 29 or 30 days apart show the same shape; 15 days apart they do not", () => {
+  it("two photographs 29 or 30 days apart show the same shape; 10 days apart they do not", () => {
     expect(M.flags({ ...base, days: 60, flagA: 5, flagB: 35 }).same).toBe(true);
-    expect(M.flags({ ...base, days: 60, flagA: 5, flagB: 20 }).same).toBe(false);
+    expect(M.flags({ ...base, days: 60, flagA: 2, flagB: 12 }).same).toBe(false);
   });
 
   it("lights half the Moon's face a quarter turn from the Sun, whatever the tip; the shadow bites only at the far side", () => {
@@ -57,6 +57,22 @@ describe("8E-1 The Earth–Moon–Sun Orrery — the models", () => {
     expect(M.made({ ...base, place: 180, height: 0 }).dark).toBe(1);
     expect(M.made({ ...base, place: 180, height: 5 }).dark).toBe(0);
     for (const e of [0, 47, 90, 128, 230, 270, 313]) expect(M.made({ ...base, place: e, height: 0 }).dark).toBe(0);
+  });
+
+  it("shows a real bite of Earth's shadow in the guided step that asks for one, and gives the balls' problem the lab's own numbers", () => {
+    const d = engine.__REG.find((q) => q.id === "g8e-orrery") as Any, step = d.walkthrough.find((w: Any) => w.title === "Shadow or phase?");
+    const bite = M.made(step.params).dark;
+    expect(bite).toBeGreaterThan(0.2);
+    expect(bite).toBeLessThan(0.6);
+    const q = d.problems.find((w: Any) => /Three balls/.test(w.q)).q;
+    for (const v of M.fallen(base.dm * 1000, 3600)) expect(q).toContain(v.toFixed(1));
+  });
+
+  it("snaps the two rings to photographs that have a Moon in them", () => {
+    for (const hour of [7, 11, 14, 20]) for (const flagA of [1, 9, 20, 30]) {
+      const f = M.flags({ ...base, hour, flagA, flagB: 60 });
+      expect(f.a.seen && f.b.seen).toBe(true);
+    }
   });
 
   it("each pinned photograph can be matched, and only from its own side", () => {
