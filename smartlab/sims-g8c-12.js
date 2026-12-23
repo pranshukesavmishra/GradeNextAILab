@@ -188,7 +188,7 @@
   // H 0..1 = the share the magnet asks for (of those the heat has left); m = net line-up 0..1; order = how much the heat has left of it; jumps = walls that let go this step (for the sound)
   function alignStep(s, H, T, Tc, hard, dt) {
     const r = rng(s.seed * 131 + (++s.k)), ord = orderAt(T, Tc, 0.35), K = Math.sign(H) * askFor(Math.abs(H)), pin0 = (hard ? 2.5 : 0.05) * ord, chance = 1 - Math.exp(-dt / 0.12); s.jumps = 0; s.order = ord; s.t += dt;
-    if ((ord === 0) !== !!s.hot) { const n = s.patches.length, turn = r() * 9; s.patches.forEach((p, i) => { p.th = ((i * 0.618034 + turn) % 1) * TAU - Math.PI; }); } s.hot = ord === 0;      // past this heat a patch forgets its size and its way at once; cooled again, the patches start afresh, every way alike
+    if ((ord === 0) !== !!s.hot) { const n = s.patches.length, turn = r(), W = s.patches.map((_, i) => ((i / n + turn) % 1) * TAU - Math.PI); for (let i = n - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)), q = W[i]; W[i] = W[j]; W[j] = q; } s.patches.forEach((p, i) => { p.th = W[i]; }); } s.hot = ord === 0;      // past this heat a patch forgets its size and its way at once; cooled again, the patches start afresh, every way alike
     s.patches.forEach((p) => {
       if (ord === 0) { p.L = 0; p.th += (r() - 0.5) * 12 * sqrt(dt); p.th -= TAU * Math.round(p.th / TAU); return; }                 // too hot: every way at once
       const want = K * Math.cos(p.th), off = want - p.L, pin = (hard && want * p.L >= 0 && Math.abs(want) > Math.abs(p.L) ? 0.3 * ord : pin0) * p.pin; if (Math.abs(off) > pin && r() < chance) { p.L = want - Math.sign(off) * pin * 0.95; s.jumps++; }
