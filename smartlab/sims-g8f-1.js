@@ -1198,12 +1198,12 @@
   function setup(S) {
     const p = S.p; if (!S.cam || S.camFor !== p.setup) { S.cam = Camera({ theta: -1.5, phi: 0.14, dist: 6, target: [0, 0, 0.4], fov: 0.72 }); S.camFor = p.setup; S.cam.minDist = 1.5; S.cam.maxDist = 16; }
     /* every set-up's state is made afresh, whichever tab is open, so nothing can be read before it exists */
-    S.ta = p.setup === 'source' && p.stack ? 12.6 : 0; S.c = 0; S.tf = 0; S.tc = 0; S.stack = 0; S.pins = []; S.tFire = -9; S.lastW = 1;
+    S.ta = p.setup === 'source' && p.stack ? 12.6 : 0; S.tt = 0; S.c = 0; S.tf = 0; S.tc = 0; S.stack = 0; S.pins = []; S.tFire = -9; S.lastW = 1;
     S.o2 = 13; S.day = 0; S.bl = [p.tube1, p.tube2].map((t, k) => bloodStart(t, k));
   }
   const COPY = 3;                                                // seconds: the working copy lifts off and slides to its start
   function step(S, dt) {
-    const p = S.p; S.ta += dt;
+    const p = S.p; S.ta += dt; S.tt = (S.tt || 0) + dt;
     if (p.setup === 'neutral' && p.target === 'protein' && S.ta > 1.6 && !S.pins.length) fire(S, p.bead, p.to);
     if (p.setup === 'source') S.stack = clamp(S.stack + ((p.stack && S.ta > 13.0 ? 1 : 0) - S.stack > 0 ? dt * .8 : -dt * 1.6), 0, 1);
     if (p.setup === 'outcomes') { const go = S.ta > 3; if (go) S.o2 += clamp(p.o2 - S.o2, -3 * dt, 3 * dt); if (p.test === 'malaria') S.day = Math.min(4, S.day + dt / 3.75); S.bl.forEach(B => bloodStep(B, S.o2, dt, p.test === 'malaria')); }
@@ -1409,10 +1409,10 @@
         const lawnK = sm(0, 2.6, t); let n = 0; for (let i = 0; i < 900 && lawnK > 0; i++) { const a = hsh(i, 1, 3) * TAU, d = Math.sqrt(hsh(i, 2, 3)) * PL.r * .93, w = PL.r * (.012 + .045 * lawnK * (.6 + .5 * hsh(i, 3, 3))); lawn.at(n++, XM + Math.cos(a) * d, Math.sin(a) * d, master.z + .0004, [w, w, w * .45]); } lawn.done(n);
         /* once the drug plates have grown, ring the lawn where those families must have stood: the lawn itself never shows them */
         /* the toothpick: one spot of the lawn, taken before any drug, streaked on a fresh drug plate */
-        const tOn = !!p.tooth, hitF = tOn && F.some(q => Math.hypot(q.x - p.tx, q.y - p.ty) < 3.2), tg = tOn ? sm(8.6, 14, t) : 0;
+        const tt = s.tt || 0, tOn = !!p.tooth, hitF = tOn && F.some(q => Math.hypot(q.x - p.tx, q.y - p.ty) < 3.2), tg = tOn ? sm(8.6, 14, tt) : 0;
         tplate.visible = tOn; tpick.visible = tOn;
-        if (tOn) { const ax = XM + clamp(p.tx, -36, 36) / 38 * PL.r * .92, ay = clamp(p.ty, -36, 36) / 38 * PL.r * .92, mv = sm(5.2, 7.2, t);
-          const zU = .078, zD = .014, z2 = t < 3.2 ? lerp(zU, zD, sm(1.2, 3.0, t)) : t < 5.2 ? lerp(zD, zU, sm(3.4, 5.0, t)) : lerp(zU, zD, sm(7.2, 8.6, t));
+        if (tOn) { const ax = XM + clamp(p.tx, -36, 36) / 38 * PL.r * .92, ay = clamp(p.ty, -36, 36) / 38 * PL.r * .92, mv = sm(5.2, 7.2, tt);
+          const zU = .078, zD = .014, z2 = tt < 3.2 ? lerp(zU, zD, sm(1.2, 3.0, tt)) : tt < 5.2 ? lerp(zD, zU, sm(3.4, 5.0, tt)) : lerp(zU, zD, sm(7.2, 8.6, tt));
           tpick.position.set(lerp(ax, TPX[0], mv), lerp(ay, TPX[1], mv), z2);
           const L3 = []; for (let i = 0; i < 26 && tg > 0; i++) { const u = i / 25; L3.push([(u - .5) * PL.r * 1.25, Math.sin(u * 9) * PL.r * .22, PL.r * (hitF ? .045 : .004) * tg * (.8 + .4 * hsh(i, 3, 17)), hitF ? '#E8551F' : '#D8C9AE']); }
           tplate.dots(L3); tplate.rings([]); }
@@ -1433,7 +1433,7 @@
     const stk = stkOn, LB2 = [{ at: [XM, -PL.r - .002, .013], text: 'the first plate', sub: 'never meets the drug', side: 'b', key: 9 }];
     if (!stk) for (let k = 1; k <= np; k++) LB2.push({ at: [X(k), -PL.r - .002, .013], text: (p.drug === 'none' ? 'no drug ' : 'drug ') + k, sub: k === 1 && !nar ? 'printed from the first plate' : null, side: 'b', key: 8 - k });
     if (p.tooth && !stk) { const hitF = F.some(q => Math.hypot(q.x - p.tx, q.y - p.ty) < 3.2);
-      LB2.push({ at: [TPX[0], TPX[1], .016], text: S.ta < 9 ? 'the toothpick plate' : hitF ? 'it grew' : 'nothing grew', sub: S.ta < 9 ? 'one spot of the lawn, streaked here — it has never met the drug' : hitF ? 'that spot of the lawn already held a resistant family — before any drug' : 'that spot held no resistant family', side: 't', key: 6 }); }
+      LB2.push({ at: [TPX[0], TPX[1], .016], text: (S.tt || 0) < 9 ? 'the toothpick plate' : hitF ? 'it grew' : 'nothing grew', sub: (S.tt || 0) < 9 ? 'one spot of the lawn, streaked here — it has never met the drug' : hitF ? 'that spot of the lawn already held a resistant family — before any drug' : 'that spot held no resistant family', side: 't', key: 6 }); }
     if (!stk && !nar) LB2.push({ at: [LBX, LBY, .016], text: 'the light box', sub: 'a plate laid on it is lit from below, so a colony shows through the jelly', side: 't', key: 4 });
     if (!stk && (ph === 'read' || ph === 'night') && p.drug !== 'none') LB2.push({ at: [XM - PL.r * .55, PL.r * 1.05, .012], text: 'rings drawn in afterwards', sub: 'where the families that stood up to the drug were — the velvet misses some, so there are more rings than colonies', side: 't', key: 7 });
     if (stk) LB2.push({ at: [LBX, LBY + PL.r * 1.02, .014 + np * .0082], text: 'the ' + np + ' plates, one on another', sub: 'every plate’s colonies are rings in its own shade — three rings over one place means a colony grew there on all three', side: 't' });
@@ -1655,7 +1655,7 @@
       for (let i = -9; i <= 9; i++) for (let j = -9; j <= 9; j++) { const X2 = i * 4, Y2 = j * 4; if (Math.hypot(X2, Y2) > 34) continue;
         const q = G.at(S, [XM2 + X2 / 38 * PL.r * .92, Y2 / 38 * PL.r * .92, .012]); if (!q.ok) continue;
         const r2 = (q.x - e.x) * (q.x - e.x) + (q.y - e.y) * (q.y - e.y); if (r2 < d) { d = r2; bx = X2; by = Y2; } }
-      if (bx !== p.tx || by !== p.ty) { p.tx = bx; p.ty = by; setup(S); } }
+      if (bx !== p.tx || by !== p.ty) { p.tx = bx; p.ty = by; S.tt = 0; } }        // a new spot is a new toothpick, not a new lawn
     /* the gold ring sits on the velvet block: dragging round it turns the block, and the print turns with it */
     if (p.setup === 'source' && e.id === 'velvet') { const G = window.GL3, c = G.at(S, [(p.plates - 1) / 2 * PL.gap + PL.r * 2.15, 0, .072]);
       if (c.ok) { const a = Math.atan2(e.y - c.y, e.x - c.x) * 180 / Math.PI;
@@ -1666,7 +1666,7 @@
     if (p.setup === 'neutral' && e.id === 'mark') { const G = window.GL3, g0 = GENL(S._nar); let best = p.mark, d = 1e9;
       for (let i = 0; i <= 400; i++) { const u = i / 400, P = GPOS(u, g0), q = G.at(S, [P.x, P.y, g0.z + .03]); if (!q.ok) continue;
         const r2 = (q.x - e.x) * (q.x - e.x) + (q.y - e.y) * (q.y - e.y); if (r2 < d) { d = r2; best = u; } }
-      if (Math.abs(best - p.mark) > 1e-4) { p.mark = Math.round(best * 400) / 400; setup(S); } }
+      p.mark = Math.round(best * 400) / 400; }                       // the reader slides without restarting the run
     if (p.setup === 'neutral' && e.id === 'bead') { const G = window.GL3; let b = p.bead, d = 1e9; for (let i = 2; i <= 147; i++) { const q = G.at(S, beadAt(i)); if (!q.ok) continue; const r2 = (q.x - e.x) * (q.x - e.x) + (q.y - e.y) * (q.y - e.y); if (r2 < d) { d = r2; b = i; } } if (b !== p.bead) { p.bead = b; setup(S); } } if (p.setup === 'outcomes' && e.id === 'o2') { const a = oxX(S, 0), b = oxX(S, 21), pz = S._nar ? -16.4 : -13.2; p.o2 = Math.round(oxOf(along(S, [a, -.9, pz], [b, -.9, pz], e)) * 2) / 2; }
     if (p.setup === 'change' && e.id === 'pos') { const RL = lay(S).RL, v = clamp(Math.round(along(S, [-RL, -.13, ZR + .02], [RL, -.13, ZR + .02], e) * 444 + .5), 1, 444); if (v !== p.pos) { p.pos = p.kind === 'out' ? Math.min(v, 445 - p.nOut) : v; setup(S); } }
   }

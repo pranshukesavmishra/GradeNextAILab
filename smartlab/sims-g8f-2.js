@@ -1193,7 +1193,7 @@
     const p = S.p;
     /* the fish: dragged up and down the water column before it is let go */
     if (p.setup === 'formation' && e.id === 'drop') { const u = along(S, [-.03, 0, .012], [-.03, 0, LK.water], e), v = Math.round(u * 20 * 2) / 2;
-      if (v !== p.drop) { p.drop = clamp(v, 0, 20); setup(S); } }
+      if (v !== p.drop) { p.drop = clamp(v, 0, 20); if (S.ta > 1) setup(S); } }
     /* the hammer: dragged up and down the cliff face to choose a layer */
     if (p.setup === 'order' && e.id === 'layer') { const tT = UNITS.reduce((a2, b) => a2 + Math.pow(b.thicknessM || 30, .45), 0), H = CL.H;
       const u = along(S, [-CL.w * .28, -CL.d / 2, 0], [-CL.w * .28, NU * CL.step - CL.d / 2, H], e);
@@ -1202,7 +1202,7 @@
     /* the elbow of the fin being held */
     if (p.setup === 'transitional' && e.id === 'elbow') { const J = M2.JOINTS[finOf(p.fin).key], k = FINS.findIndex(q => q.key === p.fin);
       const u = along(S, [FX[k] - .02, 0, .012], [FX[k] + .13, 0, .012], e), v = Math.round(lerp(J.elbow[0], J.elbow[1], u));
-      if (v !== p.elbow) { p.elbow = v; setup(S); } }
+      p.elbow = v; }                                     // the joint moves without restarting the push-up
     /* the flag, anywhere along 538.8 m of walk */
     if (p.setup === 'timescale' && e.id === 'flag') { const u = along(S, [WK.x1, WK.y, .006], [WK.x0, WK.y, .006], e), v = Math.round(u * WALK.metres * 10) / 10;
       if (v !== p.flag) { p.flag = clamp(v, 0, 538); S.planted = null; setup(S); } }
