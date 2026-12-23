@@ -287,7 +287,7 @@ describe("6C-4 The Specific Heat Investigation — the models", () => {
     ATOMS: Record<string, { n: number; u: number }>;
     cupRun: (o: P) => Cup; riseOf: (R: Cup) => number; rowAt: (r: Cup["rows"], t: number) => Cup["rows"][0];
     known: (p: P) => { k: string; slope: number }[]; verdict: (p: P) => string; BASE: () => P;
-    judge: (S: unknown) => { ok: boolean | null; text: string }; rulerState: (S: unknown) => string; nearest: (p: P) => string;
+    judge: (S: unknown) => { ok: boolean | null; text: string }; rulerState: (S: unknown) => string; advice: (S: unknown) => string; nearest: (p: P) => string;
     fit: (L: { t: number; T: number }[]) => { slope: number; a: number }; slack: (b: number) => number; canReads: (S: unknown) => { t: number; T: number }[]; CANS: Record<string, string>;
     fallen: (p: P, h: number) => number; storedSand: (B: Beach, p: P, h: number) => { E: number }; storedSea: (B: Beach, p: P, h: number) => number;
     runOf: (S: unknown, k?: string) => Cup; CTH: { lo: number; hi: number }; mHi: (p: P) => number;
@@ -380,6 +380,8 @@ describe("6C-4 The Specific Heat Investigation — the models", () => {
       [-1, 0, 1].forEach((side) => { const b = f.slope + side * 0.98 * M.slack(f.slope), r0 = mid - b * 2.25; Object.assign(S.p, { r0, r1: r0 + 4 * b }); expect(["fits", "near"]).toContain(M.rulerState(S)); if (side === 0) expect(M.rulerState(S)).toBe("fits"); expect(M.nearest(S.p)).toBe(M.CANS[can]); });
     }));
     expect(M.rulerState(state({ setup: "analyze", can: "Y", r0: 21.5, r1: 30 }))).toBe("shallow");      // the critic's line, which used to be called water
+    // following the advice one ring at a time always arrives, from any start, for every can
+    ["X", "Y", "Z"].forEach((can) => [[15, 75], [75, 15], [18, 31.5], [30, 30], [15, 40]].forEach(([r0, r1]) => { const S = state({ setup: "analyze", can, r0, r1 }); let n = 0; while (M.rulerState(S) !== "fits" && n++ < 1300) { const a = M.advice(S), k = a.includes("left") ? "r0" : "r1"; S.p[k] = +((S.p[k] as number) + (a.startsWith("raise") ? 0.1 : -0.1)).toFixed(1); } expect(M.rulerState(S)).toBe("fits"); }));
     expect(M.rulerState(state({ setup: "analyze", can: "X", r0: 19, r1: 42.8 }))).toBe("near");          // every point on one side: nothing is named yet
     expect(M.rulerState(state({ setup: "analyze", can: "Y", r0: 25, r1: 36.5 }))).toBe("high");
   });
@@ -395,7 +397,8 @@ describe("6C-4 The Specific Heat Investigation — the models", () => {
     expect(hand({ claim: "depth", evid: "pins", why: "less" }, good).text).toMatch(/top 8 cm/); expect(hand({ claim: "depth", evid: "pins", why: "less", sand: "wet" }, good).text).toMatch(/top 13 cm/);
     expect(hand({ claim: "depth", evid: "pins", why: "less" }, [{ h: 17, d: 3, T: 27, ds: 3, sea: 22 }, { h: 17, d: 15, T: 25.5, ds: 15, sea: 22 }]).text).toMatch(/nearer 1 pm/);
     ["takes", "conduct"].forEach((claim) => ["pins", "cups", "table", "light"].forEach((evid) => ["less", "kind", "more"].forEach((why) => expect(hand({ claim, evid, why }, good).ok).toBe(false))));
-    expect(hand({ claim: "depth", evid: "pins", why: "less" }, good.map((k) => ({ ...k, ds: 5 }))).text).toMatch(/blue probe/);      // half the claim is about the water
+    expect(hand({ claim: "depth", evid: "pins", why: "less" }, good.map((k) => ({ ...k, ds: 5 }))).text).toMatch(/blue probe/); expect(hand({ claim: "depth", evid: "pins", why: "less" }, good.map((k) => ({ ...k, ds: 30 }))).ok).toBe(false);
+    expect(hand({ claim: "depth", evid: "pins", why: "less", mix: 0.5 }, good.map((k, i) => ({ ...k, ds: i ? 70 : 5 }))).text).toMatch(/inside the stirred water/);      // a pin in the still water below shows no sharing      // half the claim is about the water
     expect(deep.text).toMatch(/water needs 5 times/); expect(hand({ claim: "needs", evid: "table", why: "kind", sand: "wet" }).text).toMatch(/water needs 3 times/);   // 4186 ÷ 830 and 4186 ÷ 1300, as in the table
     let right = 0; ["depth", "needs", "takes", "conduct"].forEach((claim) => ["pins", "cups", "table", "light"].forEach((evid) => ["less", "kind", "more"].forEach((why) => { if (hand({ claim, evid, why }, good).ok) right++; }))); expect(right).toBe(2);
   });
