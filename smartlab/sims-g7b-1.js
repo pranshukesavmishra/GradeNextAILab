@@ -700,14 +700,14 @@ const M = (function () {
   const WN = { soda: 'baking soda', cacl: 'calcium chloride', naoh: 'sodium hydroxide', cuso: 'copper chloride' }, BN = { acid: 'dilute hydrochloric acid', carb: 'sodium carbonate', water: 'water' };
   const wellRun = (b, w, k) => { const c = wellRun.c, key = b + w + k; return c[key] || (c[key] = M.well.run({ bottle: b, well: w, k })); }; wellRun.c = {};
   const SIGNW = { bubbles: 'bubbles', solid: 'a new solid', warm: 'only warmer', cool: 'only cooler', none: 'no change we can find', look: 'looks the same' };
-  function pour(S, b, w) { const p = S.p; S.wells[w] = { b, k: p.k, t: 0 }; S.last = w; p.probe = 'out'; p.bot = b; p.well = w; S.drop.load = null; S.seen = false; }
+  function pour(S, b, w, keep) { const p = S.p; S.wells[w] = { b, k: p.k, t: 0 }; S.last = w; if (!keep) p.probe = 'out'; p.bot = b; p.well = w; S.drop.load = null; S.seen = false; }
   function stepSigns(S, dt) {
     const p = S.p, d = S.drop, go = (x, y, z, r) => { const k = Math.min(1, dt * (r || 5)); d.x += (x - d.x) * k; d.y += (y - d.y) * k; d.z += (z - d.z) * k; return Math.hypot(d.x - x, d.y - y, d.z - z) < 0.004; };
     Object.values(S.wells).forEach(w => { w.t += dt; }); S.ts += dt;
     // the lab pours only what the student has chosen in the controls
     if (S.want) { S.want = false; S.auto = 0.6; }
     if (S.auto > 0 && S.held !== 'drop') { S.auto -= dt; if (S.auto <= 0) S.leg = 1; }
-    if (S.held !== 'drop' && S.leg) { if (S.leg === 1 && go(BOT[p.bot], BY, 0.140)) { d.load = p.bot; S.leg = 2; S.wait = 0.4; } else if (S.leg === 2 && (S.wait -= dt) < 0 && go(WX[p.well], WY, 0.048)) { pour(S, p.bot, p.well); S.leg = 3; S.wait = 0.8; } else if (S.leg === 3 && (S.wait -= dt) < 0 && go(clamp(WX[p.well] - 0.055, -0.10, 0.0), 0.040, 0.050)) S.leg = 0; }
+    if (S.held !== 'drop' && S.leg) { if (S.leg === 1 && go(BOT[p.bot], BY, 0.140)) { d.load = p.bot; S.leg = 2; S.wait = 0.4; } else if (S.leg === 2 && (S.wait -= dt) < 0 && go(WX[p.well], WY, 0.048)) { pour(S, p.bot, p.well, true); S.leg = 3; S.wait = 0.8; } else if (S.leg === 3 && (S.wait -= dt) < 0 && go(clamp(WX[p.well] - 0.055, -0.10, 0.0), 0.040, 0.050)) S.leg = 0; }
     Object.entries(S.wells).forEach(([w, q]) => { if (q.t > 5) { const R = wellRun(q.b, w, q.k); const k = q.b + w, was = S.log[k]; S.log[k] = R.sign !== 'warm' || p.eyes === 'thermal' || p.probe === 'in' && w === p.well && !S.pz ? R.sign : was || 'look'; if (S.log[k] === 'warm' && was !== 'warm') (S.fnd = S.fnd || {})[k] = S.ts; } });
     const q = S.wells[p.well]; if (q && q.t > 5) { if (Object.values(S.log).includes('warm')) earn(S, 'signs'); }
   }
