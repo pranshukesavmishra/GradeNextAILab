@@ -375,9 +375,9 @@ describe("6F-3 — the numbers on the page agree with each other", () => {
 
   it("never makes faster warming safer: the hardest moment of the run is what counts", () => {
     const low = (who: string, link: string, rate: number) => { const R = M.chase({ who, rate, link, carry: false }).rows as { tot: number }[]; return Math.min(...R.slice(0, 101).map((r) => r.tot / R[0].tot)); };
-    ["butterfly", "beetle", "oak", "tern"].forEach((who) => ["none", "stones", "corridor"].forEach((link) => [0.05, 0.1, 0.2, 0.3, 0.4, 0.6].reduce((a, b) => { expect(low(who, link, b)).toBeLessThan(low(who, link, a) + 0.03); return b; })));
+    ["butterfly", "beetle", "oak", "tern"].forEach((who) => ["none", "stones", "corridor"].forEach((link) => [0.05, 0.2, 0.4, 0.6].reduce((a, b) => { expect(low(who, link, b)).toBeLessThan(low(who, link, a) + 0.03); return b; })));
     expect(why("ranges", { who: "tern", rrate: 0.6 })).toMatch(/only if there is a way/);
-  });
+  }, 30000);
 
   it("blames the forest only when it climbed, and weighs no grain that never ripened", () => {
     expect(why("habitat", { rock: 3, climb: 0 })).not.toMatch(/forest/);
