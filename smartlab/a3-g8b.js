@@ -93,4 +93,44 @@
     g.X = i => (i - (n - 1) / 2) * pitch; g.W = W; g.L = L; g.lane = (i, d) => { low[i](d); up[i](d); };
     g.open = u => { hinge.rotation.y = Math.PI * (1 - sm(u)) - (o.lean || 0.95) * sm(u) * -1; }; g.open(0); return g;
   };
+
+  /* a line with a real thickness through points that move: rope, string, wire, field line. .set([[x,y,z]…]) */
+  A3.thread = (K, n, r, mat, o) => {
+    const T = K.T, sw = K.swarm(n, new T.CylinderGeometry(1, 1, 1, (o && o.seg) || 8, 1).rotateX(Math.PI / 2).translate(0, 0, 0.5), mat, o), z = new T.Vector3(0, 0, 1), d = new T.Vector3(), q = new T.Quaternion();
+    sw.set = (P, k) => { const m = Math.min(n, P.length - 1), R = r * (k || 1); for (let i = 0; i < m; i++) { const a = P[i], b = P[i + 1]; d.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]); const l = d.length(); if (l < 1e-9) { sw.at(i, a[0], a[1], a[2], 0); continue; } q.setFromUnitVectors(z, d.multiplyScalar(1 / l)); sw.at(i, a[0], a[1], a[2], [R, R, l * 1.02], q); } sw.done(m); return sw; };
+    sw.set([[0, 0, 0], [0, 0, 1e-12]]); return sw;
+  };
+  /* a coil spring along +z from the group's origin: .len(l) stretches it, the wire keeps its turns */
+  A3.spring = (K, r, w, turns, o) => { const T = K.T, N = turns * 14, P = []; for (let i = 0; i <= N; i++) { const u = i / N, a = u * turns * TAU, k = u < 0.03 || u > 0.97 ? 0.9 : 1; P.push([Math.cos(a) * r * k, Math.sin(a) * r * k, u]); } const g = K.group(o), geo = new T.BufferGeometry(), nS = 7, V = new Float32Array((N + 1) * nS * 3), I = []; for (let i = 0; i < N; i++) for (let j = 0; j < nS; j++) { const a = i * nS + j, b = i * nS + (j + 1) % nS; I.push(a, b, a + nS, b, b + nS, a + nS); } geo.setAttribute('position', new T.BufferAttribute(V, 3)); geo.setIndex(I); const m = K.mesh(geo, (o && o.mat) || 'steel', { in: g }); m.frustumCulled = false; let was = -1;
+    g.len = l => { if (Math.abs(l - was) < 1e-5) return g; was = l; const pitch = l / turns / TAU, L = Math.hypot(r, pitch); for (let i = 0; i <= N; i++) { const p = P[i], a = i / N * turns * TAU, c = Math.cos(a), s = Math.sin(a), bz = r / L, bt = -pitch / L; for (let j = 0; j < nS; j++) { const q = j / nS * TAU, n = Math.cos(q) * w, b = Math.sin(q) * w, v = (i * nS + j) * 3; V[v] = p[0] + c * n - s * bt * b; V[v + 1] = p[1] + s * n + c * bt * b; V[v + 2] = p[2] * l + bz * b; } } geo.attributes.position.needsUpdate = true; geo.computeVertexNormals(); return g; };
+    return g.len(o && o.l || 0.1); };
+
+  /* ---------------- the plunger launcher of a pinball table: +y is the way the ball goes ----------------
+     the ball rests with its centre at the origin; .pull(d) draws the plunger back d metres; .r = ball radius */
+  A3.plunger = (K, o) => {
+    o = Object.assign({ r: 0.015, free: 0.20 }, o); const g = K.group(o), r = o.r, zr = -r - 0.004, yb = -r - 0.012 - o.free;
+    [-1, 1].forEach(w => K.rod([w * 0.0095, yb - 0.004, -r * 0.92 - 0.001], [w * 0.0095, 0.045, -r * 0.92 - 0.001], 0.003, 'chrome', { in: g }));
+    K.box([0.052, o.free + 0.085, 0.009], 'wood', { in: g, at: [0, (yb + 0.045) / 2, zr - 0.008], bevel: 0.0015 });
+    K.box([0.044, 0.010, 0.050], 'aluminium', { in: g, at: [0, yb - 0.005, -0.001], bevel: 0.0015 }); K.cyl(0.0085, 0.006, 'brass', { in: g, at: [0, yb - 0.010, 0], dir: [0, -1, 0] }); [-1, 1].forEach(w => K.box([0.006, 0.030, 0.016], 'aluminium', { in: g, at: [w * 0.021, 0.026, -r * 0.7], bevel: 0.001 }));
+    const mv = K.group({ in: g }), rod = K.rod([0, -r - 0.012, 0], [0, yb - 0.030, 0], 0.0036, 'chrome', { in: mv }); K.cyl(0.0125, 0.007, 'rubber', { in: mv, at: [0, -r - 0.0075, 0], dir: [0, 1, 0] }); K.cyl(0.0125, 0.005, 'aluminium', { in: mv, at: [0, -r - 0.0125, 0], dir: [0, 1, 0] });
+    K.lathe([[0, 0], [0.006, 0], [0.008, 0.004], [0.0145, 0.010], [0.0165, 0.018], [0.0145, 0.026], [0.007, 0.031], [0, 0.032]], 'gloss', { in: mv, at: [0, yb - 0.028, 0], dir: [0, -1, 0], m: { color: '#1F2530' } });
+    const sp = A3.spring(K, 0.0105, 0.0012, 17, { in: g, at: [0, yb, 0], rot: [-Math.PI / 2, 0, 0] });
+    // the pull, printed beside the rod
+    const sc = K.screen(0.012, o.free, { in: g, at: [0.0195, yb + o.free / 2, zr - 0.0032], px: 64, lit: false }); sc.paint('s', (x, W, H) => { x.fillStyle = '#F3EFE2'; x.fillRect(0, 0, W, H); x.fillStyle = '#20262F'; const n = Math.round(o.free * 100); for (let i = 0; i <= n; i++) x.fillRect(0, H - i / n * H - 1, W * (i % 5 ? 0.4 : 0.85), 2); });
+    g.knob = [0, yb - 0.045, 0]; g.pull = d => { mv.position.y = -d; sp.len(o.free - d); return g; }; g.pull(0); return g;
+  };
+  /* a light gate: a U-shaped frame the ball flies through, with a lamp that blinks when the beam is cut. The beam crosses at z = 0 */
+  A3.gate = (K, o) => { o = Object.assign({ w: 0.054, up: 0.020, down: 0.045 }, o); const g = K.group(o), m = K.mat('plastic', { color: '#20252E', roughness: 0.5 }); [-1, 1].forEach(s => K.box([0.010, 0.013, o.up + o.down], m, { in: g, at: [s * o.w / 2, 0, (o.up - o.down) / 2], bevel: 0.0015 })); K.box([o.w + 0.010, 0.013, 0.008], m, { in: g, at: [0, 0, -o.down + 0.004], bevel: 0.0015 });
+    const b = K.beam('#FF3B30', 0.0007, { in: g }); b.set([-o.w / 2 + 0.005, 0, 0], [o.w / 2 - 0.005, 0, 0]); const l = K.sphere(0.0026, K.mat('gloss', { color: '#3A0B0B', emissive: '#FF2A1E', emissiveIntensity: 0.2 }), { in: g, at: [o.w / 2, 0, o.up + 0.001] }); g.cut = on => { l.material.emissiveIntensity = on ? 3 : 0.2; b.power(on ? 0.1 : 0.8); }; g.cut(false); return g; };
+  /* a low-friction bench cart: 16 cm, four wheels in ball races, a tray for slabs. Rolls along x. .roll(x) */
+  A3.cart = (K, o) => {
+    o = Object.assign({ colour: '#2C6BB0', l: 0.16, w: 0.075, wr: 0.0125 }, o); const g = K.group(o), { l, w, wr } = o, zb = wr * 1.35;
+    K.box([l, w, 0.014], 'gloss', { in: g, at: [0, 0, zb + 0.007], m: { color: o.colour, roughness: 0.32 }, bevel: 0.0035 }); K.box([l * 0.72, w * 0.70, 0.004], 'aluminium', { in: g, at: [0, 0, zb + 0.0155], bevel: 0.001 }); [-1, 1].forEach(s => K.box([0.007, w * 0.94, 0.028], 'plastic', { in: g, at: [s * (l / 2 - 0.004), 0, zb + 0.013], m: { color: '#262D38' }, bevel: 0.0015 })); [-1, 1].forEach(s => K.cyl(0.0022, 0.004, 'chrome', { in: g, at: [s * l * 0.30, 0, zb + 0.0165] }));
+    const W = []; [-1, 1].forEach(a => [-1, 1].forEach(b => { const q = K.group({ in: g, at: [a * l * 0.33, b * (w / 2 - 0.006), wr] }); q.rotation.x = -b * Math.PI / 2; const s = K.group({ in: q }); K.lathe([[0.003, -0.004], [wr, -0.004], [wr, 0.003], [wr * 0.82, 0.0042], [wr * 0.75, 0.002], [0.004, 0.002], [0.0035, 0.0045], [0, 0.0045]], 'plastic', { in: s, seg: 32, m: { color: '#E9E6DE' } }); for (let i = 0; i < 3; i++) K.box([wr * 1.3, 0.0016, 0.0006], 'plastic', { in: s, at: [0, 0, 0.0024], rot: [0, 0, i * Math.PI / 3], bevel: 0, m: { color: '#4A5565' } }); s._w = b; W.push(s); }));
+    g.top = zb + 0.0175; g.roll = x => W.forEach(s => { s.rotation.z = -s._w * x / wr; }); g.keep = K.keep(K.group({ in: g, at: [0, 0, zb + 0.01] }), l, w, 0.05); return g;
+  };
+  /* an extruded aluminium track along x from 0 to len with two grooves, a printed scale on its near side and levelling feet; its running surface is z = 0 */
+  A3.track = (K, len, o) => { o = Object.assign({ w: 0.095, h: 0.026 }, o); const g = K.group(o), { w, h } = o; K.box([len, w, h * 0.55], 'aluminium', { in: g, at: [len / 2, 0, -h * 0.275 - 0.0005], bevel: 0.001 }); [-1, 1].forEach(s => { K.box([len, 0.006, h], 'aluminium', { in: g, at: [len / 2, s * (w / 2 - 0.003), -h / 2 + 0.0035], bevel: 0.001 }); });
+    const sc = K.screen(len, 0.016, { in: g, at: [len / 2, -w / 2 - 0.0004, -h / 2 + 0.0035], rot: [Math.PI / 2, 0, 0], px: Math.min(4096, Math.round(len * 1600)), lit: false }); sc.paint('t', (x, W, H) => { x.fillStyle = '#F5D55A'; x.fillRect(0, 0, W, H); x.fillStyle = '#1B1F27'; x.textAlign = 'center'; x.textBaseline = 'bottom'; x.font = '700 ' + H * 0.62 + 'px ' + F; const n = Math.round(len * 100), px = W / n; for (let i = 0; i <= n; i++) x.fillRect(i * px - (i % 10 ? 0.8 : 1.6), 0, i % 10 ? 1.6 : 3.2, H * (i % 10 ? i % 5 ? 0.16 : 0.26 : 0.32)); const e = o.every || 20; for (let i = e; i < n; i += e) x.fillText(i + (i === e ? ' cm' : ''), i * px, H * 1.0); });
+    [0.08, len - 0.08].forEach(x => { K.box([0.022, w + 0.05, 0.010], 'castIron', { in: g, at: [x, 0, -h - 0.004], bevel: 0.002 }); [-1, 1].forEach(s => K.cyl(0.009, o.foot || 0.012, 'rubber', { in: g, at: [x, s * (w / 2 + 0.014), -h - 0.009 - (o.foot || 0.012)] })); }); g.floor = -h - 0.009 - (o.foot || 0.012); return g; };
 })();
