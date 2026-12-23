@@ -600,6 +600,18 @@ describe("8C — the labs as a student plays them", () => {
     const s = M.stoneStart({}); let end = -1; while (s.t < 3) { M.stoneStep(s, { push: 40, floor: "ice" }, 1e-4, null); expect(s.gap).toBeGreaterThanOrEqual(0); if (end < 0 && s.left !== null && s.left > 0 && s.touches === 1 && s.t > 1.7) end = s.gap; }
     expect(end).toBeGreaterThanOrEqual(0); expect(end).toBeLessThan(2e-5);
   });
+  /* a click on the deck, as the engine does it: a select starts the lab again unless it says it need not */
+  const click = (lab: Lab, S: State, key: string, value: unknown) => { const it = (lab as unknown as { controls: { items: { key: string; type?: string; restructure?: boolean; display?: boolean }[] }[] }).controls.flatMap((g) => g.items).find((i) => i.key === key); if (!it) throw new Error("no control " + key); S.p[key] = value; if (it.restructure || (it.type === "select" && !(it.display || it.restructure === false))) lab.setup(S); };
+  it("8C-3: the tower’s claim can be proved by clicking: the pins stay when the planet or the load is changed", () => {
+    const lab = labOf("g8c-gravity-fields"), X = V as unknown as { judgePins: (q: unknown, c: string) => { ok: boolean } };
+    for (const [claim, key, value] of [["planet", "planet", 2], ["load", "load", 5]] as const) { const S = start(lab, { ...lab.params, setup: "massdistance", h: 400 }); run(lab, S, 14); lab.onDrag(S, { id: "pin", phase: "start", x: 0, y: 0, dx: 0, dy: 0 }); lab.onDrag(S, { id: "pin", phase: "end", x: 0, y: 0, dx: 0, dy: 0 }); click(lab, S, "claim", claim); click(lab, S, key, value); run(lab, S, 1); lab.onDrag(S, { id: "pin", phase: "start", x: 0, y: 0, dx: 0, dy: 0 }); lab.onDrag(S, { id: "pin", phase: "end", x: 0, y: 0, dx: 0, dy: 0 }); expect(X.judgePins(S.pins2, claim).ok, claim).toBe(true); }
+  });
+  it("8C-3: the second star agrees, the museum’s nights add up, and the sea’s pins are read again by the other sensor", () => {
+    const lab = labOf("g8c-gravity-fields"), X = V as unknown as { judgeCentre: (q: unknown, c: string) => { ok: boolean; also: string | null } };
+    const A = start(lab, { ...lab.params, setup: "apply", where5: "galaxy", M5: 4.3 }); run(lab, A, 4); click(lab, A, "star", "S55"); run(lab, A, 4); click(lab, A, "claim5", "unseen"); const J = X.judgeCentre(A.ev5, "unseen"); expect(J.ok).toBe(true); expect(J.also).toBe(null);
+    const B = start(lab, { ...lab.params, setup: "evidence" }); run(lab, B, 12); const nights = () => (B.gh as { nights: unknown[] }).nights.length, n0 = nights(); expect(n0).toBeGreaterThan(0); click(lab, B, "air8", "out"); run(lab, B, 12); expect(nights()).toBe(n0 + 1); click(lab, B, "cover", "mesh"); run(lab, B, 12); expect(nights()).toBeGreaterThanOrEqual(n0 + 1);
+    const C = start(lab, { ...lab.params, setup: "map" }); run(lab, C, 16); const pins = (C.pins7 as unknown[]).length; expect(pins).toBeGreaterThan(8); click(lab, C, "sensor", "grav"); run(lab, C, 1); expect((C.pins7 as unknown[]).length).toBeGreaterThanOrEqual(pins);
+  });
   for (const id of ["g8c-electric-force", "g8c-magnets", "g8c-gravity-fields"]) it(id + ": every “Try this” runs with real numbers, and its prediction has an answer on offer", () => {
     const lab = labOf(id);
     for (const q of lab.presets) {

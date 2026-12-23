@@ -58,6 +58,9 @@
   // a late handful: n stones, at rest, sprinkled round a place. Returns how many there was room for
   function addHandful(s, x, y, z, n) { const r = s.rand, k = Math.min(n, RUB.max - s.n), w = 0.02 + 0.05 * Math.cbrt(k / 50); for (let i = 0; i < k; i++) { let a, b, c; do { a = 2 * r() - 1; b = 2 * r() - 1; c = 2 * r() - 1; } while (a * a + b * b + c * c > 1); put(s, x + a * w, y + b * w, z + c * w, 0, 0, 0); } stats(s); return k; }
 
+  // a hand swings the cloud round its upright axis: turns = how far it moved; one full turn adds as much spin as a stir of 60 %
+  function stirBy(s, turns) { const w = turns * 0.6 * sqrt(2 * s.gm); for (let k = 0; k < s.live.length; k++) { const i = s.live[k], c = 1 / Math.max(1, sqrt(s.X[i] * s.X[i] + s.Z[i] * s.Z[i])); s.U[i] -= w * s.Z[i] * c; s.W[i] += w * s.X[i] * c; } return s; }
+
   const NN = 12000, KID = new Int32Array(NN * 8), NM = new Float64Array(NN), NX = new Float64Array(NN), NY = new Float64Array(NN), NZ = new Float64Array(NN), NS = new Float64Array(NN), UP = new Int32Array(NN), STK = new Int32Array(4096);
   let TREE = null;
   function newNode(k, size, up) { NM[k] = NX[k] = NY[k] = NZ[k] = 0; NS[k] = size; UP[k] = up; const o = k * 8; for (let i = 0; i < 8; i++) KID[o + i] = -1; }
@@ -396,7 +399,7 @@
   ];
 
   window.G8C_M3 = {
-    GN, GM, RE, AU, YR, rng, MATS, RUB, rubbleStart, rubbleStep, rubbleSums, addHandful, pullsOn, fallTime,
+    GN, GM, RE, AU, YR, rng, MATS, RUB, rubbleStart, rubbleStep, rubbleSums, addHandful, stirBy, pullsOn, fallTime,
     gAt, scaleReading, stationSpeed, cabinStart, cabinStep, judgePins, CAV, BIG, cavPull, cavStart, cavStep, PULLS, grams,
     WORLDS, weigh, springScale, kgFor, balanceRead, cartPeriod, cartStart, cartStep, shove,
     orbitStart, orbitStep, S2, STARS, starAt, starYear, dots, fitPath, auOf, lightHours, judgeCentre,
