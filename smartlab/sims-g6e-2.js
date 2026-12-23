@@ -6,1223 +6,1094 @@
     currents; E2.5 Temperature, salinity and density in ocean water; E2.6 Heat
     redistribution: one combined model)
 
-   Six benches, each a real computation:
-     convection — a glass tank of water on a hot plate, ice at the other end:
-                  the Boussinesq equations (vorticity, stream function,
-                  temperature) solved on a 65 × 25 grid, water's real density
-                  from the UNESCO equation (densest at 4 °C), permanganate dye
-                  carried by the computed flow;
-     cells      — the Hadley cell's width from Held & Hou (1980),
-                  φ_H = √(5gHΔ/3Ω²a²), the cells that fit between it and the
-                  pole, the winds the turning Earth makes of their flow, air
-                  parcels carried round a globe;
-     coriolis   — a puck on a turntable: a straight line in the room, a curve
-                  on the disc, computed exactly; Rossby numbers for a sink,
-                  a tornado, a hurricane and an ocean;
-     currents   — Stommel's (1948) wind-driven ocean: R∇²ψ + βψx = curl τ/ρ,
-                  solved exactly; the Gulf Stream appears on the west side only
-                  when β ≠ 0; Sverdrup's transport;
-     density    — seawater density from the UNESCO 1981 equation of state; a
-                  lock-exchange tank where the denser water runs under the
-                  lighter at Benjamin's ½√(g′H);
-     heat       — a diffusive energy-balance model (North 1975) of the whole
-                  planet: what the air and sea carry poleward, and the world
-                  without them.
-   Registration and every model load without a page (the tests run them in a
-   bare VM); only the drawing uses window.EARTH, R3, MEAS, G6E and KITMS.
+   Heat makes a loop in a tank; a planet has loops too, and its spin breaks and
+   bends them; a turning floor shows why; wind drives the sea round between its
+   coasts; salt and cold sink it; and together, wind and sea keep the planet
+   liveable. The model (first part) runs without a page: the tests load it in a
+   bare VM. The stages (second part) are drawn in GL3 with a3-g6e.js and the
+   sky, sea and clouds of a3-g6d.js.
    ============================================================ */
 (function (L) {
   'use strict';
-  const { clamp, TAU, Camera } = L;
-  const kit = () => window.KITMS, ART = () => window.G6E, MEAS = () => window.MEAS;
-  function rng(seed) { let s = (seed >>> 0) || 1; return () => { s ^= s << 13; s ^= s >>> 17; s ^= s << 5; return ((s >>> 0) % 1000003 + 0.5) / 1000003.5; }; }
-  const G = 9.81, OMEGA = 7.2921e-5, A_E = 6.371e6, RHO_C = 4.18e6;
+  const { TAU, Camera } = L;
+  const kit = () => window.KITMS, A3 = () => window.A3_6E, D3 = () => window.A3_6D;
+  const clamp = (v, a, b) => v < a ? a : v > b ? b : v, lerp = (a, b, t) => a + (b - a) * t;
 
   /* ============================================================
-     1. SEAWATER — UNESCO (1981) one-atmosphere equation of state, EOS-80.
-     ρ(S, T) in kg/m³, S in g/kg (PSU), T in °C. Checks: ρ(35, 25) = 1023.343,
-     fresh water densest at 3.98 °C, 999.975. Freezing point (Millero 1978).
+     6E-2  Circulation of Air and Ocean: the model alone (no drawing, no page, no clock, no chance).
+     SI units inside; seeded noise only. [law] = physics with published constants; [est.] = an estimate, said so.
+     1 tank (convection)  2 loops of a planet  3 turning floor, sink, storm
+     4 wind-driven ocean  5 sea water and the gate  6 the planet's heat  7 answers to the predictions
      ============================================================ */
-  function rhoSW(S, T) {
-    const rw = 999.842594 + 6.793952e-2 * T - 9.095290e-3 * T * T + 1.001685e-4 * T ** 3 - 1.120083e-6 * T ** 4 + 6.536332e-9 * T ** 5;
-    if (!S) return rw;
-    const a = 8.24493e-1 - 4.0899e-3 * T + 7.6438e-5 * T * T - 8.2467e-7 * T ** 3 + 5.3875e-9 * T ** 4;
-    const b = -5.72466e-3 + 1.0227e-4 * T - 1.6546e-6 * T * T;
-    return rw + a * S + b * Math.pow(S, 1.5) + 4.8314e-4 * S * S;
-  }
-  const freezeT = S => -0.0575 * S + 1.710523e-3 * Math.pow(S, 1.5) - 2.154996e-4 * S * S;
-  /* a gravity current let go from a lock: each front runs at ½√(g′H) (Benjamin 1968; Shin et al. 2004) */
-  const lockSpeed = (rho1, rho2, H) => 0.5 * Math.sqrt(G * Math.abs(rho1 - rho2) / Math.min(rho1, rho2) * H);
-
-  /* ============================================================
-     2. THE CONVECTION TANK
-     A 40 × 15 cm slice of water, 10 cm front to back. Vorticity ω, stream
-     function ψ (∇²ψ = −ω), temperature T:
-       ∂T/∂t + u·∇T = κ∇²T + heating − cooling
-       ∂ω/∂t + u·∇ω = ν∇²ω + ∂b/∂x,   b = −g(ρ(T) − ρ₀)/ρ₀
-     No-slip glass walls (Thom's wall vorticity), a free surface; the hot
-     plate puts its power into the water over it; the ice takes heat at
-     h = 300 W/m²K and melts at 334 J/g; the surface loses to the room at
-     8 W/m²K. On a 6 mm grid the eddies smaller than a cell are mixed: ν and κ
-     are 1.2 × 10⁻⁵ m²/s for water (twelve times the molecular ν), ten times
-     that for syrup. Upwind advection, SOR for ψ.
-     ============================================================ */
-  const TK = { L: 0.40, H: 0.15, D: 0.10, NX: 65, NY: 25, ROOM: 20, ICE0: 75 };
-  TK.dx = TK.L / (TK.NX - 1); TK.dy = TK.H / (TK.NY - 1);
-  const FLUID = { water: { nu: 1.2e-5, name: 'water' }, syrup: { nu: 1.2e-4, name: 'sugar syrup' } };
-  function convStart(p) {
-    const N = TK.NX * TK.NY, C = { T: new Float64Array(N).fill(p.waterT), w: new Float64Array(N), s: new Float64Array(N), u: new Float64Array(N), v: new Float64Array(N),
-      t: 0, ice: p.ice ? TK.ICE0 : 0, heatIn: 0, rho0: rhoSW(0, p.waterT), dye: [], rel: 0, r: rng(7 + Math.round(p.power)), umax: 0 };
-    return C;
-  }
-  const IX = (i, j) => j * TK.NX + i;
-  function heaterSpan(p) { return p.heatAt === 'middle' ? [0.14, 0.26] : [0.02, 0.14]; }
-  function convStep(C, dt, p) {
-    const { NX, NY, dx, dy } = TK, T = C.T, w = C.w, s = C.s, u = C.u, v = C.v, nu = FLUID[p.fluid].nu, ka = nu;
-    // velocities from the stream function
-    let um = 0;
-    for (let j = 1; j < NY - 1; j++) for (let i = 1; i < NX - 1; i++) {
-      const k = IX(i, j);
-      u[k] = (s[k + NX] - s[k - NX]) / (2 * dy); v[k] = -(s[k + 1] - s[k - 1]) / (2 * dx);
-      const sp = Math.hypot(u[k], v[k]); if (sp > um) um = sp;
+  const M2 = (function () {
+    'use strict';
+    const G = 9.81, PI = Math.PI, TAU = 2 * PI, DEG = PI / 180;
+    const OMEGA = 7.2921e-5, A_E = 6.371e6, YEAR = 3.156e7, DAY = 86400;
+    const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+    function rng(seed) { let s = (seed >>> 0) || 1; return () => { s ^= s << 13; s ^= s >>> 17; s ^= s << 5; return ((s >>> 0) % 1000003 + 0.5) / 1000003.5; }; }
+  
+    /* ---------- sea water -------------------------------------------------
+       One-atmosphere equation of state EOS-80 (UNESCO 1981; Millero & Poisson 1981), kg/m3, S g/kg, T degC,
+       fitted for 0-42 g/kg and -2..40 degC. Freezing point: Millero 1978 (4-40 g/kg). [law] */
+    function rhoSW(S, T) {
+      const rw = 999.842594 + T * (6.793952e-2 + T * (-9.095290e-3 + T * (1.001685e-4 + T * (-1.120083e-6 + T * 6.536332e-9))));
+      if (!(S > 0)) return rw;
+      return rw + S * (0.824493 + T * (-4.0899e-3 + T * (7.6438e-5 + T * (-8.2467e-7 + T * 5.3875e-9))))
+        + S * Math.sqrt(S) * (-5.72466e-3 + T * (1.0227e-4 - 1.6546e-6 * T)) + 4.8314e-4 * S * S;
     }
-    C.umax = um;
-    const Tn = new Float64Array(T), wn = new Float64Array(w), RH = C.RH || (C.RH = new Float64Array(T.length));
-    for (let k = 0; k < T.length; k++) RH[k] = rhoSW(0, T[k]);
-    const [h0, h1] = heaterSpan(p), nh = Math.max(1, Math.round((h1 - h0) / dx));
-    const qCell = p.power / nh / (RHO_C * dx * dy * TK.D);                  // K/s in each cell over the plate
-    const iceArea = C.ice > 0 ? Math.pow(C.ice / TK.ICE0, 2 / 3) : 0, iceX = TK.L - 0.11;
-    let iceQ = 0;
-    for (let j = 1; j < NY - 1; j++) for (let i = 1; i < NX - 1; i++) {
-      const k = IX(i, j), uu = u[k], vv = v[k];
-      const Tx = uu > 0 ? (T[k] - T[k - 1]) / dx : (T[k + 1] - T[k]) / dx, Ty = vv > 0 ? (T[k] - T[k - NX]) / dy : (T[k + NX] - T[k]) / dy;
-      const lapT = (T[k + 1] - 2 * T[k] + T[k - 1]) / (dx * dx) + (T[k + NX] - 2 * T[k] + T[k - NX]) / (dy * dy);
-      let src = 0;
-      const x = i * dx;
-      if (j === 1 && x >= h0 && x <= h1) src += qCell;
-      if (j === NY - 2) {
-        src -= 8 * (T[k] - TK.ROOM) / (RHO_C * dy);
-        if (iceArea > 0 && x >= iceX && x <= iceX + 0.09) { const q = 300 * iceArea * Math.max(0, T[k]) / (RHO_C * dy); src -= q; iceQ += q * RHO_C * dx * dy * TK.D; }
+    const freezeT = S => (S > 0 ? -0.0575 * S + 1.710523e-3 * S * Math.sqrt(S) - 2.154996e-4 * S * S : 0);
+    const bottle = (S, T) => rhoSW(S, T);                       // grams in one litre (1 kg/m3 = 1 g/L)
+  
+    /* ---------- a box of moving water (used by the tank and by the gate) ----
+       2-D Boussinesq flow, u on the upright faces, w on the level faces, everything else in the cells.
+       Transport in flux form with van Leer's limiter (nothing is made or lost, no false extremes); pressure
+       found exactly each step (cosine transform along x, tridiagonal in z), so the flow neither gathers nor
+       thins. Glass floor and ends hold the water still; the surface is free. Eddies smaller than a cell:
+       Smagorinsky, coefficient 0.17, which is nought where the water is still. Drag of the front and back glass 12 nu/W2. */
+    function box(nx, nz, L, H, W) {
+      const N = nx * nz, B = { nx, nz, L, H, W, dx: L / nx, dz: H / nz, u: new Float64Array((nx + 1) * nz), w: new Float64Array(nx * (nz + 1)),
+        u2: new Float64Array((nx + 1) * nz), w2: new Float64Array(nx * (nz + 1)), b: new Float64Array(N), nuT: new Float64Array(N), r: new Float64Array(N), h: new Float64Array(N),
+        flux: new Float64Array(N), cos: new Float64Array(nx * nx), tc: new Float64Array(N), td: new Float64Array(N), umax: 0, nuMax: 0 };
+      for (let k = 0; k < nx; k++) for (let i = 0; i < nx; i++) B.cos[k * nx + i] = Math.cos(PI * k * (i + 0.5) / nx);
+      const z2 = 1 / (B.dz * B.dz);
+      for (let k = 0; k < nx; k++) {
+        const lam = 2 * (Math.cos(PI * k / nx) - 1) / (B.dx * B.dx);
+        for (let j = 0; j < nz; j++) {                                          // Thomas factors, one set for each wave k
+          let d = lam - (j > 0 ? z2 : 0) - (j < nz - 1 ? z2 : 0); if (k === 0 && j === 0) d -= z2;   // k = 0: pin the free constant
+          const den = d - (j > 0 ? z2 * B.tc[(j - 1) * nx + k] : 0);
+          B.td[j * nx + k] = 1 / den; B.tc[j * nx + k] = j < nz - 1 ? z2 / den : 0;
+        }
       }
-      Tn[k] = T[k] + dt * (-uu * Tx - vv * Ty + ka * lapT + src);
-      const wx = uu > 0 ? (w[k] - w[k - 1]) / dx : (w[k + 1] - w[k]) / dx, wy = vv > 0 ? (w[k] - w[k - NX]) / dy : (w[k + NX] - w[k]) / dy;
-      const lapW = (w[k + 1] - 2 * w[k] + w[k - 1]) / (dx * dx) + (w[k + NX] - 2 * w[k] + w[k - NX]) / (dy * dy);
-      const bx = -G * (RH[k + 1] - RH[k - 1]) / (2 * dx * C.rho0);
-      wn[k] = w[k] + dt * (-uu * wx - vv * wy + nu * lapW + bx);
+      return B;
     }
-    // insulated walls for heat
-    for (let i = 0; i < NX; i++) { Tn[IX(i, 0)] = Tn[IX(i, 1)]; Tn[IX(i, NY - 1)] = Tn[IX(i, NY - 2)]; }
-    for (let j = 0; j < NY; j++) { Tn[IX(0, j)] = Tn[IX(1, j)]; Tn[IX(NX - 1, j)] = Tn[IX(NX - 2, j)]; }
-    C.T = Tn; C.w = wn;
-    C.heatIn += p.power * dt;
-    if (C.ice > 0) C.ice = Math.max(0, C.ice - iceQ * dt / 334);
-    // ψ from ω (SOR), ψ = 0 on every wall
-    const W = C.w, S = C.s, om = 1.7, cx = 1 / (dx * dx), cy = 1 / (dy * dy), cc = 2 * (cx + cy);
-    for (let it = 0; it < 22; it++) for (let j = 1; j < NY - 1; j++) for (let i = 1; i < NX - 1; i++) {
-      const k = IX(i, j), ns = ((S[k + 1] + S[k - 1]) * cx + (S[k + NX] + S[k - NX]) * cy + W[k]) / cc;
-      S[k] += om * (ns - S[k]);
+    const CW = 0.03;                                                            // rubbing on the front and back glass: a flat plate at Re about 2000 (Blasius, 1.328/sqrt Re)
+    /* what crosses a face between b and c (a before, d after), speed v, Courant number k */
+    function face(v, k, a, b, c, d) {
+      const e = c - b;
+      if (v >= 0) { const q = b - a, m = q * e; return v * (m > 0 ? b + (1 - k) * m / (q + e) : b); }
+      const q = d - c, m = q * e; return v * (m > 0 ? c - (1 + k) * m / (q + e) : c);
     }
-    // wall vorticity: no-slip glass on the floor and the ends (Thom), a free surface on top
-    for (let i = 1; i < NX - 1; i++) { W[IX(i, 0)] = -2 * S[IX(i, 1)] / (dy * dy); W[IX(i, NY - 1)] = 0; }
-    for (let j = 1; j < NY - 1; j++) { W[IX(0, j)] = -2 * S[IX(1, j)] / (dx * dx); W[IX(NX - 1, j)] = -2 * S[IX(NX - 2, j)] / (dx * dx); }
-    C.t += dt;
-  }
-  /* one step of the class's clock, cut into steps the grid can take stably (diffusion and flow) */
-  function convAdvance(C, dt, p) {
-    const lim = Math.min(0.25, 0.2 * TK.dx * TK.dx / FLUID[p.fluid].nu, 0.5 * TK.dx / Math.max(1e-4, C.umax));
-    let left = dt; while (left > 1e-9) { const h = Math.min(lim, left); convStep(C, h, p); dyeStep(C, h, p); left -= h; }
-  }
-  function velAt(C, x, y) {
-    const { NX, NY, dx, dy } = TK, fi = clamp(x / dx, 1, NX - 2.001), fj = clamp(y / dy, 1, NY - 2.001), i = Math.floor(fi), j = Math.floor(fj), a = fi - i, b = fj - j;
-    const f = A => (A[IX(i, j)] * (1 - a) + A[IX(i + 1, j)] * a) * (1 - b) + (A[IX(i, j + 1)] * (1 - a) + A[IX(i + 1, j + 1)] * a) * b;
-    return [f(C.u), f(C.v)];
-  }
-  const tempAt = (C, x, y) => { const i = clamp(Math.round(x / TK.dx), 0, TK.NX - 1), j = clamp(Math.round(y / TK.dy), 0, TK.NY - 1); return C.T[IX(i, j)]; };
-  function dyeStep(C, dt, p) {
-    const r = C.r;
-    // the crystal of permanganate dissolves for the first minute, at the bottom by the heater
-    const cx = (heaterSpan(p)[0] + heaterSpan(p)[1]) / 2 + 0.03;
-    if (C.t < 60 && C.dye.length < 700) { C.rel += dt * 10; while (C.rel >= 1) { C.rel -= 1; C.dye.push({ x: cx + (r() - 0.5) * 0.01, y: 0.004 + r() * 0.004, z: (r() - 0.5) * 0.06, age: 0 }); } }
-    const dd = Math.sqrt(2 * 2e-6 * dt);
-    C.dye.forEach(d => {
-      const V = velAt(C, d.x, d.y);
-      d.x = clamp(d.x + V[0] * dt + (r() - 0.5) * 3.4 * dd, 0.003, TK.L - 0.003);
-      d.y = clamp(d.y + V[1] * dt + (r() - 0.5) * 3.4 * dd, 0.003, TK.H - 0.003);
-      d.age += dt;
-    });
-  }
-  /* the experiment run to a near-steady state: what a class would measure after 5 minutes */
-  const SCACHE = {};
-  function convRun(p, secs) {
-    const key = [p.power, p.ice, p.heatAt, p.fluid, p.waterT, secs].join('|');
-    if (SCACHE[key]) return SCACHE[key];
-    const C = convStart(p);
-    let um = 0;
-    const lim = Math.min(0.25, 0.2 * TK.dx * TK.dx / FLUID[p.fluid].nu);
-    while (C.t < secs) { convStep(C, Math.min(lim, 0.5 * TK.dx / Math.max(1e-4, C.umax)), p); if (C.t > secs * 0.6) um = Math.max(um, C.umax); }
-    const out = { umax: um, Tl: tempAt(C, 0.05, 0.12), Tr: tempAt(C, TK.L - 0.05, 0.12), Tb: tempAt(C, TK.L / 2, 0.02), Tt: tempAt(C, TK.L / 2, 0.13), ice: C.ice };
-    const ks = Object.keys(SCACHE); if (ks.length > 60) delete SCACHE[ks[0]];
-    return (SCACHE[key] = out);
-  }
-  /* the Rayleigh number with water's molecular ν and κ: gαΔT·H³/(νκ) */
-  const alphaW = T => -(rhoSW(0, T + 0.5) - rhoSW(0, T - 0.5)) / rhoSW(0, T);
-  const rayleigh = (dT, T) => G * Math.abs(alphaW(T)) * dT * Math.pow(TK.H, 3) / (1.0e-6 * 1.43e-7);
-
-  /* ============================================================
-     3. THE GLOBAL CELLS
-     Held & Hou (1980): an angular-momentum-conserving Hadley cell reaches
-       φ_H = √(5 g H Δ_H / (3 Ω² a²)),   H = 10 km, Δ_H = ΔT/288 K
-     — 28.8° for Earth with ΔT = 96 K. Between it and the pole fit
-     n = round(90°/φ_H) cells, alternately direct (rising on the warm side)
-     and indirect. Air moving toward the equator is turned west by the
-     Coriolis effect (easterly trades), air moving poleward east
-     (westerlies): the surface wind of each cell. Upper-air wind of the
-     Hadley cell: u_M = Ωa sin²φ / cos φ. The pattern follows the Sun a third
-     of its latitude.
-     ============================================================ */
-  function hadleyLat(dayH, dT) {
-    const Om = TAU / (dayH * 3600) * (dayH === 24 ? 1.00274 : 1), D = dT / 288;
-    return Math.sqrt(5 / 3 * G * 1e4 * D / (Om * Om * A_E * A_E)) * 180 / Math.PI;
-  }
-  function cellsOf(p) {
-    const phH = hadleyLat(p.dayH, p.dT), shift = 0.35 * p.sunLat;
-    const n = clamp(Math.round(90 / Math.min(90, phH)), 1, 8), out = [];
-    // north and south, from the equator (shifted toward the summer hemisphere) to each pole
-    [1, -1].forEach(h => {
-      const bounds = [shift];
-      const first = Math.min(90, phH + h * shift * 0.5) , e = h > 0 ? clamp(shift + first, shift + 5, 90) : clamp(shift - first, -90, shift - 5);
-      bounds.push(e);
-      for (let k = 1; k < n; k++) bounds.push(e + (h * 90 - e) * k / (n - 1));
-      for (let k = 0; k < n; k++) {
-        const a = bounds[k], b = bounds[k + 1]; if (Math.abs(b - a) < 0.5) continue;
-        out.push({ a: Math.min(a, b), b: Math.max(a, b), k, h, direct: k % 2 === 0, name: n === 1 ? 'one cell' : k === 0 ? 'Hadley' : (n === 3 && k === 1) ? 'Ferrel' : (n === 3 && k === 2) ? 'Polar' : '' });
+    function solveP(B) {                                                        // B.r (div) -> B.r (pressure)
+      const { nx, nz, r, h, cos, tc, td } = B, half = nx >> 1, z2 = 1 / (B.dz * B.dz);
+      for (let j = 0; j < nz; j++) {
+        const o = j * nx;
+        for (let i = 0; i < half; i++) { const a = r[o + i], b = r[o + nx - 1 - i]; r[o + i] = a + b; r[o + nx - 1 - i] = a - b; }
+        for (let k = 0; k < nx; k++) { let s = 0; const c = k * nx; if (k & 1) for (let i = 0; i < half; i++) s += r[o + nx - 1 - i] * cos[c + i]; else for (let i = 0; i < half; i++) s += r[o + i] * cos[c + i]; h[o + k] = s * (k ? 2 : 1) / nx; }
       }
-    });
-    return { phH, n, shift, cells: out };
-  }
-  /* surface wind (u east, v north) in m/s at a latitude */
-  function surfaceWind(CF, lat, dT) {
-    const c = CF.cells.find(q => lat >= q.a && lat <= q.b); if (!c) return [0, 0];
-    const f = Math.sin(Math.PI * (lat - c.a) / (c.b - c.a)), amp = 7 * Math.min(1.6, dT / 96);
-    // flow along the surface toward the equator in direct cells, toward the pole in indirect ones
-    const toPole = c.direct ? -1 : 1, v = toPole * c.h * amp * 0.35 * f;
-    const sinl = Math.sin(lat * Math.PI / 180), u = (CF.n === 1 ? 0.25 : 1) * (c.direct ? -1 : 1) * amp * f * Math.min(1, Math.abs(sinl) * 4 + 0.15);
-    return [u, v];
-  }
-  const uM = (Om, lat) => { const r = lat * Math.PI / 180; return Om * A_E * Math.sin(r) ** 2 / Math.cos(r); };
-  const coriolisF = lat => 2 * OMEGA * Math.sin(lat * Math.PI / 180);
-
-  /* ============================================================
-     4. THE TURNTABLE — exact kinematics. A puck slides without friction in
-     a straight line at speed v across a disc turning at Ω. On the disc its
-     position is the room position turned back by Ωt; drawn there, the
-     straight path is a curve bending to the right when the disc turns
-     anticlockwise (as the Northern Hemisphere does, seen from above).
-     ============================================================ */
-  const TT = { R: 0.30 };
-  function puckAt(p, t) {
-    const Om = (p.sense === 'cw' ? -1 : 1) * p.rpm * TAU / 60, a = p.aim * Math.PI / 180;
-    const x0 = -TT.R * 0.95, y0 = 0, x = x0 + p.speed * Math.cos(a) * t, y = y0 + p.speed * Math.sin(a) * t;
-    const ca = Math.cos(-Om * t), sa = Math.sin(-Om * t);
-    return { room: [x, y], disc: [x * ca - y * sa, x * sa + y * ca], on: x * x + y * y <= TT.R * TT.R + 1e-9 };
-  }
-  /* the whole crossing: time on the disc, where it leaves the disc in the disc's frame, and how far round from where it was aimed */
-  function crossing(p) {
-    const a = p.aim * Math.PI / 180, x0 = -TT.R * 0.95, dx = Math.cos(a), dy = Math.sin(a);
-    const bq = 2 * x0 * dx, cq = x0 * x0 - TT.R * TT.R, tExit = (-bq + Math.sqrt(bq * bq - 4 * cq)) / 2 / p.speed;
-    const e = puckAt(p, tExit), aimed = [x0 + dx * tExit * p.speed, dy * tExit * p.speed];
-    let dAng = Math.atan2(e.disc[1], e.disc[0]) - Math.atan2(aimed[1], aimed[0]); while (dAng > Math.PI) dAng -= TAU; while (dAng < -Math.PI) dAng += TAU;
-    const pts = []; for (let k = 0; k <= 80; k++) pts.push(puckAt(p, tExit * k / 80).disc);
-    return { t: tExit, exit: e.disc, aimed, miss: dAng * TT.R, dAng, pts };
-  }
-  /* Rossby number U/(fL) at 45°: below about 1 the turning Earth steers the flow */
-  const SCALES = {
-    sink: { name: 'a draining sink', U: 0.1, L: 0.3 },
-    tub: { name: 'a bathtub vortex', U: 0.3, L: 1 },
-    tornado: { name: 'a tornado', U: 100, L: 300 },
-    shell: { name: 'an artillery shell, 20 km', U: 800, L: 2e4 },
-    hurricane: { name: 'a hurricane', U: 40, L: 5e5 },
-    gulf: { name: 'the Gulf Stream', U: 1.5, L: 1e5 },
-    gyre: { name: 'an ocean gyre', U: 0.1, L: 3e6 }
-  };
-  const rossby = k => SCALES[k].U / (coriolisF(45) * SCALES[k].L);
-
-  /* ============================================================
-     5. THE WIND-DRIVEN OCEAN — Stommel (1948), exactly.
-     A basin λ wide (west → east) and b long (south → north), wind stress
-     τ = −τ₀cos(πy/b) (easterly trades in the south, westerlies in the north),
-     bottom friction R, β = df/dy. Volume-transport stream function:
-       ψ = Ψ₀ sin(πy/b) (p e^{Ax} + q e^{Bx} − 1),   Ψ₀ = τ₀b/(ρRπ),
-       A, B = −α/2 ± √(α²/4 + (π/b)²),  α = β/R,  p = (1 − e^{Bλ})/(e^{Aλ} − e^{Bλ}),  q = 1 − p.
-     With β = 0 the gyre is symmetric; with β the return flow crowds into a
-     western boundary current R/β wide carrying Sverdrup's τ₀πλ/(ρβb).
-     ============================================================ */
-  const OC = { b: 5.0e6, rho: 1025, Dm: 500, betaE: 2.0e-11 };
-  function stommel(p) {
-    const lam = p.width * 1e3, b = OC.b, R = Math.pow(10, p.logR), beta = OC.betaE * p.beta, al = beta / R, k2 = Math.pow(Math.PI / b, 2);
-    const rt = Math.sqrt(al * al / 4 + k2), A = -al / 2 + rt, B = -al / 2 - rt;
-    // scaled exponentials so that a large Bλ cannot overflow
-    const eA = x => Math.exp(A * (x - lam)), eB = x => Math.exp(B * x);
-    const EAl = 1, EB = Math.exp(B * lam), EA0 = Math.exp(-A * lam);
-    // p e^{Ax} = p' e^{A(x−λ)} with p' = p e^{Aλ} = (1 − e^{Bλ}) / (1 − e^{Bλ}e^{−Aλ})
-    const pp = (1 - EB) / (EAl - EB * EA0), qq = 1 - pp * EA0;
-    const S = x => pp * eA(x) + qq * eB(x) - 1;
-    const Psi0 = -p.tau * b / (OC.rho * R * Math.PI);
-    return { lam, b, R, beta, A, B, S, Psi0, psi: (x, y) => Psi0 * S(x) * Math.sin(Math.PI * y / b), sverdrup: beta > 0 ? p.tau * Math.PI * lam / (OC.rho * beta * b) : null, delta: beta > 0 ? R / beta : null };
-  }
-  function oceanField(M, nx, ny) {
-    let mn = 0, mx = 0, xmin = 0; const out = new Float64Array(nx * ny);
-    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const v = M.psi((i + 0.5) / nx * M.lam, (j + 0.5) / ny * M.b); out[j * nx + i] = v; if (v < mn) { mn = v; xmin = (i + 0.5) / nx * M.lam; } if (v > mx) mx = v; }
-    return { f: out, mn, mx, xmin };
-  }
-  /* velocity (m/s) in the upper layer, D deep: v = ∂ψ/∂x / D, u = −∂ψ/∂y / D */
-  function oceanVel(M, x, y) {
-    const h = 2000, hx = Math.min(h, M.lam * 1e-4 + 200);
-    const v = (M.psi(x + hx, y) - M.psi(x - hx, y)) / (2 * hx) / OC.Dm, u = -(M.psi(x, y + h) - M.psi(x, y - h)) / (2 * h) / OC.Dm;
-    return [u, v];
-  }
-  /* the strongest northward current along the middle of the basin, and where */
-  function boundary(M) {
-    let best = 0, at = 0, west = 0;
-    for (let k = 1; k < 400; k++) { const x = M.lam * k / 400, v = oceanVel(M, x, M.b / 2)[1]; if (Math.abs(v) > Math.abs(best)) { best = v; at = x; } }
-    const Ttot = Math.max(...Array.from({ length: 400 }, (_, k) => Math.abs(M.psi(M.lam * (k + 0.5) / 400, M.b / 2))));
-    void west;
-    return { vmax: best, at, transport: Ttot / 1e6 };
-  }
-
-  /* ============================================================
-     6. THE WHOLE PLANET — a diffusive energy-balance model (North 1975):
-       C ∂T/∂t = Q s(x)(1 − a) − (A + BT) + D ∂/∂x[(1 − x²) ∂T/∂x],  x = sin φ
-     Q = S₀/4, s = 1 − 0.482 P₂(x), A = 203.3 W/m², B = 2.09 W/m²K,
-     albedo 0.32 + 0.16 P₂(x), 0.62 over ice (T < −10 °C) when ice is allowed;
-     D = 0.55 W/m²K reproduces today: a 15 °C world, a peak poleward
-     transport of 5 PW near 35° (Trenberth & Caron 2001 measure 5.8 PW).
-     Poleward heat flow F = −2πa²D(1 − x²)∂T/∂x.
-     ============================================================ */
-  const EBM = { N: 60, A: 203.3, B: 2.09, S2: -0.482, a0: 0.32, a2: 0.16, aIce: 0.62, C: 4e7 };
-  EBM.x = Array.from({ length: EBM.N }, (_, i) => -1 + (i + 0.5) * 2 / EBM.N); EBM.dx = 2 / EBM.N;
-  const P2 = x => (3 * x * x - 1) / 2;
-  function ebmStep(T, dt, p) {
-    const N = EBM.N, dx = EBM.dx, Q = p.S0 / 4, Tn = new Float64Array(N);
-    for (let i = 0; i < N; i++) {
-      const xi = EBM.x[i], s = 1 + EBM.S2 * P2(xi), alb = p.iceAlb && T[i] < -10 ? EBM.aIce : EBM.a0 + EBM.a2 * P2(xi);
-      const xp = xi + dx / 2, xm = xi - dx / 2;
-      const fp = i < N - 1 ? (1 - xp * xp) * (T[i + 1] - T[i]) / dx : 0, fm = i > 0 ? (1 - xm * xm) * (T[i] - T[i - 1]) / dx : 0;
-      Tn[i] = T[i] + dt / EBM.C * (Q * s * (1 - alb) - (EBM.A + EBM.B * T[i]) + p.Dt * (fp - fm) / dx);
+      for (let k = 0; k < nx; k++) h[k] *= td[k];
+      for (let j = 1; j < nz; j++) for (let k = 0, o = j * nx; k < nx; k++) h[o + k] = (h[o + k] - z2 * h[o + k - nx]) * td[o + k];
+      for (let j = nz - 2; j >= 0; j--) for (let k = 0, o = j * nx; k < nx; k++) h[o + k] -= tc[o + k] * h[o + k + nx];
+      for (let j = 0; j < nz; j++) {
+        const o = j * nx;
+        for (let i = 0; i < half; i++) { let e = 0, d = 0; for (let k = 0; k < nx; k += 2) e += h[o + k] * cos[k * nx + i]; for (let k = 1; k < nx; k += 2) d += h[o + k] * cos[k * nx + i]; r[o + i] = e + d; r[o + nx - 1 - i] = e - d; }
+      }
     }
-    return Tn;
-  }
-  const ECACHE = {};
-  function ebmSteady(p) {
-    const key = p.Dt + '|' + p.S0 + '|' + p.iceAlb;
-    if (ECACHE[key]) return ECACHE[key];
-    let T = new Float64Array(EBM.N).fill(14);
-    const dt = Math.min(8000, 0.4 * EBM.C * EBM.dx * EBM.dx / Math.max(1e-6, 2 * p.Dt));
-    for (let k = 0, n = Math.ceil(5 * 3.156e7 / dt); k < n; k++) T = ebmStep(T, dt, p);
-    const ks = Object.keys(ECACHE); if (ks.length > 30) delete ECACHE[ks[0]];
-    return (ECACHE[key] = T);
-  }
-  function ebmFlux(T, Dt) {
-    const out = [];
-    for (let i = 0; i < EBM.N - 1; i++) { const xp = EBM.x[i] + EBM.dx / 2; out.push([Math.asin(xp) * 180 / Math.PI, -2 * Math.PI * A_E * A_E * Dt * (1 - xp * xp) * (T[i + 1] - T[i]) / EBM.dx / 1e15]); }
-    return out;
-  }
-  const latOf = i => Math.asin(EBM.x[i]) * 180 / Math.PI;
-  function ebmSummary(T, Dt) {
-    let gm = 0; for (let i = 0; i < EBM.N; i++) gm += T[i] / EBM.N;
-    const F = ebmFlux(T, Dt); let pk = [0, 0]; F.forEach(f => { if (f[0] > 0 && f[1] > pk[1]) pk = f; });
-    let iceLat = 90; for (let i = EBM.N - 1; i >= EBM.N / 2; i--) if (T[i] < -10) iceLat = latOf(i); else break;
-    return { mean: gm, eq: (T[EBM.N / 2 - 1] + T[EBM.N / 2]) / 2, pole: T[EBM.N - 1], peak: pk[1], peakLat: pk[0], iceLat, gradient: (T[EBM.N / 2 - 1] + T[EBM.N / 2]) / 2 - T[EBM.N - 1] };
-  }
-  /* the measured zonal-mean surface temperature (ERA5 1991–2020, rounded), for comparison */
-  const OBS_T = [[-85, -45], [-75, -30], [-65, -12], [-55, 1], [-45, 8], [-35, 15], [-25, 21], [-15, 25], [-5, 26.5], [5, 26.8], [15, 26], [25, 23], [35, 17], [45, 10], [55, 3], [65, -5], [75, -14], [85, -20]];
+    /* one step of the flow; B.b = push of buoyancy in each cell, m/s2; nu = the fluid's own viscosity */
+    function boxFlow(B, dt, nu) {
+      const { nx, nz, dx, dz, u, w, u2, w2, b, nuT, r } = B, n1 = nx + 1, lam = 12 * nu / (B.W * B.W), rub = CW / B.W;
+      const cs = 0.17 * 0.17 * dx * dz; let nm = 0;
+      for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {               // small-scale stirring from the local shear
+        const f = j * n1 + i, k = j * nx + i, jm = j > 0 ? n1 : 0, jp = j < nz - 1 ? n1 : 0, il = i > 0 ? 1 : 0, ir = i < nx - 1 ? 1 : 0;
+        const ux = (u[f + 1] - u[f]) / dx, uz = (u[f + jp] + u[f + jp + 1] - u[f - jm] - u[f - jm + 1]) / (4 * dz), wx = (w[k + ir] + w[k + ir + nx] - w[k - il] - w[k - il + nx]) / (4 * dx);
+        const s = cs * Math.sqrt(4 * ux * ux + (uz + wx) * (uz + wx)); nuT[k] = nu + s; if (s > nm) nm = s;
+      }
+      B.nuMax = nu + nm;
+      // along-tank speed: control volumes centred on the upright faces
+      const kx = dt / dx, kz = dt / dz;
+      for (let j = 0; j < nz; j++) for (let i = 0; i <= nx; i++) u2[j * n1 + i] = u[j * n1 + i];
+      for (let k = 0; k < w.length; k++) w2[k] = w[k];
+      for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {               // flux of u through cell centres
+        const f = j * n1 + i, v = 0.5 * (u[f] + u[f + 1]), F = face(v, v * kx, i > 0 ? u[f - 1] : u[f], u[f], u[f + 1], i < nx - 1 ? u[f + 2] : u[f + 1]) - 2 * nuT[j * nx + i] * (u[f + 1] - u[f]) / dx;
+        u2[f] -= kx * F; u2[f + 1] += kx * F;
+      }
+      for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {               // flux of w through cell centres
+        const k = j * nx + i, v = 0.5 * (w[k] + w[k + nx]), F = face(v, v * kz, j > 0 ? w[k - nx] : w[k], w[k], w[k + nx], j < nz - 1 ? w[k + 2 * nx] : w[k + nx]) - 2 * nuT[k] * (w[k + nx] - w[k]) / dz;
+        w2[k] -= kz * F; w2[k + nx] += kz * F;
+      }
+      for (let j = 1; j < nz; j++) for (let i = 1; i < nx; i++) {               // both through the corners inside
+        const f = j * n1 + i, k = j * nx + i, wv = 0.5 * (w[k - 1] + w[k]), uv = 0.5 * (u[f - n1] + u[f]), nc = 0.25 * (nuT[k] + nuT[k - 1] + nuT[k - nx] + nuT[k - nx - 1]);
+        const tau = nc * ((u[f] - u[f - n1]) / dz + (w[k] - w[k - 1]) / dx);
+        const Fu = face(wv, wv * kz, j > 1 ? u[f - 2 * n1] : u[f - n1], u[f - n1], u[f], j < nz - 1 ? u[f + n1] : u[f]) - tau;
+        const Fw = face(uv, uv * kx, i > 1 ? w[k - 2] : w[k - 1], w[k - 1], w[k], i < nx - 1 ? w[k + 1] : w[k]) - tau;
+        u2[f - n1] -= kz * Fu; u2[f] += kz * Fu; w2[k - 1] -= kx * Fw; w2[k] += kx * Fw;
+      }
+      for (let i = 1; i < nx; i++) u2[i] -= kz * nuT[i] * 2 * u[i] / dz;         // the floor holds the water
+      for (let j = 1; j < nz; j++) { w2[j * nx] -= kx * nuT[j * nx] * 2 * w[j * nx] / dx; const e = j * nx + nx - 1; w2[e] -= kx * nuT[e] * 2 * w[e] / dx; }
+      for (let j = 1; j < nz; j++) for (let i = 0; i < nx; i++) { const k = j * nx + i; const f = j * n1 + i, a = 0.25 * (u[f] + u[f + 1] + u[f - n1] + u[f - n1 + 1]); w2[k] = (w2[k] + dt * 0.5 * (b[k] + b[k - nx])) / (1 + dt * (lam + rub * Math.sqrt(w[k] * w[k] + a * a))); }
+      for (let j = 0; j < nz; j++) { for (let i = 1; i < nx; i++) { const f = j * n1 + i, k = j * nx + i, a = 0.25 * (w[k] + w[k - 1] + w[k + nx] + w[k + nx - 1]); u2[f] /= 1 + dt * (lam + rub * Math.sqrt(u[f] * u[f] + a * a)); } u2[j * n1] = 0; u2[j * n1 + nx] = 0; }
+      for (let i = 0; i < nx; i++) { w2[i] = 0; w2[nz * nx + i] = 0; }
+      for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const f = j * n1 + i, k = j * nx + i; r[k] = (u2[f + 1] - u2[f]) / dx + (w2[k + nx] - w2[k]) / dz; }
+      solveP(B);
+      let um = 0;
+      for (let j = 0; j < nz; j++) for (let i = 1; i < nx; i++) { const f = j * n1 + i, k = j * nx + i; u[f] = u2[f] - (r[k] - r[k - 1]) / dx; }
+          for (let j = 1; j < nz; j++) for (let i = 0; i < nx; i++) { const k = j * nx + i; w[k] = w2[k] - (r[k] - r[k - nx]) / dz; }
+      for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const f = j * n1 + i, k = j * nx + i, a = Math.max(Math.abs(u[f]), Math.abs(u[f + 1])) / dx + Math.max(Math.abs(w[k]), Math.abs(w[k + nx])) / dz; if (a > um) um = a; }
+      B.umax = um;                                                          // 1/s: Courant number per second
+    }
+    /* carry and spread something held in the cells (warmth, share of left water): books balance to the last digit */
+    function boxCarry(B, q, dt, kap) {
+      const { nx, nz, dx, dz, u, w, flux, nuT } = B, n1 = nx + 1, kx = dt / dx, kz = dt / dz, nu = B.nu0 || 0;
+      flux.fill(0);
+      for (let j = 0; j < nz; j++) for (let i = 1; i < nx; i++) {
+        const k = j * nx + i, v = u[j * n1 + i], K = kap + 0.5 * (nuT[k] + nuT[k - 1]) - nu, F = (face(v, v * kx, i > 1 ? q[k - 2] : q[k - 1], q[k - 1], q[k], i < nx - 1 ? q[k + 1] : q[k]) - K * (q[k] - q[k - 1]) / dx) * kx;
+        flux[k - 1] -= F; flux[k] += F;
+      }
+      for (let j = 1; j < nz; j++) for (let i = 0; i < nx; i++) {
+        const k = j * nx + i, v = w[k], K = kap + 0.5 * (nuT[k] + nuT[k - nx]) - nu, F = (face(v, v * kz, j > 1 ? q[k - 2 * nx] : q[k - nx], q[k - nx], q[k], j < nz - 1 ? q[k + nx] : q[k]) - K * (q[k] - q[k - nx]) / dz) * kz;
+        flux[k - nx] -= F; flux[k] += F;
+      }
+      for (let k = 0; k < q.length; k++) q[k] += flux[k];
+    }
+    function cellAt(B, q, x, z) {
+      const { nx, nz } = B, fi = clamp(x / B.dx - 0.5, 0, nx - 1.000001), fj = clamp(z / B.dz - 0.5, 0, nz - 1.000001), i = fi | 0, j = fj | 0, a = fi - i, c = fj - j, k = j * nx + i;
+      return (q[k] * (1 - a) + q[k + 1] * a) * (1 - c) + (q[k + nx] * (1 - a) + q[k + nx + 1] * a) * c;
+    }
+    function flowAt(B, x, z) {
+      const { nx, nz, u, w } = B, n1 = nx + 1, X = clamp(x / B.dx, 0, nx - 1e-6), Z = clamp(z / B.dz, 0, nz - 1e-6);
+      let i = X | 0, a = X - i, fj = clamp(Z - 0.5, 0, nz - 1.000001), j = fj | 0, c = fj - j, f = j * n1 + i;
+      let U = (u[f] * (1 - a) + u[f + 1] * a) * (1 - c) + (u[f + n1] * (1 - a) + u[f + n1 + 1] * a) * c;
+      if (Z < 0.5) U *= 2 * Z;                                                   // still water on the floor
+      j = Z | 0; c = Z - j; const fi = clamp(X - 0.5, 0, nx - 1.000001); i = fi | 0; a = fi - i; f = j * nx + i;
+      let V = (w[f] * (1 - a) + w[f + 1] * a) * (1 - c) + (w[f + nx] * (1 - a) + w[f + nx + 1] * a) * c;
+      if (X < 0.5) V *= 2 * X; else if (X > nx - 0.5) V *= 2 * (nx - X);
+      return [U, V];
+    }
+    function boxAdvect(B, x, z, dt) {                                            // midpoint rule in short hops
+      const n = Math.max(1, Math.ceil(dt * B.umax / 0.7)), h = dt / n, e = 1e-3;
+      for (let k = 0; k < n; k++) { const a = flowAt(B, x, z), c = flowAt(B, x + a[0] * h / 2, z + a[1] * h / 2); x = clamp(x + c[0] * h, e, B.L - e); z = clamp(z + c[1] * h, e, B.H - e); }
+      return [x, z];
+    }
+    /* stream function at the corners, (nx+1) x (nz+1), m2/s: lines of equal value are the paths; > 0 turns clockwise as drawn */
+    function stream(B) {
+      const { nx, nz, u } = B, n1 = nx + 1, s = new Float64Array(n1 * (nz + 1));
+      for (let j = 0; j < nz; j++) for (let i = 0; i <= nx; i++) s[(j + 1) * n1 + i] = s[j * n1 + i] + u[j * n1 + i] * B.dz;
+      return s;
+    }
+  
+    /* ============================================================
+       1. THE TANK, 60 x 20 cm and 10 cm front to back: 12 litres.
+       p.power is the heat that gets into the water. Ice floats as a raft 9 cm long at an end (300 g each) or lies in a tray
+       under the whole glass floor ('below', 1200 g). Ice takes heat at 400 W/m2K (est., natural convection); through 4 mm of
+       glass 130 W/m2K; melts at 334 J/g and its melt water is warmed as well. The surface loses 11 W/m2K plus steaming
+       (Lewis relation with the vapour pressure of water), nought at room warmth. Water density from the equation above
+       (heaviest at 4 degC). Syrup: 60 % sugar, 58.49 mPa s at 20 degC (NBS Circular 440, table 132) = 45 times water.
+       ============================================================ */
+    const TANK = { L: 0.60, H: 0.20, W: 0.10, nx: 72, nz: 24, room: 20, burnerW: 0.10, iceW: 0.09, iceG: 300, iceTray: 1200, T0: 20 };
+    const FLUIDS = { water: { nu: 1.0e-6, kap: 1.43e-7, rc: 4.18e6, rho: T => rhoSW(0, T) },
+      syrup: { nu: 4.5e-5, kap: 1.2e-7, rc: 3.6e6, rho: T => 1287 * (1 - 4e-4 * (T - 20)) } };          // nu law, kap, rc, expansion est.
+    const es = T => 611 * Math.exp(17.27 * T / (T + 237.3));                      // Pa, vapour pressure (Magnus)
+    const E20 = es(20);
+    const surfLoss = T => 11 * (T - TANK.room) + 5 / 66 * (es(T) - E20);          // W/m2
+    function tankStart(p) {
+      p = p || {};
+      const B = box(TANK.nx, TANK.nz, TANK.L, TANK.H, TANK.W), F = FLUIDS[p.fluid] || FLUIDS.water, n = TANK.nx * TANK.nz, r = rng(11);
+      const K = Object.assign(B, { T: new Float64Array(n).fill(TANK.T0), t: 0, fluid: p.fluid === 'syrup' ? 'syrup' : 'water', F, nu0: F.nu, ice: {}, iceKind: 'none', iceStart: 0,
+        in: 0, lost: 0, toIce: 0, noise: new Float64Array(TANK.nx).map(() => 1 + 0.1 * (r() - 0.5)), q: new Float64Array(TANK.nx), speed: 0 });
+      setIce(K, p.ice || 'none');
+      K.at = (x, z) => flowAt(K, x, z); K.tAt = (x, z) => cellAt(K, K.T, x, z);
+      return K;
+    }
+    function setIce(K, kind) {
+      K.iceKind = kind; const g = kind === 'below' ? TANK.iceTray : TANK.iceG;
+      K.ice = kind === 'none' ? {} : kind === 'below' ? { below: g } : kind === 'left' ? { left: g } : kind === 'right' ? { right: g } : { left: g, right: g };
+      K.iceStart = g;
+    }
+    /* watts into each column from the burners; the flame's heat fades to its edges */
+    function burners(K, p) {
+      const q = K.q; q.fill(0);
+      const put = place => {
+        const c = TANK.burnerW / 2 + clamp(+place || 0, 0, 1) * (TANK.L - TANK.burnerW); let s = 0; const a = [];
+        for (let i = 0; i < K.nx; i++) { const d = ((i + 0.5) * K.dx - c) / (TANK.burnerW / 2), v = Math.abs(d) < 1 ? (1 - d * d) * K.noise[i] : 0; a.push(v); s += v; }
+        for (let i = 0; i < K.nx; i++) q[i] += p.power * a[i] / s;
+      };
+      if (p.power > 0) { put(p.burner === undefined ? 0.5 : p.burner); if (p.burner2) put(p.place2 === undefined ? 1 : p.place2); }
+      return q;
+    }
+    function tankStep(K, p, dt) {
+      if ((p.ice || 'none') !== K.iceKind) setIce(K, p.ice || 'none');
+      let left = Math.min(dt, 5), n = 0;
+      while (left > 1e-9 && n++ < 200) {
+        const h = Math.min(left, 0.4, 0.6 / Math.max(1e-3, K.umax), 0.2 * K.dx * K.dx / Math.max(K.nuMax, K.F.nu));
+        tankSub(K, p, h); left -= h;
+      }
+      return K;
+    }
+    function tankSub(K, p, dt) {
+      const { nx, nz, T, b, F } = K, rho = F.rho, r0 = rho(20), A = K.dx * TANK.W, cv = F.rc * A * K.dz;        // J/K in one cell
+      for (let k = 0; k < T.length; k++) b[k] = -G * (rho(T[k]) - r0) / r0;
+      boxFlow(K, dt, F.nu); boxCarry(K, T, dt, F.kap);
+      const q = burners(K, p), row = p.top ? (nz - 1) * nx : 0, top = (nz - 1) * nx;
+      for (let i = 0; i < nx; i++) {
+        if (q[i]) { T[row + i] += q[i] * dt / cv; K.in += q[i] * dt; }
+        const k = top + i, Q = surfLoss(T[k]) * A * dt; T[k] -= Q / cv; K.lost += Q;
+      }
+      for (const s in K.ice) {
+        let g = K.ice[s]; if (!(g > 0)) continue;
+        const below = s === 'below', o = below ? 0 : top, share = Math.pow(g / K.iceStart, below ? 0 : 2 / 3), hA = (below ? 130 : 400) * A * share * dt;
+        for (let i = 0; i < nx && g > 0; i++) {
+          const x = (i + 0.5) * K.dx; if (!below && (s === 'left' ? x > TANK.iceW : x < TANK.L - TANK.iceW)) continue;
+          const k = o + i; if (T[k] <= 0) continue;
+          let Q = Math.min(hA * T[k], cv * T[k]); const per = 334 + (below ? 0 : 4.18 * T[k]); Q = Math.min(Q, g * per);
+          T[k] -= Q / cv; K.toIce += Q; g -= Q / per;
+        }
+        K.ice[s] = Math.max(0, g);
+      }
+      for (let k = 0; k < T.length; k++) if (T[k] > 100) { const Q = (T[k] - 100) * cv; T[k] = 100; K.lost += Q; }     // boils: goes off as steam
+      K.t += dt;
+    }
+    function tankBooks(K) { let e = 0; const cv = K.F.rc * K.dx * K.dz * TANK.W; for (let k = 0; k < K.T.length; k++) e += (K.T[k] - TANK.T0) * cv; return { stored: e, in: K.in, lost: K.lost, toIce: K.toIce, error: K.in - K.lost - K.toIce - e }; }
+    /* grams of a 5 cm cube with its middle at x (and at height z; left out: the mean of the whole column) */
+    function cubeMass(K, x, z) {
+      const s = 0.05, X = clamp(x, s / 2, K.L - s / 2), all = z === undefined || z === null, Z = all ? K.H / 2 : clamp(z, s / 2, K.H - s / 2), hz = all ? K.H : s;
+      let m = 0; for (let j = 0; j < 12; j++) for (let i = 0; i < 6; i++) m += K.F.rho(cellAt(K, K.T, X - s / 2 + s * (i + 0.5) / 6, Z - hz / 2 + hz * (j + 0.5) / 12));
+      return m / 72 * s * s * s * 1000;
+    }
+    function tankStats(K) {
+      let e = 0, m = 0, fl = 0, T = 0; const n1 = K.nx + 1;
+      for (let j = 0; j < K.nz; j++) for (let i = 0; i < K.nx; i++) { const f = j * n1 + i, k = j * K.nx + i, U = 0.5 * (K.u[f] + K.u[f + 1]), V = 0.5 * (K.w[k] + K.w[k + K.nx]), s = U * U + V * V; e += s; if (s > m) m = s; T += K.T[k]; }
+      for (let i = 1; i < K.nx; i++) fl += Math.abs(K.at(i * K.dx, 0.01)[0]) / (K.nx - 1);
+      return { rms: Math.sqrt(e / (K.nx * K.nz)), max: Math.sqrt(m), floor: fl, mean: T / (K.nx * K.nz) };
+    }
+    /* mean flow along the floor (1 cm up) between two places, m/s, + to the right */
+    function floorFlow(K, x0, x1) { let s = 0; for (let i = 0; i < 20; i++) s += K.at(x0 + (x1 - x0) * (i + 0.5) / 20, 0.01)[0] / 20; return s; }
+    /* how many great loops: turns of sense of the stream function at mid-height, ignoring weak ones */
+    function tankLoops(K) {
+      const s = stream(K), n1 = K.nx + 1, j = K.nz >> 1, sm = []; let mx = 0;
+      for (let i = 0; i <= K.nx; i++) { let a = 0, c = 0; for (let d = -3; d <= 3; d++) if (i + d >= 0 && i + d <= K.nx) for (let e = -4; e <= 4; e += 2) { a += s[(j + e) * n1 + i + d]; c++; } sm.push(a / c); mx = Math.max(mx, Math.abs(a / c)); }
+      if (mx < 2e-6) return 0;
+      let n = 0, last = 0; for (const v of sm) if (Math.abs(v) > 0.3 * mx && Math.sign(v) !== last) { n++; last = Math.sign(v); }
+      return n;
+    }
+    /* a ruler from the laboratory: Qiu & Tong 2001 (Phys. Rev. E 64, 036304), water, box as wide as high: u L/kappa = 1.1 Ra^0.45 */
+    function labSpeed(dT, T) { const al = -(rhoSW(0, T + 0.5) - rhoSW(0, T - 0.5)) / rhoSW(0, T), Ra = G * al * dT * Math.pow(TANK.H, 3) / (0.9e-6 * 1.46e-7); return { Ra, u: 1.1 * Math.pow(Math.max(0, Ra), 0.45) * 1.46e-7 / TANK.H }; }
+  
+    /* ============================================================
+       2. THE LOOPS OF A PLANET
+       How far the first loop reaches: Held & Hou (1980) say sqrt(dT)/Omega for smooth air [law of that ideal]; whole-planet
+       weather simulations with storms (Kaspi & Showman 2015, fig. 6a: 67, 46, 37, 26, 18, 13, 9 deg for 1/8, 1/4, 1/2, 1, 2, 4, 8
+       times Earth's turning) follow its square root. Here: 30 deg * sqrt(day/24 h * sqrt(dT/50 K)), 30 deg being Earth's.
+       One loop once it would pass 67 deg (their poleward second loop is lost between 4- and 8-day days). The number of outer
+       loops, their equal widths, cloud, dryness and wind strengths are estimates; the count is odd, so that air sinks at a cold pole.
+       ============================================================ */
+    const EARTH = { day: 24, dT: 50, sunLat: 0 };
+    const JETS = [[1 / 20, 34], [1 / 8, 43], [1 / 4, 50], [1 / 2, 43], [1, 32], [2, 25], [4, 22], [12, 12]];    // m/s, read off their fig. 6b
+    const RUB = 1.5e-5, V0 = 7;                                                   // 1/s rubbing of the ground on the lowest air, m/s at 50 K: est.
+    const heldHou = (day, dT) => Math.min(90, Math.sqrt(5 / 3 * G * 1.5e4 * dT / 288) / (TAU / (day * 3600) * A_E) / DEG);   // for "go deeper", 15 km of air
+    function cells(p) {
+      p = Object.assign({}, EARTH, p);
+      const day = clamp(p.day, 6, 4800), dT = Math.max(0, p.dT), sun = clamp(p.sunLat || 0, -23.5, 23.5), Om = TAU / (day * 3600), spin = 24 / day;
+      const raw = 30 * Math.sqrt(day / 24 * Math.sqrt(dT / 50)), one = raw >= 67;
+      const n = dT <= 0 ? 0 : one ? 1 : clamp(2 * Math.round((90 / raw - 1) / 2) + 1, 3, 7), ph = one ? 90 : raw, sh = 0.35 * sun;      // the pattern follows about a third of the Sun's march, est.
+      const base = [0]; if (n) { base.push(ph); for (let k = 1; k < n; k++) base.push(ph + (90 - ph) * k / (n - 1)); }
+      const N = base.map(b => b + sh * (1 - b / 90)), S = base.map(b => -b + sh * (1 - b / 90));
+      const find = lat => { const E = lat >= sh ? N : S; for (let k = 0; k < n; k++) { const a = E[k], b = E[k + 1]; if ((lat - a) * (lat - b) <= 0) return { k, a, b, s: (lat - a) / (b - a), hemi: lat >= sh ? 1 : -1 }; } return null; };
+      const rises = lat => { const c = n && find(clamp(lat, -90, 90)); return c ? (c.k % 2 ? -1 : 1) * Math.cos(PI * c.s) : 0; };
+      const wind = (lat, h) => {                                                  // h: height share, 0 ground ... 1 top of the weather
+        const c = n && find(clamp(lat, -90, 90)); if (!c) return { east: 0, north: 0 };
+        const out = (c.k % 2 ? 1 : -1) * c.hemi, amp = V0 * dT / 50 * Math.sin(PI * c.s), g = 2 * Om * Math.sin(lat * DEG) / RUB;   // toward the rising edge; turned: right in the north, left in the south [law]
+        const v = out * amp / Math.sqrt(1 + g * g), e0 = g * v;
+        if (!h) return { east: e0, north: v };
+        return { east: e0 * (1 - h) + h * jetAt(lat), north: v * Math.cos(PI * h) };
+      };
+      let jet = 0;
+      if (n) { const x = clamp(spin, 1 / 20, 12); for (let i = 0; i < JETS.length - 1; i++) if (x >= JETS[i][0] && x <= JETS[i + 1][0]) { const f = Math.log(x / JETS[i][0]) / Math.log(JETS[i + 1][0] / JETS[i][0]); jet = JETS[i][1] + f * (JETS[i + 1][1] - JETS[i][1]); }
+        jet = Math.min(jet, uM(Om, 62)) * dT / 50; }                              // never more than the ground's own speed can give [law]
+      const pj = Math.min(ph, 62), ring = l => Math.pow(Math.sin(l * DEG), 2) / Math.cos(l * DEG);
+      const jetAt = lat => { const a = Math.abs(lat); return a <= pj ? jet * ring(a) / ring(pj) : jet * Math.pow((90 - a) / (90 - pj), 0.6); };
+      return { n, edges: { N, S }, all: S.slice(1).reverse().concat(N), rises, wind, jet, jetLat: pj, jetAt, reach: n ? N[1] : 0, reachS: n ? S[1] : 0, middle: sh, Om, heldHou: heldHou(day, dT),
+        cloud: lat => clamp(Math.pow(Math.max(0, rises(lat)), 1.5), 0, 1), dry: lat => clamp(Math.pow(Math.max(0, -rises(lat)), 1.2), 0, 1) };
+    }
+    const uM = (Om, lat) => Om * A_E * Math.pow(Math.sin(lat * DEG), 2) / Math.cos(lat * DEG);     // wind of air that keeps the equator's spin, Held & Hou 1980 [law]
+    /* a balloon in the loop: rises where air rises, rides the upper wind, sinks at the loop's end, comes home along the ground.
+       Same north-south wind as wind() at the ground, turned round aloft (what goes out must come back). [lat, lon, height share, hours] */
+    function balloon(p, lat0, days) {
+      const c = cells(p), out = []; let lat = clamp(lat0 || 0, -89, 89), lon = 0, h = 0.05, t = 0;
+      if (!c.n) return [[lat, 0, 0, 0], [lat, 0, 0, 24]];
+      const E = lat >= c.middle ? c.edges.N : c.edges.S; let k = 0; while (k < c.n - 1 && Math.abs(lat - E[0]) > Math.abs(E[k + 1] - E[0])) k++;
+      const a = E[k], b = E[k + 1], w = Math.abs(b - a), lo = Math.min(a, b) + 0.02 * w, hi = Math.max(a, b) - 0.02 * w, in0 = 0.04 * w; lat = clamp(lat, lo + in0, hi - in0);
+      const dt = 3 * 3600, end = (days || 400) * 24, m = PI / 180 * A_E; let turn = 0, th = null;
+      const rate = (la, he) => {                                                  // up and down from what flows in below: no air made or lost, so the path closes
+        const W = c.wind(la, he), d = 0.2, g = (c.wind(Math.min(la + d, hi + 0.02 * w), 0).north - c.wind(Math.max(la - d, lo - 0.02 * w), 0).north) / (Math.min(la + d, hi + 0.02 * w) - Math.max(la - d, lo - 0.02 * w)) / m;
+        return [W.north / m, W.east / (m * Math.max(0.05, Math.cos(la * DEG))), -g * Math.sin(PI * he) / PI];
+      };
+      out.push([lat, lon, h, 0]);
+      while (t < end) {
+        const r = rate(lat, h), q = rate(clamp(lat + r[0] * dt / 2, lo, hi), clamp(h + r[2] * dt / 2, 0.01, 0.99));
+        lat = clamp(lat + q[0] * dt, lo, hi); lon += q[1] * dt; h = clamp(h + q[2] * dt, 0.01, 0.99); t += dt / 3600; out.push([lat, lon, h, t]);
+        const z = Math.atan2(h - 0.5, (lat - (a + b) / 2) / w); if (th !== null) turn += wrap(z - th); th = z; if (Math.abs(turn) >= TAU) break;      // once round: home
+      }
+      return out;
+    }
+  
+    /* ============================================================
+       3. THE TURNING FLOOR [law: exact]
+       Disc of radius 3 m; + rpm turns anticlockwise seen from above. The friend stands on the edge at angle 0 (on the disc).
+       'middle': thrower at the centre. 'edge': thrower on the edge opposite; the ball then also keeps the speed the rim gave it.
+       aim 0 = straight at the friend, + = to the thrower's left. In the air no floor drags the ball: a straight line seen from above.
+       ============================================================ */
+    const wrap = a => { a = (a + PI) % TAU; if (a < 0) a += TAU; return a - PI; };
+    const REACH = 0.35;                                                           // m, an arm's reach: a catch (est.)
+    function throwBall(p) {
+      const R = p.R || 3, Om = (p.rpm || 0) * TAU / 60, v = Math.max(0.1, p.speed || 5), al = (p.aim || 0) * DEG, edge = p.from === 'edge';
+      const x0 = edge ? -R : 0, vx = v * Math.cos(al), vy = v * Math.sin(al) + Om * x0, V2 = vx * vx + vy * vy;
+      const T = edge ? Math.max(0, 2 * R * vx / V2) : R / v, n = 60, straight = [], onDisc = [];
+      for (let i = 0; i <= n; i++) { const t = T * i / n, x = x0 + vx * t, y = vy * t, c = Math.cos(Om * t), s = Math.sin(Om * t); straight.push([x, y, t]); onDisc.push([x * c + y * s, -x * s + y * c, t]); }
+      const e = straight[n], ball = Math.atan2(e[1], e[0]), gap = wrap(ball - Om * T), miss = Math.abs(gap) * R;      // + gap: the ball lands further round, anticlockwise
+      const side = miss <= REACH ? 'hit' : Om === 0 ? 'beside' : gap * Om < 0 ? 'behind' : 'ahead';
+      return { straight, onDisc, exit: T, friendAngle: Om * T / DEG, ballAngle: ball / DEG, gap: gap / DEG, miss, side, peak: G * T * T / 8 };   // peak: how high it must be lobbed to be caught at the height it left
+    }
+    /* where to aim so that ball and friend meet, degrees; null: no aim can do it */
+    function leadAngle(p) {
+      if (p.from !== 'edge') return (p.rpm || 0) * TAU / 60 * (p.R || 3) / p.speed / DEG;
+      const g = a => throwBall(Object.assign({}, p, { aim: a })).gap; let best = null;
+      for (let a = -89.5; a < 89.5; a += 0.5) { let l = a, h = a + 0.5, gl = g(l), gh = g(h); if (gl * gh > 0 || Math.abs(gl - gh) > 90) continue; for (let i = 0; i < 40; i++) { const m = (l + h) / 2, gm = g(m); if (gm * gl > 0) { l = m; gl = gm; } else h = m; } if (best === null || Math.abs(l) < Math.abs(best)) best = l; }
+      return best;
+    }
+    /* A sink or tub: R 0.20 m, 0.15 m deep. A stir dies away by rubbing on the bottom: diffusion pi2 nu/4H2 and spin-down
+       sqrt(nu w)/H [laws, simple shape est.]. Filling leaves a swirl of about 0.3 mm/s, either way (est.; why Shapiro waited a day).
+       Earth: the floor turns at Omega sin(latitude). Sizes 1.83 m x 0.15 m, 3/8 inch hole: Shapiro 1962, Nature 196, 1080. */
+    function sink(p) {
+      const R = p.R || 0.2, H = p.H || 0.15, lat = Math.abs(p.lat === undefined ? 42 : p.lat), hemi = p.hemi === 'S' ? -1 : 1, nu = 1e-6, sec = (p.minutes || 0) * 60, stir = (p.stir || 0) / 1000;   // + anticlockwise from above
+      const a = PI * PI * nu / (4 * H * H), die = v0 => { const w0 = Math.abs(v0) / R; if (!w0) return 0; const b = Math.sqrt(nu) / H, q = 1 / Math.sqrt(w0), y = (q + b / a) * Math.exp(a * sec / 2) - b / a; return Math.sign(v0) * R / (y * y); };
+      const w = OMEGA * Math.sin(lat * DEG), earth = hemi * w * R, left = die(stir), noise = Math.abs(die(3e-4)), sum = left + earth;
+      const by = Math.abs(sum) <= noise ? 'chance' : Math.abs(left) > Math.abs(earth) ? 'stir' : 'earth', hole = 4.76e-3;
+      return { way: by === 'chance' ? 'either' : sum > 0 ? 'anticlockwise' : 'clockwise', by, stirLeft: left * 1000, earthSpeed: earth * 1000, noise: noise * 1000, times: Math.abs(earth) > 0 ? Math.abs(left / earth) : Infinity,
+        degIn10s: w * 10 / DEG, degIn10sPole: OMEGA * 10 / DEG, secPerTurnAtHole: TAU / (w * Math.pow(R / hole, 2)) };      // drawn in to the hole keeping its spin [law]
+    }
+    /* how far the ground (and so the storm over it) turns in a day of 24 h */
+    const storm = p => { const d = OMEGA * DAY / DEG * Math.sin(Math.abs(p.lat) * DEG); return { degPerDay: d, hoursPerTurn: d ? 8640 / d : Infinity, way: p.lat > 0 ? 'anticlockwise' : p.lat < 0 ? 'clockwise' : 'none' }; };   // way round a low
+  
+    /* ============================================================
+       4. THE WIND-DRIVEN OCEAN: Stommel (1948, Trans. AGU 29, 202) [law of a simple ocean]
+         R del2 psi + beta psi_x = curl(tau)/rho, solved exactly, wave by wave in y; psi > 0 runs clockwise.
+       Wind: 0.1 N/m2 (today's, about) in two belts, westward in the south, eastward in the north. Basin 5000 km from south to north, straight coasts.
+       R = 1e-6 1/s (est.) gives a western stream of R/beta = 53 km; a stronger or wider ocean makes it wider, sqrt(u/beta) (Charney 1955). Surface speed = flow / 200 m (est., set to the Florida Current's core, 1.6 m/s: Archer et al. 2017).
+       'west': only one coast, the water on its east is the whole rest of the way round the planet. 'none': wind against rubbing alone.
+       x east, y north in metres from the south-west corner; speeds in m/s.
+       ============================================================ */
+    const SEA = { H: 5.0e6, rho: 1025, tau0: 0.1, R: 1.0e-6, D: 200, beta: 2 * OMEGA * Math.cos(35 * DEG) / A_E, around: TAU * A_E * Math.cos(35 * DEG), NX: 160, NY: 80, modes: 30 };
+    function ocean(p) {
+      p = Object.assign({ tauS: 1, tauN: 1, land: 'both', turn: true, width: 6000 }, p);
+      const H = SEA.H, W = clamp(p.width, 500, 20000) * 1e3, beta = p.turn === false ? 0 : SEA.beta, NX = SEA.NX, NY = SEA.NY, L = p.land === 'both' ? W : SEA.around, pull = Math.max(Math.abs(p.tauS), Math.abs(p.tauN));
+      const inflow = beta ? PI * PI * SEA.tau0 * pull * L / (SEA.rho * beta * H * H * SEA.D) : 0, R = p.land !== 'none' && beta ? Math.max(SEA.R, Math.sqrt(inflow * beta)) : SEA.R;      // width of the stream: rubbing, or its own momentum when that is wider
+      const mix = y => { const s = 0.5 * (1 + Math.tanh((y / H - 0.5) / 0.06)); return p.tauS * (1 - s) + p.tauN * s; };        // one belt gives way to the other over ~600 km
+      const wind = y => -SEA.tau0 * mix(y) * Math.cos(PI * y / H);                                                             // N/m2 toward the east
+      const O = { p, H, width: W, L, nx: NX, ny: NY, wind, beta, R, D: SEA.D, delta: beta ? R / beta : null, wraps: p.land !== 'both', psi: new Float64Array((NX + 1) * (NY + 1)), xs: new Float64Array(NX + 1), ys: new Float64Array(NY + 1), fast: 0, at: [0, 0] };
+      const a = p.land === 'none' ? 0 : Math.log(L * 0.55 / 8e3 / NX * 8), ea = Math.exp(a) - 1; O.a = a; O.ea = ea;
+      for (let i = 0; i <= NX; i++) O.xs[i] = a ? L * (Math.exp(a * i / NX) - 1) / ea : L * i / NX;                             // fine by the western coast
+      for (let j = 0; j <= NY; j++) O.ys[j] = H * j / NY;
+      if (p.land === 'none') { let s = 0; for (let j = 0; j <= NY; j++) { if (j) for (let k = 0; k < 8; k++) s -= wind(H * (j - 1 + (k + 0.5) / 8) / NY) / (SEA.rho * R) * H / NY / 8; for (let i = 0; i <= NX; i++) O.psi[j * (NX + 1) + i] = s; } }
+      else {
+        const M = 400, curl = new Float64Array(M), h = H / M;
+        for (let m = 0; m < M; m++) curl[m] = -(wind((m + 1) * h) - wind(m * h)) / h / SEA.rho;
+        for (let n = 1; n <= SEA.modes; n++) {
+          let f = 0; for (let m = 0; m < M; m++) f += 2 / M * curl[m] * Math.sin(n * PI * (m + 0.5) / M);
+          if (Math.abs(f) < 1e-20) continue;
+          const k2 = Math.pow(n * PI / H, 2), al = beta / R, rt = Math.sqrt(al * al / 4 + k2), A = k2 / (rt + al / 2), Bm = -al / 2 - rt, EB = Math.exp(Bm * L), EA = Math.exp(-A * L), pp = (1 - EB) / (1 - EB * EA), qq = 1 - pp * EA, c = f / (R * k2);
+          for (let i = 0; i <= NX; i++) { const x = O.xs[i], X = i === 0 || i === NX ? 0 : c * (pp * Math.exp(A * (x - L)) + qq * Math.exp(Bm * x) - 1); for (let j = 1; j < NY; j++) O.psi[j * (NX + 1) + i] += X * Math.sin(n * PI * j / NY); }
+        }
+      }
+      let mx = 0, mn = 0; for (const v of O.psi) { if (v > mx) mx = v; if (v < mn) mn = v; }
+      O.max = mx / 1e6; O.min = mn / 1e6; O.transport = p.land === 'none' ? (mx - mn) / 1e6 : Math.max(mx, -mn) / 1e6;           // million m3/s
+      O.sverdrup = beta && p.land !== 'none' ? SEA.tau0 * Math.abs(p.tauS + p.tauN) / 2 * PI * L / (SEA.rho * beta * H) / 1e6 : null;
+      for (let j = 0; j < NY; j++) for (let i = 0; i < NX && O.xs[i] < W; i++) { const x = (O.xs[i] + O.xs[i + 1]) / 2, y = (O.ys[j] + O.ys[j + 1]) / 2, V = seaAt(O, x, y), s = Math.hypot(V[0], V[1]); if (s > O.fast) { O.fast = s; O.at = [x, y]; } }
+      O.uAt = (x, y) => seaAt(O, x, y); O.psiAt = (x, y) => { const c = seaCell(O, x, y); return psiIn(O, c); };
+      return O;
+    }
+    function seaCell(O, x, y) {
+      if (O.wraps && O.p.land === 'none') { x %= O.L; if (x < 0) x += O.L; }
+      const X = clamp(x, 0, O.L), s = clamp((O.a ? Math.log(1 + X / O.L * O.ea) / O.a : X / O.L) * O.nx, 0, O.nx - 1e-9), i = s | 0, t = clamp(y / O.H * O.ny, 0, O.ny - 1e-9), j = t | 0;
+      return [i, j, (X - O.xs[i]) / (O.xs[i + 1] - O.xs[i]), t - j];
+    }
+    const psiIn = (O, c) => { const n = O.nx + 1, k = c[1] * n + c[0], q = O.psi; return (q[k] * (1 - c[2]) + q[k + 1] * c[2]) * (1 - c[3]) + (q[k + n] * (1 - c[2]) + q[k + n + 1] * c[2]) * c[3]; };
+    function seaAt(O, x, y) {                                                    // slopes of psi inside its own cell: no water made or lost, so ducks keep to their loop
+      const c = seaCell(O, x, y), n = O.nx + 1, k = c[1] * n + c[0], q = O.psi, dx = O.xs[c[0] + 1] - O.xs[c[0]], dy = O.H / O.ny;
+      return [-((q[k + n] - q[k]) * (1 - c[2]) + (q[k + n + 1] - q[k + 1]) * c[2]) / dy / O.D, ((q[k + 1] - q[k]) * (1 - c[3]) + (q[k + n + 1] - q[k + n]) * c[3]) / dx / O.D];
+    }
+    function advect(O, x, y, dtDays) {
+      if (O.T) return boxAdvect(O, x, y, dtDays);                                // called with the tank: seconds
+      let left = dtDays * DAY, n = 0; const e = 500;
+      while (left > 1 && n++ < 60) {
+        const a = seaAt(O, x, y), s = Math.abs(a[0]) + Math.abs(a[1]), h = Math.min(left, Math.max(3600, 1.2e4 / (s + 1e-6))), b = seaAt(O, x + a[0] * h / 2, y + a[1] * h / 2);
+        x += b[0] * h; y = clamp(y + b[1] * h, e, O.H - e); left -= h;
+        if (O.p.land === 'none') { if (x < 0) x += O.L; else if (x > O.L) x -= O.L; } else x = clamp(x, e, O.L - e);
+      }
+      return [x, y];
+    }
+    /* once round: on the line where psi has the given share of its greatest value, starting east of the loop's middle */
+    function loopTime(O, share) {
+      if (!O.transport) return { years: null, km: 0 };
+      if (O.p.land === 'none') { const v = Math.abs(O.uAt(0, O.H * (share || 0.8))[0]); return { years: O.L / v / YEAR, km: O.L / 1e3 }; }
+      let b = 0; for (let k = 0; k < O.psi.length; k++) if (Math.abs(O.psi[k]) > Math.abs(O.psi[b])) b = k;
+      const n = O.nx + 1, y0 = O.ys[(b / n) | 0], big = O.psi[b]; let x = O.L * 0.99; while (x > O.xs[b % n] && O.psiAt(x, y0) / big < (share || 0.5)) x -= O.L / 500;
+      let a = [x, y0], t = 0, km = 0, turn = 0, th = null;
+      for (let i = 0; i < 20000; i++) {
+        const c = advect(O, a[0], a[1], 4), d = Math.hypot(c[0] - a[0], c[1] - a[1]), h = Math.atan2(c[1] - a[1], c[0] - a[0]); km += d / 1e3; t += 4;
+        if (d > 0) { if (th !== null) turn += wrap(h - th); th = h; } a = c; if (Math.abs(turn) >= TAU) return { years: t / 365.25, km };
+      }
+      return { years: null, km };
+    }
+  
+    /* ============================================================
+       5. THE GATE: a real solve of the flow, 60 x 15 cm, 12 cm front to back, 96 x 24 cells.
+       Carried: the share c of left water. Salt and warmth are both carried by it, S = SR + (SL - SR)c and T likewise: exact while
+       eddies stir both alike (over minutes; the slow salt fingers of later hours are left out). Weight of every mixture from the
+       equation of state, so two waters of one weight do make a slightly heavier mixture where they touch (cabbeling).
+       Ruler: each front runs at 0.5 sqrt(g'H) at most (Benjamin 1968); laboratory fronts over a real floor are a few per cent slower (Haertel, Meiburg & Necker 2000).
+       ============================================================ */
+    const GATE = { L: 0.60, H: 0.15, W: 0.12, nx: 96, nz: 24 };
+    const EVEN = 0.05;                                                            // kg/m3: closer than this, neither dives within minutes
+    function gateStart(p) {
+      p = Object.assign({ SL: 35, TL: 25, SR: 0, TR: 5 }, p);
+      const D = Object.assign(box(GATE.nx, GATE.nz, GATE.L, GATE.H, GATE.W), { p, c: new Float64Array(GATE.nx * GATE.nz), t: 0, nu0: 1e-6, tab: new Float64Array(257) });
+      for (let k = 0; k < D.c.length; k++) D.c[k] = k % GATE.nx < GATE.nx / 2 ? 1 : 0;
+      for (let i = 0; i <= 256; i++) { const c = i / 256; D.tab[i] = rhoSW(p.SR + (p.SL - p.SR) * c, p.TR + (p.TL - p.TR) * c); }
+      D.rhoL = D.tab[256]; D.rhoR = D.tab[0]; D.dRho = D.rhoL - D.rhoR; D.dives = Math.abs(D.dRho) < EVEN ? 'neither' : D.dRho > 0 ? 'left' : 'right';
+      D.gp = G * Math.abs(D.dRho) / Math.min(D.rhoL, D.rhoR); D.front = 0.5 * Math.sqrt(D.gp * GATE.H);
+      let hv = 0; for (let i = 0; i <= 256; i++) hv = Math.max(hv, D.tab[i] - Math.max(D.rhoL, D.rhoR)); D.cabbel = hv;              // the most by which a mixture outweighs both, kg/m3
+      const rho = c => { const x = clamp(c, 0, 1) * 256, i = Math.min(255, x | 0); return D.tab[i] + (D.tab[i + 1] - D.tab[i]) * (x - i); };
+      D.rhoOf = rho; D.at = (x, z) => flowAt(D, x, z); D.mixAt = (x, z) => clamp(cellAt(D, D.c, x, z), 0, 1); D.rhoAt = (x, z) => rho(D.mixAt(x, z));
+      D.sAt = (x, z) => p.SR + (p.SL - p.SR) * D.mixAt(x, z); D.tAt = (x, z) => p.TR + (p.TL - p.TR) * D.mixAt(x, z);
+      return D;
+    }
+    function gateStep(D, p, dt) {                                                 // start it when the gate is pulled; p kept for the interface
+      let left = Math.min(dt, 2), n = 0;
+      while (left > 1e-9 && n++ < 200) {
+        const h = Math.min(left, 0.05, 0.5 / Math.max(1e-3, D.umax), 0.2 * D.dx * D.dx / Math.max(D.nuMax, 1e-6)), r0 = D.rhoR;
+        for (let k = 0; k < D.c.length; k++) D.b[k] = -G * (D.rhoOf(D.c[k]) - r0) / r0;
+        boxFlow(D, h, 1e-6); boxCarry(D, D.c, h, 1.4e-7); D.t += h; left -= h;
+      }
+      return D;
+    }
+    /* where the tongues have got to: x of the heavier water's nose along the floor, of the lighter one's under the surface, m */
+    function gateFronts(D) {
+      const mid = GATE.nx / 2, top = (GATE.nz - 2) * GATE.nx, low = GATE.nx; let f = mid, s = mid;
+      if (D.dRho >= 0) { while (f < GATE.nx && D.c[low + f] > 0.5) f++; while (s > 0 && D.c[top + s - 1] < 0.5) s--; } else { while (f > 0 && D.c[low + f - 1] < 0.5) f--; while (s < GATE.nx && D.c[top + s] > 0.5) s++; }
+      return { floor: f * D.dx, top: s * D.dx, gone: Math.abs(f - mid) * D.dx };
+    }
+    /* up to four jars: which comes to lie on which. Poured from first (bottom) to last; a heavier jar on a lighter one turns over (and in life mixes a good deal) */
+    function tower(list) {
+      const jars = list.slice(0, 4).map((j, i) => ({ S: j.S, T: j.T, name: j.name, i, rho: rhoSW(j.S, j.T) })), order = jars.slice().sort((a, b) => b.rho - a.rho || a.i - b.i);
+      return { order, names: order.map(o => o.name), rho: order.map(o => o.rho), steps: order.slice(1).map((o, k) => order[k].rho - o.rho), even: order.slice(1).map((o, k) => order[k].rho - o.rho < EVEN), turnsOver: jars.some((j, i) => i > 0 && j.rho > jars[i - 1].rho + EVEN) };
+    }
+    /* a share (0-0.6, by weight) of the water freezes. Young sea ice keeps about a sixth of the salt (6 of 35 g/kg, est.); the rest stays in the water */
+    function freezeTop(S, T, share) {
+      const f = clamp(share || 0, 0, 0.6), Si = f ? S * 6 / 35 : 0, Sw = (S - f * Si) / (1 - f), Tw = f > 0 ? freezeT(Sw) : T;
+      return { S: Sw, T: Tw, iceS: Si, saltOut: (Sw * (1 - f) - S * (1 - f)), rho: rhoSW(Sw, Tw), before: rhoSW(S, T), heavier: rhoSW(Sw, Tw) - rhoSW(S, T), withinFit: Sw <= 42 };
+    }
+  
+    /* ============================================================
+       6. THE PLANET'S HEAT: a model in rings of equal area (North 1975, J. Atmos. Sci. 32, 2033)
+         C dT/dt = Q s(x)(1 - albedo) - (A + B T) + d/dx[K(x)(1 - x2) dT/dx],  x = sin(latitude)
+       The carrying K is shared between air and sea so that the sea's part is 22 % at 35 deg and half at 17 deg (Trenberth & Caron 2001,
+       J. Climate 14, 3433: air 78 % at 35 N; the sea leads only between 0 and 17 N). Symmetric; the real south has 92 % by air.
+       A 203.3 (here 204) and B 2.09 from satellites: North, Cahalan & Coakley 1981 (Rev. Geophys. 19, 91); white ice 0.62: Budyko, same review.
+       Sunshine by latitude -5/16 (2 - 3 sin2 23.44) = -0.477 P2 [law]; ice-free whiteness est.; K fitted to today's warmth by latitude. Ice where the year's mean is below -10 degC. Stored heat: 160 m of water (est.: the warming layer of the sea), which settles in about 40 years.
+       One hand load = 1 PW lifted out of the tropics and set down poleward of 35 deg, half of it in each hemisphere.
+       ============================================================ */
+    const EBM = { N: 120, A: 204, B: 2.09, S2: -0.477, a0: 0.32, a2: 0.16, aIce: 0.62, Tice: -10, C: 6.7e8, K: 0.70, S0: 1361 };
+    const P2 = x => (3 * x * x - 1) / 2, EX = [], EDX = 2 / EBM.N; for (let i = 0; i < EBM.N; i++) EX.push(-1 + (i + 0.5) * EDX);
+    const seaShare = lat => 0.62 / (1 + Math.pow(Math.abs(lat) / 28.3, 2.804));
+    const ease = lat => (1 + 1.5 * Math.exp(-lat * lat / 400)) * (1 - 0.75 * lat * lat / 8100);   // carrying is easier in the tropics, harder at the poles: fitted to today's warmth by latitude
+    const HMAX = 2 / (3 * Math.sqrt(3));                                          // greatest x(1 - x2), at 35.3 deg
+    const kAt = (x, p) => { const la = Math.asin(clamp(x, -1, 1)) / DEG, s = seaShare(la); return EBM.K * ease(la) * (Math.max(0, p.air) * (1 - s) + Math.max(0, p.sea) * s); };
+    const epar = p => Object.assign({ air: 1, sea: 1, sun: 1, iceAlb: true, hand: 0 }, p);
+    const white = (T, x, p) => { const a = EBM.a0 + EBM.a2 * P2(x); return p.iceAlb === false ? a : a + (EBM.aIce - a) * clamp((EBM.Tice + 0.5 - T) , 0, 1); };
+    const TODAY = {};
+    function ebmStart(p) { const E = { T: new Float64Array(EBM.N), years: 0, p: epar(p), acc: { s: 0, o: 0, e: 0 } }; if (!TODAY.T) { const q = epar({}), t = { T: new Float64Array(EBM.N).fill(14), years: 0, p: q, acc: { s: 0, o: 0, e: 0 } }; ebmStep(t, q, 200); TODAY.T = t.T; } E.T.set(TODAY.T); return ebmRead(E); }     // begins as today's planet
+    function ebmStep(E, p, years) {
+      p = epar(p); E.p = p; const N = EBM.N, T = E.T, Q = EBM.S0 / 4 * p.sun, nst = Math.max(1, Math.ceil(years / 0.25)), dt = years * YEAR / nst, m = EBM.C / dt;
+      const w = new Float64Array(N + 1), c = new Float64Array(N), d = new Float64Array(N), H = new Float64Array(N + 1);
+      for (let i = 1; i < N; i++) { const x = -1 + i * EDX; w[i] = kAt(x, p) * (1 - x * x) / (EDX * EDX); H[i] = p.hand / 2 * 1e15 * x * (1 - x * x) / HMAX; }
+      const ring = TAU * A_E * A_E * EDX;
+      for (let s = 0; s < nst; s++) {
+        for (let i = 0; i < N; i++) {                                              // heat out and carrying taken at the new time: steady at any step
+          const sun = Q * (1 + EBM.S2 * P2(EX[i])) * (1 - white(T[i], EX[i], p)), rhs = m * T[i] + sun - EBM.A + (H[i] - H[i + 1]) / ring, di = m + EBM.B + w[i] + w[i + 1], den = di - (i ? w[i] * c[i - 1] : 0);
+          c[i] = w[i + 1] / den; d[i] = (rhs + (i ? w[i] * d[i - 1] : 0)) / den; E.acc.s += sun * dt / N;
+        }
+        for (let i = N - 1; i >= 0; i--) { const o = T[i]; T[i] = d[i] + (i < N - 1 ? c[i] * T[i + 1] : 0); E.acc.o += (EBM.A + EBM.B * T[i]) * dt / N; E.acc.e += EBM.C * (T[i] - o) / N; }
+      }
+      E.years += years; return ebmRead(E);
+    }
+    function ebmRead(E) {
+      const N = EBM.N, T = E.T, p = E.p, at = lat => { const f = clamp((Math.sin(lat * DEG) + 1) / EDX - 0.5, 0, N - 1.000001), i = f | 0; return T[i] + (T[i + 1] - T[i]) * (f - i); };
+      const edge = h => { let i = h > 0 ? N - 1 : 0; if (T[i] >= EBM.Tice) return h * 90; while (i >= 0 && i < N && T[i] < EBM.Tice) i -= h; if (h > 0 ? i < N / 2 : i >= N / 2) return 0; const f = (EBM.Tice - T[i]) / (T[i + h] - T[i]); return Math.asin(EX[i] + h * f * EDX) / DEG; };
+      let m = 0; for (let i = 0; i < N; i++) m += T[i] / N;
+      E.at = at; E.mean = m; E.tEq = at(0); E.t35 = at(35); E.t65 = at(65); E.iceN = edge(1); E.iceS = edge(-1); E.iceLat = { N: E.iceN, S: E.iceS };
+      /* petawatts northward across a latitude */
+      E.flow = lat => { const x = Math.sin(lat * DEG), h = 1.5 * EDX, g = (at(Math.asin(clamp(x + h, -0.999, 0.999)) / DEG) - at(Math.asin(clamp(x - h, -0.999, 0.999)) / DEG)) / (clamp(x + h, -0.999, 0.999) - clamp(x - h, -0.999, 0.999)), s = seaShare(lat), f = -TAU * A_E * A_E * (1 - x * x) * g * EBM.K * ease(lat) / 1e15; const air = f * (1 - s) * p.air, sea = f * s * p.sea, hand = p.hand / 2 * x * (1 - x * x) / HMAX; return { air, sea, hand, total: air + sea + hand }; };
+      E.sunIn = lat => { const x = Math.sin(lat * DEG); return EBM.S0 / 4 * p.sun * (1 + EBM.S2 * P2(x)) * (1 - white(at(lat), x, p)); };          // W/m2 taken in
+      E.out = lat => EBM.A + EBM.B * at(lat);                                      // W/m2 sent to space
+      return E;
+    }
+    function ebmSettled(p, from) { const E = from || ebmStart(p); return ebmStep(E, p, 200); }
+  
+    /* ============================================================
+       7. ANSWERS to the predictions, each read from a run of the model above
+       ============================================================ */
+    const AC = {}, memo = (k, f) => (k in AC ? AC[k] : (AC[k] = f()));
+    /* red dye laid on the floor at x0 (default 8 cm from the left wall): 'toward' | 'away' | 'up' | 'stays' after secs */
+    function floorDye(p, x0, secs) {
+      p = Object.assign({ burner: 0.5, power: 200, ice: 'none', top: false, fluid: 'water' }, p); x0 = x0 === undefined ? 0.08 : x0; secs = secs || 120;
+      return memo('d' + JSON.stringify([p, x0, secs]), () => {
+        const K = tankStart(p), c = TANK.burnerW / 2 + p.burner * (TANK.L - TANK.burnerW), sg = c >= x0 ? 1 : -1; let d = [x0, 0.01];
+        for (let t = 0; t < secs; t += 0.5) { tankStep(K, p, 0.5); d = boxAdvect(K, d[0], d[1], 0.5); if (Math.abs(d[0] - x0) > 0.1 || d[1] > 0.06) break; }
+        const go = (d[0] - x0) * sg, up = d[1] - 0.01, key = Math.abs(go) < 0.01 && up < 0.01 ? 'stays' : up > Math.abs(go) ? 'up' : go > 0 ? 'toward' : 'away'; return { key, cm: go * 100, upCm: up * 100, seconds: K.t };
+      });
+    }
+    const bandsChange = (a, b) => { const x = cells(a), y = cells(b); return { key: y.n === 0 ? 'none' : y.n < x.n ? 'fewer' : y.n > x.n ? 'more' : 'same', from: x.n, to: y.n, reach: [x.reach, y.reach] }; };
+    const throwAnswer = p => { const r = throwBall(p); return { key: r.side, miss: r.miss, friendAngle: r.friendAngle }; };
+    /* ducks set down in a patch off the south-west coast: 'loop' | 'shore' | 'stays' | 'pole' (| 'round': no land, round the planet) */
+    function crowdAnswer(p, years) {
+      return memo('o' + JSON.stringify([p, years]), () => {
+        const O = ocean(p), T = (years || 15) * 365; let round = 0, stay = 0, shore = 0, pole = 0, n = 0;
+        for (let i = 0; i < 6; i++) for (let j = 0; j < 6; j++) {
+          let a = [(0.05 + 0.02 * i) * O.width, (0.12 + 0.03 * j) * O.H], s = a, far = 0, turn = 0, th = null, trip = 0;
+          for (let t = 0; t < T; t += 10) { const b = advect(O, a[0], a[1], 10); let dx = b[0] - a[0]; if (O.p.land === 'none') { if (dx > O.L / 2) dx -= O.L; if (dx < -O.L / 2) dx += O.L; } trip += dx; if (dx || b[1] !== a[1]) { const h = Math.atan2(b[1] - a[1], dx); if (th !== null) turn += wrap(h - th); th = h; } a = b; far = Math.max(far, Math.hypot(a[0] - s[0], a[1] - s[1])); }
+          n++; if (O.p.land === 'none' && Math.abs(trip) > O.L * 0.5) round++; else if (Math.abs(turn) > TAU * 0.9) round++; else if (far < 5e5) stay++; else if (a[1] > O.H * 0.93) pole++; else shore++;
+        }
+        const key = round >= n / 2 ? (O.p.land === 'none' ? 'round' : 'loop') : stay >= n / 2 ? 'stays' : pole >= n / 2 ? 'pole' : 'shore'; return { key, round: round / n, fast: O.fast, at: O.at };
+      });
+    }
+    const gateAnswer = p => { const D = gateStart(p); return { key: D.dives, left: D.rhoL, right: D.rhoR, cabbel: D.cabbel }; };
+    /* shut or change the taps for forty years: 'apart' (equator hotter, poles colder) | 'together' | 'colder' | 'hotter' | 'same' */
+    function heatAnswer(p, years) {
+      const a = ebmStart({}), t = [a.tEq, a.t35, a.t65, a.mean], E = ebmStep(a, p, years || 40), e = E.tEq - t[0], c = E.t65 - t[2];
+      return { key: Math.abs(e) < 1 && Math.abs(c) < 1 ? 'same' : e > 0 && c < 0 ? 'apart' : e < 0 && c > 0 ? 'together' : e < 0 ? 'colder' : 'hotter', eq: [t[0], E.tEq], t35: [t[1], E.t35], t65: [t[2], E.t65], ice: E.iceN, mean: [t[3], E.mean] };
+    }
+  
+    return { TANK, FLUIDS, EARTH, SEA, GATE, EBM, OMEGA, A_E, rng, rhoSW, freezeT, bottle,
+      tankStart, tankStep, tankBooks, tankStats, tankLoops, floorFlow, cubeMass, labSpeed, surfLoss, stream, advect,
+      cells, balloon, uM, heldHou, throwBall, leadAngle, sink, storm, ocean, loopTime,
+      gateStart, gateStep, gateFronts, tower, freezeTop, ebmStart, ebmStep, ebmSettled, seaShare,
+      floorDye, bandsChange, throwAnswer, crowdAnswer, gateAnswer, heatAnswer };
+  })();
 
   /* ============================================================
-     7. THE EXPERIMENT
+     THE EXPERIMENT — set-ups, settings, the run
      ============================================================ */
+  const M = M2, PI = Math.PI;
   const SETUPS = [
-    { value: 'convection', label: 'Heat one end of a tank', teaches: ['E2.1'] },
-    { value: 'cells', label: 'Three cells and the prevailing winds', teaches: ['E2.2'] },
-    { value: 'coriolis', label: 'A puck on a turntable', teaches: ['E2.3'] },
-    { value: 'currents', label: 'Wind drives an ocean', teaches: ['E2.4'] },
-    { value: 'density', label: 'Warm, cold, fresh, salty', teaches: ['E2.5'] },
-    { value: 'heat', label: 'The planet moves its heat', teaches: ['E2.6'] }
+    { value: 'convection', label: 'Heat a tank of water', teaches: ['E2.1'] },
+    { value: 'cells', label: 'Brake the planet, watch its winds', teaches: ['E2.2'] },
+    { value: 'coriolis', label: 'One throw on a turning floor', teaches: ['E2.3'] },
+    { value: 'currents', label: 'Thousands of ducks at sea', teaches: ['E2.4'] },
+    { value: 'density', label: 'Two waters and a gate', teaches: ['E2.5'] },
+    { value: 'heat', label: 'Shut the planet’s taps', teaches: ['E2.6'] }
   ];
+  const BASE = { setup: 'convection',
+    burner: 0.5, power: 200, two: false, place2: 1, ice: 'ends', top: false, fluid: 'water', dyeX: 0.13, view: 'dye',
+    day: 24, dT: 50, sunLat: 0, slice: true, bal: 3,
+    size: 'playground', rpm: 8, speed: 5, aim: 0, from: 'middle', seat: 'above', stir: 3, hemi: 'N', lat: 25,
+    tauS: 1, tauN: 1, land: 'both', turn: true, width: 6000, drop: 'sw',
+    SL: 35, TL: 25, SR: 0, TR: 5, frz: 0, gate: false,
+    air: 1, sea: 1, sun: 100, iceAlb: true, hand: 0 };
+  const preset = o => Object.assign({}, BASE, o);
   const is = (...a) => S => a.indexOf(S.p.setup) >= 0;
-  const BASE = { setup: 'convection', power: 60, heatAt: 'end', ice: true, fluid: 'water', waterT: 20, view: 'dye', lapse: 20,
-    logDay: Math.log10(24), dT: 96, sunLat: 0, rpm: 10, sense: 'ccw', speed: 1.0, aim: 0, frame: 'ceiling', scale: 'sink',
-    tau: 0.1, beta: 1, logR: -6, width: 6000, TA: 20, SA: 0, TB: 20, SB: 35, Hd: 0.2, lift: true, Dt: 0.55, S0: 1361, iceAlb: true, seed: 1 };
-  const SETUP_DEFAULTS = { convection: { lapse: 20 }, cells: {}, coriolis: {}, currents: {}, density: {}, heat: {} };
-  function preset(o) { return Object.assign({}, BASE, SETUP_DEFAULTS[o.setup || BASE.setup] || {}, o, { pre: 1 }); }
-  const HOMES = {
-    convection: { theta: -1.40, phi: 0.26, dist: 0.86, target: [0.0, 0.0, 0.18], fov: 0.66 },
-    coriolis: { theta: -1.30, phi: 0.62, dist: 1.25, target: [0, 0, 0.08], fov: 0.66 },
-    currents: { theta: -1.45, phi: 0.72, dist: 2.3, target: [0, 0.05, 0], fov: 0.66 },
-    density: { theta: -1.42, phi: 0.25, dist: 1.0, target: [0, 0, 0.13], fov: 0.66 },
-    cells: { theta: 0.3, phi: 0.25, dist: 3.5, target: [0, 0, 0], fov: 0.66 },
-    heat: { theta: 0.3, phi: 0.35, dist: 3.5, target: [0, 0, 0], fov: 0.66 }
-  };
-  const p2 = p => ({ dayH: Math.pow(10, p.logDay), dT: p.dT, sunLat: p.sunLat });
+  const f0 = v => v.toFixed(0), f1 = v => v.toFixed(1), f2 = v => v.toFixed(2), neg = s => String(s).replace('-', '−');
+  const HOME = { convection: [-1.53, 0.24], cells: [-1.57, 0.12], coriolis: [-1.52, 0.92], currents: [-1.54, 0.82], density: [-1.53, 0.30], heat: [-1.57, 0.16] };
+  const RATE = 8;                                                // the tank runs 8 times faster than life
+  const hash = (i, j, k) => { let h = Math.imul(i | 0, 374761393) + Math.imul(j | 0, 668265263) + Math.imul((k || 0) | 0, 1440662683) | 0; h = Math.imul(h ^ h >>> 13, 1274126177); return ((h ^ h >>> 16) >>> 0) / 4294967296; };
+
   function setup(S) {
-    const p = S.p, first = S._lastSetup === undefined;
-    if (!p.pre && (first ? p.setup !== BASE.setup : S._lastSetup !== p.setup)) Object.assign(p, SETUP_DEFAULTS[p.setup] || {});
-    p.pre = 0; S._lastSetup = p.setup;
-    S.t = 0; S.ts = 0;
-    if (p.setup === 'convection') { S.C = convStart(p); S.hist = []; S._rec = -1; S.landQ = [0, 40, 80, 150].map(P => ({ P, C: null, u: 0, done: false })); record(S); }
-    if (p.setup === 'cells') {
-      S.CF = cellsOf(p2(p)); const r = rng(11 + p.seed);
-      S.parcels = Array.from({ length: 360 }, () => ({ lat: Math.asin(r() * 2 - 1) * 180 / Math.PI, lon: r() * 360 - 180, trail: [] }));
-    }
-    if (p.setup === 'coriolis') { S.cr = crossing(p); S.tp = 0; }
-    if (p.setup === 'currents') {
-      S.M = stommel(p); S.B = boundary(S.M); const r = rng(5 + p.seed);
-      S.tracers = Array.from({ length: 260 }, () => ({ x: r() * S.M.lam, y: r() * S.M.b }));
-      S._field = null;
-    }
-    if (p.setup === 'density') { S.rA = rhoSW(p.SA, p.TA); S.rB = rhoSW(p.SB, p.TB); S.U = lockSpeed(S.rA, S.rB, p.Hd); S.front = 0; S.hist = [[0, 0]]; S._rec = -1; }
-    if (p.setup === 'heat') { S.T = ebmSteady(p); S.T0 = ebmSteady(Object.assign({}, p, { Dt: 0 })); S.sum = ebmSummary(S.T, p.Dt); S.sum0 = ebmSummary(S.T0, 0); S.Tt = new Float64Array(EBM.N).fill(14); S.ty = 0; }
-    const ck = p.setup;
-    if (!S.cam || S.camKey !== ck) { const h = HOMES[p.setup]; S.cam = Camera({ theta: h.theta, phi: h.phi, dist: h.dist, target: h.target.slice(), fov: h.fov }); S.cam.minDist = 0.3; S.cam.maxDist = 9; S.camKey = ck; }
+    const p = S.p, key = p.setup + (p.setup === 'coriolis' ? p.size : '');
+    if (!S.cam || S.camFor !== key) { const h = HOME[p.setup]; S.cam = Camera({ theta: h[0], phi: h[1], dist: 5, target: [0, 0, 0.2], fov: 0.66 }); S.camFor = key; const s = { convection: [.4, 4], density: [.4, 4], cells: [2.2, 14], heat: [2.2, 14], currents: [1.5, 14], coriolis: p.size === 'sink' ? [.4, 4] : [2, 26] }[p.setup]; S.cam.minDist = s[0]; S.cam.maxDist = s[1]; }
+    S.ta = 0;
+    if (p.setup === 'convection') setTank(S);
+    if (p.setup === 'cells') { S.dayE = 24; S.target = p.day === 24 ? 240 : p.day; S.rot = S.rot || 0; S.air = 0; S.bal = null; S.set = 0; S.cp = null; cellsNow(S); }
+    if (p.setup === 'coriolis') { S.ang = 0; S.fly = 0; S.thrown = false; S.wait = 0; S.done = 0; S.B = M.throwBall(p); S.sink = sinkNow(p); S.storm = Math.abs(M.storm({ lat: p.lat }).degPerDay); }
+    if (p.setup === 'currents') { S.O = oceanNow(p); S.lift = [p.land === 'none' ? 1 : 0, p.land === 'both' ? 0 : 1]; S.tip = 0; S.days = 0; S.wind = 0; S.lit = 0; S.ducks = ducksAt(p, S.O); S.dropFor = p.drop; }
+    if (p.setup === 'density') { S.gk = null; gateNow(S); S.up = 0; S.gt = 0; S.open = p.gate; }
+    if (p.setup === 'heat') { S.E = M.ebmStart({}); M.ebmStep(S.E, {}, 0.01); S.was = [S.E.tEq, S.E.t35, S.E.t65]; S.yr = 0; S.hist = [[0, S.E.tEq, S.E.t35, S.E.t65]]; S.shut = 0; S.rot = 0; heatRead(S); S.tk = [p.air, p.sea, p.sun, p.iceAlb, p.hand].join(); S.moved = S.tk !== '1,1,100,true,0'; }
   }
-  function record(S) {
-    const C = S.C, m = Math.floor(C.t / 5); if (m === S._rec) return; S._rec = m;
-    S.hist.push([C.t, tempAt(C, 0.04, 0.12), tempAt(C, TK.L - 0.04, 0.12), C.umax * 1000, C.ice]);
-    if (S.hist.length > 400) S.hist.shift();
+  /* ---------- the tank ---------- */
+  const tankP = p => ({ burner: p.burner, power: p.power, burner2: p.two && !p.top, place2: p.place2, ice: p.ice, top: p.top, fluid: p.fluid });
+  function setTank(S) {
+    const p = S.p; S.K = M.tankStart(Object.assign({}, tankP(p), {})); S.T0 = 20; S.lit = false; S.dyed = false; S.creep = 0; S.loops = 0; S.weigh = 0; S.hi = S.lo = 20; S.bead = [M.TANK.L * 0.9, 0.012]; S.hist = [[0, 0]]; layDye(S); weighCubes(S);
+    S.iceShare = i => { const g = S.K.ice[['left', 'right', 'below'][i]]; return g == null ? 0 : g / S.K.iceStart; };
   }
-  const MAXT = 900;
-  function step(S, dt) {
-    const p = S.p;
-    if (p.setup === 'convection') {
-      if (S.C.t < MAXT) convAdvance(S.C, dt * p.lapse, p);
-      record(S);
-      // the landscape: four more tanks, at other powers, run in the background a little each step
-      const q = S.landQ.find(x => !x.done);
-      if (q) { if (!q.C) q.C = convStart(Object.assign({}, p, { power: q.P })); const pp = Object.assign({}, p, { power: q.P }); for (let k = 0; k < 8 && q.C.t < 150; k++) { convStep(q.C, 0.25, pp); if (q.C.t > 90) q.u = Math.max(q.u, q.C.umax); } if (q.C.t >= 150) { q.done = true; q.C = null; } }
-    } else if (p.setup === 'cells') {
-      S.ts += dt;
-      const day = dt * 1.0;                // a day of the planet each second
-      S.parcels.forEach(pc => {
-        const w = surfaceWind(S.CF, pc.lat, p.dT), cl = Math.max(0.2, Math.cos(pc.lat * Math.PI / 180));
-        pc.lon += w[0] * 86400 * day / (A_E * cl) * 180 / Math.PI; pc.lat += w[1] * 86400 * day / A_E * 180 / Math.PI;
-        if (pc.lon > 180) pc.lon -= 360; if (pc.lon < -180) pc.lon += 360; pc.lat = clamp(pc.lat, -88, 88);
-        pc.trail.push([pc.lat, pc.lon]); if (pc.trail.length > 10) pc.trail.shift();
-      });
-    } else if (p.setup === 'coriolis') {
-      S.ts += dt; const cyc = S.cr.t + 0.8;
-      S.tp = S.ts % cyc;
-    } else if (p.setup === 'currents') {
-      S.ts += dt; const M = S.M, h = dt * 86400 * 6;     // six days of ocean a second
-      S.tracers.forEach(tr => {
-        const V = oceanVel(M, tr.x, tr.y);
-        tr.x += V[0] * h; tr.y += V[1] * h;
-        if (tr.x < 2e3 || tr.x > M.lam - 2e3 || tr.y < 2e3 || tr.y > M.b - 2e3) { tr.x = clamp(tr.x, 3e3, M.lam - 3e3); tr.y = clamp(tr.y, 3e3, M.b - 3e3); }
-      });
-    } else if (p.setup === 'density') {
-      S.ts += dt;
-      const go = p.lift ? Math.max(0, S.ts - 0.5) : 0;
-      S.front = Math.min(0.3, S.U * go);
-      const m = Math.floor(S.ts / 0.1); if (m !== S._rec) { S._rec = m; S.hist.push([S.ts, S.front]); if (S.hist.length > 300) S.hist.shift(); }
-    } else if (p.setup === 'heat') {
-      // the planet settling from a uniform 14 °C, a year a second
-      let left = dt * 3.156e7, h = Math.min(8000, 0.4 * EBM.C * EBM.dx * EBM.dx / Math.max(1e-6, 2 * p.Dt));
-      let n = 0; while (left > 1e-6 && n < 6000 && S.ty < 15) { const hh = Math.min(h, left); S.Tt = ebmStep(S.Tt, hh, p); left -= hh; n++; }
-      if (S.ty < 15) S.ty += dt;
-    }
+  function layDye(S) { const p = S.p; S.dyeAt = p.dyeX * M.TANK.L; S.dyeFor = p.dyeX; S.dye = []; for (let i = 0; i < 1500; i++) S.dye.push([clamp(S.dyeAt + (hash(i, 1, 2) - 0.5) * 0.036, 0.003, 0.597), 0.002 + 0.008 * hash(i, 2, 2), (hash(i, 3, 2) - 0.5) * 0.085]); S.creep = 0; S.dyeT = 0; }
+  const burnX = p => M.TANK.burnerW / 2 + p.burner * (M.TANK.L - M.TANK.burnerW);
+  function weighCubes(S) {
+    const p = S.p, K = S.K; let c = 0.05, best = -1; for (let x = 0.03; x < 0.58; x += 0.03) { const m = M.cubeMass(K, x, 0.04); if (m > best + 1e-9) { best = m; c = x; } } let h = burnX(p); if (p.top) h = 0.30; const zH = p.top ? 0.17 : 0.05;
+    S.cubes = { hot: M.cubeMass(K, h, zH), cold: M.cubeMass(K, c, 0.04), tHot: K.tAt(h, zH), tCold: K.tAt(c, 0.04), xHot: h, xCold: c };
   }
-
-  /* ============================================================
-     8. THE STAGE
-     ============================================================ */
-  const mono = (s, w) => (w || 500) + ' ' + s + 'px "IBM Plex Mono",monospace';
-  const sans = (s, w) => (w || 600) + ' ' + s + 'px "IBM Plex Sans","Source Sans 3",sans-serif';
-  const LIGHT = '#EAF1FF', DIM = '#9FB0CC';
-  function lay(g) { const W = g.w, narrow = W < 640, cardW = narrow ? W - 20 : Math.min(380, Math.max(290, W * 0.32)); return { W, H: g.h, narrow, cardW, sw: narrow ? W : W - cardW - 24, HD: 58 }; }
-  function drawStage(S, g) {
-    const p = S.p, K = kit(), A = ART();
-    if (!K || !A || !window.R3) return;
-    const Ly = lay(g);
-    if (p.setup === 'cells' || p.setup === 'heat') drawGlobe(S, g, Ly);
-    else drawBench(S, g, Ly);
-    cards(S, g, Ly);
-    const H = headerOf(S); K.header(g, H[0], H[1], H[2]);
+  function stepTank(S, dt) {
+    const p = S.p, K = S.K; if (S.ta > 0.05) S.dyed = true; if (S.dyeFor !== p.dyeX) layDye(S); if (S.ta < 1.2) return; S.lit = true;
+    M.tankStep(K, tankP(p), dt * RATE); const D = S.dye; let sx = 0; for (let i = 0; i < D.length; i++) { const d = D[i], n = M.advect(K, d[0], d[1], dt * RATE); d[0] = n[0]; d[1] = n[1]; sx += d[0]; }
+    { const n = M.advect(K, S.bead[0], S.bead[1], dt * RATE); S.bead[0] = n[0]; S.bead[1] = n[1]; }
+    S.dyeT += dt; const go = (sx / D.length - S.dyeAt) * (burnX(p) >= S.dyeAt ? 1 : -1); if (!S.creep && Math.abs(go) > 0.012) S.creep = Math.sign(go); S.weigh = Math.min(1, S.weigh + dt / 3);
+    if ((S.tick = (S.tick || 0) + 1) % 15 === 0) { weighCubes(S); S.loops = M.tankLoops(K); let a = -1e9, b = 1e9; for (let k = 0; k < K.T.length; k++) { if (K.T[k] > a) a = K.T[k]; if (K.T[k] < b) b = K.T[k]; } S.hi = a; S.lo = b; const st = M.tankStats(K); S.rms = st.rms; S.floorV = st.floor; if (K.t - S.hist[S.hist.length - 1][0] > 4) { S.hist.push([K.t, st.floor * 1000]); if (S.hist.length > 500) S.hist.splice(1, 1); } }
   }
-  const f1 = v => v.toFixed(1), f2 = v => v.toFixed(2);
-  function headerOf(S) {
-    const p = S.p;
-    if (p.setup === 'convection') {
-      const C = S.C, Tl = tempAt(C, 0.04, 0.12), Tr = tempAt(C, TK.L - 0.04, 0.12);
-      return [(p.power > 0 ? 'Water rises over the hot plate' : 'No heat from below') + (C.ice > 0 ? ', sinks under the ice' : '') + ' — a convection cell, ' + f1(C.umax * 1000) + ' mm/s',
-        'hot plate ' + p.power + ' W · ' + FLUID[p.fluid].name + ' · ' + Math.floor(C.t / 60) + ' min ' + Math.floor(C.t % 60) + ' s · ice left ' + Math.round(C.ice) + ' g',
-        'thermometers: ' + f1(Tl) + ' °C by the plate, ' + f1(Tr) + ' °C by the ice · water is densest at 4 °C'];
-    }
-    if (p.setup === 'cells') {
-      const CF = S.CF, d = Math.pow(10, p.logDay);
-      return [CF.n === 1 ? 'One great cell from equator to pole — the planet turns too slowly to break it' : CF.n + ' cells in each hemisphere — the Hadley cell reaches ' + f1(CF.phH) + '°',
-        'a day of ' + (d < 48 ? f1(d) + ' h' : f1(d / 24) + ' days') + ' · equator–pole ΔT ' + p.dT + ' K · the Sun overhead at ' + f1(Math.abs(p.sunLat)) + '°' + (p.sunLat >= 0 ? 'N' : 'S'),
-        'Held & Hou: φ_H = √(5gHΔ/3Ω²a²) · surface wind from the turning Earth: trades, westerlies, polar easterlies'];
-    }
-    if (p.setup === 'coriolis') {
-      const cr = S.cr;
-      return [p.rpm === 0 ? 'The disc is still: the puck’s line on it is straight' : 'A straight line in the room, a curve on the disc — bent to the ' + ((p.sense === 'ccw') === true ? 'right' : 'left'),
-        p.rpm + ' rpm ' + (p.sense === 'ccw' ? 'anticlockwise (like the north)' : 'clockwise (like the south)') + ' · puck ' + f2(p.speed) + ' m/s · across in ' + f2(cr.t) + ' s',
-        'it lands ' + Math.abs(cr.miss * 100).toFixed(1) + ' cm from the mark it was aimed at · f = 2Ω = ' + f2(2 * p.rpm * TAU / 60) + ' s⁻¹'];
-    }
-    if (p.setup === 'currents') {
-      const M = S.M, B = S.B;
-      return [M.beta > 0 ? 'A narrow, fast current hugs the western shore — the Gulf Stream, from the wind and a round, turning Earth' : 'β = 0: the gyre is symmetric, no western current',
-        'wind stress ' + f2(p.tau) + ' N/m² · basin ' + p.width + ' km · friction R = ' + Math.pow(10, p.logR).toExponential(0) + ' s⁻¹ · β = ' + p.beta.toFixed(1) + ' × Earth’s',
-        'gyre carries ' + f1(B.transport) + ' Sv · fastest ' + f2(Math.abs(B.vmax)) + ' m/s, ' + Math.round(B.at / 1e3) + ' km from ' + (B.at < M.lam / 2 ? 'the west' : 'the east') + ' coast' + (M.sverdrup ? ' · Sverdrup ' + f1(M.sverdrup / 1e6) + ' Sv' : '')];
-    }
-    if (p.setup === 'density') {
-      const hv = S.rA > S.rB ? 'A' : 'B';
-      return ['Water ' + hv + ' is denser — ' + (Math.abs(S.rA - S.rB) < 0.01 ? 'they are the same: nothing moves' : 'it runs underneath at ' + (S.U * 100).toFixed(1) + ' cm/s'),
-        'A: ' + p.TA + ' °C, ' + p.SA + ' g/kg → ' + S.rA.toFixed(2) + ' kg/m³ · B: ' + p.TB + ' °C, ' + p.SB + ' g/kg → ' + S.rB.toFixed(2) + ' kg/m³',
-        'UNESCO equation of state · front speed ½√(g′H) · freezing point of B ' + f2(freezeT(p.SB)) + ' °C'];
-    }
-    const s = S.sum;
-    return [p.Dt === 0 ? 'No winds, no currents: the tropics bake, the poles freeze' : 'Air and sea carry ' + f1(s.peak) + ' PW poleward — the tropics cool, the poles warm',
-      'world mean ' + f1(s.mean) + ' °C · equator ' + f1(s.eq) + ' °C · pole ' + f1(s.pole) + ' °C · ice from ' + (s.iceLat < 89 ? f1(s.iceLat) + '°' : 'nowhere'),
-      'without transport: equator ' + f1(S.sum0.eq) + ' °C, pole ' + f1(S.sum0.pole) + ' °C · North (1975) energy balance, D = ' + f2(p.Dt) + ' W/m²K'];
+  /* ---------- the planet's loops ---------- */
+  function cellsNow(S) {
+    const p = S.p, k = [Math.round(Math.log(S.dayE) * 40), p.dT, p.sunLat].join(); if (S.cp === k) return; S.cp = k;
+    const C = M.cells({ day: S.dayE, dT: p.dT, sunLat: p.sunLat }), lp = E => { const o = []; for (let i = 0; i < E.length - 1; i++) o.push({ a: E[i], b: E[i + 1], dir: i % 2 ? 1 : -1 }); return o; }; C.loops = C.n ? lp(C.edges.N).concat(lp(C.edges.S)) : []; C.key = k; S.C = C; S.bal = null;
   }
-
-  /* ---------- the benches ---------- */
-  function drawBench(S, g, Ly) {
-    const p = S.p, ctx = g.ctx, cam = S.cam, Me = MEAS(), A = ART(), sw = Ly.sw;
-    cam.fov = Ly.narrow ? 0.9 : 0.66; cam.setViewport(sw, g.h); cam.update();
-    ctx.save(); ctx.beginPath(); ctx.rect(0, 0, sw, g.h); ctx.clip();
-    S._nar = Ly.narrow;
-    const F = R3.Frame(ctx, cam, { floorZ: 0, ambient: 0.32 });
-    if (p.setup === 'currents') benchOcean(S, F, g, Ly);
-    else {
-      if (Me) { Me.bench(F, -0.75, 0.75, -0.35, 0.40, { cabinet: '#A9B2BC' }); Me.tileWall(F, -0.75, 0.75, 0.40, 0, 0.8); }
-      if (p.setup === 'convection') benchTank(S, F, g);
-      if (p.setup === 'coriolis') benchTurntable(S, F, g);
-      if (p.setup === 'density') benchLock(S, F, g);
-    }
-    F.render();
-    if (p.setup === 'coriolis') turntableOverlay(S, g, Ly);
-    if (p.setup === 'currents') oceanOverlay(S, g, Ly);
-    ctx.restore();
+  function stepCells(S, dt) {
+    const p = S.p, L0 = Math.log(S.dayE), L1 = Math.log(p.day), d = L1 - L0; S.braking = clamp(d, 0, 1); S.dayE = Math.abs(d) < 0.01 ? p.day : Math.exp(L0 + clamp(d, -0.35 * dt, 0.35 * dt)); cellsNow(S); S.set = Math.abs(d) < 0.01 ? Math.min(1, S.set + dt / 2) : 0;
+    S.rot += dt * clamp(0.32 * 24 / S.dayE, 0.004, 1.3); S.air += dt * (0.3 + 0.7 * Math.min(1, p.dT / 50)) * (p.dT > 0 ? 1 : 0);
+    if (S.set >= 1 && !S.bal && S.C.n) { S.bal = { pts: M.balloon({ day: p.day, dT: p.dT, sunLat: p.sunLat }, clamp(p.bal, 0, 85), 400), n: 0 }; S.balFor = p.bal; } if (S.bal) { if (S.balFor !== p.bal) S.bal = null; else S.bal.n = Math.min(S.bal.pts.length - 1, S.bal.n + dt * 14); }
   }
-  /* the convection tank */
-  function benchTank(S, F, g) {
-    const p = S.p, C = S.C, A = ART(), Me = MEAS(), ctx = g.ctx, cam = S.cam;
-    const z0 = 0.105, x0 = -TK.L / 2;
-    // two wooden blocks carry the tank; the hot plate sits under the heated part
-    const [h0, h1] = heaterSpan(p), hc = x0 + (h0 + h1) / 2;
-    [[x0 + 0.03], [x0 + TK.L - 0.03]].forEach(([bx]) => { if (Math.abs(bx - hc) > 0.13) R3.box(F, [bx, 0, z0 / 2], [0.05, 0.09, z0], '#B08A5A', { shadowK: 0.6 }); });
-    if (Me) Me.hotplate(F, [hc, -0.02, 0], { w: 0.17, d: 0.22, topSize: 0.14, top: 20 + p.power * 1.4, on: p.power > 0, hot: p.power > 0, set: p.power / 150 });
-    const T = A.glassTank(F, [0, 0, z0], TK.L, TK.D, TK.H + 0.03, TK.H);
-    const W = (x, y, z) => [x0 + x, z == null ? 0 : z, z0 + y];
-    // the temperature in the mid-plane, painted as a thermal camera would see it
-    if (p.view !== 'dye') {
-      const key = 'conv' + Math.floor(C.t * 4);
-      const img = A.raster('R:' + key + p.power + p.ice + p.heatAt + p.waterT, TK.NX, TK.NY, (i, j) => { const t = C.T[IX(i, TK.NY - 1 - j)], c = A.tempRGB(clamp(-30 + 60 * (t - p.waterT + 4) / 8, -40, 40)); return [c[0], c[1], c[2], 200]; });
-      R3.texPlane(F, W(TK.L / 2, TK.H / 2, 0.002), [TK.L / 2, 0, 0], [0, 0, -TK.H / 2], img, { grid: 4, alpha: p.view === 'thermal' ? 0.85 : 0.5 });
-    }
-    // permanganate dye, carried by the computed flow
-    if (p.view !== 'thermal') A.dots(F, W(TK.L / 2, TK.H / 2, 0), C.dye.map(d => ({ w: W(d.x, d.y, d.z * 0.7), a: clamp(0.55 - d.age / 900, 0.18, 0.55) })), '#8A1F9E', 0.0025);
-    // the crystal at the start, and the ice
-    if (C.t < 60) R3.sphere(F, W((h0 + h1) / 2 + 0.03, 0.004, 0), 0.004, '#5A1060', { shadow: false });
-    if (C.ice > 0) { const s = 0.026 * Math.cbrt(C.ice / TK.ICE0); [-0.075, -0.045, -0.015].forEach((dx, k) => A.iceCube(F, W(TK.L + dx - 0.01, TK.H - s * 0.4, (k - 1) * 0.025), s)); }
-    // thermometers at each end
-    const tl = tempAt(C, 0.04, 0.12), tr = tempAt(C, TK.L - 0.04, 0.12);
-    const topL = A.dipThermo(F, W(0.04, 0.06, 0.03), 0.16, tl), topR = A.dipThermo(F, W(TK.L - 0.04, 0.06, 0.03), 0.16, tr);
-    if (g.labels && !S._nar) {
-      R3.callout(F, topL, -40, -16, f1(tl) + ' °C', '#FFD38A', { size: 11 });
-      R3.callout(F, topR, 40, -16, f1(tr) + ' °C', '#8EC9FF', { size: 11 });
-      R3.callout(F, W(TK.L * 0.35, TK.H + 0.03, -TK.D / 2), -20, -36, 'glass tank, 40 × 15 cm of water', '#C9D4EA');
-      R3.callout(F, [hc + 0.07, -0.12, 0.07], 40, 30, 'hot plate, ' + p.power + ' W', '#C9D4EA');
-      if (C.ice > 0) R3.callout(F, W(TK.L - 0.05, TK.H + 0.01, -0.03), 46, 40, 'ice, ' + Math.round(C.ice) + ' g left', '#C9D4EA');
-    }
-    S._tank = T;
+  /* ---------- the turning floor ---------- */
+  const SLOW = 0.3;
+  const sinkNow = p => { const q = M.sink({ stir: p.stir, hemi: p.hemi, minutes: 0 }); return { q, spin: q.by === 'stir' ? p.stir : 0, word: q.by === 'stir' ? q.way : 'none' }; };
+  function throwNow(S) { const p = S.p; S.B = M.throwBall(p); S.thrown = true; S.fly = 0; S.ang0 = S.ang; S.done = 0; S.did = [p.rpm, p.speed, p.aim, p.from].join(); S.count = (S.count || 0) + 1; }
+  function stepSpin(S, dt) {
+    const p = S.p; if (p.size !== 'playground') return; const w = p.rpm * TAU / 60;
+    if (S.thrown && S.did !== [p.rpm, p.speed, p.aim, p.from].join()) { S.thrown = false; S.wait = 0; S.fly = 0; }                     // a new setting: the disc starts again
+    if (!S.thrown) { S.ang += w * dt * SLOW * 2; S.B = M.throwBall(p); if (!S.drag) S.wait += dt; if (S.wait > 4) throwNow(S); return; }
+    if (S.fly < 1) { const T = Math.max(0.05, S.B.exit), u = Math.min(1 - S.fly, dt * SLOW / T); S.fly += u; S.ang += w * u * T; if (S.fly > 0.9999) S.fly = 1; } else S.done += dt;       // then the clock stops, so that the two trails can be compared
   }
-  /* the turntable */
-  function benchTurntable(S, F, g) {
-    const p = S.p, A = ART(), cam = S.cam, Om = (p.sense === 'cw' ? -1 : 1) * p.rpm * TAU / 60, t = S.tp, ride = p.frame === 'riding';
-    const tOn = Math.min(t, S.cr.t), ang = ride ? 0 : Om * S.ts;
-    const trace = []; for (let k = 0; k <= 60; k++) trace.push(puckAt(p, tOn * k / 60).disc);
-    // on the disc, the trace is fixed to the disc; seen from the room, the disc (and its trace) has turned by Ωt since the launch
-    const discAng = ride ? 0 : Om * tOn + (t > S.cr.t ? Om * (t - S.cr.t) : 0);
-    const TTd = A.turntable(F, [0, 0.02, 0], TT.R, discAng, { trace });
-    const pk = puckAt(p, tOn), pos = ride ? pk.disc : pk.room;
-    const rot = ride ? 0 : 0;
-    void ang; void rot;
-    const W = (x, y) => [x, y + 0.02, TTd.zt + 0.006];
-    // the puck: on the disc while it crosses, then waiting at the rim where it left
-    R3.cylinder(F, W(pos[0], pos[1]), add3(W(pos[0], pos[1]), [0, 0, 0.012]), 0.016, '#D8463A', { segments: 18, shadow: false });
-    // the launcher: a spring plunger on a post at the rim, fixed to the room
-    const lx = -TT.R * 1.02, la = p.aim * Math.PI / 180;
-    const Lw = ride ? rotXY([lx, 0], -Om * tOn) : [lx, 0];
-    R3.box(F, [Lw[0] - 0.05, Lw[1] + 0.02, 0.06], [0.06, 0.05, 0.12], '#5A6472', {});
-    R3.cylinder(F, [Lw[0] - 0.05, Lw[1] + 0.02, 0.12], [Lw[0] - 0.05 + 0.06 * Math.cos(la), Lw[1] + 0.02 + 0.06 * Math.sin(la), 0.12], 0.008, '#C9CED6', { shadow: false });
-    // the aim: where a straight line would leave the disc, marked on the room's floor ring
-    const am = S.cr.aimed;
-    R3.polyline(F, [W(-TT.R * 0.95, 0), W(am[0], am[1])], '#FFD38A', { dash: [6, 5], alpha: 0.55, width: 1.4 });
-    if (g.labels && !S._nar) {
-      R3.callout(F, W(am[0], am[1]), 30, -20, 'aimed here', '#FFD38A');
-      R3.callout(F, [0, 0.02 - TT.R * 0.8, TTd.zt], -50, 40, (p.sense === 'ccw' ? 'turning anticlockwise' : 'turning clockwise') + ', ' + p.rpm + ' rpm', '#C9D4EA');
-    }
-    S._tt = { zt: TTd.zt, W };
+  /* ---------- the ocean ---------- */
+  const OC = {}; function oceanNow(p) { const k = [p.tauS, p.tauN, p.land, p.turn, p.width].join(); if (!OC[k]) { const ks = Object.keys(OC); if (ks.length > 40) delete OC[ks[0]]; const O = OC[k] = M.ocean({ tauS: p.tauS, tauN: p.tauN, land: p.land, turn: p.turn, width: p.width }); O.key = k; } return OC[k]; }
+  const DROPS = { sw: [0.10, 0.22], se: [0.85, 0.22], mid: [0.5, 0.5], nw: [0.10, 0.80] }, NDK = 2600;
+  function ducksAt(p, O) { const c = DROPS[p.drop], o = []; for (let i = 0; i < NDK; i++) { const r = 0.075 * Math.sqrt(hash(i, 1, 9)), a = TAU * hash(i, 2, 9); o.push([clamp(c[0] + r * Math.cos(a), 0.012, 0.985) * O.width, clamp(c[1] + r * Math.sin(a) * 1.2, 0.02, 0.98) * O.H, a, 0]); } return o; }
+  const DAYS = 100;                                                // days of the sea's time in one second
+  function stepOcean(S, dt) {
+    const p = S.p; S.O = oceanNow(p); const O = S.O; if (S.dropFor !== p.drop) { S.dropFor = p.drop; S.ducks = ducksAt(p, O); S.tip = 0; S.days = 0; }
+    [p.land === 'none', p.land !== 'both'].forEach((on, i) => { S.lift[i] += clamp((on ? 1 : 0) - S.lift[i], -dt, dt); }); S.tip = Math.min(1, S.tip + dt / 2.5); if (S.tip < 1) return; S.wind = Math.min(1, S.wind + dt / 2); const d = DAYS * dt * S.wind; S.days += d; S.n0 = (S.n0 || 0) + 1;
+    const K = Math.sqrt(2 * 300 * d * 86400);                      // small eddies jostle the ducks: 300 m²/s (est.)
+    for (let i = 0; i < NDK; i++) { const e = S.ducks[i], x0 = e[0], y0 = e[1], n = M.advect(O, x0, y0, d); let dx = n[0] - x0; if (Math.abs(dx) < 1e6) { const h = Math.atan2(n[1] - y0, dx); let q = h - e[2]; q -= TAU * Math.round(q / TAU); e[2] += q * Math.min(1, dt * 4); } const s = S.n0 * 7 + i; n[0] += K * (hash(s, 1, 3) - 0.5) * 2; n[1] += K * (hash(s, 2, 3) - 0.5) * 2; if (p.land !== 'none') n[0] = clamp(n[0], 0.008 * O.width, O.wraps ? O.L : 0.992 * O.width); e[0] = n[0]; e[1] = clamp(n[1], 0.008 * O.H, 0.992 * O.H); }
   }
-  const add3 = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
-  const rotXY = (v, a) => [v[0] * Math.cos(a) - v[1] * Math.sin(a), v[0] * Math.sin(a) + v[1] * Math.cos(a)];
-  function turntableOverlay(S, g, Ly) {
-    const p = S.p, ctx = g.ctx, cam = S.cam, W = S._tt && S._tt.W; if (!W) return;
-    // the launch handle: drag to aim and to set the speed
-    const a = p.aim * Math.PI / 180, base = cam.project(W(-TT.R * 0.95, 0)), tip = cam.project(W(-TT.R * 0.95 + 0.05 * p.speed * Math.cos(a), 0.05 * p.speed * Math.sin(a)));
-    if (base.ok && tip.ok) {
-      ctx.save(); ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(base.x, base.y); ctx.lineTo(tip.x, tip.y); ctx.stroke();
-      ART().arrowHead(ctx, tip.x, tip.y, Math.atan2(tip.y - base.y, tip.x - base.x), 8, '#FFFFFF'); ctx.restore();
-      g.handle(tip.x, tip.y, 12, 'launch');
-      S._lt = { base, perPx: 0.05 / Math.max(10, Math.hypot(tip.x - base.x, tip.y - base.y) / p.speed) };
-    }
+  /* ---------- the gate ---------- */
+  const rightOf = p => p.frz > 0 ? M.freezeTop(p.SR, p.TR, p.frz / 100) : { S: p.SR, T: p.TR };
+  const gateP = p => { const r = rightOf(p); return { SL: p.SL, TL: p.TL, SR: r.S, TR: r.T }; };
+  function gateNow(S) { const q = gateP(S.p), k = Object.values(q).join(); if (S.gk === k) return; S.gk = k; S.G = M.gateStart(q); S.gt = 0; S.q = q; }
+  const GSLOW = 0.35;
+  function stepGate(S, dt) { const p = S.p; gateNow(S); if (S.ta > 5 && !S.touch && !p.gate) p.gate = true; if (p.gate) S.open = true; S.up += clamp((p.gate ? 1 : 0) - S.up, -dt * 2, dt * 2); if (S.up > 0.5) { M.gateStep(S.G, S.q, dt * GSLOW); S.gt += dt * GSLOW; } }
+  /* ---------- the planet's heat ---------- */
+  function heatRead(S) { const F = S.E.flow(35), G2 = S.E.flow(-35); S.peak = { air: Math.max(0, F.air), sea: Math.max(0, F.sea), hand: Math.max(0, F.hand) }; void G2; S.tLat = S.E.at; }
+  function stepHeat(S, dt) {
+    const p = S.p, k = [p.air, p.sea, p.sun, p.iceAlb, p.hand].join(); S.rot += dt * 0.10; if (k !== S.tk) { S.tk = k; S.yr = 0; S.moved = true; S.hist = [[0, S.E.tEq, S.E.t35, S.E.t65]]; } if (!S.moved || S.yr > 80) return;
+    S.yr += dt * 2.5; M.ebmStep(S.E, { air: p.air, sea: p.sea, sun: p.sun / 100, iceAlb: p.iceAlb, hand: p.hand }, dt * 2.5); heatRead(S); if (S.yr - S.hist[S.hist.length - 1][0] > 0.5) S.hist.push([S.yr, S.E.tEq, S.E.t35, S.E.t65]);
   }
-  /* the lock-exchange tank */
-  function benchLock(S, F, g) {
-    const p = S.p, A = ART(), ctx = g.ctx, cam = S.cam, Lt = 0.60, D = 0.08, H = p.Hd, z0 = 0.0;
-    const T = A.glassTank(F, [0, 0, z0 + 0.006], Lt, D, H + 0.03, H, { water: 'rgba(0,0,0,0)', waterBack: 'rgba(0,0,0,0)' });
-    const heavyLeft = S.rA > S.rB, same = Math.abs(S.rA - S.rB) < 0.01, f = S.front, x0 = -Lt / 2;
-    const colA = '#E0533F', colB = '#2F7FD9';
-    // the two waters, drawn on the mid-plane: before the lift, each in its half; after, the dense one slides under
-    F.push([0, 0.0, z0 + H / 2], () => {
-      const P = (x, z) => cam.project([x, 0, z0 + 0.006 + z]);
-      const poly = (pts, col) => { const q = pts.map(v => P(v[0], v[1])); if (q.some(v => !v.ok)) return; ctx.fillStyle = col; ctx.beginPath(); q.forEach((v, i) => i ? ctx.lineTo(v.x, v.y) : ctx.moveTo(v.x, v.y)); ctx.closePath(); ctx.fill(); };
-      const shade = c => window.RX.mix(c, '#05080F', 0.15);
-      ctx.save(); ctx.globalAlpha = 0.62;
-      // the interface: from the light front at the top to the dense front at the bottom, with billows where they shear
-      const xmid = 0, xl = heavyLeft ? xmid - f : xmid + f, xh = heavyLeft ? xmid + f : xmid - f;
-      const iface = []; const n = 40;
-      for (let k = 0; k <= n; k++) {
-        const s = k / n, x = xl + (xh - xl) * s, z = H * (1 - s) + (same ? 0 : Math.sin(s * 9 + S.ts * 3) * 0.006 * Math.sin(Math.PI * s) * Math.min(1, f / 0.05));
-        iface.push([x, clamp(z, 0, H)]);
-      }
-      const L0 = [x0, 0], R0 = [x0 + Lt, 0], L1 = [x0, H], R1 = [x0 + Lt, H];
-      if (same || f < 1e-4) { poly([L0, [0, 0], [0, H], L1], colA); poly([[0, 0], R0, R1, [0, H]], colB); }
-      else if (heavyLeft) {          // A dense: A under; region of A is left of the interface, below it
-        poly([L0, [xh, 0]].concat(iface.slice().reverse()).concat([[xl, H], L1]), shade(colA));
-        poly([[xh, 0], R0, R1, [xl, H]].concat(iface.slice(1, -1)), colB);
-      } else {
-        poly([R0, [xh, 0]].concat(iface.slice().reverse()).concat([[xl, H], R1]), shade(colB));
-        poly([[xh, 0], L0, L1, [xl, H]].concat(iface.slice(1, -1)), colA);
-      }
-      ctx.restore();
-    }, 0.001);
-    // the divider: in the slot, or lifted clear
-    const up = p.lift ? clamp((S.ts - 0.1) / 0.4, 0, 1) * (H + 0.06) : 0;
-    R3.box(F, [0, 0, z0 + H / 2 + 0.02 + up], [0.004, D + 0.012, H + 0.04], '#596372', { shadow: false });
-    // hydrometers and thermometers, one in each end
-    const sinkOf = r => clamp(0.09 - (r - 998) * 0.0022, 0.02, 0.12);
-    A.hydrometer(F, [x0 + 0.06, 0.0, z0 + H], sinkOf(S.rA));
-    A.hydrometer(F, [x0 + Lt - 0.06, 0.0, z0 + H], sinkOf(S.rB));
-    A.dipThermo(F, [x0 + 0.12, 0.015, z0 + 0.03], H + 0.05, p.TA);
-    A.dipThermo(F, [x0 + Lt - 0.12, 0.015, z0 + 0.03], H + 0.05, p.TB);
-    if (g.labels && !S._nar) {
-      R3.callout(F, [x0 + 0.06, 0, z0 + H + 0.06], 26, -26, 'A ' + S.rA.toFixed(1) + ' kg/m³', '#FFB3A6', { size: 10.5 });
-      R3.callout(F, [x0 + Lt - 0.06, 0, z0 + H + 0.06], -26, -26, 'B ' + S.rB.toFixed(1) + ' kg/m³', '#9CC8FF', { size: 10.5 });
-      R3.callout(F, [0, 0, z0 + H + 0.03 + up], 20, -36, p.lift ? 'divider lifted' : 'divider in', '#C9D4EA');
-    }
-  }
-  /* the ocean basin: a block of sea between two coasts, coloured by the height of its surface */
-  const OB = { W: 1.5, Hh: 1.15, depth: 0.10 };
-  function benchOcean(S, F, g, Ly) {
-    const p = S.p, M = S.M, A = ART(), ctx = g.ctx, cam = S.cam, sx = OB.W / M.lam, sy = OB.Hh / M.b;
-    const Wp = (x, y, z) => [-OB.W / 2 + x * sx, -OB.Hh / 2 + y * sy, z || 0];
-    // the sea floor and the water's sides
-    R3.box(F, [0, 0, -OB.depth / 2], [OB.W, OB.Hh, OB.depth], '#173A5C', { shadow: false, ambient: 0.45, bias: F.GROUND });
-    // the coasts: the Americas to the west, Europe and Africa to the east
-    R3.box(F, [-OB.W / 2 - 0.09, 0, -0.02], [0.18, OB.Hh + 0.1, OB.depth + 0.04], '#6B7A44', { shadow: false, ambient: 0.5 });
-    R3.box(F, [OB.W / 2 + 0.09, 0, -0.02], [0.18, OB.Hh + 0.1, OB.depth + 0.04], '#8A7A4E', { shadow: false, ambient: 0.5 });
-    // the land itself, grassed and sandy, on top of each coast
-    R3.texPlane(F, [-OB.W / 2 - 0.09, 0, 0.0005], [0.09, 0, 0], [0, OB.Hh / 2 + 0.05, 0], A.grassTex(false), { grid: 4 });
-    R3.texPlane(F, [OB.W / 2 + 0.09, 0, 0.0005], [0.09, 0, 0], [0, OB.Hh / 2 + 0.05, 0], A.grassTex(false, true), { grid: 4 });
-    // the surface: sea-surface height from ψ (geostrophic: η ∝ fψ), as an image, with the streamlines on it
-    if (!S._field) {
-      const nx = 120, ny = 90, Fd = oceanField(M, nx, ny), mx = Math.max(Math.abs(Fd.mn), Math.abs(Fd.mx)) || 1;
-      S._field = A.raster('R:ocean' + [p.tau, p.beta, p.logR, p.width].join('|'), nx, ny, (i, j) => {
-        const v = Fd.f[(ny - 1 - j) * nx + i] / mx, lv = v * 8, iso = Math.abs(lv - Math.round(lv)) < 0.035 && Math.abs(v) > 0.03;
-        const c = A.mixc([30, 90, 150], v < 0 ? [70, 190, 210] : [40, 60, 160], Math.min(1, Math.abs(v)));
-        return iso ? [150, 205, 235, 255] : [c[0], c[1], c[2], 255];
-      });
-    }
-    R3.texPlane(F, [0, 0, 0.0005], [OB.W / 2, 0, 0], [0, -OB.Hh / 2, 0], S._field, { grid: 6, bias: F.GROUND - 1 });
-    // the drifters
-    A.dots(F, [0, 0, 0.002], S.tracers.map(tr => ({ w: Wp(tr.x, tr.y, 0.003), a: 0.95 })), '#F4F1E6', 0.0045, { bias: F.GROUND - 2 });
-    // the wind over the sea: easterly trades in the south, westerlies in the north
-    for (let k = 0; k < 7; k++) {
-      const y = (k + 0.5) / 7 * M.b, tx = -Math.cos(Math.PI * y / M.b), len = 0.25 * tx * p.tau / 0.1;
-      if (Math.abs(len) < 0.01) continue;
-      const a = Wp(M.lam / 2 - len / sx / 2, y, 0.12), b = add3(a, [len, 0, 0]);
-      R3.arrow(F, a, b, 0.006, tx > 0 ? '#F2C14E' : '#E8E8E8', { shadow: false });
-    }
-    if (g.labels && !S._nar) {
-      R3.label(F, Wp(M.lam / 2, M.b * 0.08, 0.2), 'trade winds blow west', '#E8E8E8', { size: 10 });
-      R3.label(F, Wp(M.lam / 2, M.b * 0.92, 0.2), 'westerlies blow east', '#F2C14E', { size: 10 });
-      R3.label(F, [-OB.W / 2 - 0.09, -OB.Hh / 2 + 0.1, 0.05], 'west coast', '#DDE7C0', { size: 10 });
-      R3.label(F, [OB.W / 2 + 0.09, -OB.Hh / 2 + 0.1, 0.05], 'east coast', '#E8DCC0', { size: 10 });
-    }
-    S._ob = { Wp };
-  }
-  function oceanOverlay(S, g, Ly) {
-    const ctx = g.ctx, cam = S.cam, M = S.M, Wp = S._ob && S._ob.Wp; if (!Wp) return;
-    // a scale bar of 1,000 km along the south edge, and the compass
-    const a = cam.project(Wp(M.lam * 0.65, -M.b * 0.04, 0)), b = cam.project(Wp(M.lam * 0.65 + 1e6, -M.b * 0.04, 0)), n0 = cam.project(Wp(M.lam * 0.95, M.b * 0.85, 0.02)), n1 = cam.project(Wp(M.lam * 0.95, M.b * 0.97, 0.02));
-    ctx.save();
-    if (a.ok && b.ok) { ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); ctx.font = mono(10); ctx.fillStyle = '#FFFFFF'; ctx.textAlign = 'center'; ctx.textBaseline = 'top'; ctx.fillText('1,000 km', (a.x + b.x) / 2, a.y + 4); }
-    if (n0.ok && n1.ok) { ART().arrowHead(ctx, n1.x, n1.y, Math.atan2(n1.y - n0.y, n1.x - n0.x), 9, '#FFFFFF'); ctx.strokeStyle = '#FFF'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(n0.x, n0.y); ctx.lineTo(n1.x, n1.y); ctx.stroke(); ctx.font = sans(11, 700); ctx.fillStyle = '#FFF'; ctx.textAlign = 'center'; ctx.fillText('N', n1.x, n1.y - 12); }
-    ctx.restore();
-    // drag the westerlies arrow to change the wind
-    const w = cam.project(Wp(M.lam / 2, M.b * 0.79, 0.12));
-    if (w.ok) { g.handle(w.x, w.y, 13, 'wind'); S._wind = { perPx: 0.002 }; }
-  }
-
-  /* ---------- the globes ---------- */
-  function drawGlobe(S, g, Ly) {
-    const p = S.p, ctx = g.ctx, A = ART(), cam = S.cam, E = window.EARTH, sw = Ly.sw;
-    cam.fov = Ly.narrow ? 0.8 : 0.66; cam.setViewport(sw, g.h); cam.update();
-    if (!E || !E.ready()) { if (E) E.load(); ctx.font = sans(13); ctx.fillStyle = DIM; ctx.textAlign = 'center'; ctx.fillText(E && E.failed() ? 'the Earth image could not be loaded' : 'loading the Earth…', sw / 2, g.h / 2); return; }
-    const sun = R3.norm(R3.add(R3.add(R3.norm(cam.eye), R3.scale(cam.r, -0.5)), R3.scale(cam.u, 0.4)));
-    let ov = null;
-    if (p.setup === 'cells') {
-      const CF = S.CF;
-      // cloud where air rises (the ITCZ, the polar front), clear skies where it sinks
-      ov = (la) => { const c = CF.cells.find(q => la >= q.a && la <= q.b); if (!c) return [0, 0, 0, 0]; const edge = c.direct ? (c.h > 0 ? c.a : c.b) : (c.h > 0 ? c.b : c.a); const d = Math.abs(la - edge); return d < 6 ? [245, 248, 255, 0.55 * (1 - d / 6)] : [0, 0, 0, 0]; };
-    } else {
-      const T = S.ty < 15 ? S.Tt : S.T;
-      ov = (la) => { const x = Math.sin(la * Math.PI / 180), i = clamp(Math.floor((x + 1) / 2 * EBM.N), 0, EBM.N - 1), c = A.tempRGB(T[i]); return [c[0], c[1], c[2], 0.62]; };
-    }
-    ctx.save(); ctx.beginPath(); ctx.rect(0, 0, sw, g.h); ctx.clip();
-    E.draw(ctx, cam, [0, 0, 0], 1, { spin: 0, sun, ambient: 0.35, overlay: ov, budget: Ly.narrow ? 60000 : 110000 });
-    const vis = P => (cam.eye[0] - P[0]) * P[0] + (cam.eye[1] - P[1]) * P[1] + (cam.eye[2] - P[2]) * P[2] > 0.02;
-    const sph = (la, lo, r) => { const a = la * Math.PI / 180, b = lo * Math.PI / 180, R = r || 1; return [R * Math.cos(a) * Math.cos(b), R * Math.cos(a) * Math.sin(b), R * Math.sin(a)]; };
-    if (p.setup === 'cells') {
-      // air parcels at the surface, each with a short trail, coloured by the way the wind blows
-      S.parcels.forEach(pc => {
-        const P = sph(pc.lat, pc.lon, 1.01); if (!vis(P)) return;
-        const w = surfaceWind(S.CF, pc.lat, p.dT), col = w[0] < -0.5 ? '#FFD38A' : w[0] > 0.5 ? '#8EC9FF' : '#E0E6F0';
-        ctx.strokeStyle = col; ctx.lineWidth = 1.6; ctx.globalAlpha = 0.85; ctx.beginPath();
-        let ok = false; pc.trail.forEach((t, k) => { const q = cam.project(sph(t[0], t[1], 1.01)); if (!q.ok) return; if (k && ok && Math.abs(t[1] - pc.trail[k - 1][1]) < 30) ctx.lineTo(q.x, q.y); else ctx.moveTo(q.x, q.y); ok = true; });
-        ctx.stroke(); ctx.globalAlpha = 1;
-        const q = cam.project(P); ctx.fillStyle = col; ctx.beginPath(); ctx.arc(q.x, q.y, 1.8, 0, TAU); ctx.fill();
-      });
-      // the cell boundaries as latitude lines, named by what the surface wind does between them
-      if (g.labels && !Ly.narrow) S.CF.cells.forEach(c => {
-        const mid = (c.a + c.b) / 2, w = surfaceWind(S.CF, mid, p.dT)[0], name = c.h > 0 && S.CF.n === 3 ? (c.k === 0 ? 'NE trade winds' : c.k === 1 ? 'westerlies' : 'polar easterlies') : c.h < 0 && S.CF.n === 3 ? (c.k === 0 ? 'SE trade winds' : c.k === 1 ? 'westerlies' : 'polar easterlies') : (w < 0 ? 'easterlies' : 'westerlies');
-        let best = null; for (let lo = -180; lo < 180; lo += 4) { const P = sph(mid, lo); if (!vis(P)) continue; const q = cam.project(P); if (!best || q.x > best.x) best = q; }
-        if (best) { ctx.font = sans(10.5, 700); ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(5,8,15,.9)'; ctx.strokeText(name, best.x + 6, best.y); ctx.fillStyle = w < 0 ? '#FFD38A' : '#8EC9FF'; ctx.fillText(name, best.x + 6, best.y); }
-      });
-    } else {
-      // poleward heat flow: an arrow up each side of the globe at its latitude, as thick as the flow
-      const T = S.T, Fx = ebmFlux(T, p.Dt);
-      [-50, -35, -20, 20, 35, 50].forEach(la => {
-        const f = Fx.reduce((b, q) => Math.abs(q[0] - la) < Math.abs(b[0] - la) ? q : b, Fx[0])[1];
-        if (Math.abs(f) < 0.05) return;
-        for (const lo0 of [-150, -60, 30, 120]) {
-          const lo = lo0 + 0, P0 = sph(la - Math.sign(la) * 6, lo, 1.02), P1 = sph(la + Math.sign(la) * 6, lo, 1.02);
-          if (!vis(P0) || !vis(P1)) continue;
-          const q0 = cam.project(P0), q1 = cam.project(P1);
-          ctx.strokeStyle = 'rgba(255,240,220,.92)'; ctx.lineWidth = 1 + Math.abs(f) * 1.6; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(q0.x, q0.y); ctx.lineTo(q1.x, q1.y); ctx.stroke();
-          A.arrowHead(ctx, q1.x, q1.y, Math.atan2(q1.y - q0.y, q1.x - q0.x), 5 + Math.abs(f) * 1.6, 'rgba(255,240,220,.95)');
-        }
-      });
-    }
-    ctx.restore();
-  }
-
-  /* ---------- the cards ---------- */
-  function cards(S, g, Ly) {
-    const p = S.p, ctx = g.ctx, K = kit(), A = ART(), W = Ly.cardW, x = g.w - W - 12;
-    if (p.setup === 'convection') {
-      const sl = K.cardSlot(g, S, 'Inside the water', W, { x, y: Ly.HD + 6 });
-      if (!sl) return;
-      const C = S.C, h = Math.round((sl.w - 20) * TK.H / TK.L) + 64;
-      K.card(ctx, sl.x, sl.y, sl.w, h);
-      ctx.font = sans(12, 700); ctx.fillStyle = LIGHT; ctx.textAlign = 'left'; ctx.textBaseline = 'top'; ctx.fillText('Inside the water: temperature and streamlines', sl.x + 10, sl.y + 8);
-      ctx.font = mono(9); ctx.fillStyle = DIM; ctx.fillText('the solver’s own field, front view · lines are paths of the water', sl.x + 10, sl.y + 24);
-      const x0 = sl.x + 10, y0 = sl.y + 42, w = sl.w - 20, hh = w * TK.H / TK.L;
-      // a fixed scale, 4 °C either side of where the water started, so a still tank looks still
-      const tmin = p.waterT - 4, tmax = p.waterT + 4, span = 8;
-      const img = A.raster('R:cv' + Math.floor(C.t * 4) + p.power + p.ice + p.heatAt + p.fluid + p.waterT, TK.NX, TK.NY, (i, j) => { const t = C.T[IX(i, TK.NY - 1 - j)], c = A.tempRGB(clamp(-30 + 60 * (t - tmin) / span, -40, 40)); return c; });
-      ctx.save(); ctx.imageSmoothingEnabled = true; ctx.drawImage(img, x0, y0, w, hh); ctx.restore();
-      // streamlines: contours of ψ by marching squares
-      let smx = 0; for (let k = 0; k < C.s.length; k++) smx = Math.max(smx, Math.abs(C.s[k]));
-      if (smx > 1e-9) {
-        ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.lineWidth = 1.1; ctx.beginPath();
-        const X = i => x0 + i / (TK.NX - 1) * w, Y = j => y0 + hh - j / (TK.NY - 1) * hh;
-        for (let lev = -0.9; lev <= 0.9; lev += 0.2) {
-          const L0 = lev * smx;
-          for (let j = 0; j < TK.NY - 1; j++) for (let i = 0; i < TK.NX - 1; i++) {
-            const a = C.s[IX(i, j)] - L0, b = C.s[IX(i + 1, j)] - L0, c = C.s[IX(i + 1, j + 1)] - L0, d = C.s[IX(i, j + 1)] - L0, pts = [];
-            if ((a > 0) !== (b > 0)) pts.push([X(i + a / (a - b)), Y(j)]);
-            if ((b > 0) !== (c > 0)) pts.push([X(i + 1), Y(j + b / (b - c))]);
-            if ((c > 0) !== (d > 0)) pts.push([X(i + 1 - c / (c - d)), Y(j + 1)]);
-            if ((d > 0) !== (a > 0)) pts.push([X(i), Y(j + 1 - d / (d - a))]);
-            if (pts.length >= 2) { ctx.moveTo(pts[0][0], pts[0][1]); ctx.lineTo(pts[1][0], pts[1][1]); }
-          }
-        }
-        ctx.stroke();
-        // which way they turn: an arrow on the strongest loop
-        const top = velAt(C, TK.L / 2, TK.H * 0.85)[0];
-        A.arrowHead(ctx, x0 + w / 2, y0 + hh * 0.15, top >= 0 ? 0 : Math.PI, 7, '#FFFFFF');
-        A.arrowHead(ctx, x0 + w / 2, y0 + hh * 0.85, top >= 0 ? Math.PI : 0, 7, '#FFFFFF');
-      }
-      ctx.strokeStyle = 'rgba(200,215,240,.6)'; ctx.strokeRect(x0, y0, w, hh);
-      ctx.font = mono(9); ctx.fillStyle = DIM; ctx.textAlign = 'left'; ctx.fillText(f1(tmin) + ' °C', x0, y0 + hh + 6); ctx.textAlign = 'right'; ctx.fillText(f1(tmax) + ' °C', x0 + w, y0 + hh + 6);
-      const cb = A.css(A.tempRGB(-30)), ch = A.css(A.tempRGB(30)); ctx.fillStyle = cb; ctx.fillRect(x0 + 50, y0 + hh + 8, 8, 6); ctx.fillStyle = ch; ctx.fillRect(x0 + w - 58, y0 + hh + 8, 8, 6);
-      return;
-    }
-    if (p.setup === 'cells') {
-      const sl = K.cardSlot(g, S, 'Pole to pole', W, { x, y: Ly.HD + 6 });
-      if (!sl) return;
-      const h = 250; K.card(ctx, sl.x, sl.y, sl.w, h);
-      ctx.font = sans(12, 700); ctx.fillStyle = LIGHT; ctx.textAlign = 'left'; ctx.textBaseline = 'top'; ctx.fillText('The atmosphere, cut from pole to pole', sl.x + 10, sl.y + 8);
-      const CF = S.CF, rising = CF.cells.filter(c => c.direct).map(c => c.h > 0 ? c.a : c.b);
-      A.cellSection(ctx, sl.x + 10, sl.y + 22, sl.w - 20, 170, CF.cells.map(c => ({ a: c.a, b: c.b, dir: (c.direct ? 1 : -1) * (c.h > 0 ? 1 : -1), name: c.name })), { t: S.ts, names: !Ly.narrow, rising, wet: la => { const c = CF.cells.find(q => la >= q.a && la <= q.b); if (!c) return 0.5; const up = c.direct ? (c.h > 0 ? c.a : c.b) : (c.h > 0 ? c.b : c.a); return clamp(1 - Math.abs(la - up) / 14, 0, 1) * 0.9 + 0.1; } });
-      ctx.font = mono(9.5); ctx.fillStyle = DIM; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
-      const rows = ['warm air rises at the equator: cloud and rain', 'it sinks near ' + f1(Math.min(90, CF.phH)) + '°: dry, the great deserts', 'returning air is turned by the spinning Earth'];
-      rows.forEach((r, i) => ctx.fillText(K.fitText(ctx, r, sl.w - 20), sl.x + 10, sl.y + 200 + i * 14));
-      return;
-    }
-    if (p.setup === 'coriolis') {
-      const sl = K.cardSlot(g, S, 'Does it matter?', W, { x, y: Ly.HD + 6 });
-      if (!sl) return;
-      const keys = Object.keys(SCALES), h = 56 + keys.length * 24 + 30; K.card(ctx, sl.x, sl.y, sl.w, h);
-      ctx.font = sans(12, 700); ctx.fillStyle = LIGHT; ctx.textAlign = 'left'; ctx.textBaseline = 'top'; ctx.fillText('When does Earth’s turning steer the flow?', sl.x + 10, sl.y + 8);
-      ctx.font = mono(9); ctx.fillStyle = DIM; ctx.fillText('Rossby number U ÷ fL at 45°: below 1, it steers', sl.x + 10, sl.y + 24);
-      const lx = v => sl.x + 120 + (Math.log10(v) + 4) / 8 * (sl.w - 140);
-      ctx.strokeStyle = 'rgba(255,211,138,.7)'; ctx.setLineDash([3, 3]); ctx.beginPath(); ctx.moveTo(lx(1), sl.y + 44); ctx.lineTo(lx(1), sl.y + 48 + keys.length * 24); ctx.stroke(); ctx.setLineDash([]);
-      keys.forEach((k, i) => {
-        const yy = sl.y + 46 + i * 24, r = rossby(k), sel = k === p.scale;
-        ctx.font = mono(9.5, sel ? 700 : 500); ctx.fillStyle = sel ? '#FFFFFF' : DIM; ctx.textAlign = 'left'; ctx.fillText(K.fitText(ctx, SCALES[k].name, 112), sl.x + 10, yy + 4);
-        ctx.fillStyle = r < 1 ? (sel ? '#4FD18B' : 'rgba(79,209,139,.6)') : (sel ? '#E8907F' : 'rgba(232,144,127,.5)');
-        ctx.fillRect(lx(1e-4), yy + 2, Math.max(2, lx(clamp(r, 1e-4, 1e4)) - lx(1e-4)), 14);
-        ctx.font = mono(9); ctx.fillStyle = '#FFFFFF'; ctx.fillText(r < 0.01 ? r.toExponential(0) : r < 10 ? r.toFixed(2) : Math.round(r).toLocaleString('en-US'), Math.min(sl.x + sl.w - 46, lx(clamp(r, 1e-4, 1e4)) + 4), yy + 4);
-      });
-      ctx.font = mono(9); ctx.fillStyle = DIM; ctx.textAlign = 'center'; ctx.fillText('steered ← 1 → not steered', lx(1), sl.y + h - 22);
-      return;
-    }
-    if (p.setup === 'density') {
-      const sl = K.cardSlot(g, S, 'Two samples', W, { x, y: Ly.HD + 6 });
-      if (!sl) return;
-      const rows = [['', 'A', 'B'], ['temperature', p.TA + ' °C', p.TB + ' °C'], ['salinity', p.SA + ' g/kg', p.SB + ' g/kg'], ['density ρ', S.rA.toFixed(2), S.rB.toFixed(2)], ['σ = ρ − 1000', (S.rA - 1000).toFixed(2), (S.rB - 1000).toFixed(2)], ['freezes at', f2(freezeT(p.SA)) + ' °C', f2(freezeT(p.SB)) + ' °C']];
-      const h = 36 + rows.length * 20 + 24; K.card(ctx, sl.x, sl.y, sl.w, h);
-      ctx.font = sans(12, 700); ctx.fillStyle = LIGHT; ctx.textAlign = 'left'; ctx.textBaseline = 'top'; ctx.fillText('Two samples of water', sl.x + 10, sl.y + 8);
-      rows.forEach((r, i) => { const yy = sl.y + 30 + i * 20; ctx.font = mono(10, i ? 500 : 700); ctx.fillStyle = DIM; ctx.textAlign = 'left'; ctx.fillText(r[0], sl.x + 10, yy); ctx.textAlign = 'right'; ctx.fillStyle = i ? '#FFB3A6' : '#E0533F'; ctx.fillText(r[1], sl.x + sl.w * 0.68, yy); ctx.fillStyle = i ? '#9CC8FF' : '#2F7FD9'; ctx.fillText(r[2], sl.x + sl.w - 12, yy); });
-      ctx.font = mono(10, 700); ctx.fillStyle = '#FFD38A'; ctx.textAlign = 'left'; ctx.fillText(Math.abs(S.rA - S.rB) < 0.01 ? 'equal: neither sinks' : (S.rA > S.rB ? 'A' : 'B') + ' is denser by ' + Math.abs(S.rA - S.rB).toFixed(2) + ' kg/m³ — it sinks', sl.x + 10, sl.y + h - 22);
-      return;
-    }
-    if (p.setup === 'heat') {
-      const sl = K.cardSlot(g, S, 'In and out', W, { x, y: Ly.HD + 6 });
-      if (!sl) return;
-      const h = 220; K.card(ctx, sl.x, sl.y, sl.w, h);
-      ctx.font = sans(12, 700); ctx.fillStyle = LIGHT; ctx.textAlign = 'left'; ctx.textBaseline = 'top'; ctx.fillText('Sunlight in, heat out, by latitude', sl.x + 10, sl.y + 8);
-      ctx.font = mono(9); ctx.fillStyle = DIM; ctx.fillText('W/m² · the gap is what winds and currents carry', sl.x + 10, sl.y + 24);
-      const x0 = sl.x + 36, x1 = sl.x + sl.w - 12, y0 = sl.y + h - 26, y1 = sl.y + 46, Y = v => y0 - v / 350 * (y0 - y1), T = S.T;
-      ctx.strokeStyle = 'rgba(150,165,190,.3)'; [0, 100, 200, 300].forEach(v => { ctx.beginPath(); ctx.moveTo(x0, Y(v)); ctx.lineTo(x1, Y(v)); ctx.stroke(); ctx.fillStyle = DIM; ctx.textAlign = 'right'; ctx.textBaseline = 'middle'; ctx.fillText(String(v), x0 - 4, Y(v)); });
-      const bw = (x1 - x0) / EBM.N;
-      for (let i = 0; i < EBM.N; i++) {
-        const xi = EBM.x[i], s = 1 + EBM.S2 * P2(xi), alb = p.iceAlb && T[i] < -10 ? EBM.aIce : EBM.a0 + EBM.a2 * P2(xi), sin = p.S0 / 4 * s * (1 - alb), out = EBM.A + EBM.B * T[i];
-        ctx.fillStyle = 'rgba(255,200,90,.85)'; ctx.fillRect(x0 + i * bw, Y(sin), bw * 0.5, y0 - Y(sin));
-        ctx.fillStyle = 'rgba(255,110,90,.75)'; ctx.fillRect(x0 + i * bw + bw * 0.5, Y(out), bw * 0.5, y0 - Y(out));
-      }
-      ctx.font = mono(9); ctx.fillStyle = DIM; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
-      [['S pole', 0], ['Eq', 0.5], ['N pole', 1]].forEach(([t, f]) => ctx.fillText(t, x0 + f * (x1 - x0), y0 + 4));
-      ctx.textAlign = 'left'; ctx.fillStyle = '#FFC85A'; ctx.fillText('▮ sunlight absorbed', x0, y1 - 12); ctx.fillStyle = '#FF7A5C'; ctx.fillText('▮ heat radiated', x0 + 130, y1 - 12);
-    }
-  }
-
+  function step(S, dt) { S.ta += dt; ({ convection: stepTank, cells: stepCells, coriolis: stepSpin, currents: stepOcean, density: stepGate, heat: stepHeat })[S.p.setup](S, dt); }
+  const onPointer = () => {};
   function onDrag(S, e) {
-    const p = S.p;
-    if (e.id === 'launch' && S._lt) {
-      const b = S._lt.base, dx = e.x - b.x, dy = e.y - b.y;
-      // the aim follows the drag's direction on screen relative to the launcher's line toward the centre
-      const c = S.cam.project([0, 0.02, S._tt.zt]); if (!c.ok) return;
-      const a0 = Math.atan2(c.y - b.y, c.x - b.x), a1 = Math.atan2(dy, dx);
-      let d = (a1 - a0) * 180 / Math.PI; while (d > 180) d -= 360; while (d < -180) d += 360;
-      p.aim = Math.round(clamp(-d, -60, 60)); p.speed = Math.round(clamp(Math.hypot(dx, dy) * S._lt.perPx / 0.05 * 1.0, 0.2, 3) * 20) / 20;
-      this.setup(S); return;
-    }
-    if (e.id === 'wind') { p.tau = Math.round(clamp(p.tau + e.dx * 0.0012, 0, 0.3) * 200) / 200; if (e.phase !== 'move' || Math.abs(e.dx) > 0) this.setup(S); }
+    const p = S.p, A = A3(), end = e.phase === 'end' || e.phase === 'cancel', al = (a, b, x, y) => A.along(S, e, a, b, x, y); S.drag = !end;
+    if (e.id === 'burner' || e.id === 'place2') { const z = e.id === 'burner' && p.top ? TK.z + TK.h + .10 : .05, w = M.TANK.burnerW / 2; p[e.id] = Math.round(al([KX(w), 0, z], [KX(M.TANK.L - w), 0, z], 0, 1) * 50) / 50; }
+    if (e.id === 'dye') p.dyeX = Math.round(al([KX(0), 0, TK.z + .02], [KX(M.TANK.L), 0, TK.z + .02], 0, 1) * 50) / 50;
+    if (e.id === 'day') { const u = al([-RL.len / 2, RL.y - .03, RL.z + .08], [RL.len / 2, RL.y - .03, RL.z + .08], 0, 1), h = DAYH(u); p.day = h < 48 ? Math.round(h) : h < 240 ? Math.round(h / 6) * 6 : Math.round(h / 24) * 24; }
+    if (e.id === 'aim') { if (S.thrown) return; const G = window.GL3, o = G.at(S, S.aimO || [0, 0, .95]), a = A.onPlane(S, e, .95), O = S.aimO || [0, 0, .95]; void o; let t = Math.atan2(a[1] - O[1], a[0] - O[0]) - S.ang; t -= TAU * Math.round(t / TAU); p.aim = clamp(Math.round(t * 180 / PI), -90, 90); S.wait = 0; if (end) throwNow(S); }
+    if (e.id === 'again') { if (end || e.phase === 'start') { S.thrown = false; S.wait = 0; S.fly = 0; } }
+    if (e.id === 'tauN' || e.id === 'tauS') { const y = (e.id === 'tauN' ? .56 : -.56) * OY; const v = al([.36 - .34, y, .20], [.36 + .34, y, .20], -2, 2); p[e.id] = Math.round((e.id === 'tauN' ? v : -v) * 10) / 10; }
+    if (e.id === 'land0' && end) p.land = 'none'; if (e.id === 'land1' && end) p.land = 'west';
+    if (e.id === 'gate') { S.touch = 1; const z = GT.z + GT.h + .012, u = al([0, 0, z], [0, 0, z + .14], 0, 1); if (u > .35) p.gate = true; }
+    if (e.id === 'air' || e.id === 'sea') { const s = e.id === 'air' ? -1 : 1; p[e.id] = Math.round(clamp(al([s * 1.78, -.1, TAPZ], [s * 1.78, -.1, TAPZ + TAPH], 0, 3), 0, 3) * 10) / 10; }
   }
-  function onPointer(S, x, y, down, type) { if (type === 'pointerdown' && kit() && kit().chipHit(S, x, y)) return true; return false; }
+  /* ============================================================
+     THE STAGES
+     ============================================================ */
+  function drawStage(S, g) { ({ convection: drawTank, cells: drawCells, coriolis: drawSpin, currents: drawOcean, density: drawGate, heat: drawHeat })[S.p.setup](S, g); }
+  const UP = [Math.PI / 2, 0, 0], WHITE = '#F4F7FB', COOL = '#7CC8FF', HOT = '#FFB27A', GOOD = '#7CF0B0';
+
+  /* ---------------- 1 · a loop in a tank ----------------
+     The tank is 60 cm long, 10 cm across and holds 20 cm of water; the water moves by the solved equations. */
+  const TK = { w: .60, d: .10, h: .225, z: .19, wl: .20 }, KX = x => x - TK.w / 2;
+  function drawTank(S, g) {
+    const p = S.p, G = window.GL3, K0 = kit(), A = A3(), nar = g.w < 640, held = A.held(S);
+    const sc = G.scene(S, 'tank', K => {
+      const T = K.T; K.lab({ w: 1.7, d: .8 }); [-1, 1].forEach(s => { K.box([.02, .15, TK.z], 'castIron', { at: [s * (TK.w / 2 + .012), 0, TK.z / 2], bevel: .002 }); K.box([.05, .20, .012], 'castIron', { at: [s * (TK.w / 2 + .012), 0, .006], bevel: .002 }); }); [-.05, .05].forEach(y => K.rod([-TK.w / 2 - .02, y, TK.z - .006], [TK.w / 2 + .02, y, TK.z - .006], .004, 'steel'));
+      const tk = K.tank(TK.w, TK.d, TK.h, { at: [0, 0, TK.z], base: '#9FB4BE' }); tk.fill(TK.wl, '#8CC8E8', .20);
+      const warm = K.field(72, 24, TK.w - .006, TK.wl - .006, { at: [0, TK.d / 2 - .006, TK.z + TK.wl / 2], rot: UP, order: 3 });
+      K.box([.62, .03, .008], 'steel', { at: [0, -.0, .004], bevel: .001 }); const burn = [0, 1].map(() => { const b = K.burner({ at: [0, 0, .008] }); b.scale.set(1, 1, .95); return b; }), lampTop = K.group({ at: [0, 0, TK.z + TK.h + .075] }); K.lathe([[.004, .05], [.018, .045], [.040, .006], [.042, 0], [.038, .001], [.030, .020], [.004, .04]], 'gloss', { in: lampTop, m: { color: '#C9462B', side: T.DoubleSide } }); const topGlow = K.sphere(.020, 'glow', { in: lampTop, at: [0, 0, .008], m: { color: '#FF8A3A' } }); K.rod([0, 0, .05], [0, .16, .05], .004, 'chrome', { in: lampTop }); K.rod([0, .16, .05], [0, .16, -.50], .005, 'chrome', { in: lampTop });
+      const ice = [0, 1, 2].map(i => { const b = K.group(), m = K.box(i === 2 ? [.12, .10, .03] : [.105, .10, .045], 'ice', { in: b, m: { opacity: .55, color: '#E8F6FE' }, bevel: .008, order: 6 }); b.box = m; return b; });
+      const nd = 1500, dye = K.swarm(nd, .0030, 'gloss', { seg: 6, cast: false, order: 4, m: { color: '#E0303A', emissive: '#A0121C', emissiveIntensity: .45, roughness: .5 } }), drop = K.group(); K.lathe([[.0008, 0], [.0022, .03], [.0045, .05], [.0045, .10], [.007, .105], [.008, .135], [.005, .15], [0, .152]], 'glass', { in: drop, m: { color: '#F3B9BE', opacity: .4 } }); K.sphere(.008, 'rubber', { in: drop, at: [0, 0, .148], m: { color: '#A4313A' } }); const bead = K.sphere(.006, 'gloss', { m: { color: '#F2C230' } });
+      /* two cubes of water, cut from the hot and the cold end, on a balance */
+      const st = K.group({ at: [.56, .02, 0] }); K.box([.16, .12, .016], 'castIron', { in: st, at: [0, 0, .008], bevel: .004 }); K.cyl(.006, .36, 'brass', { in: st, at: [0, 0, .014] }); const arm = K.group({ in: st, at: [0, 0, .37] }); K.box([.25, .008, .012], 'brass', { in: arm, bevel: .002 }); K.sphere(.009, 'brass', { in: arm }); const needle = K.rod([0, -.006, 0], [0, -.006, -.12], .0016, 'steel', { in: arm }); void needle; const dial = A.plate(K, .08, .034, [['|', .8, '#26303C']], { in: st, at: [0, -.013, .245], rot: UP, bg: '#F4F0E4' }); void dial; const pan = [-1, 1].map(s => { const h = K.group({ in: st }); K.rod([0, 0, 0], [0, 0, -.13], .0008, 'steel', { in: h }); K.box([.050, .050, .050], 'glass', { in: h, at: [0, 0, -.155], bevel: .002, m: { opacity: .16 } }); const w = K.box([.046, .046, .044], 'liquid', { in: h, at: [0, 0, -.156], bevel: 0, m: { opacity: .62, color: s < 0 ? '#F0925A' : '#5CA8E8' } }); h.w = w; h.s = s; return h; });
+      const m1 = K.meter('WARMEST AND COLDEST WATER', { at: [-.52, -.12, 0], rot: [0, 0, .28], w: .15, h: .085 }), m2 = K.meter('COLD CUBE IS HEAVIER BY', { at: [.55, -.17, 0], rot: [0, 0, -.18], w: .15, h: .085 }); let fk = -1;
+      return s => {
+        const q = s.p, C = s.K, lit = s.lit, P = lit ? q.power / 400 : 0; const BX = u => KX(M.TANK.burnerW / 2 + u * (TK.w - M.TANK.burnerW)); [q.burner, q.place2].forEach((u, i) => { const on = i ? q.two : 1; burn[i].visible = !!on && !q.top; burn[i].position.x = BX(u); burn[i].flame(on && !q.top ? P : 0, .95, s.ta + i); }); lampTop.visible = !!q.top; lampTop.position.x = BX(q.burner); topGlow.material.color.set(P > 0 ? '#FFB070' : '#5A3A30');
+        const L = q.ice; ice.forEach((b, i) => { const on = i === 2 ? L === 'below' : L === 'ends' || L === (i ? 'right' : 'left'), left = lit ? s.iceShare(i) : 1; b.visible = on && left > .02; const k = Math.cbrt(left); b.scale.set(.55 + .45 * k, .55 + .45 * k, .3 + .7 * k); const u = lit ? Math.min(1, s.ta / .5) : 0; b.position.set(i === 2 ? KX(TK.w * .5) : (i ? 1 : -1) * (TK.w / 2 - .062), 0, i === 2 ? TK.z - .03 : lerp(TK.z + TK.h + .06, TK.z + TK.wl - .008, u * u)); });
+        for (let i = 0; i < nd; i++) { const d = s.dye[i]; dye.at(i, KX(d[0]), d[2], TK.z + .003 + d[1]); } dye.done(s.dyed ? nd : 0); drop.visible = !s.dyed || s.ta < .8; drop.position.set(KX(s.dyeAt), 0, TK.z + .012 + Math.min(1, s.ta * 1.5) * .15); bead.position.set(KX(s.bead[0]), -TK.d / 2 + .02, TK.z + .003 + s.bead[1]);
+        const vw = q.view === 'warmth'; warm.visible = vw; if (vw && Math.floor(s.ta * 12) !== fk) { fk = Math.floor(s.ta * 12); for (let j = 0; j < 24; j++) for (let i = 0; i < 72; i++) { const c = heatC((C.tAt((i + .5) / 72 * TK.w, (j + .5) / 24 * TK.wl) - s.T0) / 6), o = (j * 72 + i) * 4; warm.data[o] = c[0]; warm.data[o + 1] = c[1]; warm.data[o + 2] = c[2]; warm.data[o + 3] = 205; } warm.done(); }
+        const W = s.cubes, tl = clamp((W.cold - W.hot) * 2.2, -.22, .22) * (s.weigh || 0); arm.rotation.y = tl; pan.forEach(h => { h.position.set(h.s * .12 * Math.cos(tl), 0, .37 - h.s * .12 * Math.sin(tl)); }); pan[0].w.material.color.set(A.css(heatC((W.tHot - s.T0) / 6))); pan[1].w.material.color.set(A.css(heatC((W.tCold - s.T0) / 6)));
+        const hd = A.held(s); m1.show(hd || !lit ? f1(s.T0) : f1(s.hi) + ' / ' + f1(s.lo), '°C', '#FFB27A'); m2.show(hd || !lit ? '0.000' : neg((W.cold - W.hot).toFixed(3)), 'g', WHITE);
+      };
+    }, { radius: .75, focus: [.08, 0, .15], frame: [[-.60, -.20, 0], [.71, .10, .47]], view: { theta: -PI / 2 + .04, phi: .24 } });
+    G.draw(g, S, sc, {}); { if (!S.lit) G.handle(g, S, [KX(S.dyeAt), 0, TK.z + .02], 'dye', { r: 11 }); G.handle(g, S, p.top ? [KX(burnX(p)), 0, TK.z + TK.h + .10] : [KX(burnX(p)), -.012, .05], 'burner'); if (p.two && !p.top) G.handle(g, S, [KX(M.TANK.burnerW / 2 + p.place2 * (TK.w - M.TANK.burnerW)), -.012, .05], 'place2', { r: 11 }); }
+    const L = S.loops, way = S.creep; G.labels(g, S, [S.dyed && S.ta < 6 ? { at: [KX(S.dyeAt), 0, TK.z + .01], text: 'red dye on the floor', side: 'b', colour: '#FFA9AE' } : !S.dyed ? { at: [KX(S.dyeAt), 0, TK.z + .03], text: 'red dye goes here', side: 'l', colour: '#FFA9AE' } : null, nar || held ? null : { at: [.44, .02, .24], text: 'warm cube', sub: f1(S.cubes.tHot) + ' °C', side: 'b', colour: HOT }, nar || held ? null : { at: [.68, .02, .24], text: 'cold cube', sub: f1(S.cubes.tCold) + ' °C', side: 'b', colour: COOL }, p.ice !== 'none' ? { at: [p.ice === 'below' ? 0 : p.ice === 'right' ? .24 : -.24, 0, p.ice === 'below' ? TK.z - .03 : TK.z + TK.wl + .01], text: 'ice', side: 't' } : null, { at: [KX(S.bead[0]), -.04, TK.z + .003 + S.bead[1]], text: 'bead', side: 't', colour: '#FFE08A' }]);
+    K0.header(g, held ? 'Still water, a cold burner, and a line of red dye' : !S.lit ? 'The dye is down. Light the burner' : way === 0 ? (S.ta > 14 ? 'The dye hardly moves: ' + (p.top ? 'the warm water already lies on top' : 'nothing pushes it') : 'The burner is on. Watch the dye') : 'Dye creeps ' + (way > 0 ? 'toward' : 'away from') + ' the heat along the floor' + (L > 1 && S.ta > 12 ? ', round ' + L + ' loops' : ''), (p.fluid === 'syrup' ? 'syrup' : 'water') + ' · ' + f0(p.power) + ' W · ' + Math.floor(S.K.t / 60) + ' min ' + f0(S.K.t % 60).padStart(2, '0') + ' s gone, ' + RATE + ' times faster than life');
+  }
+  const heatC = u => { const S = [[-1, [40, 90, 200]], [-.3, [120, 180, 235]], [0, [214, 226, 232]], [.35, [250, 200, 110]], [.8, [236, 104, 50]], [1.6, [180, 24, 30]]]; if (u <= -1) return S[0][1]; for (let i = 1; i < S.length; i++) if (u <= S[i][0]) { const a = S[i - 1], b = S[i], f = (u - a[0]) / (b[0] - a[0]); return [0, 1, 2].map(k => a[1][k] + (b[1][k] - a[1][k]) * f); } return S[S.length - 1][1]; };
+
+  /* ---------------- 2 · a planet whose day you can change ---------------- */
+  const DAYU = h => Math.log(h / 6) / Math.log(4800 / 6), DAYH = u => 6 * Math.pow(800, clamp(u, 0, 1)), daySay = h => h < 48 ? f0(h) + ' hours' : f0(h / 24) + ' days';
+  const RL = { len: 2.5, y: -.95, z: -1.22 };
+  function drawCells(S, g) {
+    const p = S.p, G = window.GL3, K0 = kit(), A = A3(), nar = g.w < 640, held = A.held(S), C = S.C;
+    const sc = G.scene(S, 'cells', K => {
+      const T = K.T; K.space(); const tilt = K.group(), spin = K.group({ in: tilt }), gl = A.globe(K, 1, { in: spin }), cv = document.createElement('canvas'); cv.width = 720; cv.height = 360; const cx = cv.getContext('2d'), tx = new T.CanvasTexture(cv); tx.colorSpace = T.SRGBColorSpace; tx.anisotropy = 8; K.sc.trash.push(tx);
+      const cl = K.mesh(new T.SphereGeometry(1.022, 96, 64).rotateX(PI / 2), new T.MeshPhysicalMaterial({ map: tx, transparent: true, depthWrite: false, roughness: 1, envMapIntensity: .3 }), { in: spin, order: 3 }); cl.castShadow = false;
+      const atm = K.planet(1.001, 'air6e', (x, w, h) => { x.clearRect(0, 0, w, h); }, { atmosphere: '#7FB8FF', air: .06, px: 64, m: { transparent: true, opacity: 0, depthWrite: false } }); atm.ball.visible = false;
+      const N1 = new Float32Array(720 * 360); for (let j = 0; j < 360; j++) for (let i = 0; i < 720; i++) { const a = i / 720 * TAU, r = 7, X = Math.cos(a) * r + 20, Y = Math.sin(a) * r + 20, y = j / 360 * 22; N1[j * 720 + i] = .6 * A.fbm(X + y * .3, y * 1.6 + Y * .35, 5, 3) + .4 * A.fbm(X * 2.4, Y * 2.4 + y, 4, 9); }
+      /* the wind at the ground: streaks that run with it */
+      const ns = 520, st = K.swarm(ns, new T.BoxGeometry(1, .006, .004), new T.MeshBasicMaterial({ color: '#FFFFFF', transparent: true, opacity: .9 }), { in: spin, cast: false, order: 4 }), W = []; for (let i = 0; i < ns; i++) W.push([Math.asin(2 * A.hash(i, 1, 5) - 1) * 180 / PI, A.hash(i, 2, 5) * 360, A.hash(i, 3, 5) * 3, 0]); const mm = new T.Matrix4(), X = new T.Vector3(), Y = new T.Vector3(), Zv = new T.Vector3(), Q = new T.Quaternion(), cn = new T.Color();
+      /* a slice of the air, opened along the edge of the planet: loops of rising and sinking air */
+      const sl = K.group({ in: tilt }), pane = [-1, 1].map(s => { const g2 = new T.RingGeometry(1.03, 1.34, 90, 1, s > 0 ? -PI / 2 : PI / 2, PI).rotateX(PI / 2); return K.mesh(g2, new T.MeshBasicMaterial({ color: '#16324E', transparent: true, opacity: .72, side: T.DoubleSide, depthWrite: false }), { in: sl, cast: false, receive: false, order: 2 }); }), nb = 420, bd = K.swarm(nb, .013, 'gloss', { in: sl, seg: 8, cast: false, order: 5, m: { color: '#FFFFFF', roughness: .4, emissive: '#FFFFFF', emissiveIntensity: .25 } });
+      const bl = K.group({ in: spin }); K.sphere(.030, 'gloss', { in: bl, at: [0, 0, .035], m: { color: '#F04A3A', emissive: '#7A1010', emissiveIntensity: .4 } }); K.box([.014, .014, .012], 'wood', { in: bl, at: [0, 0, -.006], bevel: .002 }); const tr = K.swarm(900, .0065, new T.MeshBasicMaterial({ color: '#FFD34D' }), { in: spin, seg: 6, cast: false });
+      const rl = A.rail(K, { at: [0, RL.y, RL.z], rot: [.75, 0, 0], len: RL.len, w: .13, ticks: [6, 12, 24, 72, 240, 1200, 4800].map(h => [DAYU(h), h < 48 ? h + ' h' : h / 24 + ' days']) }); const shoe = K.group(); K.box([.10, .16, .26], 'rubber', { in: shoe, at: [-1.075, -.02, 0], bevel: .03, m: { color: '#7A2E22' } }); K.rod([-1.12, -.02, 0], [-1.62, -.30, -.9], .022, 'brass', { in: shoe }); const JB = A.jobs(); let first = 1, ck = ''; const qz = new T.Quaternion();
+      return s => {
+        const q = s.p, C2 = s.C; gl.ready(); spin.rotation.z = s.rot; sl.visible = !!q.slice; const k = C2.key; if (ck !== k) { ck = k; JB.add('c', () => { const im = cx.createImageData(720, 360), D = im.data; for (let j = 0; j < 360; j++) { const lat = 90 - (j + .5) / 2, c = C2.cloud(lat); for (let i = 0; i < 720; i++) { const n = N1[j * 720 + i], a = A.sm(.60 - .34 * c, .82 - .30 * c, n) * (.25 + .75 * c), o = (j * 720 + i) * 4; D[o] = D[o + 1] = D[o + 2] = 255; D[o + 3] = 240 * a; } } cx.putImageData(im, 0, 0); tx.needsUpdate = true; }); } first || (window.__FX && window.__FX.pin) ? JB.all() : JB.run(4); first = 0; shoe.visible = q.day > 24.5; shoe.position.x = .012 * Math.sin(s.ta * 40) * (s.braking || 0);
+        const dt = Math.min(.05, Math.max(0, s.ta - (st._t || 0))); st._t = s.ta; for (let i = 0; i < ns; i++) { const w = W[i], v = C2.wind(w[0]), sp = Math.hypot(v.east, v.north); w[2] += dt; w[1] += v.east * dt * 1.6 / Math.max(.2, Math.cos(w[0] * PI / 180)); w[0] += v.north * dt * 1.6; if (w[2] > 3 || Math.abs(w[0]) > 86) { w[3]++; w[2] = 0; w[0] = Math.asin(2 * A.hash(i, w[3], 5) - 1) * 180 / PI; w[1] = A.hash(i, w[3], 6) * 360; } const L = clamp(sp * .016, 0, .16) * Math.min(1, w[2] * 3, (3 - w[2]) * 3); if (L < .008) { st.at(i, 0, 0, 0, .0001); continue; } const a = w[0] * PI / 180, b = w[1] * PI / 180, e = v.east / sp, n = v.north / sp; Zv.set(Math.cos(a) * Math.cos(b), Math.cos(a) * Math.sin(b), Math.sin(a)); X.set(-Math.sin(b) * e - Math.sin(a) * Math.cos(b) * n, Math.cos(b) * e - Math.sin(a) * Math.sin(b) * n, Math.cos(a) * n).normalize(); Y.crossVectors(Zv, X); mm.makeBasis(X, Y, Zv); Q.setFromRotationMatrix(mm); st.at(i, Zv.x * 1.034, Zv.y * 1.034, Zv.z * 1.034, [L, 1, 1], Q); st.tint(i, v.east > 0 ? '#FFE9A8' : '#A9F0FF'); } st.done();
+        if (sl.visible) { const Lp = C2.loops; let n = 0; const per = Math.floor(nb / Math.max(1, Lp.length * 2)); [-1, 1].forEach(sd => Lp.forEach((e, li) => { for (let i = 0; i < per; i++) { let u = ((i / per + s.air * .10 * e.dir) % 1 + 1) % 1; const wd = .5, h0 = 1.055, h1 = 1.30; let f, h; if (u < .40) { f = u / .40; h = 0; } else if (u < .5) { f = 1; h = (u - .40) / .1; } else if (u < .90) { f = 1 - (u - .5) / .40; h = 1; } else { f = 0; h = 1 - (u - .9) / .1; } void wd; const m = .06, la = lerp(e.a, e.b, m + (1 - 2 * m) * f), r = lerp(h0, h1, h), a = la * PI / 180; if (n >= nb) return; bd.at(n, sd * r * Math.cos(a), -.004, r * Math.sin(a)); const up = h > 0 && h < 1 ? (e.dir > 0) === (u < .5) : null; bd.tint(n, up == null ? (h >= 1 ? '#CFE3F5' : '#8FD0FF') : up ? '#FF9A4A' : '#4F9BFF'); n++; } })); bd.done(n); void cn; }
+        const B = s.bal; bl.visible = !!B; const nT = B ? Math.floor(B.n) : 0; if (B) { const e = B.pts[Math.min(B.pts.length - 1, nT)], c = A.onGlobe(e[0], e[1], 1.03 + e[2] * .10); bl.position.set(c[0], c[1], c[2]); Zv.set(c[0], c[1], c[2]).normalize(); qz.setFromUnitVectors(X.set(0, 0, 1), Zv); bl.quaternion.copy(qz); const stp = Math.max(1, Math.ceil(nT / 900)); let m = 0; for (let i = 0; i < nT && m < 900; i += stp) { const t = B.pts[i], c2 = A.onGlobe(t[0], t[1], 1.03 + t[2] * .10); tr.at(m++, c2[0], c2[1], c2[2]); } tr.done(m); } else tr.done(0); rl.mark(DAYU(q.day));
+      };
+    }, { env: .25, key: 2.6, rim: .4, light: [-.55, -.9, .35], focus: [0, 0, 0], radius: 1.6, frame: [[-1.42, -1, -1.36], [1.42, .4, 1.36]], view: { theta: -PI / 2, phi: .12 } });
+    G.draw(g, S, sc, { bg: '#05070E' }); G.handle(g, S, [(DAYU(p.day) - .5) * RL.len, RL.y - .03, RL.z + .08], 'day'); const n = C.n, B = S.bal, be = B && B.pts[Math.min(B.pts.length - 1, Math.floor(B.n))];
+    const LB = []; if (!held && p.slice && !nar && C.n) { C.loops.filter(l => (l.a + l.b) / 2 > 0).forEach((l, i) => { if (i < 3) { const la = (l.a + l.b) / 2 * PI / 180; LB.push({ at: [1.30 * Math.cos(la), 0, 1.30 * Math.sin(la)], text: ['first loop', 'second loop', 'third loop'][i], sub: neg(f0(Math.max(0, l.a))) + '° to ' + f0(l.b) + '°', side: 'r' }); } }); }
+    if (be) { const c = A.onGlobe(be[0], be[1] + S.rot * 180 / PI, 1.08); if (c[1] < .1) LB.push({ at: c, text: 'balloon at ' + neg(f0(Math.abs(be[0]))) + '° ' + (be[0] >= 0 ? 'north' : 'south'), sub: be[2] > .5 ? 'high up' : 'near the ground', side: 'l', colour: '#FFB0A8' }); }
+    LB.push({ at: [(DAYU(p.day) - .5) * RL.len, RL.y - .03, RL.z + .08], r: 12, text: 'a day lasts ' + daySay(p.day), side: 't', colour: '#FFE2A0' }); G.labels(g, S, LB);
+    K0.header(g, held ? 'A planet like Earth. Brake it, or whip it round' : p.dT < 1 ? 'The same warmth everywhere: no loops, no wind' : S.set < 1 ? 'The air is settling to its new day of ' + daySay(p.day) : 'One day of ' + daySay(p.day) + ': ' + n + (n > 1 ? ' loops' : ' loop') + ' of air from the equator to each pole', 'streaks: wind at the ground, yellow from the west, blue from the east · the air is drawn about ' + '50 times too thick');
+  }
+
+  /* ---------------- 3 · one throw, two trails ---------------- */
+  const DR = 3;                                                  // m: the merry-go-round's radius; 1 unit = 1 m
+  function drawSpin(S, g) { if (S.p.size === 'sink') return drawSink(S, g); if (S.p.size === 'storm') return drawStorm(S, g);
+    const p = S.p, G = window.GL3, K0 = kit(), A = A3(), nar = g.w < 640, held = A.held(S), B = S.B;
+    const sc = G.scene(S, 'disc', K => {
+      const T = K.T; const sky = K.sky({ elevation: 42, azimuth: 215, clouds: .35, haze: .6, r: 60 }); K.terrain(44, 44, 110, 110, (u, v) => { const r = Math.hypot(u - .5, v - .5) * 44; return -.36 + .5 * A.sm(7, 20, r) * A.fbm(u * 9, v * 9, 3, 2); }, (u, v) => { const n = A.fbm(u * 90, v * 90, 3, 5), r = Math.hypot(u - .5, v - .5) * 44, w = A.sm(3.4, 4.3, r + n); return A.css(D3().mix3([186, 160, 118], [88 + 34 * n, 116 + 40 * n, 62 + 20 * n], w)); }, { cast: false });
+      const tr = []; for (let i = 0; i < 40; i++) { const a = .25 + 2.7 * A.hash(i, 1, 4), r = 11 + 9 * A.hash(i, 2, 4); tr.push([Math.cos(a) * r, Math.sin(a) * r, -.2, 2.4 + 2.2 * A.hash(i, 3, 4), i % 4 ? 1 : 0]); } D3().trees(K, tr);
+      const disc = K.group(), cv = document.createElement('canvas'); cv.width = cv.height = 1024; const cx = cv.getContext('2d'), tx = new T.CanvasTexture(cv); tx.colorSpace = T.SRGBColorSpace; tx.anisotropy = 8; K.sc.trash.push(tx); const base = () => { const R = 512; for (let i = 0; i < 12; i++) { cx.fillStyle = i % 2 ? '#2F6E9E' : '#3B86B8'; cx.beginPath(); cx.moveTo(R, R); cx.arc(R, R, R, i / 12 * TAU, (i + 1) / 12 * TAU); cx.fill(); } cx.strokeStyle = 'rgba(255,255,255,.35)'; cx.lineWidth = 3; [1, 2].forEach(m => { cx.beginPath(); cx.arc(R, R, m / 3 * R, 0, TAU); cx.stroke(); }); for (let i = 0; i < 5000; i++) { cx.fillStyle = 'rgba(20,40,60,' + .10 * A.hash(i, 3, 2) + ')'; cx.fillRect(A.hash(i, 1, 2) * 1024, A.hash(i, 2, 2) * 1024, 3, 2); } }; base();
+      const top = K.mesh(new T.CircleGeometry(DR, 90), 'matt', { in: disc, at: [0, 0, .002], m: { map: tx, color: '#FFFFFF', roughness: .7, clearcoat: .2 } }); void top; K.lathe([[0, -.10], [DR, -.10], [DR + .03, -.07], [DR + .03, -.02], [DR, 0], [0, 0]], 'steel', { in: disc, seg: 90, m: { color: '#A7B2BC' } }); K.lathe([[0, -.36], [.5, -.36], [.4, -.10], [0, -.10]], 'castIron', {}); for (let i = 0; i < 8; i++) { const a = i / 8 * TAU + .196, r = DR - .10; K.tube([[r * Math.cos(a - .13), r * Math.sin(a - .13), 0], [r * Math.cos(a - .12), r * Math.sin(a - .12), .62], [r * Math.cos(a), r * Math.sin(a), .72], [r * Math.cos(a + .12), r * Math.sin(a + .12), .62], [r * Math.cos(a + .13), r * Math.sin(a + .13), 0]], .025, 'gloss', { in: disc, m: { color: '#E8B62C' } }); }
+      /* the friend's net on the edge, and the thrower's stand */
+      const net = K.group({ in: disc }); K.rod([DR - .06, 0, 0], [DR - .06, 0, .78], .035, 'gloss', { in: net, m: { color: '#D8432F' } }); const hoop = K.mesh(new T.TorusGeometry(.28, .024, 12, 40), 'gloss', { in: net, at: [DR - .06, 0, 1.0], rot: [0, PI / 2, 0], m: { color: '#D8432F' } }); void hoop; const mesh2 = K.mesh(new T.SphereGeometry(.28, 18, 9, 0, TAU, 0, PI / 2), new T.MeshBasicMaterial({ color: '#F4F4F4', wireframe: true, transparent: true, opacity: .7 }), { in: net, at: [DR - .06, 0, 1.0], rot: [0, PI / 2, 0], cast: false }); void mesh2; K.rod([DR - .06, 0, .7], [DR - .06, 0, 1.75], .010, 'chrome', { in: net }); K.extrude([[0, 0], [.42, .13], [0, .26]], .01, 'gloss', { in: net, at: [DR - .06, 0, 1.46], rot: UP, m: { color: '#F07A2B' } });
+      const gun = K.group({ in: disc }), bar = K.group({ in: gun, at: [0, 0, .92] }); K.cyl(.16, .05, 'castIron', { in: gun }); K.cyl(.045, .90, 'steel', { in: gun }); K.rod([-.25, 0, 0], [.34, 0, .02], .085, 'gloss', { in: bar, m: { color: '#2B3A4A' } }); K.lathe([[.085, 0], [.105, .01], [.105, .05], [.085, .06]], 'gloss', { in: bar, at: [.30, 0, .02], rot: [0, PI / 2, 0], m: { color: '#F07A2B' } });
+      const ball = K.sphere(.11, 'gloss', { m: { color: '#F6F2E4' } }), air = K.swarm(140, .034, 'gloss', { seg: 10, cast: false, m: { color: '#FFFFFF', emissive: '#FFFFFF', emissiveIntensity: .5 } }), chalk = K.swarm(140, .042, 'matt', { in: disc, seg: 8, cast: false, m: { color: '#FFD25A', emissive: '#E09A10', emissiveIntensity: .4 } }), ghost = K.group(); K.rod([DR - .06, 0, 0], [DR - .06, 0, .78], .03, 'glass', { in: ghost, m: { opacity: .35, color: '#FFB0A0' } }); K.mesh(new T.TorusGeometry(.28, .020, 10, 36), 'glass', { in: ghost, at: [DR - .06, 0, 1.0], rot: [0, PI / 2, 0], m: { opacity: .55, color: '#FFB0A0' } });
+      return s => { const q = s.p, B2 = s.B; disc.rotation.z = s.ang; net.rotation.z = 0; gun.position.x = q.from === 'edge' ? -(DR - .35) : 0; bar.rotation.z = q.aim * PI / 180; const u = s.fly, N = B2.straight.length, i = clamp(Math.floor(u * (N - 1)), 0, N - 1), P = B2.straight[i], fl = s.thrown, a0 = s.ang0 || 0, rt = (x, y) => [x * Math.cos(a0) - y * Math.sin(a0), x * Math.sin(a0) + y * Math.cos(a0)]; const zf = () => .97; if (fl) { const c = rt(P[0], P[1]); ball.position.set(c[0], c[1], zf(i / (N - 1))); } else { const c = [gun.position.x + .30 * Math.cos(bar.rotation.z), .30 * Math.sin(bar.rotation.z)], a = s.ang; ball.position.set(c[0] * Math.cos(a) - c[1] * Math.sin(a), c[0] * Math.sin(a) + c[1] * Math.cos(a), .95); }
+        const m = fl ? Math.floor(i / (N - 1) * 139) + 1 : 0; for (let k = 0; k < m; k++) { const j = Math.round(k / 139 * (N - 1)), e = B2.straight[j], c = rt(e[0], e[1]), d = B2.onDisc[Math.min(B2.onDisc.length - 1, j)]; air.at(k, c[0], c[1], zf(j / (N - 1))); chalk.at(k, d[0], d[1], .012); } air.done(m); chalk.done(m); ghost.visible = fl && u > .02; ghost.rotation.z = a0; sky.clouds(.35, s.ta * .004); };
+    }, { id: 'disc' + p.seat, focus: [0, 0, 0], radius: 5.5, env: .7, light: [-.5, -.6, .95], frame: [[-3.2, -3.1, -.1], [3.2, 3.1, .9]], view: { theta: -PI / 2 + .05, phi: .92 } });
+    const cam = S.cam, th = cam.theta; if (p.seat === 'disc') cam.theta = th + S.ang - (S.ang0c || 0); G.draw(g, S, sc, {}); const rA = a => [(DR - .06) * Math.cos(a), (DR - .06) * Math.sin(a)], fN = rA(S.ang), gun = p.from === 'edge' ? -(DR - .35) : 0, ha = S.ang + p.aim * PI / 180, gx = gun * Math.cos(S.ang), gy = gun * Math.sin(S.ang);
+    S.aimO = [gx, gy, .95]; if (S.thrown && S.fly >= 1) G.handle(g, S, [gx, gy, .95], 'again', { r: 11 }); if (!S.thrown) G.handle(g, S, [gx + .95 * Math.cos(ha), gy + .95 * Math.sin(ha), .95], 'aim'); const st = rA(S.ang0 || 0);
+    G.labels(g, S, [{ at: [fN[0], fN[1], 1.72], text: 'your friend’s net', side: 't', colour: '#FFC2A0' }, S.thrown && S.fly > .5 && Math.abs(B.friendAngle) > 4 ? { at: [st[0], st[1], 1.0], text: 'where the net was', side: 'l' } : null, S.thrown && S.fly >= 1 && !nar ? { at: airMid(S), text: 'trail in the air', sub: 'straight as a ruler', side: 'r' } : null, S.thrown && S.fly >= 1 && Math.abs(p.rpm) > .5 ? { at: chalkMid(S), text: 'trail on the floor', sub: nar ? null : 'curved, because the floor turned', side: 'l', colour: '#FFD98A' } : null, S.thrown && S.fly >= 1 && !nar ? { at: [gx, gy, .95], r: 11, text: 'throw again', side: 'l', colour: '#FFE2A0' } : null, !S.thrown ? { at: [gx + .95 * Math.cos(ha), gy + .95 * Math.sin(ha), .95], r: 12, text: 'aim, then let go', side: 'b', colour: '#FFE2A0' } : null]); if (p.seat === 'disc') cam.theta = th;
+    const m = Math.abs(B.miss); K0.header(g, held || !S.thrown ? (Math.abs(p.rpm) < .05 ? 'The disc stands still. Throw to the net on its edge' : 'The disc turns ' + (p.rpm > 0 ? 'anticlockwise' : 'clockwise') + '. Throw to the net on its edge') : S.fly < 1 ? 'The ball is in the air' : B.side === 'hit' ? 'Caught! The net and the ball arrive together' : 'The ball crosses the edge ' + f1(m) + ' m ' + (B.side === 'beside' ? 'to one side of' : B.side) + ' the net', 'seen from ' + (p.seat === 'disc' ? 'a seat on the disc' : 'above the playground') + ' · ' + f1(Math.abs(p.rpm)) + ' turns a minute · ball at ' + f1(p.speed) + ' m/s' + (S.thrown && S.fly >= 1 ? ' · the net moved ' + f0(Math.abs(B.friendAngle)) + '° meanwhile' : ''));
+  }
+  const airMid = S => { const e = S.B.straight[Math.floor(S.B.straight.length * .55)], a = S.ang0 || 0; return [e[0] * Math.cos(a) - e[1] * Math.sin(a), e[0] * Math.sin(a) + e[1] * Math.cos(a), .97]; }, chalkMid = S => { const L = S.B.onDisc, e = L[Math.floor(L.length * .6)], a = S.ang; return [e[0] * Math.cos(a) - e[1] * Math.sin(a), e[0] * Math.sin(a) + e[1] * Math.cos(a), .02]; };
+  /* a basin that drains the way it was stirred */
+  function drawSink(S, g) {
+    const p = S.p, G = window.GL3, K0 = kit(), A = A3(), Q = S.sink;
+    const sc = G.scene(S, 'sink', K => {
+      const T = K.T; K.lab({ w: 2.2, d: 1.3, top: 'tiles' }); K.lathe([[.030, .02], [.12, .025], [.20, .055], [.245, .12], [.26, .19], [.30, .20], [.31, .205], [.31, .19], [.275, .18], [.255, .11], [.21, .04], [.12, .005], [.030, 0]], 'ceramic', { m: { side: T.DoubleSide } }); K.lathe([[.030, .021], [.034, .024], [.026, .024], [.024, .012], [.030, .012]], 'chrome', {}); K.tube([[0, .36, 0], [0, .36, .30], [0, .33, .40], [0, .20, .43], [0, .14, .38], [0, .14, .34]], .020, 'chrome'); [-.10, .10].forEach(x => { K.cyl(.022, .05, 'chrome', { at: [x, .36, 0] }); K.box([.07, .016, .014], 'chrome', { at: [x, .36, .06], bevel: .004 }); });
+      const wg = new T.CircleGeometry(1, 72, 0, TAU); void wg; const nr = 26, na = 72, V = [], I = []; for (let j = 0; j <= nr; j++) for (let i = 0; i <= na; i++) V.push(0, 0, 0); for (let j = 0; j < nr; j++) for (let i = 0; i < na; i++) { const a = j * (na + 1) + i; I.push(a, a + na + 1, a + 1, a + 1, a + na + 1, a + na + 2); } const wG = new T.BufferGeometry(); wG.setAttribute('position', new T.Float32BufferAttribute(V, 3)); wG.setIndex(I); const water = K.mesh(wG, 'liquid', { m: { color: '#8CC8E4', opacity: .55, side: T.DoubleSide }, cast: false }), np = 420, pep = K.swarm(np, .0034, 'matt', { seg: 6, m: { color: '#2B1D14' } }), PP = []; for (let i = 0; i < np; i++) PP.push([.04 + .20 * Math.sqrt(A.hash(i, 1, 6)), A.hash(i, 2, 6) * TAU]); const P = wG.attributes.position; let tl = 0;
+      return s => { const q = s.p, dir = Math.sign(s.sink.spin) || 0, lv = lerp(.165, .075, clamp(s.ta / 25, 0, 1)), dip = .055 * clamp(s.ta / 6, 0, 1) * Math.min(1, Math.abs(s.sink.spin) * .5 + .15), rO = lerp(.252, .205, clamp(s.ta / 25, 0, 1)), zAt = r => lv - dip * Math.exp(-r / .045); for (let j = 0; j <= nr; j++) { const r = .012 + (rO - .012) * Math.pow(j / nr, 1.5); for (let i = 0; i <= na; i++) { const a = i / na * TAU; P.setXYZ(j * (na + 1) + i, r * Math.cos(a), r * Math.sin(a), zAt(r)); } } P.needsUpdate = true; wG.computeVertexNormals(); const dt = clamp(s.ta - tl, 0, .05); tl = s.ta; PP.forEach((e, i) => { e[1] += dir * dt * .010 / (e[0] * e[0] + .0012) * Math.min(3, Math.abs(s.sink.spin) + .2); e[0] -= dt * .0011 / e[0]; if (e[0] < .02) { e[0] = .20 + .04 * A.hash(i, Math.floor(s.ta * 9), 6); } const r = Math.min(e[0], rO); pep.at(i, r * Math.cos(e[1]), r * Math.sin(e[1]), zAt(r) + .002); }); pep.done(); void q; };
+    }, { radius: .7, focus: [0, 0, .1], frame: [[-.33, -.33, 0], [.33, .38, .42]], view: { theta: -PI / 2 + .1, phi: .72 } });
+    G.draw(g, S, sc, {}); G.labels(g, S, [{ at: [0, -.12, .10], text: Q.word === 'none' ? 'no steady swirl' : 'swirls ' + Q.word, side: 'b' }, g.w < 640 ? null : { at: [.03, .14, .36], text: 'pepper floats on the water', side: 'r' }]);
+    K0.header(g, Q.word === 'none' ? 'Perfectly still water: Earth’s turning is far too weak to see here' : 'The water drains ' + Q.word + ', the way it was stirred', 'in the ' + (p.hemi === 'N' ? 'northern' : 'southern') + ' half of the Earth · in 10 s the Earth turns this sink by only ' + Q.q.degIn10s.toFixed(2) + '°');
+  }
+  function drawStorm(S, g) {
+    const p = S.p, G = window.GL3, K0 = kit(), A = A3(), sg = p.hemi === 'N' ? 1 : -1;
+    const sc = G.scene(S, 'storm' + p.hemi, K => { K.sky({ elevation: 50, azimuth: 210, clouds: 0, haze: .5, r: 30 }); const sea = D3().sea(K, 9, 9, { at: [0, 0, 0], chop: .3, m: { color: '#1C5F86', opacity: .97 } }); K.plane(9, 9, 'matt', { at: [0, 0, -.02], m: { color: '#123F5C' }, cast: false }); const cl = D3().cloud(K, { size: [3.6, 3.6, .42], at: [0, 0, .10], ns: .55, dens: 22, steps: 34, soft: .32, u: { rot: 0, sg }, shape: 'float r = length(p.xy), a = atan(p.y, p.x) * sg; float sp = cos(2.0 * (a + 3.1 * log(r + 0.08)) + rot); float arm = smoothstep(-0.25, 0.75, sp) * smoothstep(1.75, 0.6, r); float wall = smoothstep(0.42, 0.26, abs(r - 0.32) + 0.10) * 1.2; float eye = smoothstep(0.10, 0.20, r); float top = 1.0 - pow(p.z / sz.z / (0.45 + 0.55 * max(wall, arm * 0.7)), 2.0); return max(arm, wall) * eye * max(top, 0.0);' }); return s => { cl.u.rot = s.ta * .55; sea.step(s.ta); }; }, { env: .8, radius: 3, frame: [[-1.8, -1.8, 0], [1.8, 1.8, .3]], view: { theta: -PI / 2 + .1, phi: .85 } });
+    G.draw(g, S, sc, {}); G.labels(g, S, [{ at: [0, 0, .2], text: 'the calm eye', side: 'r' }, { at: [1.25, -.4, .2], text: 'air is drawn in and turned to the ' + (sg > 0 ? 'right' : 'left'), side: 'b' }]);
+    K0.header(g, 'A storm 600 km across turns ' + (sg > 0 ? 'anticlockwise' : 'clockwise') + ' in the ' + (sg > 0 ? 'northern' : 'southern') + ' half', 'its air travels for days, and in one day at 25° the Earth turns the ground under it by ' + f0(S.storm) + '° · clouds drawn too tall');
+  }
+
+  /* ---------------- 4 · an ocean in a tray ----------------
+     3 m of tray stand for the ocean's width; the ducks ride the solved currents. */
+  const OX = 1.5, OY = 1.12;
+  function duckGeo(T) { const A = A3(), G = []; const add = (g, c, d) => G.push(A.paint(T, g, c, d || c)); add(new T.SphereGeometry(.5, 10, 7).scale(1, .72, .58).translate(0, 0, .28), '#FFD21F', '#D99A08'); add(new T.SphereGeometry(.29, 9, 7).translate(.34, 0, .80), '#FFD21F', '#D99A08'); add(new T.ConeGeometry(.12, .26, 6).rotateZ(-PI / 2).translate(.70, 0, .76), '#F07A1A'); add(new T.ConeGeometry(.20, .40, 6).rotateZ(PI / 2).translate(-.52, 0, .42), '#FFD21F', '#D99A08'); return T.mergeGeometries(G); }
+  function drawOcean(S, g) {
+    const p = S.p, G = window.GL3, K0 = kit(), A = A3(), nar = g.w < 640, held = A.held(S), O = S.O;
+    const sc = G.scene(S, 'ocean', K => {
+      const T = K.T; K.lab({ w: 5.6, d: 3.8, top: 'wood', room: .55, at: [0, 0, -.10] }); K.box([2 * OX + .74, 2 * OY + .16, .09], 'wood', { at: [0, 0, -.055], bevel: .012, m: { color: '#6E4A30' } }); K.box([2 * OX + .66, 2 * OY, .01], 'matt', { at: [0, 0, -.008], bevel: 0, m: { color: '#0E3A5A' }, cast: false });
+      const nx = 120, ny = 90, cv = document.createElement('canvas'); cv.width = nx; cv.height = ny; const cx = cv.getContext('2d'), tx = new T.CanvasTexture(cv); tx.colorSpace = T.SRGBColorSpace; tx.magFilter = T.LinearFilter; K.sc.trash.push(tx); K.mesh(new T.PlaneGeometry(2 * OX, 2 * OY), 'matt', { at: [0, 0, .002], m: { map: tx, color: '#FFFFFF', roughness: .8 }, cast: false }); const sea = D3().sea(K, 2 * OX, 2 * OY, { at: [0, 0, .028], chop: .28, m: { color: '#4FA7CC', opacity: .34 } });
+      /* two pieces of land, like the two sides of a jigsaw */
+      const landG = s => { const g2 = K.group(), n = 60, V = [], C = [], I = [], wd = .34, col = new T.Color(); for (let j = 0; j <= n; j++) { const v = j / n; const edge = .05 * Math.sin(v * 9 + s) + .028 * Math.sin(v * 23 + 2 * s) + .015 * Math.sin(v * 51); for (let i = 0; i <= 16; i++) { const u = i / 16, X = s * (OX + .33 - u * (.33 + .6 * edge)), sh = A.sm(1, .86, u), h = .05 * sh + .12 * A.sm(.75, .1, u) * A.fbm(u * 6 + s * 3, v * 14, 4, 3); V.push(X, (v - .5) * 2 * OY, h); const gr = A.fbm(u * 14 + s, v * 30, 3, 6), q = D3().mix3([122, 142, 74], [184, 160, 108], A.sm(.25, .7, gr + .35 * Math.sin(v * 5))); const c = u > .93 ? [222, 204, 158] : q; col.set(A.css(c)); C.push(col.r, col.g, col.b); if (i < 16 && j < n) { const a = j * 17 + i; if (s < 0) I.push(a, a + 1, a + 17, a + 1, a + 18, a + 17); else I.push(a, a + 17, a + 1, a + 1, a + 17, a + 18); } } } const G2 = new T.BufferGeometry(); G2.setAttribute('position', new T.Float32BufferAttribute(V, 3)); G2.setAttribute('color', new T.Float32BufferAttribute(C, 3)); G2.setIndex(I); G2.computeVertexNormals(); K.mesh(G2, 'matt', { in: g2, m: Object.assign({}, A.VC, { side: T.DoubleSide }) }); K.box([.05, 2 * OY, .055], 'wood', { in: g2, at: [s * (OX + .345), 0, .02], bevel: .004 }); return g2; }, land = [landG(-1), landG(1)];
+      const nd = NDK, dk = K.swarm(nd, duckGeo(T), 'gloss', { m: Object.assign({}, A.VC, { roughness: .35, clearcoat: .5 }) }), qz = new T.Quaternion(), up = new T.Vector3(0, 0, 1), arr = [0, 1].map(i => K.arrow(i ? '#FFE9A8' : '#A9F0FF', .024)), arr2 = [0, 1].map(i => K.arrow(i ? '#FFE9A8' : '#A9F0FF', .024)), m1 = K.meter('FASTEST WATER', { at: [.98, -OY - .32, -.09], rot: [0, 0, -.08], w: .42, h: .24, tilt: .6 }), m2 = K.meter('TIME AT SEA', { at: [-.98, -OY - .32, -.09], rot: [0, 0, .08], w: .42, h: .24, tilt: .6 }); let ck = '';
+      return s => { const q = s.p, O2 = s.O; if (ck !== O2.key) { ck = O2.key; const im = cx.createImageData(nx, ny), D = im.data; for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const u = O2.uAt((i + .5) / nx * O2.width, (1 - (j + .5) / ny) * O2.H), v = Math.hypot(u[0], u[1]), f = clamp(Math.sqrt(v / .25), 0, 1), c = f < .5 ? D3().mix3([12, 52, 88], [28, 128, 164], f * 2) : D3().mix3([28, 128, 164], [238, 240, 190], f * 2 - 1), o = (j * nx + i) * 4; D[o] = c[0]; D[o + 1] = c[1]; D[o + 2] = c[2]; D[o + 3] = 255; } cx.putImageData(im, 0, 0); tx.needsUpdate = true; }
+        [0, 1].forEach(i => { const on = i ? q.land === 'both' : q.land !== 'none', y = s.lift[i]; void on; land[i].position.set((i ? 1 : -1) * y * .55, 0, y * .75); land[i].visible = y < .98; });
+        const D = s.ducks; for (let i = 0; i < nd; i++) { const e = D[i]; if (!e || e[0] > O2.width) { dk.at(i, 0, 0, -5, .0001); continue; } qz.setFromAxisAngle(up, e[2]); const f = s.tip < 1 ? Math.max(0, s.tip * 1.6 - i / nd * .6) : 1; if (f <= 0) { dk.at(i, 0, 0, -5, .0001); continue; } dk.at(i, (e[0] / O2.width - .5) * 2 * OX, (e[1] / O2.H - .5) * 2 * OY, .022 + (1 - Math.min(1, f)) * .8, .026, qz); } dk.done();
+        const t = s.wind; [[arr, .10], [arr2, -.62]].forEach(([Q, x0]) => [0, 1].forEach(i => { const v = (i ? q.tauN : q.tauS) * (.25 + .75 * t), y = i ? .56 * OY : -.56 * OY; void t; const L = .17 * v * (s.lit ? 1 : 1); { const sg = i ? 1 : -1; Q[i].set([x0 + .26 - L * sg, y, .20], [x0 + .26 + L * sg, y, .20]); }; })); m1.show(A.held(s) ? '?' : (O2.fast < .1 ? f1 : f0)(O2.fast * 100), 'cm a second', '#FFE9A8'); m2.show(s.days < 1000 ? f0(s.days) : f1(s.days / 365), s.days < 1000 ? 'days' : 'years', WHITE); sea.step(s.ta); };
+    }, { radius: 2.4, focus: [0, 0, 0], light: [-.6, -.5, .9], frame: [[-OX - .36, -OY - .42, -.05], [OX + .36, OY + .05, .20]], view: { theta: -PI / 2 + .03, phi: .82 } });
+    G.draw(g, S, sc, {}); const yS = -.56 * OY, yN = .56 * OY, hN = .36 + .17 * p.tauN, hS = .36 - .17 * p.tauS; G.handle(g, S, [hN, yN, .20], 'tauN'); G.handle(g, S, [hS, yS, .20], 'tauS'); if (!nar) [0, 1].forEach(i => { if (S.lift[i] < .5) G.handle(g, S, [(i ? 1 : -1) * (OX + .16), 0, .12], 'land' + i, { r: 11 }); });
+    const F = [O.at[0] / O.width, O.at[1] / O.H]; G.labels(g, S, [{ at: [hN, yN, .20], r: 12, text: 'northern wind', sub: windSay(p.tauN, true), side: 't', colour: '#FFE9A8' }, { at: [hS, yS, .20], r: 12, text: 'southern wind', sub: windSay(p.tauS, false), side: 'b', colour: '#A9F0FF' }, S.ta > 8 && !held && O.fast > .01 && S.lift[0] < .5 ? { at: [(F[0] - .5) * 2 * OX, (F[1] - .5) * 2 * OY, .04], text: 'fastest here', sub: f0(O.fast * 100) + ' cm a second', side: -.6 } : null, !nar && S.lift[0] < .5 ? { at: [-OX - .16, .45, .13], text: 'land', sub: 'pull it out', side: 'l' } : null]);
+    K0.header(g, held ? 'A still ocean between two lands, and two belts of wind' : O.fast < .002 ? 'No push from the wind: the ducks hardly move' : p.land === 'none' ? 'No land in the way: the water runs on round the planet' : S.ta < 6 ? '2,600 ducks are in the sea. Where will they go?' : (p.tauS * p.tauN < 0 ? 'Both winds pull the same way: watch where the ducks end' : 'The ducks go round in one great loop') + (O.at[0] < .12 * O.width && O.fast > .15 ? ', fastest along the western side' : ''), 'an ocean ' + (p.width).toLocaleString('en-US') + ' km wide, like the North Atlantic · colour: how fast the water runs · ducks drawn giant');
+  }
+  const windSay = (v, n) => Math.abs(v) < .05 ? 'none' : 'blows ' + ((v > 0) === n ? 'east' : 'west') + (Math.abs(v) > 1.4 ? ', strong' : Math.abs(v) < .6 ? ', weak' : '');
+
+  /* ---------------- 5 · two waters and a gate ---------------- */
+  const GT = { w: .60, d: .12, h: .19, wl: .15, z: .06 };
+  function drawGate(S, g) {
+    const p = S.p, G = window.GL3, K0 = kit(), A = A3(), nar = g.w < 640, held = A.held(S), q = S.q, rL = M.rhoSW(q.SL, q.TL), rR = M.rhoSW(q.SR, q.TR);
+    const sc = G.scene(S, 'gate', K => {
+      const T = K.T; K.lab({ w: 1.8, d: .8 }); K.box([GT.w + .06, GT.d + .05, .05], 'plastic', { at: [0, 0, .03], bevel: .006, m: { color: '#46586A' } }); const tk = K.tank(GT.w, GT.d, GT.h, { at: [0, 0, GT.z], base: '#C8D4DA' }); tk.fill(GT.wl, '#D6EEF6', .05);
+      const nx = 120, nz = 32, lay = [-.35, -.12, .12, .35].map((y, i) => K.field(nx, nz, GT.w - .008, GT.wl - .006, { at: [0, y * GT.d, GT.z + GT.wl / 2 + .002], rot: UP, order: 3 - i * .1 })); const gate = K.group(); K.box([.006, GT.d - .006, GT.h - .005], 'plastic', { in: gate, at: [0, 0, GT.z + GT.h / 2], bevel: .001, m: { color: '#F0F3F5', roughness: .3 } }); K.box([.012, .06, .02], 'gloss', { in: gate, at: [0, 0, GT.z + GT.h + .008], bevel: .003, m: { color: '#2B3A4A' } });
+      /* one litre of each on a balance */
+      const st = K.group({ at: [.52, .06, 0] }); K.box([.17, .13, .018], 'castIron', { in: st, at: [0, 0, .009], bevel: .004 }); K.cyl(.008, .24, 'brass', { in: st, at: [0, 0, .014] }); const arm = K.group({ in: st, at: [0, 0, .26] }); K.box([.30, .010, .014], 'brass', { in: arm, bevel: .002 }); K.sphere(.011, 'brass', { in: arm }); const pan = [-1, 1].map(s => { const h = K.group({ in: st }); [-1, 1].forEach(q => K.rod([0, 0, 0], [q * .042, 0, -.15], .0009, 'steel', { in: h })); K.lathe([[0, -.153], [.048, -.153], [.052, -.147], [.050, -.147], [.046, -.150], [0, -.150]], 'brass', { in: h }); const b = K.vessel([[0, .002], [.030, .002], [.032, .006], [.032, .068], [.012, .090], [.012, .108]], { in: h, at: [0, 0, -.150], t: .0015 }); b.fill(.080, '#C86A5A', .7); K.cyl(.0135, .010, 'plastic', { in: h, at: [0, 0, -.043], m: { color: '#2B3A4A' } }); h.b = b; h.s = s; return h; }); const cloth = K.box([.36, .16, .34], 'matt', { in: st, at: [0, 0, .175], bevel: .03, m: { color: '#7C8EA3', roughness: 1 } });
+      const m1 = K.meter('LEFT: ONE LITRE', { at: [-.40, -.20, 0], rot: [0, 0, .22], w: .15, h: .085 }), m2 = K.meter('RIGHT: ONE LITRE', { at: [.20, -.24, 0], rot: [0, 0, -.12], w: .15, h: .085 }), spoon = K.group({ at: [-.42, .06, 0] }); K.jar(.040, .085, { in: spoon }).fill(.055, '#F4F4F0', .95); A.plate(K, .06, .022, [['SALT', .9, '#26303C']], { in: spoon, at: [0, -.0425, .045], rot: UP, bg: '#FFFFFF' }); let fk = -1;
+      return s => { const D2 = s.G, q = s.q, cL = waterC(q.TL, q.SL, 0), cR = waterC(q.TR, q.SR, 1), f = Math.floor(s.ta * 15) + [q.SL, q.TL, q.SR, q.TR].join(); if (f !== fk) { fk = f; lay.forEach((L, li) => { const W = L.data; for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const m = clamp(D2.mixAt((i + .5) / nx * GT.w, (j + .5) / nz * GT.wl), 0, 1), o = (j * nx + i) * 4; W[o] = lerp(cR[0], cL[0], m); W[o + 1] = lerp(cR[1], cL[1], m); W[o + 2] = lerp(cR[2], cL[2], m); W[o + 3] = 86 + 30 * m + li * 2; } L.done(); }); }
+        gate.position.z = s.up * .14; gate.visible = s.up < .99; const a = M.rhoSW(q.SL, q.TL), b = M.rhoSW(q.SR, q.TR), hd = A.held(s) || !s.open; cloth.visible = hd && s.ta < .05 || A.held(s); const tl = cloth.visible ? 0 : clamp((b - a) * .012, -.24, .24); arm.rotation.y = tl; pan.forEach(h => { h.position.set(h.s * .145 * Math.cos(tl), 0, .26 - h.s * .145 * Math.sin(tl)); }); [cL, cR].forEach((c, i) => { pan[i].b.liquid.material.color.set(A.css(c)); }); m1.show(cloth.visible ? '?' : f1(a), 'g', '#FFB9A8'); m2.show(cloth.visible ? '?' : f1(b), 'g', '#A9D6FF'); };
+    }, { radius: .8, focus: [.08, 0, .1], frame: [[-.48, -.28, 0], [.68, .1, .32]], view: { theta: -PI / 2 + .04, phi: .30 } });
+    G.draw(g, S, sc, {}); if (S.up < .99) G.handle(g, S, [0, 0, GT.z + GT.h + .012 + S.up * .14], 'gate');
+    const say = (T0, s) => f0(T0) + ' °C, ' + (s < .5 ? 'fresh' : f0(s) + ' g salt'); G.labels(g, S, [{ at: [-.17, 0, GT.z + GT.wl - .02], text: 'left: ' + say(p.TL, p.SL), side: 't', colour: '#FFB9A8' }, { at: [.17, 0, GT.z + GT.wl - .02], text: 'right: ' + say(q.TR, q.SR), side: 't', colour: '#A9D6FF' }, S.up < .3 ? { at: [0, 0, GT.z + GT.h + .012], r: 12, text: 'pull the gate up', side: 't', colour: '#FFE2A0' } : S.ta > 3 && Math.abs(rL - rR) > .15 && !held ? { at: [clamp(M.gateFronts(S.G).floor, .05, .55) - GT.w / 2, 0, GT.z + .015], text: 'the heavier water', side: 'b' } : null]);
+    const dn = Math.abs(rL - rR) < .15 ? null : rL > rR, nm = l => (l ? (p.TL > q.TR + 2 ? 'warm' : p.TL < q.TR - 2 ? 'cold' : 'left') : (q.TR > p.TL + 2 ? 'warm' : q.TR < p.TL - 2 ? 'cold' : 'right')) + ((l ? p.SL - q.SR : q.SR - p.SL) > 2 ? ', salty' : (l ? q.SR - p.SL : p.SL - q.SR) > 2 ? ', fresher' : '');
+    K0.header(g, !S.open ? 'Two waters, one gate' : dn == null ? 'Neither dives: a litre of each weighs almost the same' : S.gt < 1.5 ? 'The gate is up' : 'The ' + nm(dn) + ' water slides underneath: its litre is ' + f1(Math.abs(rL - rR)) + ' g heavier', 'salt in grams for each kilogram of water · the sea has about 35' + (S.open ? ' · ' + f0(S.gt) + ' s since the gate opened, slowed three times' : ''));
+  }
+  const waterC = (T0, s, b) => { const c = b ? [70, 140, 214] : [226, 74, 60]; void T0; void s; return c; };
+
+  /* ---------------- 6 · the planet moves its heat ---------------- */
+  const TAPZ = -.18, TAPH = .75;                                  // the tap's spindle: the wheel screws up as it opens
+  function drawHeat(S, g) {
+    const p = S.p, G = window.GL3, K0 = kit(), A = A3(), nar = g.w < 640, held = A.held(S), E = S.E;
+    const sc = G.scene(S, 'heat', K => {
+      const T = K.T; K.space(); const spin = K.group(), gl = A.globe(K, 1, { in: spin }), cv = document.createElement('canvas'); cv.width = 512; cv.height = 256; const cx = cv.getContext('2d'), tx = new T.CanvasTexture(cv); tx.colorSpace = T.SRGBColorSpace; K.sc.trash.push(tx); const sk = K.mesh(new T.SphereGeometry(1.006, 96, 64).rotateX(PI / 2), new T.MeshPhysicalMaterial({ map: tx, transparent: true, roughness: .6, depthWrite: false }), { in: spin, order: 2, cast: false }); void sk; const N1 = new Float32Array(512 * 256); for (let j = 0; j < 256; j++) for (let i = 0; i < 512; i++) { const a = i / 512 * TAU; N1[j * 512 + i] = A.fbm(Math.cos(a) * 5 + 20, Math.sin(a) * 5 + 20 + j / 14, 4, 6); }
+      const nb = 260, air = K.swarm(nb, .023, 'gloss', { seg: 10, cast: false, m: { color: '#FF7A3A', emissive: '#C83A10', emissiveIntensity: .6 } }), sea = K.swarm(nb, .023, 'gloss', { seg: 10, cast: false, m: { color: '#FF4F78', emissive: '#A81040', emissiveIntensity: .5 } }), back = K.swarm(nb, .016, 'gloss', { seg: 8, cast: false, m: { color: '#7FC4FF', emissive: '#2A6FC0', emissiveIntensity: .5 } });
+      /* the two taps: a wheel on a pipe beside the planet */
+      const tap = [-1, 1].map(s => { const t = K.group({ at: [s * 1.78, -.1, -.62] }); K.tube([[-s * .42, 0, .10], [-s * .15, 0, .10], [0, 0, .10], [s * .05, 0, .02], [s * .05, 0, -.22]], .060, 'brass', { in: t }); K.cyl(.085, .10, 'brass', { in: t, at: [0, 0, .12] }); K.cyl(.020, 1.16, 'chrome', { in: t, at: [0, 0, .06] }); const w = K.group({ in: t, at: [0, 0, .40] }); K.mesh(new T.TorusGeometry(.17, .024, 14, 48), 'gloss', { in: w, m: { color: s < 0 ? '#E0662A' : '#C93A62' } }); [0, 1, 2].forEach(i => { const a = i / 3 * TAU; K.rod([0, 0, 0], [.17 * Math.cos(a), .17 * Math.sin(a), 0], .013, 'steel', { in: w }); }); K.sphere(.035, 'steel', { in: w }); A.plate(K, .34, .12, [[s < 0 ? 'AIR' : 'SEA', .95, '#FFFFFF']], { in: t, at: [0, -.10, -.02], rot: UP, bg: s < 0 ? '#A8441A' : '#8E2346' }); return w; });
+      const th = [5, 35, 65].map(la => { const c = A.onGlobe(la, -90 + 38, 1.0), t = K.group({ at: [c[0], c[1], c[2]] }); t.quaternion.setFromUnitVectors(new T.Vector3(0, 0, 1), new T.Vector3(c[0], c[1], c[2]).normalize()); K.cyl(.026, .30, 'glass', { in: t, m: { opacity: .35 }, seg: 16 }); K.sphere(.034, 'gloss', { in: t, at: [0, 0, .02], m: { color: '#E0303A' } }); const b = K.mesh(new T.CylinderGeometry(.014, .014, 1, 10).rotateX(PI / 2).translate(0, 0, .5), 'gloss', { in: t, m: { color: '#E0303A', emissive: '#900', emissiveIntensity: .4 }, at: [0, 0, .02] }); return b; }); const JB = A.jobs(); let first = 1, ck = '';
+      return s => { const q = s.p, e = s.E; gl.ready(); spin.rotation.z = s.rot; const k = e.T.map(v => Math.round(v)).join() + e.iceN.toFixed(0) + e.iceS.toFixed(0); if (ck !== k) { ck = k; JB.add('t', () => { const im = cx.createImageData(512, 256), D = im.data; for (let j = 0; j < 256; j++) { const lat = 90 - (j + .5) / 256 * 180, t = s.tLat(lat), c = A.tcol(t); for (let i = 0; i < 512; i++) { const n = N1[j * 512 + i], o = (j * 512 + i) * 4, ice = lat > 0 ? lat > e.iceN + (n - .5) * 12 : lat < e.iceS + (n - .5) * 12; if (ice) { const w = 226 + 28 * n; D[o] = w * .96; D[o + 1] = w * .99; D[o + 2] = w; D[o + 3] = 250; } else { D[o] = c[0]; D[o + 1] = c[1]; D[o + 2] = c[2]; D[o + 3] = 138 + 60 * clamp((t - 28) / 20, 0, 1); } } } cx.putImageData(im, 0, 0); tx.needsUpdate = true; }); } first || (window.__FX && window.__FX.pin) ? JB.all() : JB.run(4); first = 0;
+        const run = (sw, amt, r0, o0, hot) => { const n = Math.min(nb, Math.round(amt * 34)); for (let i = 0; i < n; i++) { const hem = i % 2 ? 1 : -1, f = ((A.hash(i, 1, o0) + s.ta * .09 * (hot ? 1 : -1)) % 1 + 1) % 1, la = hem * lerp(10, 72, f), lo = Math.floor(A.hash(i, 2, o0) * 14) / 14 * 360 + 6 * Math.sin(f * 5 + i), c = A.onGlobe(la, lo, r0 + .015 * Math.sin(f * PI)), e2 = Math.min(1, f * 6, (1 - f) * 6); sw.at(i, c[0], c[1], c[2], e2); } sw.done(n); }; const A1 = s.peak.air, S1 = s.peak.sea; run(air, A1, 1.13, 3, true); run(sea, S1, 1.03, 4, true); run(back, (A1 + S1) * .7, 1.09, 5, false); [q.air, q.sea].forEach((v, i) => { tap[i].rotation.z = -v * 4; tap[i].position.z = TAPZ + .62 + TAPH * v / 3; }); [e.tEq, e.t35, e.t65].forEach((t, i) => th[i].scale.set(1, 1, clamp((t + 40) / 100, .05, 1) * .27)); };
+    }, { env: .55, key: 3.2, rim: .4, light: [-.5, -1, .45], radius: 1.7, frame: [[-2.05, -.9, -1.03], [2.05, .3, 1.10]], view: { theta: -PI / 2, phi: .16 } });
+    G.draw(g, S, sc, { bg: '#05070E' }); [['air', -1], ['sea', 1]].forEach(([k, s]) => G.handle(g, S, [s * 1.78, -.1, TAPZ + TAPH * p[k] / 3], k));
+    const pt = la => { const c = A.onGlobe(la, -52, 1.30); return c; }, t = v => neg(f0(v)) + ' °C'; G.labels(g, S, [[5, 'near the equator', E.tEq], [35, '35° north', E.t35], [65, '65° north', E.t65]].map(([la, n, v]) => ({ at: pt(la), text: n + ': ' + t(v), side: 'r' })).concat([{ at: [-1.78, -.1, TAPZ + TAPH * p.air / 3], r: 16, text: 'air tap ' + f0(p.air * 100) + ' %', sub: held || nar ? null : f1(S.peak.air) + ' loads', side: 't', colour: '#FFC09A' }, { at: [1.78, -.1, TAPZ + TAPH * p.sea / 3], r: 16, text: 'sea tap ' + f0(p.sea * 100) + ' %', sub: held || nar ? null : f1(S.peak.sea) + ' loads', side: 't', colour: '#FFAEC2' }, E.iceN < 89 && !nar ? { at: A.onGlobe(Math.min(88, E.iceN + 5), -118, 1.01), text: 'ice down to ' + f0(E.iceN) + '°', side: 'l' } : null]));
+    const sh = p.air < .02 && p.sea < .02 && p.hand < .5; K0.header(g, held ? 'The Earth today: wind and sea carry heat from the equator to the poles' : !S.moved ? 'The Earth today, both taps open' : S.yr < .5 ? 'The taps have moved. Now the years pass' : sh ? 'Nothing carries the heat: equator ' + t(E.tEq) + ', 65° north ' + t(E.t65) : 'Year ' + f0(S.yr) + ': equator ' + t(E.tEq) + ', 65° north ' + t(E.t65) + ', ice down to ' + f0(E.iceN) + '°', 'red loads go to the poles, blue ones come back cooled · one load is a million billion watts' + (p.hand > 0 ? ' · you carry ' + f0(p.hand) : ''));
+  }
 
   /* ============================================================
-     9. PLOTS, READOUTS, EQUATION
+     GRAPHS
      ============================================================ */
-  function keyBand(g, items, note) { const K = kit(); return K ? K.plotKey(g, items, note) : { t: 14, draw() {} }; }
-  const plot1 = {
-    title: S => ({ convection: 'The two thermometers and the fastest water, as it runs', cells: 'Surface wind against latitude', coriolis: 'The puck’s path, drawn on the disc', currents: 'Northward current along the middle of the basin', density: 'The two samples on a T–S diagram', heat: 'Temperature against latitude' })[S.p.setup],
-    draw(S, g) {
-      const p = S.p, ctx = g.ctx;
-      if (p.setup === 'convection') {
-        const H = S.hist, Kk = keyBand(g, [{ c: '#FF8A5C', label: 'by the plate °C' }, { c: '#7FB7F2', label: 'by the ice °C' }, { c: '#E8E8E8', label: 'fastest, mm/s', dash: [4, 3] }]);
-        const tmax = Math.max(60, H.length ? H[H.length - 1][0] : 60), ts = H.flatMap(h => [h[1], h[2]]), lo = Math.floor(Math.min(...ts, 18)) - 1, hi = Math.ceil(Math.max(...ts, 22)) + 1;
-        const P = g.Plot({ xmin: 0, xmax: tmax, ymin: lo, ymax: hi, xlabel: 'time (s)', ylabel: '°C', pad: { t: Kk.t, r: 40 } }).frame(); Kk.draw(P);
-        const um = Math.max(5, ...H.map(h => h[3])), toY = v => lo + v / um * (hi - lo);
-        P.clip(() => { P.line(H.map(h => [h[0], h[1]]), '#FF8A5C', 2.2); P.line(H.map(h => [h[0], h[2]]), '#7FB7F2', 2.2); P.line(H.map(h => [h[0], toY(h[3])]), '#E8E8E8', 1.4, [4, 3]); });
-        ctx.font = mono(9); ctx.fillStyle = '#C9D4EA'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; [0, um / 2, um].forEach(v => ctx.fillText(v.toFixed(0), P.x1 + 3, P.Y(toY(v))));
-        return;
-      }
-      if (p.setup === 'cells') {
-        const CF = S.CF, Kk = keyBand(g, [{ c: '#FFD38A', label: 'east–west wind u (− from the east)' }, { c: '#8EC9FF', label: 'north–south v', dash: [4, 3] }]);
-        const P = g.Plot({ xmin: -90, xmax: 90, ymin: -12, ymax: 12, xlabel: 'latitude', ylabel: 'wind, m/s', xticks: [-90, -60, -30, 0, 30, 60, 90], xfmt: v => v === 0 ? 'Eq' : Math.abs(v) + (v > 0 ? 'N' : 'S'), pad: { t: Kk.t } }).frame(); Kk.draw(P);
-        const u = [], v = []; for (let la = -89; la <= 89; la += 1) { const w = surfaceWind(CF, la, p.dT); u.push([la, w[0]]); v.push([la, w[1]]); }
-        P.clip(() => { P.hline(0, 'rgba(200,210,230,.4)'); CF.cells.forEach(c => { P.vline(c.a, 'rgba(200,210,230,.25)', [2, 3]); }); P.area(u, 0, 'rgba(255,211,138,.18)'); P.line(u, '#FFD38A', 2.4); P.line(v, '#8EC9FF', 1.6, [4, 3]); });
-        return;
-      }
-      if (p.setup === 'coriolis') {
-        const cr = S.cr, Kk = keyBand(g, [{ c: '#2A6FD6', label: 'chalk line on the disc' }, { c: '#FFD38A', label: 'the aim (a straight line)', dash: [5, 4] }]);
-        const P = g.Plot({ xmin: -0.34, xmax: 0.34, ymin: -0.34, ymax: 0.34, xlabel: 'x on the disc (m)', ylabel: 'y (m)', pad: { t: Kk.t } }).frame(); Kk.draw(P);
-        P.clip(() => {
-          const ring = []; for (let k = 0; k <= 80; k++) ring.push([TT.R * Math.cos(k / 80 * TAU), TT.R * Math.sin(k / 80 * TAU)]); P.line(ring, 'rgba(200,210,230,.5)', 1.2);
-          P.line([[-TT.R * 0.95, 0], cr.aimed], '#FFD38A', 1.4, [5, 4]); P.line(cr.pts, '#2A6FD6', 2.6);
-          P.dot(cr.exit[0], cr.exit[1], 4.5, '#D8463A', '#FFFFFF');
-        });
-        return;
-      }
-      if (p.setup === 'currents') {
-        const M = S.M, Kk = keyBand(g, [{ c: '#4FD1C5', label: 'v, m/s (north +)' }, { c: '#8FA3C0', label: 'β = 0 for comparison', dash: [4, 3] }]);
-        const M0 = stommel(Object.assign({}, p, { beta: 0 })), xs = [], x0 = [];
-        let vm = 0.05; for (let k = 1; k < 300; k++) { const x = M.lam * k / 300, v = oceanVel(M, x, M.b / 2)[1], v0 = oceanVel(M0, x, M.b / 2)[1]; xs.push([x / 1e3, v]); x0.push([x / 1e3, v0]); vm = Math.max(vm, Math.abs(v), Math.abs(v0)); }
-        const P = g.Plot({ xmin: 0, xmax: M.lam / 1e3, ymin: -vm * 1.1, ymax: vm * 1.1, xlabel: 'distance from the west coast (km)', ylabel: 'current, m/s', yfmt: v => v.toFixed(2), pad: { t: Kk.t } }).frame(); Kk.draw(P);
-        P.clip(() => { P.hline(0, 'rgba(200,210,230,.4)'); P.line(x0, '#8FA3C0', 1.4, [4, 3]); P.area(xs, 0, 'rgba(79,209,197,.15)'); P.line(xs, '#4FD1C5', 2.2); });
-        return;
-      }
-      if (p.setup === 'density') {
-        const Kk = keyBand(g, [{ c: '#8FA3C0', label: 'σ lines (ρ − 1000)', dash: [3, 3] }, { c: '#E0533F', dot: true, label: 'A' }, { c: '#2F7FD9', dot: true, label: 'B' }, { c: '#B7E3FF', label: 'freezing', dash: [2, 2] }]);
-        const P = g.Plot({ xmin: 0, xmax: 40, ymin: -2, ymax: 32, xlabel: 'salinity (g/kg)', ylabel: 'temperature °C', pad: { t: Kk.t } }).frame(); Kk.draw(P);
-        P.clip(() => {
-          for (let sg = -4; sg <= 30; sg += 2) {   // isopycnals: walk T for each S
-            const pts = []; for (let s = 0; s <= 40; s += 0.5) { let lo = -2, hi = 40; for (let k = 0; k < 30; k++) { const m = (lo + hi) / 2; if (rhoSW(s, m) - 1000 > sg) lo = m; else hi = m; } if (lo > -1.99 && lo < 39.9) pts.push([s, lo]); }
-            if (pts.length > 1) { P.line(pts, 'rgba(143,163,192,.55)', 1, [3, 3]); const l = pts[Math.floor(pts.length * 0.8)]; P.tag(l[0], l[1], String(sg), 'rgba(170,185,210,.8)', 'left', -6); }
-          }
-          const fz = []; for (let s = 0; s <= 40; s += 1) fz.push([s, freezeT(s)]); P.line(fz, '#B7E3FF', 1.4, [2, 2]);
-          P.line([[p.SA, p.TA], [p.SB, p.TB]], 'rgba(255,255,255,.5)', 1.2, [5, 4]);
-          P.dot(p.SA, p.TA, 6, '#E0533F', '#FFFFFF'); P.dot(p.SB, p.TB, 6, '#2F7FD9', '#FFFFFF');
-        });
-        return;
-      }
-      const Kk = keyBand(g, [{ c: '#FF8A5C', label: 'with winds and currents' }, { c: '#8FA3C0', label: 'none (D = 0)', dash: [4, 3] }, { c: '#FFFFFF', dot: true, label: 'measured (ERA5)' }]);
-      const P = g.Plot({ xmin: -90, xmax: 90, ymin: -80, ymax: 60, xlabel: 'latitude', ylabel: '°C', xticks: [-90, -60, -30, 0, 30, 60, 90], xfmt: v => v === 0 ? 'Eq' : Math.abs(v) + (v > 0 ? 'N' : 'S'), pad: { t: Kk.t } }).frame(); Kk.draw(P);
-      P.clip(() => {
-        P.hline(-10, 'rgba(180,220,255,.35)', [2, 3]);
-        P.line(Array.from(S.T0, (t, i) => [latOf(i), t]), '#8FA3C0', 1.6, [4, 3]);
-        P.line(Array.from(S.T, (t, i) => [latOf(i), t]), '#FF8A5C', 2.6);
-        OBS_T.forEach(o => P.dot(o[0], o[1], 3, '#FFFFFF'));
-      });
-    },
-    hover(S, x) {
-      const p = S.p;
-      if (p.setup === 'convection') { const h = S.hist.reduce((b, q) => Math.abs(q[0] - x) < Math.abs(b[0] - x) ? q : b, S.hist[0]); return [{ label: 'time', value: Math.round(h[0]) + ' s' }, { label: 'by the plate', value: f2(h[1]) + ' °C' }, { label: 'by the ice', value: f2(h[2]) + ' °C' }, { label: 'fastest', value: f1(h[3]) + ' mm/s' }]; }
-      if (p.setup === 'cells') { const w = surfaceWind(S.CF, x, p.dT); return [{ label: 'latitude', value: f1(x) + '°' }, { label: 'u', value: f1(w[0]) + ' m/s' }, { label: 'v', value: f1(w[1]) + ' m/s' }]; }
-      if (p.setup === 'currents') { const v = oceanVel(S.M, x * 1e3, S.M.b / 2)[1]; return [{ label: 'from the west', value: Math.round(x) + ' km' }, { label: 'current', value: v.toFixed(3) + ' m/s' }]; }
-      if (p.setup === 'density') return [{ label: 'salinity', value: f1(x) + ' g/kg' }, { label: 'ρ at ' + p.TA + ' °C', value: rhoSW(x, p.TA).toFixed(2) }];
-      if (p.setup === 'heat') { const i = clamp(Math.floor((Math.sin(x * Math.PI / 180) + 1) / 2 * EBM.N), 0, EBM.N - 1); return [{ label: 'latitude', value: f1(x) + '°' }, { label: 'with transport', value: f1(S.T[i]) + ' °C' }, { label: 'without', value: f1(S.T0[i]) + ' °C' }]; }
-      return [{ label: 'x', value: x.toFixed(3) + ' m' }];
-    }
-  };
-  const plot2 = {
-    title: S => ({ convection: 'Fastest water against the hot plate’s power (other tanks, run alongside)', cells: 'How wide the Hadley cell is, against the length of the day', coriolis: 'How far it lands from its aim, against the turning rate', currents: 'Gyre transport against the wind, with β and without', density: 'Where the dense water’s front has got to', heat: 'Heat carried poleward, petawatts' })[S.p.setup],
-    draw(S, g) {
-      const p = S.p, ctx = g.ctx;
-      if (p.setup === 'convection') {
-        const Kk = keyBand(g, [{ c: '#FFFFFF', dot: true, label: 'one tank, after 90–150 s' }, { c: '#FF8A5C', dot: true, label: 'this tank now' }]);
-        const P = g.Plot({ xmin: 0, xmax: 160, ymin: 0, ymax: 20, xlabel: 'hot plate (W)', ylabel: 'fastest water, mm/s', pad: { t: Kk.t } }).frame(); Kk.draw(P);
-        P.clip(() => { const pts = S.landQ.filter(q => q.done).map(q => [q.P, q.u * 1000]); if (pts.length > 1) P.line(pts, 'rgba(255,255,255,.6)', 1.4); pts.forEach(q => P.dot(q[0], q[1], 4, '#FFFFFF')); P.dot(p.power, S.C.umax * 1000, 5, '#FF8A5C', '#FFFFFF'); });
-        P.tag(4, 18.5, S.landQ.filter(q => q.done).length + ' of 4 tanks run', '#9FB0CC', 'left', 0);
-        return;
-      }
-      if (p.setup === 'cells') {
-        const Kk = keyBand(g, [{ c: '#FF8A5C', label: 'Held–Hou φ_H' }, { c: '#FFFFFF', dot: true, label: 'this planet' }, { c: '#8FA3C0', dot: true, label: 'Earth, Mars, Venus, Titan' }]);
-        const P = g.Plot({ xmin: 0, xmax: 3.4, ymin: 0, ymax: 90, xlabel: 'length of day (log: 1 h … 100 days)', ylabel: 'Hadley edge °', xticks: [0, 1, 1.38, 2, 3], xfmt: v => v === 1.38 ? '24 h' : Math.pow(10, v) < 48 ? Math.round(Math.pow(10, v)) + ' h' : Math.round(Math.pow(10, v) / 24) + ' d', pad: { t: Kk.t } }).frame(); Kk.draw(P);
-        const pts = []; for (let lv = 0; lv <= 3.4; lv += 0.02) pts.push([lv, Math.min(90, hadleyLat(Math.pow(10, lv), p.dT))]);
-        P.clip(() => { P.line(pts, '#FF8A5C', 2.4); [['Earth', 24.0], ['Mars', 24.6], ['Titan', 383], ['Venus', 2802]].forEach(([n, d]) => { const v = Math.min(90, hadleyLat(d, p.dT)); P.dot(Math.log10(d), v, 3.5, '#8FA3C0'); P.tag(Math.log10(d), v, n, '#AEBBD3', 'left', -8); }); P.dot(p.logDay, Math.min(90, S.CF.phH), 5.5, '#FFFFFF', 'rgba(0,0,0,.5)'); });
-        return;
-      }
-      if (p.setup === 'coriolis') {
-        const Kk = keyBand(g, [{ c: '#2A6FD6', label: 'miss, cm (− to the right)' }, { c: '#FFFFFF', dot: true, label: 'this run' }]);
-        const pts = []; for (let r = 0; r <= 30; r += 0.5) pts.push([r, crossing(Object.assign({}, p, { rpm: r })).miss * 100]);
-        const ys = pts.map(q => q[1]), lo = Math.min(-5, ...ys), hi = Math.max(5, ...ys);
-        const P = g.Plot({ xmin: 0, xmax: 30, ymin: lo, ymax: hi, xlabel: 'turntable, rpm', ylabel: 'lands off its aim, cm', pad: { t: Kk.t } }).frame(); Kk.draw(P);
-        P.clip(() => { P.hline(0, 'rgba(200,210,230,.4)'); P.line(pts, '#2A6FD6', 2.4); P.dot(p.rpm, S.cr.miss * 100, 5, '#FFFFFF', 'rgba(0,0,0,.5)'); });
-        return;
-      }
-      if (p.setup === 'currents') {
-        const Kk = keyBand(g, [{ c: '#4FD1C5', label: 'gyre transport (Sv)' }, { c: '#FFD38A', label: 'Sverdrup τ₀πλ/ρβb', dash: [4, 3] }, { c: '#FFFFFF', dot: true, label: 'this run' }]);
-        const pts = [], sv = []; for (let t = 0; t <= 0.3; t += 0.015) { const pp = Object.assign({}, p, { tau: t }), M = stommel(pp); pts.push([t, boundary(M).transport]); if (M.sverdrup != null) sv.push([t, M.sverdrup / 1e6]); }
-        const hi = Math.max(10, ...pts.map(q => q[1]), ...sv.map(q => q[1])) * 1.1;
-        const P = g.Plot({ xmin: 0, xmax: 0.3, ymin: 0, ymax: hi, xlabel: 'wind stress τ₀ (N/m²)', ylabel: 'transport, Sv', xfmt: v => v.toFixed(2), pad: { t: Kk.t } }).frame(); Kk.draw(P);
-        P.clip(() => { if (sv.length) P.line(sv, '#FFD38A', 1.6, [4, 3]); P.line(pts, '#4FD1C5', 2.4); P.dot(p.tau, S.B.transport, 5, '#FFFFFF', 'rgba(0,0,0,.5)'); });
-        return;
-      }
-      if (p.setup === 'density') {
-        const Kk = keyBand(g, [{ c: '#FFD38A', label: 'front position' }, { c: '#8FA3C0', label: '½√(g′H) · t', dash: [4, 3] }]);
-        const P = g.Plot({ xmin: 0, xmax: Math.max(4, S.ts), ymin: 0, ymax: 0.32, xlabel: 'time (s)', ylabel: 'front from the lock (m)', yfmt: v => v.toFixed(2), pad: { t: Kk.t } }).frame(); Kk.draw(P);
-        P.clip(() => { const t0 = 0.5, pred = [[t0, 0], [t0 + 0.3 / Math.max(1e-6, S.U), 0.3]]; if (S.U > 0 && p.lift) P.line(pred, '#8FA3C0', 1.4, [4, 3]); P.line(S.hist, '#FFD38A', 2.4); });
-        return;
-      }
-      const Kk = keyBand(g, [{ c: '#FF8A5C', label: 'carried by air and sea (model)' }, { c: '#FFFFFF', dot: true, label: 'measured peak 5.8 PW (Trenberth & Caron)' }]);
-      const Fx = ebmFlux(S.T, p.Dt), hi = Math.max(7, ...Fx.map(q => Math.abs(q[1])) ) * 1.1;
-      const P = g.Plot({ xmin: -90, xmax: 90, ymin: -hi, ymax: hi, xlabel: 'latitude', ylabel: 'northward, PW', xticks: [-90, -60, -30, 0, 30, 60, 90], xfmt: v => v === 0 ? 'Eq' : Math.abs(v) + (v > 0 ? 'N' : 'S'), pad: { t: Kk.t } }).frame(); Kk.draw(P);
-      P.clip(() => { P.hline(0, 'rgba(200,210,230,.4)'); P.area(Fx, 0, 'rgba(255,138,92,.18)'); P.line(Fx, '#FF8A5C', 2.4); P.dot(35, 5.8, 4, '#FFFFFF'); P.dot(-35, -5.8, 4, '#FFFFFF'); });
-    },
-    hover(S, x) {
-      const p = S.p;
-      if (p.setup === 'coriolis') return [{ label: 'rpm', value: f1(x) }, { label: 'miss', value: f1(crossing(Object.assign({}, p, { rpm: clamp(x, 0, 30) })).miss * 100) + ' cm' }];
-      if (p.setup === 'cells') return [{ label: 'day', value: f1(Math.pow(10, x)) + ' h' }, { label: 'Hadley edge', value: f1(Math.min(90, hadleyLat(Math.pow(10, x), p.dT))) + '°' }];
-      if (p.setup === 'heat') { const Fx = ebmFlux(S.T, p.Dt), q = Fx.reduce((b, v) => Math.abs(v[0] - x) < Math.abs(b[0] - x) ? v : b, Fx[0]); return [{ label: 'latitude', value: f1(q[0]) + '°' }, { label: 'northward', value: f2(q[1]) + ' PW' }]; }
-      return [{ label: 'x', value: f2(x) }];
-    }
-  };
-
-  function readouts(S) {
-    const p = S.p;
-    if (p.setup === 'convection') {
-      const C = S.C, Tl = tempAt(C, 0.04, 0.12), Tr = tempAt(C, TK.L - 0.04, 0.12), Tt = tempAt(C, TK.L / 2, 0.13), Tb = tempAt(C, TK.L / 2, 0.02);
-      return [
-        { label: 'Time', value: Math.floor(C.t / 60) + ':' + String(Math.floor(C.t % 60)).padStart(2, '0'), unit: 'min:s' },
-        { label: 'Thermometer by the plate', value: f2(Tl), unit: '°C' },
-        { label: 'Thermometer by the ice', value: f2(Tr), unit: '°C' },
-        { label: 'Fastest water', value: f1(C.umax * 1000), unit: 'mm/s', flag: 'accent' },
-        { label: 'Top − bottom, mid-tank', value: (Tt - Tb >= 0 ? '+' : '') + f2(Tt - Tb), unit: '°C', hint: 'warm water floats' },
-        { label: 'Heat put in', value: (C.heatIn / 1000).toFixed(1), unit: 'kJ' },
-        { label: 'Ice left', value: Math.round(C.ice), unit: 'g' },
-        { label: 'Water’s expansion α at 20 °C', value: (alphaW(20) * 1e4).toFixed(2) + ' × 10⁻⁴', unit: '/K' },
-        { label: 'Rayleigh number gαΔT·H³/νκ', value: rayleigh(Math.max(0.01, Math.abs(Tl - Tr)), 20).toExponential(1), unit: '', hint: 'above ~10³ it must overturn' }
-      ];
-    }
-    if (p.setup === 'cells') {
-      const CF = S.CF, Om = TAU / (Math.pow(10, p.logDay) * 3600);
-      return [
-        { label: 'Length of day', value: f1(Math.pow(10, p.logDay)), unit: 'h' },
-        { label: 'Hadley edge φ_H', value: f1(Math.min(90, CF.phH)), unit: '°', flag: 'accent' },
-        { label: 'Cells in each hemisphere', value: String(CF.n), unit: '' },
-        { label: 'Trade winds at 15°', value: f1(surfaceWind(CF, 15 + CF.shift, p.dT)[0]), unit: 'm/s', hint: '− blows from the east' },
-        { label: 'Wind at 45°', value: f1(surfaceWind(CF, 45, p.dT)[0]), unit: 'm/s' },
-        { label: 'High wind at the Hadley edge, Ωa sin²φ/cos φ', value: CF.phH < 89 ? Math.round(uM(Om, CF.phH)).toString() : '—', unit: 'm/s', hint: 'eddies cut it to ~40 m/s' },
-        { label: 'Rain belt (ITCZ)', value: f1(Math.abs(CF.shift)) + '°' + (CF.shift >= 0 ? 'N' : 'S'), unit: '' },
-        { label: 'Coriolis f at 45°', value: (2 * Om * Math.sin(Math.PI / 4)).toExponential(2), unit: 's⁻¹' }
-      ];
-    }
-    if (p.setup === 'coriolis') {
-      const cr = S.cr, Om = p.rpm * TAU / 60;
-      return [
-        { label: 'Turning rate Ω', value: f2(Om), unit: 'rad/s' },
-        { label: 'Coriolis parameter f = 2Ω', value: f2(2 * Om), unit: 's⁻¹' },
-        { label: 'Time across the disc', value: f2(cr.t), unit: 's' },
-        { label: 'Lands off its aim', value: f1(Math.abs(cr.miss) * 100), unit: 'cm ' + (cr.miss < 0 ? 'right' : cr.miss > 0 ? 'left' : ''), flag: 'accent' },
-        { label: 'The disc turns meanwhile', value: f1(Math.abs(Om * cr.t) * 180 / Math.PI), unit: '°' },
-        { label: 'Coriolis acceleration 2Ωv', value: f2(2 * Om * p.speed), unit: 'm/s²' },
-        { label: 'Rossby number: ' + SCALES[p.scale].name, value: rossby(p.scale) < 0.01 ? rossby(p.scale).toExponential(1) : rossby(p.scale).toPrecision(3), unit: rossby(p.scale) < 1 ? 'steered' : 'not steered' },
-        { label: 'Earth’s f at 45°', value: coriolisF(45).toExponential(2), unit: 's⁻¹' }
-      ];
-    }
-    if (p.setup === 'currents') {
-      const M = S.M, B = S.B;
-      return [
-        { label: 'Wind stress τ₀', value: f2(p.tau), unit: 'N/m²' },
-        { label: 'Gyre transport', value: f1(B.transport), unit: 'Sv', flag: 'accent', hint: '1 Sv = 10⁶ m³/s' },
-        { label: 'Sverdrup τ₀πλ/(ρβb)', value: M.sverdrup ? f1(M.sverdrup / 1e6) : '—', unit: 'Sv' },
-        { label: 'Fastest current', value: f2(Math.abs(B.vmax)), unit: 'm/s' },
-        { label: 'It runs', value: Math.round(B.at / 1e3) + ' km from the ' + (B.at < M.lam / 2 ? 'west' : 'east'), unit: '' },
-        { label: 'Western current width R/β', value: M.delta ? Math.round(M.delta / 1e3).toString() : '—', unit: 'km' },
-        { label: 'Interior drift at mid-basin', value: (oceanVel(M, M.lam / 2, M.b / 2)[1] * 100).toFixed(2), unit: 'cm/s' },
-        { label: 'β = df/dy', value: (M.beta * 1e11).toFixed(1) + ' × 10⁻¹¹', unit: '/(m·s)' }
-      ];
-    }
-    if (p.setup === 'density') {
-      const gp = G * Math.abs(S.rA - S.rB) / Math.min(S.rA, S.rB);
-      return [
-        { label: 'ρ of A', value: S.rA.toFixed(2), unit: 'kg/m³' },
-        { label: 'ρ of B', value: S.rB.toFixed(2), unit: 'kg/m³' },
-        { label: 'Difference', value: Math.abs(S.rA - S.rB).toFixed(2), unit: 'kg/m³', flag: 'accent' },
-        { label: 'Reduced gravity g′ = gΔρ/ρ', value: (gp * 100).toFixed(2), unit: 'cm/s²' },
-        { label: 'Front speed ½√(g′H)', value: (S.U * 100).toFixed(1), unit: 'cm/s' },
-        { label: 'Front has run', value: (S.front * 100).toFixed(1), unit: 'cm' },
-        { label: 'Sinks', value: Math.abs(S.rA - S.rB) < 0.01 ? 'neither' : S.rA > S.rB ? 'A' : 'B', unit: '' },
-        { label: 'B freezes at', value: f2(freezeT(p.SB)), unit: '°C' }
-      ];
-    }
-    const s = S.sum;
-    return [
-      { label: 'World mean', value: f1(s.mean), unit: '°C', flag: 'accent' },
-      { label: 'Equator', value: f1(s.eq), unit: '°C' },
-      { label: 'North Pole', value: f1(s.pole), unit: '°C' },
-      { label: 'Equator − pole', value: f1(s.gradient), unit: '°C', hint: 'without transport ' + f1(S.sum0.gradient) },
-      { label: 'Peak poleward flow', value: f2(s.peak), unit: 'PW', hint: 'measured 5.8 PW' },
-      { label: 'At latitude', value: s.peak > 0 ? f1(s.peakLat) + '°' : '—', unit: '' },
-      { label: 'Ice edge (T < −10 °C)', value: s.iceLat < 89 ? f1(s.iceLat) + '°' : 'no ice', unit: '' },
-      { label: 'Sunlight S₀', value: String(p.S0), unit: 'W/m²' }
-    ];
+  function waiting(g, words) { const c = g.ctx; c.save(); c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#A9B6D3'; c.font = '500 13px "IBM Plex Sans",sans-serif'; c.fillText(words || 'This graph appears with your result.', g.w / 2, g.h / 2, g.w - 20); c.restore(); }
+  const late = S => { const A = A3(), a = A ? A.asked(S) : 'off'; return a === 'ask' || a === 'run' || (A && A.held(S)); };
+  const LATS = []; for (let l = -88; l <= 88; l += 2) LATS.push(l);
+  function plot1(S, g) {
+    const p = S.p, K = kit();
+    if (p.setup === 'convection') { const H = S.hist, tm = Math.max(60, H[H.length - 1][0] * 1.05), ym = Math.max(4, ...H.map(q => q[1])) * 1.15, Kk = K.plotKey(g, [{ c: '#7CC8FF', label: 'speed of the water along the floor' }]), P = g.Plot({ xmin: 0, xmax: tm, ymin: 0, ymax: ym, pad: { t: Kk.t }, xlabel: 'seconds since the burner was lit', ylabel: 'mm a second', xfmt: f0, yfmt: f0 }).frame(); P.clip(() => P.line(H, '#7CC8FF', 2.4)); Kk.draw(P); return; }
+    if (p.setup === 'cells') { const C = S.C, Kk = K.plotKey(g, [{ c: '#FFE08A', label: 'wind from the west' }, { c: '#8FE0F5', label: 'wind from the east' }]); if (late(S) && S.set < 1) { waiting(g); return; } const W = LATS.map(l => [l, C.wind(l).east]), ym = Math.max(6, ...W.map(q => Math.abs(q[1]))) * 1.15, P = g.Plot({ xmin: -90, xmax: 90, ymin: -ym, ymax: ym, pad: { t: Kk.t }, xlabel: 'south pole  ←  latitude, degrees  →  north pole', ylabel: 'wind at the ground, m/s', xticks: [-60, -30, 0, 30, 60], xfmt: v => neg(f0(v)), yfmt: v => f0(Math.abs(v)) }).frame(); P.clip(() => { P.hline(0, 'rgba(201,212,234,.5)', [3, 3]); W.forEach(q => P.bar(q[0], q[1], 1.7, 0, q[1] > 0 ? '#FFE08A' : '#8FE0F5')); }); Kk.draw(P); return; }
+    if (p.setup === 'coriolis') { const Kk = K.plotKey(g, [{ c: '#FF9A6A', label: 'how far the ball misses, for each turn of the disc' }, { c: '#FFFFFF', dot: true, label: 'your throw' }]); if (p.size !== 'playground') { waiting(g, 'Go back to the playground to see this graph.'); return; } if (late(S)) { waiting(g); return; } const c = [], ym = 6; for (let r = -15; r <= 15; r += 0.5) { const b = M.throwBall(Object.assign({}, p, { rpm: r })); c.push([r, b.miss]); } const P = g.Plot({ xmin: -15, xmax: 15, ymin: 0, ymax: ym, pad: { t: Kk.t }, xlabel: 'clockwise  ←  turns a minute  →  anticlockwise', ylabel: 'miss, metres', xfmt: v => f0(Math.abs(v)), yfmt: f0 }).frame(); P.clip(() => { P.line(c, '#FF9A6A', 2.6); if (S.thrown) P.dot(p.rpm, S.B.miss, 6, '#FFFFFF', '#0B0F18'); }); Kk.draw(P); return; }
+    if (p.setup === 'currents') { if (late(S)) { waiting(g); return; } const O = S.O, y = 0.5 * O.H, pt = [], Kk = K.plotKey(g, [{ c: '#6FD0F0', label: 'speed of the water, halfway up the ocean' }]); for (let i = 0; i <= 160; i++) { const x = Math.pow(i / 160, 2) * O.width, u = O.uAt(clamp(x, 100, O.width - 100), y); pt.push([x / 1000, Math.hypot(u[0], u[1]) * 100]); } const ym = Math.max(5, ...pt.map(q => q[1])) * 1.12, P = g.Plot({ xmin: 0, xmax: O.width / 1000, ymin: 0, ymax: ym, pad: { t: Kk.t }, xlabel: 'km from the western shore', ylabel: 'cm a second', xfmt: f0, yfmt: f0 }).frame(); P.clip(() => P.line(pt, '#6FD0F0', 2.6)); Kk.draw(P); return; }
+    if (p.setup === 'density') { const q = S.q, Kk = K.plotKey(g, [{ c: '#FF8A78', label: 'left water' }, { c: '#7CB8F5', label: 'right water' }]), a = M.rhoSW(q.SL, q.TL), b = M.rhoSW(q.SR, q.TR); if (late(S)) { waiting(g); return; } const lo = Math.min(995, a - 3, b - 3), hi = Math.max(1005, a + 3, b + 3), P = g.Plot({ xmin: .4, xmax: 2.6, ymin: lo, ymax: hi, pad: { t: Kk.t }, xlabel: 'one litre of each', ylabel: 'grams', xticks: [1, 2], xfmt: v => v < 1.5 ? 'left' : 'right', yfmt: f0 }).frame(); P.clip(() => { P.bar(1, a, .6, lo, '#FF8A78'); P.bar(2, b, .6, lo, '#7CB8F5'); P.tag(1, a, f1(a) + ' g', '#FFD2CA', 'left', -8); P.tag(2, b, f1(b) + ' g', '#CFE4FF', 'left', -8); }); Kk.draw(P); return; }
+    const H = S.hist, tm = Math.max(20, H[H.length - 1][0] * 1.05), a = H.flatMap(q => [q[1], q[2], q[3]]), lo = Math.min(-20, ...a) - 4, hi = Math.max(35, ...a) + 4, Kk = K.plotKey(g, [{ c: '#FF7A4A', label: 'near the equator' }, { c: '#F2D06B', label: '35° north' }, { c: '#7CC8FF', label: '65° north' }]), P = g.Plot({ xmin: 0, xmax: tm, ymin: lo, ymax: hi, pad: { t: Kk.t }, xlabel: 'years since you moved a tap', ylabel: 'average temperature, °C', xfmt: f0, yfmt: v => neg(f0(v)) }).frame(); P.clip(() => { P.hline(0, 'rgba(201,212,234,.35)', [3, 3]); ['#FF7A4A', '#F2D06B', '#7CC8FF'].forEach((c, i) => P.line(H.map(q => [q[0], q[i + 1]]), c, 2.4)); }); Kk.draw(P);
   }
-  const { E } = L;
+  const BND = []; function plot2(S, g) {
+    const p = S.p, K = kit(); if (late(S)) { waiting(g); return; }
+    if (p.setup === 'convection') { const C = S.K, Kk = K.plotKey(g, [{ c: '#FFB27A', label: 'warmth 1 cm above the floor' }, { c: '#7CC8FF', label: 'warmth 1 cm below the surface' }]), r = z => { const o = []; for (let i = 1; i < 60; i++) o.push([i, C.tAt(i / 100, z)]); return o; }, a = r(.01), b = r(.19), y = a.concat(b).map(q => q[1]), lo = Math.floor(Math.min(...y)) - 1, hi = Math.ceil(Math.max(...y)) + 1, P = g.Plot({ xmin: 0, xmax: 60, ymin: lo, ymax: hi, pad: { t: Kk.t }, xlabel: 'cm along the tank', ylabel: '°C', xfmt: f0, yfmt: f0 }).frame(); P.clip(() => { P.line(a, '#FFB27A', 2.4); P.line(b, '#7CC8FF', 2.4); P.vline(burnX(p) * 100, 'rgba(255,178,122,.5)', [3, 3]); }); Kk.draw(P); return; }
+    if (p.setup === 'cells') { const key = p.dT; if (BND.k !== key) { BND.k = key; BND.v = []; for (let i = 0; i <= 60; i++) { const h = DAYH(i / 60); BND.v.push([Math.log10(h), M.cells({ day: h, dT: p.dT, sunLat: 0 }).n]); } } const Kk = K.plotKey(g, [{ c: '#B9A6FF', label: 'loops from the equator to a pole' }, { c: '#FFFFFF', dot: true, label: 'your planet' }]), P = g.Plot({ xmin: Math.log10(6), xmax: Math.log10(4800), ymin: 0, ymax: 8, pad: { t: Kk.t }, xlabel: 'how long one day lasts', ylabel: 'loops', xticks: [12, 24, 120, 1200].map(Math.log10), xfmt: v => { const h = Math.round(Math.pow(10, v)); return h < 48 ? h + ' h' : h / 24 + ' days'; }, yfmt: f0 }).frame(); P.clip(() => { P.line(BND.v, '#B9A6FF', 2.6); P.dot(Math.log10(S.dayE), S.C.n, 6, '#FFFFFF', '#0B0F18'); }); Kk.draw(P); return; }
+    if (p.setup === 'coriolis') { const Kk = K.plotKey(g, [{ c: '#A9C6FF', label: 'degrees the ground turns while you watch' }], 'each step is ten times more'), rows = [['sink, 10 s', 0.04 * Math.sin(42 * PI / 180)], ['ball game, 1 min', .16], ['storm, 1 day', Math.max(1, S.storm)]], P = g.Plot({ xmin: .4, xmax: 3.6, ymin: -3, ymax: 3, pad: { t: Kk.t }, xlabel: 'things on the turning Earth', ylabel: 'degrees', xticks: [1, 2, 3], xfmt: v => rows[Math.round(v) - 1] ? rows[Math.round(v) - 1][0] : '', yticks: [-2, -1, 0, 1, 2], yfmt: v => String(Math.pow(10, v)) }).frame(); P.clip(() => rows.forEach((r, i) => { P.bar(i + 1, Math.log10(r[1]), .5, -3, '#A9C6FF'); P.tag(i + 1, Math.log10(r[1]), r[1] < 1 ? r[1].toFixed(2) + '°' : f0(r[1]) + '°', '#DCE7FF', 'left', -8); })); Kk.draw(P); return; }
+    if (p.setup === 'currents') { const O = S.O, Kk = K.plotKey(g, [{ c: '#FFE08A', label: 'push of the wind, east or west' }]), pt = []; for (let i = 0; i <= 60; i++) pt.push([i / 60 * 100, O.wind(i / 60 * O.H) * 10]); const P = g.Plot({ xmin: 0, xmax: 100, ymin: -2.2, ymax: 2.2, pad: { t: Kk.t }, xlabel: 'south edge  →  north edge of the ocean', ylabel: 'west  ←  push  →  east', xticks: [0, 50, 100], xfmt: v => v === 0 ? 'S' : v === 100 ? 'N' : 'middle', yfmt: v => neg(f0(v)) }).frame(); P.clip(() => { P.hline(0, 'rgba(201,212,234,.5)', [3, 3]); P.line(pt, '#FFE08A', 2.6); }); Kk.draw(P); return; }
+    if (p.setup === 'density') { const q = S.q, Kk = K.plotKey(g, [{ c: '#F4F7FB', label: 'fresh water' }, { c: '#7CF0B0', label: 'with 35 g of salt' }]), ln = s => { const o = []; for (let t = 0; t <= 40; t += 1) o.push([t, M.rhoSW(s, t)]); return o; }, P = g.Plot({ xmin: -2, xmax: 40, ymin: 990, ymax: 1034, pad: { t: Kk.t }, xlabel: 'temperature, °C', ylabel: 'grams in one litre', xfmt: v => neg(f0(v)), yfmt: f0 }).frame(); P.clip(() => { P.line(ln(0), '#F4F7FB', 2.2); P.line(ln(35), '#7CF0B0', 2.2); [[q.SL, q.TL, '#FF6A58', 'left'], [q.SR, q.TR, '#5CA8F5', 'right']].forEach(r => { const y = M.rhoSW(r[0], r[1]); P.dot(r[1], y, 6, r[2], '#FFFFFF'); P.tag(r[1], y, r[3], '#FFFFFF', r[1] > 25 ? 'right' : 'left', -10); }); }); Kk.draw(P); return; }
+    const E = S.E, Kk = K.plotKey(g, [{ c: '#FFD36B', label: 'sunshine taken in' }, { c: '#FF7A6A', label: 'heat sent to space' }]), a = LATS.map(l => [l, E.sunIn(l)]), b = LATS.map(l => [l, E.out(l)]), P = g.Plot({ xmin: -90, xmax: 90, ymin: 0, ymax: 360, pad: { t: Kk.t }, xlabel: 'latitude, degrees', ylabel: 'watts on each m²', xticks: [-60, -30, 0, 30, 60], xfmt: v => neg(f0(v)), yfmt: f0 }).frame(); P.clip(() => { P.line(a, '#FFD36B', 2.6); P.line(b, '#FF7A6A', 2.6); }); Kk.draw(P);
+  }
+
+  /* ============================================================
+     READOUTS AND WORDS
+     ============================================================ */
+  function readouts(S) {
+    const p = S.p, held = A3() && window.__R ? A3().held(S) : false, q = (label, value, unit, hint, flag) => held ? { label, value: '?', unit: '', hint: '' } : { label, value, unit, hint, flag };
+    if (p.setup === 'convection') { const W = S.cubes; return [{ label: 'Time in the tank', value: f0(S.K.t), unit: 's', hint: RATE + ' times faster than life' }, q('Water along the floor', f1((S.floorV || 0) * 1000), 'mm a second', S.creep > 0 ? 'toward the heat' : S.creep < 0 ? 'away from the heat' : '', 'accent'), q('Warmest and coldest', f1(S.hi) + ' and ' + f1(S.lo), '°C'), q('Cold cube is heavier by', neg((W.cold - W.hot).toFixed(3)), 'g', 'of about 125 g'), q('Loops', S.lit ? String(S.loops) : '—', ''), { label: 'Heat', value: f0(p.power * (p.two && !p.top ? 2 : 1)), unit: 'W', hint: p.top ? 'from above' : 'from below' }]; }
+    if (p.setup === 'cells') { const C = S.C, sf = C.wind(38), hw = C.wind(21), way = w => Math.hypot(w.east, w.north) < .3 ? 'calm' : 'from the ' + (Math.abs(w.north) > .35 * Math.abs(w.east) ? (w.north > 0 ? 'south' : 'north') : '') + (w.east > 0 ? 'west' : 'east'); return [{ label: 'One day lasts', value: S.dayE < 48 ? f1(S.dayE) : f1(S.dayE / 24), unit: S.dayE < 48 ? 'hours' : 'days' }, q('Loops, equator to pole', String(C.n), '', '', 'accent'), q('First loop ends at', C.n ? f0(C.reach) : '—', '° north', 'sinking air: dry'), q('Wind at 21° north', f1(Math.hypot(hw.east, hw.north)), 'm/s', way(hw)), q('Wind at 38° north', f1(Math.hypot(sf.east, sf.north)), 'm/s', way(sf))].concat(S.bal ? [q('Balloon', f0(S.bal.pts[S.bal.n | 0][3] / 24), 'days', 'at ' + neg(f0(S.bal.pts[S.bal.n | 0][0])) + '°')] : []); }
+    if (p.setup === 'coriolis') { const B = S.B, dn = S.thrown && S.fly >= 1; if (p.size === 'sink') return [{ label: 'You stirred', value: neg(f1(Math.abs(p.stir))), unit: 'mm/s', hint: p.stir > 0 ? 'anticlockwise' : p.stir < 0 ? 'clockwise' : 'not at all' }, { label: 'It drains', value: S.sink.word === 'none' ? 'either way' : S.sink.word, unit: '', flag: 'accent' }, { label: 'Earth’s own turning', value: Math.abs(S.sink.q.earthSpeed).toFixed(3), unit: 'mm/s', hint: 'at the rim of the sink' }, { label: 'Your stir is stronger by', value: isFinite(S.sink.q.times) && p.stir ? f0(S.sink.q.times) : '—', unit: 'times' }]; if (p.size === 'storm') return [{ label: 'Latitude', value: f0(p.lat), unit: '° ' + (p.hemi === 'N' ? 'north' : 'south') }, { label: 'Ground turns in a day', value: f0(S.storm), unit: '°', flag: 'accent' }, { label: 'The storm turns', value: p.hemi === 'N' ? 'anticlockwise' : 'clockwise', unit: '' }]; return [{ label: 'The disc turns', value: f1(Math.abs(p.rpm)), unit: 'times a minute', hint: p.rpm > 0 ? 'anticlockwise' : p.rpm < 0 ? 'clockwise' : 'still' }, { label: 'Aim', value: neg(f0(p.aim)), unit: '°', hint: 'from the net; + is to the left' }, q('Ball in the air for', dn ? B.exit.toFixed(2) : '—', dn ? 's' : ''), q('The net moved', dn ? f0(Math.abs(B.friendAngle)) : '—', dn ? '°' : ''), q('Miss', dn ? (B.side === 'hit' ? '0' : f1(B.miss)) : '—', dn ? 'm' : '', dn ? (B.side === 'hit' ? 'caught!' : B.side) : 'throw to find out', 'accent')]; }
+    if (p.setup === 'currents') { const O = S.O; return [{ label: 'Time at sea', value: S.days < 730 ? f0(S.days) : f1(S.days / 365.25), unit: S.days < 730 ? 'days' : 'years' }, q('Fastest water', f0(O.fast * 100), 'cm a second', p.land !== 'none' ? f0(O.at[0] / 1000) + ' km from the western shore' : '', 'accent'), q('Middle of the ocean', f1(Math.hypot(...O.uAt(.5 * O.width, .3 * O.H)) * 100), 'cm a second'), { label: 'Ocean', value: p.width.toLocaleString('en-US'), unit: 'km wide' }]; }
+    if (p.setup === 'density') { const r = S.q, a = M.rhoSW(r.SL, r.TL), b = M.rhoSW(r.SR, r.TR), F = M.gateFronts(S.G); return [q('One litre, left', f1(a), 'g'), q('One litre, right', f1(b), 'g'), q('Goes underneath', S.G.dives === 'neither' ? 'neither' : 'the ' + S.G.dives + ' water', '', '', 'accent'), q('Its tongue has gone', S.up > .5 ? f0(F.gone * 100) : '0', 'cm'), { label: 'Right water', value: f1(r.SR), unit: 'g salt', hint: 'at ' + neg(f1(r.TR)) + ' °C' + (p.frz ? ', after part froze' : '') }]; }
+    const E = S.E; return [{ label: 'Years since a tap moved', value: f0(S.yr), unit: '' }, q('Near the equator', neg(f1(E.tEq)), '°C', '', 'accent'), q('35° north', neg(f1(E.t35)), '°C'), q('65° north', neg(f1(E.t65)), '°C', '', 'accent'), q('Ice comes down to', E.iceN >= 89.5 ? 'no ice' : f0(E.iceN), E.iceN >= 89.5 ? '' : '°'), q('Carried across 35° north', f1(S.peak.air + S.peak.sea + S.peak.hand), 'loads', 'air ' + f1(S.peak.air) + ', sea ' + f1(S.peak.sea) + (p.hand ? ', you ' + f1(S.peak.hand) : ''))];
+  }
+  const PLAIN = {
+    convection: 'heat one place → its water swells, gets lighter and rises → heavier cold water slides in underneath. That is a convection cell: a loop of rising and sinking.',
+    cells: 'the longer the day, the further each loop of air reaches before the spin turns it aside, so fewer loops fit between the equator and the pole.',
+    coriolis: 'how far the net moves = how fast the floor turns × how long the ball is in the air.',
+    currents: 'wind pushes the water, land turns it, and the turning of the Earth squeezes the way back into a narrow, fast stream on the western side.',
+    density: 'weight of a litre goes up with salt and down with warmth. The heavier litre goes underneath.',
+    heat: 'temperature of a place = sunshine it takes in + heat carried in by wind and sea − heat it sends to space.' };
   function equation(S) {
     const p = S.p;
-    if (p.setup === 'convection') { const C = S.C, Tl = tempAt(C, 0.04, 0.12); return E.v('ρ') + '(' + f1(Tl) + ' °C) = ' + E.n(rhoSW(0, Tl).toFixed(3)) + ' &nbsp; ' + E.v('ρ') + '(4 °C) = 999.975 kg/m³ &nbsp; buoyancy ' + E.v('b') + ' = −' + E.v('g') + E.frac('ρ − ρ₀', 'ρ₀') + ' → <b>warm water rises</b>'; }
-    if (p.setup === 'cells') return E.v('φ') + E.sub('H') + ' = √(' + E.frac('5' + E.v('gH') + 'Δ', '3Ω²' + E.v('a') + '²') + ') = √(' + E.frac('5 × 9.81 × 10⁴ × ' + (p.dT / 288).toFixed(3), '3 × (' + (TAU / (Math.pow(10, p.logDay) * 3600) * 1e5).toFixed(2) + '×10⁻⁵)² × (6.371×10⁶)²') + ') = <b>' + f1(Math.min(90, S.CF.phH)) + '°</b>';
-    if (p.setup === 'coriolis') { const Om = p.rpm * TAU / 60; return 'miss ≈ ' + E.v('R') + 'Ω' + E.v('t') + ' = 0.30 × ' + f2(Om) + ' × ' + f2(S.cr.t) + ' = ' + E.n((0.3 * Om * S.cr.t * 100).toFixed(1) + ' cm') + ' &nbsp; (exact: <b>' + f1(Math.abs(S.cr.miss) * 100) + ' cm</b>)'; }
-    if (p.setup === 'currents') { const M = S.M; return E.v('R') + '∇²ψ + β' + E.frac('∂ψ', '∂x') + ' = ' + E.frac('curl τ', 'ρ') + ' &nbsp; Sverdrup: ' + E.frac('τ₀πλ', 'ρβb') + ' = ' + (M.sverdrup ? E.n(f1(M.sverdrup / 1e6) + ' Sv') : '— (β = 0)') + ' &nbsp; width ' + E.v('R') + '/β = <b>' + (M.delta ? Math.round(M.delta / 1e3) + ' km' : '∞') + '</b>'; }
-    if (p.setup === 'density') { const gp = G * Math.abs(S.rA - S.rB) / Math.min(S.rA, S.rB); return E.v('U') + ' = ½√(' + E.v('g′H') + ') = ½√(' + (gp).toFixed(4) + ' × ' + p.Hd.toFixed(2) + ') = <b>' + (S.U * 100).toFixed(1) + ' cm/s</b>'; }
-    const s = S.sum; return E.v('F') + ' = −2π' + E.v('a') + '²' + E.v('D') + '(1 − ' + E.v('x') + '²)' + E.frac('∂T', '∂x') + ' → peak ' + E.n(f2(s.peak) + ' PW') + ' at ' + f1(s.peakLat) + '° &nbsp; (measured 5.8 PW)';
+    if (p.setup === 'convection') return 'push on a cube = (weight of the water around it) − (its own weight) = ' + neg(((S.cubes.cold - S.cubes.hot) * 9.81 / 1000).toExponential(1).replace('e', ' × 10^')) + ' N';
+    if (p.setup === 'cells') return 'reach of the first loop ≈ 30° × √(day ÷ 24 h) × (difference in warmth ÷ 50 °C)<sup>¼</sup> = ' + (S.C.n ? f0(S.C.reach) : '0') + '°';
+    if (p.setup === 'coriolis') return p.size === 'playground' ? 'angle = turning speed × time = ' + f0(Math.abs(p.rpm) * 6) + '° a second × ' + S.B.exit.toFixed(2) + ' s = ' + f0(Math.abs(S.B.friendAngle)) + '°' : 'turning of the ground in a day = 360° × sin(latitude)';
+    if (p.setup === 'currents') return '<i>R</i>∇²ψ + β ∂ψ/∂<i>x</i> = curl τ ÷ ρ (Stommel, 1948)';
+    if (p.setup === 'density') return 'density = mass ÷ volume: left ' + f1(M.rhoSW(S.q.SL, S.q.TL)) + ' g/L, right ' + f1(M.rhoSW(S.q.SR, S.q.TR)) + ' g/L';
+    return '<i>C</i> d<i>T</i>/d<i>t</i> = sunshine taken in − (203 + 2.09 <i>T</i>) + heat carried in';
   }
   const EQ_NOTE = S => ({
-    convection: '<b>Heat does not rise; warm water does</b> — because it is less dense, and gravity pulls the denser water under it. Water is odd: it is densest at 4 °C, so water cooled by the ice below 4 °C stops sinking. The solver uses eddy-mixed ν and κ (a 6 mm grid cannot resolve the smallest swirls), so its speeds are those of a gentle classroom tank, not a turbulent one.',
-    cells: '<b>The cells are not drawn in; they come from two numbers.</b> Heating unequal by latitude drives air up at the equator; the turning Earth limits how far poleward it can go before it spins too fast (angular momentum). Held–Hou is the simplest theory of that limit; the real Ferrel cell is driven by storms, which the model takes as given.',
-    coriolis: '<b>The Coriolis effect is not a force anyone pushes with.</b> The puck goes straight; the ground turns under it. Earth turns once a day, so f is only 10⁻⁴ s⁻¹: it steers hurricanes and oceans (Rossby number below 1) but not your sink, where the shape of the basin and the way it was filled win by a factor of thousands.',
-    currents: '<b>Wind alone makes a symmetric gyre.</b> The Gulf Stream, Kuroshio and Brazil Current all run along western shores because the Coriolis parameter grows toward the pole (β). Stommel’s model has one layer and simple friction; real western boundary currents are narrower, faster and swirl off eddies.',
-    density: '<b>Temperature and salt both decide.</b> Cold water is denser, salty water is denser — but neither always wins: warm salty Mediterranean water sinks under the cooler Atlantic. Near freezing, temperature hardly matters and salt rules, which is why the densest water on Earth forms when sea ice freezes out fresh water and leaves brine behind.',
-    heat: '<b>The tropics take in more sunlight than they radiate; the poles radiate more than they take in.</b> Winds and currents carry the difference — about 5–6 PW across 35°. Turn the transport off and the equator would be over 50 °C and the poles near −60 °C. The model lumps air and sea into one diffusion; in reality the ocean carries most in the tropics, the air most at mid-latitudes.'
-  })[S.p.setup];
+    convection: 'The water moves by the equations of flow on a grid of 72 by 24 cells, as a slice through the tank. The weights are tiny: the push is a few hundredths of a gram on a cube of 125 g, and it is enough.',
+    cells: 'How the first loop grows with the length of the day follows whole-planet weather models. The number and width of the outer loops, and the strength of the winds, are estimates. Real cloud bands are broken up by land and storms.',
+    coriolis: 'The ball obeys one rule: nothing pushes it sideways, so it flies straight. Its curve on the floor is only the floor turning beneath it. Winds and ocean currents on the turning Earth seem to bend for the same reason: to the right in the northern half, to the left in the southern half.',
+    currents: 'A simple ocean with two straight coasts and a flat floor. The western stream comes from one fact: the turning of the ground beneath your feet is stronger near the poles than near the equator. Switch that off and the stream is gone. The ducks are jostled by small eddies, an estimate.',
+    density: 'The weights come from the measured equation for sea water. Two waters of the same weight can make a mixture that is slightly heavier than both, so a little may sink where they touch.',
+    heat: 'The planet is divided into rings, each with one average temperature for the year; seasons, clouds and mountains are left out. One load is 10¹⁵ watts. Real wind and sea would also change if the planet did.' })[S.p.setup];
 
   /* ============================================================
-     10. REGISTRATION
+     PREDICT FIRST
      ============================================================ */
-  const R_ = true;
+  const iceSay = p => ({ none: 'There is no ice.', ends: 'Ice floats at both ends.', left: 'Ice floats at the left end.', right: 'Ice floats at the right end.', below: 'A tray of ice lies under the floor.' })[p.ice];
+  const PREDICT = {
+    convection: { ask: S => { const p = S.p; return (p.top ? 'A heater hangs over the ' : 'A burner stands under the ') + (p.burner < .25 ? 'left end' : p.burner > .75 ? 'right end' : 'middle') + ' of the tank, ' + (p.power ? 'giving ' + p.power + ' W. ' : 'not lit. ') + iceSay(p) + ' Red dye lies on the floor, ' + Math.round(p.dyeX * 60) + ' cm from the left wall. Which way will it creep first?'; }, options: S => [{ v: 'toward', label: 'Along the floor, toward the ' + (S.p.top ? 'heater' : 'burner') }, { v: 'away', label: 'Along the floor, away from it' }, { v: 'up', label: 'Straight up' }, { v: 'stays', label: 'It hardly moves' }], about: S => [S.p.burner, S.p.power, S.p.ice, S.p.top, S.p.fluid, S.p.dyeX, S.p.two].join(),
+      answer: S => M.floorDye(tankP(S.p), S.p.dyeX * M.TANK.L).key, now: 'The dye is down and the heat comes on. Watch the floor.', done: S => S.ta > (S.creep ? 9 : 20), why: S => ({ toward: 'Water over the burner warms, swells and gets lighter, so it rises. Heavier cold water slides along the floor to take its place, and brings the dye.', away: 'Cold water sinks from the ice and spreads along the floor, and it carries the dye before it.', up: 'The dye lay right over the heat, where warm, light water rises.', stays: S.p.top ? 'Warm water is light. Made at the top, it stays at the top, and nothing below has a reason to move.' : 'With no difference in warmth, no water is heavier than the rest, and nothing moves.' })[M.floorDye(tankP(S.p), S.p.dyeX * M.TANK.L).key] },
+    cells: { ask: S => { const t = S.target || 240; return 'This planet turns once in 24 hours, like the Earth, and has ' + 'three loops of air from the equator to each pole. You will ' + (t > 24 ? 'brake it until one day lasts ' + daySay(t) : 'whip it round until one day lasts ' + daySay(t)) + '. What will the loops and cloud bands do?'; }, options: [{ v: 'more', label: 'More loops, narrower' }, { v: 'fewer', label: 'Fewer loops, wider' }, { v: 'same', label: 'Stay as they are' }, { v: 'none', label: 'Vanish: the air stands still' }], about: S => [S.target, S.p.dT].join(),
+      answer: S => M.bandsChange({ day: 24, dT: 50, sunLat: 0 }, { day: S.p.day, dT: S.p.dT, sunLat: 0 }).key, now: S => 'Pull the gold ring along the rail to ' + daySay(S.target || 240) + ' and let the air settle.', done: S => S.set >= 1 && (S.target > 24 ? S.p.day >= S.target * .75 : S.p.day <= Math.max(6, S.target * 1.3)), why: S => S.p.dT < 1 ? 'With the same warmth everywhere there is no reason for air to rise in one place and sink in another.' : S.C.n < 3 ? 'Spin keeps air from going far north or south. With so little of it, one loop reaches all the way from the equator to the pole.' : S.C.n > 3 ? 'The faster the spin, the sooner moving air is turned aside. The loops are short, so more of them fit.' : 'The change was too small to make or break a loop.' },
+    coriolis: { ask: S => { const p = S.p; return p.size !== 'playground' ? 'Choose “playground” under Size to throw the ball first.' : (Math.abs(p.rpm) < .05 ? 'The disc stands still' : 'The disc turns ' + (p.rpm > 0 ? 'anticlockwise' : 'clockwise') + ', ' + f0(Math.abs(p.rpm)) + ' times a minute') + '. From the ' + (p.from === 'edge' ? 'far edge' : 'middle') + ' you throw ' + (p.aim === 0 ? 'straight at your friend’s net' : Math.abs(p.aim) + '° to the ' + (p.aim > 0 ? 'left' : 'right') + ' of the net') + ' on the edge, at ' + f0(p.speed) + ' m/s. Where will the ball cross the edge?'; }, options: [{ v: 'hit', label: 'At the net' }, { v: 'behind', label: 'Behind the net, where it was before' }, { v: 'ahead', label: 'Ahead of the net' }], about: S => [S.p.rpm, S.p.speed, S.p.aim, S.p.from, S.p.size].join(),
+      answer: S => { const b = M.throwBall(S.p); return b.side === 'beside' ? 'hit' : b.side; }, now: 'Drag the aim ring and let go, or wait for the thrower.', done: S => S.p.size !== 'playground' || (S.thrown && S.fly >= 1 && S.done > .4), why: S => { const B = S.B; return Math.abs(S.p.rpm) < .05 ? 'Nothing turns, so the ball goes where it is aimed.' : B.side === 'hit' ? 'The ball flew straight to the place where the net was going to be.' : 'The ball flew straight. While it was in the air, the disc carried the net ' + f0(Math.abs(B.friendAngle)) + '° round. No force pushed the ball aside.'; } },
+    currents: { ask: S => { const p = S.p; return 'In the south the wind ' + windSay(p.tauS, false).replace('none', 'is still') + ', in the north it ' + windSay(p.tauN, true).replace('none', 'is still') + '. ' + ({ both: 'Land lies on both sides.', west: 'Land lies only in the west.', none: 'There is no land.' })[p.land] + ' 2,600 bath ducks are tipped in near the ' + ({ sw: 'south-west corner', se: 'south-east corner', mid: 'middle', nw: 'north-west corner' })[p.drop] + '. Where will most of them go?'; }, options: [{ v: 'loop', label: 'Round in a big loop' }, { v: 'shore', label: 'They pile up on one shore' }, { v: 'stays', label: 'They stay near the drop' }, { v: 'round', label: 'Straight on, round the planet' }], about: S => [S.p.tauS, S.p.tauN, S.p.land, S.p.turn, S.p.width, S.p.drop].join(),
+      answer: S => { const O = oceanNow(S.p); if (O.fast < .004) return 'stays'; if (S.p.land === 'none') return 'round'; const k = M.crowdAnswer({ tauS: S.p.tauS, tauN: S.p.tauN, land: S.p.land, turn: S.p.turn, width: S.p.width }).key; return k === 'pole' ? 'shore' : k; }, now: 'Watch where the ducks go for a few years.', done: S => S.days > 1400, why: S => S.O.fast < .004 ? 'The two winds do not push the water round, so little moves.' : S.p.land === 'none' ? 'Nothing stops the water, so it runs on in the direction of the wind, right round the planet. Around Antarctica the sea does just that.' : 'The winds only blow east and west. But water that meets land must turn, and the two wind belts push opposite sides of the ocean. Together they drive it round in one great loop. Oceanographers call it a gyre.' },
+    density: { ask: S => { const p = S.p, r = rightOf(p), s = v => v < .5 ? 'fresh' : 'with ' + f0(v) + ' g of salt in each kg'; return 'Left of the gate: water at ' + f0(p.TL) + ' °C, ' + s(p.SL) + '. Right: water at ' + neg(f0(r.T)) + ' °C, ' + s(r.S) + (p.frz ? ', because part of it froze' : '') + '. You pull the gate. Which goes underneath?'; }, options: S => [{ v: 'left', label: 'The left, red water' }, { v: 'right', label: 'The right, blue water' }, { v: 'neither', label: 'Neither: they stay side by side' }], about: S => Object.values(gateP(S.p)).join(),
+      answer: S => M.gateAnswer(gateP(S.p)).key, now: 'Pull the gate up by its gold ring.', done: S => S.up > .9 && S.gt > 3, why: S => { const q = S.q, a = M.rhoSW(q.SL, q.TL), b = M.rhoSW(q.SR, q.TR); return 'A litre of the left water weighs ' + f1(a) + ' g and of the right ' + f1(b) + ' g. ' + (S.G.dives === 'neither' ? 'That is the same to within a hair, so neither dives.' : 'The heavier one goes under, whatever made it heavy: ' + ((a > b) === (q.SL > q.SR) && Math.abs(q.SL - q.SR) > 1 && (a > b ? q.TL > q.TR : q.TR > q.TL) ? 'here its salt adds more than its warmth takes away.' : 'salt adds weight, and so does cold.')); } },
+    heat: { ask: S => S.p.air < .05 && S.p.sea < .05 ? 'Both taps have just been shut: no wind and no currents carry heat any more. The Sun shines as before. What will happen in forty years?' : 'You will shut both taps, so that no wind and no currents carry heat any more. The Sun shines as before. What will happen in the next forty years?', options: [{ v: 'colder', label: 'It gets colder everywhere' }, { v: 'apart', label: 'The equator gets hotter, the poles colder' }, { v: 'same', label: 'Nothing changes' }, { v: 'hotter', label: 'It gets hotter everywhere' }], about: () => '',
+      answer: S => { const k = M.heatAnswer({ air: 0, sea: 0, sun: S.p.sun / 100, iceAlb: S.p.iceAlb, hand: S.p.hand }).key; return k === 'together' ? 'same' : k; }, now: 'Screw both red wheels down to 0 %, then watch the thermometers.', done: S => S.p.air < .05 && S.p.sea < .05 && S.yr > 38, why: S => 'The equator went from ' + f0(S.was[0]) + ' °C to ' + f0(S.E.tEq) + ' °C, and 65° north from ' + neg(f0(S.was[2])) + ' °C to ' + neg(f0(S.E.t65)) + ' °C. The equator takes in more sunshine than it sends away, and the poles less. Wind and sea carry the extra across. At 35° the two nearly balance, so it changes least there.' }
+  };
+
+  /* ============================================================
+     REGISTRATION
+     ============================================================ */
+  const play = S => S.p.size === 'playground';
   L.register({
     id: 'g6e-circulation',
     grade: 6, unit: '6E', topics: ['E2'],
     subject: 'earth',
     name: 'Circulation of Air and Ocean',
     chapter: 'Regional Climate, Organisms and Heredity',
-    exams: ['NGSS MS-ESS2-6', 'NGSS Science and Engineering Practice 2: developing and using models', 'CAST'],
-    weight: 'Climate',
-    is3D: true,
-    autoplay: true,
-    bloom: 0.06,
-    stageHint: 'Drag to look round the bench or turn the globe · drag the puck’s launch arrow · drag the westerlies to change the wind',
-    lede: 'Six experiments on one idea: <b>unequal heating, a spinning Earth and the density of water move heat around the planet</b>. Heat one end of a tank and watch permanganate trace a <b>convection cell</b> computed from the fluid equations. ' +
-      'Change the length of the day and see the <b>Hadley cell</b> grow or shrink (Held & Hou). Roll a puck across a <b>turntable</b>; blow wind over an ocean and watch the <b>Gulf Stream</b> appear on the west side only (Stommel); let salty and fresh water race; and run the whole planet’s <b>energy balance</b> with and without its winds and currents.',
+    exams: ['NGSS MS-ESS2-6', 'NGSS MS-ESS2-D', 'CAST'],
+    weight: 'Unit anchor',
+    is3D: true, bloom: false, autoplay: true,
+    stageHint: S => ({ convection: S.p.top ? 'Gold ring: slide the heater' : 'Gold ring: slide the burner', cells: 'Gold ring: make the day longer or shorter', coriolis: S.p.size !== 'playground' ? 'Choose the playground to throw' : S.thrown ? 'Tap the ring to throw again' : 'Gold ring: aim, then let go', currents: 'Gold rings: the two winds; tap the land to lift it out', density: 'Gold ring: pull up the gate', heat: 'Gold rings: open or shut the two taps' })[S.p.setup] + ' · drag to turn',
+    predict: PREDICT,
+    plain: S => PLAIN[S.p.setup],
+    lede: 'Why does wind blow sideways when heat rises? Light a burner under a tank and <b>watch the floor</b>. Brake a planet with your hand until its <b>cloud bands melt together</b>. Throw a ball on a turning floor and see <b>one throw leave two trails</b>. Tip thousands of bath ducks into an ocean. Make <b>warm water sink</b>. Then shut off the wind and the sea, and see what they do for us.',
 
     params: preset({}),
     presets: [
-      { name: 'Hot plate at one end, ice at the other', params: preset({}) },
-      { name: 'No heat, only ice', params: preset({ power: 0, ice: true }) },
-      { name: 'Heat in the middle: two cells', params: preset({ heatAt: 'middle', power: 80, ice: false }) },
-      { name: 'Syrup instead of water', params: preset({ fluid: 'syrup', power: 80 }) },
-      { name: 'Earth: three cells', params: preset({ setup: 'cells' }) },
-      { name: 'A slow planet (Venus-like): one cell', params: preset({ setup: 'cells', logDay: Math.log10(2400) }) },
-      { name: 'A fast planet: many bands', params: preset({ setup: 'cells', logDay: Math.log10(6) }) },
-      { name: 'July: the rain belt goes north', params: preset({ setup: 'cells', sunLat: 20 }) },
-      { name: 'Turntable at 10 rpm', params: preset({ setup: 'coriolis' }) },
-      { name: 'Turning clockwise (the south)', params: preset({ setup: 'coriolis', sense: 'cw', rpm: 15 }) },
-      { name: 'Riding the turntable', params: preset({ setup: 'coriolis', rpm: 15, frame: 'riding' }) },
-      { name: 'A fast puck hardly bends', params: preset({ setup: 'coriolis', rpm: 15, speed: 3 }) },
-      { name: 'The North Atlantic gyre', params: preset({ setup: 'currents' }) },
-      { name: 'No β: a symmetric gyre', params: preset({ setup: 'currents', beta: 0 }) },
-      { name: 'Twice the wind', params: preset({ setup: 'currents', tau: 0.2 }) },
-      { name: 'Salty under fresh', params: preset({ setup: 'density' }) },
-      { name: 'Cold fresh against warm salty', params: preset({ setup: 'density', TA: 2, SA: 34.5, TB: 25, SB: 36.5 }) },
-      { name: 'The Mediterranean outflow', params: preset({ setup: 'density', TA: 13, SA: 38.4, TB: 11, SB: 35.6 }) },
-      { name: 'Brine under sea ice', params: preset({ setup: 'density', TA: -1.9, SA: 34.0, TB: -1.9, SB: 34.6 }) },
-      { name: 'Today’s planet', params: preset({ setup: 'heat' }) },
-      { name: 'Switch off every wind and current', params: preset({ setup: 'heat', Dt: 0 }) },
-      { name: 'A world with twice the transport', params: preset({ setup: 'heat', Dt: 1.1 }) }
+      { name: 'Burner in the middle', params: preset({}) },
+      { name: 'Burner at one end, ice at the other', params: preset({ burner: 0, ice: 'right', dyeX: 0.8 }) },
+      { name: 'Heat on top, ice below', params: preset({ top: true, ice: 'below' }) },
+      { name: 'Two burners', params: preset({ burner: 0.2, two: true, place2: 0.8, dyeX: 0.5, ice: 'none' }) },
+      { name: 'Brake it to a 10-day day', params: preset({ setup: 'cells' }) },
+      { name: 'Whip it to 10 hours, like Jupiter', params: preset({ setup: 'cells', day: 10 }) },
+      { name: 'The same warmth everywhere', params: preset({ setup: 'cells', dT: 0 }) },
+      { name: 'June: the Sun overhead at 23° north', params: preset({ setup: 'cells', sunLat: 23 }) },
+      { name: 'Throw on a turning disc', params: preset({ setup: 'coriolis' }) },
+      { name: 'The disc stands still', params: preset({ setup: 'coriolis', rpm: 0 }) },
+      { name: 'Aim ahead of the net', params: preset({ setup: 'coriolis', aim: 29 }) },
+      { name: 'Watch from a seat on the disc', params: preset({ setup: 'coriolis', seat: 'disc' }) },
+      { name: 'A sink, stirred one way', params: preset({ setup: 'coriolis', size: 'sink' }) },
+      { name: 'A sink, stirred the other way', params: preset({ setup: 'coriolis', size: 'sink', stir: -3 }) },
+      { name: 'A storm as wide as a state', params: preset({ setup: 'coriolis', size: 'storm' }) },
+      { name: 'Ducks off the south-west coast', params: preset({ setup: 'currents' }) },
+      { name: 'Lift out the land', params: preset({ setup: 'currents', land: 'none' }) },
+      { name: 'The southern wind turned round', params: preset({ setup: 'currents', tauS: -1 }) },
+      { name: 'A planet that does not turn', params: preset({ setup: 'currents', turn: false }) },
+      { name: 'Warm salty against cold fresh', params: preset({ setup: 'density' }) },
+      { name: 'Same weight, different water', params: preset({ setup: 'density', SR: 29.5, TR: 5 }) },
+      { name: 'A river meets the sea', params: preset({ setup: 'density', SL: 0, TL: 15, SR: 35, TR: 15 }) },
+      { name: 'Sea water freezes on the right', params: preset({ setup: 'density', SL: 35, TL: 2, SR: 35, TR: 2, frz: 30 }) },
+      { name: 'Shut both taps', params: preset({ setup: 'heat' }) },
+      { name: 'Only the sea carries heat', params: preset({ setup: 'heat', air: 0 }) },
+      { name: 'Both taps at three times', params: preset({ setup: 'heat', air: 3, sea: 3 }) },
+      { name: 'You carry it by hand', params: preset({ setup: 'heat', air: 0, sea: 0, hand: 11 }) }
     ],
 
     controls: [
-      { group: 'Set-up', items: [
-        { key: 'setup', type: 'select', label: 'Investigation', restructure: true, rebuild: true, options: SETUPS } ] },
+      { group: 'Set-up', items: [{ key: 'setup', type: 'select', label: 'Experiment', restructure: true, rebuild: true, options: SETUPS }] },
+      { group: 'The heat', when: is('convection'), items: [
+        { key: 'burner', label: 'Place, left to right', min: 0, max: 1, step: 0.02, unit: '', restructure: false, fmt: v => f0(v * 100) + ' %' },
+        { key: 'power', label: 'Strength', min: 0, max: 400, step: 10, unit: 'W', restructure: false },
+        { key: 'top', type: 'toggle', label: 'Heat from above', restructure: true },
+        { key: 'two', type: 'toggle', label: 'A second burner', restructure: true, when: S => !S.p.top },
+        { key: 'place2', label: 'Second burner at', min: 0, max: 1, step: 0.02, unit: '', restructure: false, when: S => S.p.two && !S.p.top, fmt: v => f0(v * 100) + ' %' }] },
       { group: 'The tank', when: is('convection'), items: [
-        { key: 'power', label: 'Hot plate', min: 0, max: 150, step: 5, unit: 'W', restructure: R_ },
-        { key: 'heatAt', type: 'select', label: 'Under', restructure: R_, options: [{ value: 'end', label: 'one end' }, { value: 'middle', label: 'the middle' }] },
-        { key: 'ice', type: 'toggle', label: 'Ice cubes at the far end', restructure: R_ },
-        { key: 'fluid', type: 'select', label: 'Fill with', restructure: R_, options: [{ value: 'water', label: 'water' }, { value: 'syrup', label: 'sugar syrup (10 × as viscous)' }] },
-        { key: 'waterT', label: 'Starting temperature', min: 6, max: 35, step: 1, unit: '°C', restructure: R_ },
-        { key: 'view', type: 'select', label: 'See', display: true, options: [{ value: 'dye', label: 'the dye' }, { value: 'thermal', label: 'a thermal camera' }, { value: 'both', label: 'both' }] },
-        { key: 'lapse', type: 'select', label: 'Time-lapse', restructure: false, options: [{ value: 1, label: 'real time' }, { value: 5, label: '× 5' }, { value: 20, label: '× 20' }, { value: 60, label: '× 60' }] } ] },
+        { key: 'ice', type: 'select', label: 'Ice', restructure: true, options: [{ value: 'none', label: 'none' }, { value: 'ends', label: 'at both ends' }, { value: 'left', label: 'at the left end' }, { value: 'right', label: 'at the right end' }, { value: 'below', label: 'under the floor' }] },
+        { key: 'fluid', type: 'select', label: 'Fill it with', restructure: true, options: [{ value: 'water', label: 'water' }, { value: 'syrup', label: 'sugar syrup, 45 times thicker' }] },
+        { key: 'dyeX', label: 'Lay the dye at', min: 0.05, max: 0.95, step: 0.01, unit: '', restructure: false, fmt: v => f0(v * 60) + ' cm' },
+        { key: 'view', type: 'select', label: 'See', display: true, options: [{ value: 'dye', label: 'the dye' }, { value: 'warmth', label: 'the dye and the warmth' }] }] },
       { group: 'The planet', when: is('cells'), items: [
-        { key: 'logDay', label: 'Length of day', min: 0.3, max: 3.4, step: 0.01, restructure: R_, fmt: v => { const d = Math.pow(10, v); return d < 48 ? d.toFixed(1) + ' h' : (d / 24).toFixed(1) + ' days'; } },
-        { key: 'dT', label: 'Equator–pole heating difference', min: 20, max: 160, step: 2, unit: 'K', restructure: R_ },
-        { key: 'sunLat', label: 'Sun overhead at', min: -23.4, max: 23.4, step: 0.2, unit: '°', restructure: R_, fmt: v => Math.abs(v).toFixed(1) + (v >= 0 ? 'N' : 'S') } ] },
-      { group: 'The turntable', when: is('coriolis'), items: [
-        { key: 'rpm', label: 'Turning rate', min: 0, max: 30, step: 0.5, unit: 'rpm', restructure: R_ },
-        { key: 'sense', type: 'select', label: 'Direction', restructure: R_, options: [{ value: 'ccw', label: 'anticlockwise (north)' }, { value: 'cw', label: 'clockwise (south)' }] },
-        { key: 'speed', label: 'Puck speed', min: 0.2, max: 3, step: 0.05, unit: 'm/s', restructure: R_ },
-        { key: 'aim', label: 'Aim, off the centre', min: -60, max: 60, step: 1, unit: '°', restructure: R_ },
-        { key: 'frame', type: 'select', label: 'Watch from', display: true, options: [{ value: 'ceiling', label: 'the ceiling (still)' }, { value: 'riding', label: 'riding the disc' }] },
-        { key: 'scale', type: 'select', label: 'Compare with', display: true, options: Object.keys(SCALES).map(k => ({ value: k, label: SCALES[k].name })) } ] },
+        { key: 'day', label: 'One day lasts', min: 6, max: 4800, step: 1, unit: '', restructure: false, fmt: v => daySay(v) },
+        { key: 'dT', label: 'Equator warmer than poles by', min: 0, max: 80, step: 5, unit: '°C' },
+        { key: 'sunLat', label: 'Sun overhead at', min: -23, max: 23, step: 1, unit: '°', fmt: v => f0(Math.abs(v)) + (v > 0 ? '° north' : v < 0 ? '° south' : '°, the equator'), restructure: false }] },
+      { group: 'Look closer', when: is('cells'), items: [
+        { key: 'slice', type: 'toggle', label: 'Open a slice of the air', display: true },
+        { key: 'bal', label: 'Let the balloon go at', min: 0, max: 80, step: 1, unit: '° north', restructure: false }] },
+      { group: 'What turns', when: is('coriolis'), items: [
+        { key: 'size', type: 'select', label: 'Size', restructure: true, options: [{ value: 'playground', label: 'a playground disc, 6 m' }, { value: 'sink', label: 'a kitchen sink' }, { value: 'storm', label: 'a storm, 600 km' }] },
+        { key: 'rpm', label: 'Turns a minute', min: -15, max: 15, step: 0.5, unit: '', when: play, fmt: v => f1(Math.abs(v)) + (v > 0 ? ' anticlockwise' : v < 0 ? ' clockwise' : '') },
+        { key: 'stir', label: 'Stir the water', min: -5, max: 5, step: 0.5, unit: 'mm/s', when: S => S.p.size === 'sink', fmt: v => f1(Math.abs(v)) + (v > 0 ? ' anticlockwise' : v < 0 ? ' clockwise' : '') },
+        { key: 'hemi', type: 'select', label: 'Half of the Earth', restructure: true, when: S => S.p.size !== 'playground', options: [{ value: 'N', label: 'northern' }, { value: 'S', label: 'southern' }] },
+        { key: 'lat', label: 'Latitude', min: 5, max: 60, step: 1, unit: '°', when: S => S.p.size === 'storm' }] },
+      { group: 'The throw', when: S => is('coriolis')(S) && play(S), items: [
+        { key: 'aim', label: 'Aim, from the net', min: -90, max: 90, step: 1, unit: '°', restructure: false, fmt: v => f0(Math.abs(v)) + '°' + (v > 0 ? ' to the left' : v < 0 ? ' to the right' : '') },
+        { key: 'speed', label: 'Speed of the ball', min: 2, max: 10, step: 0.5, unit: 'm/s', fmt: f1 },
+        { key: 'from', type: 'select', label: 'Thrown from', restructure: true, options: [{ value: 'middle', label: 'the middle' }, { value: 'edge', label: 'the far edge' }] },
+        { key: 'seat', type: 'select', label: 'You watch from', restructure: true, options: [{ value: 'above', label: 'above the playground' }, { value: 'disc', label: 'a seat that turns with the disc' }] }] },
+      { group: 'The winds', when: is('currents'), items: [
+        { key: 'tauN', label: 'Northern wind', min: -2, max: 2, step: 0.1, unit: '', restructure: false, fmt: v => f1(Math.abs(v)) + ' × ' + (v >= 0 ? 'east' : 'west') },
+        { key: 'tauS', label: 'Southern wind', min: -2, max: 2, step: 0.1, unit: '', restructure: false, fmt: v => f1(Math.abs(v)) + ' × ' + (v >= 0 ? 'west' : 'east') }] },
       { group: 'The ocean', when: is('currents'), items: [
-        { key: 'tau', label: 'Wind stress τ₀', min: 0, max: 0.3, step: 0.005, unit: 'N/m²', restructure: R_, fmt: v => v.toFixed(3) },
-        { key: 'beta', label: 'β, how fast the spin changes north', min: 0, max: 2, step: 0.1, unit: '× Earth', restructure: R_ },
-        { key: 'logR', label: 'Friction R', min: -7, max: -5, step: 0.05, unit: 's⁻¹', restructure: R_, fmt: v => Math.pow(10, v).toExponential(1) },
-        { key: 'width', label: 'Ocean width', min: 2000, max: 9000, step: 100, unit: 'km', restructure: R_ } ] },
-      { group: 'The two waters', when: is('density'), items: [
-        { key: 'TA', label: 'A: temperature', min: -2, max: 30, step: 0.5, unit: '°C', restructure: R_ },
-        { key: 'SA', label: 'A: salt', min: 0, max: 40, step: 0.1, unit: 'g/kg', restructure: R_ },
-        { key: 'TB', label: 'B: temperature', min: -2, max: 30, step: 0.5, unit: '°C', restructure: R_ },
-        { key: 'SB', label: 'B: salt', min: 0, max: 40, step: 0.1, unit: 'g/kg', restructure: R_ },
-        { key: 'Hd', label: 'Depth of water', min: 0.08, max: 0.25, step: 0.01, unit: 'm', restructure: R_ },
-        { key: 'lift', type: 'toggle', label: 'Lift the divider', restructure: R_ } ] },
-      { group: 'The planet’s energy', when: is('heat'), items: [
-        { key: 'Dt', label: 'Heat carried by winds and currents, D', min: 0, max: 1.5, step: 0.05, unit: 'W/m²K', restructure: R_ },
-        { key: 'S0', label: 'Sunlight S₀', min: 1250, max: 1450, step: 5, unit: 'W/m²', restructure: R_ },
-        { key: 'iceAlb', type: 'toggle', label: 'Ice reflects sunlight', restructure: R_ } ] }
+        { key: 'land', type: 'select', label: 'Land', restructure: true, options: [{ value: 'both', label: 'on both sides' }, { value: 'west', label: 'only in the west' }, { value: 'none', label: 'none' }] },
+        { key: 'turn', type: 'toggle', label: 'The Earth turns', restructure: true },
+        { key: 'width', label: 'Width of the ocean', min: 2000, max: 10000, step: 500, unit: 'km' },
+        { key: 'drop', type: 'select', label: 'Tip the ducks in', restructure: true, options: [{ value: 'sw', label: 'in the south-west' }, { value: 'se', label: 'in the south-east' }, { value: 'mid', label: 'in the middle' }, { value: 'nw', label: 'in the north-west' }] }] },
+      { group: 'Left water', when: is('density'), items: [
+        { key: 'SL', label: 'Salt', min: 0, max: 40, step: 0.5, unit: 'g per kg', fmt: f1 }, { key: 'TL', label: 'Temperature', min: 0, max: 40, step: 1, unit: '°C' }] },
+      { group: 'Right water', when: is('density'), items: [
+        { key: 'SR', label: 'Salt', min: 0, max: 40, step: 0.5, unit: 'g per kg', fmt: f1 }, { key: 'TR', label: 'Temperature', min: 0, max: 40, step: 1, unit: '°C' }, { key: 'frz', label: 'Part of it freezes', min: 0, max: 50, step: 5, unit: '%' }] },
+      { group: 'The gate', when: is('density'), items: [{ key: 'gate', type: 'toggle', label: 'Gate up', restructure: false }] },
+      { group: 'The two taps', when: is('heat'), items: [
+        { key: 'air', label: 'Heat carried by air', min: 0, max: 3, step: 0.1, unit: '', restructure: false, fmt: v => f0(v * 100) + ' %' },
+        { key: 'sea', label: 'Heat carried by sea', min: 0, max: 3, step: 0.1, unit: '', restructure: false, fmt: v => f0(v * 100) + ' %' },
+        { key: 'hand', label: 'Loads you carry yourself', min: 0, max: 15, step: 1, unit: '', restructure: false }] },
+      { group: 'Sun and ice', when: is('heat'), items: [
+        { key: 'sun', label: 'Strength of the Sun', min: 90, max: 110, step: 1, unit: '% of today', restructure: false },
+        { key: 'iceAlb', type: 'toggle', label: 'White ice throws sunshine back', restructure: false }] }
     ],
 
     setup, step, drawStage, onDrag, onPointer,
-    plots: [plot1, plot2],
-    readouts,
-    equation,
-    eqNote: EQ_NOTE,
+    plots: [
+      { title: S => ({ convection: 'How fast the floor water runs', cells: 'Wind at the ground, pole to pole', coriolis: 'Faster disc, bigger miss', currents: 'Across the ocean, west to east', density: 'The weight of one litre', heat: 'Three places, year by year' })[S.p.setup], draw: plot1 },
+      { title: S => ({ convection: 'Warmth along the tank', cells: 'Longer days, fewer loops', coriolis: 'Sink, ball game, storm', currents: 'The push of the wind', density: 'Warmth makes water lighter, salt heavier', heat: 'Sunshine in, heat out' })[S.p.setup], draw: plot2 }
+    ],
+    readouts, equation, eqNote: EQ_NOTE,
+
     problems: [
-      { source: 'CAST pattern · density drives convection', params: preset({ waterT: 20 }),
-        q: 'Water at 20 °C expands by about 2.07 × 10⁻⁴ of its volume for each degree. The hot plate warms a patch of it by 5 °C. By what percentage does that water get lighter, per litre?',
-        predict: { label: 'Lighter by', unit: '%', tol: 0.05 },
-        measure: S => (rhoSW(0, S.p.waterT) - rhoSW(0, S.p.waterT + 5)) / rhoSW(0, S.p.waterT) * 100,
-        working: '5 × 2.07 × 10⁻⁴ ≈ 0.10 % by the straight-line estimate; the UNESCO equation gives 998.206 → 997.047 kg/m³, <b>0.12 %</b>, because water expands faster as it warms. A tenth of a percent is enough: the lighter water is pushed up, and denser water slides in under it.' },
-      { source: 'CAST pattern · a model of the atmosphere', params: preset({ setup: 'cells', logDay: Math.log10(12) }),
-        q: 'Held and Hou’s theory puts Earth’s Hadley cell edge at about 29°, and its width goes as 1 ÷ Ω. If Earth turned twice as fast — a 12-hour day — where would the edge be?',
-        predict: { label: 'Hadley edge', unit: '°', tol: 0.03 },
-        measure: S => S.CF.phH,
-        working: 'Twice Ω, half the width: 28.8° ÷ 2 = <b>14.4°</b>. The deserts would sit near 14°, and six cells would fit between the equator and each pole — like the bands of fast-spinning Jupiter.' },
-      { source: 'CAST pattern · the Coriolis effect on a turntable', params: preset({ setup: 'coriolis', rpm: 10, speed: 1, aim: 0 }),
-        q: 'A puck crosses a 30 cm-radius turntable at 1 m/s, taking 0.58 s. The disc turns at 10 rpm (Ω = 1.05 rad/s). How far from the mark it was aimed at does it leave the disc?',
-        predict: { label: 'Miss', unit: 'cm', tol: 0.04 },
-        measure: S => Math.abs(S.cr.miss) * 100,
-        working: 'While the puck crosses, the mark turns away by Ωt = 1.05 × 0.58 = 0.61 rad; along the rim that is R × 0.61 = 0.30 × 0.61 = <b>18.4 cm</b> — to the right, for an anticlockwise disc. The puck went straight; the disc moved.' },
-      { source: 'CAST pattern · a wind-driven ocean', params: preset({ setup: 'currents' }),
-        q: 'Wind stress τ₀ = 0.1 N/m² over an ocean λ = 6,000 km wide and b = 5,000 km long; ρ = 1,025 kg/m³, β = 2 × 10⁻¹¹ /(m·s). Sverdrup’s transport is τ₀πλ ÷ (ρβb). How much water does the gyre carry (1 Sv = 10⁶ m³/s)?',
-        predict: { label: 'Transport', unit: 'Sv', tol: 0.02 },
-        measure: S => S.M.sverdrup / 1e6,
-        working: '0.1 × π × 6 × 10⁶ ÷ (1,025 × 2 × 10⁻¹¹ × 5 × 10⁶) = 1.885 × 10⁶ ÷ 0.1025 = <b>18.4 Sv</b> — a hundred times the flow of every river on Earth, and it all comes back north in the narrow western current.' },
-      { source: 'CAST pattern · salt water and fresh', params: preset({ setup: 'density' }),
-        q: 'Fresh water (998.21 kg/m³) and seawater of 35 g/kg (1,024.76 kg/m³), both 20 °C, 20 cm deep, are let go from a lock. g′ = 9.81 × 26.56 ÷ 998.21 = 0.261 m/s², and the front runs at ½√(g′H). How fast?',
-        predict: { label: 'Front speed', unit: 'cm/s', tol: 0.02 },
-        measure: S => S.U * 100,
-        working: '½ × √(0.261 × 0.20) = ½ × 0.228 = <b>11.4 cm/s</b>. The salt water runs under the fresh along the floor; the fresh runs over the top the other way at the same speed.' },
-      { source: 'CAST pattern · a world without circulation', params: preset({ setup: 'heat', Dt: 0 }),
-        q: 'At the equator the ground absorbs 321 W/m² of sunlight. With no winds or currents it must radiate all of it away; it radiates 203.3 + 2.09·T W/m² at T °C. How hot must the equator get?',
-        predict: { label: 'Equator', unit: '°C', tol: 0.02 },
-        measure: S => S.sum0.eq,
-        working: '203.3 + 2.09 T = 321 → T = (321 − 203.3) ÷ 2.09 = <b>56 °C</b>. With today’s winds and currents the equator is near 27 °C (31 °C in this model): they carry the surplus away toward the poles.' }
+      { source: 'CAST pattern · speed', params: preset({}),
+        q: 'A bead goes 20 cm along the floor of a tank in 40 s. How many centimetres does it go each second?',
+        predict: { label: 'Speed', unit: 'cm a second', tol: 0.03 }, measure: () => 20 / 40,
+        working: '20 cm ÷ 40 s = <b>0.5 cm</b> each second.' },
+      { source: 'NGSS MS-ESS2-6 · reading a graph', params: preset({ setup: 'cells' }),
+        q: 'On a planet like the Earth, at which latitude does the first loop end, so that air sinks and the land below is dry?',
+        predict: { label: 'Latitude', unit: 'degrees', tol: 0.12 }, measure: () => M.cells({ day: 24, dT: 50, sunLat: 0 }).reach,
+        working: 'The first loop ends at about <b>30</b> degrees north and south. Sinking air is dry: many of the great deserts lie near there.' },
+      { source: 'CAST pattern · rates', params: preset({ setup: 'coriolis', aim: 29 }),
+        q: 'A disc turns 48° each second. A ball is in the air for 0.6 s. How many degrees ahead of the net must you aim?',
+        predict: { label: 'Aim ahead by', unit: 'degrees', tol: 0.04 }, measure: () => 48 * 0.6,
+        working: 'While the ball flies, the net moves 48 × 0.6 = <b>28.8</b> degrees. Aim there and it is caught.' },
+      { source: 'CAST pattern · distance and time', params: preset({ setup: 'currents' }),
+        q: 'The great loop is about 11,000 km round. A duck drifts 3 km a day on average. About how many years does one round take?',
+        predict: { label: 'One round', unit: 'years', tol: 0.05 }, measure: () => 11000 / 3 / 365,
+        working: '11,000 ÷ 3 is about 3,670 days, and 3,670 ÷ 365 is about <b>10</b> years.' },
+      { source: 'CAST pattern · density', params: preset({ setup: 'density' }),
+        q: 'Run the test, then read both meters. How many grams more does a litre of the warm salty water weigh than a litre of the cold fresh water?',
+        predict: { label: 'Difference', unit: 'g', tol: 0.05 }, measure: S => M.rhoSW(S.p.SL, S.p.TL) - M.rhoSW(S.p.SR, S.p.TR),
+        working: '1,023.3 − 1,000.0 = <b>23.3 g</b>. The warm water goes underneath, because of its salt.' },
+      { source: 'NGSS MS-ESS2-6 · sharing out', params: preset({ setup: 'heat' }),
+        q: 'Of every 100 loads of heat that cross 35° north, 78 go by air. How many go by sea?',
+        predict: { label: 'By sea', unit: 'loads', tol: 0.03 }, measure: S => 100 * S.peak.sea / (S.peak.sea + S.peak.air),
+        working: '100 − 78 = <b>22</b>. The wind carries most of the heat here; nearer the equator the sea carries about half.' }
     ],
 
     walkthrough: [
-      { title: '1 · Heat one end', ask: 'The hot plate warms the water at the left end. Which way will the purple dye go?', reveal: 'Up over the plate, along the surface to the far end, down under the ice and back along the floor: a <b>convection cell</b>. Warm water is less dense and is pushed up by the denser water around it; cold water sinks.', params: preset({}) },
-      { title: '2 · Make it sluggish', ask: 'Fill the tank with syrup ten times as viscous. Faster or slower — and does the loop still form?', reveal: 'Slower, and broader — friction holds it back — but it still turns over. What drives it is the density difference; viscosity only resists. That is the Rayleigh number: driving over damping.', params: preset({ fluid: 'syrup', power: 80 }) },
-      { title: '3 · Three cells', ask: 'Air rises at the equator and sinks at the poles. Why doesn’t one great loop go all the way?', reveal: 'Because the Earth turns. Air moving poleward keeps its spin and races east; by about 29° it can go no further and sinks — the deserts. Make the day 100 days long and <b>one cell</b> reaches the pole.', params: preset({ setup: 'cells' }) },
-      { title: '4 · The puck goes straight', ask: 'On the turntable the chalk line curves. Did anything push the puck sideways?', reveal: 'No. Watch from the ceiling: the puck runs straight; the disc turns under it. Ride the disc and the same path curves — <b>to the right on an anticlockwise disc</b>, as winds do in the Northern Hemisphere.', params: preset({ setup: 'coriolis', rpm: 15, frame: 'riding' }) },
-      { title: '5 · The sink myth', ask: 'Does the Coriolis effect decide which way your sink drains?', reveal: 'No. Its Rossby number is over 3,000: Earth turns once a day, a sink drains in seconds. The basin’s shape and how the water was swirling decide. Hurricanes (0.8) and oceans (0.0003) are different — big and slow, they are steered.', params: preset({ setup: 'coriolis', scale: 'sink' }) },
-      { title: '6 · Why the Gulf Stream is on the west', ask: 'Trade winds and westerlies blow across the whole Atlantic. Why is the fast current only along America’s coast?', reveal: 'Set β to 0 and the gyre is symmetric. With β — the spin growing toward the pole — the slow southward drift fills the ocean and the return flow is squeezed into a current <b>R/β ≈ 50 km</b> wide on the west: Stommel’s 1948 answer.', params: preset({ setup: 'currents', beta: 0 }) },
-      { title: '7 · Which water sinks?', ask: 'Cold fresh water at 2 °C or warm salty water at 25 °C, 36.5 g/kg: which is denser?', reveal: 'The cold one only if it is salty enough. Try it: 2 °C at 34.5 g/kg (1,027.6) beats 25 °C at 36.5 (1,024.5). Both temperature and salt decide — read it off the <b>T–S diagram</b>.', params: preset({ setup: 'density', TA: 2, SA: 34.5, TB: 25, SB: 36.5 }) },
-      { title: '8 · Switch the circulation off', ask: 'If no wind blew and no current flowed, how hot would the equator be?', reveal: 'About 56 °C, and the poles near −64 °C. Winds and oceans carry about <b>5 PW</b> poleward and shrink that difference from 120 °C to 44 °C.', params: preset({ setup: 'heat', Dt: 0 }) }
+      { title: 'Two cubes on a balance', live: true, ask: 'Two cubes of water, one cut from over the burner and one from the cold side, hang on the balance. Which one is heavier, and why does that make the dye creep?', reveal: 'The cold one, by a few hundredths of a gram. That is enough: heavy water slides in under the light water and lifts it. The sideways flow along the floor is what we call wind, when it happens in air.', params: preset({}) },
+      { title: 'Heat in the wrong place', ask: 'The heater now hangs above the water and the ice lies below. Will there be a loop?', reveal: 'Hardly any movement. Warm water is made at the top, where light water belongs, and the cold water is already at the bottom. A loop needs heat below, or heat at one side.', params: preset({ top: true, ice: 'below' }) },
+      { title: 'Ride the balloon', live: true, ask: 'The balloon rises near the equator and drifts north, high up. At about which latitude does it come down?', reveal: 'Near 30° north. On the way it is turned more and more to the east, because the ground near the equator moves faster than the ground further north. Then it sinks and comes back along the ground: that is the <b>trade wind</b>.', params: preset({ setup: 'cells' }) },
+      { title: 'Lead your friend', live: true, ask: 'The net keeps moving while the ball is in the air. Where must you aim to hit it?', reveal: 'Ahead of the net, by the angle the disc turns while the ball flies: about 29° here. The ball never curves; only its trail on the floor does. This is the <b>Coriolis effect</b>.', params: preset({ setup: 'coriolis' }) },
+      { title: 'Which way does a sink drain?', ask: 'This sink is in the northern half of the Earth and was stirred clockwise. Which way will it drain?', reveal: 'Clockwise: the way it was stirred, in either half of the Earth. In the few seconds it takes, the Earth turns the sink by a few hundredths of a degree. Your hand is hundreds of times stronger.', params: preset({ setup: 'coriolis', size: 'sink', stir: -3 }) },
+      { title: 'No land in the way', ask: 'All land has been lifted out. Will the ducks still go round in a loop?', reveal: 'No. With nothing to turn it, the water runs on with the wind, right round the planet. Around Antarctica the sea does exactly that.', params: preset({ setup: 'currents', land: 'none' }) },
+      { title: 'Ice makes salty water', ask: 'Both sides hold the same sea water, but on the right a third of it has frozen. Which side goes underneath now?', reveal: 'The right side. Ice leaves most of its salt behind, so the water that is left is saltier, and heavier. Near the poles this water sinks to the bottom of the sea and creeps along it for hundreds of years.', params: preset({ setup: 'density', SL: 35, TL: 2, SR: 35, TR: 2, frz: 30 }) },
+      { title: 'Which tap matters more?', ask: 'Only the air tap has been shut. Will 65° north cool more than if only the sea tap were shut?', reveal: 'Yes. At these latitudes the air carries about four loads for each one the sea carries. Try it: open the air tap and shut the sea tap instead.', params: preset({ setup: 'heat', air: 0 }) }
     ],
 
     quiz: [
-      { q: 'In the tank, the water over the hot plate rises because', options: ['it is less dense than the water around it', 'heat rises', 'the plate pushes it', 'it boils'], answer: 0, why: 'Warmed water expands; denser water around it sinks and pushes it up. “Heat rises” is shorthand that hides the cause.' },
-      { q: 'The trade winds blow from the east because', options: ['air flowing toward the equator is turned west by Earth’s rotation', 'the Sun rises in the east', 'the oceans push them', 'mountains steer them'], answer: 0, why: 'The surface branch of the Hadley cell heads for the equator; the Coriolis effect turns it toward the west, so it arrives from the east.' },
-      { q: 'A ball rolled across a spinning merry-go-round seems to curve. In fact it', options: ['goes straight while the platform turns', 'is pushed by a sideways force', 'speeds up', 'follows a circle in the air'], answer: 0, why: 'Seen from above, nothing pushes it. The curve is the platform turning beneath it.' },
-      { q: 'Which is most strongly steered by the Coriolis effect?', options: ['an ocean gyre', 'a draining sink', 'a tornado', 'a bathtub vortex'], answer: 0, why: 'Big and slow: the gyre’s Rossby number is 0.0003. A sink’s is over 3,000.' },
-      { q: 'Without winds and ocean currents, Earth’s equator would be', options: ['much hotter and the poles much colder', 'the same', 'colder', 'hotter at the poles'], answer: 0, why: 'They carry heat from where the Sun puts in more than escapes to where more escapes than comes in.' }
+      { q: 'A tank is heated under its middle. Along the floor, the water moves', options: ['toward the heat', 'away from the heat', 'not at all', 'round and round on the spot'], answer: 0, why: 'Warm water rises over the heat, and heavier cold water slides in along the floor to replace it.' },
+      { q: 'Why does air sink near 30° north and south?', options: ['the spin of the Earth stops it going further, and it cools', 'the Sun pushes it down', 'mountains block it', 'the sea pulls it down'], answer: 0, why: 'Air leaving the equator is turned aside until it can go no further. It cools, gets heavier and sinks. That dry air makes deserts.' },
+      { q: 'A ball is thrown across a turning disc. Seen from above, its path through the air is', options: ['a straight line', 'a curve to the left', 'a circle', 'a zigzag'], answer: 0, why: 'Nothing pushes it sideways. Its trail on the floor is curved because the floor turns.' },
+      { q: 'What turns ocean currents into great loops?', options: ['wind, land in the way, and the turning Earth', 'the Moon alone', 'fish', 'rivers flowing in'], answer: 0, why: 'Belts of wind push the water east and west; coasts and the turning of the Earth bend it round.' },
+      { q: 'Which water is heaviest, litre for litre?', options: ['cold and salty', 'cold and fresh', 'warm and salty', 'warm and fresh'], answer: 0, why: 'Cold makes water heavier and so does salt.' },
+      { q: 'If wind and sea carried no heat, the equator would be', options: ['much hotter than today', 'much colder than today', 'just the same', 'frozen'], answer: 0, why: 'It takes in more sunshine than it sends to space. Wind and sea carry the extra away.' }
     ],
 
-    notes: '<p><b>Convection.</b> Heating a fluid from below or at one side makes it less dense; gravity pulls denser fluid under it and a loop forms. The same loop, on the scale of the planet, carries warm air up at the equator and moves heat poleward.</p>' +
-      '<p><b>Cells and winds.</b> The Hadley cell rises at the equator (rain, rainforests) and sinks near 30° (high pressure, deserts); the Ferrel and polar cells complete each hemisphere. The Coriolis effect turns air moving toward the equator westward (trade winds, polar easterlies) and air moving poleward eastward (westerlies).</p>' +
-      '<p><b>Ocean currents.</b> Winds drag the sea surface into great gyres; the turning Earth piles the return flow against western coasts (the Gulf Stream, Kuroshio). Deep currents are driven by density: cold, salty water sinks near the poles and spreads along the ocean floor.</p>' +
-      '<p><b>One system.</b> The tropics absorb more sunlight than they radiate; the poles radiate more than they absorb. Winds and currents carry about 5–6 PW across the mid-latitudes and keep both habitable.</p>' +
-      '<div class="pyq"><em>Misconception to catch</em> “The Coriolis effect makes your sink drain clockwise in one hemisphere and anticlockwise in the other.” It is a thousand times too weak at that size: it steers only things that are big and last long — storms, winds, oceans. And “heat rises”: warm fluid rises because it is less dense; heat itself flows in every direction.</div>'
+    notes: '<p><b>Convection.</b> Where a fluid is heated it swells, gets lighter and rises. Cooler, heavier fluid slides in below. The loop is called a convection cell, and its sideways part, in air, is wind.</p>' +
+      '<p><b>Winds of the planet.</b> Air rises near the equator and sinks near 30°. The Earth’s spin breaks one big loop into three in each half, and turns the wind along the ground: trade winds from the east, then westerlies, then easterlies near the poles.</p>' +
+      '<p><b>The Coriolis effect.</b> Things that move freely over a turning floor seem to curve, because the floor turns beneath them. It takes hours to matter, so it steers storms and currents, never a sink.</p>' +
+      '<p><b>Surface currents.</b> Winds push the sea, coasts turn it, and great loops carry warm water toward the poles along the western side of each ocean.</p>' +
+      '<p><b>Density.</b> Salt and cold both make sea water heavier. Heavy water sinks, wherever it is made.</p>' +
+      '<p><b>Together.</b> Air and sea carry heat from the equator toward the poles. Without them the tropics would bake and the ice would reach far south.</p>' +
+      '<div class="pyq"><em>Misconception to catch</em> “The Earth’s spin decides which way a sink drains.” In ten seconds the Earth turns the sink by a few hundredths of a degree. The water drains the way it was stirred.</div>'
   });
 
   L.models = L.models || {};
-  L.models['g6e-circulation'] = { rhoSW, freezeT, lockSpeed, TK, convStart, convStep, convRun, rayleigh, alphaW, hadleyLat, cellsOf, surfaceWind, uM, coriolisF, puckAt, crossing, rossby, SCALES, stommel, boundary, oceanVel, EBM, ebmSteady, ebmFlux, ebmSummary, OMEGA };
+  L.models['g6e-circulation'] = Object.assign({}, M, { PREDICT, preset, setup, step, throwNow, BASE });
 })(window.InsightLab);
