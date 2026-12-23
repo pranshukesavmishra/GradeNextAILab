@@ -140,6 +140,125 @@ describe("6F-2 — every prediction answered from its settings, at both ends of 
   });
 });
 
+describe("6F-3 Living Systems Under Warming — the models", () => {
+  const M = engine.InsightLab.models["g6f-living-systems"] as unknown as Record<string, Fn>;
+
+  it("moves every belt of life up 154 m for each degree, and empties the lowest peak first", () => {
+    expect(M.zOf(6.4, 1) - M.zOf(6.4, 0)).toBeCloseTo(153.8, 0);
+    const R = M.mountain({ by: 2100, warm: 2, climb: 60 });
+    expect(R[150].N[2]).toBe(0);
+    expect(R[150].N[0]).toBeGreaterThan(20);
+    const still = M.mountain({ by: 2100, warm: 0, climb: 60 });
+    expect(still[150].N[0]).toBeCloseTo(still[0].N[0], 6);
+  });
+
+  it("loses 10–20 % of April snow per degree and brings the melt forward, with the same yearly water", () => {
+    const o = { rainK: 1, shade: 0.2, take: 0.3 }, a = M.river({ ...o, w: 0 }), b = M.river({ ...o, w: 2 });
+    const per = 1 - Math.sqrt(b.apr / a.apr);
+    expect(per).toBeGreaterThan(0.1);
+    expect(per).toBeLessThan(0.2);
+    expect(a.half - b.half).toBeGreaterThan(7);
+    expect(Math.abs(b.tot / a.tot - 1)).toBeLessThan(0.03);
+    expect(b.aug).toBeLessThan(a.aug);
+  });
+
+  it("gives wheat −6 % per degree (Zhao 2017) and +13–18 % at 550 ppm (FACE); maize gains almost nothing", () => {
+    const y = (T: number, co2: number, crop = "wheat") => M.grow({ crop, T, co2, water: 1 }).yield;
+    expect(1 - y(20, 420) / y(19, 420)).toBeGreaterThan(0.04);
+    expect(1 - y(20, 420) / y(19, 420)).toBeLessThan(0.075);
+    expect(y(19, 550) / y(19, 390)).toBeGreaterThan(1.13);
+    expect(y(19, 550) / y(19, 390)).toBeLessThan(1.18);
+    expect(y(24, 700, "maize") / y(24, 420, "maize")).toBeLessThan(1.05);
+  });
+
+  it("opens buds several days sooner per degree while day-length birds stay put", () => {
+    const a = M.spring({ w: 0, tcue: 0 }), b = M.spring({ w: 2, tcue: 0 });
+    expect((a.bud - b.bud) / 2).toBeGreaterThan(4);
+    expect((a.bud - b.bud) / 2).toBeLessThan(6.5);
+    expect((a.cat - b.cat) / 2).toBeLessThan(6);
+    expect(b.need).toBeCloseTo(a.need, 6);
+    expect(a.chicks).toBeGreaterThan(8);
+    expect(b.chicks).toBeLessThan(6);
+    expect(a.gap - b.gap).toBeGreaterThanOrEqual(-12);
+    expect(b.gap).toBeGreaterThanOrEqual(8);
+    expect(M.spring({ w: 2, tcue: 0.8 }).chicks).toBeGreaterThan(8);
+  });
+
+  it("moves a climate 2.9 km a year at 0.2 °C a decade; a corridor saves the butterfly but not the oak", () => {
+    const run = (who: string, link: string) => { const c = M.chase({ who, rate: 0.2, link, carry: false }); return c.rows[150].tot / c.rows[0].tot; };
+    expect(M.chase({ who: "oak", rate: 0.2, link: "none", carry: false }).v).toBeCloseTo(2.9, 1);
+    expect(run("butterfly", "none")).toBeLessThan(0.1);
+    expect(run("butterfly", "stones")).toBeGreaterThan(0.6);
+    expect(run("oak", "corridor")).toBeLessThan(0.3);
+  });
+
+  it("takes the lizard past Sinervo's 3.85 hours, and bleaches coral between 4 and 8 °C-weeks (NOAA)", () => {
+    expect(M.lizardDay({ w: 0, shade: 0.3 }).lost).toBe(false);
+    expect(M.lizardDay({ w: 4, shade: 0.3 }).lost).toBe(true);
+    const base = { weeks: 8, kind: "staghorn", adapt: 0, w: 0 };
+    expect(M.reef({ ...base, peak: 0 }).dmax).toBe(0);
+    const hot = M.reef({ ...base, peak: 2 });
+    expect(hot.dmax).toBeGreaterThan(8);
+    expect(hot.live).toBeLessThan(0.6);
+    expect(M.reef({ ...base, peak: 2, kind: "brain" }).live).toBeGreaterThan(hot.live);
+  });
+});
+
+describe("6F-3 — the numbers on the page agree with each other", () => {
+  const M = engine.InsightLab.models["g6f-living-systems"] as unknown as Record<string, Fn> & { ASK: Record<string, { why: Fn }> };
+  const base = engine.__REG.find((d) => d.id === "g6f-living-systems")!.params;
+  const why = (setup: string, p: P) => M.ASK[setup].why({ p: { ...base, setup, ...p } }) as string;
+
+  it("counts the gap in the same whole days as the two dates: 3 June − 24 May = 10", () => {
+    const Q = M.spring({ w: 2, tcue: 0 });
+    expect([M.cal(Q.need), M.cal(Q.cat), Q.gap]).toEqual(["3 June", "24 May", 10]);
+  });
+
+  it("whitens staghorn from about 4 °C-weeks, not before, and boulder coral later", () => {
+    const min = (o: P) => Math.min(...(M.reef(o).rows as { alg: number }[]).map((r) => r.alg));
+    [1, 2, 4, 6, 10].forEach((weeks) => [0.6, 1.2, 1.5, 2.1, 3].forEach((peak) => ["staghorn", "brain"].forEach((kind) => {
+      const o = { w: 0, peak, weeks, kind, adapt: 0 }, d = M.reef(o).dmax as number, at = kind === "brain" ? 7.5 : 4;
+      if (d < at) expect(min(o)).toBeGreaterThan(0.35);
+      if (d > at + 3.5) expect(min(o)).toBeLessThan(0.35);
+    })));
+  });
+
+  it("lets white coral live below 8 °C-weeks, and gives both crops a best temperature", () => {
+    for (const weeks of [1, 2, 3, 4]) { const R = M.reef({ w: 1, peak: 1, weeks, kind: "staghorn", adapt: 0 }); if (R.dmax < 8) expect(R.live).toBeGreaterThan(0.95); }
+    const best = (crop: string) => [10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30].reduce((a, T) => (M.grow({ crop, T, co2: 420, water: 1 }).yield > M.grow({ crop, T: a, co2: 420, water: 1 }).yield ? T : a), 10);
+    expect(best("wheat")).toBe(16);
+    expect(best("maize")).toBe(22);
+  });
+
+  it("never makes faster warming safer: the hardest moment of the run is what counts", () => {
+    const low = (who: string, link: string, rate: number) => { const R = M.chase({ who, rate, link, carry: false }).rows as { tot: number }[]; return Math.min(...R.slice(0, 101).map((r) => r.tot / R[0].tot)); };
+    ["butterfly", "beetle", "oak", "tern"].forEach((who) => ["none", "stones", "corridor"].forEach((link) => [0.05, 0.2, 0.4, 0.6].reduce((a, b) => { expect(low(who, link, b)).toBeLessThan(low(who, link, a) + 0.03); return b; })));
+    expect(why("ranges", { who: "tern", rrate: 0.6 })).toMatch(/only if there is a way/);
+  }, 30000);
+
+  it("blames the forest only when it climbed, and weighs no grain that never ripened", () => {
+    expect(why("habitat", { rock: 3, climb: 0 })).not.toMatch(/forest/);
+    expect(M.grow({ crop: "maize", T: 12, co2: 420, water: 1 }).yield).toBe(0);
+  });
+
+  it("names what limits the pikas: heat by default, the forest when boulders hold cold air", () => {
+    const a = M.mountain({ warm: 2, by: 2100, climb: 60, rock: 0 }), b = M.mountain({ warm: 2, by: 2100, climb: 60, rock: 2 });
+    a.forEach((r: { line: number; tree: number }) => expect(r.line).toBeGreaterThanOrEqual(r.tree));
+    b.forEach((r: { line: number; tree: number }) => expect(r.tree).toBeGreaterThan(r.line));
+    expect(why("habitat", {})).toMatch(/cool ground/);
+    expect(why("habitat", { rock: 2 })).toMatch(/forest/);
+  });
+
+  it("explains what happened at the ends of the sliders, not the default story", () => {
+    expect(why("growth", { crop: "maize", TA: 10, TB: 10 })).toMatch(/Neither.*too cold/);
+    expect(why("growth", { TA: 40, TB: 40 })).toMatch(/Neither.*too hot/);
+    expect(why("ranges", { rrate: 0.05 })).toMatch(/moves only/);
+    expect(why("lizard", { lshade: 0 })).toMatch(/With no shade/);
+    expect(why("timing", { tcue: 1 })).toMatch(/so do the eggs/);
+    expect(why("coral", { cw: 0, peak: 0 })).toMatch(/never got/);
+  });
+});
+
 describe("6F-1 Earth's Energy Balance — the models", () => {
   const M = engine.InsightLab.models["g6f-energy-balance"] as unknown as Record<string, Fn> & { EG0: () => number };
   const today: P = { S0: 1361, cloud: 0.67, ice: 0.06, land: "today", co2: 280, air: "today", wv: true, mix: 70 };

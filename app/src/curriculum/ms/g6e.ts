@@ -6,11 +6,11 @@ export const LABS_6E: MsLab[] = [
     id: "g6e-climate", grade: 6, unit: "E", topics: ["E1"], subject: "earth",
     name: "Climate from Weather",
     setups: [
-      { value: "weathervsclimate", label: "One day, or thirty years?", teaches: ["E1.1"] },
-      { value: "build", label: "Build a climate from daily records", teaches: ["E1.2"] },
-      { value: "graphs", label: "Read two climographs", teaches: ["E1.3"] },
-      { value: "maps", label: "Read a climate map", teaches: ["E1.4"] },
-      { value: "zones", label: "Sort the world into climate zones", teaches: ["E1.5"] },
+      { value: "weathervsclimate", label: "One freak day on the balance", teaches: ["E1.1"] },
+      { value: "build", label: "Ten thousand days in a field", teaches: ["E1.2"] },
+      { value: "graphs", label: "A climate graph you can walk along", teaches: ["E1.3"] },
+      { value: "maps", label: "Move the mountains, redraw the map", teaches: ["E1.4"] },
+      { value: "zones", label: "Every climate in one garden", teaches: ["E1.5"] },
     ],
   },
   {
