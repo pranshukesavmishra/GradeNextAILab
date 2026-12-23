@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { engine } from "./engine";
+import { defs, engine } from "./engine";
 
 describe("6E-1 Climate from Weather — the models", () => {
   type A = ArrayLike<number>;
@@ -228,6 +228,10 @@ describe("6E-1 Climate from Weather — the models", () => {
       expect(M.dryChange(mid, mid).word).toBe("same");
     }
     let last = 1; for (const mx of [0, 0.25, 0.5, 0.75, 1]) { const d = M.country({ mx, h: 2 }).dryShare; expect(d).toBeLessThan(last); last = d; }
+    // the rule of the garden, used on the map: less than half of what the air could dry up falls as rain
+    const half = (o: CP) => M.country(Object.assign({ mx: 0.5, h: 2, lat: 40 }, o)) as Land & { halfShare: number; can: A };
+    expect(half({ mx: 0.05 }).halfShare).toBeGreaterThan(half({}).halfShare + 0.1); expect(half({ mx: 0.95 }).halfShare).toBeLessThan(half({}).halfShare - 0.2); expect(half({ h: 0 }).halfShare).toBeLessThan(0.03); expect(half({ mx: 0.95, wind: "E" }).halfShare).toBeGreaterThan(half({ wind: "E" }).halfShare + 0.1);
+    { const c = half({}); let n = 0, d = 0; for (let k = 0; k < c.rain.length; k++) if (c.land[k]) { n++; if (c.rain[k] < 0.5 * c.can[k]) d++; expect(c.can[k]).toBeGreaterThanOrEqual(0); } expect(d / n).toBeCloseTo(c.halfShare, 9); }
     // dry against its own warmth (rain under 20 T + 140): the same tale, and hardly any dry land in a cold country
     const arid = (o: CP) => M.country(Object.assign({ mx: 0.5, h: 2, lat: 40 }, o)).aridShare;
     expect(arid({ mx: 0.05 })).toBeGreaterThan(arid({}) + 0.1); expect(arid({ mx: 0.95 })).toBeLessThan(arid({}) - 0.2); expect(arid({ h: 0 })).toBeLessThan(0.05); expect(arid({ lat: 60 })).toBeLessThan(0.1); expect(arid({ lat: 20 })).toBeGreaterThan(arid({ lat: 60 }));
@@ -298,6 +302,21 @@ describe("6E-1 Climate from Weather — the runs and their predictions", () => {
     const Z = run({ setup: "zones" }); go(Z, 20); expect(Z.gr).toBe(0); Z.p.year = 20; go(Z, 2); expect(M.PREDICT.zones.done(Z)).toBe(true);
     const W = run({ setup: "maps", task: "rain", mx: 0.25, qx: 0.18, qy: 0.5 }); expect(M.PREDICT.maps.done(W)).toBe(false);
   }, 30000);
+
+  it("lets the balls slide and asks for a new balance when the days are made warmer after a result", () => {
+    const S = run({}); go(S, 7); S.p.pivot = M.meanNow(S); go(S, 6); expect(S.stage).toBe("told"); const old = S.flag0 as number;
+    S.p.warm = 2; M.setup(S); go(S, 5); expect(S.stage).toBe("fell"); expect(M.isLevel(S)).toBe(false); expect(S.flag0).toBeCloseTo(old, 6);
+    S.p.pivot = M.meanNow(S); go(S, 3); expect(S.stage).toBe("told"); expect((S.flag1 as number) - old).toBeCloseTo(2, 1);
+  });
+
+  it("tells the lab of every slider and switch: each restarts it, or says that it need not", () => {
+    for (const id of ["g6e-climate", "g6e-circulation", "g6e-generation"]) {
+      const def = defs.find((d) => d.id === id); expect(def, id).toBeDefined();
+      const items = def!.controls.flatMap((g) => g.items) as { key: string; type?: string; restructure?: boolean; display?: boolean }[], sliders = items.filter((i) => !i.type || i.type === "toggle");
+      expect(sliders.length, id).toBeGreaterThan(5);
+      for (const it of sliders) expect(it.restructure !== undefined || !!it.display, id + " " + it.key).toBe(true);
+    }
+  });
 
   it("moves a town out of its zone at the published dry line, and not before", () => {
     const at = (wet: number) => M.flagsOf(M.preset({ setup: "zones", flag: "denver", wet }))[0].z1.big;
@@ -686,6 +705,34 @@ describe("6E-3 Making the Next Generation — the models", () => {
       expect(["close", "far", "even", "nowhere"]).toContain(M.whereYoung({ seed, wing, wind, tree, shade }));
     }
   });
+});
+
+describe("6E-3 Making the Next Generation — the runs and their predictions", () => {
+  type S = { p: Record<string, unknown>; day?: number; phase?: string; seeds?: number; years?: number; trayN?: number[]; box?: { spring: number }[]; [k: string]: unknown };
+  const M = engine.InsightLab.models["g6e-generation"] as unknown as {
+    preset: (o: object) => Record<string, unknown>; setup: (s: S) => void; step: (s: S, dt: number) => void;
+    PREDICT: Record<string, { answer: (s: S) => string; done: (s: S) => boolean }>;
+  };
+  const run = (o: object) => { const S: S = { p: M.preset(o) }; M.setup(S); return S; };
+  const go = (S: S, secs: number) => { for (let t = 0; t < secs; t += 0.05) M.step(S, 0.05); };
+  const a = (k: string, o: object) => M.PREDICT[k].answer(run(Object.assign({ setup: k }, o)));
+
+  it("answers each prediction from the state, at the start, at the ends and when nothing can happen", () => {
+    expect(a("courtship", {})).toBe("more"); expect(a("courtship", { tail: 25 })).toBe("fewer"); expect(a("courtship", { tail: 50 })).toBe("same"); expect(a("courtship", { kites: 3 })).toBe("fewer"); expect(a("courtship", { visits: 1, kites: 0 })).not.toBe("fewer");
+    expect(a("care", {})).toBe("A"); expect(a("care", { eA: 9, eB: 9 })).toBe("same"); expect(a("care", { eA: 9, eB: 9, pB: 1 })).toBe("A"); expect(a("care", { eA: 9, eB: 9, night: -4, linB: 0 })).toBe("A");
+    expect(a("flower", {})).toBe("tube"); expect(a("flower", { where: "petal" })).toBe("none"); expect(a("flower", { pollen: "other" })).toBe("none"); expect(a("flower", { grains: 0 })).toBe("none"); expect(a("flower", { noTip: true })).toBe("none"); expect(a("flower", { noPetals: true, noStamens: true })).toBe("tube");
+    expect(a("pollinate", {})).toBe("open"); expect(a("pollinate", { plant: "grass" })).toBe("same"); expect(a("pollinate", { bees: 0 })).toBe("neither");
+    expect(a("seeds", {})).toBe("far"); expect(a("seeds", { wind: 0 })).toBe("nowhere");
+  }, 30000);
+
+  it("shows at the end of each run what the prediction is judged by", () => {
+    const c = run({}); go(c, 1); expect(M.PREDICT.courtship.done(c)).toBe(false); go(c, 25); expect(M.PREDICT.courtship.done(c)).toBe(true);
+    const n = run({ setup: "care" }); go(n, 26); expect(n.phase).toBe("spring"); const b = n.box as { spring: number }[]; expect(b[0].spring).toBeGreaterThan(b[1].spring);
+    const f = run({ setup: "flower" }); go(f, 24); expect(M.PREDICT.flower.done(f)).toBe(true); expect(f.seeds).toBeGreaterThan(0);
+    const g = run({ setup: "flower", where: "petal" }); go(g, 24); expect(M.PREDICT.flower.done(g)).toBe(true); expect(g.seeds).toBe(0);
+    const w = run({ setup: "pollinate" }); go(w, 33); expect(M.PREDICT.pollinate.done(w)).toBe(true); const t = w.trayN as number[]; expect(t[1]).toBeGreaterThan(5 * t[0]);
+    const s = run({ setup: "seeds" }); go(s, 24); expect(M.PREDICT.seeds.done(s)).toBe(true);
+  }, 60000);
 });
 
 describe("6E-4 Nature and Nurture Growth Chambers — the models", () => {
