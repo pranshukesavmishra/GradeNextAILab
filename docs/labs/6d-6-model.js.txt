@@ -1,0 +1,276 @@
+/* ============================================================
+   GRADE 6 · UNIT D · WATER, ATMOSPHERE AND WEATHER
+   6D-6  California's Weather Machine
+   (D6.1 Coastal versus inland; D6.2 The marine layer and fog; D6.3 The
+    Sierra Nevada and rain shadow; D6.4 California's deserts; D6.5 The
+    Pacific's moderating influence; D6.6 Putting it together)
+
+   One line through California, 385 km, from the beach at San Francisco to
+   Death Valley, with real places on it at their real heights.
+
+     coastal    — a drive along the line at one frozen hour of any month.
+     fog        — the Bay on a July day: cold sea, damp air, a lid of warm
+                  air, the Sun; and a hiker on Mount Tamalpais.
+     rainshadow — one kilogram of storm air carried over the range, from
+                  either side, and the rain and snow it drops.
+     deserts    — Death Valley's floor moved up or down or flooded; a bag of
+                  air carried down from Telescope Peak.
+     pacific    — San Francisco's year with the wind turned off the sea, and
+                  with a thin or a deep layer of sea.
+     together   — five places, real records, and four causes to switch off.
+   Registration and every model load without a page (the tests run them in a
+   bare VM); only the drawing uses window.GL3, A3, EARTH and KITMS.
+
+   HOW RECORDS AND MODEL SHARE THE WORK: with nothing changed, the five places read their real records. The model fills in
+   the road between them and works out what a change does. Agreement at the five places therefore proves nothing; the
+   tests check the model on places and numbers that were not used to set it.
+
+   Where a number comes from (marked * : the file or page was opened and read):
+     [N]*  NOAA NCEI, U.S. Climate Normals 1991-2020, monthly and hourly files, by station
+     [B]*  NOAA NDBC buoy 46026, 33 km west of San Francisco, climatic summary, July 1982 - December 2008: sea temperature
+     [E]*  NOAA PSL, ERSSTv5 monthly means 1991-2020: sea at 38° N, 180° to 150° W
+     [R]*  NOAA NCEI, IGRA weather balloons, worked out here: Oakland, 5 am in July 2005-2020 (493 flights); Las Vegas, 2011-2020
+     [D]*  R. B. Smith, abstract 3.1, AMS mountain meteorology, July 2020: balloons over the Sierra and Cascades, 48 % ± 2 % of the vapour lost
+     [G]*  goldengate.org, design and construction statistics
+     [P]*  National Park Service, Death Valley, "Weather and climate"; news release on the lake of February 2024
+     "textbook" = a standard relation or property; "fitted" = set so that the records named are met; "estimate" = no source, a believable value
+   Units: °C, metres of height, km along the line, mm of rain, hours; grams of water in each kilogram of air.
+   ============================================================ */
+(function (L) {
+  'use strict';
+  const { clamp, TAU, Camera } = L;
+  const kit = () => window.KITMS;
+
+  const RAD = Math.PI / 180, S0 = 1361, SIG = 5.670e-8, CP = 1005, LV = 2.5e6, DAY = 86400, DRY = 9.8, USUAL = 6.5;      // W/m²; W/(m²·K⁴); J/(kg·K); J/kg; s; °C a km: dry air moved up or down; the usual fall with height (textbook)
+  const es = T => 611.21 * Math.exp((18.678 - T / 234.5) * (T / (257.14 + T)));                          // Pa of vapour that full air holds (Buck, textbook)
+  const hPaAt = z => 1013.25 * Math.pow(1 - 0.0065 * z / 288.15, 5.2559);                                 // the standard air (textbook); works below sea level too
+  const fullAt = (T, z) => { const e = es(T); return 622 * e / (hPaAt(z) * 100 - 0.378 * e); };           // g of water that each kg of air can hold at T °C and height z m
+  const cloudLapse = (T, z) => { const K = T + 273.15, q = fullAt(T, z) / 1000; return 9.81 * (1 + LV * q / (287.05 * K)) / (CP + LV * LV * q * 0.622 / (287.05 * K * K)) * 1000; };      // °C a km inside cloud: condensing gives heat back (textbook)
+  const KEPT = new Map(), keep = (key, f) => { if (!KEPT.has(key)) { if (KEPT.size > 400) KEPT.delete(KEPT.keys().next().value); KEPT.set(key, f()); } return KEPT.get(key); };      // solved once, then looked up
+  /* a prediction must not sit on a border: the nearest value in the list (for p[name]) at which `clear` says yes */
+  const nudge = (p, name, list, clear) => list.slice().sort((a, b) => Math.abs(a - p[name]) - Math.abs(b - p[name])).find(v => clear(Object.assign({}, p, { [name]: v })));
+  const span = (a, b, step) => Array.from({ length: Math.round((b - a) / step) + 1 }, (_, i) => a + i * step);
+  const mix = (a, b, u) => a + (b - a) * u, rows = (K, x) => { let i = 0; while (i < K.length - 2 && x > K[i + 1][0]) i++; const a = K[i], b = K[i + 1]; return mix(a[1], b[1], clamp((x - a[0]) / (b[0] - a[0]), 0, 1)); };
+
+  /* ============================================================
+     THE SUN
+     ============================================================ */
+  const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  const MID = [15, 46, 74, 105, 135, 166, 196, 227, 258, 288, 319, 349];                                   // the middle day of each month
+  const decl = day => 23.44 * Math.sin(TAU * (284 + day) / 365), nearSun = day => 1 + 0.033 * Math.cos(TAU * day / 365);
+  const sunHeight = (lat, day, h) => { const d = decl(day) * RAD, f = lat * RAD; return Math.asin(clamp(Math.sin(f) * Math.sin(d) + Math.cos(f) * Math.cos(d) * Math.cos((h - 12) / 24 * TAU), -1, 1)) / RAD; };
+  const levelSun = e => e <= 0 ? 0 : S0 * Math.pow(0.7, Math.pow(1 / (Math.sin(e * RAD) + 0.50572 * Math.pow(e + 6.07995, -1.6364)), 0.678)) * Math.sin(e * RAD) * 1.1;      // W/m² on level ground, clear sky and a tenth more from the blue (Meinel, Kasten & Young: textbook, as in 6D-5)
+  const daySun = (lat, day) => { const f = lat * RAD, d = decl(day) * RAD, h = Math.acos(clamp(-Math.tan(f) * Math.tan(d), -1, 1)); return S0 * nearSun(day) / Math.PI * (h * Math.sin(f) * Math.sin(d) + Math.cos(f) * Math.cos(d) * Math.sin(h)); };      // W/m² above the air, averaged over 24 h
+
+  /* ============================================================
+     THE LINE AND ITS PLACES
+     ============================================================ */
+  /* km from the coast, m. Real places at their real heights and about their real distances; the ground between them is drawn from these points (estimate). The crest on this line is 2,800 m */
+  const KNOTS = [[0, 2], [5, 46], [14, 250], [22, 500], [30, 150], [45, 20], [125, 5], [180, 60], [215, 400], [250, 1608], [275, 2350], [292, 2800], [300, 2550], [318, 1450], [330, 1250], [345, 1600], [358, 3368], [368, 2000], [385, -59]];
+  const END = 385, CREST = { x: 292, z: 2800 };
+  /* the ground, m. o.crest: the Sierra raised or worn down, and Blue Canyon's slope with it; lowered, the land behind sinks too, or it would still be a wall 1,250 m high. o.far false: the Inyo and Panamint ranges taken away, so that air can be sent from the east at sea level */
+  const shape = (crest, far) => keep('k' + crest + far, () => { const k = (crest - 60) / (CREST.z - 60); return KNOTS.filter(a => far || a[0] <= 330 || a[0] === END).map(([x, z]) => [x, x < 200 || z <= 60 ? z : 60 + (z - 60) * (x >= 318 ? Math.min(1, k) : k)]); });
+  const lineZ = (x, o = {}) => rows(shape(o.crest == null ? CREST.z : o.crest, o.far !== false), x);
+  const roadZ = x => x > 5 && x < 45 ? mix(46, 20, (x - 5) / 40) : lineZ(x);                              // the road takes the low gap through the coast hills, as the sea air does
+  /* the usual high and low of each month (°C), the month's mean and its rain (mm) [N]. Stations: USC00047767, USW00023272, USW00023232, USW00023225, USC00045280, USW00023157, USC00042319 */
+  const PLACES = {
+    beach: { name: 'Ocean Beach', x: 0, z: 2, hi: [15, 15.8, 16, 15.8, 15.4, 16.1, 16.6, 17.6, 18.3, 19.1, 17.5, 15.1], lo: [7.6, 8.1, 8.8, 9.5, 10.6, 11.5, 12.4, 13, 12.9, 11.8, 9.7, 7.7] },
+    sf: { name: 'San Francisco', x: 5, z: 46, hi: [14.3, 15.8, 16.7, 17.2, 17.8, 19.2, 19.1, 19.9, 21.2, 21, 17.6, 14.4], lo: [8.1, 8.8, 9.4, 9.8, 10.8, 11.7, 12.4, 13.1, 13.1, 12.4, 10.4, 8.3], T: [11.2, 12.3, 13.1, 13.6, 14.3, 15.4, 15.7, 16.5, 17.2, 16.7, 14, 11.4], rain: [111.8, 111, 80, 40.6, 17.8, 5.1, 0.3, 1.5, 2.5, 23.9, 66, 120.9], lat: 37.8 },
+    sac: { name: 'Sacramento', x: 125, z: 5, hi: [13.3, 16.3, 19.1, 22.3, 26.8, 31.1, 33.7, 33.3, 31.4, 26, 18.3, 13.3], lo: [4, 5.3, 6.9, 8.3, 11.1, 13.6, 15.1, 14.9, 13.6, 10.2, 5.9, 3.6], T: [8.7, 10.8, 13, 15.3, 18.9, 22.3, 24.4, 24.1, 22.5, 18.1, 12.2, 8.5], rain: [93, 88.7, 68.1, 32, 19.1, 5.8, 0, 1, 2.3, 21.6, 42.2, 87.1], lat: 38.5 },
+    blue: { name: 'Blue Canyon', x: 250, z: 1608, hi: [8.1, 7.2, 9, 11.1, 15.9, 21, 25.4, 25.2, 22.7, 17.2, 10.7, 7.1], lo: [1.3, 0.6, 1.5, 3.1, 7.6, 12.4, 17.1, 16.7, 14, 8.9, 3.9, 0.9], T: [4.7, 3.9, 5.3, 7.1, 11.7, 16.7, 21.2, 21, 18.4, 13.1, 7.3, 4], rain: [268, 255.5, 227.3, 129.8, 104.4, 29, 1, 5.1, 15, 91.2, 182.9, 276.9], lat: 39.3 },
+    bishop: { name: 'Bishop', x: 330, z: 1250, hi: [13.5, 15.2, 19.5, 23.2, 28.2, 34.2, 37.6, 36.7, 32.2, 25.3, 17.9, 12.5], lo: [-4.7, -3.1, -0.4, 2.6, 6.8, 10.8, 13.7, 12.2, 8.4, 3, -2.8, -5.5], T: [4.4, 6.1, 9.6, 12.9, 17.5, 22.5, 25.7, 24.4, 20.3, 14.2, 7.6, 3.5], rain: [29, 22.6, 14, 5.6, 5.8, 3.3, 4.6, 1.8, 2.8, 8.9, 7.9, 16.8], lat: 37.4 },
+    dv: { name: 'Death Valley', x: 385, z: -59, hi: [19.6, 23.2, 28.1, 32.8, 38.2, 43.9, 47.4, 46.6, 42.1, 34.1, 25.2, 18.7], lo: [5.8, 9.4, 13.9, 18.2, 23.9, 28.9, 32.8, 31.5, 26.2, 18, 10.3, 5.1], T: [12.7, 16.3, 21, 25.5, 31, 36.4, 40.1, 39.1, 34.1, 26.1, 17.8, 11.9], rain: [9.4, 13.2, 6.4, 2.5, 0.8, 1.3, 2.5, 2.5, 5.1, 3, 2.5, 6.6], lat: 36.5 }
+  };
+  const KEYS = ['sf', 'sac', 'blue', 'bishop', 'dv'], sum = a => a.reduce((s, v) => s + v, 0);
+  const SNOWTOWN = { name: 'Mammoth Lakes', z: 2379, hi: [5.1, 5, 7.5, 10.7, 15.8, 21.3, 25.4, 25.2, 21.8, 15.9, 9.6, 5.2], lo: [-8.6, -7.9, -5.4, -2.7, 1.4, 5.7, 9.4, 8.6, 4.3, -1, -4.9, -8.3] };      // the highest full record near the crest: it stands in for the crest, corrected for height
+  const PEAK = { name: 'Telescope Peak', x: 358, z: 3368, hi: [-2.1, -3.7, -2, 0.2, 3, 10.3, 12.3, 11.9, 8.6, 4.9, 0.9, -2.5], lo: [-2.1, -3.7, -2.1, -0.1, 2.4, 9.7, 11.6, 11.2, 8.2, 4.5, 0.8, -2.8] };      // no station: air at 3,368 m over Las Vegas, at 4 pm and 4 am [R]
+  const COMPARE = {                                                                                       // real places to show beside the model; none of them was used to set it [N]
+    berkeley: { name: 'Berkeley', x: 20, hi7: 23.4, lo7: 11.8, hi1: 14.9 }, concord: { name: 'Concord', x: 45, hi7: 31.1, lo7: 14.8, hi1: 14.2 }, fairfield: { name: 'Fairfield', x: 68, hi7: 32, lo7: 14.4, hi1: 13.7 }, davis: { name: 'Davis', x: 107, hi7: 34.1, lo7: 14.1, hi1: 13.1 },
+    norfolk: { name: 'Norfolk, Virginia', z: 9, T: [5.7, 6.8, 10.4, 15.6, 20.2, 24.8, 27.3, 26.2, 23.3, 17.6, 11.8, 7.8], rain: 1249 }, redding: { name: 'Redding', z: 152, hi7: 37.7, rain: 851 }, daggett: { name: 'Barstow-Daggett, Mojave Desert', z: 584, hi7: 40.6, lo7: 23.4, hi1: 16.3, lo1: 2.3, rain: 96 }, palmsprings: { name: 'Palm Springs, Colorado Desert', z: 128, hi7: 42.6, lo7: 26.3, hi1: 21.4, lo1: 8.7, rain: 117 }
+  };
+  /* how far the day has climbed from its low (0) to its high (1), hour by hour: Sacramento's hourly normals, January and July [N] */
+  const CLOCK = [[0.19, 0.15, 0.12, 0.09, 0.07, 0.04, 0.01, 0, 0.02, 0.22, 0.42, 0.6, 0.75, 0.87, 0.96, 1, 0.98, 0.84, 0.64, 0.52, 0.42, 0.35, 0.29, 0.25], [0.16, 0.12, 0.09, 0.06, 0.02, 0, 0.03, 0.13, 0.26, 0.41, 0.55, 0.69, 0.8, 0.9, 0.96, 1, 1, 0.94, 0.83, 0.65, 0.47, 0.34, 0.26, 0.2]];
+  const wrap = (a, f) => { const n = a.length, i = Math.floor(f), u = f - i; return a[((i % n) + n) % n] * (1 - u) + a[(((i + 1) % n) + n) % n] * u; };      // a value between two hours or two months; 11.5 is half way from December to January
+  const climbed = (m, h) => mix(wrap(CLOCK[0], h), wrap(CLOCK[1], h), (1 - Math.cos(m / 12 * TAU)) / 2);
+  const dayT = (P, m, h) => { const lo = wrap(P.lo, m); return lo + (wrap(P.hi, m) - lo) * climbed(m, h); }, recT = (k, m, h) => dayT(PLACES[k], m, h);      // the usual air at a place: 3 pm reads the usual high
+
+  /* ============================================================
+     COASTAL — p: { month 0-11, hour 0-23, car km }
+     ============================================================ */
+  const FADE = 28;                                                                                        // km in which the sea air's share falls to about a third (1/e). Fitted to San Francisco, Berkeley, Concord and Fairfield in July
+  const seaShare = x => Math.exp(-Math.max(0, x) / FADE);                                                 // 1 at the water's edge
+  /* °C at x on the line. The records are first brought to sea level (6.5 °C a km), joined, and the height taken off again. From San Francisco to Sacramento they join along the fading sea air */
+  function airAt(p, x, z) {
+    const m = p.month, h = p.hour, sea = (P, T) => T + USUAL * P.z / 1000, at = k => sea(PLACES[k], recT(k, m, h)), hold = Math.exp(-120 / FADE); let S;
+    if (x <= 5) S = mix(at('beach'), at('sf'), clamp(x / 5, 0, 1)); else if (x <= 125) S = mix(at('sac'), at('sf'), (Math.exp(-(x - 5) / FADE) - hold) / (1 - hold));
+    else S = rows([[125, at('sac')], [250, at('blue')], [CREST.x, sea(SNOWTOWN, dayT(SNOWTOWN, m, h))], [330, at('bishop')], [PEAK.x, columnT(p, PEAK.z) + USUAL * PEAK.z / 1000], [END, at('dv')]], x);
+    return S - USUAL * (z == null ? roadZ(x) : z) / 1000;
+  }
+  const carT = p => airAt(p, p.car), coastGap = p => recT('sac', p.month, p.hour) - recT('sf', p.month, p.hour);
+  const coastAnswer = p => { const d = coastGap(p); return d < -2 ? 'colder' : d <= 2 ? 'same' : d <= 8 ? 'little' : 'much'; };
+  const coastClear = p => [-2, 2, 8].every(b => Math.abs(coastGap(p) - b) > 0.3), askHour = p => nudge(p, 'hour', span(0, 23, 1), coastClear);      // the nearest hour that can be asked about
+  const runsOut = 5 + FADE * Math.log(10);                                                                // km: nine tenths of the way from San Francisco's air to the valley's
+  const driveDone = x => x >= 125 - 1e-6;                                                                 // the question is about Sacramento; the road goes on to Death Valley
+
+  /* ============================================================
+     FOG — p: { lid m, jump °C, sea °C, hour 5-20, hiker m }. The Bay, 15 July
+     ============================================================ */
+  const BAY = { n: 74, size: 74, lat: 37.8, day: 196 }, TAM = 784, TOWER = 227, ROAD = 67;                 // cells and km across; m: Mount Tamalpais; the bridge's towers and the water-to-road gap [G]
+  /* m: the ground of the Bay, x km inland from the ocean beach, y km north of the bridge. Drawn by formula, close to the real map but not it */
+  function bayZ(x, y) {
+    if (x < -0.5 + 0.6 * Math.sin(y * 0.15)) return -50 - 4 * Math.abs(x);
+    if ((Math.abs(y) < 1.4 && x < 10) || (x - 16) * (x - 16) / 42 + (y + 3) * (y + 3) / 230 < 1) return -40;      // the Golden Gate, the Bay
+    const g = (a, b, u, v) => Math.exp(-((x - a) * (x - a) / u + (y - b) * (y - b) / v));
+    let z = 20 + 240 * g(6, -5, 10, 26) * (y < -1 ? 1 : 0.3) + 764 * g(4, 11, 12, 30) + 480 * Math.exp(-(x - 27) * (x - 27) / 7) * (1 - 0.95 * Math.exp(-(y - 15) * (y - 15) / 4)) + 1150 * g(45, -8, 34, 34);
+    if (Math.abs(y - 15) < 1.1 && x > 18) z = -10;                                                        // Carquinez Strait: the low gap to the valley
+    return Math.min(z, 1173);
+  }
+  const SPOTS = { beach: { name: 'Ocean Beach', x: 1.2, y: -5 }, bridge: { name: 'Golden Gate Bridge', x: 3, y: 0 }, downtown: { name: 'Downtown', x: 9, y: -1.8 }, berkeley: { name: 'Berkeley', x: 24, y: -2 }, concord: { name: 'Concord', x: 38, y: 6 } };
+  const AIR = { dew: 12.5, u: 1.8, keep: 0.575, night: 25, deep: 3.2, thru: 0.32, thick: 405 };                                       // °C at which this damp sea air drips (San Francisco airport's July mean is 11.8 [N]); m/s; share of the sunlight that ends as heat in the air; W/m² lost at night; m of air warmed for each √m of land crossed (all estimates, set so that a usual July day comes out right)
+  const cloudFoot = T => 125 * Math.max(0, T - AIR.dew);                                                  // m: where rising air starts to make cloud (Espy's rule, textbook)
+  /* km over which the sea air is warmed on its way from the ocean to each cell, through ground lower than the lid. The cold strait counts a little over half; the shallow Bay is far warmer than the ocean and counts like land (estimates) */
+  const GROUND = () => keep('ground', () => { const n = BAY.n, d = BAY.size / n, Z = new Float32Array((n + 1) * (n + 1)); for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) Z[j * (n + 1) + i] = bayZ(-BAY.size * 0.2 + i * d, -BAY.size / 2 + j * d); return Z; });
+  const reach = lid => keep('r' + Math.round(lid / 10), () => {
+    const n = BAY.n, d = BAY.size / n, N = n + 1, D = new Float32Array(N * N).fill(Infinity), Z = GROUND(), Q = [], cap = Math.round(lid / 10) * 10, X = i => -BAY.size * 0.2 + i * d;
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { if (Z[j * N + i] < 0 && X(i) < 0) { D[j * N + i] = 0; Q.push(j * N + i); } }
+    for (let h = 0; h < Q.length; h++) { const k = Q[h], i = k % N, j = (k - i) / N; for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) { const u = i + a, v = j + b, w = v * N + u, s = D[k] + d * (a && b ? Math.SQRT2 : 1) * (Z[w] < 0 && X(u) < 10 ? 0.6 : 1); if (u < 0 || v < 0 || u > n || v > n || Z[w] >= cap || s >= D[w] - 1e-4) continue; D[w] = s; Q.push(w); } }
+    return { D, N, d };
+  });
+  const flowTo = (lid, x, y) => { const R = reach(lid), i = clamp(Math.round((x + BAY.size * 0.2) / R.d), 0, R.N - 1), j = clamp(Math.round((y + BAY.size / 2) / R.d), 0, R.N - 1); return R.D[j * R.N + i]; };
+  const FD = { dx: 1500, n: 80, dt: 480, every: 2 };                                                      // m, cells, s, steps kept: 120 km of path, kept each 16 minutes
+  const warmed = (lid, d) => Math.min(lid, AIR.deep * Math.sqrt(Math.max(200, d * 1000)));                // m: how deep the ground's heat has been stirred, d km from the water
+  /* °C at the ground, d km along, when each m² of the sea air holds Q joules more than it had over the sea. Once it is as light as the warm air above, the lid is broken and the heat goes on up (textbook) */
+  const warmer = (p, d) => { const h = warmed(p.lid, d), top = airUp(p, p.lid) + DRY * p.lid / 1000, k = 1 / (1.2 * CP * h), G = (DRY - USUAL) / 1000; return Q => { const T = p.sea + Q * k; return T <= top ? T : top + G * (Math.sqrt(h * h + 2 * (T - top) * h / G) - h); }; };
+  /* the heat (J/m²) that the sea air has picked up on its way over the land, solved through two days: what the Sun gives, less what the wind carries on */
+  const fogKey = p => 'f' + [Math.round(p.lid / 10), p.sea, p.jump], fogDay = p => keep(fogKey(p), () => {
+    const lid = Math.round(p.lid / 10) * 10, P = { lid, sea: p.sea, jump: p.jump }, n = FD.n, q = new Float64Array(n), out = [], sun = Array.from({ length: DAY / FD.dt }, (_, i) => levelSun(sunHeight(BAY.lat, BAY.day, (i + 0.5) * FD.dt / 3600))), Tof = Array.from({ length: n }, (_, i) => warmer(P, (i + 0.5) * FD.dx / 1000)), book = { sun: 0, off: 0, out: 0, had: 0 };
+    for (let s = 0; s < 2 * DAY / FD.dt; s++) {
+      const S = sun[s % sun.length], day2 = s >= DAY / FD.dt; if (s === DAY / FD.dt) book.had = sum(Array.from(q)) * FD.dx;
+      if (day2 && (s - DAY / FD.dt) % FD.every === 0) out.push(Float64Array.from(q));
+      const c = AIR.u * FD.dt / FD.dx; if (day2) book.out += c * q[n - 1] * FD.dx;
+      for (let i = n - 1; i >= 0; i--) { const thick = Math.max(0, lid - cloudFoot(Tof[i](q[i]))), inn = AIR.keep * S * (1 - (1 - AIR.thru) * Math.min(1, thick / AIR.thick)) * FD.dt, off = S > 0 ? 0 : Math.min(q[i] * (1 - c), AIR.night * FD.dt); if (day2) { book.sun += inn * FD.dx; book.off += off * FD.dx; } q[i] += inn - off - c * (q[i] - (i ? q[i - 1] : 0)); }      // cloud 300 m thick lets a quarter of the sunlight through (textbook, about)
+    }
+    out.push(Float64Array.from(q)); book.has = sum(Array.from(q)) * FD.dx; return { q: out, book };
+  });
+  const heatAt = (p, d, h) => { const R = fogDay(p).q, t = clamp(h * 3600 / (FD.dt * FD.every), 0, R.length - 1), i = Math.min(R.length - 2, Math.floor(t)), x = clamp(d * 1000 / FD.dx - 0.5, -0.5, FD.n - 1), j = Math.floor(x), u = x - j, at = r => j < 0 ? r[0] * (x + 0.5) * 2 : mix(r[j], r[Math.min(FD.n - 1, j + 1)], u); return mix(at(R[i]), at(R[i + 1]), t - i); };
+  /* a new lid or sea costs two jobs of some 5 to 10 ms: call this each frame until it says true, and draw the old state meanwhile. fogRow: °C at each whole km of the air's path at hour h, for painting many cells at once (reach(lid).D holds each cell's km) */
+  const prepareFog = p => { if (!KEPT.has('r' + Math.round(p.lid / 10))) { reach(p.lid); return false; } if (!KEPT.has(fogKey(p))) { fogDay(p); return false; } return true; };
+  const fogRow = (p, h) => Float32Array.from({ length: 121 }, (_, d) => warmer(p, d)(heatAt(p, d, h)));
+  /* the air above a place, °C at height z m: cooling upward to the lid, warm above it. The summit wind is taken as free air: no extra warmth from sunlit rock */
+  function airUp(p, z) { const f = Math.min(cloudFoot(p.sea), p.lid), low = Math.min(z, p.lid), T = p.sea - DRY * Math.min(low, f) / 1000 - cloudLapse(p.sea, 0) * Math.max(0, low - f) / 1000; return z < p.lid ? T : T + p.jump - USUAL * (z - p.lid) / 1000; }
+  const INLAND = { lo: 14.8, hi: 34 };                                                                    // °C: ground the sea air cannot reach: Concord's usual July low [N]; a hot afternoon with no sea breeze (estimate)
+  /* one spot at hour h: its air, and the sky: 'fog' on the ground, 'grey' cloud overhead, 'sun' */
+  function fogAt(p, x, y, h) {
+    const z = Math.max(0, bayZ(x, y)), d = z < p.lid ? flowTo(p.lid, x, y) : Infinity;
+    if (z >= p.lid) return { T: airUp(p, z), sky: 'sun', foot: null, top: p.lid, z, d, above: true };
+    if (!isFinite(d)) return { T: mix(INLAND.lo, INLAND.hi, climbed(6, h)) - USUAL * z / 1000, sky: 'sun', foot: null, top: p.lid, z, d, above: false };
+    const T = warmer(p, d)(heatAt(p, d, h)), foot = cloudFoot(T); return { T, sky: foot >= p.lid ? 'sun' : foot <= z + 60 ? 'fog' : 'grey', foot, top: p.lid, z, d, above: false };
+  }
+  const fogSpot = (p, k, h = p.hour) => fogAt(p, SPOTS[k].x, SPOTS[k].y, h);
+  const clearsAt = (p, k) => { if (fogSpot(p, k, 5).sky === 'sun') return 5; for (let h = 5; h <= 20; h += 0.25) if (fogSpot(p, k, h).sky === 'sun') return h; return null; };      // the hour the Sun first gets through; null: grey all day
+  const street = p => fogSpot(p, 'beach').T, hikeGap = p => airUp(p, TAM) - street(p);                    // °C: the summit compared with the foggy street
+  const hikerT = p => airUp(p, p.hiker);
+  const hikeAnswer = p => { const d = hikeGap(p); return d > 1.5 ? 'warmer' : d < -1.5 ? 'colder' : 'same'; };
+  const hikeClear = p => Math.abs(Math.abs(hikeGap(p)) - 1.5) > 0.3 && Math.abs(p.lid - TAM) >= 25, askJump = p => nudge(p, 'jump', span(2, 16, 1), hikeClear);
+  /* what shows of the bridge: 'tops' above the fog; 'road' lamps under a raised cloud that hides the tops; 'nothing'; 'all' when there is no cloud */
+  const towerAnswer = p => { const f = cloudFoot(p.sea); return f >= p.lid ? 'all' : p.lid < TOWER ? 'tops' : f > ROAD ? 'road' : 'nothing'; };
+  const towerClear = p => { const f = cloudFoot(p.sea); return Math.abs(p.lid - TOWER) >= 20 && Math.abs(f - p.lid) >= 10 && (p.lid < TOWER || Math.abs(f - ROAD) >= 5); }, askLid = p => nudge(p, 'lid', span(100, 1000, 10), q => towerClear(q) && hikeClear(q));
+  const fogDone = h => h >= 20 - 1e-6, hikeDone = z => z >= TAM - 1e-6;
+
+  /* ============================================================
+     RAINSHADOW — p: { crest m, from: 'west' | 'east', T0 °C, rh % }
+     ============================================================ */
+  const STORM = { T0: 11, rh: 92, fall: 5.5, own: 548, dry: 1.085, air: 2.23e7, hours: 550, u: 15 };       // fall: km the wind carries drops before they are down; own: mm a year from the storm's own rising air in air like the coast's; dry: how fast drops vanish in dry air; air: kg crossing each metre of the range in a year, in thousands. These four fitted to the five rain records. hours of storm a year and wind, m/s: estimates
+  const Q0 = STORM.rh / 100 * fullAt(STORM.T0, 0);                                                       // g/kg in the usual storm air at the coast: 7.5
+  const pathZ = (x, o) => { let s = 0; for (let d = -6; d <= 6; d += 2) s += lineZ(clamp(x + d, 0, END), o); return s / 7; };      // the air rides over the small bumps
+  /* one kilogram of air, km by km. g: vapour, cloud: droplets, lost: grams dropped so far; rain on the ground (mm in a usual year if all its storms were like this): what the kilogram dropped, and the storm's own rain, which comes from air streaming in along the storm and is not taken from this kilogram */
+  const stormRun = p => { const s = { crest: p.crest == null ? CREST.z : p.crest, from: p.from || 'west', T0: p.T0 == null ? STORM.T0 : p.T0, rh: p.rh == null ? STORM.rh : p.rh, far: !!p.far }; return keep('s' + Object.values(s), () => {
+    const o = { crest: s.crest, far: s.far }, east = s.from === 'east', out = new Array(END + 1); let x0 = east ? END : 0, z = pathZ(x0, o), T = s.T0, g = s.rh / 100 * fullAt(T, z), w = 0, lost = 0; const start = g;
+    for (let i = 0; i <= END; i++) {
+      const x = east ? END - i : i, zn = pathZ(x, o), n = Math.max(1, Math.ceil(Math.abs(zn - z) / 20)), dz = (zn - z) / n;
+      for (let k = 0; k < n; k++) {
+        const wet = dz > 0 ? g >= fullAt(T, z) * (1 - 1e-6) : w > 0; T -= (wet ? cloudLapse(T, z) : DRY) * dz / 1000; z += dz; const full = fullAt(T, z);
+        if (dz > 0 && g > full) { w += g - full; g = full; } else if (dz < 0 && w > 0) { const t = Math.min(w, Math.max(0, full - g)); g += t; w -= t; }      // rising: droplets form. Sinking: they vanish first
+      }
+      const drop = w * (1 - Math.exp(-1 / STORM.fall)), damp = g / fullAt(T, z); w -= drop; lost += drop;
+      const mountain = drop / 1000 * STORM.air, own = STORM.own * g / Q0 * Math.pow(damp / (STORM.rh / 100), STORM.dry);
+      out[x] = { x, z, ground: lineZ(x, o), T, g, cloud: w, rh: damp * 100, lost, mountain, own, rain: mountain + own, snow: airGround(T, z, lineZ(x, o)) < 1.5 };
+    }
+    return { rows: out, start, end: g + w, lost };
+  }); };
+  const airGround = (T, z, ground) => T + USUAL * (z - ground) / 1000;                                    // °C at the ground under the kilogram: below 1.5 °C it falls as snow (estimate)
+  const stormAt = (p, x) => stormRun(p).rows[clamp(Math.round(x), 0, END)], rainOf = (p, k) => stormAt(p, PLACES[k].x).rain, inStorm = mm => mm / STORM.hours * 24;      // the last: mm from one storm of 24 hours
+  const rainAnswer = p => { const a = rainOf(p, 'blue'), b = rainOf(p, 'bishop'); return Math.max(a, b) < 50 ? 'neither' : a > 1.5 * b ? 'blue' : b > 1.5 * a ? 'bishop' : 'same'; };
+  const rainClear = p => { const r = Math.abs(Math.log(rainOf(p, 'blue') / rainOf(p, 'bishop'))) / Math.log(1.5); return Math.abs(r - 1) > 0.15; }, askCrest = p => nudge(p, 'crest', span(300, 4000, 100), rainClear);
+  const stormDone = (x, p) => p.from === 'east' ? x <= 1e-6 : x >= END - 1e-6;
+
+  /* ============================================================
+     DESERTS — p: { floor m, water cm, month, hour }
+     ============================================================ */
+  const FLOOR = -86, STATION = -59;                                                                       // m: Badwater; the weather station at Furnace Creek
+  const steep = p => { const a = recT('dv', p.month, p.hour), b = dayT(PEAK, p.month, p.hour); return Math.min(DRY, (a - b) / (PEAK.z - STATION) * 1000); };      // °C a km from the station up to the peak's height; stirred air cannot be steeper than 9.8
+  function columnT(p, z) { return recT('dv', p.month, p.hour) - steep(p) * (z - STATION) / 1000; }        // °C at height z m in the valley, for any depth of digging
+  const floorT = p => columnT(p, p.floor), digGap = p => floorT(p) - columnT(p, FLOOR);
+  const digAnswer = p => { const d = digGap(p); return d > 1 ? 'hotter' : d < -1 ? 'cooler' : 'same'; };
+  const FLOORS = [-1000, -900, -800, -700, -600, -500, -400, -300, -86, 0, 100, 250, 500, 750, 1000, 1250, 1500];      // where the floor clicks; −86 is the real one
+  const digClear = p => Math.abs(Math.abs(digGap(p)) - 1) > 0.12, askFloor = p => nudge(p, 'floor', FLOORS, digClear);
+  const bagT = (p, z) => columnT(p, PEAK.z) + DRY * (PEAK.z - z) / 1000, bagSize = (p, z) => hPaAt(PEAK.z) / hPaAt(z) * (bagT(p, z) + 273.15) / (columnT(p, PEAK.z) + 273.15);      // a bag of air from the peak: squeezed as it sinks, so it warms; its size, as a share of its size on top
+  /* the skin of the floor through a day, W/m² by W/m²: sunlight kept = glow lost − glow got + warmth to the air + vapour + into the ground and water */
+  const PAN = { salt: 0.40, pool: 0.20, sky: 0.80, h: 16, brine: 0.90, k: 0.6, rc: 1.7e6 };                // sunlight thrown back by dry salt, and by clear water over it; glow of a clear dry sky; W/(m²·K) carried off by a light wind; how much vapour salty water gives, against fresh; W/(m·K), J/(m³·K) of damp salt crust (all estimates)
+  const VAPOUR = [450, 480, 480, 480, 560, 640, 900, 1000, 750, 600, 500, 450];                          // Pa in the valley's air (estimate: Bishop's dew points [N], a little damper)
+  const panDay = p => keep('p' + [Math.round(p.floor), p.water, p.month], () => {
+    const w = TAU / DAY, C = Math.sqrt(PAN.k * PAN.rc / (2 * w)) + 4.18e6 * p.water / 100, wet = p.water > 0, dt = 300, day = MID[p.month], air = [], sun = [], out = [], ea = VAPOUR[p.month], P = hPaAt(p.floor) * 100, a = wet ? PAN.pool : PAN.salt; for (let i = 0; i < 288; i++) { const h = (i + 0.5) / 12; air.push(floorT({ floor: p.floor, month: p.month, hour: h })); sun.push(levelSun(sunHeight(36.5, day, h))); }
+    const mean = sum(air) / 288, K4 = t => Math.pow(t + 273.15, 4); let T = mean, deep = mean, book = null;
+    const fluxes = (T, i) => { const e = wet ? PAN.brine * es(T) : 0, v = wet ? PAN.h * LV * 0.622 / (P * CP) * Math.max(0, e - ea) : 0; return { sun: (1 - a) * sun[i], glow: 0.96 * SIG * (K4(T) - PAN.sky * K4(air[i])), air: PAN.h * (T - air[i]), vapour: v }; };
+    { const S = sum(sun) / 288; let lo = -30, hi = 100; for (let k = 0; k < 40; k++) { const m = (lo + hi) / 2, f = fluxes(m, 0), g = fluxes(m, 144); if ((1 - a) * S - (f.glow + g.glow) / 2 - (f.air + g.air) / 2 - f.vapour > 0) lo = m; else hi = m; } T = deep = lo; }
+    const days = 12; for (let d = 0; d < days; d++) { let s = 0; const B = { sun: 0, glow: 0, air: 0, vapour: 0, down: 0, had: T }; for (let i = 0; i < 288; i++) { const f = fluxes(T, i), n = f.sun - f.glow - f.air - f.vapour, slope = 4 * 0.96 * SIG * Math.pow(T + 273.15, 3) + PAN.h + (wet ? PAN.h * LV * 0.622 / (P * CP) * PAN.brine * (es(T + 0.5) - es(T - 0.5)) : 0), down = Math.sqrt(PAN.k * PAN.rc * w / 2) * (T - deep), dT = (n - down) * dt / (C + slope * dt); if (d === days - 1) { const lin = slope * dT; B.sun += f.sun * dt; B.glow += (f.glow + 4 * 0.96 * SIG * Math.pow(T + 273.15, 3) * dT) * dt; B.air += (f.air + PAN.h * dT) * dt; B.vapour += (f.vapour + (slope - PAN.h - 4 * 0.96 * SIG * Math.pow(T + 273.15, 3)) * dT) * dt; B.down += down * dt; out.push(T + dT); } T += dT; s += T; } deep += (s / 288 - deep) * 0.5; B.gain = C * (T - B.had); book = B; }
+    return { T: out, air, book, evap: book.vapour / LV };                                                // °C at the end of each 5 minutes; J/m² over the day; mm of water gone in a day
+  });
+  const panT = (p, h = p.hour) => wrap(panDay(p).T, h * 12 - 1), poolGap = p => p.water > 0 ? panT(p) - panT(Object.assign({}, p, { water: 0 })) : 0;
+  const poolAnswer = p => { const d = poolGap(p); return d < -1.5 ? 'cooler' : d > 1.5 ? 'hotter' : 'same'; }, poolClear = p => p.water === 0 || Math.abs(Math.abs(poolGap(p)) - 1.5) > 0.5;
+  const digDone = t => t >= 2;                                                                            // s since the floor was let go
+
+  /* ============================================================
+     PACIFIC — p: { turn 0-180° away from the sea wind, layer m }
+     ============================================================ */
+  const BUOY = [11.5, 11.8, 11.9, 11.4, 11.4, 11.6, 13.1, 14, 14.4, 13.8, 12.9, 11.8];                     // °C: the sea off San Francisco [B]
+  const WARMSEA = [13.2, 12.5, 12.3, 12.6, 13.7, 16.1, 20.1, 22.7, 22.2, 19.6, 16.9, 14.7];                 // °C: the open Pacific at the same latitude, with no cold water rising [E]
+  const SEA = { a: 0.407, B: 12, rc: 4.1e6, layer: 50 };                                                  // share of the sunlight's changes that warms the sea (fitted to the buoy); W/m² lost for each °C it is warmer (estimate); J/(m³·K) of sea water (textbook); m stirred
+  /* how the year's sunlight swings a store of heat: C dT/dt = a (sunlight − its mean) − B T. Twelve monthly means, °C above or below the year's mean */
+  const swing = (a, B, C, lat) => keep('y' + [a, B, C, lat], () => { const Q = Array.from({ length: 365 }, (_, d) => daySun(lat, d + 1)), mean = sum(Q) / 365, o = new Array(365); let T = 0; for (let y = 0; y < 12; y++) for (let d = 0; d < 365; d++) { T = (T + a * (Q[d] - mean) * DAY / C) / (1 + B * DAY / C); o[d] = T; } return MID.map(m => { let s = 0; for (let d = m - 15; d < m + 15; d++) s += o[(d + 365) % 365]; return s / 30; }); });
+  const seaYear = (layer = SEA.layer) => { const f = h => swing(SEA.a, SEA.B, SEA.rc * h, 37.8), a = f(layer), b = f(SEA.layer), mean = sum(BUOY) / 12, thin = Math.min(1, SEA.layer / layer); return BUOY.map((T, m) => mean + a[m] + (T - mean - b[m]) * thin); };      // the record at 50 m. Another depth changes the swing; the cold water that rises in spring is mixed through a deeper layer
+  const phi = x => { const t = 1 / (1 + 0.2316419 * Math.abs(x)), y = 0.39894228 * Math.exp(-x * x / 2) * t * (0.31938153 + t * (-0.356563782 + t * (1.781477937 + t * (-1.821255978 + t * 1.330274429)))); return x > 0 ? 1 - y : y; };
+  const VEER = 35;                                                                                        // °: the wind swings this much either side of its usual direction (estimate)
+  const offSea = turn => phi((90 - turn) / VEER) / phi(90 / VEER), windFrom = turn => (270 + turn) % 360;  // the share of the time that the wind still blows off the sea, against now; compass bearing it blows from: 270 = west
+  const MOISTLOSS = 0.45, COOL = 16;                                                                       // share of the changing sunlight that goes into vapour in the valley, and °C by which the year's mean would fall if all of it did: both fitted to the size of the inland records' years
+  const swingOf = T => Math.max(...T) - Math.min(...T), warmest = T => T.indexOf(Math.max(...T)), coolest = T => T.indexOf(Math.min(...T));
+  /* San Francisco's twelve months: the record, with sea air traded for the valley's air, month by month */
+  const sfYear = p => { const now = seaYear(), sea = seaYear(p.layer), w = seaShare(PLACES.sf.x), s = offSea(p.turn); return PLACES.sf.T.map((T, m) => T + w * (s * sea[m] - now[m] + (1 - s) * PLACES.sac.T[m])); };
+  const NOWSWING = swingOf(PLACES.sf.T), pacificGap = p => swingOf(sfYear(p)) - NOWSWING;                  // °C: 6.0 between the warmest and the coolest month now
+  const pacificAnswer = p => { const d = pacificGap(p); return d > 1.5 ? 'apart' : d < -1.5 ? 'closer' : 'same'; };
+  const LAYERS = [5, 10, 20, 50, 100, 200], pacificClear = p => Math.abs(Math.abs(pacificGap(p)) - 1.5) > 0.25, askTurn = p => nudge(p, 'turn', span(0, 180, 15), pacificClear);
+  const yearDone = months => months >= 12 - 1e-6;
+
+  /* ============================================================
+     TOGETHER — p: { card, wind, cold, mountains, high } (true = as it really is)
+     wind: the wind off the sea; cold: cold water along the coast; mountains: the Sierra and the ranges behind it;
+     high: the dry sinking air that shuts storms out every summer
+     ============================================================ */
+  const SWITCHES = ['wind', 'cold', 'mountains', 'high'], ALLON = { wind: true, cold: true, mountains: true, high: true }, HILLS = 300, FROMSOUTH = 0.1;      // m: mountains worn down to hills; share of the rain that would still come with no sea wind, from the south in summer (estimate)
+  const vapourShare = mm => 0.3 * (1 - Math.exp(-mm / 400));                                              // share of the sunlight's extra heat that goes into vapour, by a year's rain (estimate)
+  const climate = (k, p = ALLON) => keep('c' + k + SWITCHES.map(s => p[s] === false ? 0 : 1), () => {
+    const P = PLACES[k], w = seaShare(P.x), on = s => p[s] !== false, wet = on('mountains') ? 1 : stormAt({ crest: HILLS, far: true }, P.x).rain / stormAt({ far: true }, P.x).rain, winter = (P.rain[10] + P.rain[11] + P.rain[0] + P.rain[1] + P.rain[2]) / 5;
+    const rain = P.rain.map(r => (on('high') ? r : Math.max(r, winter)) * wet * (on('wind') ? 1 : FROMSOUTH)), year = sum(rain), z = on('mountains') ? P.z : Math.min(P.z, lineZ(P.x, { crest: HILLS }));
+    const land = P.x < 125 ? PLACES.sac.T : P.T, mean = sum(land) / 12, de = Math.max(0, vapourShare(year) - vapourShare(sum(P.rain))), e = MOISTLOSS * (k === 'dv' ? 0 : 1);      // more rain: more heat goes into vapour, so the land's year is cooler and flatter. Less rain is not counted: the land would dry and grow hotter still
+    const T = P.T.map((T, m) => { const L = land[m] - COOL * de - (land[m] - mean) * de / (1 - e), sea = on('cold') ? BUOY[m] : WARMSEA[m], s = on('wind') ? w : 0; return T - w * BUOY[m] - (1 - w) * land[m] + s * sea + (1 - s) * L + USUAL * (P.z - z) / 1000; });
+    return { T, rain, year, z, swing: swingOf(T), warmest: warmest(T), coolest: coolest(T) };
+  });
+  const cardOf = k => { const c = climate(k); return { warmest: MONTHS[c.warmest], coolest: MONTHS[c.coolest], hot: PLACES[k].T[c.warmest], cold: PLACES[k].T[c.coolest], swing: c.swing, rain: c.year }; };
+  const cardAnswer = p => KEYS[p.card - 1], hang = (p, pin) => pin === cardAnswer(p), hungDone = right => right >= KEYS.length;      // cards 1 to 5
+  /* what a switch (or several) does to a place: the biggest change of any month, °C with its sign, and mm of rain a year */
+  const change = (k, p) => { const a = climate(k), b = climate(k, p), d = b.T.map((T, m) => T - a.T[m]), i = d.reduce((j, v, m) => Math.abs(v) > Math.abs(d[j]) ? m : j, 0); return { T: d[i], month: i, rain: b.year - a.year, swing: b.swing - a.swing, times: b.year / a.year }; };
+  const off = s => Object.assign({}, ALLON, { [s]: false }), biggest = (k, what) => SWITCHES.slice().sort((a, b) => Math.abs(change(k, off(b))[what]) - Math.abs(change(k, off(a))[what]))[0];      // which one switch changes this place most: what = 'T' or 'rain'
+  /* for the picture: snow lying (mm of water in it) at a height on the west slope, and how green the low hills are (0-1), at the end of each month */
+  const snowYear = (z, p = ALLON) => keep('w' + z + SWITCHES.map(s => p[s] === false ? 0 : 1), () => { const C = climate('blue', p), more = rows([[0, 0.3], [1608, 1], [2350, 0.78], [2800, 0.45], [4000, 0.45]], z); let s = 0; const o = []; for (let y = 0; y < 3; y++) for (let i = 0; i < 12; i++) { const T = C.T[i] - USUAL * (z - C.z) / 1000, share = clamp((4 - T) / 5, 0, 1); s = Math.max(0, s + C.rain[i] * more * share - 2.5 * 30 * Math.max(0, T + 1)); if (y === 2) o[i] = s; } return o; });      // the storm days of a month are its cold ones; 2.5 mm melts a day for each °C (estimates)
+  const greenYear = (k, p = ALLON) => keep('g' + k + SWITCHES.map(s => p[s] === false ? 0 : 1), () => { const C = climate(k, p), P = PLACES[k], cap = 120; let w = 0, g = 0; const o = []; for (let y = 0; y < 3; y++) for (let i = 0; i < 12; i++) { const thirst = 0.0023 * daySun(P.lat, MID[i]) * DAY / LV * Math.max(0, C.T[i] + 17.8) * Math.sqrt(Math.max(1, P.hi[i] - P.lo[i])) * 30, use = Math.min(w + C.rain[i], thirst); w = clamp(w + C.rain[i] - use, 0, cap); g = clamp(0.4 * g + 0.6 * use / thirst, 0, 1); if (y === 2) o[i] = g; } return o; });      // plants drink what the soil has; thirst by Hargreaves' rule (textbook)
+  const wrapYear = (a, m) => wrap(a, m);                                                                  // a value between months, for the running year

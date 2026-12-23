@@ -199,3 +199,16 @@ Lessons of 23 December (lead):
   often give the answer. Every tab should own at least one step and one problem.
 - On a fast clock a day-and-night scene can flash several times a second: hold one steady light instead.
 - Work done ahead for a graph runs in slices of a few milliseconds, never all in one step.
+
+What took the three labs of Unit 8A from 5s and 6s to 9s in four or five rounds:
+- **Play before the critic does.** A helper in the role of a teacher played each new lab and listed 33 to 40 faults; all but a few were
+  mended before the first score. The first scores were still 5 to 8, so this does not replace a critic.
+- **Keep the same critic for all rounds of a lab**, and give it every change made since it last looked, also those it did not ask for.
+- **Mend the cause, then look for its relatives.** Most faults of rounds 2 to 4 were made by the repairs before: a slope written on a level line,
+  two true options, a headline against its meters. One function now feeds label, readout, headline, question and answer.
+- **Turn each fault of science into a sweep**, not one example: 27,783 legs of a graph, every setting of the van, seven aims of a throw.
+  A sweep finds the corner that a critic would find next.
+- **Two things to compare get a strip each**: one scene, two or three cameras, one above the other. This ended "one car hides the other".
+- **Look at the middle and the end of every run**, at 1500, 1280 and 390 px, not only the start. The contact sheets show the start; the faults sit at the end.
+- **On a phone, write small captions on the picture** (canvas text at 11 px or more); words painted on an object 50 px wide are a blur.
+- **One heavy browser check at a time.** Three "not deterministic" failures were only a busy machine.
