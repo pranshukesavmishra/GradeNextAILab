@@ -3,7 +3,12 @@
    how fast the machine is. */
 import { chromium } from 'playwright'; import fs from 'fs';
 export const GLARGS = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'];
-export const launch = () => chromium.launch({ executablePath: '/opt/pw-browsers/chromium', args: GLARGS });
+/* labs ask for a prediction before they run; a check has none to give (pageshot shows the question) */
+export const launch = async ask => {
+  const b = await chromium.launch({ executablePath: '/opt/pw-browsers/chromium', args: GLARGS }), make = b.newPage.bind(b);
+  if (!ask) b.newPage = async o => { const p = await make(o); await p.addInitScript(() => { window.__NO_ASK = true; }); return p; };
+  return b;
+};
 export function preview() {
   const f = '_preview-' + process.pid + '.html';
   fs.writeFileSync(f, '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body>' + fs.readFileSync('index.html', 'utf8') + '</body></html>');

@@ -97,6 +97,9 @@
       const im = x.getImageData(0, 0, w, h), d = im.data, t = new Float32Array(w * h * 3), blur = (rad, hor) => { const n = hor ? w : h, m = hor ? h : w, line = new Float32Array(n); for (let c = 0; c < 3; c++) for (let j = 0; j < m; j++) { const ix = i => (hor ? j * w + i : i * w + j) * 3 + c, gi = i => hor ? (i + n) % n : clamp(i, 0, n - 1); let s = 0; for (let i = -rad; i <= rad; i++) s += t[ix(gi(i))]; for (let i = 0; i < n; i++) { line[i] = s / (2 * rad + 1); s += t[ix(gi(i + rad + 1))] - t[ix(gi(i - rad))]; } for (let i = 0; i < n; i++) t[ix(i)] = line[i]; } };
       for (let i = 0; i < w * h; i++) for (let c = 0; c < 3; c++) t[i * 3 + c] = d[i * 4 + c]; for (let k = 0; k < 3; k++) { blur(4, true); blur(4, false); } for (let i = 0; i < w * h; i++) for (let c = 0; c < 3; c++) d[i * 4 + c] = t[i * 3 + c]; x.putImageData(im, 0, 0);
     }),
+    /* skin: blotches of warmer and paler colour, and the fine lines that cross it */
+    skin: () => canvasTex('skin', 512, 512, (x, w, h, r) => { x.fillStyle = '#FFFFFF'; x.fillRect(0, 0, w, h); for (let i = 0; i < 260; i++) { const u = r() * w, v = r() * h, k = 14 + r() * 46, g = x.createRadialGradient(u, v, 0, u, v, k), c = r() < 0.55 ? '214,120,104' : '255,236,214'; g.addColorStop(0, `rgba(${c},.16)`); g.addColorStop(1, `rgba(${c},0)`); x.fillStyle = g; x.fillRect(u - k, v - k, 2 * k, 2 * k); } speckle(x, w, h, r, 2600, ['#E3A893', '#C98672'], 0.16, 1.6); }),
+    skinBump: () => canvasTex('skinBump', 512, 512, (x, w, h, r) => { x.fillStyle = '#8A8A8A'; x.fillRect(0, 0, w, h); for (let i = 0; i < 2600; i++) { const u = r() * w, v = r() * h, a = (r() < 0.5 ? 0.6 : -0.6) + (r() - 0.5) * 0.5, l = 5 + r() * 12; x.strokeStyle = r() < 0.6 ? 'rgba(60,60,60,.30)' : 'rgba(190,190,190,.22)'; x.lineWidth = 0.7 + r() * 0.8; x.beginPath(); x.moveTo(u, v); x.lineTo(u + Math.cos(a) * l, v + Math.sin(a) * l); x.stroke(); } }, { srgb: false }),
     laminate: () => canvasTex('laminate', 512, 512, (x, w, h, r) => { x.fillStyle = '#C3C8CA'; x.fillRect(0, 0, w, h); speckle(x, w, h, r, 6000, ['#D3D7D8', '#AEB4B7', '#B9BFC1'], 0.35, 1.8); }),
     puff: () => canvasTex('puff', 64, 64, (x) => { const g = x.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, 'rgba(255,255,255,.9)'); g.addColorStop(0.45, 'rgba(255,255,255,.35)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); })
   };
@@ -144,7 +147,7 @@
     soil: () => ({ color: '#FFFFFF', map: TEX.soil(), roughness: 1, bumpMap: TEX.soil(), bumpScale: 2 }),
     stone: () => ({ color: '#FFFFFF', map: TEX.stone(), roughness: 0.92, bumpMap: TEX.stone(), bumpScale: 1.5 }),
     wax: () => ({ color: '#F2D9A0', roughness: 0.35, clearcoat: 0.5, sheen: 0.4 }),
-    skin: () => ({ color: '#D9A184', roughness: 0.55, sheen: 0.5, sheenRoughness: 0.5, sheenColor: new T.Color('#FF9C86') }),
+    skin: () => ({ color: '#D9A184', map: TEX.skin(), bumpMap: TEX.skinBump(), bumpScale: 0.9, roughness: 0.66, sheen: 0.5, sheenRoughness: 0.5, sheenColor: new T.Color('#FF9C86') }),
     tissue: () => ({ color: '#C8564E', roughness: 0.38, clearcoat: 0.6, clearcoatRoughness: 0.25 }),
     leaf: () => ({ color: '#4F9A3C', roughness: 0.5, side: T.DoubleSide, sheen: 0.4, sheenColor: new T.Color('#C4F08A') })
   };
@@ -216,7 +219,7 @@
       o = o || {}; const c = document.createElement('canvas'); c.width = o.px || 512; c.height = Math.round(c.width * h / w);
       const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8;
       const m = o.lit === false ? new T.MeshPhysicalMaterial({ map: t, roughness: o.rough == null ? 0.7 : o.rough, transparent: !!o.clear, side: o.side || T.FrontSide }) : new T.MeshBasicMaterial({ map: t, toneMapped: false, transparent: !!o.clear, side: o.side || T.FrontSide });
-      const s = put(new T.Mesh(new T.PlaneGeometry(w, h), m), Object.assign({ cast: false }, o)); let last;
+      const s = put(new T.Mesh(new T.PlaneGeometry(w, h), m), Object.assign({ cast: false }, o)); let last; s.userData.lit = o.lit !== false;   // a lit display stays readable in the thermal view
       s.paint = (key, fn) => { if (key === last) return; last = key; const x = c.getContext('2d'); x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, c.width, c.height); fn(x, c.width, c.height); t.needsUpdate = true; };
       sc.trash.push(t); return s;
     };
@@ -356,7 +359,7 @@
       const b = K.group({ in: g, at: [0, 0, h * 0.5 + 0.004] }); b.rotation.x = -o.tilt;
       K.box([w, d * 0.55, h], 'plastic', { in: b, m: { color: o.body, roughness: 0.5 }, bevel: h * 0.09 }); K.box([w * 0.9, 0.003, h * 0.66], 'plastic', { in: b, at: [0, -d * 0.275, h * 0.08], m: { color: '#171B22', roughness: 0.25 }, bevel: 0.0012 });
       const s = K.screen(w * 0.82, h * 0.56, { in: b, at: [0, -d * 0.275 - 0.0019, h * 0.08], rot: [Math.PI / 2, 0, 0], px: 512 });
-      const st = K.screen(w * 0.8, h * 0.13, { in: b, at: [0, -d * 0.275 - 0.0004, -h * 0.36], rot: [Math.PI / 2, 0, 0], px: 512, lit: false, clear: true }); st.paint(title, (x, W, H) => { x.fillStyle = '#39424F'; x.font = '700 ' + H * 0.8 + 'px "IBM Plex Sans",sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(title, W / 2, H * 0.55, W * 0.96); });
+      const st = K.screen(w * 0.8, h * 0.19, { in: b, at: [0, -d * 0.275 - 0.0004, -h * 0.36], rot: [Math.PI / 2, 0, 0], px: 512, lit: false, clear: true }); st.paint(title, (x, W, H) => { x.fillStyle = '#39424F'; x.font = '700 ' + H * 0.8 + 'px "IBM Plex Sans",sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(title, W / 2, H * 0.55, W * 0.96); });
       K.contact(w * 0.62, { in: g }); K.keep(b, w, d * 0.6, h);
       g.show = (v, u, col, sub) => s.paint(v + '|' + u + '|' + col + '|' + sub, (x, W, H) => { const gr = x.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, '#07110F'); gr.addColorStop(1, '#0C1A17'); x.fillStyle = gr; x.fillRect(0, 0, W, H); x.fillStyle = col || '#7CF0B0'; x.shadowColor = col || '#7CF0B0'; x.shadowBlur = 14; x.textBaseline = 'alphabetic'; x.textAlign = 'right'; x.font = '600 ' + H * 0.58 + 'px "IBM Plex Mono",monospace'; x.fillText(v, W * 0.80, H * (sub ? 0.62 : 0.70), W * 0.72); x.font = '500 ' + H * 0.24 + 'px "IBM Plex Mono",monospace'; x.textAlign = 'left'; x.fillText(u || '', W * 0.825, H * (sub ? 0.62 : 0.70), W * 0.16); if (sub) { x.globalAlpha = 0.75; x.font = '500 ' + H * 0.17 + 'px "IBM Plex Mono",monospace'; x.fillText(sub, W * 0.06, H * 0.9, W * 0.88); } });
       return g;
@@ -365,7 +368,7 @@
     K.thermometer = (len, o) => { o = o || {}; const g = K.group(o); if (o.dir) g.quaternion.setFromUnitVectors(Z(), V(o.dir).normalize()); const r = o.r || 0.0032; K.lathe([[0, 0], [r * 0.7, 0.0008], [r, r], [r, len - r], [r * 0.6, len], [0, len]], 'glass', { in: g, order: 4, m: { opacity: 0.16 } }); K.sphere(r * 0.78, 'gloss', { in: g, at: [0, 0, r], m: { color: '#D2202C' } }); const c = K.cyl(r * 0.3, 1, 'gloss', { in: g, at: [0, 0, r], bevel: 0, m: { color: '#D2202C' } }); K.plane(r * 0.9, len * 0.82, 'paper', { in: g, at: [0, r * 0.35, len * 0.54], rot: [Math.PI / 2, 0, 0], m: { color: '#FFFFFF' }, cast: false }); g.read = (t, lo, hi) => { c.scale.z = len * (0.13 + 0.78 * clamp((t - lo) / (hi - lo), 0, 1)); }; g.read(20, 0, 100); return g; };
     K.probe = (tip, dir, len, o) => { const u = V(dir).normalize(), at = k => [tip[0] + u.x * k, tip[1] + u.y * k, tip[2] + u.z * k]; K.rod(tip, at(len * 0.72), 0.0014, 'chrome', o); K.rod(at(len * 0.72), at(len), 0.0042, 'plastic', Object.assign({ m: { color: (o && o.handle) || '#20262F' } }, o)); return at(len); };
     K.cable = (pts, colour, o) => K.tube(pts, (o && o.r) || 0.0018, 'rubber', Object.assign({ m: { color: colour || '#1C2026', roughness: 0.6 } }, o));
-    K.ruler = (len, o) => { o = o || {}; const w = 0.028, g = K.group(o); K.box([len, w, 0.003], 'wood', { in: g, at: [len / 2, 0, 0.0015], bevel: 0.0006 }); const s = K.screen(len, w, { in: g, at: [len / 2, 0, 0.0032], px: Math.min(4096, Math.round(len * 100 * 60)), lit: false, clear: true }); s.paint('r', (x, W, H) => { const cm = W / (len * 100); x.fillStyle = '#23180C'; x.textAlign = 'center'; x.textBaseline = 'top'; x.font = '600 ' + H * 0.3 + 'px "IBM Plex Sans",sans-serif'; for (let i = 0; i <= len * 1000 + 1e-6; i++) { const u = i / 10 * cm, L = i % 10 === 0 ? 0.42 : i % 5 === 0 ? 0.3 : 0.18; x.fillRect(u - (i % 10 ? 0.6 : 1.1), 0, i % 10 ? 1.2 : 2.2, H * L); if (i % 10 === 0 && i > 0 && i < len * 1000 - 5) x.fillText(String(i / 10), u, H * 0.5); } }); return g; };
+    K.ruler = (len, o) => { o = o || {}; const w = 0.028, g = K.group(o); K.box([len, w, 0.003], 'wood', { in: g, at: [len / 2, 0, 0.0015], bevel: 0.0006 }); const s = K.screen(len, w, { in: g, at: [len / 2, 0, 0.0032], px: Math.min(4096, Math.round(len * 100 * 60)), lit: false, clear: true }); s.paint('r', (x, W, H) => { const cm = W / (len * 100); x.fillStyle = '#23180C'; x.textAlign = 'center'; x.textBaseline = 'top'; x.font = '600 ' + H * 0.3 + 'px "IBM Plex Sans",sans-serif'; const ev = o.every || (len > 0.35 ? 5 : 1); if (ev > 1) x.font = '700 ' + H * 0.44 + 'px "IBM Plex Sans",sans-serif'; for (let i = 0; i <= len * 1000 + 1e-6; i += ev > 1 ? 5 : 1) { const u = i / 10 * cm, L = i % (ev * 10) === 0 ? 0.42 : i % 10 === 0 ? 0.32 : i % 5 === 0 ? (ev > 1 ? 0.18 : 0.3) : 0.18; x.fillRect(u - (i % 10 ? 0.6 : 1.1), 0, i % 10 ? 1.2 : 2.2, H * L); if (i % (ev * 10) === 0 && i > 0 && i < len * 1000 - 5) x.fillText(String(i / 10), u, H * 0.48); } }); return g; };
     K.stand = (h, o) => { const g = K.group(o); K.box([0.10, 0.15, 0.012], 'castIron', { in: g, at: [0, 0.03, 0.006], bevel: 0.003 }); K.cyl(0.005, h, 'chrome', { in: g, at: [0, 0.08, 0.01] }); g.clamp = (z, reach) => { K.box([0.02, 0.024, 0.022], 'castIron', { in: g, at: [0, 0.08, z], bevel: 0.003 }); K.rod([0, 0.08, z], [0, 0.08 - reach, z], 0.004, 'chrome', { in: g }); return g; }; return g; };
     /* Bunsen burner; .flame(power 0–1, air 0–1): blue cone when the collar is open, yellow when shut */
     K.burner = o => {
@@ -410,11 +413,11 @@
   function irColour(u) { u = clamp(u, 0, 1); for (let i = 1; i < IRAMP.length; i++) if (u <= IRAMP[i][0]) { const a = IRAMP[i - 1], b = IRAMP[i]; return new T.Color(a[1]).lerp(new T.Color(b[1]), (u - a[0]) / (b[0] - a[0])); } return new T.Color(IRAMP[6][1]); }
   /* aim the camera so the box o.frame = [[x0,y0,z0],[x1,y1,z1]] fills the stage below the headline,
      whatever the screen's shape. Runs when the set-up or the shape of the stage changes, and never
-     again: after that the camera is the student's. o.view = { theta, phi } is the home angle. */
+     again: after that the camera is the student's. o.frameN is a tighter box for a phone. o.view = { theta, phi } is the home angle. */
   function fit(S, cam, o, r) {
     const id = (o.id || (S.p && S.p.setup) || '') + '|' + Math.round(Math.log(r.w / r.h) * 5); if (cam._fit === id) return; cam._fit = id;
     if (o.view) { cam.theta = o.view.theta; cam.phi = o.view.phi; }
-    const [a, b] = o.frame, P = []; for (let i = 0; i < 8; i++) P.push([i & 1 ? b[0] : a[0], i & 2 ? b[1] : a[1], i & 4 ? b[2] : a[2]]);
+    const [a, b] = r.w < 640 && o.frameN || o.frame, P = []; for (let i = 0; i < 8; i++) P.push([i & 1 ? b[0] : a[0], i & 2 ? b[1] : a[1], i & 4 ? b[2] : a[2]]);
     cam.target = [0, 1, 2].map(i => (a[i] + b[i]) / 2); const nar = r.w < 640, x0 = r.w * (nar ? 0.03 : 0.07), x1 = r.w - x0, y0 = (nar ? 62 : 66), y1 = r.h - (nar ? 26 : 40);
     cam.dist = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) * 2;
     for (let k = 0; k < 14; k++) {
@@ -448,13 +451,14 @@
     sc.scene.background = o.bg ? (sc.bg && sc.bgk === o.bg ? sc.bg : (sc.bgk = o.bg, sc.bg = new T.Color(o.bg))) : null;
     R.setViewport(0, 0, pw, ph); R.setScissor(0, 0, pw, ph); R.setScissorTest(true);
     const swap = [];
-    if (o.ir) { const tm = R.toneMapping; sc.scene.traverse(m => { if (!m.isMesh && !m.isSprite) return; if (m.isSprite) { swap.push([m, m.material, m.visible]); m.visible = false; return; } let n = m, t = null; while (n && t == null) { t = n.userData.temp; n = n.parent; } swap.push([m, m.material, m.visible]); if (m.material.transparent && t == null) { m.visible = false; return; } m.material = irMat(((typeof t === 'number' ? t : o.ir.room == null ? 20 : o.ir.room) - o.ir.lo) / (o.ir.hi - o.ir.lo), typeof t !== 'number'); }); R.render(sc.scene, C); swap.forEach(([m, mt, v]) => { m.material = mt; m.visible = v; }); R.toneMapping = tm; }
+    if (o.ir) { const tm = R.toneMapping; sc.scene.traverse(m => { if (!m.isMesh && !m.isSprite || m.userData.lit) return; if (m.isSprite) { swap.push([m, m.material, m.visible]); m.visible = false; return; } let n = m, t = null; while (n && t == null) { t = n.userData.temp; n = n.parent; } swap.push([m, m.material, m.visible]); if (m.material.transparent && t == null) { m.visible = false; return; } m.material = irMat(((typeof t === 'number' ? t : o.ir.room == null ? 20 : o.ir.room) - o.ir.lo) / (o.ir.hi - o.ir.lo), typeof t !== 'number'); }); R.render(sc.scene, C); swap.forEach(([m, mt, v]) => { m.material = mt; m.visible = v; }); R.toneMapping = tm; }
     else R.render(sc.scene, C);
     ctx.drawImage(cv, 0, cv.height - ph, pw, ph, r.x, r.y, r.w, r.h);
     sc.held = []; if (o.ir) {                                     // the camera's colour scale, which the labels then keep off
-      const h = Math.min(170, r.h * 0.38), x = r.x + r.w - 26, y = r.y + ((window.KITMS && window.KITMS.HDR) || 52) + 20; ctx.save(); ctx.fillStyle = 'rgba(9,13,23,.8)'; ctx.beginPath(); ctx.roundRect(x - 60, y - 13, 78, h + 26, 8); ctx.fill();
-      for (let i = 0; i < h; i++) { ctx.fillStyle = '#' + irColour(1 - i / h).getHexString(); ctx.fillRect(x, y + i, 11, 1.5); }
-      ctx.fillStyle = '#E7EDFB'; ctx.font = '600 11.5px "IBM Plex Sans",sans-serif'; ctx.textAlign = 'right'; ctx.textBaseline = 'middle'; [0, 0.5, 1].forEach(u => ctx.fillText((o.ir.hi + (o.ir.lo - o.ir.hi) * u).toFixed(0) + ' °C', x - 6, y + u * h)); ctx.restore(); sc.held.push({ x: x - 60, y: y - 13, w: 78, h: h + 26 });
+      // a thin strip under the header, on every size of stage: it must never cover the apparatus
+      const w = Math.min(270, r.w - 24), x = r.x + r.w - w - 12, y = r.y + ((window.KITMS && window.KITMS.HDR) || 52) + 6; ctx.save(); ctx.fillStyle = 'rgba(9,13,23,.82)'; ctx.beginPath(); ctx.roundRect(x, y, w, 30, 7); ctx.fill();
+      for (let i = 0; i < w - 20; i++) { ctx.fillStyle = '#' + irColour(i / (w - 20)).getHexString(); ctx.fillRect(x + 10 + i, y + 6, 1.5, 7); }
+      ctx.fillStyle = '#E7EDFB'; ctx.font = '600 11px "IBM Plex Sans",sans-serif'; ctx.textBaseline = 'middle'; [['left', 0], ['center', 0.5], ['right', 1]].forEach(([al, u]) => { ctx.textAlign = al; ctx.fillText((o.ir.lo + (o.ir.hi - o.ir.lo) * u).toFixed(0) + ' °C', x + 10 + (w - 20) * u, y + 21.5); }); ctx.restore(); sc.held.push({ x, y, w, h: 30 });
     }
   }
   /* a world point on the stage, after draw(): { x, y, s (pixels per metre), ok } */
@@ -464,7 +468,7 @@
      list: [{ at: [x,y,z] | xy: [x,y], text, sub?, colour?, r? (px radius to clear), side? 'l'|'r'|'t'|'b' }]
      avoid: rectangles { x, y, w, h } the labels must not enter (cards, the header).
      Tries places round each point, nearest first, and takes the first that is free of every other
-     label, every anchor and every kept-out rectangle; a label with no free place is left out. */
+     label, every anchor and every kept-out rectangle; a label with no free place becomes a number on the stage and a line in the key under it. */
   function labels(g, S, list, o) {
     if (g.labels === false) return; o = o || {}; const ctx = g.ctx, r = o.rect || { x: 0, y: 0, w: g.w, h: g.h }, nar = g.w < 640, fs = nar ? 11 : 12.5;
     const taken = (o.avoid || []).slice(), soft = [], out = [], sc = S._gl3; ctx.save();
@@ -473,7 +477,16 @@
     const L = list.filter(l => l && l.text).map(l => { const q = l.xy ? { ok: true, x: l.xy[0], y: l.xy[1] } : at(S, l.at, o.cam); return { l, q }; }).filter(a => a.q.ok && a.q.x > r.x - 5 && a.q.x < r.x + r.w + 5 && a.q.y > r.y - 5 && a.q.y < r.y + r.h + 5);
     const hit = (b, a) => b.x < a.x + a.w && b.x + b.w > a.x && b.y < a.y + a.h && b.y + b.h > a.y;
     L.forEach(a => { a.dot = { x: a.q.x - 5, y: a.q.y - 5, w: 10, h: 10 }; });
+    /* a tidy column: labels marked col stand one under another beside the rightmost of their points, in the order
+       of the points, each on its own pointer. For rows of rods, layers, shelves. */
+    { const C = L.filter(a => a.l.col).sort((a, b) => a.q.y - b.q.y); if (C.length) {
+      ctx.font = '600 ' + fs + 'px "IBM Plex Sans",sans-serif'; C.forEach(a => { a.w = ctx.measureText(a.l.text).width + 16; }); const h = fs + 8, wm = Math.max(...C.map(a => a.w)), x = Math.max(...C.map(a => a.q.x)) + 24, y0 = r.y + ((window.KITMS && window.KITMS.HDR) || 52) + 6, y1 = r.y + r.h - (nar ? 46 : 32), tall = C.length * (h + 4);
+      if (x + wm < r.x + r.w - 4 && tall < y1 - y0) { let y = clamp(C.reduce((t, a) => t + a.q.y, 0) / C.length - tall / 2, y0, y1 - tall); C.forEach(a => { const b = { x, y, w: a.w, h }; y += h + 4; a.set = true; taken.push(b); out.push([a, b]); }); }
+      else if (g.missed) {                                   // no room for the names: a column of numbers, named under the stage
+        const x2 = Math.min(x - 6, r.x + r.w - 14), hh = 19, t2 = C.length * hh; let y = clamp(C.reduce((t, a) => t + a.q.y, 0) / C.length - t2 / 2 + hh / 2, y0 + hh / 2, y1 - t2); C.forEach(a => { a.set = true; taken.push({ x: x2 - 10, y: y - 10, w: 20, h: 20 }); g.missed.push({ n: g.missed.length + 1, x: x2, y, fx: a.q.x, fy: a.q.y, text: a.l.text, sub: a.l.sub }); y += hh; });
+      } } }
     L.forEach(a => {
+      if (a.set) return;
       ctx.font = '600 ' + fs + 'px "IBM Plex Sans",sans-serif'; const w1 = ctx.measureText(a.l.text).width; let w2 = 0; if (a.l.sub) { ctx.font = '500 ' + (fs - 1.5) + 'px "IBM Plex Sans",sans-serif'; w2 = ctx.measureText(a.l.sub).width; }
       const w = Math.max(w1, w2) + 16, h = a.l.sub ? fs * 2.5 + 7 : fs + 10, cx = r.x + r.w / 2, cy = r.y + r.h / 2;
       const pref = a.l.side ? { l: Math.PI, r: 0, t: -Math.PI / 2, b: Math.PI / 2 }[a.l.side] : Math.atan2(a.q.y - cy, a.q.x - cx);
@@ -487,9 +500,11 @@
         { const tx = clamp(a.q.x, b.x + 6, b.x + w - 6), ty = clamp(a.q.y, b.y, b.y + h), inn = (t, x, y) => x > t.x && x < t.x + t.w && y > t.y && y < t.y + t.h; let cross = false; for (let i = 1; i < 12 && !cross; i++) { const x = a.q.x + (tx - a.q.x) * i / 12, y = a.q.y + (ty - a.q.y) * i / 12; cross = kept.some(t => inn(t, x, y) && !inn(t, a.q.x, a.q.y)) || out.some(o2 => inn(o2[1], x, y)); } if (cross) continue; }   // its pointer may not cross an instrument or a label
         best = b; break; } if (best) break; } }
       if (best) { taken.push(best); out.push([a, best]); }
+      else if (g.missed) g.missed.push({ n: g.missed.length + 1, x: a.q.x, y: a.q.y, text: a.l.text, sub: a.l.sub });   // numbered here, named under the stage
     });
     out.forEach(([a, b]) => { const c = a.l.colour || '#E7EDFB', tx = clamp(a.q.x, b.x + 6, b.x + b.w - 6), ty = clamp(a.q.y, b.y, b.y + b.h); ctx.strokeStyle = 'rgba(5,8,15,.6)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(a.q.x, a.q.y); ctx.lineTo(tx, ty); ctx.stroke(); ctx.strokeStyle = c; ctx.lineWidth = 1.2; ctx.stroke(); ctx.fillStyle = c; ctx.beginPath(); ctx.arc(a.q.x, a.q.y, 2.6, 0, TAU); ctx.fill(); });
     out.forEach(([a, b]) => { const c = a.l.colour || '#E7EDFB'; ctx.fillStyle = 'rgba(9,13,23,.86)'; ctx.strokeStyle = 'rgba(150,170,210,.28)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.roundRect(b.x, b.y, b.w, b.h, 6); ctx.fill(); ctx.stroke(); ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillStyle = c; ctx.font = '600 ' + fs + 'px "IBM Plex Sans",sans-serif'; ctx.fillText(a.l.text, b.x + 8, b.y + (a.l.sub ? fs * 0.5 + 6 : b.h / 2 + 0.5)); if (a.l.sub) { ctx.fillStyle = '#A9B6D3'; ctx.font = '500 ' + (fs - 1.5) + 'px "IBM Plex Sans",sans-serif'; ctx.fillText(a.l.sub, b.x + 8, b.y + b.h - fs * 0.5 - 5); } });
+    (g.missed || []).forEach(k => { if (k.drawn) return; k.drawn = true; if (k.fx != null) { ctx.strokeStyle = '#E7EDFB'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(k.fx, k.fy); ctx.lineTo(k.x - 8, k.y); ctx.stroke(); } ctx.beginPath(); ctx.arc(k.x, k.y, 8.5, 0, TAU); ctx.fillStyle = 'rgba(9,13,23,.9)'; ctx.fill(); ctx.strokeStyle = '#E7EDFB'; ctx.lineWidth = 1.3; ctx.stroke(); ctx.fillStyle = '#FFFFFF'; ctx.font = '700 10.5px "IBM Plex Sans",sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(k.n, k.x, k.y + 0.5); });
     ctx.restore(); return out.length;
   }
   /* a grab ring the student can see: draws it and registers the engine handle */
