@@ -40,7 +40,7 @@ describe("6C-1 The Energy Chain Bench — the models", () => {
   it("accounts for every joule of the hand crank: put to use or gone as warmth, and never gives back more than was stored", () => {
     Object.keys(N.DEVS).forEach((d) => [1, 20, 60].forEach((n) => { const r = N.crankRun(d, n); expect(r.use + r.warm).toBeCloseTo(r.E, 9); expect(r.back).toBeLessThanOrEqual(r.use); expect(r.warm).toBeGreaterThan(0); }));
     expect(N.crankRun("lift", 20).rise).toBeCloseTo(0.285, 3);                           // 14 J raises 5 kg by 0.285 m
-    expect(N.crankRun("lamp", 20).back).toBe(0);
+    expect(N.crankRun("lamp", 20).back).toBe(0); expect(N.crankRun("cell", 20).back).toBeCloseTo(40 * 0.7 * 0.9 * 0.9 * 0.7, 0);      // out through the generator, in and out of the battery, back through the motor
   });
 
   it("drives the nail twice as far from twice the height or with twice the weight, and four times as far from twice the stretch", () => {
@@ -57,6 +57,17 @@ describe("6C-1 The Energy Chain Bench — the models", () => {
     expect(back({ sail: 0.03 })).toBeGreaterThan(4);
     for (const x0 of [0.2, 0.8]) for (const sail of [0, 0.09]) for (const brake of [0, 6]) expect(back({ sail, brake, x0 }) + (x0 - 0.6) * 1000).toBeGreaterThan(0);
     expect(N.ballRun({ x0: 0.6, tEnd: 3 }).turns[1].t).toBeCloseTo(2 * Math.PI * Math.sqrt(1.6 / 9.81), 0);      // 2.54 s, a little longer for a wide swing
+  });
+
+  it("takes the energy that breaks the glass from the ball, and only when a push carries the ball that far", () => {
+    const run = (o: P) => N.ballRun({ x0: 0.6, tEnd: 30, glass: true, ...o }) as unknown as { rows: Row[]; E0: number; hit: number | null };
+    expect(run({}).hit).toBeNull(); expect(run({ x0: 0.8 }).hit).toBeNull();
+    [0.3, 0.5].forEach((push) => { const R = run({ push }), end = R.rows[R.rows.length - 1]; expect(R.hit).toBeGreaterThan(2); expect(R.hit).toBeLessThan(3); expect(end.Qg).toBeGreaterThan(0); expect(end.Qg).toBeLessThanOrEqual(0.15); R.rows.forEach((r) => expect(Math.abs((r.KE + r.PE + r.Qa + r.Qb + r.Qp + r.Qg) / R.E0 - 1)).toBeLessThan(1e-3)); });
+  });
+
+  it("warms the charger's case to a temperature a hand can judge, and lets it cool as the charging tapers", () => {
+    const run = (charger: string, W: number) => O.phoneRun({ W, cap: 15, charger }) as unknown as { rows: Row[]; Tpk: number };
+    [["old", 20], ["std", 20], ["std", 25], ["gan", 25], ["gan", 5]].forEach(([c, w]) => { const R = run(c as string, w as number); expect(R.Tpk).toBeGreaterThan(21); expect(R.Tpk).toBeLessThan(65); expect(R.rows[R.rows.length - 1].Tc).toBeLessThan(R.Tpk); });
   });
 
   it("keeps the ball's energy account for 30 s with sail, brake and push: movement + height + warmth = the start, within 0.1 %", () => {
@@ -96,8 +107,8 @@ describe("6C-1 The Energy Chain Bench — the models", () => {
     const ans = (setup: string, o: P) => { const S = { p: { ...Q.BASE(), setup, ...o } }, E = Q.PREDICT[setup], a = E.answer(S), L = typeof E.options === "function" ? E.options(S) : E.options; expect(L.map((q) => q.v)).toContain(a); return a; };
     expect(["lamp", "buzzer", "fan", "plate"].map((dev) => ans("forms", { dev }))).toEqual(["none", "none", "none", "none"]);
     expect(["lift", "cell"].map((dev) => ans("forms", { dev }))).toEqual(["some", "some"]);
-    expect([ans("kinetic", {}), ans("kinetic", { v: 1.2, m: 0.6 }), ans("kinetic", { v: 1.2 }), ans("kinetic", { v: 0.8, m: 0.2 })]).toEqual(["more", "two", "same", "less"]);
-    expect([ans("potential", {}), ans("potential", { g: "moon" }), ans("potential", { h: 0.6, w: 2 })]).toEqual(["two", "less", "more"]);
+    expect([{}, { v: 1.2, m: 0.6 }, { v: 1.2 }, { v: 0.8, m: 0.2 }, { v: 1.2, m: 0.4 }, { v: 2.0 }].map((o) => ans("kinetic", o))).toEqual(["four", "two", "same", "less", "half", "three"]);
+    expect([{}, { g: "moon" }, { h: 0.5, w: 2 }, { h: 0.3 }, { way: "band", x: 0.1 }].map((o) => ans("potential", o))).toEqual(["two", "less", "four", "half", "two"]);
     expect([ans("chain", {}), ans("chain", { tilt: 20 }), ans("chain", { tilt: 25 }), ans("chain", { lamp: "filament", tilt: 0 })]).toEqual(["late", "yes", "late", "early"]);
     expect([ans("conserve", {}), ans("conserve", { push: 0.3 }), ans("conserve", { mag: "strong" }), ans("conserve", { push: 0.1 })]).toEqual(["just", "hit", "short", "just"]);
     for (const bm of [50, 110]) for (const bv of [3, 12]) for (const decel of [1, 6]) expect(ans("everyday", { bm, bv, decel })).toBe("brake");
