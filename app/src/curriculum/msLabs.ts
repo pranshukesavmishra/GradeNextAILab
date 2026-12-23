@@ -16,6 +16,7 @@ import { LABS_8C } from "./ms/g8c";
 import { LABS_8D } from "./ms/g8d";
 import { LABS_8E } from "./ms/g8e";
 import { LABS_8F } from "./ms/g8f";
+import { LABS_8F4 } from "./ms/g8f-4";
 
 /** One experiment a Smart Lab lab can be set up to run. */
 export interface MsSetup {
@@ -75,6 +76,7 @@ export const MS_LABS: MsLab[] = [
   ...LABS_8D,
   ...LABS_8E,
   ...LABS_8F,
+  ...LABS_8F4,
 ]
 
 /** A set-up that teaches a subtopic, with the lab it belongs to. */
