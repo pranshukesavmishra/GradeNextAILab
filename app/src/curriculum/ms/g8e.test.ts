@@ -400,4 +400,59 @@ describe("8E-2 Seasons — the models", () => {
       expect(String(val(q.ask, S) + val(q.why, S))).not.toMatch(/NaN|undefined|Infinity/);
     }
   });
+
+  const val = (f: Any, S: Any) => (typeof f === "function" ? f(S) : f);
+  const play = (S: Any, sec: number) => { for (let t = 0; t < sec; t += 0.05) L.step(S, 0.05); };
+  const label = (setup: string, S: Any) => { const Q = L.PREDICT[setup], a = val(Q.answer, S); return val(Q.options, S).find((o: Any) => o.v === a)?.label; };
+
+  it("gives the two pins an answer whose words are true at every pair of places and dates", () => {
+    const h = (S: string) => { const m = /(\d+)(½)?/.exec(S)!; return +m[1] + (m[2] ? 0.5 : 0); };
+    for (let lat = 0; lat <= 66; lat += 6) for (let south = -66; south <= 0; south += 6) for (const date of [0, 40, 60, 79, 100, 171, 240, 265, 300, 354]) {
+      const p = P({ setup: "hemispheres", lat, south, date }), S = { p }, a = L.pinOf(p, lat).light, b = L.pinOf(p, south).light, t = label("hemispheres", S);
+      expect(t).toBeTruthy();
+      if (/Nearly/.test(t)) expect(Math.abs(a - b)).toBeLessThan(0.5);
+      else if (/longer/.test(t)) expect(b - a).toBeGreaterThanOrEqual(0.5);
+      else if (/shorter/.test(t)) expect(a - b).toBeGreaterThanOrEqual(0.5);
+      else if (/About/.test(t)) near(b, 12, 0.5);
+      else if (/Over/.test(t)) expect(b).toBeGreaterThan(h(t));
+      else expect(b).toBeLessThan(h(t));
+    }
+  });
+
+  it("asks where the midnight Sun is only where it does not set, and finds it on the side away from the equator", () => {
+    const S = { p: P({ setup: "solstice", place: "utq", lat: 71.29, date: D.jun }) };
+    expect(L.upAll(S.p)).toBe(true);
+    expect(val(L.PREDICT.solstice.ask, S)).toMatch(/midnight/);
+    expect(label("solstice", S)).toMatch(/north/);
+    expect(label("solstice", { p: P({ setup: "solstice", lat: -71.29, date: D.dec }) })).toMatch(/south/);
+    expect(L.upAll(P({ setup: "solstice", lat: 34, date: D.jun }))).toBe(false);
+  });
+
+  it("asks of the real Earth in which month it is nearest, and the answer is January", () => {
+    const S = { p: P({}) };
+    expect(val(L.PREDICT.tilt.ask, S)).toMatch(/nearest/);
+    expect(label("tilt", S)).toBe("January");
+    expect(val(L.PREDICT.tilt.ask, { p: P({ lean: 0 }) })).toMatch(/How big will the gap/);
+  });
+
+  it("keeps a question, its answer and its reason once told, whatever the student changes next", () => {
+    for (const [setup, change] of [["angle", { date: D.jun }], ["hemispheres", { date: D.mar }], ["solstice", { lat: 10 }], ["model", { g0: 90, g1: 90, g2: 90, g3: 90 }]] as Any[]) {
+      const S: Any = { p: P({ setup, lamp: true }) }, Q = L.PREDICT[setup], say = () => [Q.ask, Q.answer, Q.why, Q.about].map((f) => val(f, S)).join("|");
+      L.setup(S);
+      play(S, 30);
+      expect(Q.done(S)).toBe(true);
+      const told = say();
+      Object.assign(S.p, change);
+      play(S, 1);
+      expect(say()).toBe(told);
+    }
+  });
+
+  it("asks a new question of a finished build: Sydney's longest day comes in December", () => {
+    const S = { p: P({ setup: "model", g0: 90, g1: 90, g2: 90, g3: 90 }) };
+    expect(val(L.PREDICT.model.ask, S)).toMatch(/Sydney/);
+    expect(label("model", S)).toBe("December");
+    const r = L.read(S.p).map((q: Any) => q.s);
+    expect(r[3]).toBe(Math.max(...r));
+  });
 });
