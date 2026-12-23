@@ -5,7 +5,6 @@ type P = Record<string, unknown>;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Fn = (...a: any[]) => any;
 
-
 describe("6F-2 Reading the Climate Record — the models", () => {
   const M = engine.InsightLab.models["g6f-climate-record"] as unknown as Record<string, Fn>;
   const all = { w_air: true, w_ocean: true, w_sea: true, w_ice: true, w_glacier: true, w_blossom: true };
@@ -140,8 +139,6 @@ describe("6F-2 — every prediction answered from its settings, at both ends of 
     }
   });
 });
-
-
 
 describe("6F-1 Earth's Energy Balance — the models", () => {
   const M = engine.InsightLab.models["g6f-energy-balance"] as unknown as Record<string, Fn> & { EG0: () => number };

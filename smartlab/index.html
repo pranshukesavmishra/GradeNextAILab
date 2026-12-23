@@ -101,6 +101,7 @@ table{border-collapse:collapse;}
 .rail-title{font-family:var(--mono);font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--text-2);}
 .rail-count{margin-left:auto;font-family:var(--mono);font-size:10px;color:var(--text-3);}
 .rail-chapter{display:flex;flex-direction:column;gap:3px;}
+.rail-all{align-self:flex-start;color:var(--text-2);}
 .rail-chapter-name{font-size:10.5px;color:var(--text-3);padding:0 0 2px 10px;
   border-left:1px solid var(--line);margin-left:3px;}
 .navbtn{display:flex;flex-direction:column;gap:2px;width:100%;text-align:left;
@@ -447,6 +448,9 @@ input[type=range]:hover::-webkit-slider-thumb{transform:scale(1.2);}
 .askbar + .stage{border-radius:0 !important;}
 .ask-q{margin:0;font-family:var(--sans);font-size:14.5px;line-height:1.45;color:var(--text);flex:1 1 280px;}
 .ask-was{flex-basis:100%;color:var(--text-2);}
+button.ask-was{display:block;width:100%;min-width:0;text-align:left;padding:0;border:0;background:none;font:inherit;font-size:13px;line-height:1.45;cursor:pointer;}
+button.ask-was:disabled{cursor:default;color:var(--text-2);opacity:1;}
+.ask-line{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 .ask-was + .ask-q{flex-basis:100%;}
 .ask-row{display:flex;flex-wrap:wrap;gap:7px;}
 .mbtn.ask-opt{font-size:13.5px !important;padding:8px 14px;border-radius:9px;color:var(--text);border:1px solid var(--accent);background:color-mix(in oklab,var(--accent) 16%,var(--ink-800));}
@@ -631,12 +635,16 @@ input[type=range]:hover::-webkit-slider-thumb{transform:scale(1.2);}
 <!-- end 8A -->
 
 <!-- unit 8B: art-g8b*.js first, then sims-g8b-N.js in lab order -->
+<script src="a3-g8b.js"></script>
+<script src="sims-g8b-1.js"></script>
 <!-- end 8B -->
 
 <!-- unit 8C: art-g8c*.js first, then sims-g8c-N.js in lab order -->
 <!-- end 8C -->
 
-<!-- unit 8D: art-g8d*.js first, then sims-g8d-N.js in lab order -->
+<!-- unit 8D: a3-g8d.js first, then sims-g8d-N.js in lab order -->
+<script src="a3-g8d.js"></script>
+<script src="sims-g8d-1.js"></script>
 <!-- end 8D -->
 
 <!-- unit 8E: art-g8e*.js first, then sims-g8e-N.js in lab order -->

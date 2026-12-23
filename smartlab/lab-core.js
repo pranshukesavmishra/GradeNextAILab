@@ -575,6 +575,9 @@ window.InsightLab = (function () {
     if (VIEW.level === 'ms') return gs.some(g => g <= 8);
     return true;
   }
+  /* a plain link straight to a lab (no ?grade, no ?level) is that lab's grade: a Grade 6 student is not met by a list that
+     begins with Class 11 physics. The list offers the way back to every grade */
+  function viewOf(def) { const g = gradesOf(def); VIEW.grade = g.every(x => x <= 8) ? g[0] : null; VIEW.level = VIEW.grade ? null : 'hs'; VIEW.auto = true; }
   // Never an empty rail: a filter that matches nothing falls back to every lab.
   function visibleSims() { const v = sims.filter(inView); return v.length ? v : sims; }
   /* The address is #<labId> or #<labId>/<setup>: a middle-school lab is a bench
@@ -661,7 +664,7 @@ window.InsightLab = (function () {
       list.forEach(s => {
         const b = el('button', 'navbtn');
         b.style.setProperty('--nav', 'var(--' + sub.color + ')');
-        b.innerHTML = '<strong>' + s.name + '</strong>' + (s.weight ? '<em>' + s.weight + '</em>' : '');
+        b.innerHTML = '<strong>' + s.name + '</strong>';      // `weight` is a planner's word ("unit anchor", "core model"): nothing to a student
         b.addEventListener('click', () => mount(s.id));
         b.dataset.sim = s.id;
         cg.appendChild(b);
@@ -776,7 +779,16 @@ window.InsightLab = (function () {
 
   /* ---------------- rail: subject → chapter → experiment ---------------- */
   function buildRail() {
-    if (buildRailMS()) return;   // GradeNext: a middle-school view runs in teaching order
+    if (!buildRailMS()) buildRailSubjects();   // GradeNext: a middle-school view runs in teaching order
+    const rail = document.getElementById('rail'), sub = document.getElementById('brandSub'); if (sub) sub.textContent = viewLabel();
+    if (VIEW.auto) rail.insertBefore(miniBtn('← All grades', () => { VIEW.grade = VIEW.level = null; VIEW.auto = false; buildRail(); showInRail(); }, 'rail-all'), rail.firstChild);
+  }
+  // the open lab is marked in the list, and the list is scrolled to it
+  function showInRail() {
+    const rail = document.getElementById('rail'); let on = null; document.querySelectorAll('.navbtn').forEach(b => { const is = !!R.def && b.dataset.sim === R.def.id; b.setAttribute('aria-current', String(is)); if (is) on = b; });
+    if (on && rail.scrollHeight > rail.clientHeight + 4) { const a = on.getBoundingClientRect(), c = rail.getBoundingClientRect(); if (a.top < c.top + 8 || a.bottom > c.bottom - 8) rail.scrollTop += a.top - c.top - 60; }
+  }
+  function buildRailSubjects() {
     const rail = document.getElementById('rail');
     rail.innerHTML = '';
     const shown = visibleSims();
@@ -814,9 +826,17 @@ window.InsightLab = (function () {
   }
 
   /* ---------------- controls ---------------- */
+  /* which controls belong on the deck now. A control may hang on another one's value (its `when`), and that value may be
+     changed on the stage as well: whenever the answer changes the deck is laid out anew, but never under the student's finger */
+  const deckNow = () => (R.def.controls || []).map(g => g.when && !g.when(R.S) ? '' : g.items.map(it => !it.when || it.when(R.S) ? it.key : '').join()).join('|');
+  function meetDeck() {
+    const host = R.nodes.controls, f = document.activeElement; if (!host || R.deck == null || R.deckHeld || R.deck === deckNow() || f && f.className === 'ctl-num') return;
+    const c = f && f.closest ? f.closest('.ctl') : null, all = c ? [...c.querySelectorAll('button,input')].indexOf(f) : -1, key = c && c.dataset.key; buildControls(host);
+    if (all >= 0) { const n = [...document.querySelectorAll('.ctl')].find(q => q.dataset.key === key), t = n && n.querySelectorAll('button,input')[all]; if (t) t.focus({ preventScroll: true }); }
+  }
   function buildControls(host) {
     const def = R.def, S = R.S;
-    host.innerHTML = '';
+    host.innerHTML = ''; R.deck = deckNow(); if (!host._hold) { host._hold = 1; host.addEventListener('pointerdown', () => { R.deckHeld = true; }); ['pointerup', 'pointercancel'].forEach(n => window.addEventListener(n, () => { R.deckHeld = false; })); }
     // Dragging on the stage writes straight into S.p, so every widget keeps a
     // closure that pulls its own value back out. Without this the slider and
     // the figure disagree the moment the student drags something.
@@ -985,7 +1005,7 @@ window.InsightLab = (function () {
     if (host && def.equation) host.innerHTML = def.equation(S);
   }
   function syncUI() {
-    renderReadouts(); renderEquation(); refreshTitles();
+    renderReadouts(); renderEquation(); refreshTitles(); meetDeck();
     (R.ctlSync || []).forEach(fn => fn());
     meetTab();
     syncSetupHash();             // GradeNext: #<labId>/<setup> follows the set-up on screen
@@ -1275,8 +1295,8 @@ window.InsightLab = (function () {
 
     document.documentElement.setAttribute('data-subject', def.subject);
     readTheme();
-    document.querySelectorAll('.navbtn').forEach(b =>
-      b.setAttribute('aria-current', String(b.dataset.sim === def.id)));
+    if (VIEW.auto && !inView(def)) { viewOf(def); buildRail(); }
+    showInRail();
 
     const tags = document.getElementById('examTags');
     tags.innerHTML = '';
@@ -1590,7 +1610,12 @@ window.InsightLab = (function () {
       host.appendChild(el('p', 'ask-q', (ok ? '<b>✓ Your prediction held: ' + name(right) + '.</b> ' : '<b>You predicted ' + A.said + '. The lab shows: ' + name(right) + '.</b> ') + (val(A.P.why) || '')));
     }
     /* the room the choices leave keeps the question in view while the student watches for its answer */
-    if (A.high && A.q && (A.state === 'run' || A.state === 'told')) { const q = el('p', 'ask-q ask-was', A.q); host.insertBefore(q, host.firstChild); if (host.offsetHeight > A.high + 1) q.remove(); }
+    /* the question stays with its answer: whole where it fits the room it had, else on one line that opens at a tap */
+    if (A.q && (A.state === 'run' || A.state === 'told')) {
+      const q = el('p', 'ask-q ask-was', A.q); host.insertBefore(q, host.firstChild);
+      if (!A.high || host.offsetHeight > A.high + 1) { const ends = q.textContent.match(/^(.*[.?!;:])\s+([^.?!]*[A-Za-z][^.?!]*\?)\s*$/), b = el('button', 'ask-q ask-was ask-line', A.q), open = on => { b.classList.toggle('ask-line', !on); b.setAttribute('aria-expanded', String(on)); b.innerHTML = A.q; if (!on && ends && b.scrollWidth > b.clientWidth + 1) b.textContent = '… ' + ends[2]; };
+        q.replaceWith(b); const cut = b.scrollWidth > b.clientWidth + 1; open(false); b.disabled = !cut; if (cut) { b.title = 'Show the whole question'; b.addEventListener('click', () => open(b.classList.contains('ask-line'))); } }
+    }
   }
   function followAsk() {                                     // each frame: has the set-up changed, has the result shown?
     if (R.wtOn && setupOption(R.def) && String(R.S.p.setup) !== R.wtKey) askNow();
@@ -1772,11 +1797,11 @@ window.InsightLab = (function () {
   /* ---------------- boot ---------------- */
   function boot() {
     readTheme();
-    const sub = document.getElementById('brandSub');
-    if (sub) sub.textContent = viewLabel();
+    const at = idFromHash(); if (at && !VIEW.grade && !VIEW.level) viewOf(sims.find(s => s.id === at));
     if (VIEW.embed) document.documentElement.classList.add('is-embed');
     buildRail();
-    mount(idFromHash() || visibleSims()[0].id);
+    mount(at || visibleSims()[0].id);
+    const rb = document.getElementById('railBtn'); if (rb) rb.addEventListener('click', () => requestAnimationFrame(showInRail));      // on a phone the list opens at the open lab
     // A framing page switches labs (or set-ups) by changing only the hash; follow it.
     window.addEventListener('hashchange', followHash);
     document.addEventListener('keydown', keys);
