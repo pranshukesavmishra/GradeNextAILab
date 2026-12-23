@@ -548,7 +548,8 @@ function ricAnswer(p) {
     if (id === 'fields') { let b = 0, bd = 1e9; for (let i = 0; i < 20; i++) { const c = fieldAt(i), q = G3().at(S, [c[0], c[1], .06]), d = Math.hypot(q.x - e.x, q.y - e.y); if (d < bd) { bd = d; b = i; } } set('fields', b + 1); }
   }
   function onPointer(S, x, y, down, type) { if (type === 'pointerdown' && kit()) kit().chipHit(S, x, y); }
-  function drawStage(S, g) { if (!S.v) S.v = view(S); DRAW[S.p.setup](S, g); }
+  const LOW = () => .06;      // the camera stays above the bench, the ground and the sea
+  function drawStage(S, g) { if (!S.v) S.v = view(S); if (S.cam) S.cam.phi = Math.max(LOW(S), S.cam.phi); DRAW[S.p.setup](S, g); }
 
   /* ============================================================
      GRAPHS AND NUMBERS

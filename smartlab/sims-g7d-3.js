@@ -605,7 +605,8 @@ function togAnswer(p, months) { const r = togAfter(p, months == null ? 16 : mont
     if (id === 'compost') set('compost', clamp(Math.round((S.v0.compost + S.pull * .010) * 20) / 20, 0, 1)); if (id === 'cloud') set('cloud', clamp(Math.round((S.v0.cloud - S.pull * .006) * 20) / 20, 0, .8));
   }
   function onPointer(S, x, y, down, type) { if (type === 'pointerdown' && kit()) kit().chipHit(S, x, y); }
-  function drawStage(S, g) { if (!S.v) S.v = view(S); DRAW[S.p.setup](S, g); }
+  const LOW = S => S.p.setup === 'nitrogen' || S.p.setup === 'together' ? .08 : .04;      // the camera stays above the bench, the ground and the sea
+  function drawStage(S, g) { if (!S.v) S.v = view(S); if (S.cam) S.cam.phi = Math.max(LOW(S), S.cam.phi); DRAW[S.p.setup](S, g); }
 
   /* ============================================================
      GRAPHS AND NUMBERS

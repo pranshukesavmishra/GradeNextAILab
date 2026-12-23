@@ -539,7 +539,8 @@ function timKindsAnswer(p) { return timAfter(p).kinds >= 0.9 * TIM.counts.before
     if (id === 'frame') { const q = under(S, e.x, e.y, [p.fx, p.fy, .24]), c = S.cam, r = q.map((v, i) => v - c.eye[i]), k = (.24 - c.eye[2]) / (r[2] || -1e-6); p.fx = clamp(Math.round((c.eye[0] + r[0] * k) * 20) / 20, -1, 1.05); p.fy = clamp(Math.round((c.eye[1] + r[1] * k) * 20) / 20, -.55, .55); S.v = view(S); }
   }
   function onPointer(S, x, y, down, type) { if (type === 'pointerdown' && kit()) kit().chipHit(S, x, y); }
-  function drawStage(S, g) { if (!S.v) S.v = view(S); DRAW[S.p.setup](S, g); }
+  const LOW = () => .06;      // the camera stays above the bench, the ground and the sea
+  function drawStage(S, g) { if (!S.v) S.v = view(S); if (S.cam) S.cam.phi = Math.max(LOW(S), S.cam.phi); DRAW[S.p.setup](S, g); }
 
   /* ============================================================
      GRAPHS AND NUMBERS

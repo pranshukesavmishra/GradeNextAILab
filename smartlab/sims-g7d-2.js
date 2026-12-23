@@ -545,7 +545,8 @@ function pyrPassedOn() { const L = PYR.springs.levels; return [1, 2, 3].map(i =>
     if (id === 'clock') { const d = Math.round(along(S, [PV.x0, PV.ry, PV.rz], [PV.x1, PV.ry, PV.rz], e) * 73) * 5; if (!S.ta) return; S.Y.t = Math.min(d, p.days); S.ts = S.Y.t; S.v = view(S); }
   }
   function onPointer(S, x, y, down, type) { if (type === 'pointerdown' && kit()) kit().chipHit(S, x, y); }
-  function drawStage(S, g) { if (!S.v) S.v = view(S); DRAW[S.p.setup](S, g); }
+  const LOW = S => S.p.setup === 'levels' ? -.15 : S.p.setup === 'ten' && S.p.view === 'nest' ? -.25 : S.p.setup === 'pyramid' ? .08 : .04;      // the camera stays above the bench, the ground and the sea
+  function drawStage(S, g) { if (!S.v) S.v = view(S); if (S.cam) S.cam.phi = Math.max(LOW(S), S.cam.phi); DRAW[S.p.setup](S, g); }
   /* ============================================================
      THE STAGES — drawn in GL3 with the living things of a3-g7d.js. Every stage reads S.v.
      ============================================================ */

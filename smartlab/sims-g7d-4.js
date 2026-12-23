@@ -541,7 +541,8 @@ function popAnswer(p) { const c = popCrash(popSquare(p)), a = POP.hares[popSquar
     if (id === 'square') { if (e.phase === 'start') return; let b = null, bd = 1e9; Object.keys(YUK.C).forEach(k => { const q = G3().at(S, [YUK.C[k][0], YUK.C[k][1], .06]), d = Math.hypot(q.x - e.x, q.y - e.y); if (d < bd) { bd = d; b = k; } }); p.fence = b === 'fence' || b === 'both'; p.food = b === 'food' || b === 'both'; S.v = view(S); }
   }
   function onPointer(S, x, y, down, type) { if (type === 'pointerdown' && kit()) kit().chipHit(S, x, y); }
-  function drawStage(S, g) { if (!S.v) S.v = view(S); DRAW[S.p.setup](S, g); }
+  const LOW = () => .05;      // the camera stays above the bench, the ground and the sea
+  function drawStage(S, g) { if (!S.v) S.v = view(S); if (S.cam) S.cam.phi = Math.max(LOW(S), S.cam.phi); DRAW[S.p.setup](S, g); }
 
   /* ============================================================
      GRAPHS AND NUMBERS
