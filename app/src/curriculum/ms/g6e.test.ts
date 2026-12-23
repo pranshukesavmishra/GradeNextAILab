@@ -318,6 +318,30 @@ describe("6E-1 Climate from Weather — the runs and their predictions", () => {
     }
   });
 
+  it("builds the deck again whenever a choice shows or hides other controls, so none is dead and none is missing", () => {
+    type It = { key: string; type?: string; min?: number; max?: number; options?: { value: unknown }[]; rebuild?: boolean; when?: (s: S) => boolean };
+    type Gr = { when?: (s: S) => boolean; items: It[] };
+    const bad = new Set<string>();
+    for (const id of ["g6e-climate", "g6e-circulation", "g6e-generation", "g6e-nurture", "g6e-heredity"]) {
+      const def = defs.find((d) => d.id === id) as unknown as { presets: { params: Record<string, unknown> }[]; controls: Gr[] }, L = engine.InsightLab.models[id] as unknown as { setup: (s: S) => void };
+      const shown = (p: Record<string, unknown>) => { const s = { p: { ...p } } as unknown as S; L.setup(s); return def.controls.filter((g) => !g.when || g.when(s)).flatMap((g) => g.items.filter((i) => !i.when || i.when(s))); };
+      for (const pr of def.presets) { const base = shown(pr.params), names = base.map((i) => i.key).join();
+        for (const it of base) { if (it.key === "setup" || it.rebuild) continue;
+          for (const v of it.options ? it.options.map((o) => o.value) : it.type === "toggle" ? [true, false] : [it.min, it.max]) if (shown({ ...pr.params, [it.key]: v }).map((i) => i.key).join() !== names) bad.add(id + " " + it.key); } }
+    }
+    expect([...bad]).toEqual([]);
+  }, 60000);
+
+  it("never asks two ready-made experiments of a lab in the same words", () => {
+    for (const id of ["g6e-climate", "g6e-circulation", "g6e-generation", "g6e-nurture", "g6e-heredity"]) {
+      const def = defs.find((d) => d.id === id)!, L = engine.InsightLab.models[id] as unknown as { setup: (s: S) => void; PREDICT: Record<string, { ask: unknown }> }, seen: Record<string, string> = {};
+      for (const pr of (def as unknown as { presets: { name: string; params: Record<string, unknown> }[] }).presets) {
+        const s = { p: { ...pr.params } } as unknown as S; L.setup(s); const ask = L.PREDICT[String(pr.params.setup)].ask, q = String(typeof ask === "function" ? ask(s) : ask);
+        expect(seen[q], id + ": " + pr.name).toBeUndefined(); seen[q] = pr.name;
+      }
+    }
+  });
+
   it("moves a town out of its zone at the published dry line, and not before", () => {
     const at = (wet: number) => M.flagsOf(M.preset({ setup: "zones", flag: "denver", wet }))[0].z1.big;
     expect(at(1)).toBe("dry"); expect(at(1.3)).toBe("dry"); expect(at(1.35)).not.toBe("dry");

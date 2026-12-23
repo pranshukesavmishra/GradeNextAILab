@@ -564,7 +564,9 @@
     seedKind: 'maple', wing: 1, wind: 0.7, tree: 15, shade: 8 };
   const preset = o => Object.assign({}, BASE, o);
   /* a slider or a switch tells the lab that something has changed, unless it says that it need not */
-  const LIVE = G => G.map(g => Object.assign({}, g, { items: g.items.map(it => (!it.type || it.type === 'toggle') && it.restructure === undefined && !it.display ? Object.assign({}, it, { restructure: true }) : it) }));
+  /* choices that bring other controls with them: the deck is built again, and the button keeps the focus */
+  const DECK = ['plant', 'seedKind'], keepFocus = () => { const k = document.activeElement && document.activeElement.closest && document.activeElement.closest('.ctl'); if (!k) return; const key = k.dataset.key; requestAnimationFrame(() => { const b = document.querySelector('.ctl[data-key="' + key + '"] button[aria-pressed="true"], .ctl[data-key="' + key + '"] input'); if (b) b.focus({ preventScroll: true }); }); };
+  const LIVE = G => G.map(g => Object.assign({}, g, { items: g.items.map(it => Object.assign({}, it, (!it.type || it.type === 'toggle') && it.restructure === undefined && !it.display ? { restructure: true } : null, DECK.indexOf(it.key) >= 0 ? { rebuild: true, onChange: keepFocus } : null)) }));
   const is = (...a) => S => a.indexOf(S.p.setup) >= 0;
   const f0 = v => v.toFixed(0), f1 = v => v.toFixed(1), f2 = v => v.toFixed(2), neg = s => String(s).replace('-', '−');
   const HOME = { courtship: [-1.55, 0.05], care: [-1.55, 0.06], flower: [-1.55, 0.10], pollinate: [-1.55, 0.32], seeds: [-1.56, 0.15] };
