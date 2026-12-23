@@ -551,7 +551,7 @@ describe("6C-5 The Thermal Design Studio — the models", () => {
   it("holds the order to the student's own bottles, and sorts criteria from constraints", () => {
     const S = state({ setup: "define", dv: "order" }), T = G.define.tray({ kind: "needle", places: [-15, -5, 2, 8, 25, 45], days: 14 }); S.log.ord.sort = Object.fromEntries(M.LINES.map((l: { k: string; c: string }) => [l.k, l.c]));
     expect(M.limitCheck(S).ok).toBe(false); (S.log.trays as unknown[]).push({ kind: "needle", days: 14, b: T.bottles });
-    M.checkOrder(S); expect(S.log.ord.ok).toBe(false); expect(S.log.ord.say).toMatch(/−5 °C froze/); S.log.ord.lo = 0; S.log.ord.hi = 30; M.checkOrder(S); expect(S.log.ord.ok).toBe(true);
+    M.checkOrder(S); expect(S.log.ord.ok).toBe(false); expect(S.log.ord.say).toMatch(/−5 °C froze/); S.log.ord.lo = 0; S.log.ord.hi = 30; M.checkOrder(S); expect(S.log.ord.say).toMatch(/Above 25 °C you have no good bottle/); S.log.ord.hi = 20; M.checkOrder(S); expect(S.log.ord.ok).toBe(true);
     S.log.ord.lo = 11; M.checkOrder(S); expect(S.log.ord.say).toMatch(/2 °C was good/); S.log.ord.lo = 0;
     S.log.ord.sort.kg = "crit"; M.checkOrder(S); expect(S.log.ord.say).toBe("One line in the wrong place");
   });
@@ -564,6 +564,19 @@ describe("6C-5 The Thermal Design Studio — the models", () => {
     const why = (id: number, o: P) => M.warmWords(M.LENT[id], state({ setup: "test", ...o }).p) as string;
     expect(why(0, { rest: 15, open: 3 })).toMatch(/still ice.*open lid/); expect(why(1, { rest: 15 })).toMatch(/still ice.*(seams|dark lid)/); expect(why(0, { on: "tub", rest: 30 })).toMatch(/all their ice was gone/); expect(why(0, { pk: "cool" })).toMatch(/Water at 5/);
     expect(M.packSays(state({ on: "tub", rest: 30 }).p)).toBe("all water now"); expect(M.packSays(state({ rest: 0 }).p)).toBe("solid");
+  });
+
+  it("agrees with the real rule for resting: about 45 minutes on a board until the ice rattles, and 5 minutes are enough only in water", () => {
+    expect(M.rattleMin("wood")).toBeGreaterThan(40); expect(M.rattleMin("wood")).toBeLessThan(55); expect(M.rattleMin("tub")).toBeLessThan(5);
+    expect(answer({ setup: "test", rest: 5, on: "wood" })).toBe("frost"); expect(M.packSays(state({ rest: 30 }).p)).toBe("solid"); expect(M.packSays(state({ rest: 5, on: "tub" }).p)).toBe("it rattles");
+    expect(M.luck(state({ rest: 5, on: "tub" }).p)).toBe(""); expect(M.luck(state({ rest: 15 }).p)).toMatch(/did not rattle/);
+  });
+
+  it("gives an honest verdict in the corners: water on the pass in a leaky box, polio in the frost, a repair that cannot be made", () => {
+    const S = state({ setup: "compare", road: "pass", pk2: "cool", b1: "B", b2: "B" }); expect(M.PREDICT.compare.answer(S)).toBe("neither"); expect(M.PREDICT.compare.why(S)).toMatch(/seams|walls|water/); expect(M.PREDICT.compare.why(S)).not.toMatch(/What if the packs held water/);
+    const T = G.define.tray({ kind: "polio", places: [-15, -5, 2, 8, 25, 45], days: 28 }).bottles; expect(T[0].ice).toBe(true); expect(T[0].good).toBe(true);
+    expect(M.noFit(M.LENT[0], "seams")).toMatch(/taped seams already/); expect(M.noFit(M.LENT[1], "packs")).toMatch(/No room/);
+    expect(M.PREDICT.compare.ask(state({ setup: "compare", b1: "A", b2: "B" }))).toMatch(/loose seams, dark lid/);
   });
 
   it("hides the frost from a thermometer in the middle that writes every four hours, which is how the lab begins", () => {

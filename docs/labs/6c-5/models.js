@@ -225,7 +225,7 @@ var G6C5 = (function (Math, Infinity) {      // handed in, so that they are quic
       side: 0.20, mid: 0.30, top: 0.15,     // W/K: outer bottles to each neighbouring pack (at most 4), outer to middle, middle to top; side [F], mid and top [E]
       touchG: 0.05, touchAir: 0.02, touchC: 10      // the leaning bottle: to its pack, to the air (W/K), what it holds (J/K: a one-dose glass bottle) [F] Figure 3
     };
-    const FROST = { below: -2, dose: 2 };                                                     // a bottle snaps to ice when (degrees below -2) x hours reaches 2 [E], from three published hints (report)
+    const FROST = { below: -2, dose: 1 };                                                     // a bottle snaps to ice when (degrees below -2) x hours reaches 1 [E], from three published hints (report)
     const mix = (a, b, f) => a + (b - a) * f;
 
     /* the parts, their mass and price. o = { stuff, wall (m), packs (wanted), seam:'taped'|'loose'|gap in m, lid:'white'|'dark', pack } */
@@ -368,7 +368,7 @@ var G6C5 = (function (Math, Infinity) {      // handed in, so that they are quic
     const law = {}; for (const k in KINDS) { const [[T1, d1], [T2, d2]] = KINDS[k].points; const E = Math.log(d2 / d1) / (1 / (T2 + K0) - 1 / (T1 + K0)); law[k] = { E, T1, d1 }; }
     const daysTo = (kind, Tc) => law[kind].d1 * Math.exp(law[kind].E * (1 / (Tc + K0) - 1 / (law[kind].T1 + K0)));
     /* hours to turn to ice at a steady Tc: cool to -2 °C and gather the dose; null = stays liquid */
-    const hoursToIce = Tc => Tc >= -2 ? null : 0.5 * Math.log((8 - Tc) / (-2 - Tc)) + box.FROST.dose / (-2 - Tc) + 1.2 * 10 / (-Tc);      // half-hour time constant and 1.2 h of turning to ice at -10 °C [E], set to give the published 110 to 130 min there [O]
+    const hoursToIce = Tc => Tc >= -2 ? null : 0.5 * Math.log((8 - Tc) / (-2 - Tc)) + box.FROST.dose / (-2 - Tc) + 1.35 * 10 / (-Tc);      // half-hour time constant and 1.35 h of turning to ice at -10 °C [E], set to give the published 110 to 130 min there [O]
     function bottle(kind, Tc, days) {
       const share = days / daysTo(kind, Tc), hi = hoursToIce(Tc), ice = hi != null && days * 24 >= hi, heat = share >= 1, frost = ice && KINDS[kind].frost;
       return { T: Tc, share, dark: clamp(share, 0, 1.25), ice, heat, frost, good: !heat && !frost, shake: ice ? 'flakes' : 'milky', limit: daysTo(kind, Tc) };      // dark: 0 pale, 1 as dark as the ring; even darkening is [E]
