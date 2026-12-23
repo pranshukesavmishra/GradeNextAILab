@@ -318,8 +318,28 @@
     }
     return { rows, turns, E0, plateT: Qb / (0.030 * 897) };              // the 30 g plate's rise if it keeps the brake's heat
   }
+  /* ============================================================
+     THE GLIDER — sent along an air track at a chosen speed, stopped by clay
+     A spring gives every cart the same energy whatever its mass, so it cannot show what mass does. Here a pusher sets the
+     speed itself: speed and mass can each be changed alone. Between pusher and clay only the air and the track slow it.
+     ============================================================ */
+  const GLIDE = { mu: 0.0004, CdA: 1.05 * 0.0055, run: 1.0, F: 40 };  // the clay yields at 40 N under the glider's nose
+  function gliderRun(o) {
+    const k = 0.5 * RHO_AIR * GLIDE.CdA / o.m, c = GLIDE.mu * G_EARTH / k, v2 = Math.max(0, (o.v * o.v + c) * Math.exp(-2 * k * GLIDE.run) - c), KE0 = 0.5 * o.m * o.v * o.v, KE = 0.5 * o.m * v2;
+    return { KE0, KE, vHit: Math.sqrt(v2), way: KE0 - KE, dent: KE / GLIDE.F };
+  }
+  /* ============================================================
+     A DAY AND A NIGHT — sunlight, panel, battery, lamp
+     The battery starts empty. The lamp must give the same light whatever its kind, so a poorer lamp draws more.
+     ============================================================ */
+  const SOLAR = { A: 0.05, day: 6, night: 10, cap: 60, light: 1.75 };  // m²; hours of good sun; hours to sunrise; Wh the battery can hold; W of light
+  function nightRun(o) {
+    // o = { G (W/m²), tilt (° away from the sun), panel, batt, lamp } → Wh, link by link
+    const ep = PANELS[o.panel].eta, eb = BATTS[o.batt].eta, el = LAMPS[o.lamp].eta, sun = o.G * SOLAR.A * Math.max(0, Math.cos(o.tilt * Math.PI / 180)) * SOLAR.day, made = sun * ep, stored = Math.min(SOLAR.cap, made * eb), draw = SOLAR.light / el, lasts = stored / draw, h = Math.min(SOLAR.night, lasts), used = h * draw, light = used * el;
+    return { sun, made, stored, spilled: made * eb - stored, draw, lasts, h, used, light, left: stored - used, warm: { panel: sun - made, batt: made - made * eb, lamp: used - light } };
+  }
 
-  const MODEL0 = { CRANK, DEVS, crankRun, NAIL, BAND, pileRun, BALL, ballRun, profile, at, cartRun, rowAt, equivalents, SCALE, chainRun, kettleRun, bikeRun, phoneRun, PLANETS, SURF, SPRINGS, CART, SAILS, CLAY_YIELD, PANELS, BATTS, MOTORS, LAMPS, CHAIN, BRAKES, CHARGERS };
+  const MODEL0 = { GLIDE, gliderRun, SOLAR, nightRun, CRANK, DEVS, crankRun, NAIL, BAND, pileRun, BALL, ballRun, profile, at, cartRun, rowAt, equivalents, SCALE, chainRun, kettleRun, bikeRun, phoneRun, PLANETS, SURF, SPRINGS, CART, SAILS, CLAY_YIELD, PANELS, BATTS, MOTORS, LAMPS, CHAIN, BRAKES, CHARGERS };
   /* ============================================================
      SET-UPS, PARAMETERS, RUNS
      ============================================================ */

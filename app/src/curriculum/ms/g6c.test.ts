@@ -119,6 +119,39 @@ describe("6C-1 The Energy Chain Bench — the models", () => {
   it("keeps the ball's energy account for 30 s with sail, brake and push: movement + height + warmth = the start, within 0.1 %", () => {
     [{}, { sail: 0.03 }, { brake: 6 }, { push: 0.3 }, { x0: 1, brake: 1.5 }].forEach((o) => { const R = N.ballRun({ x0: 0.6, tEnd: 30, ...o }); R.rows.forEach((r) => expect(Math.abs((r.KE + r.PE + r.Qa + r.Qb + r.Qp) / R.E0 - 1)).toBeLessThan(1e-3)); });
   });
+
+  // stage 2 audit: each kept or new model at both ends of its sliders
+  const O = engine.InsightLab.models["g6c-energy-chain"] as unknown as {
+    gliderRun: (o: P) => Record<string, number>; nightRun: (o: P) => Record<string, number> & { warm: Row };
+    cartRun: (o: P) => { dent: number }; kettleRun: (o: P) => Record<string, number>; bikeRun: (o: P) => Record<string, number>; phoneRun: (o: P) => Record<string, number>;
+  };
+
+  it("shows why a spring cannot teach what mass does: the same pull dents the clay alike for 0.25 kg and 1 kg", () => {
+    const dent = (m: number) => O.cartRun({ kind: "flat", len: 1.8, m, mu: 0.004, k: 400, x0: 0.05, clay: 1.55, tEnd: 6 }).dent;
+    expect(dent(1) / dent(0.25)).toBeGreaterThan(0.9); expect(dent(1) / dent(0.25)).toBeLessThan(1);
+  });
+
+  it("dents the clay in proportion to the glider's mass, and four times as deep at twice the speed (within 4 %)", () => {
+    const d = (m: number, v: number) => O.gliderRun({ m, v }).dent;
+    expect(d(0.6, 1.2) / d(0.3, 1.2)).toBeGreaterThan(1.96); expect(d(0.6, 1.2) / d(0.3, 1.2)).toBeLessThan(2.08);
+    expect(d(0.3, 2.4) / d(0.3, 1.2)).toBeGreaterThan(3.96); expect(d(0.3, 2.4) / d(0.3, 1.2)).toBeLessThan(4.08);
+    [0.2, 0.6].forEach((m) => [0.8, 2.4].forEach((v) => { const r = O.gliderRun({ m, v }); expect(r.KE + r.way).toBeCloseTo(r.KE0, 12); expect(r.way / r.KE0).toBeLessThan(0.06); expect(r.dent).toBeGreaterThan(0.0014); expect(r.dent).toBeLessThan(0.045); }));
+  });
+
+  it("accounts for a day of sunlight link by link, and makes the panel's tilt and every link matter to the lamp", () => {
+    const best = { G: 1000, tilt: 0, panel: "mono", batt: "liion", lamp: "led" }, run = (o: P) => O.nightRun({ ...best, ...o });
+    for (const G of [200, 1000]) for (const tilt of [0, 80]) for (const panel of ["mono", "thin"]) for (const batt of ["liion", "nimh"]) for (const lamp of ["led", "filament"]) {
+      const r = run({ G, tilt, panel, batt, lamp }); expect(r.warm.panel + r.warm.batt + r.warm.lamp + r.spilled + r.light + r.left).toBeCloseTo(r.sun, 9); expect(r.light).toBeLessThan(r.sun);
+    }
+    expect(run({}).lasts).toBeGreaterThan(10); expect(run({ tilt: 60 }).lasts).toBeCloseTo(run({}).lasts / 2, 6);
+    expect(run({ lamp: "filament" }).lasts).toBeLessThan(2); expect(run({ G: 200 }).lasts).toBeLessThan(3);
+  });
+
+  it("closes the accounts of the kettle, the bicycle and the phone at both ends of every slider", () => {
+    for (const P of [1000, 3000]) for (const V of [0.3, 1.7]) for (const lid of [true, false]) { const r = O.kettleRun({ P, V, T0: 5, lid }); expect((r.Ew + r.Eb + r.Eloss + r.Eevap) / r.Ein).toBeCloseTo(1, 3); expect(r.eff).toBeLessThan(1); }
+    for (const m of [50, 110]) for (const v0 of [3, 12]) for (const decel of [1, 6]) for (const brake of ["disc", "rim"]) { const r = O.bikeRun({ m, v0, decel, brake }); expect((r.Qb + r.Qa + r.Qr) / r.KE0).toBeCloseTo(1, 3); expect(r.dT).toBeLessThan(120); }
+    for (const W of [5, 65]) for (const cap of [10, 20]) for (const charger of ["old", "gan"]) { const r = O.phoneRun({ W, cap, charger }); expect((r.Qc + r.Qcab + r.Qb + r.Es) / r.Ein).toBeCloseTo(1, 3); }
+  });
 });
 
 describe("6C-2 The Particle Box — the models", () => {
