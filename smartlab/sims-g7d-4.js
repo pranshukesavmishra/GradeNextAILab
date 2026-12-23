@@ -504,17 +504,17 @@ function popAnswer(p) { const c = popCrash(popSquare(p)), a = POP.hares[popSquar
     if (p.setup === 'compete') {
       const c = cmpRead(S.M, cmpP(p)), t = S.M.t, done = t >= 12 - 1e-6, tide = 1.5 + 1.62 * Math.sin(S.ta * .85 - .6), v = { t, done, c, tide, under: tide > p.height + .05 }, d = c.died;
       v.head = t < .01 ? 'One patch of tidal rock, 100 places: 40 little barnacles' + (p.scraped ? ', and the big ones scraped off' : ' and 60 big ones') : (done ? 'After a year' : 'Month ' + f1(t)) + ': ' + c.littles + ' of 40 little ones alive' + (d.over + d.lifted + d.crushed ? '. Grown over ' + d.over + ', lifted off ' + d.lifted + ', crushed ' + d.crushed : d.other ? ', ' + d.other + ' died of other causes' : '');
-      v.sub = 'after J. Connell’s rock in Scotland · barnacles drawn about 25 times too large · glued down for life, they can never move · ' + (v.under ? 'tide in: they feed' : 'tide out: shut tight'); return v;
+      v.sub = 'barnacles drawn about 25 times too large · after J. Connell’s rock in Scotland · glued down for life, they can never move · ' + (v.under ? 'tide in: they feed' : 'tide out: shut tight'); return v;
     }
     if (p.setup === 'symbiosis') {
       const r = symRead(S.M, symP(p)), done = S.M.t >= 10 - 1e-6, d = r.tapeLeft - r.tapeRight, nm = GUEST.find(q => q.k === p.guest).name, v = Object.assign(r, { done, off: clamp(S.M.t / .5, 0, 1), tone: [symGrowth(symP(p), false), symGrowth(symP(p), true)].map(q => clamp(1 - (1 - q) * clamp(S.M.t / 5, 0, 1), .4, 1)) });
       v.head = S.M.t < .01 ? 'Twin pines, each ' + f1(r.tapeLeft) + ' cm round, each with ' + nm : (done ? 'Ten years on' : 'Year ' + f0(S.M.t)) + ': the tree without ' + nm + ' is ' + f0(r.tapeLeft) + ' cm round, its twin ' + f0(r.tapeRight) + ' cm' + (done ? Math.abs(d) < 1 ? '. No difference' : '. ' + f0(Math.abs(d)) + ' cm ' + (d > 0 ? 'more' : 'less') : '');
-      v.sub = 'young pines of the Sierra Nevada, California · poor, dry soil · guests drawn large · growth from measured pines, averaged'; return v;
+      v.sub = 'guests drawn large · young pines of the Sierra Nevada, California · poor, dry soil · growth from measured pines, averaged'; return v;
     }
     if (p.setup === 'pattern') {
       const sides = ['tree', 'coral'].map(k => patRead(S.M, patP(p, k))), u = S.M.t, done = u >= 1 - 1e-6, g = p.guards >= .5, v = { sides, u, done, enemy: p.enemy, heroGuard: g, heroNear: p.enemy ? clamp(u / .35, 0, 1) : 0, heroBite: p.enemy && !g ? clamp((u - .4) / .45, 0, 1) : 0 }, n = Math.round(45 * p.guards);
       v.head = u < .005 ? 'Two worlds: a dry forest in Mexico, a reef off Tahiti. ' + (n === 45 ? 'Every tree and coral has its guards' : n === 0 ? 'All the guards were taken away' : n + ' of 45 on each side keep their guards') : (done ? 'At the end: ' : 'So far: ') + sides[0].hit + ' of 45 trees eaten, ' + sides[1].hit + ' of 45 corals attacked' + (p.enemy ? '' : '. No enemy came');
-      v.sub = 'ten months in the forest, two weeks on the reef · animals drawn large · corals without big crabs often had smaller ones'; return v;
+      v.sub = 'animals drawn large · ten months in the forest, two weeks on the reef · corals without big crabs often had smaller ones'; return v;
     }
     if (p.setup === 'shift') {
       const r = shiRead(S.M, shiP(p)), z = shiRead(S.Z, loneP(p)), v = Object.assign(r, { done: r.t >= 100, loneDead: z.deadBranches }), y = 'Year ' + f0(r.t) + ': ';
@@ -523,7 +523,7 @@ function popAnswer(p) { const c = popCrash(popSquare(p)), a = POP.hares[popSquar
     }
     const r = popRead(S.M, popP(p)), y = Math.floor(r.year + 1e-6), u = r.year - y, v = Object.assign(r, { t: S.M.t, done: S.M.t >= POP.to - 1e-6 }); v.season = u < .12 || u > .92 ? 'spring' : u < .42 ? 'summer' : u < .58 ? 'autumn' : 'winter';
     v.head = S.M.t < POP.from + .01 ? 'Spring 1987. Four squares of forest, one kilometre on a side. Every hare is drawn' : (v.done ? 'Spring 1996' : v.season[0].toUpperCase() + v.season.slice(1) + ' ' + (v.season === 'spring' && u > .9 ? y + 1 : y)) + ': ' + r.hares + (r.hares === 1 ? ' hare' : ' hares') + ' in your square, ' + r.lynx + ' lynx in the valley';
-    v.sub = 'Kluane, Yukon, Canada · real counts each spring, joined up between · animals drawn large · fence and food was not counted in 1987: 1988’s is shown'; return v;
+    v.sub = 'animals drawn large · Kluane, Yukon, Canada · real counts each spring, joined up between · fence and food was not counted in 1987: 1988’s is shown'; return v;
   }
   function onDrag(S, e) {
     const p = S.p, id = e.id, set = (k, v) => { if (p[k] !== v) { p[k] = v; setup(S); } }, tap = e.phase === 'end';

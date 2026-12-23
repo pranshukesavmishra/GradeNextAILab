@@ -46,4 +46,15 @@ export const LABS_7D: MsLab[] = [
       { value: "populations", label: "Is it the lynx?", teaches: ["D4.5"] },
     ],
   },
+  {
+    id: "g7d-disruption", grade: 7, unit: "D", topics: ["D5"], subject: "biology",
+    name: "Disruption and Succession",
+    setups: [
+      { value: "physical", label: "A fire under giants", teaches: ["D5.1"] },
+      { value: "biological", label: "The stowaway", teaches: ["D5.2"] },
+      { value: "argue", label: "Who is killing the foxes?", teaches: ["D5.3"] },
+      { value: "succession", label: "An island is born", teaches: ["D5.4"] },
+      { value: "timescales", label: "One stone, many dates", teaches: ["D5.5"] },
+    ],
+  },
 ];

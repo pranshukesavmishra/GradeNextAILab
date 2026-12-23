@@ -572,26 +572,26 @@ function togAnswer(p, months) { const r = togAfter(p, months == null ? 16 : mont
     if (p.setup === 'cycling') {
       const r = cycRead(S.C), done = S.ts >= 10 - 1e-6, short = r.plant < 9, v = Object.assign(r, { t: S.ts, done, tone: clamp(r.plant / Math.max(10, S.rows.reduce((m, q) => Math.max(m, q.plant), 0)) * 1.15, .15, 1) });
       v.head = S.ts < .01 ? 'A plant of 10 g, ' + (p.living ? 'living' : 'baked') + ' soil and ' + f0(p.water) + ' mL of water. The balance reads ' + f1(r.balance) + ' g' : (done ? 'Ten years on' : 'Year ' + S.ts.toFixed(1)) + ': the plant weighs ' + f0(r.plant) + ' g, the balance reads ' + f1(r.balance) + ' g' + (Math.abs(r.change) < .05 ? ', as on day one' : r.change < 0 ? ', ' + f0(-r.change) + ' g less' : ', ' + f1(r.change) + ' g more'); void short;
-      v.sub = 'after David Latimer’s bottle garden, England · most of the plant’s mass is water · small balls: 200 marked carbon atoms, never more, never fewer'; return v;
+      v.sub = 'small balls: 200 marked carbon atoms, never more, never fewer · after David Latimer’s bottle garden, England · most of the plant’s mass is water'; return v;
     }
     if (p.setup === 'decomposers') {
       const bags = S.D.map((s, b) => decRead(s, decP(p, b))), done = S.ts >= p.months - 1e-6, any = Math.max(...S.D.map((s, b) => decWho(decP(p, b)).tiny ? 1 : 0)) * decWarmth(p.warm) * decDamp(p.damp), life = clamp(any > .02 ? .15 + S.ts / 8 : 0, 0, 1), v = { t: S.ts, bags, done, life };
       v.head = S.ts < .01 ? 'Three bags, 10 g of leaves in each. Only the size of the holes is different' : (done ? 'After ' + p.months + ' months' : 'Month ' + S.ts.toFixed(1)) + ': gone from the bags: ' + bags.map(b => f1(b.lost)).join(', ') + ' g' + (done && bags[p.hood].gas > .1 ? '. Most of it went into the air' : '');
-      v.sub = 'floor of a redwood forest, California · maple leaves · floor at ' + p.warm + ' °C, ' + f0(p.damp * 100) + ' % damp · animals and threads drawn large'; return v;
+      v.sub = 'animals and threads drawn large · floor of a redwood forest, California · maple leaves · floor at ' + p.warm + ' °C, ' + f0(p.damp * 100) + ' % damp'; return v;
     }
     if (p.setup === 'carbon') {
       const r = carRead(S.K, carP(p)), done = S.ts >= p.years - 1e-6, v = Object.assign(r, { t: S.ts, done, lb: r.lbAcreDay }); const g = r.ground;
       v.head = S.ts < .01 ? 'A farm island on deep peat. The field and the river are level' : (done ? 'After ' + f0(p.years) + ' years' : 'Year ' + f0(S.ts)) + ': the field is ' + (Math.abs(g) < .02 ? 'where it was' : f1(Math.abs(g)) + ' m (' + f0(Math.abs(g) / .3048) + ' feet) ' + (g < 0 ? 'lower than the river' : 'higher than it was'));
-      v.sub = 'Sacramento–San Joaquin Delta, California · heights to one scale, distances squeezed · about half the sinking is rotting; pressing, burning and wind did the rest'; return v;
+      v.sub = 'heights to one scale, distances squeezed · Sacramento–San Joaquin Delta, California · about half the sinking is rotting; pressing, burning and wind did the rest'; return v;
     }
     if (p.setup === 'nitrogen') {
       const r = nitRead(S.N, nitP(p)), done = S.ts >= p.nyears - 1e-6, k = r.growth / r.growthBefore, v = Object.assign(r, { t: S.ts, done, fish: nitFish(nitP(p)) }), n = p.tree === 'alder' ? 'alder' : 'spruce';
       v.head = S.ts < .01 ? 'A stream, a forest, and a ' + n + ' with 30 rings behind it' : (done ? 'After ' + f0(p.nyears) + ' years' : 'Year ' + f0(S.ts)) + ': the ' + n + ' adds ' + (Math.abs(k - 1) < .05 ? 'as much wood each year as before' : f0(k * 100) + ' % of the wood it used to add each year') + '. ' + r.atoms.sea + ' in 100 of its nitrogen atoms came from the sea';
-      v.sub = 'southeast Alaska · fish, bears and trees drawn large · the wall is a “what if”: scientists compared streams with and without salmon'; return v;
+      v.sub = 'fish, bears and trees drawn large · southeast Alaska · the wall is a “what if”: scientists compared streams with and without salmon'; return v;
     }
     const r = togRead(S.B, togP(p)), stop = S.B.stop, done = S.ts >= 16 || !!stop, hot = !p.cooling, min = hot ? S.hot * (togHotAfter(togP(p)) || 60) : 0, heat = hot && S.hot > 0, v = Object.assign(r, { t: S.ts, done, stop, temp: hot ? togHeatAt(min, togP(p)) : r.temp, lightNow: clamp(togLight(S.ts, togP(p)) / 1.3, .1, 1), warmNow: hot ? .05 : clamp(togLight(S.ts, togP(p)) / 1.3, .1, 1), green: clamp(r.atoms.plants / Math.max(1, S.rows[0].atoms.plants), .2, 1.3) });
     v.head = hot ? (stop === 'heat' ? 'After ' + f0(S.B.minutes) + ' minutes it is 45 °C inside: too hot for the plants. The energy could not get out' : S.hot > 0 ? 'The coolers are off. After ' + f0(min) + ' minutes it is ' + f0(v.temp) + ' °C inside' : 'The airlock shuts, and the coolers are off') : S.ts < .05 ? 'The airlock shuts. Air, water and soil must last eight people two years' : stop === 'oxygen' ? 'Month ' + f0(S.ts) + ': oxygen is down to ' + f1(r.oxygen) + ' %. The crew can no longer work safely, and fresh oxygen must be let in' : 'Month ' + f0(S.ts) + ': oxygen ' + f1(r.oxygen) + ' %' + (r.co2Bad ? ', and the carbon dioxide has reached an unsafe level' : ', matter inside unchanged'); void heat;
-    v.sub = 'Biosphere 2, Arizona, sealed on 26 September 1991 · a simple model of its air · 200 balls stand for all the carbon inside'; return v;
+    v.sub = '200 balls stand for all the carbon inside · Biosphere 2, Arizona, sealed on 26 September 1991 · a simple model of its air'; return v;
   }
   function onDrag(S, e) {
     const p = S.p, set = (k, v) => { if (p[k] !== v) { p[k] = v; setup(S); } }, id = e.id; if (e.phase === 'start') { S.pull = 0; S.v0 = Object.assign({}, p); S.moved = 0; }

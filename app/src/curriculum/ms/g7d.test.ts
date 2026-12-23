@@ -254,3 +254,52 @@ describe("7D-4 Interactions Among Organisms — the models", () => {
     sets.forEach((o) => { const S = { p: p(o) }, q = M.PREDICT[S.p.setup], ids = val(q.options, S).map((x: Any) => x.v); expect(ids).toContain(q.answer(S)); expect(val(q.ask, S)).not.toMatch(/undefined|NaN|null/); expect(q.why(S)).not.toMatch(/undefined|NaN|null/); });
   });
 });
+
+describe("7D-5 Disruption and Succession — the models", () => {
+  const M = engine.InsightLab.models["g7d-disruption"] as Any;
+  const p = (o: Any) => M.preset(o);
+
+  it("Stephenson 2024: a low fire is followed by about 153,000 seedlings a hectare, then 35,000; a fierce one kills giants and leaves few", () => {
+    const low = { wood: 0.3, damp: 0.45, wind: 8, dir: 0, fire: true }, hot = { wood: 1, damp: 0.05, wind: 34, dir: 0, fire: true };
+    expect(Math.abs(M.phyAfter(low, 1).seedlings - 153278)).toBeLessThan(500);
+    expect(Math.abs(M.phyAfter(low, 2).seedlings - 34870)).toBeLessThan(500);
+    expect(M.phyAfter(low, 1).giants).toBe(12);
+    expect(M.phyAfter(hot, 1).giants).toBeLessThan(4);
+    expect(M.phyAnswer(hot)).toBe("thousands");
+    expect(M.phyAnswer({ ...low, damp: 1 })).toBe("none");
+    expect(M.phyAnswer({ ...low, fire: false })).toBe("none");
+  });
+  it("Guam: eight kinds of forest bird are gone in the years they were last seen, and searching half the crates only delays the snake", () => {
+    const g = M.bioAfter({ search: 0, act: null, tool: "none", season: "wet" }, 2020);
+    expect(g.kinds).toBe(3);
+    expect(M.bioAnswer({ search: 0, act: null, tool: "none", season: "wet" }, 2020)).toBe("forty");
+    expect(M.bioAnswer({ search: 0, act: null, tool: "none", season: "dry" }, 2020)).toBe("twice");
+    expect(M.bioAnswer({ search: 0.5, act: null, tool: "none", season: "wet" }, 2020)).toBe("forty");
+    expect(M.bioAnswer({ search: 1, act: null, tool: "none", season: "wet" }, 2020)).toBe("same");
+  });
+  it("the foxes: the count alone proves nothing; five findings leave one claim, a different one on each island", () => {
+    expect(M.argAnswer({ island: "cruz", found: ["count"] })).toBe("cannot");
+    expect(M.argAnswer({ island: "cruz", found: M.ARG_IDS })).toBe("hunter");
+    expect(M.argAnswer({ island: "catalina", found: M.ARG_IDS })).toBe("disease");
+  });
+  it("Surtsey: 74 kinds found and 64 alive in 2015; without birds nothing new after 1985", () => {
+    const r = M.sucAfter({}, 2015);
+    expect([r.found, r.alive]).toEqual([74, 64]);
+    expect(M.sucAnswer({})).toBe("many");
+    expect(M.sucAnswer({ birds: false })).toBe("none");
+  });
+  it("Elwha: hardly any insects in the mud years, as many as before by 2017, but not yet all the kinds", () => {
+    expect(M.timAnswer({ steps: 10, year: 2012.6 })).toBe("five");
+    expect(M.timAnswer({ steps: 10, year: 2017.6 })).toBe("before");
+    expect(M.timAfter({ steps: 10, year: 2017.6 }).kinds).toBeLessThan(33);
+  });
+  it("every prediction has its answer among the options, at the ends of the controls", () => {
+    const val = (f: Any, S: Any) => (typeof f === "function" ? f(S) : f), sets: Any[] = [];
+    [0, 0.6, 1].forEach((wood) => [0, 0.5, 1].forEach((damp) => [0, 20, 40].forEach((wind) => [0, 180].forEach((dir) => [true, false].forEach((fire) => sets.push({ wood, damp, wind, dir, fire }))))));
+    [0, 0.5, 1].forEach((search) => ["none", "fence", "traps", "mice"].forEach((tool) => [1945, 1975, 2020].forEach((act) => ["wet", "dry"].forEach((season) => sets.push({ setup: "biological", search, tool, act, season })))));
+    ["cruz", "catalina"].forEach((island) => sets.push({ setup: "argue", island }));
+    [true, false].forEach((sea) => [true, false].forEach((wind2) => [true, false].forEach((birds) => sets.push({ setup: "succession", sea, wind2, birds }))));
+    [1, 2, 3, 4, 5, 6, 7].forEach((look) => sets.push({ setup: "timescales", look }));
+    sets.forEach((o) => { const S = { p: p(o) }, q = M.PREDICT[S.p.setup], ids = val(q.options, S).map((x: Any) => x.v); expect(ids).toContain(q.answer(S)); expect(val(q.ask, S)).not.toMatch(/undefined|NaN|null/); expect(q.why(S)).not.toMatch(/undefined|NaN|null/); });
+  }, 20000);
+});

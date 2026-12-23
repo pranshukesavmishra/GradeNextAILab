@@ -435,7 +435,7 @@ function pyrPassedOn() { const L = PYR.springs.levels; return [1, 2, 3].map(i =>
     if (p.setup === 'web') {
       const r = webRead(S.W, webP(p)), t = S.W.t, done = t >= p.years - 1e-9, v = Object.assign({}, r, { done, day: t, out: r.outShare, alive: { kelp: r.kelp > .5, urchins: p.urchins && r.urchins > .5, stars: p.stars, otters: p.otters, snails: true, crabs: true }, count: { kelp: f0(r.kelp) + ' plants', urchins: f0(r.urchins) + ' counted', stars: p.stars ? f0(r.stars) + ' in view' : '', otters: p.otters ? f0(r.otters) + ' in view' : '' } });
       const c = r.kelp / r.kelp0; v.head = t < .01 ? 'A forest of ' + f0(r.kelp) + ' kelp plants, with ' + f0(r.urchins) + ' urchins in the cracks of the rock' : (done ? 'After ' + p.years + (p.years === 1 ? ' year: ' : ' years: ') : 'Year ' + t.toFixed(1) + ': ') + f0(r.kelp) + ' kelp plants, ' + f0(r.urchins) + ' urchins' + (c < .1 ? '. The forest is gone' : c < .93 && r.outShare > .3 ? '. Urchins are out of their cracks, eating' : done && c > 1.07 ? '. The forest is thicker' : '');
-      v.sub = 'a model bay in Monterey, not a map · kelp and urchins on 20 square metres of reef · one otter drawn stands for 90'; return v;
+      v.sub = 'one otter drawn stands for 90 · kelp and urchins on 20 square metres of reef · a model bay in Monterey, not a map'; return v;
     }
     if (p.setup === 'levels') {
       const t = S.ts, W = ['you', 'whale', 'otter', 'salmon'], n = W.map(w => lvLadder(w, p['m_' + w]).length), prog = clamp(t / LV_T, 0, 5), long = lvLong(p), settle = clamp((t - LV_T * long) / 1.6, 0, 1), done = t >= lvEnd(p), gd = levelsGoneDays(levelsP(p));
