@@ -83,7 +83,7 @@ plain: S => 'energy each second = how well it conducts × thickness × temperatu
 ```
 `about` (optional, `S => string`) names what the question depends on: when it, the question or the options
 change, the lab runs on and offers "Predict again". Put the numbers the answer depends on in the question itself. `now` (optional) says what the student must do before the result can show. Any entry may be a function
-of S. The lab waits, asks above the stage, starts on the student's choice (or "Just run it"), and compares
+of S. The lab waits, asks above the stage, starts on the student's choice (or "Just run it"; a lab that waits for a release on the stage sets `skipWord: 'Skip the guess'`), and compares
 the guess with the result when `done`. It asks again on Reset, a new set-up or a "Try this". The
 harness switches it off; look at it with `pageshot.mjs`. `plain` (text, or a function of S) shows the
 relation in words and folds the equation behind "Go deeper".
@@ -92,7 +92,14 @@ relation in words and folds the equation behind "Go deeper".
 they line up in one column at the right, top to bottom in stage order. A label with no free place becomes a
 number on the stage, named in a line under it, so nothing is lost on a phone. On a 390 px stage
 (`g.w < 560`) leave out any label that repeats a readout: no label may cover a meter.
+The narrow layout starts below **640 px of stage** (`o.frameN`): use that same number for your own narrow layout, never 560.
+A small laptop (1280 px window) has a stage of 636 px, so it gets the narrow frame; `ship` takes a picture of every set-up there.
 
 **`refit: true`** in a scene's options: when a slider can make the apparatus bigger, the new `frame` is fitted at the
 angle the student has chosen. Without it the view is fitted once per tab, and a grown block runs off a phone.
 A label's `side` may also be an angle in radians (−1.57 is up).
+
+**Labels hold still.** A label keeps the place it has while that place is free, and moves to a better one only when that
+has been free for 2.5 seconds. If something will appear later (an arrow, a flame), give its largest box to `avoid` from the start.
+**`P.tag(x, y, text, colour, align, dy, off)`**: `off` is the radius of the dot being named, so the gap is the same on either side.
+**Names under bars** (`xticks` + `xfmt`) break into lines or rows by themselves on a phone; never shorten them by hand.
