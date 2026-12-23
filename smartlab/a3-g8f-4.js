@@ -1,6 +1,6 @@
 /* ============================================================
    A3 · LAB 8F-4 — natural selection: one bird, one island, one moth, built on
-   GL3 (docs/GL3_GUIDE.md). window.A3_8F4.<name> = (K, …) => object
+   GL3 (docs/GL3_GUIDE.md). window.A3_8F.four.<name> = (K, …) => object
 
      finch       the medium ground finch of Daphne Major, 12.5 cm, perched: feathers painted row by row,
                  a beak whose depth is given in millimetres and drawn to scale, and that opens
@@ -13,7 +13,7 @@
    ============================================================ */
 (function () {
   'use strict';
-  const A3 = window.A3_8F4 = window.A3_8F4 || {}, TAU = Math.PI * 2, HP = Math.PI / 2, CM = 0.01;
+  const U8 = window.A3_8F = window.A3_8F || {}, A3 = U8.four = U8.four || {}, TAU = Math.PI * 2, HP = Math.PI / 2, CM = 0.01;
   const clamp = (v, a, b) => v < a ? a : v > b ? b : v, lerp = (a, b, t) => a + (b - a) * t, sm = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
   const hash = (i, j, k) => { let h = Math.imul(i | 0, 374761393) + Math.imul(j | 0, 668265263) + Math.imul((k || 0) | 0, 1440662683) | 0; h = Math.imul(h ^ h >>> 13, 1274126177); return ((h ^ h >>> 16) >>> 0) / 4294967296; };
   const noise = (x, y, s) => { const i = Math.floor(x), j = Math.floor(y), f = x - i, g = y - j, u = f * f * (3 - 2 * f), v = g * g * (3 - 2 * g); return lerp(lerp(hash(i, j, s), hash(i + 1, j, s), u), lerp(hash(i, j + 1, s), hash(i + 1, j + 1, s), u), v); };
