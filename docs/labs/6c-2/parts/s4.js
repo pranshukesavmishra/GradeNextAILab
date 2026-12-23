@@ -2,7 +2,7 @@
   const GCOL = { he: HEC, ne: '#7ED9A6', ar: ARC, xe: '#D487E8' }, NSL = 12, SLW = 0.0225, BALL = 0.0050;
   const topSpeed = S => { const m = Math.max(RA.mean(S.p.gA, TA), RA.mean(S.p.gB, S.p.TB)); return [600, 1200, 1500, 1800, 2400, 3000, 3600, 4800, 6000].find(v => v >= 2.1 * m) || 6000; };
   /* the lanes' places; on a phone each rack stands under the end of its tunnel */
-  const RACE = nar => nar ? { x0: -0.215, lane: [{ y: -0.12, z: 0 }, { y: 0.10, z: 0.300 }], rack: L1 => [0.115, L1.y - 0.075, L1.z + 0.040], frame: [[-0.385, -0.24, -0.015], [0.395, 0.0, 0.52]] } : { x0: -0.360, lane: [{ y: -0.12, z: 0 }, { y: 0.10, z: 0.235 }], rack: L1 => [0.262, L1.y - 0.010, L1.z + 0.040], frame: [[-0.53, -0.2, -0.015], [0.54, 0.0, 0.44]] };
+  const RACE = nar => nar ? { x0: -0.215, lane: [{ y: -0.12, z: 0 }, { y: 0.10, z: 0.300 }], rack: L1 => [0.115, L1.y - 0.075, L1.z + 0.058], frame: [[-0.385, -0.24, -0.015], [0.395, 0.0, 0.52]] } : { x0: -0.360, lane: [{ y: -0.12, z: 0 }, { y: 0.10, z: 0.235 }], rack: L1 => [0.262, L1.y - 0.010, L1.z + 0.046], frame: [[-0.53, -0.2, -0.015], [0.54, 0.0, 0.44]] };
   function drawRace(S, g) {
     const p = S.p, K0 = kit(), G = G3(), nar = g.w < 560, Y = RACE(nar), Q = lanesOf(S), mx = topSpeed(S), ot = 0.112; S._nar = nar;
     const sc = G.scene(S, 'race' + nar, K => {

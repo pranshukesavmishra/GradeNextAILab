@@ -14,11 +14,11 @@
   const BASE = {
     setup: 'particles', auto: '',
     mat: 'water',
-    slide: 'pollen', size: 1, Tw: 20, lamp: 100, year: false, sv: 'scope',
+    slide: 'stone', size: 1, Tw: 20, lamp: 100, year: false, sv: 'scope',
     gas: 'ar', h: 0.21, look: 'tube',
     gA: 'ar', gB: 'ar', TB: 300, tv: 'race',
     mV: 0.2, mT: 95, bV: 2, bT: 20,
-    bulb: 0.3, tube: 0.5, bath: 'ice', lens: 'red'
+    bulb: 0.3, tube: 0.5, bath: 'air', lens: 'bench'
   };
   function preset(o) { return Object.assign({}, BASE, o); }
   const is = (...v) => S => v.indexOf(S.p.setup) >= 0;
@@ -83,6 +83,34 @@
   const RX = [-385, 530];                                            // where the ruler's two ends lie on the graph, °C
   const rulerZero = S => { const [a, b] = S.log.rul; return Math.abs(b - a) < 0.02 ? null : RX[0] - a * (RX[1] - RX[0]) / (b - a); };
   const rulerFits = S => { const P = racePts(S), [a, b] = S.log.rul; if (P.length < 3 || P[P.length - 1].T - P[0].T < 200) return false; return P.every(q => Math.abs(a + (b - a) * (q.T - RX[0]) / (RX[1] - RX[0]) - q.y) < 0.10); };
+
+  /* the thermometer: five places to dip it. The student writes 0 and 100 on the board; the marks belong to that bulb and tube */
+  const BATHS = { ice: { name: 'melting ice', T: 0 }, boil: { name: 'boiling water', T: 100 }, a: { name: 'juice', T: 8, mL: 200, c: '#F2A93B' }, b: { name: 'milk', T: 37, mL: 100, c: '#F4F1E6' }, c: { name: 'a doll’s cup of tea', T: 62, mL: 5, c: '#A65A24' } }, QUICK = 3;
+  const kindOf = p => p.bulb + '/' + p.tube, marksOf = S => S.log.scale[kindOf(S.p)] || {}, redH = S => TH.heightAt(S.p.bulb, S.p.tube, S.Tb), over = S => redH(S) >= TH.TUBE_LEN - 0.001;
+  const ownScale = S => { const m = marksOf(S); return m.h0 == null || m.h100 == null || m.h100 - m.h0 < 0.002 ? null : h => TH.reading(h, m.h0, m.h100); };
+  START.thermometer = S => { S.Tb = 20; S.Td = { a: 8, b: 37, c: 62 }; S.xn = null; S.dip = 0; S.tr = []; S.still = 0; S.tb = 0; if (S.go && S.p.bath === 'air') S.p.bath = 'boil'; if (!S.log.wrote) S.log.wrote = {}; S.tr = [{ t: 0, T: 20 }]; S.bt = S.p.bath; };
+  STEP.thermometer = (S, dt) => {
+    const p = S.p, b = BATHS[p.bath], near = S.xn == null || Math.abs(S.xn - S.xw) < 0.004; if (p.bath !== S.bt) { S.bt = p.bath; S.tr = [{ t: 0, T: S.Tb }]; S.tb = 0; S.still = 0; } S.dip = clamp(S.dip + (p.bath !== 'air' && near ? dt : -dt) * 2.2, 0, 1); if (S.xn != null && !near && S.dip < 0.05) S.xn += clamp(S.xw - S.xn, -0.7 * dt, 0.7 * dt);
+    const q = dt * QUICK, B = TH.bulb(p.bulb); if (S.dip > 0.6 && b) { const Td = b.mL ? S.Td[p.bath] : b.T, k = 1 - Math.exp(-q / B.tau), dT = (Td - S.Tb) * k; S.Tb += dT; if (b.mL) S.Td[p.bath] -= dT * B.heat / (b.mL * 4.186); } else S.Tb += (20 - S.Tb) * (1 - Math.exp(-q / (B.tau * 14)));
+    if (S.dip > 0.6) { S.tb += q; const l = S.tr[S.tr.length - 1]; if (S.tb - l.t > 1.5) S.tr.push({ t: S.tb, T: S.Tb }); const Td = b && b.mL ? S.Td[p.bath] : b ? b.T : 20; S.still = Math.abs(Td - S.Tb) < 0.5 ? S.still + dt : 0; }
+    S.ts += dt; if (p.bath === 'boil' && S.Tb > 95 || over(S) && p.bath === 'boil' && S.Tb > 60) S.done = true;
+  };
+  const writeMark = S => { const p = S.p, k = kindOf(p), m = S.log.scale[k] = S.log.scale[k] || {}, h = redH(S); if (p.bath === 'ice') { m.h0 = h; m.T0 = S.Tb; } if (p.bath === 'boil' && !over(S)) { m.h100 = h; m.T100 = S.Tb; } };
+
+  /* the specks: a film of 10 seconds. The bars come from 200 stretches of 10 s: 40 specks filmed five times as long. Film 1 is given: pollen, 1 µm, 20 °C */
+  const FILM = 10, FPS = 30, SLN = { pollen: 'pollen', stone: 'stone', soot: 'soot', germs: 'germs' }, SLC = { pollen: '#E0B437', stone: '#9AA3AE', soot: '#3A3F47', germs: '#4FB477' }, SLK = Object.keys(SLN);
+  const REFB = { slide: 'pollen', size: 1, Tw: 20, lamp: 100, year: false };
+  const filmKey = p => [p.slide, p.size, p.Tw, p.lamp, p.year].join(), REEL = {};
+  function reel(p) { const k = filmKey(p); if (REEL[k]) return REEL[k]; const ks = Object.keys(REEL); if (ks.length > 8) delete REEL[ks[0]]; const tr = BR.tracks({ slide: p.slide, d: p.size, Tc: p.Tw, n: 40, frames: 5 * FILM * FPS, fps: FPS, seed: 11 + p.lamp + Math.round(p.size * 10), year: p.year }); const m = BR.meanOf(tr, FILM * FPS, true); return (REEL[k] = { tr, mean: m.mean, err: m.err }); }
+  START.brownian = S => { S.knock = null; S.knocks = 0; };
+  STEP.brownian = (S, dt) => { if (S.p.sv === 'dive') return; if (!S.go || S.tg < 0.4) return; S.ts = Math.min(FILM, S.ts + dt); if (S.ts >= FILM && !S.done) { S.done = true; const p = S.p, id = filmKey(p), R = reel(p); S.log.bars = S.log.bars.filter(q => q.id !== id).concat([{ id, slide: p.slide, size: p.size, Tw: p.Tw, lamp: p.lamp, year: p.year, mean: R.mean, err: R.err }]); if (S.knock != null) S.log.knocked = true; } };
+  /* the drop: S.n cuts are done, S.cu is how far the blade is through the next one */
+  const NEXT = S => PT.MARKS.find(q => PT.cutsTo(q.w) > S.n) || null, lastOf = S => PT.lastCut(S.p.mat);
+  START.particles = S => { S.n = 0; S.cu = 0; S.cutting = 0; S.flag = 12; S.hits = {}; S.want = 0; S.auto = S.go; };
+  STEP.particles = (S, dt) => {
+    const N = lastOf(S); if (S.n >= N) { S.cu = 0; if (!S.done) { S.done = true; S.log.cuts[S.p.mat] = N; } return; } if (S.auto) S.want = 1; if (!S.want && S.cu <= 0) { S.rate = 2; return; }
+    S.rate = Math.min(5, (S.rate || 2) + dt * 0.8); S.cu += dt * S.rate; if (S.cu >= 1) { S.cu = S.want ? S.cu - 1 : 0; const q = NEXT(S); S.n++; if (q && PT.cutsTo(q.w) <= S.n) { S.hits[q.key] = { said: S.flag, was: Math.round(PT.cutsTo(q.w)) }; S.log.flags = (S.log.flags || []).concat([{ key: q.key, said: S.flag, was: Math.round(PT.cutsTo(q.w)) }]).slice(-8); S.flag = Math.min(S.n + 10, 95); } if (S.want === 2) S.want = 0; }
+  };
 
   /* ============================================================
      THE STAGES — GL3 (docs/GL3_GUIDE.md) and the unit's apparatus (a3-g6c.js)
