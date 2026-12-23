@@ -441,7 +441,7 @@
   function setup(S) {
     const p = S.p; goHome(S); if (!S.cam || S.camFor !== p.setup) { const h = HOME[p.setup]; S.cam = Camera({ theta: h[0], phi: h[1], dist: 5, target: [0, 0, 0.6], fov: 0.66 }); S.camFor = p.setup; S.cam.minDist = 1; S.cam.maxDist = 16; }
     ['n', 'count', 'litterN', 'litter', 'up', 'kindsN', 'years', 'family', 'more', 'perPot', 'pots', 'bed'].forEach(k => { p[k] = Math.round(p[k]); });
-    S.t1 = 0; S.drag = false; S.own = false; S.see = {};
+    S.t1 = 0; S.tick = 0; S.drag = false; S.own = false; S.see = {};
     if (p.setup === 'genes') S.now = p.day;
     if (p.setup === 'sexual') { S.flips = [1, 0, 1, 1, 0, 0, 1].slice(0, p.n); S.split = 0; S.deals = []; S.open = p.count > 0 ? 1 : 0; S.fly = 1; S.cnt = p.count; }
     if (p.setup === 'resemble') { p.up = Math.min(p.up, p.litterN); S.L = M.litter({ mother: 'hidden', father: p.father, n: p.litterN, litter: p.litter }); S.lifted = p.up; }
