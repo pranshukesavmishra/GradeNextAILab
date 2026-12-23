@@ -168,6 +168,20 @@ describe("6A-1 The Living Tank — every prediction, worked as a student would",
     const un = about({ setup: "unplug", test: "heater" }), b = un.q(); un.S.p.heater = false; expect(un.q()).toBe(b); un.S.p.roomT = 31; expect(un.q()).not.toBe(b);
   });
 
+  it("judges a plug after one day, whatever the clock", { timeout: 60000 }, () => {
+    for (const clock of [1, 24, 72]) { const S = begin({ setup: "unplug", clock }); S.p.filter = false; const r = verdict(S, 40); expect(r.v).toBe("nh3"); expect((S as unknown as { gap: { from: number } }).gap.from + 24.5).toBeGreaterThan(S.hours); expect(r.why).toMatch(/0\.3[4-9] mg/); }
+  });
+
+  it("blames the heat only where the shrimp really die of it", { timeout: 60000 }, () => {
+    const warm = verdict(begin({ setup: "sealed", clock: 72, roomT: 31, window: 0 }), 25, 8); expect(warm.why).not.toMatch(/too hot/); expect(warm.why).toMatch(/blind/);
+  });
+
+  it("puts the tank's own dot on its own curve in the power-cut graph", { timeout: 60000 }, () => {
+    const S = begin({ setup: "unplug", start: 20, roomT: 31, setT: 26, filter: false, pump: false, heater: false, lamp: false }) as unknown as T1 & { land: { res: Record<string, number>; next: number }; low: number };
+    for (let i = 0; i < 221; i++) def.step(S, 0.05); for (let i = 0; i < 4000 && S.land.res["20|20"] == null; i++) def.step(S, 1e-7);
+    expect(Math.abs(S.land.res["20|20"] - S.low)).toBeLessThan(0.35);
+  });
+
   it("gives the power cut its cause from the flows, not from a guess", { timeout: 60000 }, () => {
     const night = { setup: "unplug", start: 20, roomT: 31, setT: 26, filter: false, pump: false, heater: false, lamp: false }, few = verdict(begin(Object.assign({}, night, { plants: 0, fish: 2 })), 20);
     expect(few.v).toBe("safe"); expect(few.why).not.toMatch(/the plants [0-9]/); const S = begin(night); S.p.pump = true; expect(verdict(S, 20).why).toMatch(/stirred again by the air pump/);
