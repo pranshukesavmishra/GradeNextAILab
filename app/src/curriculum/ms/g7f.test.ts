@@ -83,6 +83,42 @@ describe("7F-1 Hazards and Their Reach — the models", () => {
     for (const p of sets) { const S = run(p, 0), q = M.PREDICT[(S.p as P).setup as string]; let k = 0; while (k < 900 && !q.done(S)) { def.step(S, 0.05); k++; } expect([JSON.stringify(p), k * 0.05 <= 30.01]).toEqual([JSON.stringify(p), true]); }
   }, 60000);
 
+  /* Round 3 sent this lab back to its sheet because sentences written for the default run were shown at other settings. These two tests sweep what is SAID. */
+  it("what the tsunami tab says is true for every lift: never a height below zero, taller toward the shore, and the finding comes after the first wave's highest water", () => {
+    const X = M as unknown as { track: (S: P) => { h: number | null; y: number } | null; saySea: (S: P, h: boolean, t: unknown) => string; seaEnd: (p: P) => number };
+    const s0 = M.seaOf(), xh = M.xOf(s0.harb), Q = M.PREDICT.tsunami;
+    for (const p of [-5, -4, -3, -2, -1, 1, 2, 3, 4, 5].map((lift) => ({ lift }) as P).concat([{ from: "japan" }, { lift: 0, side: 5 }, { lift: 0, side: 0 }])) {
+      const S = run({ setup: "tsunami", ...p }, 0), W = S.W2 as Wave, tag = JSON.stringify(p); let last = 0, said = "", shown = 0;
+      for (let k = 0; k < 640; k++) { def.step(S, 0.05); const t = X.track(S); said = X.saySea(S, false, t); expect(said, tag).not.toMatch(/[-\u2212]\d|NaN|undefined/); if (t && t.h != null) { expect(t.h, tag).toBeGreaterThan(0); expect(t.h, tag + " at " + W.t).toBeGreaterThanOrEqual(last); expect(Math.abs(t.h - t.y), tag + " at " + W.t).toBeLessThan(0.05 + 0.16 * t.h); last = t.h; shown++; } if (/only|grows/.test(said)) expect(t && t.h != null && t.h > 0, tag).toBe(true); }
+      expect(Q.done(S), tag).toBe(true);
+      const top = M.readAt(W, xh, "pk"), ship = M.readAt(W, (S.p as P).ship as number, "pk");
+      if (p.from || p.lift) { expect(Q.answer(S)).toBe("slow"); expect(top, tag).toBeGreaterThan(1.2 * ship); expect(said).toContain(top.toFixed(1)); const w = M.waveNew(S.p as P), end = X.seaEnd(S.p as P); while (w.t < end) M.waveStep(w); const then = M.readAt(w, xh, "pk"); expect(M.readAt(w, xh, "e"), tag + " still rising").toBeLessThan(then); while (w.t < end + 240) M.waveStep(w); expect(M.readAt(w, xh, "pk"), tag).toBeLessThan(1.03 * then); if (!p.from) expect(said).toContain("Later waves can be higher"); } else { expect(Q.answer(S)).toBe("none"); /* 5 m sideways lifts the harbour a twentieth of what 5 m upward does */ const w = M.waveNew({ setup: "tsunami", from: "floor", lift: 5, side: 0, ship: -150 }); while (w.t < 1620) M.waveStep(w); expect(top).toBeLessThan(M.readAt(w, xh, "pk") / 20); }
+      if (p.from || (p.lift as number) > 0) expect(shown, tag).toBeGreaterThan(40);
+    }
+  }, 120000);
+
+  it("what the weather tab says is true wherever the storm stands: who gets rain, how far off the town is, and what the river did", () => {
+    const X = M as unknown as { rainAt: (p: P) => { hills: boolean; town: boolean; on: string; km: number }; sayWeather: (S: P, h: boolean) => string }, Q = M.PREDICT.weather, wt = (H as unknown as { stormWeight: (s: P, x: number, y: number) => number }).stormWeight, seen = new Set<string>();
+    for (const burn of [false, true]) for (const mm of [0, 60, 150]) for (let sx = 3; sx <= 38; sx += burn ? 7 : 1) for (const sy of [-4, 0, 4]) {
+      const S = run({ setup: "weather", sx, sy, mm, burn }, 0.1), p = S.p as P, V = S.V as { R: Flood & { h: Float64Array } }, st = { x: sx, y: sy, rKm: 7 }, tag = JSON.stringify([burn, mm, sx, sy]), T0 = Math.max(...[34.6, 36, 37.5, 39.5].flatMap((x) => [-1.7, 0, 1.7].map((y) => wt(st, x, y)))) * mm, all: string[] = [];
+      for (const stH of [0, 0.4, 1.9, 2.1, 4, 6, 9, 12]) for (const hush of [true, false]) { S.ts = 5; S.stH = stH; all.push(X.sayWeather(S, hush)); }
+      all.push(String(Q.ask(S)), String(Q.why(S)));
+      for (const q of all) {
+        expect(q, tag).not.toMatch(/NaN|undefined|-\d/);
+        if (/sky is clear|not a drop/.test(q)) expect(T0, tag + q).toBeLessThan(1.5 + 0.02 * mm);
+        if (/on the town|and the town/.test(q)) expect(T0, tag + q).toBeGreaterThan(0);
+        if (/hills stay dry|they stayed dry/.test(q)) expect(X.rainAt(p).hills, tag + q).toBe(false);
+        if (/over its bank/.test(q)) expect(V.R.peakH, tag).toBeGreaterThan(3); if (/inside its bank/.test(q)) expect(V.R.peakH, tag).toBeLessThanOrEqual(3);
+        const km = q.match(/town, (\d+) km away/); if (km) expect(Math.abs(+km[1] - Math.hypot(37 - sx, sy)), tag).toBeLessThan(0.51);
+        seen.add(q.replace(/[\d.]+/g, "#")); }
+    }
+    expect(seen.size).toBeGreaterThan(20);
+  }, 120000);
+
+  it("a photograph is good only at the event's full width, and each event leaves at least four steps of the slider to catch it", () => {
+    for (const h of Object.keys(M.RE)) { let good = 0; for (let l = 0; l <= 7.5; l += 0.02) { const t = 10 ** l, j = M.judge(h, M.RE[h].w * 1.5, t); if (j === "good") { good++; expect(M.spanAt(h, t), h).toBeGreaterThanOrEqual(0.95 * M.RE[h].w); } if (M.spanAt(h, t) < 0.9 * M.RE[h].w && t < M.RE[h].d) expect(j, h).toBe("early"); } expect(good, h).toBeGreaterThanOrEqual(4); }
+  });
+
   it("flood: NRCS runoff, Manning's river, water kept, and the peak hours after the rain", () => {
     near(H.runoffMm(60, 60), 3.5, 0.03); near(H.runoffMm(60, 90), 35.8, 0.01);          // S11, S12
     near(H.bankfullQ(), 120 * (120 / 46) ** (2 / 3) * Math.sqrt(0.0006) / 0.035, 1e-6);
