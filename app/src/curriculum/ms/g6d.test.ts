@@ -472,7 +472,7 @@ describe("6D-3 The Weather Station — the models", () => {
   it("points the vane into the wind, turns the cups in step with it, and names the winds by the Beaufort table", () => {
     for (const [from, to] of [[0, 270], [350, 10], [90, 91]]) for (const u of [2, 5, 15]) { const V = M.vaneStep(M.vaneStart(from), to, u, 30 / u); expect(Math.abs(((V.a - to + 540) % 360) - 180)).toBeLessThan(2); }
     const still = M.vaneStep(M.vaneStart(40), 270, 0, 60); expect(still.a).toBeCloseTo(40, 9);
-    expect(M.cupRate(0)).toBe(0); expect(M.cupRate(10) / M.cupRate(5)).toBeCloseTo(2, 9); expect(5 / (M.cupRate(5) * 2 * Math.PI * 0.07)).toBeCloseTo(2.6, 6);
+    expect(M.cupRate(0)).toBe(0); expect(M.cupRate(10) / M.cupRate(5)).toBeCloseTo(2, 9); expect(5 / (M.cupRate(5) * 2 * Math.PI * 0.0612)).toBeCloseTo(2.6, 6);
     expect([0, 0.2, 0.3, 1.6, 5, 10, 15].map(M.beaufort)).toEqual([0, 0, 1, 2, 3, 5, 7]);
     expect([0, 45, 90, 270, 337.5, 359].map(M.pointOf)).toEqual(["north", "north-east", "east", "west", "north-north-west", "north"]);
   });
@@ -486,9 +486,9 @@ describe("6D-3 The Weather Station — the models", () => {
   it("makes four days that hang together: dew point under temperature, rain only from thick cloud, everything smooth", () => {
     for (const d of ["A", "B", "C", "D"]) for (let h = 6; h < 60; h += 0.1) {
       const w = M.weatherDay(d, h), n = M.weatherDay(d, h + 0.1); expect(finite(w)).toBe(true); expect(w.Td).toBeLessThan(w.T); expect(w.rh).toBeLessThan(100); expect(w.cloud).toBeGreaterThanOrEqual(0); expect(w.cloud).toBeLessThanOrEqual(8); expect(w.rain).toBeGreaterThanOrEqual(0); expect(w.u).toBeGreaterThan(0.3); expect(w.sun).toBeLessThan(1000);
-      if (w.rain > 0.5) { expect(w.cloud).toBeGreaterThan(6); expect(w.T - w.Td).toBeLessThan(10); if (M.weatherDay(d, h - 1).rain > 5) expect(w.T - w.Td).toBeLessThan(3); } if (w.el < 0) expect(w.sun).toBe(0); expect(Math.abs(w.T - n.T)).toBeLessThan(1.2); expect(Math.abs(w.Psl - n.Psl)).toBeLessThan(0.5); expect(["fine", "coming", "pour", "cleared"]).toContain(M.answerOf(d, h));
+      if (w.rain > 0.5) { expect(w.cloud).toBeGreaterThan(6); expect(w.T - w.Td).toBeLessThan(10); if (M.weatherDay(d, h - 1.5).rain > 5) expect(w.T - w.Td).toBeLessThan(3); } if (w.el < 0) expect(w.sun).toBe(0); expect(Math.abs(w.T - n.T)).toBeLessThan(1.2); expect(Math.abs(w.Psl - n.Psl)).toBeLessThan(0.5); expect(["fine", "coming", "pour", "cleared"]).toContain(M.answerOf(d, h));
     }
-    const A = (h: number) => M.weatherDay("A", h); expect(A(39).T).toBeCloseTo(19.0, 1); expect(A(44).T).toBeCloseTo(9.0, 1); expect(A(39).Psl).toBeCloseTo(1002.2, 1); expect(A(52).Psl).toBeCloseTo(1020.7, 0); expect(A(42).el).toBeGreaterThan(5); expect(A(42).az).toBeGreaterThan(270);         // the clearing sky is lit from the west
+    const A = (h: number) => M.weatherDay("A", h); expect(A(37).T).toBeCloseTo(22.0, 1); expect(A(43).T).toBeCloseTo(10.0, 1); expect(A(39).Psl).toBeCloseTo(1002.2, 1); expect(A(52).Psl).toBeCloseTo(1020.7, 0); expect(A(42).el).toBeGreaterThan(5); expect(A(42).az).toBeGreaterThan(270);         // the clearing sky is lit from the west
     for (const [d, f] of [["A", 39], ["D", 31], ["C", 41]] as const) { let lo = 0, P0 = 1e9, turn = 0, fast = 0, drop = 0, cold = 0; for (let h = f - 8; h < f + 8; h += 0.1) { const a = M.weatherDay(d, h), b = M.weatherDay(d, h + 0.5); if (a.Psl < P0) { P0 = a.Psl; lo = h; } if (b.dir - a.dir > turn) { turn = b.dir - a.dir; fast = h + 0.25; } if (a.T - b.T > drop) { drop = a.T - b.T; cold = h + 0.25; } } for (const x of [lo, fast, cold]) expect(Math.abs(x - f)).toBeLessThan(0.8); }       // the needle's lowest, the wind's turn and the cold: one hour
   });
 
@@ -535,6 +535,15 @@ describe("6D-3 The Weather Station — the lab as a student runs it", () => {
     for (const [o, then] of [[{}, { wind: 8 }], [{ setup: "barometer", job: "hill" }, { H: 0 }], [{ setup: "humidity" }, { cubes: 16 }], [{ setup: "wind" }, { spot: 270 }]] as [P, P][]) {
       const S = run(o), Q = M.PREDICT[String(S.p.setup)], was = [Q.ask(S), Q.about(S), Q.answer(S), Q.why(S)]; Object.assign(S.p, then); for (let t = 0; t < 8; t += 0.05) M.step(S, 0.05); expect(Q.done(S)).toBe(true); expect([Q.ask(S), Q.about(S), Q.answer(S), Q.why(S)]).toEqual(was);
     }
+  });
+
+  it("damps the air by no more than evaporating rain can: the dew point never climbs past the wet-bulb temperature the air had before the rain, and falls behind the front", () => {
+    const W = engine.InsightLab.models["g6d-weather-station"] as unknown as { weatherDay: (d: string, h: number) => { T: number; Td: number }; wetBulb: (T: number, Td: number, P: number, A: number) => number };
+    for (const [d, f, before] of [["A", 39, 2], ["C", 41, 1.5], ["D", 31, 2.4]] as const) { const a = W.weatherDay(d, f - before), top = W.wetBulb(a.T, a.Td, 101325, 6.62e-4); for (let h = f - before; h < f + 8; h += 0.1) expect(W.weatherDay(d, h).Td).toBeLessThan(top + 0.1); expect(W.weatherDay(d, f + 5).Td).toBeLessThan(a.Td - 5); }
+  });
+
+  it("counts the cups for ten seconds, and ten turns there are one metre a second", () => {
+    for (const u of [0, 1, 5, 15]) { const S = start({ setup: "wind", u }); for (let t = 0; t < 6; t += 0.05) M.step(S, 0.05); expect(S.turns as number).toBeCloseTo(u * 10, 0); }
   });
 
   it("scores a launch only when the balloon has flown, and wins only from the wind's side", () => {
