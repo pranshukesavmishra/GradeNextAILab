@@ -1033,6 +1033,7 @@
       return;
     }
     if (p.setup === 'multicellular') {
+      if (window.A3_6B && !p.divide && !p.split && p.colony !== 'leaf' && COLONY[p.colony].N > 1 && S._sank !== p.colony) return window.A3_6B.quiz.hold(g, 'press the gold button and watch');
       const items = [{ c: '#9FE0A0', label: 'swims (measured, about)' }, { c: '#FF8A80', label: 'would sink, if it stopped' }, { c: '#FFD66B', dot: true, label: 'this one' }];
       const Kk = K.plotKey(g, items);
       const P = g.Plot({ xmin: 0.5, xmax: 2.6, ymin: -0.5, ymax: 2.7, pad: { t: Kk.t }, xticks: [1, 2], yticks: [0, 1, 2], xfmt: v => logFmt(v) + ' µm', yfmt: v => logFmt(v), xlabel: 'colony radius', ylabel: 'µm/s' }).frame();
@@ -1144,6 +1145,7 @@
       return;
     }
     if (p.setup === 'multicellular') {
+      if (window.A3_6B && !p.divide && !p.split && p.colony !== 'leaf' && COLONY[p.colony].N > 1 && S._sank !== p.colony) return window.A3_6B.quiz.hold(g, 'press the gold button and watch');
       const items = [{ c: '#FFD66B', dot: true, label: 'share of cells that can make offspring' }];
       const Kk = K.plotKey(g, items);
       const keys = Object.keys(COLONY);
@@ -1231,7 +1233,7 @@
     }
     if (p.setup === 'multicellular') {
       if (p.colony === 'leaf') return scopeReadouts(O, p).concat([{ label: 'Leaf thickness', value: '0.21', unit: 'mm' }, { label: 'Kinds of cell', value: '6', hint: 'skin, guard, palisade, spongy, and two kinds of pipe' }]);
-      const C = COLONY[p.colony], vs = sinkSpeed(p.colony), sunk = S.main ? Math.max(0, -S.main.z) : 0;
+      const C = COLONY[p.colony], vs = sinkSpeed(p.colony), sunk = S.main ? Math.max(0, -S.main.z) : 0, sank = p.divide || p.split || C.N <= 1 || S._sank === p.colony;
       return [
         { label: 'Cells', value: fmtN(C.N), hint: C.shape },
         { label: 'Can reproduce', value: C.germ >= 1 ? 'all' : C.germ >= 0.5 ? 'half' : '16', flag: C.germ < 1 ? 'accent' : '', hint: C.germ < 1 ? 'the rest only swim' : 'every cell can start a colony' },
