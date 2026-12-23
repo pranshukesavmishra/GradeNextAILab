@@ -181,6 +181,9 @@ describe("7D-3 Decomposers and Nutrient Cycles — the models", () => {
     expect([twin({}), twin({ corkL: false }), twin({ corkR: false }), twin({ livR: true }), twin({ corkL: false, corkR: false, livR: true })]).toEqual(["same", "R", "L", "same", "same"]);
   });
   it("leaves rot only where decomposers are; animals add about 27 % (Garcia-Palacios 2013); most goes to the air", () => {
+    /* two bags, six months: every one of the four answers is right for something a student can do to the left bag */
+    const twin = (o: Any) => M.PREDICT.decomposers.answer({ p: M.preset({ setup: "decomposers", ...o }) });
+    expect([twin({}), twin({ bag: "fine" }), twin({ bag: "none" }), twin({ baked: true }), twin({ baked: true, bag: "none" }), twin({ warm: -5 }), twin({ damp: 0 }), twin({ warm: 22 })]).toEqual(["same", "less", "less", "same", "none", "none", "none", "more"]);
     const lost = (holes: string, o: Any = {}) => M.decLostAt({ holes, baked: false, damp: 0.7, warm: 10, ...o }, 12);
     expect(lost("none", { baked: true })).toBe(0);
     expect(lost("fine", { warm: -5 })).toBe(0);
@@ -223,7 +226,7 @@ describe("7D-3 Decomposers and Nutrient Cycles — the models", () => {
   });
   it("every prediction has its answer among the options, at the ends of the controls", () => {
     const val = (f: Any, S: Any) => (typeof f === "function" ? f(S) : f);
-    const sets: Any[] = [{}, { corkL: false, water: 0 }, { livL: false, corkR: false, light: 0 }, { livR: true }, { setup: "decomposers" }, { setup: "decomposers", hood: 0, baked: true }, { setup: "decomposers", hood: 2, warm: 30, damp: 0.7, months: 24 }, { setup: "decomposers", months: 1, warm: 1 }, { setup: "carbon" }, { setup: "carbon", wl: -0.05, years: 10 }, { setup: "carbon", wl: 0.3, tules: true, years: 150 }, { setup: "nitrogen" }, { setup: "nitrogen", fl: 4 }, { setup: "nitrogen", bears: true, distR: 100 }, { setup: "nitrogen", tree: "alder", nyears: 10, fr: 3 }, { setup: "together" }, { setup: "together", compost: 0, plants: 0, cloud: 0.8 }, { setup: "together", cooling: false, cloud: 0.8 }];
+    const sets: Any[] = [{}, { corkL: false, water: 0 }, { livL: false, corkR: false, light: 0 }, { livR: true }, { setup: "decomposers" }, { setup: "decomposers", bag: "none", baked: true }, { setup: "decomposers", bag: "fine", warm: 30, damp: 0.7, months: 24 }, { setup: "decomposers", months: 1, warm: 1 }, { setup: "carbon" }, { setup: "carbon", wl: -0.05, years: 10 }, { setup: "carbon", wl: 0.3, tules: true, years: 150 }, { setup: "nitrogen" }, { setup: "nitrogen", fl: 4 }, { setup: "nitrogen", bears: true, distR: 100 }, { setup: "nitrogen", tree: "alder", nyears: 10, fr: 3 }, { setup: "together" }, { setup: "together", compost: 0, plants: 0, cloud: 0.8 }, { setup: "together", cooling: false, cloud: 0.8 }];
     sets.forEach((o) => { const S = { p: p(o) }, q = M.PREDICT[S.p.setup], ids = val(q.options, S).map((x: Any) => x.v); expect(ids).toContain(q.answer(S)); expect(val(q.ask, S)).not.toMatch(/undefined|NaN|null/); expect(q.why(S)).not.toMatch(/undefined|NaN|null/); });
   });
 });
