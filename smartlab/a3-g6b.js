@@ -523,7 +523,7 @@
       pools.forEach(s => s.reset()); const p = S.p, k = {}; let bi = 0;
       S.dyn.forEach(it => {
         const n = k[it.kind] = (k[it.kind] || 0) + 1, ca = Math.cos(it.a || 0), sa = Math.sin(it.a || 0);
-        if (it.kind === 'yeast' && P.y) { const c = it.dye ? '#D8483C' : p.mb && p.setup === 'living' && it.dead ? '#4A66C8' : p.mb && p.setup === 'living' ? '#F2F2EC' : it.dead ? '#DCCFAE' : '#EFE8CF'; P.y.put(it.x, it.y, it.z || 0, [it.rx, it.ry, 2.2], it.a, c); if (!it.dye) P.yv.put(it.x + it.rx * 0.2, it.y, it.z || 0, it.ry * 0.46); if (it.bud > 0.02) { const q = it.bud, R = 1.9 * Math.cbrt(q); P.y.put(it.x + Math.cos(it.ba) * (2.3 + R * 0.85), it.y + Math.sin(it.ba) * (2.3 + R * 0.85), it.z || 0, R, 0, c); } }
+        if (it.kind === 'yeast' && P.y) { if (p.setup === 'living') it.zd = 0; const zy = it.zd == null ? it.z || 0 : 0, c = it.dye ? '#D8483C' : p.mb && p.setup === 'living' && it.dead ? '#4A66C8' : p.mb && p.setup === 'living' ? '#F2F2EC' : it.dead ? '#DCCFAE' : '#EFE8CF'; P.y.put(it.x, it.y, zy, [it.rx, it.ry, 2.2], it.a, c); if (!it.dye) P.yv.put(it.x + it.rx * 0.2, it.y, zy, it.ry * 0.46); if (it.bud > 0.02) { const q = it.bud, R = 1.9 * Math.cbrt(q); P.y.put(it.x + Math.cos(it.ba) * (2.3 + R * 0.85), it.y + Math.sin(it.ba) * (2.3 + R * 0.85), zy, R, 0, c); } }
         else if (it.kind === 'co2' && P.b) P.b.put(it.x, it.y, 6, it.r);
         else if (it.kind === 'particle' && P.p) P.p.put(it.x, it.y, it.z, [it.d / 2 * it.el, it.d / 2, it.d / 2], it.a, it.rock ? '#A8A8A8' : '#C9B488');
         else if (it.kind === 'swimmer') { if (it.spiral) P.s.put(it.x, it.y, it.z || 0, [it.L, 8, 8], it.a + 0.1 * Math.sin(S.t * 9 + n)); else P.r.put(it.x, it.y, it.z || 0, [it.L, 2, 2], it.a); }
