@@ -29,6 +29,6 @@ for (const [code, h] of Object.entries(held)) {
   console.log(code + '  ' + h.id + (was ? '  held: the live version stays' : '  held: not on the site yet'));
 }
 /* every script in smartlab/ is shipped to students: one that no page loads is a draft that strayed in */
-const stray = fs.readdirSync('smartlab').filter(f => f.endsWith('.js') && !html.includes('"' + f + '"')); if (stray.length) throw new Error('no page loads ' + stray.join(', '));
+const js = fs.readdirSync('smartlab').filter(f => f.endsWith('.js')), code = Object.fromEntries(js.map(f => [f, fs.readFileSync('smartlab/' + f, 'utf8')])), stray = js.filter(f => !html.includes('"' + f + '"') && !js.some(k => k !== f && code[k].includes(f))); if (stray.length) throw new Error('no page loads ' + stray.join(', '));
 fs.writeFileSync('smartlab/index.html', html); git('add', '--', ...touched);
 console.log('\nlabs that change on the live site:\n' + git('diff', '--cached', '--stat', live, '--', 'smartlab/sims-*'));
