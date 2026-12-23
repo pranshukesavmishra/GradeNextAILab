@@ -384,7 +384,7 @@ function ricAnswer(p) {
     }, { radius: 2.6, focus: [0, -.2, .1], light: [-.6, -.6, .9], frame: [[-1.98, -2.04, -.03], [1.98, .95, .55]], frameN: [[-1.80, -2.10, -.03], [1.80, .9, .55]], view: { theta: -Math.PI / 2, phi: .56 } });
     G.draw(g, S, sc, { bg: '#A9CBE4' });
     const N = nar(g), L = []; U.tools.forEach((k, i) => { const c = toolAt(p, k), at = [c[0], c[1], c[2] + .05]; G.handle(g, S, at, 't' + k, { r: N ? 12 : 16 }); L.push({ at, text: N ? TOOLS6[k] : TOOLN[k] + (p[k] >= 2000 ? ', ' + p[k] : ''), side: p[k] >= 2000 ? 't' : 'b', r: 9, colour: p[k] >= 2000 ? '#FFE08A' : '#C9D4EA' }); void i; });
-    if (!N) L.push({ at: [.6, .1, .42], text: fmt(v.foxes) + ' foxes', sub: 'every one is drawn, larger than life', side: 't', colour: '#FFC08A' }, { at: [-1.3, .3, .30], text: v.eagles + ' golden eagles', sub: v.eaglesMoved ? v.eaglesMoved + ' moved so far' : 'hunting foxes', side: 'l' }, { at: [1.5, -.35, .16], text: fmt(v.pigs) + ' wild pigs', sub: 'one drawn for 20', side: 'r' }); if (v.inPens && !N) L.push({ at: [-1.72, -1.1, .10], text: v.inPens + ' foxes in pens', side: 'l' });
+    if (!N) L.push({ at: [.6, .1, .42], text: fmt(v.foxes) + ' foxes', sub: 'every one is drawn, larger than life', side: 't', colour: '#FFC08A' }, { at: [-1.3, .3, .30], text: v.eagles + (v.eagles === 1 ? ' golden eagle' : ' golden eagles'), sub: v.eaglesMoved ? v.eaglesMoved + ' moved so far' : 'hunting foxes', side: 'l' }, { at: [1.5, -.35, .16], text: fmt(v.pigs) + ' wild pigs', sub: 'one drawn for 20', side: 'r' }); if (v.inPens && !N) L.push({ at: [-1.72, -1.1, .10], text: v.inPens + ' foxes in pens', side: 'l' });
     G.labels(g, S, L); kit().header(g, v.head, v.sub);
   }
 
@@ -526,7 +526,7 @@ function ricAnswer(p) {
     }
     if (p.setup === 'solutions') {
       const r = solRead(S.M, solP(p)), v = Object.assign(r, { done: S.M.t >= 2015 - 1e-6 }), y = String(Math.floor(r.t + 1e-6));
-      v.head = r.t < 2000.02 ? 'Santa Cruz Island, 2000: 55 grown foxes are left, 12 golden eagles hunt them' : y + ': ' + f0(r.foxes) + (r.foxes === 1 ? ' fox' : ' foxes') + ' in the hills' + (r.inPens ? ', ' + r.inPens + ' in pens' : '') + ', ' + r.eagles + ' golden eagles, ' + (r.pigs ? f0(r.pigs) + ' wild pigs' : 'no pigs');
+      v.head = r.t < 2000.02 ? 'Santa Cruz Island, 2000: 55 grown foxes are left, 12 golden eagles hunt them' : y + ': ' + f0(r.foxes) + (r.foxes === 1 ? ' fox' : ' foxes') + ' in the hills' + (r.inPens ? ', ' + r.inPens + ' in pens' : '') + ', ' + r.eagles + (r.eagles === 1 ? ' golden eagle, ' : ' golden eagles, ') + (r.pigs ? f0(r.pigs) + ' wild pigs' : 'no pigs');
       v.sub = 'foxes and eagles drawn far too big · Santa Cruz Island, California · a model fitted to six real counts · release only, and pigs first, are “what ifs”'; return v;
     }
     if (p.setup === 'evaluate') {
