@@ -382,7 +382,7 @@
   function coolPatch(S, g) { const p = S.p; if (g.w < 640 || p.ty < 1995) return null; const b = (-35 + p.spin - 100) * PI / 180, a = 54 * PI / 180, r = GLB.r + .001, x = r * Math.cos(a) * Math.cos(b), y0 = r * Math.cos(a) * Math.sin(b), z0 = r * Math.sin(a), c = Math.cos(.62), s = Math.sin(.62), y = y0 * c - z0 * s, z = y0 * s + z0 * c; return y > -.04 ? null : { at: [x, .04 + y, GLB.z + z], text: 'cool patch south of Greenland', side: x < 0 ? 'l' : 'r' }; }
   function drawThermo(S, g) {
     const p = S.p, K0 = kit(), G = window.GL3, N = network({ where: p.where, n: p.nst }), row = N.rows[p.ty - GT0], E = window.EARTH; if (E && !E.ready()) E.load();
-    const sc = G.scene(S, 'globe', K => {
+    const sc = G.scene(S, 'globe' + (g.w >= 560 && g.w < 740), K => {
       const A = window.A3_6F, T = K.T; K.lab({ w: 1.5, d: .9, top: 'wood', room: .5 }); const R = GLB.r, tilt = K.group({ at: [0, .04, GLB.z] }); tilt.rotation.set(.62, 0, 0); const ax = K.group({ in: tilt });
       const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 512; const cx = cv.getContext('2d'), tx = new T.CanvasTexture(cv); tx.colorSpace = T.SRGBColorSpace; tx.anisotropy = 8; K.sc.trash.push(tx);
       const ball = K.mesh(new T.SphereGeometry(R, 96, 64).rotateX(PI / 2), 'matt', { in: ax, m: { map: tx, color: '#FFFFFF', roughness: .74, clearcoat: .12, clearcoatRoughness: .5, emissive: '#FFFFFF', emissiveMap: tx, emissiveIntensity: .06 } });
@@ -399,7 +399,7 @@
         const st = K.veiled() ? [] : network({ where: q.where, n: q.nst }).st; st.forEach((a, i) => { const h = ll(a[0], a[1], R + .0045), n = ll(a[0], a[1], R + .002); v.set(h[0], h[1], h[2]).normalize(); qd.setFromUnitVectors(Zv, v); pin.at(i, h[0], h[1], h[2], q.nst > 200 ? .7 : 1); stem.at(i, n[0], n[1], n[2], 1, qd); pin.tint(i, '#1D3F8F'); }); pin.done(st.length); stem.done(st.length);
         const rw = network({ where: q.where, n: q.nst }).rows[q.ty - GT0]; m1.show(sgn(rw.est, 2), '°C', rw.est > 0 ? '#FFB27A' : '#8FD0FF', 'all the Earth: ' + sgn(rw.G, 2)); m2.show(sgn(rw.G, 2), '°C', '#E8EEF8');
       };
-    }, { focus: [0, 0, .15], radius: .5, frame: [[-.29, -.24, 0], [.31, .10, .405]], view: { theta: -PI / 2 + .02, phi: .22 } });
+    }, { focus: [0, 0, .15], radius: .5, frame: [[-.29, -.24, g.w >= 560 && g.w < 740 ? -.055 : 0], [.31, .10, .405]], view: { theta: -PI / 2 + .02, phi: .22 } });
     G.draw(g, S, sc, { bg: BG }); S._rail = [[-.28, -.235, .034], [.28, -.235, .034], 1880, 2024]; G.handle(g, S, [(p.ty - 1880) / 144 * .56 - .28, -.235, .034], 'ty');
     const err = row.est - row.G;
     G.labels(g, S, [{ tells: 1, key: 1, at: [-.085, -.075, .33], text: p.nst + ' station' + (p.nst > 1 ? 's' : ''), sub: ({ even: 'spread evenly', land: 'on land only', rich: 'northern lands only', one: 'one cool patch of sea' })[p.where], side: 'l' }, coolPatch(S, g), { at: [0, -.02, GLB.z + GLB.r * .92], text: 'Arctic sea ice', sub: p.ty >= 1979 ? iceAt(p.ty).toFixed(2) + ' million km² in September' : 'drawn as in the 1980s', side: 'r' }], hdr(g));
