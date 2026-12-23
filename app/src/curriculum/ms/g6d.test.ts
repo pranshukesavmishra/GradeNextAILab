@@ -175,7 +175,7 @@ describe("6D-2 The Atmosphere Column — the models", () => {
     airOf: (p: P) => { x: Record<string, number>; M: number; rho: number };
     air0: (p: P) => { x: Record<string, number> };
     jarOf: (p: P, t: number) => Jar; jarEnd: (p: P) => number; countsOf: (x: Record<string, number>, n: number) => Record<string, number>;
-    column: (p: P) => Col; boundaries: (C: unknown) => { z: number; T: number }[]; wxRadius: (C: Col, z: number) => number; uvOf: (p: P) => number;
+    column: (p: P) => Col; boundaries: (C: unknown) => { z: number; T: number }[]; wxRadius: (C: Col, z: number) => number; uvOf: (p: P) => number; namesOf: (C: unknown) => string[]; layerAt: (C: unknown, z: number) => number;
     baroOf: (p: P) => { P: number; h: number; len: number }; hgOf: (p: P) => { h: number; len: number; full: boolean }; TUBE: number;
     flaskOf: (p: P, out: number) => { mAir: number; mNow: number }; canOf: (p: P, out: number) => { dP: number; push: number; crush: number };
     SYR: { A: number }; syrStart: (p: P) => Gas; syrStep: (g: Gas, p: P, dt: number) => Gas; syrRho: (g: Gas) => number;
@@ -184,7 +184,7 @@ describe("6D-2 The Atmosphere Column — the models", () => {
     PREDICT: Record<string, { answer: (s: P) => string; done: (s: P) => boolean }>;
   };
   const std = { lat: "mid", dTs: 0, ozone: 100, sun: "average", P0: 1013.25 }, table = { alt: 0, wx: 0, fluid: "mercury", tilt: 0, flask: 1000 };
-  const jar = { absorber: "iron", co2: 420, T: 20 }, syr = { v0: 400, Tb: 80, load: 0, pout: 101.325, clamp: false }, fly = { vol: 2800, mass: 600, Tg: 15, burner: 1000 };
+  const jar = { absorber: "iron", co2: 420, T: 20 }, syr = { v0: 400, Tb: 80, load: 0, pout: 1013.25, clamp: false }, fly = { vol: 2800, mass: 600, Tg: 15, burner: 1000 };
 
   it("gives dry air 28.97 g/mol and 1.204 kg/m³ at 20 °C, and makes damp air lighter", () => {
     const dry = M.airOf({ co2: 420, hum: 0, T: 20, press: 1013.25 });
@@ -220,18 +220,25 @@ describe("6D-2 The Atmosphere Column — the models", () => {
     expect(C.at(32).P / 100).toBeCloseTo(8.680, 2);
     expect(C.at(47).P / 100).toBeCloseTo(1.109, 2);
     expect(M.boundaries(C).map((b) => +b.z.toFixed(2))).toEqual([11, 47, 84.85]);           // tropopause, stratopause, mesopause
+    for (const [z, T, P] of [[100, 195.1, 3.20e-4], [110, 240.0, 7.10e-5], [120, 360.0, 2.54e-5]]) {   // and up to the edge of space
+      expect(Math.abs(C.at(z).T - T)).toBeLessThan(1); expect(C.at(z).P / 100 / P).toBeGreaterThan(0.93); expect(C.at(z).P / 100 / P).toBeLessThan(1.07);
+    }
+    for (let z = 86; z < 119; z++) expect(C.at(z + 1).T).toBeGreaterThanOrEqual(C.at(z).T - 1e-9);          // no false turn on the way up
     expect(M.wxRadius(C, 0)).toBeCloseTo(0.9, 6);
     expect(M.wxRadius(C, 33)).toBeGreaterThan(4);                                             // a weather balloon swells to about 8 m across
     expect(M.wxRadius(C, 33)).toBeLessThan(4.7);
   });
 
   it("loses the stratosphere without ozone, lets the sunburning rays through, and lifts the tropopause to 17 km over the tropics", () => {
-    expect(M.boundaries(M.column({ ...std, ozone: 0 })).length).toBe(1);
+    const bare = M.column({ ...std, ozone: 0 }); expect(M.boundaries(bare).length).toBe(2);
+    expect([5, 40, 120].map((z) => M.namesOf(bare)[M.layerAt(bare, z)])).toEqual(["troposphere", "long, even middle (too little ozone to warm it)", "thermosphere"]);
+    for (const lat of ["tropics", "mid", "polar"]) for (const sun of ["quiet", "active"]) for (let ozone = 0; ozone <= 150; ozone += 5) expect(M.boundaries(M.column({ ...std, lat, sun, ozone })).length).toBe(ozone * (lat === "mid" ? 54 : lat === "polar" ? 57 : 81) / 100 > 3 ? 3 : 2);
+    const now = M.column(std); expect([5, 12, 48, 90].map((z) => M.namesOf(now)[M.layerAt(now, z)])).toEqual(["troposphere", "stratosphere", "mesosphere", "thermosphere"]);
     expect(M.boundaries(M.column({ ...std, lat: "tropics" }))[0].z).toBeCloseTo(17, 1);
     expect(M.boundaries(M.column({ ...std, lat: "polar" }))[0].z).toBeCloseTo(8, 1);
     expect(M.uvOf({ ozone: 100 })).toBe(1);
     expect(M.uvOf({ ozone: 0 })).toBeCloseTo(4.95, 1);
-    expect(M.column({ ...std, sun: "active" }).at(119).T).toBeGreaterThan(M.column({ ...std, sun: "quiet" }).at(119).T + 60);
+    expect(M.column({ ...std, sun: "active" }).at(119).T).toBeGreaterThan(M.column({ ...std, sun: "quiet" }).at(119).T + 25);
   });
 
   it("holds up 760 mm of mercury at sea level and 236 on Everest; a tilted tube is longer but no higher, until it is full", () => {
@@ -258,7 +265,7 @@ describe("6D-2 The Atmosphere Column — the models", () => {
     expect(run({}).V).toBeCloseTo(481.9, 1);
     expect(run({ clamp: true }).P / 1000).toBeCloseTo(122.06, 1);
     expect(run({ Tb: 20, load: 40 }).V).toBeCloseTo(400 * 101325 / (101325 + 40 * 9.80665 / M.SYR.A), 0);
-    for (const Tb of [0, 95]) for (const load of [0, 40]) for (const v0 of [200, 500]) for (const pout of [70, 104]) for (const clamp of [false, true]) {
+    for (const Tb of [0, 95]) for (const load of [0, 40]) for (const v0 of [200, 500]) for (const pout of [700, 1040]) for (const clamp of [false, true]) {
       const g = run({ Tb, load, v0, pout, clamp });
       expect(g.P * g.V * 1e-6 / (g.n * g.T)).toBeCloseTo(8.3145, 3);
       expect(g.n).toBeCloseTo(101325 * v0 * 1e-6 / (8.314462 * 293.15), 8);                  // sealed in: no air is gained or lost
@@ -280,13 +287,17 @@ describe("6D-2 The Atmosphere Column — the models", () => {
     const Q = M.PREDICT, C = (o: P): P => ({ p: o });
     expect(Q.composition.answer(C(jar))).toBe("fifth");
     expect(Q.composition.answer(C({ ...jar, absorber: "soda", co2: 1000 }))).toBe("no");
-    expect(Q.composition.answer(C({ ...jar, absorber: "candle" }))).toBe("most");
-    const T = { ...table, flask: 5000, pump: 95 }; expect(Q.pressure.answer(C(T))).toBe("less"); expect(Q.pressure.answer(C({ ...T, pump: 0 }))).toBe("same");
+    expect(Q.composition.answer(C({ ...jar, absorber: "candle" }))).toBe("more");
+    const T = { ...table, flask: 5000, pump: 95 }, D = (o: P, s: P): P => ({ p: { ...T, ...o }, at: 0, tl: 0, out: 0, ta: 9, kind: "weigh", ...s });
+    expect(Q.pressure.answer(D({}, { out: 0.95 }))).toBe("less"); expect(Q.pressure.answer(D({ pump: 0 }, {}))).toBe("same"); expect(Q.pressure.done(D({ pump: 0 }, {}))).toBe(true);
+    expect(Q.pressure.answer(D({ alt: 8849 }, { at: 8849, kind: "carry" }))).toBe("less"); expect(Q.pressure.done(D({ alt: 8849 }, { at: 4000, kind: "carry" }))).toBe(false); expect(Q.pressure.answer(D({}, { kind: "carry" }))).toBe("same");
+    expect(Q.pressure.answer(D({ tilt: 30 }, { tl: 30, kind: "tilt" }))).toBe("same"); expect(Q.pressure.answer(D({ tilt: 45 }, { tl: 45, kind: "tilt" }))).toBe("less");
     expect(Q.ptrho.answer(C(syr))).toBe("more"); expect(Q.ptrho.answer(C({ ...syr, Tb: 20 }))).toBe("same"); expect(Q.ptrho.answer(C({ ...syr, load: 40 }))).toBe("less");
     expect(Q.ptrho.answer(C({ ...syr, clamp: true, Tb: 0 }))).toBe("less"); expect(Q.ptrho.answer(C({ ...syr, clamp: true, load: 40 }))).toBe("more");
-    const B = M.balStart(fly); expect(Q.rise.answer({ p: fly, B, lift: null })).toBe("warm"); expect(Q.rise.answer({ p: { ...fly, mass: 1200 }, B, lift: null })).toBe("never");
+    const B = M.balStart(fly); expect(Q.rise.answer({ p: fly, B, lift: null, b0: 1000 })).toBe("warm"); expect(Q.rise.answer({ p: { ...fly, mass: 1200 }, B, lift: null, b0: 1000 })).toBe("never");
     const weak = { ...fly, burner: 300 }; expect(Q.rise.done({ p: weak, B: M.balStep(M.balStart(weak), weak, 430), lift: null })).toBe(true);    // it can always finish
-    for (const ozone of [0, 100]) { const L = { p: { ...std, ozone }, C: M.column({ ...std, ozone }), top: 119 }; expect(Q.layers.answer(L)).toBe("turn"); expect(Q.layers.done(L)).toBe(true); }
+    expect(Q.rise.answer({ p: { ...fly, burner: 200 }, B: { ...B, t: 200 }, lift: { t: 180, T: 76 }, b0: 1000 })).toBe("warm");                  // working the burner takes nothing back
+    for (const [ozone, want] of [[0, "mid"], [150, "mid"], [100, "turn"]] as const) { const L = { p: { ...std, ozone }, C: M.column({ ...std, ozone }), top: 119 }; expect(Q.layers.answer(L)).toBe(want); expect(Q.layers.done(L)).toBe(true); }
   });
 });
 
