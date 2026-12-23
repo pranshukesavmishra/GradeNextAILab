@@ -269,13 +269,25 @@ describe("7D-4 Interactions Among Organisms — the models", () => {
     [[false, false], [true, false], [false, true], [true, true]].forEach(([fence, food]) => expect(M.popAnswer({ fence, food })).toBe("crash"));
     expect(M.popCrash("none").times).toBeCloseTo(19, 0);
   });
+  it("no answer is there only to be wrong: each option is right for something the student can set", () => {
+    const all = (setup: string, sets: Any[]) => [...new Set(sets.map((o) => M.PREDICT[setup].answer({ p: p({ setup, ...o }) })))].sort();
+    expect(all("compete", [{}, { snails: true }, { scraped: true }])).toEqual(["few", "most", "some"]);
+    expect(all("pattern", [{ enemy: false }, {}, { guards: 0.6 }, { guards: 0 }])).toEqual(["eight", "none", "thirty", "twenty"]);
+    expect(all("shift", [{ cut: "none" }, { cutYear: 60 }, { cut: "none", where: "open" }, {}])).toEqual(["both", "cactus", "none", "tree"]);
+    expect(all("populations", [{}, { a1: "fence" }, { a1: "both" }])).toEqual(["few", "many", "some"]);
+    /* the student's own net: whichever 20 corals it passes, the count is the measured one */
+    const mask: Any = {}; for (let i = 0; i < 20; i++) mask[(i * 7) % 45] = 1;
+    const r = M.patRead({ t: 1 }, { side: "coral", guards: 25 / 45, enemy: true, mask });
+    expect(r.hosts.filter((h: Any) => !h.guard)).toHaveLength(20);
+    expect(r.hit).toBe(M.patCount({ side: "coral", guards: 25 / 45, enemy: true }).hit);
+  });
   it("every prediction has its answer among the options, at the ends of the controls", () => {
     const val = (f: Any, S: Any) => (typeof f === "function" ? f(S) : f), sets: Any[] = [];
     [0, 1.5, 2.7, 3].forEach((height) => [true, false].forEach((scraped) => [true, false].forEach((shade) => [true, false].forEach((snails) => sets.push({ height, scraped, shade, snails })))));
     ["lichen", "mistletoe", "fungus"].forEach((guest) => [0, 3, 6].forEach((load) => sets.push({ setup: "symbiosis", guest, load })));
     ["tree", "coral"].forEach((side) => [0, 0.4, 1].forEach((guards) => [true, false].forEach((enemy) => sets.push({ setup: "pattern", side, guards, enemy }))));
     ["open", "under"].forEach((where) => ["none", "tree", "cactus"].forEach((cut) => [0, 60, 120].forEach((cutYear) => ["dry", "usual", "wet"].forEach((rainy) => sets.push({ setup: "shift", where, cut, cutYear, rainy })))));
-    [true, false].forEach((fence) => [true, false].forEach((food) => sets.push({ setup: "populations", fence, food })));
+    ["none", "fence", "food", "both"].forEach((a3) => [1993, 1996].forEach((yto) => sets.push({ setup: "populations", a3, mine: 3, yto })));
     sets.forEach((o) => { const S = { p: p(o) }, q = M.PREDICT[S.p.setup], ids = val(q.options, S).map((x: Any) => x.v); expect(ids).toContain(q.answer(S)); expect(val(q.ask, S)).not.toMatch(/undefined|NaN|null/); expect(q.why(S)).not.toMatch(/undefined|NaN|null/); });
   });
 });
