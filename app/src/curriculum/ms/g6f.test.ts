@@ -398,7 +398,7 @@ describe("6F-3 — the numbers on the page agree with each other", () => {
     expect(why("ranges", { rrate: 0.05 })).toMatch(/moves only/);
     expect(why("lizard", { lshade: 0 })).toMatch(/With no shade/);
     expect(why("timing", { tcue: 1 })).toMatch(/so do the eggs/);
-    expect(why("coral", { cw: 0, peak: 0 })).toMatch(/never hot/);
+    expect(why("coral", { cw: 0, peak: 0 })).toMatch(/never got/);
   });
 });
 
@@ -456,7 +456,8 @@ describe("6F-1, 6F-3, 6F-4 — every prediction answered from its settings, at b
     [0, 0.2, 0.4].forEach((lshade) => expect(three("lizard", { lshade })).toBe("less"));
     expect(three("lizard", { lshade: 0.8 })).toBe("same");
     expect(three("coral")).toBe("3");
-    expect(three("coral", { cw: 0, peak: 0 })).toBe("6");
+    expect(three("coral", { cw: 0, peak: 0 })).toBe("keep");
+    expect(three("coral", { cw: 2, peak: 0 })).toBe("die");
     expect(three("coral", { cw: 2, peak: 3 })).toBe("0");
     expect(three("coral", { kind: "brain" })).toBe("6");
   });
