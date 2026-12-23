@@ -72,7 +72,7 @@
   /* cap = { H: 200, O: 100 … } how many of each at most → .begin(), .atom(el, x, y, z, k), .mol(name, x, y, z, [rx, ry, rz], k), .end() */
   A.atoms = (K, cap, o) => {
     o = o || {}; const T = K.T, g = K.group(o), sw = {}, n = {}, q = new T.Quaternion(), e = new T.Euler(), v = new T.Vector3(), big = o.k || 1;
-    Object.keys(cap).forEach(k => { sw[k] = K.swarm(cap[k], EL[k].r * big, 'gloss', { in: g, m: { color: EL[k].c, roughness: 0.32, clearcoat: 0.6, clearcoatRoughness: 0.2 }, seg: o.seg || 24 }); });
+    Object.keys(cap).forEach(k => { sw[k] = K.swarm(cap[k], EL[k].r * big, 'gloss', { in: g, m: { color: EL[k].c, roughness: 0.32, clearcoat: 0.6, clearcoatRoughness: 0.2 }, seg: o.seg || 18 }); });
     g.begin = () => { Object.keys(sw).forEach(k => { n[k] = 0; }); return g; };
     g.atom = (el, x, y, z, k) => { if (n[el] >= cap[el]) return -1; sw[el].at(n[el], x, y, z, k == null ? 1 : k); return n[el]++; };
     g.mol = (name, x, y, z, rot, k, as) => { k = k == null ? 1 : k; if (rot) { e.set(rot[0], rot[1], rot[2]); q.setFromEuler(e); } else q.identity(); MOL[name].forEach(a => { v.set(a[1] * k * big, a[2] * k * big, a[3] * k * big).applyQuaternion(q); g.atom(as && as[a[0]] || a[0], x + v.x, y + v.y, z + v.z, k); }); };
