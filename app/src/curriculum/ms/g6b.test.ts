@@ -667,6 +667,14 @@ describe("6B-1 — slides, and what they do left alone", () => {
     expect(s.ob.told).toBe(true);
   });
 
+  it("which freed cells can start a colony is answered only by the cells the student has tapped", () => {
+    const s = run(open({ setup: "multicellular", split: true, pre: 1 }), 12), tap = (id: string) => { s._view = {}; lab.onDrag(s, { id, phase: "start" }); };
+    expect(s.ob.told).toBe(false);
+    const L = s.dyn.filter((d: R) => d.kind === "chlamy" || d.kind === "gonidium");
+    tap("cell-" + L.findIndex((d: R) => !d.soma)); run(s, 5); expect(s.ob.told).toBe(false);
+    tap("cell-" + L.findIndex((d: R) => d.soma)); run(s, 5); expect(s.ob.told).toBe(true);
+  });
+
   it("a wrong count is told only too many or too few; the number comes on the second try", () => {
     const s = run(open({ setup: "hooke" }), 0.2), done = () => !!s.ob.told;
     s.p.guess = 40; s.p.check = true; run(s, 0.1); expect(done()).toBe(false);
