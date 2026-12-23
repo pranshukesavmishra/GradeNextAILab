@@ -45,6 +45,8 @@ before (`frame` then aims it for any screen shape; the student's own orbit is ne
 - `setup(S)` is also what Reset and "Predict again" call, while `S.p` keeps what the hand last moved. Put back there whatever
   would let the stage answer the new question already (a year, a place, a plug left in). studentchk AFRESH looks for it.
   During those two calls `S.afresh` is true (not when a tab or a "Try this" opens), if you need to tell them apart.
+- `S.t` is the engine's own clock: it already counts. A lab that adds to it runs at the wrong speed and no check fails. Keep your
+  clock under another name (`S.ta`).
 - Give the tests nothing new: all randomness seeded, no `Date`, no `Math.random`.
 
 ## 2. Materials — `K.mat(name, overrides)` or the name itself
