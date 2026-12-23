@@ -184,7 +184,7 @@ cd app && (npx tsc -b --noEmit & npx vitest run & wait) && npm run build && cd .
 - **Shared files** (`gl3.js`, `lab-core.js`, `kit-ms.js`, the harness) are the lead's. A lane that
   needs something puts it in its own `a3-` file and writes the wish in its report.
 - One lab at a time, to the end of stage 7, nearest-to-done first. Pushed work survives anything.
-- At most one critic agent at a time per lane; no other sub-agents. Read with `grep` and ranges.
+- Helpers: see `docs/TEAM_BRIEF.md` (teacher, scientist, critic; two at a time). Read with `grep` and ranges.
 - Report at the end: labs passed with critic scores, labs left, engine wishes.
 
 Lessons of 23 December (lead):
