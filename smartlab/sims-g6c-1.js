@@ -103,7 +103,7 @@
     cell: { name: 'battery', to: 'chemical', use: 0.90, back: 0.90 },
     plate: { name: 'warm plate', to: 'warmth', use: 1.0, back: 0 }
   };
-  const LIFT_M = 2, PLATE_C = 5e-3 * 500;                             // a 2 kg weight; a 5 g steel plate, J/K
+  const LIFT_M = 5, PLATE_C = 5e-3 * 500;                             // a 5 kg weight; a 5 g steel plate, J/K
   function crankRun(dev, turns) {
     const D = DEVS[dev], E = turns * CRANK.J, el = E * CRANK.gen, use = el * D.use;
     return { E, el, use, warm: E - use, back: use * D.back, rise: dev === 'lift' ? use / (LIFT_M * G_EARTH) : 0, dT: dev === 'plate' ? use / PLATE_C : 0, light: dev === 'lamp' ? el / 0.5 : 0 };
@@ -119,7 +119,7 @@
      THE HEAVY BALL — a pendulum let go from a glass
      θ'' = −(g/L) sin θ − drag; the midpoint step keeps its own energy account.
      ============================================================ */
-  const BALL = { m: 4.0, r: 0.05, L: 1.6, Cd: 0.47, piv: 0.0006 };     // an iron ball on a 1.6 m wire; pivot friction, N·m·s
+  const BALL = { m: 6.0, r: 0.108, L: 1.6, Cd: 0.47, piv: 0.0006 };    // a bowling ball on a 1.6 m wire; pivot friction, N·m·s
   function ballRun(o) {
     const L = BALL.L, m = BALL.m, CdA = BALL.Cd * Math.PI * BALL.r * BALL.r + 1.1 * (o.sail || 0), b = o.brake || 0, dt = 0.0005, th0 = Math.asin(o.x0 / L);
     let th = -th0, w = (o.push || 0) / L, t = 0, Qa = 0, Qb = 0, Qp = 0, next = 0; const rows = [], turns = [], E0 = m * G_EARTH * L * (1 - Math.cos(th0)) + 0.5 * m * Math.pow(o.push || 0, 2);
@@ -138,7 +138,7 @@
      (A spring would give every glider the same energy whatever its mass, so it could not show what mass does.) A pusher sets
      the speed itself: speed and mass can each be changed alone. Between pusher and clay only the air and the track slow it.
      ============================================================ */
-  const GLIDE = { mu: 0.0004, CdA: 1.05 * 0.0055, run: 1.0, F: 40 };  // the clay yields at 40 N under the glider's nose
+  const GLIDE = { mu: 0.0004, CdA: 1.05 * 0.0055, run: 0.6, F: 40 };  // the clay yields at 40 N under the glider's nose
   function gliderRun(o) {
     const k = 0.5 * RHO_AIR * GLIDE.CdA / o.m, c = GLIDE.mu * G_EARTH / k, v2 = Math.max(0, (o.v * o.v + c) * Math.exp(-2 * k * GLIDE.run) - c), KE0 = 0.5 * o.m * o.v * o.v, KE = 0.5 * o.m * v2;
     return { KE0, KE, vHit: Math.sqrt(v2), way: KE0 - KE, dent: KE / GLIDE.F };
@@ -193,7 +193,9 @@
   const smashes = S => gapMin(S) < 0;
   const hitT = S => { const R = runOf(S), r = R.rows.find(q => q.t > 0.6 && q.x + S.p.x0 < 0); return r ? r.t : 1e9; };
   /* a slowed clock where things are quick: lab seconds for each second watched */
-  const SLOW = { kinetic: 0.25, potential: 0.22, conserve: 0.8 };
+  const SLOW = { kinetic: 0.2, potential: 0.2, conserve: 0.8 };
+  /* the ball's clock runs slowly in the last centimetres of its first return, so the gap can be read */
+  const crawl = S => { const R = runOf(S), t = R.turns[1] ? R.turns[1].t : 99; return S.hit ? 1 : 1 - 0.88 * Math.exp(-Math.pow((S.ts - t) / 0.13, 2)); };
   const RUNT = S => { const p = S.p; return p.setup === 'kinetic' ? GLIDE.run / p.v : p.setup === 'potential' ? fallT(p) : 0; };
   const fallT = p => p.way === 'band' ? 0.5 * Math.PI * Math.sqrt(0.4 / BAND.k) * 1 : Math.sqrt(2 * p.h / PLANETS[p.g].g);
   const HOLD = 1.0;                                                  // a breath before the glider goes or the weight falls: seconds watched
@@ -219,7 +221,7 @@
       return;
     }
     if (p.setup === 'chain') { S.ts = Math.min(DAYT + NIGHTT, S.ts + dt); return; }
-    if (p.setup === 'conserve') { if (S.ta < 0.6) return; S.ts = Math.min(29.9, S.ts + dt * SLOW.conserve); if (S.ts >= hitT(S)) S.hit = true; return; }
+    if (p.setup === 'conserve') { if (S.ta < 0.6) return; S.ts = Math.min(29.9, S.ts + dt * SLOW.conserve * crawl(S)); if (S.ts >= hitT(S)) S.hit = true; return; }
     const R = runOf(S), T = R.t; S.ts = Math.min(T, S.ts + dt * T / (p.device === 'bike' ? 9 : 16));
   }
   /* the chain's hour: 0 to 6 of sun, then 0 to 10 of night, and what each link holds by now */
@@ -235,61 +237,61 @@
   const hsh = (i, k) => { const v = Math.sin(i * 12.9898 + k * 78.233) * 43758.5453; return v - Math.floor(v); };
   /* a point a fraction u of the way along a bent path */
   function along3(P, u) { const L1 = []; let t = 0; for (let i = 1; i < P.length; i++) { const d = Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1], P[i][2] - P[i - 1][2]); L1.push(d); t += d; } let s = clamp(u, 0, 1) * t; for (let i = 0; i < L1.length; i++) { if (s <= L1[i] || i === L1.length - 1) { const f = clamp(s / L1[i], 0, 1), a = P[i], b = P[i + 1]; return a.map((v, k) => v + (b[k] - v) * f); } s -= L1[i]; } return P[0]; }
-  const darts = (K, n) => K.swarm(n, new K.T.CylinderGeometry(0.0003, 0.0030, 0.020, 8).rotateX(Math.PI / 2), 'glow', { m: { color: '#FFFFFF' }, cast: false, order: 6 });
+  const darts = (K, n) => K.swarm(n, new K.T.CylinderGeometry(0.0002, 0.0021, 0.015, 8).rotateX(Math.PI / 2), 'glow', { m: { color: '#FFFFFF' }, cast: false, order: 6 });
 
   /* ---- one crank, six machines ---- */
-  const FX = { lamp: -0.30, buzzer: -0.18, fan: -0.06, lift: 0.08, cell: 0.215, plate: 0.33 }, FY = 0.10, CR = [0, -0.115, 0.075], ARM = 0.052, PLUG = d => [FX[d], 0.028, 0.012];
+  const FX = { lamp: -0.375, buzzer: -0.25, fan: -0.125, lift: 0.125, cell: 0.255, plate: 0.385 }, FY = 0.10, BIG = 1.22, CR = [0, -0.215, 0.075], ARM = 0.052, PLUG = d => [FX[d], 0.028, 0.012];
   const SHORT = { lamp: 'lamp', buzzer: 'buzzer', fan: 'fan', lift: 'weight', cell: 'battery', plate: 'warm plate' };
   function drawForms(S, g) {
     const p = S.p, K0 = kit(), G = window.GL3, nar = g.w < 560, C = crankRun(p.dev, S.n), D = DEVS[p.dev];
     const sc = G.scene(S, 'forms', K => {
       const A = window.A3, T = K.T; K.lab({ w: 1.3, d: 0.75 }); const cr = A.crank(K, { at: [0, CR[1] + 0.045, 0], arm: ARM });
-      K.box([0.80, 0.03, 0.008], 'plastic', { at: [0.015, 0.030, 0.004], m: { color: '#3B4654' }, bevel: 0.002 }); Object.keys(FX).forEach(d => { K.cyl(0.0055, 0.003, 'brass', { at: [FX[d], 0.028, 0.008], seg: 24 }); K.cable([[FX[d], 0.040, 0.010], [FX[d], 0.060, 0.006], [FX[d], FY - 0.03, 0.006]], '#2A2F38', { r: 0.0014 }); });
+      K.box([0.88, 0.03, 0.008], 'plastic', { at: [0.005, 0.030, 0.004], m: { color: '#3B4654' }, bevel: 0.002 }); Object.keys(FX).forEach(d => { K.cyl(0.0055, 0.003, 'brass', { at: [FX[d], 0.028, 0.008], seg: 24 }); K.cable([[FX[d], 0.040, 0.010], [FX[d], 0.060, 0.006], [FX[d], FY - 0.03, 0.006]], '#2A2F38', { r: 0.0014 }); });
       // the six machines
-      const led = A.led(K, { at: [FX.lamp, FY, 0] }), bz = A.buzzer(K, { at: [FX.buzzer, FY, 0] }), fan = A.fan(K, { at: [FX.fan, FY, 0] }), li = A.hoist(K, { at: [FX.lift, FY + 0.02, 0], h: 0.36 }), cell = A.cell(K, { at: [FX.cell, FY, 0] }), pl = A.plate(K, { at: [FX.plate, FY, 0] });
-      const m = K.meter('WORK YOU DID', { at: [-0.165, -0.085, 0], rot: [0, 0, 0.18], w: 0.105, h: 0.062 }), mb = K.meter('ENERGY GIVEN BACK', { at: [0.165, -0.085, 0], rot: [0, 0, -0.18], w: 0.105, h: 0.062 });
-      const plug = K.group(); K.lathe([[0, 0], [0.004, 0], [0.0042, 0.012], [0.0075, 0.014], [0.0075, 0.030], [0.005, 0.034], [0, 0.034]], 'plastic', { in: plug, m: { color: '#C8412F' }, seg: 24 }); let lead = null, lk = '';
+      const led = A.led(K, { at: [FX.lamp, FY, 0] }), bz = A.buzzer(K, { at: [FX.buzzer, FY, 0] }), fan = A.fan(K, { at: [FX.fan, FY, 0] }), li = A.hoist(K, { at: [FX.lift, FY + 0.02, 0], h: 0.21, kg: LIFT_M }), cell = A.cell(K, { at: [FX.cell, FY, 0] }), pl = A.plate(K, { at: [FX.plate, FY, 0] }); [led, bz, fan, li, cell, pl].forEach(q => q.scale.setScalar(BIG));
+      const m = K.meter('WORK YOU DID', { at: [-0.175, -0.215, 0], rot: [0, 0, 0.18], w: 0.135, h: 0.080 }), mb = K.meter('ENERGY GIVEN BACK', { at: [0.175, -0.215, 0], rot: [0, 0, -0.18], w: 0.135, h: 0.080 });
+      const names = Object.keys(FX).map(d => [d, A.card(K, 0.115, 0.026, [' '], { at: [FX[d], 0.008, 0] })]), plug = K.group(); K.lathe([[0, 0], [0.004, 0], [0.0042, 0.012], [0.0075, 0.014], [0.0075, 0.030], [0.005, 0.034], [0, 0.034]], 'plastic', { in: plug, m: { color: '#C8412F' }, seg: 24 }); let lead = null, lk = '';
       const gr = K.swarm(60, 0.0032, 'glow', { m: { color: '#FF9A3C' }, cast: false, seg: 10, order: 6 }), dk = darts(K, 50), waves = [0, 1, 2].map(() => { const w = K.mesh(new T.TorusGeometry(1, 0.03, 8, 40), new T.MeshBasicMaterial({ color: '#CFE9FF', transparent: true, opacity: 0, depthWrite: false })); w.rotation.x = Math.PI / 2; return w; });
       return s => {
         const q = s.p, d = q.dev, c = crankRun(d, s.n), going = !revOn(s) && s.n < q.turns && (s.held || s.ta > 0) && s.n > 0, back = revOn(s) && s.got < c.back - 1e-6, pp = PLUG(d), wt = d => (d === q.dev ? 1 : 0);
         cr.turn(s.angle); plug.position.set(pp[0], pp[1], 0.011); if (lk !== d) { lk = d; if (lead) { lead.geometry.dispose(); lead.parent.remove(lead); } lead = K.cable([[pp[0], pp[1], 0.043], [pp[0] * 0.8, pp[1] - 0.03, 0.056], [pp[0] * 0.35, -0.02, 0.020], [0, CR[1] + 0.085, 0.020]], '#7A2A2A', { r: 0.0020 }); }
         m.show(c.E.toFixed(0), 'J', '#FFB27A', s.n.toFixed(1) + ' turns'); mb.show(s.got.toFixed(1), 'J', '#7CF0B0', revOn(s) ? (c.back > 0 ? 'from the ' + SHORT[d] : 'nothing comes back') : 'not asked yet'); cr.lamp(back ? 1 : 0);
-        led.set(wt('lamp') * (going ? 1 : 0)); bz.set(wt('buzzer') * (going ? 1 : 0), s.ta); fan.set(wt('fan') ? (going ? 1 : clamp(1 - (s.ta - (s._stop || 0)) / 2.5, 0, 1)) : 0, s.ta); if (going) s._stop = s.ta;
-        const lift = wt('lift') * c.rise * (revOn(s) ? 1 - s.got / Math.max(1e-6, c.back) : 1); li.set(Math.min(0.30, lift * 0.40), lift); cell.set(wt('cell') * c.use * (revOn(s) ? 1 - s.got / Math.max(1e-6, c.back) : 1) / 50); pl.set(20 + wt('plate') * c.dT, wt('plate') * c.dT / 25);
+        names.forEach(([k, c1]) => c1.paint(k === d ? 'on' : 'off', (x, W, H) => { x.fillStyle = k === d ? '#FFD36B' : '#F4F1E6'; x.fillRect(0, 0, W, H); x.fillStyle = '#1D2530'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = '700 ' + H * 0.70 + 'px "IBM Plex Sans",sans-serif'; x.fillText(SHORT[k], W / 2, H * 0.54, W * 0.94); })); led.set(wt('lamp') * (going ? 1 : 0)); bz.set(wt('buzzer') * (going ? 1 : 0), s.ta); fan.set(wt('fan') ? (going ? 1 : clamp(1 - (s.ta - (s._stop || 0)) / 2.5, 0, 1)) : 0, s.ta); if (going) s._stop = s.ta;
+        const lift = wt('lift') * c.rise * (revOn(s) ? 1 - s.got / Math.max(1e-6, c.back) : 1); li.set(Math.min(0.14, lift * 0.32), lift); cell.set(wt('cell') * c.use * (revOn(s) ? 1 - s.got / Math.max(1e-6, c.back) : 1) / 50); pl.set(20 + wt('plate') * c.dT, wt('plate') * c.dT / 25);
         waves.forEach((w, i) => { const u = (s.ta * 1.4 + i / 3) % 1; w.visible = d === 'buzzer' && going; w.position.set(FX.buzzer, FY - 0.012 - u * 0.02, 0.045); w.scale.setScalar(0.012 + 0.05 * u); w.material.opacity = 0.7 * (1 - u); });
         // grains: along the lead while energy flows; darts where it leaves as warmth
         const P = [[0, CR[1] + 0.085, 0.024], [pp[0] * 0.35, -0.02, 0.026], [pp[0] * 0.8, pp[1] - 0.03, 0.062], [pp[0], pp[1], 0.050], [pp[0], FY - 0.02, 0.016]]; let n = 0; if (going || back) for (let i = 0; i < 16; i++) { let u = (i / 16 + s.ta * 0.45) % 1; if (back) u = 1 - u; const a = along3(P, u); gr.at(n++, a[0], a[1], a[2] + 0.004, 1); } gr.done(n);
         let k = 0; if (going || back) for (let i = 0; i < 12; i++) { const u = (hsh(i, 3) + s.ta * 0.5) % 1, at = i % 2 && !back ? [0.02 * (hsh(i, 4) - 0.5), CR[1] + 0.05, 0.11] : [pp[0] + 0.03 * (hsh(i, 4) - 0.5), FY, 0.06]; dk.at(k++, at[0], at[1] - 0.01, at[2] + 0.09 * u, Math.min(1, 5 * u, 3 * (1 - u))); } dk.done(k);
       };
-    }, { focus: [0, 0, 0.1], radius: 0.55, frame: [[-0.375, -0.13, 0], [0.385, 0.12, 0.40]], frameN: [[-0.335, -0.13, -0.05], [0.365, 0.10, 0.46]], view: { theta: -Math.PI / 2, phi: 0.36 } });
+    }, { focus: [0, 0, 0.1], radius: 0.55, frame: [[-0.42, -0.26, 0], [0.43, 0.10, 0.25]], frameN: [[-0.41, -0.26, -0.03], [0.42, 0.10, 0.30]], view: { theta: -Math.PI / 2, phi: 0.38 } });
     G.draw(g, S, sc, { bg: BG }); if (!sc) return; const K1 = [CR[0] + ARM * Math.sin(S.angle), CR[1] - 0.016, CR[2] + 0.012 + ARM * Math.cos(S.angle)], pp = PLUG(p.dev), done = S.n >= p.turns && S.n > 0;
-    G.handle(g, S, K1, 'crank', { r: 15 }); G.handle(g, S, [pp[0], pp[1], 0.045], 'plug', { r: 13 }); if (done && !revOn(S)) G.handle(g, S, [0.165, -0.085, 0.075], 'back', { r: 14 });
-    G.labels(g, S, [...Object.keys(FX).map(d => (!nar || d === p.dev) && { at: [FX[d], FY - 0.028, 0.006], text: SHORT[d], side: 't', r: 30, colour: d === p.dev ? '#FFE0A0' : undefined }), done && !revOn(S) && { at: [0.165, -0.085, 0.075], text: 'tap: ask for it back', side: 't', r: 14, colour: '#FFE0A0' }]);
+    G.handle(g, S, K1, 'crank', { r: 15 }); G.handle(g, S, [pp[0], pp[1], 0.045], 'plug', { r: 13 }); if (done && !revOn(S)) G.handle(g, S, [0.262, -0.225, 0.030], 'back', { r: 14 });
+    G.labels(g, S, [nar && { at: [pp[0], pp[1], 0.045], text: SHORT[p.dev], side: pp[0] < 0 ? 'l' : 'r', r: 13, colour: '#FFE0A0' }, done && !revOn(S) && { at: [0.262, -0.225, 0.030], text: 'tap: ask for it back', side: 't', r: 14, colour: '#FFE0A0' }]);
     const what = { lamp: J0(C.use) + ' into light', buzzer: J0(C.use) + ' into sound', fan: J0(C.use) + ' into moving air', lift: J0(C.use) + ' into height', cell: J0(C.use) + ' into the battery’s chemicals', plate: J0(C.use) + ' into warmth in the plate' }[p.dev];
     K0.header(g, S.n <= 0 ? 'Your arm has the energy. What can it become?' : revOn(S) ? (S.got >= C.back - 1e-6 ? (C.back > 0 ? 'The ' + SHORT[p.dev] + ' gave back ' + J0(C.back) + ' of your ' + J0(C.E) : 'The ' + SHORT[p.dev] + ' gives nothing back: its energy has spread out') : 'The ' + SHORT[p.dev] + ' now turns the crank’s motor') : J0(C.E) + ' of work: ' + what,
       S.n <= 0 ? 'turn the crank · move the red plug to another machine' : revOn(S) ? 'none of it was used up · ' + J0(C.E - S.got) + ' is now warmth in the machines and the room' + (p.dev === 'lamp' ? ' (light warms what it lands on)' : '') : 'the other ' + J0(C.warm) + ' left as warmth on the way (white darts) · move the plug to try another machine');
   }
 
   /* ---- the glider and the clay ---- */
-  const GX0 = -0.50, CLX = 0.545, NOSE = 0.062, TZ = 0.075, SC = 1.0 / (CLX - NOSE - GX0 - NOSE);
+  const GX0 = -0.36, CLX = 0.364, NOSE = 0.062, TZ = 0.075, SC = GLIDE.run / (CLX - NOSE - GX0 - NOSE);
   const glPos = (v, t) => GX0 + Math.min(GLIDE.run, v * t) / SC;
   function drawKinetic(S, g) {
     const p = S.p, K0 = kit(), G = window.GL3, nar = g.w < 560, R = gliderRun({ m: p.m, v: p.v }), T0 = GLIDE.run / p.v, RF = gliderRun(REF), list = [Object.assign({ ref: 1, d: RF.dent }, REF)].concat(S.shots);
     const sc = G.scene(S, 'glide' + p.m, K => {
-      const A = window.A3; K.lab({ w: 1.6, d: 0.8 }); const tr = A.airtrack(K, { x0: -0.70, x1: 0.66, z: TZ }), gl = A.glider(K, { m: p.m, z: TZ }), ps = A.pusher(K, { at: [GX0 - NOSE - 0.012, 0, TZ] }); void tr;
-      const gate = A.gate(K, { at: [0.30, 0, 0], z: TZ }), cl = A.clay(K, { at: [CLX, 0, TZ - 0.012] }), row = [0, 1, 2, 3, 4].map(i => A.clay(K, { at: [-0.44 + i * 0.22, -0.235, 0], lie: true })), tags = row.map((r, i) => A.card(K, 0.115, 0.034, [' '], { at: [-0.44 + i * 0.22, -0.305, 0] }));
-      K.box([0.07, 0.09, TZ - 0.018], 'castIron', { at: [CLX + 0.015, 0, (TZ - 0.018) / 2], bevel: 0.003 });
-      const c = A.console(K, { at: [-0.43, -0.13, 0], w: 0.33, title: 'SPEED (m/s)', max: 3, step: 1, small: 0.2 }), m = K.meter('LIGHT GATE', { at: [0.30, 0.115, 0], w: 0.125, h: 0.074 });
+      const A = window.A3; K.lab({ w: 1.6, d: 0.8 }); const tr = A.airtrack(K, { x0: -0.53, x1: 0.47, z: TZ }), gl = A.glider(K, { m: p.m, z: TZ }), ps = A.pusher(K, { at: [GX0 - NOSE - 0.012, 0, TZ] }); void tr; 
+      const gate = A.gate(K, { at: [0.20, 0, 0], z: TZ }), cl = A.clay(K, { at: [CLX, 0, TZ - 0.012] }), shelf = K.box([0.92, 0.055, 0.056], 'wood', { at: [0.02, -0.255, 0.028], bevel: 0.003 }), row = [0, 1, 2, 3, 4].map(i => A.clay(K, { at: [-0.38 + i * 0.18, -0.255, 0.056], lie: true })), tags = row.map((r, i) => A.card(K, 0.150, 0.056, [' '], { at: [-0.340 + i * 0.18, -0.315, 0] }));
+      void shelf; K.box([0.07, 0.09, TZ - 0.018], 'castIron', { at: [CLX + 0.015, 0, (TZ - 0.018) / 2], bevel: 0.003 });
+      const c = A.console(K, { at: [-0.30, -0.135, 0], w: 0.33, title: 'SPEED (m/s)', max: 3, step: 1, small: 0.2 }), m = K.meter('LIGHT GATE', { at: [0.25, -0.130, 0], w: 0.145, h: 0.084 });
       return s => {
         const q = s.p, t = s.ts, r = gliderRun({ m: q.m, v: q.v }), T1 = GLIDE.run / q.v, x = glPos(q.v, t), dig = t > T1 ? clamp((t - T1) / 0.03, 0, 1) : 0, dent = r.dent * dig * (2 - dig); gl.position.x = x + dent; ps.set(clamp(t * q.v / SC, 0, 0.05)); c.set(q.v); c.show(q.v.toFixed(1), 'm/s', s.ta < HOLD ? 'the pusher is ready' : 'sent at this speed', '#7CF0B0'); s._k = c.knob(q.v);
-        const past = x > 0.27; gate.set(past && x < 0.36); m.show(past ? r.vHit.toFixed(2) : '–', 'm/s', '#7CF0B0', past ? 'just before the clay' : 'waiting'); cl.set(dent);
-        const L2 = [Object.assign({ ref: 1, d: gliderRun(REF).dent }, REF)].concat(s.shots); row.forEach((b, i) => { const o = L2[i]; b.visible = tags[i].visible = !!o; if (o) { b.set(o.d); tags[i].paint(o.v + '|' + o.m, (k, W, H) => { k.fillStyle = '#1D2530'; k.textAlign = 'center'; k.textBaseline = 'middle'; k.font = '700 ' + H * 0.42 + 'px "IBM Plex Sans",sans-serif'; k.fillText(o.v.toFixed(1) + ' m/s', W / 2, H * 0.30); k.font = '600 ' + H * 0.36 + 'px "IBM Plex Sans",sans-serif'; k.fillText(g0(o.m), W / 2, H * 0.74); }); } });
+        const past = x > 0.17; gate.set(past && x < 0.26); m.show(past ? r.vHit.toFixed(2) : '–', 'm/s', '#7CF0B0', past ? 'just before the clay' : 'waiting'); cl.set(dent);
+        const L2 = [Object.assign({ ref: 1, d: gliderRun(REF).dent }, REF)].concat(s.shots); row.forEach((b, i) => { const o = L2[i]; b.visible = tags[i].visible = !!o; if (o) { b.set(o.d); tags[i].paint([o.v, o.m, i].join('|'), (k, W, H) => { k.fillStyle = '#1D2530'; k.textAlign = 'center'; k.textBaseline = 'middle'; k.font = '700 ' + H * 0.42 + 'px "IBM Plex Sans",sans-serif'; k.fillText((i ? '' : 'first: ') + mm(o.d), W / 2, H * 0.28); k.font = '600 ' + H * 0.32 + 'px "IBM Plex Sans",sans-serif'; k.fillText(o.v.toFixed(1) + ' m/s, ' + g0(o.m), W / 2, H * 0.72); }); } });
       };
-    }, { focus: [0, 0, 0.05], radius: 0.8, frame: [[-0.69, -0.325, 0], [0.62, 0.05, 0.20]], frameN: [[-0.60, -0.32, -0.12], [0.61, 0.05, 0.42]], view: { theta: -Math.PI / 2, phi: 0.52 } });
+    }, { focus: [0, 0, 0.05], radius: 0.8, frame: [[-0.50, -0.34, 0], [0.45, 0.05, 0.17]], frameN: [[-0.46, -0.34, -0.10], [0.45, 0.05, 0.30]], view: { theta: -Math.PI / 2, phi: 0.52 } });
     G.draw(g, S, sc, { bg: BG }); if (!sc) return; G.handle(g, S, S._k, 'speed', { r: 14 });
-    G.labels(g, S, [...list.map((o, i) => ({ at: [-0.44 + i * 0.22, -0.262, 0.045], text: mm(o.d), sub: i ? null : nar ? null : 'made before you came', side: 't', r: 4, colour: i === list.length - 1 && i ? '#FFC08A' : undefined })), !nar && { at: [glPos(p.v, S.ts), 0, TZ + 0.07], text: g0(p.m) + ' glider', side: 't' }]);
+    G.labels(g, S, [...list.map((o, i) => nar && ({ at: [-0.38 + i * 0.18 + 0.035, -0.255, 0.02], text: mm(o.d), side: 'b', r: 2, colour: i === list.length - 1 && i ? '#FFC08A' : undefined })), !nar && { at: [glPos(p.v, S.ts), 0, TZ + 0.07], text: g0(p.m) + ' glider', side: 't' }]);
     const k = R.dent / RF.dent; K0.header(g, S.ts <= 0 ? 'Sending ' + g0(p.m) + ' at ' + p.v.toFixed(1) + ' m/s' : S.ts < T0 ? 'The glider floats on air: hardly anything slows it' : 'It dented the clay by ' + mm(R.dent) + ', ' + (k > 1.12 ? k.toFixed(1) + ' times as deep as the first block' : k < 0.89 ? 'shallower than the first block' : 'like the first block'),
-      S.ts < T0 ? 'shown at quarter speed · the clay stops it' : 'the moving glider’s energy pushed the clay aside and warmed it a little · set another speed or mass');
+      S.ts < T0 ? 'shown 5 times slower · the clay stops it' : 'the moving glider’s energy pushed the clay aside and warmed it a little · set another speed or mass');
   }
 
   /* ---- the weight and the nail ---- */
@@ -298,17 +300,17 @@
     const p = S.p, K0 = kit(), G = window.GL3, nar = g.w < 560, band = p.way === 'band', R = nailOf(p), T0 = RUNT(S), RF = pileRun(REFN), lift = band ? p.x : p.h;
     const sc = G.scene(S, ['pile', p.way, p.w].join(), K => {
       const A = window.A3; K.lab({ w: 1.5, d: 0.75 }); const f = A.pile(K, { at: [-0.17, 0, 0], h: 0.98, m: band ? 0.4 : p.w, block: PH, band }), nl = A.nail(K, { at: [-0.17, 0, PH] });
-      const pk = K.box([0.46, 0.09, 0.085], 'wood', { at: [0.27, -0.06, 0.0425], bevel: 0.003 }); void pk; const row = [0, 1, 2, 3, 4].map(i => A.nail(K, { at: [0.09 + i * 0.09, -0.06, 0.085] })), tags = row.map((r, i) => A.card(K, 0.080, 0.036, [' '], { at: [0.09 + i * 0.09, -0.135, 0] }));
+      const pk = K.box([0.72, 0.09, 0.085], 'wood', { at: [0.36, -0.24, 0.0425], bevel: 0.003 }); void pk; const row = [0, 1, 2, 3, 4].map(i => A.nail(K, { at: [0.08 + i * 0.14, -0.24, 0.085] })), tags = row.map((r, i) => A.card(K, 0.110, 0.050, [' '], { at: [0.08 + i * 0.14, -0.300, 0] }));
       return s => {
         const q = s.p, r = nailOf(q), T1 = RUNT(s), H = q.way === 'band' ? q.x : q.h, t = s.ts, u = clamp(t / T1, 0, 1), dig = t > T1 ? clamp((t - T1) / 0.02, 0, 1) : 0, d = r.d * dig * (2 - dig), fall = q.way === 'band' ? H * Math.cos(u * Math.PI / 2) : H * (1 - u * u); nl.set(d); f.set(NZ(0) + (t < T1 ? fall : -d)); s._w = [-0.17 + 0.085, -0.02, NZ(0) + (t < T1 ? fall : -d) + WB / 2];
         const L2 = [Object.assign({ ref: 1, d: pileRun(REFN).d, g: 'earth' }, REFN)].concat(s.nails); row.forEach((b, i) => { const o = L2[i]; b.visible = tags[i].visible = !!o; if (o) { b.set(o.d); tags[i].paint([o.way, o.m, o.h, o.x, o.g].join(), (k, W, Hh) => { k.fillStyle = '#1D2530'; k.textAlign = 'center'; k.textBaseline = 'middle'; k.font = '700 ' + Hh * 0.38 + 'px "IBM Plex Sans",sans-serif'; k.fillText(o.way === 'band' ? 'band' : o.m + ' kg' + (o.g === 'earth' ? '' : ', ' + o.g), W / 2, Hh * 0.30, W * 0.94); k.fillText((o.way === 'band' ? o.x * 100 : o.h * 100).toFixed(0) + ' cm', W / 2, Hh * 0.72); }); } });
       };
-    }, { focus: [0, 0, 0.35], radius: 0.8, frame: [[-0.33, -0.15, 0], [0.50, 0.05, 1.0]], frameN: [[-0.30, -0.15, 0], [0.49, 0.05, 1.0]], view: { theta: -Math.PI / 2, phi: 0.20 } });
+    }, { focus: [0, 0, 0.35], radius: 0.8, frame: [[-0.33, -0.33, 0], [0.70, 0.05, 0.92]], frameN: [[-0.30, -0.33, -0.08], [0.72, 0.05, 0.94]], view: { theta: -Math.PI / 2, phi: 0.20 } });
     G.draw(g, S, sc, { bg: BG }); if (!sc) return; if (S.ts <= 0 || S.done) G.handle(g, S, S.ts <= 0 ? S._w : [-0.17 + 0.085, -0.02, NZ(0) + lift + WB / 2], 'hoist', { r: 15 });
     const list = [Object.assign({ d: RF.d }, REFN)].concat(S.nails);
-    G.labels(g, S, [...list.map((o, i) => ({ at: [0.09 + i * 0.09, -0.06, 0.16 - o.d], text: mm(o.d), side: 't', r: 2, colour: i === list.length - 1 && i ? '#FFC08A' : undefined })), !nar && { at: [0.09, -0.105, 0.05], text: 'driven before you came', side: 'b' }, { at: [-0.17 - 0.06, -0.02, NZ(0) + lift + WB / 2], text: band ? 'stretched ' + (p.x * 100).toFixed(0) + ' cm' : (p.w) + ' kg, ' + (p.h * 100).toFixed(0) + ' cm up', side: 'l' }]);
+    G.labels(g, S, [...list.map((o, i) => ({ at: [0.08 + i * 0.14, -0.24, 0.162 - o.d], text: (i || nar ? '' : 'first: ') + mm(o.d), side: 't', r: 2, colour: i === list.length - 1 && i ? '#FFC08A' : undefined })), { at: [-0.17 - 0.06, -0.02, NZ(0) + lift + WB / 2], text: band ? 'stretched ' + (p.x * 100).toFixed(0) + ' cm' : (p.w) + ' kg, ' + (p.h * 100).toFixed(0) + ' cm up', side: 'l' }]);
     const k = R.d / RF.d, full = R.d >= NAIL.len - 1e-6; K0.header(g, S.ts <= 0 ? (band ? 'The band is stretched ' + (p.x * 100).toFixed(0) + ' cm. Nothing moves yet' : 'The weight hangs ' + (p.h * 100).toFixed(0) + ' cm above the nail. Nothing moves yet') : S.ts < T0 ? (band ? 'The band pulls the weight down' : 'The weight falls, faster and faster') : 'The nail went in by ' + mm(R.d) + (full ? ', all of it' : ', ' + (k > 1.12 ? k.toFixed(1) + ' times as far as the first one' : k < 0.89 ? 'less than the first one' : 'like the first one')),
-      S.ts <= 0 ? 'the energy is already there, in ' + (band ? 'the stretched band' : 'its height') + ' · pull the gold ring to set it' : 'shown about ' + (1 / SLOW.potential).toFixed(0) + ' times slower · ' + (band ? 'stretch became movement, then a driven nail and warmth' : 'height became movement, then a driven nail and warmth'));
+      S.ts <= 0 ? 'the energy is already there, in ' + (band ? 'the stretched band' : 'its height') + ' · pull the gold ring to set it' : 'shown 5 times slower · ' + (S.ts < T0 ? (band ? 'stretch' : 'height') + ' is turning into movement' : (band ? 'stretch' : 'height') + ' became movement, then a driven nail and warmth'));
   }
 
   /* ---- a lamp until morning ---- */
@@ -323,7 +325,7 @@
       const pn = A.solar(K, { at: [PNL[0], PNL[1], 0], rot: [0, 0, Math.PI / 2], w: 0.25, h: 0.20, z: PNL[2] });
       // a battery with a window: one grain inside for every 2 Wh it holds
       const bt = K.group({ at: [BTX, 0, 0] }); K.box([0.150, 0.095, 0.020], 'plastic', { in: bt, at: [0, 0, 0.010], m: { color: '#2B3444' }, bevel: 0.004 }); K.box([0.150, 0.095, 0.016], 'plastic', { in: bt, at: [0, 0, 0.128], m: { color: '#2B3444' }, bevel: 0.004 }); K.box([0.142, 0.086, 0.100], 'glass', { in: bt, at: [0, 0, 0.070], bevel: 0, order: 5, m: { opacity: 0.10, side: T.FrontSide } }); [[-0.03, '#C8412F'], [0.03, '#20262F']].forEach(([x, c]) => K.cyl(0.007, 0.012, 'plastic', { in: bt, at: [x, 0.01, 0.134], m: { color: c } }));
-      const m = K.meter('IN THE BATTERY', { at: [BTX, -0.135, 0], w: 0.125, h: 0.066 }), ck = K.meter('CLOCK', { at: [0.17, -0.150, 0], rot: [0, 0, -0.15], w: 0.095, h: 0.058 }), sw = K.group({ at: [LMX, 0.0, 0] });
+      const m = K.meter('IN THE BATTERY', { at: [-0.165, -0.165, 0], rot: [0, 0, 0.12], w: 0.135, h: 0.074 }), ck = K.meter('CLOCK', { at: [0.17, -0.150, 0], rot: [0, 0, -0.15], w: 0.095, h: 0.058 }), sw = K.group({ at: [LMX, 0.0, 0] });
       // the lantern
       K.lathe([[0, 0], [0.060, 0], [0.062, 0.006], [0.050, 0.022], [0.020, 0.028], [0, 0.028]], 'castIron', { in: sw }); K.lathe([[0, 0.175], [0.050, 0.175], [0.054, 0.182], [0.030, 0.205], [0.010, 0.215], [0, 0.216]], 'castIron', { in: sw }); [0, 1, 2, 3].forEach(i => K.cyl(0.0028, 0.150, 'castIron', { in: sw, at: [0.046 * Math.cos(i * TAU / 4 + 0.78), 0.046 * Math.sin(i * TAU / 4 + 0.78), 0.026] })); K.lathe([[0.0400, 0.028], [0.0415, 0.028], [0.0415, 0.174], [0.0400, 0.174]], 'glass', { in: sw, order: 5, m: { opacity: 0.09 } }); K.tube([[-0.045, 0, 0.19], [-0.040, 0, 0.245], [0, 0, 0.268], [0.040, 0, 0.245], [0.045, 0, 0.19]], 0.0025, 'steel', { in: sw });
       const led = p.lamp === 'led', bulb = led ? K.box([0.020, 0.020, 0.070], 'glow', { in: sw, at: [0, 0, 0.092], bevel: 0.006, m: { color: '#4A4A44' } }) : K.sphere(0.022, 'glow', { in: sw, at: [0, 0, 0.100], m: { color: '#4A4438' } }), hot = led ? '#FFF6E0' : '#FFC46A', gl = K.glow(hot, 0.75, { in: sw, at: [0, -0.03, 0.1], alpha: 0 }), lp = K.lamp(hot, 0, { in: sw, at: [0, -0.09, 0.13] });
@@ -352,32 +354,33 @@
   }
 
   /* ---- the ball and the glass ---- */
-  const PZ = 1.74, BZ = PZ - BALL.L, GR = 0.0365, ballAt = x => { const th = Math.asin(clamp(x / BALL.L, -0.9, 0.9)); return [BALL.L * Math.sin(th), 0, PZ - BALL.L * Math.cos(th)]; }, NG = 48, TB = [0.86, 1.02, 1.18];
+  const PZ = 1.80, BZ = PZ - BALL.L, GR = 0.0365, ballAt = x => { const th = Math.asin(clamp(x / BALL.L, -0.9, 0.9)); return [BALL.L * Math.sin(th), 0, PZ - BALL.L * Math.cos(th)]; }, NG = 48, TB = [0.99, 1.14, 1.29];
+  const gapMin2 = (S, tb) => S.ts > tb + 0.02 && S.ts < tb + 0.7 ? gapOf(S) : rowT(runOf(S).rows, S.ts).x + S.p.x0;
   function drawConserve(S, g) {
     const p = S.p, K0 = kit(), G = window.GL3, nar = g.w < 560, R = runOf(S), r = rowT(R.rows, S.ts), gone = S.ts > 1.2, gap = gapOf(S), tb = R.turns[1] ? R.turns[1].t : 9;
     const sc = G.scene(S, ['ball', p.sail, p.mag].join(), K => {
       const A = window.A3, T = K.T; K.lab({ w: 3.2, d: 1.3, turn: 0.35 }); const post = x => { K.box([0.10, 0.42, 0.020], 'castIron', { at: [x, 0.30, 0.010], bevel: 0.004 }); K.cyl(0.016, PZ + 0.06, 'steel', { at: [x, 0.30, 0.015] }); }; post(-1.06); post(1.06); K.rod([-1.12, 0.30, PZ + 0.05], [1.12, 0.30, PZ + 0.05], 0.016, 'steel'); K.box([0.05, 0.34, 0.03], 'castIron', { at: [0, 0.16, PZ + 0.05], bevel: 0.004 }); K.cyl(0.010, 0.030, 'brass', { at: [0, 0, PZ + 0.004] });
-      const bl = K.group(); K.sphere(BALL.r, 'iron', { in: bl, m: { roughness: 0.32 }, seg: 64 }); K.cyl(0.010, 0.014, 'steel', { in: bl, at: [0, 0, BALL.r - 0.003] }); if (p.sail !== 'none') { const rr = Math.sqrt(SAIL[p.sail] / Math.PI); K.cyl(rr, 0.002, 'paper', { in: bl, at: [-0.001, 0, BALL.r + rr * 0.75], dir: [1, 0, 0], bevel: 0, m: { color: '#F2E6C4' } }); } if (p.mag !== 'off') K.cyl(0.018, 0.012, 'gloss', { in: bl, at: [0, 0, -BALL.r - 0.010], m: { color: '#C8323C' } });
+      const bl = K.group(); K.sphere(BALL.r, 'gloss', { in: bl, m: { color: '#2A2F86', roughness: 0.10 }, seg: 72 }); [[0.30, 0.16], [-0.02, 0.20], [0.13, -0.10]].forEach(([u, w]) => { const n = new T.Vector3(u, -0.92, w + 0.18).normalize(); K.cyl(0.0125, 0.0016, 'matt', { in: bl, at: [n.x * (BALL.r - 0.0008), n.y * (BALL.r - 0.0008), n.z * (BALL.r - 0.0008)], dir: [n.x, n.y, n.z], m: { color: '#0A0C18' }, seg: 28 }); }); K.cyl(0.010, 0.014, 'steel', { in: bl, at: [0, 0, BALL.r - 0.003] }); if (p.sail !== 'none') { const rr = Math.sqrt(SAIL[p.sail] / Math.PI); K.cyl(rr, 0.002, 'paper', { in: bl, at: [-0.001, 0, BALL.r + rr * 0.75], dir: [1, 0, 0], bevel: 0, m: { color: '#F2E6C4' } }); } if (p.mag !== 'off') K.cyl(0.018, 0.012, 'gloss', { in: bl, at: [0, 0, -BALL.r - 0.010], m: { color: '#C8323C' } });
       const wire = K.cyl(0.0016, 1, 'steel', { bevel: 0, seg: 10 }); if (p.mag !== 'off') { K.box([0.24, 0.10, 0.006], 'aluminium', { at: [0, 0, BZ - BALL.r - 0.030], bevel: 0.001 }); [-1, 1].forEach(q => K.box([0.014, 0.10, BZ - BALL.r - 0.033], 'wood', { at: [q * 0.10, 0, (BZ - BALL.r - 0.033) / 2], bevel: 0.002 })); }
       const st = K.group(), ped = K.box([0.10, 0.10, 1], 'wood', { in: st, at: [0, 0, 0.5], bevel: 0.0 }), gob = A.goblet(K, { floor: -0.10 }); void T;
       // three clear tubes: the same grains, in one of three places
-      const tb3 = TB.map((x, i) => { const v = K.vessel([[0, 0.006], [0.044, 0.006], [0.046, 0.010], [0.046, 0.36]], { at: [x, -0.16, 0], t: 0.002 }); K.cyl(0.056, 0.008, 'plastic', { at: [x, -0.16, 0], m: { color: ['#7A5CC8', '#2E86D8', '#D8622E'][i] } }); return v; }); void tb3; const gr = K.swarm(NG + 4, 0.0155, 'gloss', { m: { color: '#FFC23A', roughness: 0.35 }, seg: 18 }), tint = ['#B79CFF', '#5FB4FF', '#FF9A5C'];
+      const tb3 = TB.map((x, i) => { const v = K.vessel([[0, 0.006], [0.044, 0.006], [0.046, 0.010], [0.046, 0.36]], { at: [x, -0.16, 0], t: 0.002 }); K.cyl(0.056, 0.008, 'plastic', { at: [x, -0.16, 0], m: { color: ['#7A5CC8', '#2E86D8', '#D8622E'][i] } }); return v; }); void tb3; const gr = K.swarm(NG + 4, 0.0155, 'gloss', { m: { color: '#FFFFFF', roughness: 0.35 }, seg: 18 }), tint = ['#B79CFF', '#5FB4FF', '#FF9A5C'];
       return s => {
         const q = s.p, RR = runOf(s), a = rowT(RR.rows, s.ts), b = ballAt(a.x), br = s.hit; bl.position.set(b[0], 0, b[2]); bl.rotation.y = -Math.asin(clamp(a.x / BALL.L, -0.9, 0.9)); wire.position.set(b[0], 0, b[2] + BALL.r); const dv = [-b[0], 0, PZ - b[2]], L = Math.hypot(dv[0], dv[2]); wire.quaternion.setFromUnitVectors(new K.T.Vector3(0, 0, 1), new K.T.Vector3(dv[0] / L, 0, dv[2] / L)); wire.scale.z = L - BALL.r;
         const c0 = ballAt(-q.x0), gx = c0[0] - BALL.r - GR - 0.0012, h = Math.max(0.02, c0[2] - 0.135); st.position.set(gx, 0, 0); ped.scale.z = h; ped.position.z = h / 2; gob.position.set(gx, 0, h); gob.break(br ? (s.ts - hitT(s)) : -1);
         const E = RR.E0, n = [a.PE, a.KE, a.Qa + a.Qb + a.Qp].map(v => v / E * NG), c = [Math.round(n[0]), 0, Math.round(n[2])]; c[1] = NG - c[0] - c[2]; if (c[1] < 0) { c[0] += c[1]; c[1] = 0; } let k = 0; c.forEach((m, i) => { for (let j = 0; j < m; j++) { const lay = Math.floor(j / 5), w = j % 5, an = w * TAU / 5 + lay * 0.63; gr.at(k, TB[i] + 0.027 * Math.cos(an), -0.16 + 0.027 * Math.sin(an), 0.024 + lay * 0.0265, 1); gr.tint(k++, tint[i]); } }); gr.done(k); s._cnt = c; s._ball = b; s._gx = gx;
       };
-    }, { focus: [0, 0, 0.5], radius: 1.6, frame: [[-1.12, -0.18, 0], [1.24, 0.1, 1.80]], frameN: [[-0.80, -0.18, 0], [1.26, 0.1, 1.76]], view: { theta: -Math.PI / 2, phi: 0.12 } });
-    G.draw(g, S, sc, { bg: BG }); if (!sc) return; const b = S._ball, c = S._cnt; if (S.ts <= 0) G.handle(g, S, [b[0], -0.05, b[2]], 'ball', { r: nar ? 15 : 20 });
-    G.labels(g, S, [S.ts <= 0 && { at: [b[0], -0.05, b[2]], text: 'pull the ball back', sub: nar ? null : 'the glass follows, just touching it', side: 'r', r: 24, colour: '#FFE0A0' }, ...['height', 'movement', 'warmth'].map((t, i) => ({ at: [TB[i], -0.19, 0.03 + Math.ceil(c[i] / 5) * 0.0265], text: nar ? t : t + ' ' + c[i], side: 't', r: 2, colour: ['#D6C8FF', '#BFE0FF', '#FFC9A8'][i] }))]);
-    const near = S.ts > tb - 0.35 && S.ts < tb + 0.6 || (S.ts > 3.5 && !S.hit && r.x + p.x0 < 0.05), d = r.x + p.x0; if (S.ts > 0.9 && near && !S.hit) glassLens(g, S, d, nar);
+    }, { focus: [0, 0, 0.5], radius: 1.6, frame: [[-0.86, -0.18, 0], [1.34, 0.1, 0.86]], frameN: [[-0.78, -0.18, -0.1], [1.33, 0.1, 1.2]], view: { theta: -Math.PI / 2, phi: 0.10 } });
+    G.draw(g, S, sc, { bg: '#93A6B2' }); if (!sc) return; const b = S._ball, c = S._cnt; if (S.ts <= 0) G.handle(g, S, [b[0], -0.05, b[2]], 'ball', { r: nar ? 15 : 20 });
+    G.labels(g, S, [S.ts <= 0 && { at: [b[0], -0.05, b[2]], text: 'pull the ball back', sub: nar ? null : 'the glass follows, just touching it', side: 'r', r: 24, colour: '#FFE0A0' }, ...['height', 'movement', 'warmth'].map((t, i) => ({ at: [TB[i], -0.20, i === 2 ? 0.006 : 0.03 + Math.ceil(c[i] / 5) * 0.0265], text: t + ' ' + c[i], side: ['l', 't', 'b'][i], r: 3, colour: ['#D6C8FF', '#BFE0FF', '#FFC9A8'][i] }))]);
+    const near = S.ts > tb - 0.35 && S.ts < tb + 0.6 || (S.ts > 3.5 && !S.hit && r.x + p.x0 < 0.05), d = r.x + p.x0; if (S.ts > 0.9 && near && !S.hit) glassLens(g, S, S.ts > tb ? gapMin2(S, tb) : d, nar);
     const back = S.ts >= tb;
-    K0.header(g, S.ts <= 0 ? 'A 4 kg iron ball touches the glass. Let go?' : S.hit ? 'Smash. The push gave it extra energy, so it went further than it started' : !back ? (r.x < 0 && S.ts > 1.6 ? 'Here it comes back' : 'Height becomes movement, and movement becomes height again') : gap > 0.02 ? 'It stopped ' + mm(gap) + ' short of the glass' : 'It missed the glass by ' + (gap * 1000 < 0.95 ? gap * 1000 < 0.05 ? 'less than 0.1' : (gap * 1000).toFixed(1) : (gap * 1000).toFixed(0)) + ' mm',
+    K0.header(g, S.ts <= 0 ? 'A 6 kg bowling ball touches the glass. Let go?' : S.hit ? 'Smash. The push gave it extra energy, so it went further than it started' : !back ? (r.x < 0 && S.ts > 1.6 ? 'Here it comes back' : 'Height becomes movement, and movement becomes height again') : gap > 0.02 ? (r.PE + r.KE < 0.01 * R.E0 ? 'At rest. All ' + NG + ' grains are warmth now' : 'On its first return it stopped ' + mm(gap) + ' short') : 'It missed the glass by ' + (gap * 1000 < 0.95 ? gap * 1000 < 0.05 ? 'less than 0.1' : (gap * 1000).toFixed(1) : (gap * 1000).toFixed(0)) + ' mm',
       S.ts <= 0 ? (p.push > 0 ? 'it will be given a push of ' + p.push.toFixed(1) + ' m/s' : 'only let go, no push') + ' · the grains count its energy: all of it is height now' : 'the number of grains never changes: ' + NG + ' · each swing leaves a little more as warmth, in ' + (p.mag !== 'off' ? 'the metal plate and the air' : 'the air'));
   }
   /* the last centimetres, magnified: the ball's edge against the glass's */
   function glassLens(g, S, d, nar) {
-    const c = g.ctx, r = nar ? 50 : 84, q = window.GL3.at(S, [S._gx + GR, 0, S._ball[2]]), x = clamp(q.x - r * 0.2, r + 8, g.w - r - 8), y = clamp(q.y - r - (nar ? 60 : 90), 66 + r, g.h - r - 30), k = nar ? 3 : 5, x0 = x - r * 0.35; c.save(); c.beginPath(); c.arc(x, y, r, 0, TAU); c.fillStyle = '#DDE6EA'; c.fill(); c.save(); c.clip();
+    const c = g.ctx, r = nar ? 50 : 84, q = window.GL3.at(S, [S._gx + GR, 0, S._ball[2]]), x = clamp(q.x - r * 0.2, r + 8, g.w - r - 8), y = clamp(q.y - r - (nar ? 60 : 90), 66 + r, g.h - r - 30), k = (nar ? 3 : 5) * (1 + 3 * Math.exp(-Math.max(0, d) * 1000 / 4)), x0 = x - r * 0.35; c.save(); c.beginPath(); c.arc(x, y, r, 0, TAU); c.fillStyle = '#DDE6EA'; c.fill(); c.save(); c.clip();
     c.fillStyle = 'rgba(150,200,220,.45)'; c.beginPath(); c.moveTo(x - r, y - r); c.lineTo(x0 - 10, y - r); c.quadraticCurveTo(x0 + 10, y, x0 - 14, y + r); c.lineTo(x - r, y + r); c.fill(); c.strokeStyle = '#4F8AA0'; c.lineWidth = 3; c.beginPath(); c.moveTo(x0 - 10, y - r); c.quadraticCurveTo(x0 + 10, y, x0 - 14, y + r); c.stroke();
     const e = x0 + Math.max(0, d * 1000) * k, R0 = BALL.r * 1000 * k; const gr = c.createRadialGradient(e + R0 * 0.8, y - R0 * 0.3, 10, e + R0, y, R0); gr.addColorStop(0, '#AEB6BF'); gr.addColorStop(1, '#4C535C'); c.fillStyle = gr; c.beginPath(); c.arc(e + R0, y, R0, 0, TAU); c.fill();
     c.fillStyle = '#1D2530'; c.font = '700 ' + (nar ? 13 : 17) + 'px "IBM Plex Sans",sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; const t = (d * 1000 < 9.95 ? Math.max(0, d * 1000).toFixed(1) : (d * 1000).toFixed(0)) + ' mm', w = c.measureText(t).width + 14; c.fillStyle = 'rgba(9,13,23,.86)'; c.beginPath(); c.roundRect(x - w / 2, y + r * 0.52, w, nar ? 20 : 24, 5); c.fill(); c.fillStyle = '#FFFFFF'; c.fillText(t, x, y + r * 0.52 + (nar ? 10.5 : 12.5)); c.restore();
@@ -397,16 +400,16 @@
       // the caliper, at the disc or at the rim, and its cable to a lever on a bar
       const at = p.brake === 'disc' ? [DR * 0.80, -0.030, WZ + DR * 0.60] : [0.0, 0, WZ + WR - 0.02], cal = K.group({ at }); if (p.brake === 'disc') { K.box([0.040, 0.030, 0.052], 'plastic', { in: cal, m: { color: '#20262F' }, bevel: 0.006 }); K.rod([0, 0.0, 0], [-0.045, -0.018, 0.10], 0.006, 'steel', { in: cal }); } else { [-1, 1].forEach(q => { K.box([0.055, 0.010, 0.014], 'rubber', { in: cal, at: [0, q * 0.020, 0], bevel: 0.002, m: { color: '#5A2320' } }); K.box([0.018, 0.010, 0.060], 'aluminium', { in: cal, at: [0, q * 0.032, 0.020], bevel: 0.003 }); }); K.box([0.020, 0.075, 0.012], 'aluminium', { in: cal, at: [0, 0, 0.052], bevel: 0.003 }); }
       K.box([0.10, 0.10, 0.012], 'castIron', { at: [LVR[0] - 0.02, 0.04, 0.006], bevel: 0.003 }); K.cyl(0.009, LVR[2] - 0.02, 'steel', { at: [LVR[0] - 0.02, 0.04, 0.010] }); K.rod([LVR[0] - 0.09, 0.04, LVR[2]], [LVR[0] + 0.10, 0.04, LVR[2]], 0.011, 'steel'); K.rod([LVR[0] + 0.0, 0.04, LVR[2]], [LVR[0] + 0.105, 0.04, LVR[2]], 0.016, 'rubber'); K.box([0.028, 0.030, 0.030], 'plastic', { at: [LVR[0] - 0.035, 0.022, LVR[2]], m: { color: '#20262F' }, bevel: 0.004 }); const lv = K.group({ at: [LVR[0] - 0.035, 0.0, LVR[2]] }); K.tube([[0, 0, 0], [0.030, -0.020, 0], [0.080, -0.028, 0], [0.135, -0.022, 0]], 0.0050, 'aluminium', { in: lv }); K.cable([[LVR[0] - 0.05, 0.02, LVR[2]], [LVR[0] - 0.16, -0.02, LVR[2] + 0.05], [at[0] + 0.12, at[1] - 0.03, at[2] + 0.10], [at[0], at[1] - 0.02, at[2] + 0.03]], '#1C2026', { r: 0.0028 });
-      const m1 = K.meter(p.brake === 'disc' ? 'BRAKE DISC' : 'WHEEL RIM', { at: [-0.50, -0.10, 0], rot: [0, 0, 0.2], w: 0.17, h: 0.10 }), m2 = K.meter('SPEED', { at: [0.42, -0.17, 0], rot: [0, 0, -0.12], w: 0.15, h: 0.088 }), dk = darts(K, 40);
+      const m1 = K.meter(p.brake === 'disc' ? 'BRAKE DISC' : 'WHEEL RIM', { at: [-0.36, -0.20, 0], rot: [0, 0, 0.2], w: 0.17, h: 0.10 }), m2 = K.meter('SPEED', { at: [0.42, -0.17, 0], rot: [0, 0, -0.12], w: 0.15, h: 0.088 }), dk = darts(K, 40);
       return s => {
         const q = s.p, RR = runOf(s), a = rowT(RR.rows, s.ts), b = BRAKES[q.brake], Tb = 20 + a.Qb * b.share / (b.m * b.c), on = s.ts > 0 && a.v > 0.01; w.rotation.y = (a.x || 0) / WR; lv.rotation.z = on ? 0.22 * (0.4 + q.decel / 6 * 0.6) : 0; if (rot) { rot.userData.temp = Tb; rot.material.emissive && rot.material.emissive.set('#FF4A12'); rot.material.emissiveIntensity = 0; } rim.userData.temp = q.brake === 'rim' ? Tb : 20.5; m1.show(Tb.toFixed(1), '°C', '#FFB27A', 'up ' + (Tb - 20).toFixed(1)); m2.show(a.v.toFixed(1), 'm/s', '#7CF0B0', 'as if ' + q.bm + ' kg rode it');
-        let j = 0; if (on) for (let i = 0; i < 18; i++) { const u = (hsh(i, 5) + s.ta * 0.5) % 1; dk.at(j++, at[0] + 0.07 * (hsh(i, 6) - 0.5), at[1] - 0.03, at[2] + 0.04 + 0.16 * u, 2.2 * Math.min(1, 5 * u, 3 * (1 - u))); } dk.done(j); s._lv = [LVR[0] + 0.095 - (on ? 0.004 : 0), -0.028, LVR[2]];
+        let j = 0; if (on) for (let i = 0; i < 18; i++) { const u = (hsh(i, 5) + s.ta * 0.5) % 1; dk.at(j++, at[0] + 0.07 * (hsh(i, 6) - 0.5), at[1] - 0.03, at[2] + 0.04 + 0.16 * u, 1.4 * Math.min(1, 5 * u, 3 * (1 - u))); } dk.done(j); s._lv = [LVR[0] + 0.095 - (on ? 0.004 : 0), -0.028, LVR[2]];
       };
     }, { focus: [0, 0, 0.3], radius: 0.9, frame: [[-0.60, -0.18, 0], [0.64, 0.05, 0.76]], frameN: [[-0.42, -0.18, -0.02], [0.66, 0.05, 0.80]], view: { theta: -Math.PI / 2 + 0.16, phi: 0.16 } });
     G.draw(g, S, sc, { bg: ir(S) ? '#0B0524' : BG, ir: ir(S) ? { lo: 15, hi: Math.max(30, 22 + R.dT), room: 20 } : null }); if (!sc) return; G.handle(g, S, S._lv, 'lever', { r: 15 });
     G.labels(g, S, [{ at: S._lv, text: 'squeeze: ' + (p.decel <= 2 ? 'gently' : p.decel < 5 ? 'firmly' : 'hard'), side: nar ? 't' : 'r', r: 15, colour: '#FFE0A0' }, !nar && { at: p.brake === 'disc' ? [DR * 0.5, -0.04, WZ - DR * 0.8] : [WR * 0.7, 0, WZ + WR * 0.7], text: B.name.replace(/[()]/g, '').replace('disc a', 'disc: a').replace('rim a', 'rim: a'), side: 'r' }]);
     const end = S.ts >= R.t - 1e-6; K0.header(g, S.ts <= 0 ? 'A wheel carries the movement of rider and bicycle, ' + p.bv.toFixed(0) + ' m/s' : !end ? 'Braking: ' + r.v.toFixed(1) + ' m/s, and the ' + (p.brake === 'disc' ? 'disc' : 'rim') + ' is at ' + hotT.toFixed(1) + ' °C' : 'Stopped. The ' + (p.brake === 'disc' ? 'disc' : 'rim') + ' is ' + R.dT.toFixed(0) + ' °C warmer',
-      end ? Math.round(100 * R.Qb / R.KE0) + ' % of the movement energy became warmth in the brake, the rest in the air and tyre · none of it disappeared' : 'squeeze the brake · look with the thermal camera · a heavy roller stands in for the rider');
+      end ? Math.round(100 * R.Qb / R.KE0) + ' % of the movement became warmth in the brake · the rest warmed the air and the tyre: none of it disappeared' : 'squeeze the brake · look with the thermal camera · a heavy roller stands in for the rider');
   }
   const KR = 0.075, KH = 0.20, kLevel = V => 0.028 + V * 1e-3 / (Math.PI * KR * KR);
   function drawKettle(S, g) {
@@ -423,19 +426,19 @@
     K0.header(g, S.ts <= 0 ? 'Fill it, switch it on. Where will the energy go?' : !end ? 'The water is at ' + r.T.toFixed(0) + ' °C after ' + S.ts.toFixed(0) + ' s' : 'Boiling after ' + R.t.toFixed(0) + ' s, for ' + (R.Ein / 1000).toFixed(0) + ' kJ from the plug',
       end ? Math.round(100 * R.eff) + ' % went into the water, ' + Math.round(100 * R.Eb / R.Ein) + ' % into the kettle itself, the rest into the room and the steam' : 'pull the water level · electricity becomes warmth' + (p.lid ? '' : ' · the lid is off'));
   }
-  const RTH = 7;                                                     // °C a small charger's case warms for each watt it wastes
+  const RTH = { old: 3, std: 5, gan: 8 };                             // °C each charger's case warms for each watt it wastes: a big one spreads it better
   function drawPhone(S, g) {
-    const p = S.p, K0 = kit(), G = window.GL3, nar = g.w < 560, R = runOf(S), r = rowT(R.rows, S.ts), end = S.ts >= R.t - 1e-6, loss = p.cW * (1 / CHARGERS[p.charger].eta - 1), Tc = 20 + loss * RTH * (S.ts > 0 && !end ? 1 : 0);
+    const p = S.p, K0 = kit(), G = window.GL3, nar = g.w < 560, R = runOf(S), r = rowT(R.rows, S.ts), end = S.ts >= R.t - 1e-6, loss = p.cW * (1 / CHARGERS[p.charger].eta - 1), Tc = 20 + loss * RTH[p.charger] * (S.ts > 0 && !end ? 1 : 0);
     const sc = G.scene(S, 'phone' + p.charger, K => {
       K.lab({ w: 1.1, d: 0.7 }); const ph = K.group({ at: [0.075, 0.01, 0.012], rot: [0.62, 0, -0.12] }); K.box([0.074, 0.152, 0.0085], 'steel', { in: ph, at: [0, 0.055, 0], bevel: 0.004, m: { color: '#3A4048' } }); const s1 = K.screen(0.068, 0.145, { in: ph, at: [0, 0.055, 0.0045], px: 420 }); K.box([0.09, 0.07, 0.008], 'aluminium', { at: [0.079, 0.045, 0.004], bevel: 0.002 }); K.box([0.05, 0.008, 0.075], 'aluminium', { at: [0.090, 0.085, 0.040], rot: [-0.62 + 0.3, 0, -0.12], bevel: 0.002 });
       K.box([0.30, 0.055, 0.032], 'plastic', { at: [-0.17, 0.02, 0.016], m: { color: '#ECEAE4' }, bevel: 0.006 }); [0, 1].forEach(i => K.cyl(0.018, 0.002, 'plastic', { at: [-0.10 - i * 0.075, 0.02, 0.0315], m: { color: '#D9D6CE' } })); const big = p.charger === 'old', c = K.box(big ? [0.058, 0.046, 0.062] : p.charger === 'std' ? [0.044, 0.038, 0.052] : [0.032, 0.030, 0.040], 'plastic', { at: [-0.10, 0.02, 0.0325 + (big ? 0.031 : p.charger === 'std' ? 0.026 : 0.020)], m: { color: big ? '#22262C' : '#F6F5F1' }, bevel: 0.006 }), m = K.meter('CHARGER CASE', { at: [-0.10, -0.085, 0], w: 0.105, h: 0.062 }), m2 = K.meter('FROM THE WALL', { at: [0.185, -0.065, 0], rot: [0, 0, -0.25], w: 0.105, h: 0.062 });
       K.cable([[-0.10, 0.0, 0.05], [-0.10, -0.022, 0.048], [-0.045, -0.030, 0.006], [0.02, -0.010, 0.004], [0.058, 0.004, 0.012]], '#F2F0EA', { r: 0.0018 }); K.cable([[-0.32, 0.02, 0.016], [-0.37, 0.05, 0.006], [-0.42, 0.18, 0.004]], '#ECEAE4', { r: 0.0035 }); const dk = darts(K, 30), gr = K.swarm(14, 0.0024, 'glow', { m: { color: '#FFD54A' }, cast: false, seg: 10, order: 6 });
-      return s => { const q = s.p, RR = runOf(s), a = rowT(RR.rows, s.ts), on = s.ts > 0 && s.ts < RR.t, ls = q.cW * (1 / CHARGERS[q.charger].eta - 1), T1 = 20 + (on ? ls * RTH : 0); c.userData.temp = T1; ph.userData.temp = 20 + (on ? q.cW * 0.25 : 0); m.show(T1.toFixed(0), '°C', '#FFB27A', on ? 'wasting ' + ls.toFixed(1) + ' W' : 'cool'); m2.show((a.Ein / 3600).toFixed(1), 'Wh', '#7CF0B0', (s.ts / 3600).toFixed(1) + ' h');
+      return s => { const q = s.p, RR = runOf(s), a = rowT(RR.rows, s.ts), on = s.ts > 0 && s.ts < RR.t, ls = q.cW * (1 / CHARGERS[q.charger].eta - 1), T1 = 20 + (on ? ls * RTH[q.charger] : 0); c.userData.temp = T1; ph.userData.temp = 20 + (on ? q.cW * 0.25 : 0); m.show(T1.toFixed(0), '°C', '#FFB27A', on ? 'wasting ' + ls.toFixed(1) + ' W' : 'cool'); m2.show((a.Ein / 3600).toFixed(1), 'Wh', '#7CF0B0', (s.ts / 3600).toFixed(1) + ' h');
         s1.paint(Math.round(a.soc * 100) + '|' + on, (x, W, H) => { const gd = x.createLinearGradient(0, 0, 0, H); gd.addColorStop(0, '#14284A'); gd.addColorStop(1, '#0A1428'); x.fillStyle = gd; x.fillRect(0, 0, W, H); x.strokeStyle = '#E7EDFB'; x.lineWidth = 7; x.beginPath(); x.roundRect(W * 0.28, H * 0.34, W * 0.44, H * 0.34, 16); x.stroke(); x.fillStyle = '#5BE08A'; const h = H * 0.32 * a.soc; x.fillRect(W * 0.30, H * 0.67 - h, W * 0.40, h); x.fillStyle = '#E7EDFB'; x.fillRect(W * 0.42, H * 0.315, W * 0.16, H * 0.022); x.font = '700 ' + W * 0.17 + 'px "IBM Plex Sans",sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(Math.round(a.soc * 100) + ' %', W / 2, H * 0.80); });
         let j = 0; if (on) for (let i = 0; i < Math.round(clamp(ls * 3, 2, 28)); i++) { const u = (hsh(i, 5) + s.ta * 0.45) % 1; dk.at(j++, -0.10 + 0.05 * (hsh(i, 6) - 0.5), 0.0, 0.09 + 0.09 * u, Math.min(1, 5 * u, 3 * (1 - u))); } dk.done(j); let k = 0; if (on) for (let i = 0; i < 12; i++) { const v = along3([[-0.10, -0.022, 0.048], [-0.045, -0.030, 0.008], [0.02, -0.010, 0.006], [0.058, 0.004, 0.014]], (i / 12 + s.ta * 0.5) % 1); gr.at(k++, v[0], v[1], v[2] + 0.003, 1); } gr.done(k); };
     }, { focus: [0, 0, 0.05], radius: 0.42, frame: [[-0.30, -0.11, 0], [0.25, 0.08, 0.15]], frameN: [[-0.25, -0.11, -0.04], [0.25, 0.08, 0.24]], view: { theta: -Math.PI / 2, phi: 0.55 } });
     G.draw(g, S, sc, { bg: ir(S) ? '#0B0524' : BG, ir: ir(S) ? { lo: 15, hi: 80, room: 20 } : null }); if (!sc) return; const pk = [-0.10, -0.004, 0.066]; G.handle(g, S, pk, 'charger', { r: 14 });
-    G.labels(g, S, [{ at: pk, text: 'tap: another charger', sub: nar ? null : CHARGERS[p.charger].name.split(' (')[0], side: 't', r: 24, colour: '#FFE0A0' }]);
+    G.labels(g, S, [{ at: pk, text: 'tap: another charger', sub: nar ? null : CHARGERS[p.charger].name.split(' (')[0], side: 'l', r: 34, colour: '#FFE0A0' }]);
     K0.header(g, S.ts <= 0 ? 'The phone is at 10 %. Plug it in' : !end ? 'Charging: ' + Math.round(r.soc * 100) + ' %, and the charger’s case is at ' + Tc.toFixed(0) + ' °C' : 'Charged. ' + (R.Es / 3600).toFixed(1) + ' of ' + (R.Ein / 3600).toFixed(1) + ' Wh from the wall is in the battery',
       end ? 'the other ' + ((R.Ein - R.Es) / 3600).toFixed(1) + ' Wh became warmth: in the charger, the cable and the battery' : 'electricity becomes chemical energy in the battery · look with the thermal camera');
   }
@@ -445,13 +448,13 @@
   function along(S, e, a, b) { const G = window.GL3, p = G.at(S, a), q = G.at(S, b), dx = q.x - p.x, dy = q.y - p.y; return ((e.x - p.x) * dx + (e.y - p.y) * dy) / Math.max(1e-6, dx * dx + dy * dy); }
   function onDrag(S, e) {
     const p = S.p, st = (v, q, a, b) => +clamp(Math.round(v / q) * q, a, b).toFixed(3), G = window.GL3, tap = f => { if (e.phase === 'start') S.pull = 0; if (e.phase === 'move') S.pull += Math.abs(e.dx) + Math.abs(e.dy); if (e.phase === 'end' && S.pull < 14) f(); };
-    if (e.id === 'crank') { S.held = e.phase !== 'end'; const c = G.at(S, [CR[0], CR[1] - 0.016, CR[2] + 0.012]), a = Math.atan2(e.x - c.x, c.y - e.y); if (e.phase === 'start') { S.a0 = a; if (p.rev) { p.rev = false; S.got = 0; S.done = false; } } if (e.phase === 'move') { const d = Math.atan2(Math.sin(a - S.a0), Math.cos(a - S.a0)); S.a0 = a; S.angle += d; S.n = Math.min(60, S.n + Math.abs(d) / TAU); if (S.n > p.turns) p.turns = Math.ceil(S.n); S.tried[p.dev] = S.n; } }
+    if (e.id === 'crank') { S.held = e.phase !== 'end'; const c = G.at(S, [CR[0], CR[1] - 0.016, CR[2] + 0.012]), a = Math.atan2(e.x - c.x, c.y - e.y); if (e.phase === 'start') { S.a0 = a; if (p.rev) { p.rev = false; S.got = 0; S.done = false; } } if (e.phase === 'move') { const d = Math.atan2(Math.sin(a - S.a0), Math.cos(a - S.a0)); S.a0 = a; S.angle += d; S.n = Math.min(30, S.n + Math.abs(d) / TAU); S.tried[p.dev] = S.n; } }
     if (e.id === 'plug' && e.phase === 'move') { let best = p.dev, b = 1e9; Object.keys(FX).forEach(d => { const q = G.at(S, [FX[d], 0.028, 0.045]), v = Math.abs(q.x - e.x); if (v < b) { b = v; best = d; } }); if (best !== p.dev) { p.dev = best; p.rev = false; setup(S); } }
     if (e.id === 'back') tap(() => { p.rev = true; });
-    if (e.id === 'speed' && e.phase === 'move') { const v = st(along(S, e, [-0.43 + 0.33 * -0.035, -0.13, 0.045], [-0.43 + 0.33 * 0.455, -0.13, 0.045]) * 3, 0.2, 0.8, 2.4); if (v !== p.v) { p.v = v; setup(S); } }
+    if (e.id === 'speed' && e.phase === 'move') { const v = st(along(S, e, [-0.30 + 0.33 * -0.035, -0.135, 0.045], [-0.30 + 0.33 * 0.455, -0.135, 0.045]) * 3, 0.2, 0.8, 2.4); if (v !== p.v) { p.v = v; setup(S); } }
     if (e.id === 'hoist' && e.phase === 'move') { const z = NZ(0) + WB / 2, x = -0.17 + 0.085, f = along(S, e, [x, -0.02, z], [x, -0.02, z + 0.6]) * 0.6, k = p.way === 'band' ? 'x' : 'h', v = p.way === 'band' ? st(f, 0.01, 0.04, 0.20) : st(f, 0.05, 0.10, 0.60); if (v !== p[k] || S.ts > 0) { p[k] = v; setup(S); } S.held = true; } if (e.id === 'hoist' && e.phase === 'end') { S.held = false; S.ta = 0; }
     if (e.id === 'tilt' && e.phase === 'move') { const c = G.at(S, [PNL[0], PNL[1] - 0.08, PNL[2]]), a = Math.atan2(e.y - c.y, e.x - c.x), t = st((a + Math.PI / 4) * 180 / Math.PI, 5, 0, 90); if (t !== p.tilt) { p.tilt = t; setup(S); } }
-    if (e.id === 'ball') { S.held = e.phase !== 'end'; if (e.phase === 'move') { const q = G.at(S, [-0.2, -0.05, 0.3]), w = G.at(S, [-1.0, -0.05, 0.3]), v = st(0.2 + 0.8 * (e.x - q.x) / (w.x - q.x), 0.05, 0.2, 1.0); if (v !== p.x0) { p.x0 = v; setup(S); S.held = true; } } if (e.phase === 'end') S.ta = 0; }
+    if (e.id === 'ball') { S.held = e.phase !== 'end'; if (e.phase === 'move') { const q = G.at(S, [-0.2, -0.05, 0.3]), w = G.at(S, [-1.0, -0.05, 0.3]), v = st(0.2 + 0.8 * (e.x - q.x) / (w.x - q.x), 0.05, 0.2, 0.8); if (v !== p.x0) { p.x0 = v; setup(S); S.held = true; } } if (e.phase === 'end') S.ta = 0; }
     if (e.id === 'lever' && e.phase === 'move') { S.pull = (S.pull || 0) + e.dy; while (Math.abs(S.pull) >= 12) { const n = S.pull > 0 ? 1 : -1; S.pull -= 12 * n; const v = clamp(p.decel + n, 1, 6); if (v !== p.decel) { p.decel = v; setup(S); } } }
     if (e.id === 'fill' && e.phase === 'move') { const a = [KR * 0.80, -KR * 0.66, 0.040 + kLevel(0)], b = [a[0], a[1], 0.040 + kLevel(1.7)], v = st(along(S, e, a, b) * 1.7, 0.1, 0.3, 1.7); if (v !== p.kV) { p.kV = v; setup(S); } }
     if (e.id === 'charger') tap(() => { const L1 = Object.keys(CHARGERS); p.charger = L1[(L1.indexOf(p.charger) + 1) % L1.length]; setup(S); });
@@ -476,11 +479,11 @@
     }
     if (p.setup === 'kinetic') {
       const L1 = [Object.assign({ d: gliderRun(REF).dent, ref: 1 }, REF)].concat(S.shots), cur = L1.filter(q => q.m === p.m).sort((a, b) => a.v - b.v), ot = L1.filter(q => q.m !== p.m), P = g.Plot({ xmin: 0, xmax: 2.6, ymin: 0, ymax: 50, pad: { t: 18 }, xlabel: 'speed (m/s)', ylabel: 'dent in the clay (mm)', xticks: [0, 0.5, 1, 1.5, 2, 2.5], xfmt: f1, yfmt: f0 }).frame();
-      P.clip(() => { P.line([[0, 0]].concat(cur.map(q => [q.v, q.d * 1000])), g.alpha('#FFD36B', 0.5), 1.6); ot.forEach(q => P.dot(q.v, q.d * 1000, 4, g.alpha('#FFFFFF', 0.45))); cur.forEach(q => P.dot(q.v, q.d * 1000, 5, '#FFD36B', '#05080F')); }); P.tag(0.08, 46, 'gold: ' + g0(p.m) + (ot.length ? ' · grey: other masses' : ''), T['text-2']); if (L1.length < 3) P.tag(0.08, 41, 'every dent you make becomes a point', T['text-3']); return;
+      P.clip(() => { if (cur.length > 1) P.line([[0, 0]].concat(cur.map(q => [q.v, q.d * 1000])), g.alpha('#FFD36B', 0.5), 1.6); ot.forEach(q => P.dot(q.v, q.d * 1000, 4, g.alpha('#FFFFFF', 0.45))); cur.forEach(q => P.dot(q.v, q.d * 1000, 5, '#FFD36B', '#05080F')); }); P.tag(0.08, 46, 'gold: ' + g0(p.m) + (ot.length ? ' · grey: other masses' : ''), T['text-2']); if (L1.length < 3) P.tag(0.08, 41, 'every dent you make becomes a point', T['text-3']); return;
     }
     if (p.setup === 'potential') {
       const band = p.way === 'band', L1 = [Object.assign({ d: pileRun(REFN).d, g: 'earth' }, REFN)].concat(S.nails).filter(q => q.way === p.way), cur = L1.filter(q => band || (q.m === p.w && q.g === p.g)).sort((a, b) => band ? a.x - b.x : a.h - b.h), ot = L1.filter(q => cur.indexOf(q) < 0), X = q => (band ? q.x : q.h) * 100, xm = band ? 22 : 65;
-      const P = g.Plot({ xmin: 0, xmax: xm, ymin: 0, ymax: 80, pad: { t: 18 }, xlabel: band ? 'stretch (cm)' : 'height above the nail (cm)', ylabel: 'nail went in (mm)', xticks: band ? [0, 5, 10, 15, 20] : [0, 10, 20, 30, 40, 50, 60], xfmt: f0, yfmt: f0 }).frame(); P.clip(() => { P.line([[0, 0]].concat(cur.map(q => [X(q), q.d * 1000])), g.alpha('#FFD36B', 0.5), 1.6); ot.forEach(q => P.dot(X(q), q.d * 1000, 4, g.alpha('#FFFFFF', 0.45))); cur.forEach(q => P.dot(X(q), q.d * 1000, 5, '#FFD36B', '#05080F')); }); P.tag(xm * 0.03, 74, band ? 'the same band every time' : 'gold: ' + p.w + ' kg on ' + PLANETS[p.g].name + (ot.length ? ' · grey: other weights or worlds' : ''), T['text-2']); return;
+      const P = g.Plot({ xmin: 0, xmax: xm, ymin: 0, ymax: 80, pad: { t: 18 }, xlabel: band ? 'stretch (cm)' : 'height above the nail (cm)', ylabel: 'nail went in (mm)', xticks: band ? [0, 5, 10, 15, 20] : [0, 10, 20, 30, 40, 50, 60], xfmt: f0, yfmt: f0 }).frame(); P.clip(() => { if (cur.length > 1) P.line([[0, 0]].concat(cur.map(q => [X(q), q.d * 1000])), g.alpha('#FFD36B', 0.5), 1.6); ot.forEach(q => P.dot(X(q), q.d * 1000, 4, g.alpha('#FFFFFF', 0.45))); cur.forEach(q => P.dot(X(q), q.d * 1000, 5, '#FFD36B', '#05080F')); }); P.tag(xm * 0.03, 74, band ? 'the same band every time' : 'gold: ' + p.w + ' kg on ' + PLANETS[p.g].name + (ot.length ? ' · grey: other weights or worlds' : ''), T['text-2']); return;
     }
     if (p.setup === 'chain') {
       const C = chainNow(S), N = C.N, H = C.night ? SOLAR.day + C.nH : C.sunH, val = h => h <= SOLAR.day ? N.stored * h / SOLAR.day : Math.max(0, N.stored - (h - SOLAR.day) * N.draw), P = g.Plot({ xmin: 0, xmax: 16, ymin: 0, ymax: 62, pad: { t: 18 }, xlabel: 'hours from the start of the sun', ylabel: 'in the battery (Wh)', xticks: [0, 2, 4, 6, 8, 10, 12, 14, 16], xfmt: f0, yfmt: f0 }).frame();
@@ -500,11 +503,11 @@
     const p = S.p, T = g.theme;
     if (p.setup === 'forms') { const live = revOn(S) ? S.got / crankRun(p.dev, S.n).E : null; bars(g, Object.keys(DEVS).map(d => { const v = d === p.dev && live != null ? live : S.asked[d]; return { label: SHORT[d], off: v == null, v: (v || 0) * 100, c: CO.back }; }), 100, v => f0(v) + ' %', 'How much of your work came back when you asked for it.'); return; }
     if (p.setup === 'kinetic') {
-      const L1 = [Object.assign({ d: gliderRun(REF).dent }, REF)].concat(S.shots), cur = L1.filter(q => q.v === p.v).sort((a, b) => a.m - b.m), P = g.Plot({ xmin: 0, xmax: 650, ymin: 0, ymax: 50, pad: { t: 18 }, xlabel: 'mass of the glider (g)', ylabel: 'dent in the clay (mm)', xticks: [0, 100, 200, 300, 400, 500, 600], xfmt: f0, yfmt: f0 }).frame(); P.clip(() => { P.line([[0, 0]].concat(cur.map(q => [q.m * 1000, q.d * 1000])), g.alpha('#FFD36B', cur.length ? 0.5 : 0), 1.6); cur.forEach(q => P.dot(q.m * 1000, q.d * 1000, 5, '#FFD36B', '#05080F')); }); P.tag(20, 46, 'all sent at ' + p.v.toFixed(1) + ' m/s', T['text-2']); if (cur.length < 2) P.tag(20, 41, 'keep the speed and change the mass', T['text-3']); return;
+      const L1 = [Object.assign({ d: gliderRun(REF).dent }, REF)].concat(S.shots), cur = L1.filter(q => q.v === p.v).sort((a, b) => a.m - b.m), P = g.Plot({ xmin: 0, xmax: 650, ymin: 0, ymax: 50, pad: { t: 18 }, xlabel: 'mass of the glider (g)', ylabel: 'dent in the clay (mm)', xticks: [0, 100, 200, 300, 400, 500, 600], xfmt: f0, yfmt: f0 }).frame(); P.clip(() => { P.line([[0, 0]].concat(cur.map(q => [q.m * 1000, q.d * 1000])), g.alpha('#FFD36B', cur.length > 1 ? 0.5 : 0), 1.6); cur.forEach(q => P.dot(q.m * 1000, q.d * 1000, 5, '#FFD36B', '#05080F')); }); P.tag(20, 46, 'all sent at ' + p.v.toFixed(1) + ' m/s', T['text-2']); if (cur.length < 2) P.tag(20, 41, 'keep the speed and change the mass', T['text-3']); return;
     }
     if (p.setup === 'potential') {
-      if (p.way === 'band') { const c = g.ctx; c.clearRect(0, 0, g.w, g.h); c.save(); c.textAlign = 'left'; c.textBaseline = 'top'; c.font = '500 14px "IBM Plex Sans",sans-serif'; c.fillStyle = T['text-2']; kit().wrapText(c, 'This graph is for weights. Set “How to load it” to “Lift a weight” to test heavier and lighter ones.', 16, 18, g.w - 32, 19, 4); c.restore(); return; }
-      const L1 = [Object.assign({ d: pileRun(REFN).d, g: 'earth' }, REFN)].concat(S.nails).filter(q => q.way === 'lift' && q.h === p.h && q.g === p.g).sort((a, b) => a.m - b.m), P = g.Plot({ xmin: 0, xmax: 2.2, ymin: 0, ymax: 60, pad: { t: 18 }, xlabel: 'mass of the weight (kg)', ylabel: 'nail went in (mm)', xticks: [0, 0.5, 1, 1.5, 2], xfmt: f1, yfmt: f0 }).frame(); P.clip(() => { P.line([[0, 0]].concat(L1.map(q => [q.m, q.d * 1000])), g.alpha('#FFD36B', L1.length ? 0.5 : 0), 1.6); L1.forEach(q => P.dot(q.m, q.d * 1000, 5, '#FFD36B', '#05080F')); }); P.tag(0.07, 55, 'all dropped from ' + (p.h * 100).toFixed(0) + ' cm on ' + PLANETS[p.g].name, T['text-2']); if (L1.length < 2) P.tag(0.07, 49, 'keep the height and change the weight', T['text-3']); return;
+      if (p.way === 'band') { const L1 = [Object.assign({ g: 'earth' }, REFN)].concat(S.nails).map(q => { const R = pileRun({ way: q.way, m: q.m, h: q.h, x: q.x, g: PLANETS[q.g].g }); return { E: R.E, d: R.d * 1000, b: q.way === 'band' }; }), P = g.Plot({ xmin: 0, xmax: 20, ymin: 0, ymax: 80, pad: { t: 18 }, xlabel: 'energy stored before letting go (J)', ylabel: 'nail went in (mm)', xticks: [0, 5, 10, 15, 20], xfmt: f0, yfmt: f0 }).frame(); P.clip(() => L1.forEach(q => P.dot(q.E, q.d, 5, q.b ? '#FF8A7A' : '#FFD36B', '#05080F'))); P.tag(0.6, 74, 'red: band · gold: weight', T['text-2']); P.tag(0.6, 67, 'the store may differ: the energy is what counts', T['text-3']); return; }
+      const L1 = [Object.assign({ d: pileRun(REFN).d, g: 'earth' }, REFN)].concat(S.nails).filter(q => q.way === 'lift' && q.h === p.h && q.g === p.g).sort((a, b) => a.m - b.m), P = g.Plot({ xmin: 0, xmax: 2.2, ymin: 0, ymax: 60, pad: { t: 18 }, xlabel: 'mass of the weight (kg)', ylabel: 'nail went in (mm)', xticks: [0, 0.5, 1, 1.5, 2], xfmt: f1, yfmt: f0 }).frame(); P.clip(() => { P.line([[0, 0]].concat(L1.map(q => [q.m, q.d * 1000])), g.alpha('#FFD36B', L1.length > 1 ? 0.5 : 0), 1.6); L1.forEach(q => P.dot(q.m, q.d * 1000, 5, '#FFD36B', '#05080F')); }); P.tag(0.07, 55, 'all dropped from ' + (p.h * 100).toFixed(0) + ' cm on ' + PLANETS[p.g].name, T['text-2']); if (L1.length < 2) P.tag(0.07, 49, 'keep the height and change the weight', T['text-3']); return;
     }
     if (p.setup === 'chain') { const C = chainNow(S), N = C.N, eb = BATTS[p.batt].eta, wb = C.made * (1 - eb), wl = C.used - C.light; bars(g, [{ label: 'lamplight', v: C.light, c: CO.use }, { label: 'still in the battery', v: C.now, c: CO.back }, { label: 'warmed the panel', v: C.sun - C.made, c: CO.warm }, { label: 'warmed the battery', v: wb + Math.max(0, C.made * eb - C.stored), c: CO.warm }, { label: 'warmed the lamp', v: wl, c: CO.warm }], Math.max(40, N.sun), WH, 'All five together: ' + C.sun.toFixed(0) + ' Wh, just what the sunlight brought.'); return; }
     if (p.setup === 'conserve') {
@@ -548,7 +551,7 @@
     kinetic: 'Speed counts twice in the sum: twice as fast is 2 × 2 = 4 times the energy. The clay pushes back with a steady force, so the depth of the dent measures the energy. (You will do sums like this in a later grade. Here, trust the dents.)',
     potential: 'The wood pushes back on the nail with a steady force, so the depth shows the energy. The weight also drops a little further while the nail goes in, so twice the weight goes slightly more than twice as deep. The Moon pulls less, so the same height stores less.',
     chain: '1 Wh (watt-hour) is 3600 J. Every lamp here gives the same light: 1.75 W. An LED does it with 5 W of electricity, a filament bulb needs 35 W.',
-    conserve: 'The ball is iron, so the air hardly slows it: it comes back about half a millimetre short. A bigger sail or a magnet over a metal plate takes more energy away as warmth. A push adds energy, and that is what breaks the glass.',
+    conserve: 'The ball is heavy, so the air hardly slows it: it comes back about 2 mm short. A bigger sail or a magnet over a metal plate takes more energy away as warmth. A push adds energy, and that is what breaks the glass.',
     everyday: 'The percentages come from real appliances. A kettle is good at its job because warmth is what we want from it. In a charger or a brake, warmth is what is left over.'
   };
 
@@ -561,7 +564,7 @@
     potential: { ask: S => 'The first nail went in ' + mm(pileRun(REFN).d) + ': 1 kg dropped from 20 cm on Earth. ' + (S.p.way === 'band' ? 'Now a band stretched ' + (S.p.x * 100).toFixed(0) + ' cm drives the nail. It holds as much energy as 1 kg lifted ' + (nailOf(S.p).E / 9.81 * 100).toFixed(0) + ' cm.' : 'You drop ' + S.p.w + ' kg from ' + (S.p.h * 100).toFixed(0) + ' cm on ' + PLANETS[S.p.g].name + '.') + ' How deep will your nail go?', about: S => [S.p.way, S.p.w, S.p.h, S.p.x, S.p.g].join(), options: DEEP, answer: S => deep(nailOf(S.p).d / pileRun(REFN).d), done: S => S.done, why: S => { const k = nailOf(S.p).d / pileRun(REFN).d; return 'It went ' + (k < 0.995 ? k.toFixed(2) : k.toFixed(1)) + ' times as deep. The energy was there before anything moved. ' + (S.p.way === 'band' ? 'Try half the stretch.' : 'Pull the weight to another height and drive another nail.'); } },
     chain: { ask: S => 'Six hours of ' + (S.p.G >= 800 ? 'bright' : S.p.G >= 500 ? 'hazy' : 'weak') + ' sun, with the panel turned ' + S.p.tilt + '° away from it, must light ' + (S.p.lamp === 'led' ? 'an LED' : 'a filament') + ' lantern for ten hours of night. Will it still be lit at sunrise?', about: S => [S.p.G, S.p.tilt, S.p.panel, S.p.batt, S.p.lamp].join(), options: [{ v: 'yes', label: 'Yes, until sunrise' }, { v: 'late', label: 'No, it goes out after midnight' }, { v: 'early', label: 'No, it goes out before midnight' }],
       answer: S => { const h = nightRun(S.p).lasts; return h >= SOLAR.night ? 'yes' : h >= SOLAR.night / 2 ? 'late' : 'early'; }, done: S => { const C = chainNow(S); return C.night && (!C.lit || C.nH >= SOLAR.night - 0.01); }, why: S => { const h = nightRun(S.p).lasts; return h >= SOLAR.night ? 'More went into the battery than the night needed. Which link could you make cheaper and still reach sunrise?' : 'It lasted ' + h.toFixed(1) + ' hours. Tilt the panel to the sun or change a link, and try again.'; } },
-    conserve: { ask: S => 'You pull a 4 kg iron ball back until it touches the glass, and let go. ' + (S.p.push > 0 ? 'You also push it away from the glass at ' + S.p.push.toFixed(1) + ' m/s.' : 'You do not push it.') + (S.p.sail !== 'none' ? ' It carries a paper sail.' : '') + (S.p.mag !== 'off' ? ' A magnet on it sweeps over a metal plate.' : '') + ' What happens when it swings back?', about: S => [S.p.x0, S.p.push, S.p.sail, S.p.mag].join(), options: [{ v: 'hit', label: 'It smashes the glass' }, { v: 'just', label: 'It only just misses' }, { v: 'short', label: 'It stops well short of the glass' }],
+    conserve: { ask: S => 'You pull a 6 kg bowling ball back until it touches the glass, and let go. ' + (S.p.push > 0 ? 'You also push it away from the glass at ' + S.p.push.toFixed(1) + ' m/s.' : 'You do not push it.') + (S.p.sail !== 'none' ? ' It carries a paper sail.' : '') + (S.p.mag !== 'off' ? ' A magnet on it sweeps over a metal plate.' : '') + ' What happens when it swings back?', about: S => [S.p.x0, S.p.push, S.p.sail, S.p.mag].join(), options: [{ v: 'hit', label: 'It smashes the glass' }, { v: 'just', label: 'It only just misses' }, { v: 'short', label: 'It stops well short of the glass' }],
       answer: S => smashes(S) && hitT(S) < 4 ? 'hit' : gapOf(S) < 0.02 ? 'just' : 'short', done: S => S.hit || S.ts >= runOf(S).turns[1].t + 0.25, why: S => S.hit ? 'Your push added energy, so the ball could climb higher than where it began.' : 'It started with only the energy of its height, and a little became warmth on the way. ' + (S.p.push > 0 ? 'Even your push did not make up for that.' : 'Now give it a small push, or fit the sail.') },
     everyday: { ask: S => ({ bike: 'A rider and bicycle, ' + S.p.bm + ' kg, brake from ' + S.p.bv + ' m/s to a stop. Where does most of the movement energy go?', kettle: 'You boil ' + S.p.kV.toFixed(1) + ' litre' + (S.p.kV > 1 ? 's' : '') + ' of water with the lid ' + (S.p.lid ? 'on' : 'off') + '. How much of the energy from the plug ends up in the water?', phone: 'You charge a phone with ' + { old: 'an old, heavy charger', std: 'an ordinary charger', gan: 'a small new charger' }[S.p.charger] + '. How much of the energy from the wall ends up in the battery?' })[S.p.device], about: S => keyOf(S.p), options: S => S.p.device === 'bike' ? [{ v: 'brake', label: 'It warms the brake' }, { v: 'air', label: 'Into the air and tyres' }, { v: 'gone', label: 'It is used up by stopping' }] : [{ v: 'all', label: 'All of it' }, { v: 'most', label: 'Most of it' }, { v: 'half', label: 'About half' }, { v: 'few', label: 'Very little' }],
       answer: S => { const R = runOf(S); if (S.p.device === 'bike') return R.Qb > R.Qa + R.Qr ? 'brake' : 'air'; const f = S.p.device === 'kettle' ? R.eff : R.Es / R.Ein; return f > 0.98 ? 'all' : f > 0.65 ? 'most' : f > 0.35 ? 'half' : 'few'; }, done: S => S.ts >= runOf(S).t - 1e-6, why: S => ({ bike: 'The brake rubs, and rubbing turns movement into warmth. Switch on the thermal camera and find it.', kettle: 'The kettle itself, the room and the steam take the rest. Try less water: does the share change?', phone: 'The rest became warmth in the charger, the cable and the battery. Try the other chargers.' })[S.p.device] }
@@ -590,7 +593,7 @@
     presets: [
       { name: 'Turn the crank into light', params: preset({}) },
       { name: 'Store your work in a battery, then ask for it back', params: preset({ dev: 'cell', rev: true }) },
-      { name: 'Lift 2 kg with the crank', params: preset({ dev: 'lift' }) },
+      { name: 'Lift 5 kg with the crank', params: preset({ dev: 'lift' }) },
       { name: 'Twice the speed', params: preset({ setup: 'kinetic' }) },
       { name: 'Twice the mass', params: preset({ setup: 'kinetic', v: 1.2, m: 0.6 }) },
       { name: 'Twice the height', params: preset({ setup: 'potential' }) },
@@ -610,7 +613,7 @@
       { group: 'Set-up', items: [{ key: 'setup', type: 'select', label: 'Experiment', restructure: true, options: SETUPS }] },
       { group: 'The crank', when: is('forms'), items: [
         { key: 'dev', type: 'select', label: 'Plugged into', restructure: true, options: pick(DEVS) },
-        { key: 'turns', label: 'Turns of the crank', min: 5, max: 40, step: 5, fmt: f0, restructure: true },
+        { key: 'turns', label: 'Turns of the crank', min: 5, max: 30, step: 5, fmt: f0, restructure: true },
         { key: 'rev', type: 'toggle', label: 'Ask for the energy back', restructure: false }] },
       { group: 'The glider', when: is('kinetic'), items: [
         { key: 'v', label: 'Speed', min: 0.8, max: 2.4, step: 0.2, unit: 'm/s', fmt: f1, restructure: true },
@@ -629,7 +632,7 @@
         { key: 'batt', type: 'select', label: 'Battery', restructure: true, options: [{ value: 'liion', label: 'Keeps 95 % of what goes in' }, { value: 'nimh', label: 'Keeps 80 %' }] },
         { key: 'lamp', type: 'select', label: 'Lamp (both equally bright)', restructure: true, options: [{ value: 'led', label: 'LED: 35 % becomes light' }, { value: 'filament', label: 'Filament bulb: 5 %' }] }] },
       { group: 'Letting go', when: is('conserve'), items: [
-        { key: 'x0', label: 'Pulled back', min: 0.2, max: 1.0, step: 0.05, fmt: v => (v * 100).toFixed(0) + ' cm', restructure: true },
+        { key: 'x0', label: 'Pulled back', min: 0.2, max: 0.8, step: 0.05, fmt: v => (v * 100).toFixed(0) + ' cm', restructure: true },
         { key: 'push', label: 'Push it as you let go', min: 0, max: 0.5, step: 0.1, unit: 'm/s', fmt: f1, restructure: true }] },
       { group: 'Slow it down', when: is('conserve'), items: [
         { key: 'sail', type: 'select', label: 'Paper sail', restructure: true, options: [{ value: 'none', label: 'None' }, { value: 'card', label: 'Small' }, { value: 'big', label: 'Large' }] },
@@ -648,7 +651,7 @@
         { key: 'lid', type: 'toggle', label: 'Lid on', restructure: true }] },
       { group: 'The charger', when: isDev('phone'), items: [
         { key: 'charger', type: 'select', label: 'Charger', restructure: true, options: [{ value: 'old', label: 'Old and heavy' }, { value: 'std', label: 'Ordinary' }, { value: 'gan', label: 'Small and new' }] },
-        { key: 'cW', label: 'Charges at', min: 5, max: 45, step: 5, unit: 'W', fmt: f0, restructure: true }] }
+        { key: 'cW', label: 'Charges at', min: 5, max: 25, step: 5, unit: 'W', fmt: f0, restructure: true }] }
     ],
     setup,
     step,
@@ -656,14 +659,14 @@
     onPointer(S, x, y, down, type) { if (type === 'pointerdown' && window.KITMS) window.KITMS.chipHit(S, x, y); },
     plots: [
       { title: S => ({ forms: 'Where your work went, machine by machine', kinetic: 'Dent against speed', potential: S.p.way === 'band' ? 'Nail against stretch' : 'Nail against height', chain: 'What the battery holds, hour by hour', conserve: 'Height, movement and warmth, stacked', everyday: { bike: 'The movement energy, second by second', kettle: 'The energy from the plug, second by second', phone: 'The energy from the wall, minute by minute' }[S.p.device] })[S.p.setup], draw(S, g) { plot1(S, g); } },
-      { title: S => ({ forms: 'What came back', kinetic: 'Dent against mass', potential: 'Nail against weight', chain: 'Where all the sunlight is now', conserve: 'How far short, each time it returns', everyday: 'Where it has gone' })[S.p.setup], draw(S, g) { plot2(S, g); } }
+      { title: S => ({ forms: 'What came back', kinetic: 'Dent against mass', potential: S.p.way === 'band' ? 'Nail against stored energy' : 'Nail against weight', chain: 'Where all the sunlight is now', conserve: 'How far short, each time it returns', everyday: 'Where it has gone' })[S.p.setup], draw(S, g) { plot2(S, g); } }
     ],
     readouts,
     equation,
     eqNote: S => EQ_NOTE[S.p.setup],
     problems: [
       { source: 'NGSS MS-PS3-5 · CAST pattern: accounting for energy',
-        q: 'You do 40 J of work on the crank, and 14 J of it raises the 2 kg weight. How much energy left as warmth on the way?',
+        q: 'You do 40 J of work on the crank, and 14 J of it raises the 5 kg weight. How much energy left as warmth on the way?',
         params: preset({ dev: 'lift' }),
         predict: { label: 'warmth', unit: 'J', tol: 0.02 },
         measure: S => crankRun('lift', S.p.turns).warm,
@@ -673,13 +676,13 @@
         params: preset({ setup: 'kinetic' }),
         predict: { label: 'new dent ÷ first dent', unit: 'times', tol: 0.05 },
         measure: S => gliderRun({ m: 0.3, v: 2.4 }).dent / gliderRun(REF).dent,
-        working: 'The dents are 21.1 mm and 5.3 mm. 21.1 ÷ 5.3 = <b>4.0 times</b>. Twice the speed carries four times the energy, not twice.' },
+        working: 'The dents are 21.3 mm and 5.3 mm. 21.3 ÷ 5.3 = <b>4 times</b>. Twice the speed carries four times the energy, not twice.' },
       { source: 'NGSS MS-PS3-1 · CAST pattern: using a relationship to predict',
         q: '300 g at 1.2 m/s makes a 5.3 mm dent. Predict the dent from 600 g at the same speed.',
         params: preset({ setup: 'kinetic', v: 1.2, m: 0.6 }),
         predict: { label: 'dent', unit: 'mm', tol: 0.05 },
         measure: S => gliderRun({ m: 0.6, v: 1.2 }).dent * 1000,
-        working: 'Twice the mass at the same speed has twice the energy, so the dent is twice as deep: 2 × 5.3 = <b>10.6 mm</b>.' },
+        working: 'Twice the mass at the same speed has twice the energy, so the dent is twice as deep: 2 × 5.3 = <b>10.6 mm</b>. The lab reads 10.7 mm: the air slows the heavier glider a little less.' },
       { source: 'NGSS MS-PS3-2 · CAST pattern: two ways to store the same energy',
         q: 'A 1 kg weight dropped from 40 cm drives a nail about 16 mm. From what height must a 2 kg weight fall to drive it as deep?',
         params: preset({ setup: 'potential' }),
@@ -693,11 +696,11 @@
         measure: S => { let a = 0; while (nightRun(Object.assign({}, S.p, { setup: 'chain', G: 900, panel: 'mono', batt: 'liion', lamp: 'led', tilt: a + 5 })).lasts >= SOLAR.night) a += 5; return a; },
         working: 'At 25° the lamp lasts 9.8 hours, at 20° it lasts 10.1 hours. So <b>20°</b> is the most.' },
       { source: 'NGSS MS-PS3-5 · CAST pattern: an argument about where energy went',
-        q: 'The ball starts 60 cm back with 4.6 J of height energy. A strong magnet over the metal plate brings it to rest, hanging straight down. How much warmth has it made?',
+        q: 'The ball starts 60 cm back with 6.9 J of height energy. A strong magnet over the metal plate brings it to rest, hanging straight down. How much warmth has it made?',
         params: preset({ setup: 'conserve', mag: 'strong' }),
         predict: { label: 'warmth', unit: 'J', tol: 0.03 },
         measure: S => ballRun({ x0: 0.6, push: 0, sail: 0, brake: MAGN.strong, tEnd: 1 }).E0,
-        working: 'At rest at the bottom it has no movement energy and no height energy left. The total never changes, so all <b>4.6 J</b> is warmth now, nearly all of it in the plate.' },
+        working: 'At rest at the bottom it has no movement energy and no height energy left. The total never changes, so all <b>6.9 J</b> is warmth now, nearly all of it in the plate.' },
       { source: 'NGSS MS-PS3-5 · CAST pattern: reading an energy account',
         q: 'Charge the phone with the ordinary charger until it is full. How much of the energy from the wall became warmth?',
         params: preset({ setup: 'everyday', device: 'phone' }),
@@ -723,7 +726,7 @@
       { title: 'Keep the lamp lit', live: true, ask: 'Left like this, the lamp goes out before sunrise. Pull the panel’s ring until it faces the sun, and run the day again. Is it enough?',
         reveal: '<b>Yes: 20° or less from square will do.</b> Then try a filament bulb: equally bright, but most of what it uses becomes warmth, and it goes out in under two hours.', params: preset({ setup: 'chain' }) },
       { title: 'Would you stand there?', ask: 'The ball touches the glass and is only let go. Will the glass survive?',
-        reveal: '<b>It survives, with about half a millimetre to spare.</b> The ball has no more energy than it began with, so it cannot swing past its start. Give it a push of 0.3 m/s and the glass breaks.', params: preset({ setup: 'conserve' }) },
+        reveal: '<b>It survives, with about 2 mm to spare.</b> The ball has no more energy than it began with, so it cannot swing past its start. Give it a push of 0.3 m/s and the glass breaks.', params: preset({ setup: 'conserve' }) },
       { title: 'Find the warmth', ask: 'The rider stops. The thermal camera is on. Where has the movement gone?',
         reveal: '<b>Into the brake disc, now about 35 °C warmer.</b> Look at the kettle and the phone charger too. Nearly every energy story ends in a little warmth, spread out.', params: preset({ setup: 'everyday', view: 'ir' }) }
     ],
