@@ -770,6 +770,14 @@ describe("6E-3 Making the Next Generation — the runs and their predictions", (
   const go = (S: S, secs: number) => { for (let t = 0; t < secs; t += 0.05) M.step(S, 0.05); };
   const a = (k: string, o: object) => M.PREDICT[k].answer(run(Object.assign({ setup: k }, o)));
 
+  it("judges the two nests by the birds that sit on the twigs next spring", () => {
+    for (const eA of [3, 9]) for (const eB of [6, 11, 14]) for (const food of [0.5, 1, 2]) for (const linA of [0, 4]) for (const night of [-4, 8]) {
+      const s = run({ setup: "care", eA, eB, food, linA, night }), [x, y] = (s.box as { spring: number }[]).map((b) => b.spring), k = M.PREDICT.care.answer(s), d = x - y;
+      expect(k).toBe(Math.abs(d) <= Math.max(1, 0.08 * Math.max(x, y)) ? "same" : d > 0 ? "A" : "B");
+    }
+    expect(M.PREDICT.care.answer(run({ setup: "care" }))).toBe("A"); expect(M.PREDICT.care.answer(run({ setup: "care", food: 2 }))).toBe("B");
+  }, 60000);
+
   it("answers each prediction from the state, at the start, at the ends and when nothing can happen", () => {
     expect(a("courtship", {})).toBe("more"); expect(a("courtship", { tail: 25 })).toBe("fewer"); expect(a("courtship", { tail: 50 })).toBe("same"); expect(a("courtship", { kites: 3 })).toBe("fewer"); expect(a("courtship", { visits: 1, kites: 0 })).not.toBe("fewer");
     expect(a("care", {})).toBe("A"); expect(a("care", { eA: 9, eB: 9 })).toBe("same"); expect(a("care", { eA: 9, eB: 9, pB: 1 })).toBe("A"); expect(a("care", { eA: 9, eB: 9, night: -4, linB: 0 })).toBe("A");
@@ -934,6 +942,18 @@ describe("6E-4 Nature and Nurture Growth Chambers — the runs and their predict
   const run = (o: object) => { const S: S = { p: M.preset(o) }; M.setup(S); return S; };
   const go = (S: S, secs: number) => { for (let t = 0; t < secs; t += 0.05) M.step(S, 0.05); };
   const a = (k: string, o: object) => M.PREDICT[k].answer(run(Object.assign({ setup: k }, o)));
+
+  it("judges the four pots by the weights over them, and the peas by height and pods", () => {
+    const G = M as unknown as { testRun: (o: object) => { pots: { plants: { days: { mass: number }[] }[] }[] }; peaAt: (o: object, d: number) => { height: number; pods: number } };
+    for (const plants of [1, 3, 6]) for (const d4 of [0, 4, 10]) for (const batch of [1, 7]) {
+      const s = run({ setup: "test", plants, d4, batch }), m = G.testRun({ food: [0, 1, 3, d4], plants, water: s.p.wet, heater: false, what: "food", batch }).pots.map((q) => q.plants.reduce((a, l) => a + l.days[28].mass, 0) / q.plants.length), top = Math.max(...m), k = M.PREDICT.test.answer(s), lead = m.filter((v) => v >= 0.95 * top).length;
+      if (k === "same") expect(Math.min(...m)).toBeGreaterThan(0.87 * top); else if (k === "tie") expect(lead).toBeGreaterThan(1); else { expect(lead).toBe(1); expect(m[+k]).toBe(top); }
+    }
+    for (const seedR of ["short", "tall"]) for (const careR of [0, 0.4, 1]) for (const drops of [0, 1, 3]) {
+      const s = run({ setup: "genes", seedR, careR, drops }), a = G.peaAt({ seed: "tall", care: 0.5, drops: 0 }, 60), b = G.peaAt({ seed: seedR, care: careR, drops }, 60), r = b.height / a.height;
+      expect(M.PREDICT.genes.answer(s)).toBe(r > 1.12 ? "taller" : r > 0.88 ? "catches" : b.pods > a.pods ? "healthier" : "poorer");
+    }
+  }, 60000);
 
   it("answers each prediction from the state, at the start, at the ends and when nothing can happen", () => {
     expect(a("environment", {})).toBe("dark"); expect(a("environment", { till: 24 })).toBe("light"); expect(a("environment", { box: 0 })).toBe("same"); expect(a("environment", { box: 0.5 })).toBe("light"); expect(a("environment", { air: 2 })).toBe("none"); expect(a("environment", { water: 100 })).toBe("none");
