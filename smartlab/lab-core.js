@@ -739,6 +739,8 @@ window.InsightLab = (function () {
   }
 
   /* ---------------- runtime ---------------- */
+  /* Reset and "Predict again": setup runs with S.afresh true, so that a lab can put back what the hand left standing on the answer */
+  function again() { const S = R.S, d = R.def; S.t = 0; S.afresh = true; if (d.setup) d.setup(S); S.afresh = false; }
   const R = {
     def: null, S: null, playing: true, speed: 1, raf: 0, lastT: 0,
     stage: null, plots: [], nodes: {}, wtIndex: 0, wtShown: false, uiTimer: 0,
@@ -1381,7 +1383,7 @@ window.InsightLab = (function () {
     R.nodes.playBtn = playBtn;
     tp.appendChild(playBtn);
     tp.appendChild(miniBtn('↺ Reset', () => {
-      R.S.t = 0; if (def.setup) def.setup(R.S); askNow(); syncUI();
+      again(); askNow(); syncUI();
     }));
     if (def.is3D) tp.appendChild(miniBtn('⌖ View', () => { if (R.S.cam) R.S.cam.reset(); }));
     tp.appendChild(miniBtn('⛶ Full', () => {
@@ -1631,7 +1633,7 @@ window.InsightLab = (function () {
       row.appendChild(miniBtn(askVal(R.def.skipWord) || 'Just run it', () => setPlaying(true), 'ask-skip')); host.appendChild(row);
     } else if (A.state === 'again') {
       const row = el('div', 'ask-row'); row.appendChild(el('p', 'ask-q', 'You changed the experiment.'));
-      row.appendChild(miniBtn('Predict again', () => { S.t = 0; if (R.def.setup) R.def.setup(S); askNow(); syncUI(); }, 'ask-opt')); row.appendChild(miniBtn('Just watch', () => { A.state = 'skip'; drawAsk(); }, 'ask-skip')); host.appendChild(row);
+      row.appendChild(miniBtn('Predict again', () => { again(); askNow(); syncUI(); }, 'ask-opt')); row.appendChild(miniBtn('Just watch', () => { A.state = 'skip'; drawAsk(); }, 'ask-skip')); host.appendChild(row);
     } else if (A.state === 'run') host.appendChild(el('p', 'ask-q', 'You predicted <b>' + A.said + '</b>. ' + (val(A.P.now) || 'Watch what happens.')));
     else {
       const right = val(A.P.answer), ok = right === A.guess; host.dataset.ok = ok ? '1' : '0';
@@ -1816,7 +1818,7 @@ window.InsightLab = (function () {
       e.preventDefault();
       setPlaying(!R.playing);
     } else if (e.key === 'r' || e.key === 'R') {
-      R.S.t = 0; if (R.def.setup) R.def.setup(R.S); askNow(); syncUI();
+      again(); askNow(); syncUI();
     } else if (e.key === 'ArrowRight' && R.nodes.wt) { goStep(R.wtIndex + 1); }
     else if (e.key === 'ArrowLeft' && R.nodes.wt) { goStep(R.wtIndex - 1); }
     else if (e.key === 'l' || e.key === 'L') { recordRow(); }
