@@ -278,7 +278,7 @@
     out.cup = A3.solid(K, cup, { in: g, skin: 'gloss', m: { color: '#3E9A3A', roughness: 0.4 }, face: '#4FAE42', grain: '#2C7A2C', freq: 44, amount: 0.9, n: o.n, plane: o.plane });
     K.sphere(1.05, 'ceramic', { in: g, at: [-3.45, 0.2, 0], m: { color: '#EFF3D8' } }); K.sphere(1.5, 'tissue', { in: g, at: [0.4, 0.4, 0], m: { color: '#9A78C8' } }); K.sphere(0.6, 'gloss', { in: g, at: [0.4, -0.9, 0.3], m: { color: '#5F3F92' } }); K.sphere(0.55, 'gloss', { in: g, at: [1.1, -1.4, 4.1], m: { color: '#F0441C' } }); [-1, 1].forEach(s => K.sphere(0.6, 'liquid', { in: g, at: [3.7, 0, s * 0.9], m: { color: '#7FD0F2', opacity: 0.7 } }));
     const fl = [-1, 1].map(s => { const h = K.group({ in: g, at: [4.9, 0, 0.3 * s], rot: [Math.PI / 2, 0, 0] }); const m = K.mesh(flagGeo(K, s, 0.16).translate(-4.6, -0.6 * s, 0), 'plastic', { in: h, m: { color: '#F2F4D0', side: T.DoubleSide } }); return [h, s]; });
-    out.pose = p => { const t = (p.beat || 0) * 9; fl.forEach(([h, s]) => { h.rotation.z = 0; h.children[0].rotation.z = -s * (0.35 + 0.75 * Math.sin(t)); h.children[0].scale.y = 0.85 + 0.2 * Math.cos(t); }); }; out.pose({}); out.parts = { eye: [1.1, -1.4, 4.35], cup: [-3.9, -1, -2.2], flag: [11, 0, 8], nuc: [0.4, -0.5, 0], cv: [3.7, 0, 0.9], pyr: [-3.45, 0, 0] }; return out;
+    out.pose = p => { const t = (p.beat || 0) * 9; fl.forEach(([h, s]) => { h.visible = !p.stop; h.rotation.z = 0; h.children[0].rotation.z = -s * (0.35 + 0.75 * Math.sin(t)); h.children[0].scale.y = 0.85 + 0.2 * Math.cos(t); }); }; out.pose({}); out.parts = { eye: [1.1, -1.4, 4.35], cup: [-3.9, -1, -2.2], flag: [11, 0, 8], nuc: [0.4, -0.5, 0], cv: [3.7, 0, 0.9], pyr: [-3.45, 0, 0] }; return out;
   };
 
   /* ---------- Amoeba proteus: no shape of its own ---------- */
