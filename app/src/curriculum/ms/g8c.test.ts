@@ -533,3 +533,32 @@ describe("8C-3 Gravity and Fields — the models", () => {
     expect(V.SCALES.map((q) => [q.id, q.holds])).toEqual([["atom", "electric"], ["you", "electric"], ["earth", "gravity"], ["sun", "gravity"]]); expect(V.SCALES[0].off.gravity).toBe("none");
   });
 });
+
+/* ------------------------------------------------------------------ the labs themselves, played without a page */
+type State = Record<string, unknown> & { p: P };
+interface Lab { id: string; params: P; presets: { name: string; params: P }[]; setup: (S: State) => void; step: (S: State, dt: number) => void; onDrag: (S: State, e: P) => void; readouts: (S: State) => { value: string }[]; predict: Record<string, { ask: (S: State) => string; options: unknown; answer: (S: State) => string; done: (S: State) => boolean; why: (S: State) => string }> }
+const labOf = (id: string) => engine.__REG.find((d) => d.id === id) as unknown as Lab;
+const start = (lab: Lab, params: P): State => { const S = { p: { ...params } } as State; lab.setup(S); return S; };
+const run = (lab: Lab, S: State, secs: number) => { for (let i = 0; i < secs * 30; i++) lab.step(S, 1 / 30); };
+
+describe("8C — the labs as a student plays them", () => {
+  it("8C-1: the bead leaves at the speed and aim that the hand has set", () => {
+    const lab = labOf("g8c-electric-force"), S = start(lab, { ...lab.params, setup: "noncontact", rubs: 0, air: "out" }); run(lab, S, 5);
+    const at = (phase: string, x: number, y: number, dx = 0, dy = 0) => lab.onDrag(S, { id: "shoot", phase, x, y, dx, dy });
+    const v0 = Number(S.p.v); at("start", 300, 200); at("move", 300 - 3 * (40 - v0), 200, -3 * (40 - v0), 0); expect(S.p.v).toBe(40); at("end", 0, 0);
+    run(lab, S, 0.6); const b = S.b as { vx: number; vz: number }; expect(Math.hypot(b.vx, b.vz)).toBeCloseTo(0.40, 3);
+  });
+  it("8C-1: the slow parting never shows a gap below nothing, and the push ends as the gap opens", () => {
+    const s = M.stoneStart({}); let end = -1; while (s.t < 3) { M.stoneStep(s, { push: 40, floor: "ice" }, 1e-4, null); expect(s.gap).toBeGreaterThanOrEqual(0); if (end < 0 && s.left !== null && s.left > 0 && s.touches === 1 && s.t > 1.7) end = s.gap; }
+    expect(end).toBeGreaterThanOrEqual(0); expect(end).toBeLessThan(2e-5);
+  });
+  for (const id of ["g8c-electric-force", "g8c-magnets", "g8c-gravity-fields"]) it(id + ": every “Try this” runs with real numbers, and its prediction has an answer on offer", () => {
+    const lab = labOf(id);
+    for (const q of lab.presets) {
+      const S = start(lab, q.params); run(lab, S, 12); const e0 = lab.predict[String(S.p.setup)] as unknown, E = (typeof e0 === "function" ? (e0 as (s: State) => Lab["predict"][string])(S) : e0) as Lab["predict"][string];
+      const opts = (typeof E.options === "function" ? (E.options as (s: State) => { v: string }[])(S) : E.options) as { v: string }[];
+      const of = (f: unknown) => (typeof f === "function" ? (f as (s: State) => string)(S) : String(f)); expect(opts.map((o) => o.v), q.name).toContain(of(E.answer)); expect(of(E.ask) + of(E.why), q.name).not.toMatch(/NaN|undefined/); expect(new Set(opts.map((o) => (o as unknown as { label: string }).label)).size, q.name).toBe(opts.length);
+      for (const r of lab.readouts(S)) expect(String(r.value), q.name).not.toMatch(/NaN|undefined|Infinity/);
+    }
+  }, 60000);
+});

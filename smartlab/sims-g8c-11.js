@@ -63,7 +63,7 @@
     wood: { name: "varnished wood", mu: () => 0.20, stat: 0.28 },                                       // estimate
     mat: { name: "rubber mat", mu: () => 0.65, stat: 0.80 },                                            // estimate: holds against 149 N
   };
-  function stoneStart() { return { t: 0, x: 0, v: 0, pad: -0.15, vp: 0, F: 0, fr: 0, touch: false, left: null, gap: 0.15, strip: [[0, 0]], touches: 0, impulse: 0, rubbed: 0, vmax: 0, end: false, hand: null, hv: 0, used: false, last: [0, 0] }; }
+  function stoneStart() { return { t: 0, x: 0, v: 0, pad: -0.15, vp: 0, F: 0, fr: 0, touch: false, left: null, gap: 0.15, strip: [[0, 0]], touches: 0, impulse: 0, rubbed: 0, vmax: 0, end: false, hand: null, hv: 0, used: false, last: [0, 0], dent: 0 }; }
   // left: null until the pad has touched, 0 while it touches, then seconds since the touch ended
   function stoneStep(s, p, dt, hand) {
     const fl = FLOORS[p.floor] || FLOORS.ice, N = STONE.m * G, P = clamp(num(p.push, 40), 0, STONE.max), S = STONE;
@@ -93,7 +93,7 @@
         const want = s.x - s.pad < 0.3 ? -0.4 : 0; Ph = clamp(60 * (want - s.vp), -40, 40);
       }
       if (Ph !== null) { s.vp += (Ph - Fc) / S.mPad * h; s.pad += s.vp * h; }
-      s.t += h; s.F = Fc; s.fr = fr;
+      s.t += h; s.F = Fc; s.fr = fr; { const q = Math.max(0, s.pad - s.x); s.dent = on ? q : Math.max(q, s.dent * Math.exp(-h / 0.03)); }   // felt and skin spring back slower than the parts fly apart
       if (on) { if (!s.touch && (s.left === null || s.left > 0.05)) s.touches++; s.touch = true; s.left = 0; }
       else { if (s.touch) s.left = 0; s.touch = false; if (s.left !== null) s.left += h; }
       if (v > s.vmax) s.vmax = v;
@@ -106,7 +106,7 @@
       s.last[0] = s.t; s.last[1] = Fc;
     }
     if (byHand) s.hand = hand;
-    s.gap = s.x - s.pad; return s;                                     // below 0: squashed together
+    s.gap = Math.max(0, s.x - s.pad + s.dent); return s;                // between the two skins; 0 while they push
   }
 
   /* ---------------------------------------------------------------- 2 · noncontact [N]
