@@ -96,21 +96,36 @@ describe("8E-1 The Earth–Moon–Sun Orrery — the models", () => {
     def.setup(S);
     S.p.setup = "phases";
     def.setup(S);
-    play(0.3);
-    def.setup(S);                                            // the page sets up a second time when it asks
-    expect([hung(), S.wheelQ, def.predict.phases.answer(S)]).toEqual([5, true, "left"]);
+    expect([hung(), S.wheelQ, def.predict.phases.answer(S)]).toEqual([5, "old", "left"]);
+    expect(S.p.photo).not.toBe("old");                       // the photograph on the wall is not the answer
     expect(M.made(S.p).right).toBe(false);                    // lit on the left, as the answer says
     play(3);
     expect(def.predict.phases.done(S)).toBe(true);
-    def.setup(S);
-    expect(hung()).toBe(0);
+    for (const next of ["wane", "dark"]) {                    // each return asks for the next missing phase and keeps the ones already there
+      S.p.setup = "cycle"; def.setup(S); S.p.setup = "phases"; def.setup(S);
+      expect(S.wheelQ).toBe(next);
+      play(3);
+      expect(def.predict.phases.done(S)).toBe(true);
+    }
+    expect(Object.keys(S.hung)).toHaveLength(8);
+    S.p.setup = "cycle"; def.setup(S); S.p.setup = "phases"; def.setup(S);
+    def.setup(S);                                            // Reset while a question is open
+    expect(Object.keys(S.hung)).toHaveLength(0);
   });
 
   it("counts a fall that began before midnight: 1.98 m to -0.32 m at San Francisco on 12 August 2026", () => {
     const D = M.dayOf({ ...base, port: "sanfrancisco", moonOn: true, sunOn: true, date: 12 }), b = M.bigFall(D), v = D.rows.filter((r: Any) => r[0] <= 6).map((r: Any) => r[1]);
     near(b.m, 2.3, 0.05);
     near(b.m, v[0] - Math.min(...v), 0.02);
-    for (let date = 1; date <= 31; date++) { const Q = M.dayOf({ ...base, port: "sanfrancisco", moonOn: true, sunOn: true, date }), all = Q.rows.map((r: Any) => r[1]); expect(M.bigFall(Q).m).toBeLessThanOrEqual(Math.max(...all) - Math.min(...all) + 0.02); }
+    // every day, every dock, every pull: the same as the longest unbroken drop found by walking along the day
+    for (const port of ["anchorage", "sanfrancisco"]) for (const [moonOn, sunOn] of [[true, true], [true, false], [false, true]]) for (let date = 1; date <= 31; date++) {
+      const Q = M.dayOf({ ...base, port, moonOn, sunOn, date }), day = Q.rows.filter((r: Any) => r[0] <= 24).map((r: Any) => r[1]);
+      let best = 0, top = day[0];
+      for (let i = 1; i < day.length; i++) { if (day[i] > day[i - 1]) top = day[i]; else best = Math.max(best, top - day[i]); }
+      near(M.bigFall(Q).m, best, 0.06);
+    }
+    // from one day to the next the month graph never jumps: the size of the tide changes slowly
+    for (const port of ["anchorage", "sanfrancisco"]) { const R = Array.from({ length: 31 }, (_, i) => M.dayRange(M.dayOf({ ...base, port, moonOn: true, sunOn: true, date: i + 1 }))), big = Math.max(...R); for (let i = 1; i < 31; i++) expect(Math.abs(R[i] - R[i - 1]) / big).toBeLessThan(0.2); }
   });
 
   it("fires a shadow only for the months a student taps, then the rest on request; more months hit as the path is flattened", () => {
