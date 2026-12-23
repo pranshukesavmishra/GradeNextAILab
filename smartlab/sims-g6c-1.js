@@ -275,7 +275,51 @@
     return { rows, t, Ein, Qc, Qcab, Qb, Es, eff: Es / Ein };
   }
 
-  const MODEL0 = { profile, at, cartRun, rowAt, equivalents, SCALE, chainRun, kettleRun, bikeRun, phoneRun, PLANETS, SURF, SPRINGS, CART, SAILS, CLAY_YIELD, PANELS, BATTS, MOTORS, LAMPS, CHAIN, BRAKES, CHARGERS };
+  /* ============================================================
+     FORMS — a hand crank and six things to plug it into
+     Every joule the hand puts in is in exactly one place: turned into something, stored, or gone as warmth.
+     ============================================================ */
+  const CRANK = { J: 2.0, gen: 0.70 };                               // joules of work for one turn against the generator's drag, and the share that leaves as electricity
+  const DEVS = {
+    lamp: { name: 'LED lamp', to: 'light', use: 0.35, back: 0 },
+    buzzer: { name: 'buzzer', to: 'sound', use: 0.05, back: 0 },
+    fan: { name: 'fan', to: 'movement', use: 0.55, back: 0 },
+    lift: { name: 'lifted weight', to: 'height', use: 0.50, back: 0.45 },
+    cell: { name: 'battery', to: 'chemical', use: 0.90, back: 0.90 },
+    plate: { name: 'warm plate', to: 'warmth', use: 1.0, back: 0 }
+  };
+  const LIFT_M = 2, PLATE_C = 5e-3 * 500;                             // a 2 kg weight; a 5 g steel plate, J/K
+  function crankRun(dev, turns) {
+    const D = DEVS[dev], E = turns * CRANK.J, el = E * CRANK.gen, use = el * D.use;
+    return { E, el, use, warm: E - use, back: use * D.back, rise: dev === 'lift' ? use / (LIFT_M * G_EARTH) : 0, dT: dev === 'plate' ? use / PLATE_C : 0, light: dev === 'lamp' ? el / 0.5 : 0 };
+  }
+  /* ============================================================
+     HEIGHT AND STRETCH — a pile-driver, and a band
+     A weight falls h and drives a nail d into soft wood that pushes back with a steady force:
+     m g (h + d) = F d. A band pulled back x stores ½ k x² and drives the same nail.
+     ============================================================ */
+  const NAIL = { F: 260, len: 0.075 }, BAND = { k: 900 };
+  function pileRun(o) { const g = o.g || G_EARTH; if (o.way === 'band') { const E = 0.5 * BAND.k * o.x * o.x; return { E, d: Math.min(NAIL.len, E / NAIL.F), v: Math.sqrt(2 * E / o.m) }; } const w = o.m * g, d = Math.min(NAIL.len, w * o.h / (NAIL.F - w)); return { E: w * o.h, d, v: Math.sqrt(2 * g * o.h) }; }
+  /* ============================================================
+     THE HEAVY BALL — a pendulum let go from a glass
+     θ'' = −(g/L) sin θ − drag; the midpoint step keeps its own energy account.
+     ============================================================ */
+  const BALL = { m: 4.0, r: 0.05, L: 1.6, Cd: 0.47, piv: 0.0006 };     // an iron ball on a 1.6 m wire; pivot friction, N·m·s
+  function ballRun(o) {
+    const L = BALL.L, m = BALL.m, CdA = BALL.Cd * Math.PI * BALL.r * BALL.r + 1.1 * (o.sail || 0), b = o.brake || 0, dt = 0.0005, th0 = Math.asin(o.x0 / L);
+    let th = -th0, w = (o.push || 0) / L, t = 0, Qa = 0, Qb = 0, Qp = 0, next = 0; const rows = [], turns = [], E0 = m * G_EARTH * L * (1 - Math.cos(th0)) + 0.5 * m * Math.pow(o.push || 0, 2);
+    // the brake: a magnet on the ball sweeps an aluminium plate at the bottom of the swing, within 12 cm of the middle
+    const f = (th, w) => { const v = L * w, x = L * Math.sin(th), on = Math.abs(x) < 0.12 ? b : 0; return { air: 0.5 * RHO_AIR * CdA * v * Math.abs(v), br: on * v, piv: BALL.piv * w }; };
+    const a = (th, w) => { const q = f(th, w); return -G_EARTH / L * Math.sin(th) - (q.air + q.br) / (m * L) - q.piv / (m * L * L); };
+    while (t < o.tEnd) {
+      if (t >= next - 1e-9) { rows.push({ t, th, x: L * Math.sin(th), z: L * (1 - Math.cos(th)), v: L * w, KE: 0.5 * m * L * L * w * w, PE: m * G_EARTH * L * (1 - Math.cos(th)), Qa, Qb, Qp }); next += 0.02; }
+      const a1 = a(th, w), tm = th + w * dt / 2, wm = w + a1 * dt / 2, q = f(tm, wm), w1 = w + a(tm, wm) * dt, th1 = th + wm * dt; Qa += Math.abs(q.air * L * wm) * dt; Qb += Math.abs(q.br * L * wm) * dt; Qp += Math.abs(q.piv * wm) * dt;
+      if (w !== 0 && Math.sign(w1) !== Math.sign(w)) turns.push({ t, x: L * Math.sin(th1), z: L * (1 - Math.cos(th1)) }); th = th1; w = w1; t += dt;
+    }
+    return { rows, turns, E0, plateT: Qb / (0.030 * 897) };              // the 30 g plate's rise if it keeps the brake's heat
+  }
+
+  const MODEL0 = { CRANK, DEVS, crankRun, NAIL, BAND, pileRun, BALL, ballRun, profile, at, cartRun, rowAt, equivalents, SCALE, chainRun, kettleRun, bikeRun, phoneRun, PLANETS, SURF, SPRINGS, CART, SAILS, CLAY_YIELD, PANELS, BATTS, MOTORS, LAMPS, CHAIN, BRAKES, CHARGERS };
   /* ============================================================
      SET-UPS, PARAMETERS, RUNS
      ============================================================ */

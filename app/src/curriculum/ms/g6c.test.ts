@@ -88,6 +88,37 @@ describe("6C-1 The Energy Chain Bench — the models", () => {
     expect(Q.speed).toBeCloseTo(Math.sqrt(20), 6);
     expect(Q.warm).toBeCloseTo(1 / 418.6, 8);
   });
+
+  // the models of the rebuild (stage 2): the hand crank, the pile-driver and the heavy ball
+  const N = engine.InsightLab.models["g6c-energy-chain"] as unknown as {
+    DEVS: Record<string, unknown>; crankRun: (d: string, turns: number) => Record<string, number>;
+    pileRun: (o: P) => { E: number; d: number; v: number }; ballRun: (o: P) => { rows: Row[]; turns: { t: number; x: number }[]; E0: number; plateT: number };
+  };
+
+  it("accounts for every joule of the hand crank: put to use or gone as warmth, and never gives back more than was stored", () => {
+    Object.keys(N.DEVS).forEach((d) => [1, 20, 60].forEach((n) => { const r = N.crankRun(d, n); expect(r.use + r.warm).toBeCloseTo(r.E, 9); expect(r.back).toBeLessThanOrEqual(r.use); expect(r.warm).toBeGreaterThan(0); }));
+    expect(N.crankRun("lift", 20).rise).toBeCloseTo(0.71, 2);                             // 14 J raises 2 kg by 0.71 m
+    expect(N.crankRun("lamp", 20).back).toBe(0);
+  });
+
+  it("drives the nail twice as far from twice the height or with twice the weight, and four times as far from twice the stretch", () => {
+    const d = (o: P) => N.pileRun({ m: 1, h: 0.2, ...o }).d;
+    expect(d({ h: 0.4 }) / d({})).toBeCloseTo(2, 6); expect(d({ m: 2 }) / d({})).toBeCloseTo(2.08, 2);
+    expect(d({ way: "band", x: 0.2 }) / d({ way: "band", x: 0.1 })).toBeCloseTo(4, 6);
+    [0.1, 0.6].forEach((h) => [0.5, 2].forEach((m) => { const r = N.pileRun({ m, h }); expect(r.d).toBeGreaterThan(0); expect(r.d).toBeLessThan(0.075); }));
+  });
+
+  it("brings the heavy ball back within 1 mm of where it was let go, never beyond; a push of 0.3 m/s sends it 11 mm too far", () => {
+    const back = (o: P) => { const R = N.ballRun({ x0: 0.6, tEnd: 3, ...o }); return (R.turns[1].x + 0.6) * 1000; };
+    expect(back({})).toBeGreaterThan(0); expect(back({})).toBeLessThan(1);
+    expect(back({ push: 0.3 })).toBeCloseTo(-10.7, 0);      // v²/2g = 4.6 mm higher, ÷ tan 22° = 11.3 mm further, less the 0.5 mm the air takes
+     expect(back({ sail: 0.03 })).toBeGreaterThan(4);
+    expect(N.ballRun({ x0: 0.6, tEnd: 3 }).turns[1].t).toBeCloseTo(2 * Math.PI * Math.sqrt(1.6 / 9.81), 0);      // 2.54 s, a little longer for a wide swing
+  });
+
+  it("keeps the ball's energy account for 30 s with sail, brake and push: movement + height + warmth = the start, within 0.1 %", () => {
+    [{}, { sail: 0.03 }, { brake: 6 }, { push: 0.3 }, { x0: 1, brake: 1.5 }].forEach((o) => { const R = N.ballRun({ x0: 0.6, tEnd: 30, ...o }); R.rows.forEach((r) => expect(Math.abs((r.KE + r.PE + r.Qa + r.Qb + r.Qp) / R.E0 - 1)).toBeLessThan(1e-3)); });
+  });
 });
 
 describe("6C-2 The Particle Box — the models", () => {
