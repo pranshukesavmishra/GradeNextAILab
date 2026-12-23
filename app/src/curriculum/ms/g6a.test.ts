@@ -179,7 +179,7 @@ describe("6A-1 The Living Tank — every prediction, worked as a student would",
   it("names what each globe's shrimp really died of, right up to the limits", { timeout: 90000 }, () => {
     const go = (o: Record<string, unknown>) => verdict(begin(Object.assign({ setup: "sealed", clock: 72 }, o)), 25, 8);
     const cool = go({ roomT: 16 }); expect(cool.why).toMatch(/open globe the water was too cold/); expect(cool.why).not.toMatch(/open globe the algae ran out/);
-    expect(go({ roomT: 33 }).why).toMatch(/too hot for shrimp: 3[34]/); expect(go({ roomT: 31 }).why).not.toMatch(/too hot|too cold/);
+    expect(go({ roomT: 33 }).why).toMatch(/too hot for shrimp: (3[34]|just over 33)/); expect(go({ roomT: 31 }).why).not.toMatch(/too hot|too cold/);
     const mild = go({ roomT: 18 }); if (mild.v === "all") expect(mild.why).toMatch(/not run out yet/);
   });
 

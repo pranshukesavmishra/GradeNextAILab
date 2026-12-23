@@ -235,7 +235,7 @@
     if (o2 < 1.3) mort += 0.25 * (1.3 - o2) / 1.3;
     if (fa > 0.3) mort += 0.02 * (fa / 0.3 - 1);
     if (no2ion > 5) mort += 0.004 * (no2ion / 5 - 1);
-    const mAir = mort; if (T > 33 || T < 16) mort += 0.08;
+    if (T > 33 || T < 16) mort += 0.08;
     if (cnd < 0.6 && nAlive > 0.01) mort += 0.02;                   // starving
     const dieC = mort * Math.max(0, y[FC]);
 
@@ -309,7 +309,7 @@
       const f = v.flux;
       f.Pg = Pg; f.Ag = Ag; f.Rp = Rp; f.Ra = Ra; f.Rf = RfAll; f.o2use = o2use; f.o2make = o2make; f.extraC = extraC; f.exO2 = exO2; f.exC = exC;
       f.fixP = fixP; f.fixA = fixA; f.resP = resP; f.resA = resA; f.resF = resF + extraC; f.decC = decC; f.decN = decN;
-      f.dAir = o2 < 1.3 ? mAir : 0; f.dFoul = o2 < 1.3 ? 0 : mAir; f.dHot = T > 33 ? 0.08 : 0; f.dCold = T < 16 ? 0.08 : 0; f.dFood = cnd < 0.6 && nAlive > 0.01 ? 0.02 : 0; f.r1 = r1; f.r2 = r2; f.exN = exN; f.upN = needN; f.fromTAN = fromTAN; f.fromNO3 = fromNO3;
+      f.dAir = o2 < 1.3 ? 0.25 * (1.3 - o2) / 1.3 : 0; f.dNh3 = fa > 0.3 ? 0.02 * (fa / 0.3 - 1) : 0; f.dNit = no2ion > 5 ? 0.004 * (no2ion / 5 - 1) : 0; f.dHot = T > 33 ? 0.08 : 0; f.dCold = T < 16 ? 0.08 : 0; f.dFood = cnd < 0.6 && nAlive > 0.01 ? 0.02 : 0; f.r1 = r1; f.r2 = r2; f.exN = exN; f.upN = needN; f.fromTAN = fromTAN; f.fromNO3 = fromNO3;
       f.ingC = ingC; f.uneatenC = uneatenC; f.egC = egC; f.turnP = turnP; f.lossA = lossA; f.grazeC = grazeC; f.dieC = dieC;
       f.foodC = c.food > 0 ? c.food * 1000 * FOOD.c / 24 : 0;
       f.heat = heat; f.lightW = lightW; f.lossW = lossW; f.evapW = evapW; f.evap = evap; f.bioW = bioW; f.storeW = storeW;
@@ -607,15 +607,15 @@ function putBack(S) {
     p.removeTag = false; if (p.setup === 'unplug') PLUGS.forEach(k => { p[k] = !S.cut; });
   }
   /* for each globe, what its shrimp died of: the model's own causes, added up until the last one is gone */
-  const CAUSES = ['Air', 'Foul', 'Hot', 'Cold', 'Food'];
-  function deathStep(S, hrs) { [S.openJar, S.sphere, S.dark].forEach((v, i) => { const D = S.die[i]; if (D.gone) return; CAUSES.forEach(k => { D[k] += v.flux['d' + k] * v.y[NF] * hrs; }); if (Math.round(v.y[NF]) < S.p.shrimp && D.T == null) D.T = v.y[TW]; if (Math.round(v.y[NF]) < 1 && S.p.shrimp > 0) D.gone = CAUSES.reduce((a, b) => D[b] > D[a] ? b : a); }); }
+  const CAUSES = ['Air', 'Nh3', 'Nit', 'Hot', 'Cold', 'Food'];
+  function deathStep(S, hrs) { [S.openJar, S.sphere, S.dark].forEach((v, i) => { const D = S.die[i]; if (D.gone) return; CAUSES.forEach(k => { D[k] += v.flux['d' + k] * v.y[NF] * hrs; }); D.no2 = Math.max(D.no2, v.y[NO2] * 46.006 / MW_N); if (Math.round(v.y[NF]) < S.p.shrimp && D.T == null) D.T = v.y[TW]; if (Math.round(v.y[NF]) < 1 && S.p.shrimp > 0) D.gone = CAUSES.reduce((a, b) => D[b] > D[a] ? b : a); }); }
   const GLOBE = ['the open globe', 'the window globe', 'the dark globe'];
   const listOf = L => L.length < 2 ? L.join('') : L.slice(0, -1).join(', ') + ' and ' + L[L.length - 1];
   /* one sentence for each cause: which globes, and why */
   function deathSay(S) {
     const by = {}; (S.die || []).forEach((D, i) => { if (D.gone) (by[D.gone] = by[D.gone] || []).push(i); }); const dim = S.p.window < 40, lostC = MODEL.carbon(S.openJar) < S.c0.open - 1;
     return Object.keys(by).map(k => { const I = by[k], who = I.length > 2 ? 'all three globes' : listOf(I.map(i => GLOBE[i])), Who = who[0].toUpperCase() + who.slice(1), T = S.die[I[0]].T, dark = I.includes(2), lit = I.some(i => i < 2);
-      return k === 'Cold' ? 'In ' + who + ' the water was too cold for shrimp: ' + T.toFixed(1) + ' °C, and they need 16. ' : k === 'Hot' ? 'In ' + who + ' the water was too hot for shrimp: ' + T.toFixed(1) + ' °C, and they die above 33. ' : k === 'Air' ? Who + ' ran out of oxygen' + (dim && lit ? ': with the blind almost shut the algae made hardly any. ' : dark && !lit ? ': with no light the algae made none. ' : '. ') : k === 'Foul' ? 'In ' + who + ' ammonia from the shrimp’s own waste built up and poisoned them. ' : 'In ' + who + ' the algae ran out and the shrimp starved' + (I.includes(0) && lostC ? '; the open globe had lost carbon to the air' : '') + (dim && lit ? '. With the blind almost shut hardly any light came in to grow more. ' : '. ') + (lit && !dim && S.p.shrimp > 5 ? 'There were too many shrimp for so few algae. ' : ''); }).join('');
+      return k === 'Cold' ? 'In ' + who + ' the water was too cold for shrimp: ' + (T > 15.94 ? 'just under 16 °C' : T.toFixed(1) + ' °C, and they need 16') + '. ' : k === 'Hot' ? 'In ' + who + ' the water was too hot for shrimp: ' + (T < 33.05 ? 'just over 33 °C, where they start to die' : T.toFixed(1) + ' °C, and they die above 33') + '. ' : k === 'Air' ? Who + ' ran out of oxygen' + (dim && lit ? ': with the blind almost shut the algae made hardly any. ' : dark && !lit ? ': with no light the algae made none. ' : '. ') : k === 'Nh3' ? 'In ' + who + ' ammonia from the shrimp’s own waste built up and poisoned them. ' : k === 'Nit' ? 'In ' + who + ' nitrite, which bacteria make from the shrimp’s waste, built up to ' + Math.max(...I.map(i => S.die[i].no2)).toFixed(0) + ' mg/L and poisoned them: more than 5 is deadly. ' : 'In ' + who + ' the algae ran out and the shrimp starved' + (I.includes(0) && lostC ? '; the open globe had lost carbon to the air' : '') + (dim && lit ? '. With the blind almost shut hardly any light came in to grow more. ' : '. ') + (lit && !dim && S.p.shrimp > 5 ? 'There were too many shrimp for so few algae. ' : ''); }).join('') + [S.openJar, S.sphere, S.dark].map((v, i) => { const n = Math.round(v.y[NF]), q = S.p.shrimp - n; return n > 0 && q > 0 ? 'In ' + GLOBE[i] + ' ' + q + ' of ' + S.p.shrimp + ' shrimp died. ' : ''; }).join('');
   }
   const FAST = { sealed: 72, trace: 24 };
   /* hours a second: while one plug is out the clock never runs faster than a student can follow */
@@ -817,6 +817,7 @@ function putBack(S) {
   const lost = S => { const n = Math.round(S.p.fish - S.tank.flux.alive); return n > 0 ? ' ' + n + ' of ' + S.p.fish + ' fish died.' : ''; };
   const WHY = { filter: { nh3: 'Bacteria in the filter had been turning ammonia into nitrate, and now no water reaches them.', o2: 'The falling water from the filter had been stirring the surface, where air gets in.' }, pump: { o2: 'The bubbles had been stirring the surface, and that is where air gets in.' }, heater: { cold: 'Nothing else in the tank makes enough heat to hold it warm.' }, lamp: { o2: 'With less light the plants made less oxygen.' } };
   const START = { dawn: 'fish', ammonia: 'fish', level: 'filter', food: 'tank', warm: 'filter' };   // each question opens on a boundary that does not answer it
+  const BASE_START_CUT = 20;                                   // a power cut starts in the evening, and is remembered until a tab, a preset or a plug test replaces it
   const ALLIN = { lamp: true, filter: true, pump: true, heater: true };
   const NIGHT = { start: 20, roomT: 31, setT: 26, filter: false, pump: false, heater: false, lamp: false };                     // a power cut on a hot evening
   const together = o => o.phi > 0.6;
@@ -937,7 +938,7 @@ function putBack(S) {
         { key: 'clock', type: 'select', label: 'Simulated time per second', restructure: false, options: [
           { value: 1, label: '1 hour' }, { value: 6, label: '6 hours' }, { value: 24, label: '1 day' }, { value: 72, label: '3 days' }] } ] },
       { group: 'Fair test', when: is('unplug'), items: [
-        { key: 'test', type: 'select', label: 'Plug to test', restructure: true, rebuild: true, onChange: S => { PLUGS.forEach(k => { S.p[k] = true; }); S.p.graph = { filter: 'nitrogen', heater: 'heat', pump: 'o2', lamp: 'o2' }[S.p.test]; }, options: [{ value: 'filter', label: 'The filter' }, { value: 'pump', label: 'The air pump' }, { value: 'heater', label: 'The heater' }, { value: 'lamp', label: 'The lamp' }] } ] },
+        { key: 'test', type: 'select', label: 'Plug to test', restructure: true, rebuild: true, onChange: S => { S.cut = false; S.p.start = BASE.start; PLUGS.forEach(k => { S.p[k] = true; }); S.p.graph = { filter: 'nitrogen', heater: 'heat', pump: 'o2', lamp: 'o2' }[S.p.test]; }, options: [{ value: 'filter', label: 'The filter' }, { value: 'pump', label: 'The air pump' }, { value: 'heater', label: 'The heater' }, { value: 'lamp', label: 'The lamp' }] } ] },
       { group: 'Light', when: tankRun, items: [
         { key: 'lamp', type: 'toggle', label: 'Lamp plugged in (timer on at 09:00)' },
         { key: 'lampW', label: 'LED power', min: 0, max: 40, step: 1, unit: 'W', fmt: v => v.toFixed(0) },
@@ -1004,7 +1005,7 @@ function putBack(S) {
       if (S.camFor !== p.setup && p.clock === 1 && FAST[p.setup]) p.clock = FAST[p.setup];      // opened by its link, a slow experiment still runs at its own pace
       // each set-up has its own home view; the camera keeps the student's orbit until the set-up changes
       if (!S.cam || S.camFor !== p.setup) { S.cam = Camera({ theta: -1.5708, phi: 0.2, dist: 1.4, target: [0, 0, 0.2], fov: 0.40 }); S.cam.minDist = 0.12; S.cam.maxDist = 8; S.camFor = p.setup; }
-      S.die = [0, 1, 2].map(() => ({ Air: 0, Foul: 0, Hot: 0, Cold: 0, Food: 0, T: null, gone: '' })); S.off = {}; S.res = null; S.cut = p.setup === 'unplug' && PLUGS.every(k => !p[k]); S.low = 99; S.pinch = 1; S.night = { use: 0, air: 0, plants: 0, fish: 0, rot: 0 }; S.phiWas = null; S.qWas = p.question; S.b0 = p.bound; S.bMoved = false; S.sunIn = 0; S.net = null; S.tagOut = null; S.pull = null; S.drop = { x: -0.02, z: 0.385 }; S.dragOn = false; S.dragAcc = 0; S.gl = null; S.bvAt = null; S.bv = p.bound; S.zIn = null; S.zWas = null; S.zBeen = {}; S.railY = null;
+      S.die = [0, 1, 2].map(() => ({ Air: 0, Nh3: 0, Nit: 0, no2: 0, Hot: 0, Cold: 0, Food: 0, T: null, gone: '' })); S.off = {}; S.res = null; S.cut = p.setup === 'unplug' && (PLUGS.every(k => !p[k]) || (!!S.cut && p.start === BASE_START_CUT)); S.low = 99; S.pinch = 1; S.night = { use: 0, air: 0, plants: 0, fish: 0, rot: 0 }; S.phiWas = null; S.qWas = p.question; S.b0 = p.bound; S.bMoved = false; S.sunIn = 0; S.net = null; S.tagOut = null; S.pull = null; S.drop = { x: -0.02, z: 0.385 }; S.dragOn = false; S.dragAcc = 0; S.gl = null; S.bvAt = null; S.bv = p.bound; S.zIn = null; S.zWas = null; S.zBeen = {}; S.railY = null;
       S.seed = 20260925;
       S.hist = []; S.vref = [MEDIA.mature, MEDIA.mature];
       S.tank = MODEL.vessel(tankCfg(p));
@@ -1935,7 +1936,7 @@ function putBack(S) {
     K.cyl(0.0085, 0.020, 'stone', { at: [STONE_AT[0], STONE_AT[1], STONE_AT[2] - 0.004], m: { color: '#7FA0B8' } });
     const strip = mode === 'shoal' ? null : A.powerStrip(K, ['LAMP', 'FILTER', 'AIR', 'HEATER'], { at: [-0.195, -0.265, 0], pitch: 0.074 });
     const leads = strip ? PLUGS.map((k, i) => A.lead(K, ['#23272D', '#2B3138', '#3A6EA5', '#23272D'][i], 0.0021)) : [];
-    const nf = 80, fish = A.fishSwarm(K, nf, 'neon', FISH_L * 1.35, { ns: 24, na: 16 }), dead = A.fishSwarm(K, 24, 'neon', FISH_L, { ns: 24, na: 18 }), ang = mode === 'shoal' ? A.fishSwarm(K, 1, 'angel', 0.062, { ns: 60, na: 40 }) : null;
+    const nf = 80, fish = A.fishSwarm(K, nf, 'neon', FISH_L * 1.35, { ns: 36, na: 28 }), dead = A.fishSwarm(K, 24, 'neon', FISH_L, { ns: 24, na: 18 }), ang = mode === 'shoal' ? A.fishSwarm(K, 1, 'angel', 0.062, { ns: 60, na: 40 }) : null;
     const nb = 90, bub = K.swarm(nb, 0.0021, 'glass', { m: { opacity: 0.35, color: '#F2FDFF' }, seg: 12, order: 3 }), prl = K.swarm(90, 0.0011, 'glass', { m: { opacity: 0.6, color: '#FFFFFF' }, seg: 8, order: 3 }), HB = i => { const v = Math.sin(i * 91.7) * 43758.5; return v - Math.floor(v); };
     const plugK = PLUGS.map(k => S.p[k] ? 0 : 1); let shared = false;
     return s => {
@@ -2148,7 +2149,7 @@ const cmp = A.board(K, 0.300, 0.128, { at: [0.300, -0.245, 0], z: 0.016, monitor
     G.labels(g, S, V.map((v, i) => ({ at: [GLOBES[i] + 0.012, -0.01, GZ + SPH_R * 0.97], text: nar ? names[i].split(',')[0] : names[i], sub: al[i] < p.shrimp ? (al[i] ? al[i] + ' of ' + p.shrimp + ' alive' : p.shrimp === 1 ? 'dead' : 'all ' + p.shrimp + ' dead') + (nar ? '' : ' · O₂ ' + v.y[O2].toFixed(1) + ' mg/L') : nar ? 'O₂ ' + v.y[O2].toFixed(1) : 'O₂ ' + v.y[O2].toFixed(1) + ' mg/L · ' + al[i] + ' shrimp', side: 't', colour: ['#FFC79A', '#FFE08A', '#B9C4DA'][i] })).concat(nar ? [] : [{ at: [0.045, 0.2, zlo - 0.05], r: 10, text: 'blind ' + (p.window / 4).toFixed(0) + ' % open', side: 'r' }]));
     const dO = MODEL.carbon(S.openJar) - S.c0.open, deadD = p.shrimp > 0 && al[2] < 1, gone = p.shrimp > 0 ? al.filter(v => v < 1).length : 0;
     const days = (S.hours - S.t0h) / 24, oD = S.dark.y[O2];
-    K0.header(g, S.die.some(D => D.gone === 'Hot' || D.gone === 'Cold') ? (() => { const k = S.die.some(D => D.gone === 'Cold') ? 'Cold' : 'Hot', I = S.die.map((D, i) => D.gone === k ? i : -1).filter(i => i >= 0); return 'Every shrimp in ' + (I.length > 2 ? 'all three globes' : listOf(I.map(i => GLOBE[i]))) + ' has died: the water was too ' + k.toLowerCase() + ', ' + S.die[I[0]].T.toFixed(1) + ' °C'; })() : S.die[0].gone === 'Food' && al[1] >= 1 && dO < -0.5 ? 'The open globe lost ' + Math.abs(dO).toFixed(0) + ' mg of carbon to the air. Its algae ran out and its shrimp starved' : gone > 1 ? 'Every shrimp has died in ' + (gone === 3 ? 'all three globes' : 'two globes') + (S.die.every(D => !D.gone || D.gone === 'Food') ? ': they ran out of algae to eat' : S.die.every(D => !D.gone || D.gone === 'Air') ? ': the water ran out of oxygen' : '') + '. The sealed globes still hold every atom' : deadD ? 'In the dark every shrimp has died, yet not one atom of carbon has left the glass' : days > 5 && oD < S.sphere.y[O2] - 1.5 ? 'With no light, the O₂ in the dark globe has fallen to ' + oD.toFixed(1) + ' mg/L. No carbon has left either sealed globe' : Math.abs(dO) > 0.1 ? 'The open globe has ' + (dO < 0 ? 'lost ' : 'gained ') + Math.abs(dO).toFixed(2) + ' mg of carbon. The sealed globes have lost none' : 'Three globes, each with ' + S.c0.win.toFixed(0) + ' mg of carbon: one open, two melted shut',
+    K0.header(g, S.die.some(D => D.gone === 'Hot' || D.gone === 'Cold') ? (() => { const k = S.die.some(D => D.gone === 'Cold') ? 'Cold' : 'Hot', I = S.die.map((D, i) => D.gone === k ? i : -1).filter(i => i >= 0); return 'Every shrimp in ' + (I.length > 2 ? 'all three globes' : listOf(I.map(i => GLOBE[i]))) + ' has died: the water was too ' + k.toLowerCase() + ', ' + S.die[I[0]].T.toFixed(1) + ' °C'; })() : S.die[0].gone === 'Food' && al[1] >= 1 && dO < -0.5 ? 'The open globe lost ' + Math.abs(dO).toFixed(0) + ' mg of carbon to the air. Its algae ran out and its shrimp starved' : gone > 1 ? 'Every shrimp has died in ' + (gone === 3 ? 'all three globes' : 'two globes') + (S.die.every(D => !D.gone || D.gone === 'Food') ? ': they ran out of algae to eat' : S.die.every(D => !D.gone || D.gone === 'Air') ? ': the water ran out of oxygen' : '') : deadD ? 'In the dark every shrimp has died, yet not one atom of carbon has left the glass' : days > 5 && oD < S.sphere.y[O2] - 1.5 ? 'With no light, the O₂ in the dark globe has fallen to ' + oD.toFixed(1) + ' mg/L. No carbon has left either sealed globe' : Math.abs(dO) > 0.1 ? 'The open globe has ' + (dO < 0 ? 'lost ' : 'gained ') + Math.abs(dO).toFixed(2) + ' mg of carbon. The sealed globes have lost none' : 'Three globes, each with ' + S.c0.win.toFixed(0) + ' mg of carbon: one open, two melted shut',
       'day ' + days.toFixed(0) + ' since sealing · carbon counted by the model · drag the ring to work the blind');
   }
   const lerp1 = (a, b, t) => a + (b - a) * t;
