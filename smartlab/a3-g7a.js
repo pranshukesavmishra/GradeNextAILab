@@ -31,13 +31,13 @@
     Na: { r: 227, c: '#9A62E8' }, Cl: { r: 175, c: '#35C04A' }, S: { r: 180, c: '#F2C230' }, Al: { r: 143, c: '#C9CED6' }, Cu: { r: 128, c: '#E08A5B' }, Au: { r: 144, c: '#FFCB5C' }
   };
   const sp = (el, x, y, z) => [el, x, y, z];
-  const chain = () => {                                     // oleic acid, standing up: head at the bottom, a bend at the double bond in the middle
-    const out = [], n = 18, P = []; let x = 0, z = 0, lean = 0.10;
-    for (let i = 0; i < n; i++) { if (i === 9) lean = -0.42; P.push([x, z]); const s = i % 2 ? 1 : -1, a = lean + s * 0.59; x += Math.sin(a) * (i === 8 ? 134 : 153); z += Math.cos(a) * (i === 8 ? 134 : 153); }
+  const chain = (n, head) => {                                     // oleic acid, standing up: head at the bottom, a bend at the double bond in the middle
+    const out = [], P = []; let x = 0, z = 0, lean = 0.10;
+    for (let i = 0; i < n; i++) { if (i === 9 && head) lean = -0.42; P.push([x, z]); const s = i % 2 ? 1 : -1, a = lean + s * 0.59; x += Math.sin(a) * (i === 8 && head ? 134 : 153); z += Math.cos(a) * (i === 8 && head ? 134 : 153); }
     P.forEach(([px, pz], i) => {
-      out.push(sp('C', px, 0, pz)); if (i === 0) { out.push(sp('O', px - 105, 30, pz - 70), sp('O', px + 100, -30, pz - 85), sp('H', px + 80, -40, pz - 180)); return; }
-      const a = P[i - 1], b = P[i + 1] || [px * 2 - a[0], pz * 2 - a[1] + 60], ux = 2 * px - a[0] - b[0], uz = 2 * pz - a[1] - b[1], l = Math.hypot(ux, uz) || 1;
-      if (i === 8 || i === 9) { out.push(sp('H', px + ux / l * 108, 0, pz + uz / l * 108)); return; }
+      out.push(sp('C', px, 0, pz)); if (i === 0 && head) { out.push(sp('O', px - 105, 30, pz - 70), sp('O', px + 100, -30, pz - 85), sp('H', px + 80, -40, pz - 180)); return; }
+      const a = P[i - 1] || [px * 2 - P[1][0], pz * 2 - P[1][1] - 60], b = P[i + 1] || [px * 2 - a[0], pz * 2 - a[1] + 60], ux = 2 * px - a[0] - b[0], uz = 2 * pz - a[1] - b[1], l = Math.hypot(ux, uz) || 1;
+      if (head && (i === 8 || i === 9)) { out.push(sp('H', px + ux / l * 108, 0, pz + uz / l * 108)); return; }
       out.push(sp('H', px + ux / l * 63, 88, pz + uz / l * 63), sp('H', px + ux / l * 63, -88, pz + uz / l * 63)); if (i === n - 1) out.push(sp('H', px + (px - a[0]) * 0.7, 0, pz + (pz - a[1]) * 0.7));
     });
     return out;
@@ -48,7 +48,7 @@
     O1: [sp('O', 0, 0, 0)], H1: [sp('H', 0, 0, 0)],
     etoh: [sp('C', 118.8, 0, -38.3), sp('C', 0, 0, 55.3), sp('O', -118.7, 0, -24.7), sp('H', -192.4, 0, 38.5), sp('H', 209.9, 0, 23.1), sp('H', 111.8, 88.7, -100.9), sp('H', 111.8, -88.7, -100.9), sp('H', -2.3, 88.5, 118.1), sp('H', -2.3, -88.5, 118.1)],
     br2: [sp('Br', 114, 0, 0), sp('Br', -114, 0, 0)], n2: [sp('N', 55, 0, 0), sp('N', -55, 0, 0)], o2: [sp('O', 60.5, 0, 0), sp('O', -60.5, 0, 0)], h2: [sp('H', 37, 0, 0), sp('H', -37, 0, 0)],
-    oleic: chain()
+    oleic: chain(18, true), alkane: chain(16, false)
   };
   A3.rot = (q, v) => { const [x, y, z, w] = q, a = 2 * (y * v[2] - z * v[1]), b = 2 * (z * v[0] - x * v[2]), c = 2 * (x * v[1] - y * v[0]); return [v[0] + w * a + y * c - z * b, v[1] + w * b + z * a - x * c, v[2] + w * c + x * b - y * a]; };
   A3.quat = (u, v, w) => { const a = Math.sqrt(1 - u), b = Math.sqrt(u); return [a * Math.sin(TAU * v), a * Math.cos(TAU * v), b * Math.sin(TAU * w), b * Math.cos(TAU * w)]; };
