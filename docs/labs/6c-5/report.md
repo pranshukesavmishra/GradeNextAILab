@@ -40,15 +40,15 @@ Source marks: **[O]** I opened the document and read the number; **[O*]** the pa
 | Warmer foam, wool, card pass 0.4 % more per °C | | [Q] |
 | Solid polystyrene 0.14 | 0.10 to 0.13 [O*] | your 0.14 |
 | Cardboard 0.065 | panels 0.05 to 0.12 | [Q] Čekon 2017 |
-| Vacuum panel 0.0075 with edges; pricked 0.0229 | middle 0.0034 to 0.006; pricked 0.0228 and 0.0230 | edges [Q]; rest [O] *Energies* 2015, 8, 2528 |
+| Vacuum panel 0.0075 with edges; pricked max(0.026, 3.8 t) + 0.9 t (0.094 at 2 cm): ours is hollow steel, so the air in it turns round | middle 0.0034 to 0.006; the pricked 0.0228 and 0.0230 of the source are for panels with a powder core, not for a hollow one | edges [Q]; rest [O] *Energies* 2015, 8, 2528 |
 | Glow: foil 0.04, ice 0.966, paint 0.92 to 0.96, paper 0.93 | | [O*] Engineering ToolBox |
 | Slow air on an upright face | 1.42 (ΔT/L)^¼ | [H] |
 | Film between coat and ice 65 W/m²K | | [E], decides the metal case |
 
-**Ice left after 1½ h in 43 °C, out of 100** (2 cm coats; hours to melt in brackets): bare 36 (2.8), panel 96 (72), pricked 91 (25), foam 88 (18), wool 85 (14), card 79 (10), foil 66 (5.9), solid plastic 60 (5.7), metal 43 (3.3). Wool 4 cm 90; squashed to 1.3 cm 84. Bare melts more slowly than in your sum because the block shrinks. Tea from 90 °C: bare 44 °C, 2 cm wool 74 °C.
+**Ice left after 1½ h in 43 °C, out of 100** (2 cm coats; hours to melt in brackets): bare 36 (2.8), panel 96 (72), pricked 73, foam 88 (18), wool 85 (14), card 79 (10), foil 66 (5.9), solid plastic 60 (5.7), metal 43 (3.3). Wool 4 cm 90; squashed to 1.3 cm 84. Bare melts more slowly than in your sum because the block shrinks. Tea from 90 °C: bare 44 °C, 2 cm wool 74 °C.
 
 **Foil** does well for its weight, by stopping the glow. True only in a really dry room: at 43 °C dew forms on ice above about 7 % humidity. Keep "dry room" on the door.
-**A pricked panel** is still a little better than foam. "From best to ordinary" holds.
+**A pricked panel** falls below cardboard (73 against 79): nothing in it holds the air still. Corrected after critic round 4.
 **Lens sizes.** Foam bubbles 0.06 to 0.2 mm [Q]. Wool fibres 22 to 35 µm [Q], which at 20 kg/m³ leaves gaps of about 0.2 mm [E].
 **Sliders.** 1 to 4 cm (default 2); squash 1 to 3 times; 90 minutes. Metal and foil ignore the thickness slider. Clearest surprise: 2 cm wool.
 

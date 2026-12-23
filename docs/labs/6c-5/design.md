@@ -41,7 +41,7 @@ Lab `g6c-design-studio`, topic C5. Read from code and notes only; the old lab st
 |---|---|
 | **Question** | If I wrap ice in a warm coat, will it melt sooner? |
 | **Hands** | Two equal ice blocks; one stays bare. Close slabs round the other: **wool blanket, white foam, clear solid plastic (the foam's own plastic, without bubbles), cardboard, painted metal, shiny foil, a flat steel panel "with nothing inside"**. Pull the coat 1 to 4 cm thick. **Squash** the wool with a clamp; **prick** the panel with an awl (hiss). Pull the bar: both roll into the hot room. |
-| **A different choice changes** | Wool, foam and card save the ice; painted metal melts it *faster* than no coat; squashed wool saves less; a pricked panel falls from best to ordinary. |
+| **A different choice changes** | Wool, foam and card save the ice; painted metal melts it *faster* than no coat; squashed wool saves less; a pricked panel falls from best to worse than cardboard. |
 | **They see** | Clear ice, 19 × 12 × 3.4 cm, each block draining into its own tall measuring glass: two blue columns that race. A corner of the coat is cut away so the ice stays in view. After the answer, pull the lens to the coat: we stand among wool fibres or inside foam bubbles as big as rooms, full of air that cannot get out. In solid plastic there is no room at all. |
 | **Wrong idea** | "Coats make things warm, so the ice melts sooner." "Metal feels cold, so it keeps ice cold." |
 | **How the stage overturns it** | The bare block loses most of its ice, the wrapped one little. Second blow: swap the ice for **cans of hot tea**, and the same coat keeps the tea hot. A coat does not warm or cool; it slows. |

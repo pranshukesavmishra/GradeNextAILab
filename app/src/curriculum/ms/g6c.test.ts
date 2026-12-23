@@ -639,6 +639,30 @@ describe("6C-5 The Thermal Design Studio — the models", () => {
     lab.problems.forEach((q) => { const v = Math.abs(q.measure(state(q.params))), n = (q.working.replace(/,(?=\d{3})/g, "").match(/\d+(\.\d+)?/g) || []).map(Number); expect(n.some((x) => Math.abs(x - v) <= Math.max(0.05 * v, 0.02)), q.working + " | " + v).toBe(true); });
   });
 
+  it("lets a pricked panel fall below cardboard, because loose air turns round in it", () => {
+    const left = (o: P) => G.materials.race({ thick: 0.02, ...o }).coat.left; expect(left({ coat: "panel", prick: true })).toBeLessThan(left({ coat: "card" })); expect(left({ coat: "panel", prick: true })).toBeGreaterThan(left({ coat: "foil" }));
+    expect(M.PREDICT.materials.why(state({ coat: "foil" }))).toMatch(/glow/); expect(M.PREDICT.materials.why(state({ coat: "panel", prick: true }))).toMatch(/Air got in/);
+  });
+
+  it("walks every box on until it loses a bottle, so the hours to spare are true ones", () => {
+    const d = M.pairOf(state({ setup: "compare", b1: "D", b2: "A", road: "pass", pk2: "cool" })); for (const r of [d.a, d.b]) { expect(r.arrives).toBe(true); expect(Math.min(r.hours ?? Infinity, r.firstFrost)).toBeLessThan(Infinity); expect(r.safe).toBeGreaterThan(55); }
+    expect(Math.abs(d.a.safe - d.b.safe)).toBeGreaterThan(5); const S = { ...state({ setup: "compare", b1: "D", b2: "A", road: "pass", pk2: "cool" }), sent: 0 }; expect(M.sentWords(S)).toMatch(/hours to spare/);
+  });
+
+  it("counts a bottle as warm the moment it passes 10 °C, by one rule everywhere", () => {
+    const p = state({ setup: "test", rest: 30, open: 3 }).p, W = M.walkOf(M.LENT[0], p), first = W.run.rows.find((r: Row) => Math.max(r.middle, r.lid) >= 10) as Row; expect(first).toBeTruthy(); expect(["warmth", "both"]).toContain(W.answer);
+    expect(Math.min(...["middle", "lid"].map((k) => W.run.bottles[k].warmAt ?? 99))).toBeLessThanOrEqual(first.h + 0.1);
+  });
+
+  it("gives a cause for every lost box, and says only what is so", () => {
+    const why = (o: P) => M.PREDICT.compare.why(state({ setup: "compare", ...o })) as string, short = (id: number, o: P) => M.lossShort(M.LENT[id], state({ setup: "compare", ...o }).p) as string;
+    expect(short(2, { road: "forest" })).toBe("its ice ran out"); expect(short(1, { road: "desert" })).toMatch(/seams/); expect(short(0, { road: "pass" })).toMatch(/froze hard/); expect(short(1, { road: "pass", pk2: "cool" })).toMatch(/leaked out/); expect(short(0, { pk2: "cool" })).toMatch(/water/);
+    expect(why({ road: "forest", b1: "B", b2: "D" })).toMatch(/ran out too soon: walking/); expect(why({ road: "pass", pk2: "cool", b1: "A", b2: "B" })).toMatch(/kept warm/);
+    const S = state({ setup: "redesign", rbox: "A", fix: "wall" }); expect(M.PREDICT.redesign.why(S)).not.toMatch(/now that the gaps are shut/);
+    expect(M.rattleMin("blanket")).toBeGreaterThan(60); expect(M.packSays(state({ on: "blanket", rest: 60 }).p)).toBe("solid"); expect(M.packSays(state({ on: "blanket", rest: 75 }).p)).toBe("it rattles");
+    const pl = (roads: P[]) => { const Q = state({ setup: "compare" }); (Q.log.roads as unknown[]).push(...roads); return M.PLAIN.compare(Q) as string; }; expect(pl([{ id: "A", road: "pass", pk: "ice", ok: false }, { id: "D", road: "pass", pk: "cool", ok: true }])).not.toMatch(/The same box with water/); expect(pl([{ id: "A", road: "pass", pk: "ice", ok: false }, { id: "A", road: "pass", pk: "cool", ok: true }])).toMatch(/The same box with water/);
+  });
+
   it("says vaccine and never promises a cooker", () => {
     const all = lab.name + lab.lede + lab.notes + lab.walkthrough.map((w) => w.ask + w.reveal).join(" "); expect(all).toMatch(/vaccine/); expect(all).not.toMatch(/cooker|oven/i);
   });

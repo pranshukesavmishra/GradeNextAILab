@@ -67,12 +67,14 @@ var G6C5 = (function (Math, Infinity) {      // handed in, so that they are quic
     card: { name: 'cardboard', k: 0.065, rho: 120, c: 1400, e: 0.92, coin: 0.4 },             // corrugated panels 0.05 to 0.12 [Q] (Cekon 2017); e paper 0.93 [O]
     metal: { name: 'painted metal', k: 50, rho: 7850, c: 490, e: 0.92, coin: 30, sheet: 0.001 },   // steel [H]; a sheet 1 mm thick, whatever the slider says; e paint 0.92 to 0.96 [O]
     foil: { name: 'shiny foil', k: 237, rho: 2700, c: 900, e: 0.04, coin: 20, sheet: 0.00005 },    // aluminium [O]; e 0.04 [O]
-    panel: { name: 'flat steel panel with nothing inside', k: 0.0075, rho: 200, c: 800, e: 0.9, coin: 5, open: 0.0229 }   // whole panel with its edges 0.008 [Q], middle 0.0034 to 0.006 [O]; pricked 0.0228 and 0.0230 [O] (Energies 2015, 8, 2528)
+    panel: { name: 'flat steel panel with nothing inside', k: 0.0075, rho: 200, c: 800, e: 0.9, coin: 5 }   // whole panel with its edges 0.008 [Q], middle 0.0034 to 0.006 [O]; pricked: see below
   };
   /* wool pressed s times thinner: measured from 20 to 60 kg/m3 [O]; held at its lowest value beyond 55 */
   const kWool = rho => { const r = clamp(rho, 20, 54.9); return 0.05916 - 0.0009406 * r + 8.56e-6 * r * r; };
   const WARM = 0.004;                                                                        // foams, wool and card pass 0.4 % more for each degree warmer [Q] (0.036 at 0, 0.039 at 20 °C)
-  const kOf = (key, o, Tm) => { const S = STUFF[key], k = key === 'wool' ? kWool(S.rho * ((o && o.squash) || 1)) : key === 'panel' && o && o.prick ? S.open : S.k; return k * (S.sheet || key === 'plastic' ? 1 : 1 + WARM * (Tm - 10)); };
+  /* a pricked panel is a hollow steel box full of air: the air turns over in it (about 3.8 W/m2K, never less than still air) and the glow crosses between bright faces (0.9 W/m2K) [H] */
+  const pricked = t => Math.max(0.026, 3.8 * t) + 0.9 * t;
+  const kOf = (key, o, Tm) => { const S = STUFF[key], k = key === 'wool' ? kWool(S.rho * ((o && o.squash) || 1)) : key === 'panel' && o && o.prick ? pricked(o.t || 0.02) : S.k; return k * (S.sheet || key === 'plastic' ? 1 : 1 + WARM * (Tm - 10)); };
 
   /* ============================================================
      PACKS — WHO water-packs. l, w, d outside (m); water kg; shell kg
@@ -277,7 +279,7 @@ var G6C5 = (function (Math, Infinity) {      // handed in, so that they are quic
       const leakIn = N.link(amb, airHigh, 0, true), leakThru = N.link(airHigh, airLow, 0, true), leakIn2 = N.link(amb, airLow, 0, true), leakThru2 = N.link(airLow, airHigh, 0, true), lidOpen = N.link(amb, airHigh, 0), lidSee = N.link(amb, bTop, 0);
       const path = { lid: 0, floor: 0, sides: 0, sun: 0, seams: 0, open: 0 }, start = N.total(), rows = [], ev = (o.open || []).slice().sort((x, y) => x.at - y.at).map(e => ({ a: e.at * HOUR, b: e.at * HOUR + e.sec })), end = hours * HOUR;
       const bot = { touch: { x: bTouch, dose: 0, froze: null, min: load0, max: load0 }, middle: { x: bMid, dose: 0, froze: null, min: load0, max: load0 }, lid: { x: bTop, dose: 0, froze: null, min: load0, max: load0 }, side: { x: bSide, dose: 0, froze: null, min: load0, max: load0 } };
-      const grace = o.grace == null ? 1 : o.grace, cross = { warm10: null, warm20: null, cold0: null, iceGone: null }, vac = [bSide, bMid, bTop]; let up = null, t = 0, dtBase = o.dt || 60, prevHot = Math.max(load0), prevCold = load0, prevIce = null, hotKey = null, steps = 0, sweeps = 0;
+      const grace = o.grace || 0, cross = { warm10: null, warm20: null, cold0: null, iceGone: null }, vac = [bSide, bMid, bTop]; let up = null, t = 0, dtBase = o.dt || 60, prevHot = Math.max(load0), prevCold = load0, prevIce = null, hotKey = null, steps = 0, sweeps = 0;
       const ice = () => { let s = 0, tot = 0; for (const r of rings) for (const x of r.lay) { tot += N.m[x]; s += N.m[x] * (1 - clamp(N.H[x] / (N.m[x] * LF), 0, 1)); } return tot ? s / tot : 0; };
       const ringT = r => r.n ? r.lay.reduce((s, x) => s + N.T[x], 0) / LAY : null;
       let seamAt = out(0), F0 = 0; const note = () => { if (o.rows === false) return; const hr = t / HOUR; rows.push({ h: hr, out: N.T[amb], sun: sun(hr), touch: n ? N.T[bTouch] : N.T[bSide], middle: N.T[bMid], lid: N.T[bTop], side: N.T[bSide], airLow: N.T[airLow], airHigh: N.T[airHigh], ice: ice(), leak: F0, pack1: ringT(R1), pack2: ringT(R2), packFace: n ? N.T[near.lay[LAY - 1]] : null, skin: { lid: N.T[cl.skin], floor: N.T[cf.skin], side: N.T[cs.skin], sideHigh: N.T[ch.skin], seam: seamAt }, inner: { lid: N.T[cl.inner], floor: N.T[cf.inner], side: N.T[cs.inner], sideHigh: N.T[ch.inner] } }); };
@@ -309,7 +311,7 @@ var G6C5 = (function (Math, Infinity) {      // handed in, so that they are quic
         if (cross.warm20 == null && hotNow >= 20) cross.warm20 = when(prevHot, hotNow, 20); if (cross.cold0 == null && coldNow <= 0) cross.cold0 = when(prevCold, coldNow, 0); prevHot = hotNow; prevCold = coldNow;
         const iceNow = ice(); if (cross.iceGone == null && prevIce > 0 && iceNow <= 0.002) cross.iceGone = t / HOUR; prevIce = iceNow;
         for (const k in bot) { const b = bot[k], T = N.T[b.x]; if (k === 'touch' && !n) continue; if (T < b.min) { b.min = T; b.minAt = t / HOUR; } if (T > b.max) b.max = T; if (T < 10) b.up = null; else { if (b.up == null) b.up = t / HOUR; if (b.warmAt == null && t / HOUR - b.up >= grace) b.warmAt = b.up; } if (T < FROST.below) b.dose += (FROST.below - T) * dt / HOUR; if (b.froze == null && b.dose >= FROST.dose) b.froze = t / HOUR; }
-        note(); if (o.stop != null && cross.warm10 != null && hotNow > o.stop) break;
+        note(); if (o.stop != null && cross.warm10 != null && hotNow > o.stop) break; if (o.lost && t >= o.lost * HOUR && (cross.warm10 != null || bot.touch.froze != null || bot.side.froze != null || bot.middle.froze != null || bot.lid.froze != null)) break;
       }
       const gain = N.total() - start, sum = path.lid + path.sun + path.floor + path.sides + path.seams + path.open;
       return { rows, bottles: bot, hours: cross.warm10, hours20: cross.warm20, hoursTo0: cross.cold0, iceGone: cross.iceGone, warmest: hotKey, ran: t / HOUR, path, gain, balance: gain - sum, ice: ice(), frozen: ['touch', 'side', 'middle', 'lid'].filter(k => bot[k].froze != null), firstFrost: Math.min.apply(null, Object.keys(bot).map(k => bot[k].froze == null ? Infinity : bot[k].froze)), kg: Q.kg, coins: Q.coins, packs: n, room: Q.room, at: Q.at, steps, sweeps, end: N.H.slice() };
@@ -331,7 +333,7 @@ var G6C5 = (function (Math, Infinity) {      // handed in, so that they are quic
     /* resistance x k of the coat from its inside out to depth x (1/m) */
     const depth = (tea, x) => x <= 0 ? 0 : 1 / (tea ? 2 * Math.PI * CAN.h / Math.log(1 + x / CAN.r) + 2 * Math.PI * CAN.r * CAN.r / x + 0.54 * 4 * Math.PI * CAN.r : wallShape(ICE.a, ICE.b, ICE.c, x));
     /* the coat as it is after squashing: o.thick is what was put on (m), squash how many times thinner the clamp makes it (wool only) */
-    const coatOf = o => { const S = STUFF[o.coat]; if (!S) return null; const sq = o.coat === 'wool' ? clamp(o.squash || 1, 1, 3) : 1; return { S, t: S.sheet || o.thick / sq, squash: sq, k: kOf(o.coat, { squash: sq, prick: o.prick }, 20) }; };
+    const coatOf = o => { const S = STUFF[o.coat]; if (!S) return null; const sq = o.coat === 'wool' ? clamp(o.squash || 1, 1, 3) : 1; return { S, t: S.sheet || o.thick / sq, squash: sq, k: kOf(o.coat, { squash: sq, prick: o.prick, t: o.thick }, 20) }; };
     /* one block. o = { coat ('none' or a key of STUFF), thick (m), squash, prick, tea, room (43; tea 30), minutes (90), coat0 (30 °C, the bench), dt } */
     function run(o) {
       const FIT = o.film || FIT0, tea = !!o.tea, room = o.room == null ? (tea ? 30 : 43) : o.room, C = coatOf(o), dt = o.dt || 30, N = new Net(), amb = N.held(room), T0 = tea ? (o.tea0 || 90) : 0, core = tea ? N.lump(CAN.kg * CW, 0, T0) : N.lump(0.001, M0, 0), A0 = tea ? canArea(0) : area(0);
@@ -398,7 +400,7 @@ var G6C5 = (function (Math, Infinity) {      // handed in, so that they are quic
     const HOT = { out: 43, sun: 0, rh: 0.1, wind: 0 }, LAMP = 600;                            // the hot room; LAMP: a sun lamp over it, W/m2 [E]
     const RESTED = { melted: RATTLE };
     /* walk a box down a road. Out: hours safe (first loss by warmth or frost), why, spare hours */
-    function walk(o, road) { const R = ROADS[road], r = box.run(Object.assign({}, o, { out: R.out, sun: R.sun, rh: R.rh, wind: R.wind, hours: o.beyond ? R.hours + o.beyond : R.hours })), warm = r.hours == null ? Infinity : r.hours, safe = Math.min(warm, r.firstFrost); return Object.assign(r, { safe: Math.min(safe, r.ran), lost: safe <= R.hours, why: safe > R.hours ? null : r.firstFrost < warm ? 'frost' : 'warmth', spare: Math.min(safe, r.ran) - R.hours, arrives: safe > R.hours }); }
+    function walk(o, road) { const R = ROADS[road], r = box.run(Object.assign({}, o, { out: R.out, sun: R.sun, rh: R.rh, wind: R.wind, hours: o.beyond ? R.hours + o.beyond : R.hours, lost: o.beyond ? R.hours : 0 })), warm = r.hours == null ? Infinity : r.hours, safe = Math.min(warm, r.firstFrost); return Object.assign(r, { safe: Math.min(safe, r.ran), lost: safe <= R.hours, why: safe > R.hours ? null : r.firstFrost < warm ? 'frost' : 'warmth', spare: Math.min(safe, r.ran) - R.hours, arrives: safe > R.hours }); }
     return { ROADS, HOT, LAMP, RESTED, walk };
   })();
   const predict = (function () {
@@ -417,8 +419,8 @@ var G6C5 = (function (Math, Infinity) {      // handed in, so that they are quic
     }
     /* what the logger saw: samples every `step` hours at one place, and its verdict */
     const logger = (r, place, step) => { const out = []; let k = 0; for (let h = 0; h <= r.ran + 1e-9; h += step) { while (k < r.rows.length - 1 && r.rows[k + 1].h <= h + 1e-9) k++; const a = r.rows[k], b = r.rows[Math.min(k + 1, r.rows.length - 1)], w = b.h > a.h ? clamp((h - a.h) / (b.h - a.h), 0, 1) : 0; out.push({ h, T: a[place] + (b[place] - a[place]) * w }); } return { dots: out, tooCold: out.some(d => d.T < 0), tooWarm: out.some(d => d.T > 10) }; };
-    /* 5: two boxes, one road. Boxes that differ by less than half an hour tie */
-    function compare(A, B, road) { const a = roads.walk(Object.assign({ rows: false, beyond: 30 }, A), road), b = roads.walk(Object.assign({ rows: false, beyond: 30 }, B), road); return { a, b, answer: a.arrives && b.arrives ? 'both' : a.arrives ? 'first' : b.arrives ? 'second' : 'neither', further: Math.abs(a.safe - b.safe) < 0.5 ? 'same' : a.safe > b.safe ? 'first' : 'second' }; }
+    /* 5: two boxes, one road, each carried on until it loses a bottle. Boxes that differ by less than half an hour tie */
+    function compare(A, B, road) { const a = roads.walk(Object.assign({ rows: false, beyond: 600 }, A), road), b = roads.walk(Object.assign({ rows: false, beyond: 600 }, B), road); return { a, b, answer: a.arrives && b.arrives ? 'both' : a.arrives ? 'first' : b.arrives ? 'second' : 'neither', further: Math.abs(a.safe - b.safe) < 0.5 ? 'same' : a.safe > b.safe ? 'first' : 'second' }; }
     /* 6: one repair. Hours gained by each; one that cannot be fitted gains nothing. All within 1 hour of each other = same */
     function repair(o) {
       const base = hot(o), h0 = hoursOf(base), n = base.packs, t = o.wall, out = {}, gain = (key, x, fits) => { const r = fits ? hot(Object.assign({}, o, x)) : base; out[key] = { gain: fits ? hoursOf(r) - h0 : 0, fits, hours: hoursOf(r), kg: r.kg.all, coins: r.coins.all - base.coins.all }; };
