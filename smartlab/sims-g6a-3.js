@@ -1373,7 +1373,7 @@ if (!tiny) paper.paint([st, key, Math.round(t / 7), !!s.done, live, tiny].join()
   const CAMS = { geo: 0.40, hydro: 0.40, atmo: 0.40, bio: 0.40, links: 0.36 };
   const window0 = () => (typeof window !== 'undefined' ? window : {});
   function setup(S) {
-    const p = S.p; if (p.setup === 'hydro') { const w = p.liftA + '|' + p.liftB; if (S.ringFor !== w) { if (S.ringFor != null || p.ring === BASE.ring) p.ring = ringOpen(p); S.ringFor = w; S.ringSet = false; } else if (p.ring === BASE.ring && kmU(p) !== 300) { p.ring = ringOpen(p); S.ringSet = false; } p.ring = clamp(p.ring, 10, ringMax(p)); S.ringWas = ringOpen(p); if (p.ring !== S.ringWas) S.ringSet = true; }
+    const p = S.p; if (p.setup === 'hydro') { const w = p.liftA + '|' + p.liftB; if (S.ringFor !== w) { if (p.ring === BASE.ring || p.ring === S.ringNow) p.ring = ringOpen(p); S.ringFor = w; S.ringSet = false; } else if (p.ring === BASE.ring && kmU(p) !== 300) p.ring = ringOpen(p); p.ring = clamp(p.ring, 10, ringMax(p)); S.ringSet = p.ring !== ringOpen(p); S.ringNow = p.ring; }
     if (!S.cam || S.camFor !== p.setup) { S.cam = Camera({ theta: -1.57, phi: 0.16, dist: 4, target: [0, 0, 0.5], fov: CAMS[p.setup] }); S.cam.minDist = 0.6; S.cam.maxDist = 14; S.camFor = p.setup; S._phi = S._dist = null; S._flown = S._zoomed = false; }
     if (S._flown) { S.cam._fit = null; S._phi = S._dist = null; S._flown = S._zoomed = false; }   // after a camera move, a new start opens on the opening view
     if (S.logFor !== p.setup) { S.logFor = p.setup; S.geoLog = []; S.hyLog = {}; }
@@ -1388,6 +1388,7 @@ if (!tiny) paper.paint([st, key, Math.round(t / 7), !!s.done, live, tiny].join()
   const lcg = a => () => { a = (a * 16807) % 2147483647; return (a - 1) / 2147483646; };
   function step(S, dt) {
     if (S.p.setup === 'links') { const l = S.ln; S.ta += dt; l.y = Math.min(l.to, l.y + dt * l.rate); linksNow(S); S.done = l.y >= l.to; return; }
+    if (S.p.setup === 'hydro') S.ringNow = S.p.ring;
     if (S.p.setup === 'hydro' && S.guess == null) S.guess = S.p.ring;   // the guess is fixed when the water starts to rise
     modelStep(S, dt);
     if (S.done && !S.logged) { S.logged = true; if (S.p.setup === 'geo') { const v = geoVerdict(S.p); S.geoLog = S.geoLog.filter(q => q.land !== v.land || q.core !== coreKey(S.p)).concat([{ land: v.land, P: v.tP, S: v.tS, core: coreKey(S.p) }]).slice(-24); } else if (S.p.setup === 'hydro') { S.hyLog[S.p.liftA] = S.hyLog[S.p.liftB] = true; } }
