@@ -40,7 +40,7 @@ function loadModel(): Model {
   const reg = engine.InsightLab.models["g8c-electric-force"] as unknown as Model | undefined;
   if (reg) return reg;
   const ctx: Record<string, unknown> = {}; ctx.window = ctx; vm.createContext(ctx);
-  vm.runInContext(readFileSync(fileURLToPath(new URL("../../../../smartlab/art-g8c-m1.js", import.meta.url)), "utf8"), ctx, { filename: "art-g8c-m1.js" });
+  vm.runInContext(readFileSync(fileURLToPath(new URL("../../../../smartlab/sims-g8c-11.js", import.meta.url)), "utf8"), ctx, { filename: "sims-g8c-11.js" });
   return ctx.G8C_M1 as Model;
 }
 const M = loadModel();
