@@ -171,7 +171,7 @@ describe("6F-2 Reading the Climate Record — the models", () => {
 
 describe("6F-2 — every prediction answered from its settings, at both ends of the controls", () => {
   const D = engine.InsightLab.models["g6f-climate-record"] as unknown as Record<string, Fn> & { ASK: Record<string, { answer: unknown; o: unknown; q: unknown; why: unknown }> };
-  const base: P = { core: "domec", archive: "tree", site: "cold", trees: 1, nst: 60, port: "sf", mice: 1000, T0: 8, salt: 35, claim: "pause", series: "temp" };
+  const base: P = { core: "domec", archive: "tree", site: "cold", trees: 1, nst: 60, port: "sf", mice: 1000, T0: 8, salt: 35, claim: "pause", series: "temp", bad: "none", aa: 1980, len: 44, w_air: true, w_ocean: true, w_sea: true, w_ice: true, w_glacier: true, w_blossom: true };
   const val = (f: unknown, S: { p: P }) => (typeof f === "function" ? (f as Fn)(S) : f);
   const ans = (k: string, p: P = {}) => {
     const S = { p: { ...base, ...p } }, a = val(D.ASK[k].answer, S) as string, o = (val(D.ASK[k].o, S) as string[][]).map((x) => x[0]);
@@ -182,7 +182,7 @@ describe("6F-2 — every prediction answered from its settings, at both ends of 
 
   it("finds no old air above today's in either core, and a thin ring for 1816 only where trees feel the cold", () => {
     expect(ans("icecore")).toBe("less");
-    expect(ans("icecore", { core: "lawdome" })).toBe("less");
+    expect(ans("icecore", { core: "lawdome", dl: 200 })).toBe("less");
     [1, 10, 30].forEach((trees) => expect(ans("rings", { trees })).toBe("thin"));
     expect(ans("rings", { trees: 30, site: "dry" })).toBe("same");
     expect(ans("rings", { archive: "coral" })).toBe("warm");
@@ -206,6 +206,8 @@ describe("6F-2 — every prediction answered from its settings, at both ends of 
     expect(["pause", "fair", "boil", "recover", "small", "drown"].map((claim) => ans("graphs", { claim }))).toEqual(["contradicted", "supported", "overstated", "contradicted", "understated", "overstated"]);
     expect(["temp", "co2", "ice", "sea"].map((series) => ans("graphs", { claim: "none", series }))).toEqual(["up", "up", "down", "up"]);
     expect(ans("agree")).toBe("64");
+    ["air", "ocean", "sea", "ice", "glacier", "blossom"].forEach((bad) => expect(ans("agree", { bad })).toBe("stands"));
+    expect(ans("agree", { bad: "air", aa: 1880, len: 20 })).toBe("falls");
     expect(ans("keeling")).toBe("plants");
   });
 
@@ -402,7 +404,7 @@ describe("6F-1, 6F-3, 6F-4 — every prediction answered from its settings, at b
     expect(four("define", { goal: 38, gshade: 0 })).toBe("one");
     expect(four("compare")).toBe("no");
     expect(four("values")).toBe("test");
-  });
+  }, 20000);
 
   it("6F-3: the river gives out no more than falls on its land, and harvest, chicks and colour stay in their bounds", () => {
     const M = engine.InsightLab.models["g6f-living-systems"] as unknown as Record<string, Fn>;

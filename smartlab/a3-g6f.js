@@ -89,7 +89,7 @@
   /* an infrared heat lamp on a stand that slides: .set(distance above the ice), .power(0…1) */
   A3.heatLamp = (K, o) => {
     const g = K.group(o); K.box([.09, .11, .012], 'castIron', { in: g, at: [0, .15, .006], bevel: .003 }); K.cyl(.0055, .47, 'chrome', { in: g, at: [0, .15, .01] }); const c = K.group({ in: g }); K.box([.022, .026, .026], 'castIron', { in: c, at: [0, .15, .03], bevel: .003 }); K.rod([0, .15, .03], [0, .01, .03], .0045, 'chrome', { in: c });
-    K.lathe([[.048, 0], [.050, .002], [.045, .022], [.028, .048], [.018, .062], [.018, .085], [0, .087]], 'aluminium', { in: c, at: [0, 0, 0], m: { color: '#B8362C', side: K.T.DoubleSide, metalness: .4 } }); const bulb = K.sphere(.030, 'glow', { in: c, at: [0, 0, .012], m: { color: '#FFB070' }, cast: false }), gl = K.glow('#FF9A4A', .22, { in: c, at: [0, 0, 0], alpha: .5 });
+    K.lathe([[.048, 0], [.050, .002], [.045, .022], [.028, .048], [.018, .062], [.018, .085], [0, .087]], 'aluminium', { in: c, at: [0, 0, 0], m: { color: o.colour || '#B8362C', side: K.T.DoubleSide, metalness: .4 } }); const bulb = K.sphere(.030, 'glow', { in: c, at: [0, 0, .012], m: { color: '#FFB070' }, cast: false }), gl = K.glow('#FF9A4A', .22, { in: c, at: [0, 0, 0], alpha: .5 });
     g.car = c; g.lift = z => { c.position.z = z; }; g.power = k => { bulb.material.color.set('#5A3A2A').lerp(new K.T.Color('#FFC48A'), k); gl.material.opacity = .15 + .5 * k; }; return g;
   };
 
@@ -179,8 +179,11 @@
     /* a value counts once it has been held still for a moment, not while a ring is being dragged past it */
     still: (S, m, v) => { if (m.lv !== v || S.ta < m.lt) { m.lv = v; m.lt = S.ta; } return S.ta - m.lt > .6; },
     stage: (S, g, ASK, drawIt) => {
-      const K0 = window.KITMS, G = window.GL3, h0 = K0.header, s0 = G.scene, l0 = G.labels, st = A3.ask.state(S), hold = st === 'ask', test = st === 'run', nar = g.w < 560, A = ASK[S.p.setup]; VEIL = hold;
-      if (hold) K0.header = g1 => h0(g1, val(A.scene, S), val(A.look, S) || ''); if (test) K0.header = g1 => h0(g1, (S._ans && S._ans.got) || val(A.scene, S), val(A.look, S) || '');
+      const K0 = window.KITMS, G = window.GL3, h0 = K0.header, s0 = G.scene, l0 = G.labels, st = A3.ask.state(S), hold = st === 'ask', test = st === 'run', nar = g.w < 560, A = ASK[S.p.setup], pill = document.querySelector('.stage-hint'); VEIL = hold; if (pill) pill.style.display = nar ? 'none' : '';
+      /* a second line that would be cut with “…” drops its last parts instead */
+      K0.header = (g1, t, sub) => { const q = String(sub || '').split(' · ');
+        while (q.length > 1 && q.join(' · ').length > g1.w / 7.6) q.pop(); return h0(g1, t, q.join(' · ')); }; const h1 = K0.header;
+      if (hold) K0.header = g1 => h1(g1, val(A.scene, S), val(A.look, S) || ''); if (test) K0.header = g1 => h1(g1, (S._ans && S._ans.got) || val(A.scene, S), val(A.look, S) || '');
       G.scene = (S1, key, build, o) => s0(S1, key, K => { veilKit(K); return build(K, S1); }, o);
       G.labels = (g1, S1, list, o) => { let L = list.filter(Boolean); if (hold) L = L.filter(l => !l.tells).map(l => Object.assign({}, l, { sub: null })); if (nar) L = L.sort((a, b) => (b.key || 0) - (a.key || 0)).slice(0, 4).map(l => Object.assign({}, l, { sub: null })); return l0(g1, S1, L, o); };
       try { drawIt(); } finally { K0.header = h0; G.scene = s0; G.labels = l0; }
