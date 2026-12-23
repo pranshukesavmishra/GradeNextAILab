@@ -563,10 +563,12 @@
     net: 0.5, plant: 'bee', planting: 'mixed', bees: 24, loyal: 0.9, breeze: 3,
     seedKind: 'maple', wing: 1, wind: 0.7, tree: 15, shade: 8 };
   /* What the student's hand moves in each experiment. A new run (Reset, Predict again, another setting) puts it back to where
-     the experiment began: BASE, or the value its ready-made settings gave (kept in p.home). Everything else stays as it was set. */
+     the experiment began: BASE, or the value its ready-made settings gave (kept in p.home). Everything else stays as it was set.
+     A value that was given since the last picture (a preset, a link) is a new start and stays; one that the run has already shown is where the hand left it. */
   const HANDS = { care: ['when'] };
   const preset = o => Object.assign({}, BASE, o, { home: Object.values(HANDS).flat().filter((k, i, a) => a.indexOf(k) === i && o && k in o).map(k => k + '=' + o[k]).join(';') });
-  const goHome = p => { const H = {}; String(p.home || '').split(';').forEach(q => { const e = q.split('='); if (e[1] != null) H[e[0]] = +e[1]; }); (HANDS[p.setup] || []).forEach(k => { p[k] = k in H ? H[k] : BASE[k]; }); };
+  const noteHands = S => { const W = S.handWas = S.handWas || {}; Object.values(HANDS).flat().forEach(k => { W[k] = S.p[k]; }); };
+  const goHome = S => { const p = S.p, W = S.handWas, H = {}; String(p.home || '').split(';').forEach(q => { const e = q.split('='); if (e[1] != null) H[e[0]] = +e[1]; }); (HANDS[p.setup] || []).forEach(k => { if (W && p[k] === W[k]) p[k] = k in H ? H[k] : BASE[k]; }); noteHands(S); };
   /* a slider or a switch tells the lab that something has changed, unless it says that it need not */
   /* choices that bring other controls with them: the deck is built again, and the button keeps the focus */
   const DECK = ['plant', 'seedKind'], keepFocus = () => { const k = document.activeElement && document.activeElement.closest && document.activeElement.closest('.ctl'); if (!k) return; const key = k.dataset.key; requestAnimationFrame(() => { const b = document.querySelector('.ctl[data-key="' + key + '"] button[aria-pressed="true"], .ctl[data-key="' + key + '"] input'); if (b) b.focus({ preventScroll: true }); }); };
@@ -579,10 +581,10 @@
   /* once the student has predicted, the lab waits for the student's hand: pull the tail, turn the days, carry the brush, pull the net, shake the tree */
   const mine = S => !!A3() && A3().asked(S) === 'run';
   function setup(S) {
-    const p = S.p; goHome(p); if (!S.cam || S.camFor !== p.setup) { const h = HOME[p.setup]; S.cam = Camera({ theta: h[0], phi: h[1], dist: 5, target: [0, 0, 0.8], fov: 0.66 }); S.camFor = p.setup; S.cam.minDist = 1; S.cam.maxDist = 16; }
+    const p = S.p; goHome(S); if (!S.cam || S.camFor !== p.setup) { const h = HOME[p.setup]; S.cam = Camera({ theta: h[0], phi: h[1], dist: 5, target: [0, 0, 0.8], fov: 0.66 }); S.camFor = p.setup; S.cam.minDist = 1; S.cam.maxDist = 16; }
     S.ta = 0; ({ courtship: setTail, care: setCare, flower: setFlower, pollinate: setBed, seeds: setSeeds })[p.setup](S);
   }
-  function step(S, dt) { S.ta += dt; ({ courtship: stepTail, care: stepCare, flower: stepFlower, pollinate: stepBed, seeds: stepSeeds })[S.p.setup](S, dt); }
+  function step(S, dt) { noteHands(S); S.ta += dt; ({ courtship: stepTail, care: stepCare, flower: stepFlower, pollinate: stepBed, seeds: stepSeeds })[S.p.setup](S, dt); }
 
   /* ---------------- 1 · courtship: one watched season, chosen to be a usual one ---------------- */
   const courtP = p => ({ tail: p.tail, nb1: p.nb1, nb2: p.nb2, kites: p.kites, visits: p.visits, grass: p.grass });
@@ -678,7 +680,7 @@
   /* ============================================================
      THE STAGES
      ============================================================ */
-  function drawStage(S, g) { ({ courtship: drawTail, care: drawNest, flower: drawFlower, pollinate: drawMeadow, seeds: drawSeeds })[S.p.setup](S, g); }
+  function drawStage(S, g) { noteHands(S); ({ courtship: drawTail, care: drawNest, flower: drawFlower, pollinate: drawMeadow, seeds: drawSeeds })[S.p.setup](S, g); }
   const UP = [Math.PI / 2, 0, 0], WHITE = '#F4F7FB', GOOD = '#7CF0B0';
   function tailLine(S, held) { const p = S.p; if (held) return 'Three males, three patches of grass, eight females'; if (!S.on) return p.tail === 50 ? 'His own tail, 50 cm long' : 'His own tail is 50 cm long. ' + (p.tail > 50 ? 'Pull it out to ' : 'Cut it back to ') + f0(p.tail) + ' cm'; if (S.day < 2) return (p.tail === 50 ? 'He keeps his own tail' : (p.tail > 50 ? 'Feathers glued on' : 'Feathers cut off') + ': ' + f0(p.tail) + ' cm') + '. The season begins'; if (!S.alive[1]) return 'The kite caught your male. ' + S.nests[1] + (S.nests[1] === 1 ? ' nest was' : ' nests were') + ' already in his patch'; return S.day < 44.9 ? (S.nests[1] || 'No') + (S.nests[1] === 1 || !S.nests[1] ? ' female has' : ' females have') + ' chosen your male so far' : 'End of the season: ' + S.nests[1] + (S.nests[1] === 1 ? ' nest' : ' nests') + ' in your male’s patch, ' + S.nests[0] + ' and ' + S.nests[2] + ' in his neighbours’'; }
 

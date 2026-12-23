@@ -574,11 +574,13 @@
     mx: 0.5, h: 2, wind: 'W', wspeed: 1, lat: 40, sheet: 'none', px: 0.30, py: 0.62, qx: 0.72, qy: 0.62,
     aT: 24, aP: 150, bT: -11, bP: 150, range: 1, dT: 0, wet: 1, flag: 'none' };
   /* What the student's hand moves in each experiment. A new run (Reset, Predict again, another setting) puts it back to where
-     the experiment began: BASE, or the value its ready-made settings gave (kept in p.home). Everything else stays as it was set. */
+     the experiment began: BASE, or the value its ready-made settings gave (kept in p.home). Everything else stays as it was set.
+     A value that was given since the last picture (a preset, a link) is a new start and stays; one that the run has already shown is where the hand left it. */
   const HANDS = ['glass', 'month', 'mx', 'h', 'px', 'py', 'qx', 'qy', 'year'];
   const handsOf = p => p.setup === 'build' ? ['glass'] : p.setup === 'graphs' ? ['month'] : p.setup === 'zones' ? ['year'] : p.setup !== 'maps' ? [] : p.task === 'temp' ? ['px', 'py'] : p.task === 'rain' ? ['qx', 'qy'] : p.task === 'flat' ? ['h'] : ['mx'];
   const preset = o => Object.assign({}, BASE, o, { home: HANDS.filter(k => o && k in o).map(k => k + '=' + o[k]).join(';') });
-  const goHome = p => { const H = {}; String(p.home || '').split(';').forEach(q => { const e = q.split('='); if (e[1] != null) H[e[0]] = +e[1]; }); handsOf(p).forEach(k => { p[k] = k in H ? H[k] : BASE[k]; }); if (p.setup === 'zones' && p.flag !== 'none') p.year = 20; };
+  const noteHands = S => { const W = S.handWas = S.handWas || {}; HANDS.forEach(k => { W[k] = S.p[k]; }); };
+  const goHome = S => { const p = S.p, W = S.handWas, H = {}; String(p.home || '').split(';').forEach(q => { const e = q.split('='); if (e[1] != null) H[e[0]] = +e[1]; }); handsOf(p).forEach(k => { if (W && p[k] === W[k]) p[k] = k in H ? H[k] : BASE[k]; }); if (p.setup === 'zones' && p.flag !== 'none') p.year = 20; noteHands(S); };
   /* a slider or a switch tells the lab that something has changed, unless it says that it need not */
   const LIVE = G => G.map(g => Object.assign({}, g, { items: g.items.map(it => (!it.type || it.type === 'toggle') && it.restructure === undefined && !it.display ? Object.assign({}, it, { restructure: true }) : it) }));
   const is = (...a) => S => a.indexOf(S.p.setup) >= 0;
@@ -595,14 +597,14 @@
   function setup(S) {
     const p = S.p;
     if (!S.cam || S.camFor !== p.setup) { S.cam = Camera({ theta: HOME[p.setup][0], phi: HOME[p.setup][1], dist: 6, target: [0, 0, 0.5], fov: 0.66 }); S.camFor = p.setup; S.cam.minDist = 1.2; S.cam.maxDist = 16; S.fk = null; S.ck = null; }
-    S.ta = 0; goHome(p);
+    S.ta = 0; goHome(S);
     if (p.setup === 'weathervsclimate') setBeam(S);
     if (p.setup === 'build') setField(S);
     if (p.setup === 'graphs') { p.cold = Math.min(p.cold, p.hot); S.mf = p.month; }
     if (p.setup === 'maps') { S.mx0 = p.mx; S.h0 = p.h; S.dry0 = M.country({ mx: p.mx, h: p.h, wind: p.wind, wspeed: p.wspeed, lat: p.lat, month: 'year' }).halfShare; S.wt = 0; S.last = null; }
     if (p.setup === 'zones') { S.gr = p.year; S.walk = 0; }
   }
-  function step(S, dt) {
+  function step(S, dt) { noteHands(S);
     const p = S.p; S.ta += dt;
     if (p.setup === 'weathervsclimate') stepBeam(S, dt);
     else if (p.setup === 'build') stepField(S, dt);
@@ -682,7 +684,7 @@
   /* ============================================================
      THE STAGES
      ============================================================ */
-  function drawStage(S, g) { ({ weathervsclimate: drawBeam, build: drawField, graphs: drawHills, maps: drawMap, zones: drawGarden })[S.p.setup](S, g); }
+  function drawStage(S, g) { noteHands(S); ({ weathervsclimate: drawBeam, build: drawField, graphs: drawHills, maps: drawMap, zones: drawGarden })[S.p.setup](S, g); }
   const UP = [Math.PI / 2, 0, 0];
   const WHITE = '#F4F7FB', COOL = '#7CC8FF', HOT = '#FFB27A', GOOD = '#7CF0B0';
 

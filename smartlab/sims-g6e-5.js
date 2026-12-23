@@ -418,10 +418,12 @@
     family: 1, more: 0,
     m1: 'T', m2: 't', f1: 'T', f2: 't', perPot: 4, pots: 0, bed: 200, trait: 'height', pseed: 3 };
   /* What the student's hand moves in each experiment. A new run (Reset, Predict again, another setting) puts it back to where
-     the experiment began: BASE, or the value its ready-made settings gave (kept in p.home). Everything else stays as it was set. */
+     the experiment began: BASE, or the value its ready-made settings gave (kept in p.home). Everything else stays as it was set.
+     A value that was given since the last picture (a preset, a link) is a new start and stays; one that the run has already shown is where the hand left it. */
   const HANDS = { genes: ['day'], sexual: ['count'], resemble: ['up'], asexual: ['lift', 'time'], compare: ['fday'], punnett: ['pots'] };
   const preset = o => Object.assign({}, BASE, o, { home: Object.values(HANDS).flat().filter((k, i, a) => a.indexOf(k) === i && o && k in o).map(k => k + '=' + o[k]).join(';') });
-  const goHome = p => { const H = {}; String(p.home || '').split(';').forEach(q => { const e = q.split('='); if (e[1] != null) H[e[0]] = +e[1]; }); (HANDS[p.setup] || []).forEach(k => { p[k] = k in H ? H[k] : BASE[k]; }); };
+  const noteHands = S => { const W = S.handWas = S.handWas || {}; Object.values(HANDS).flat().forEach(k => { W[k] = S.p[k]; }); };
+  const goHome = S => { const p = S.p, W = S.handWas, H = {}; String(p.home || '').split(';').forEach(q => { const e = q.split('='); if (e[1] != null) H[e[0]] = +e[1]; }); (HANDS[p.setup] || []).forEach(k => { if (W && p[k] === W[k]) p[k] = k in H ? H[k] : BASE[k]; }); noteHands(S); };
   /* a slider or a switch tells the lab that something has changed, unless it says that it need not */
   const LIVE = G => G.map(g => Object.assign({}, g, { items: g.items.map(it => (!it.type || it.type === 'toggle') && it.restructure === undefined && !it.display ? Object.assign({}, it, { restructure: true }) : it) }));
   const is = (...a) => S => a.indexOf(S.p.setup) >= 0;
@@ -433,7 +435,7 @@
   const mine = S => !!A3() && A3().asked(S) === 'run';
 
   function setup(S) {
-    const p = S.p; goHome(p); if (!S.cam || S.camFor !== p.setup) { const h = HOME[p.setup]; S.cam = Camera({ theta: h[0], phi: h[1], dist: 5, target: [0, 0, 0.6], fov: 0.66 }); S.camFor = p.setup; S.cam.minDist = 1; S.cam.maxDist = 16; }
+    const p = S.p; goHome(S); if (!S.cam || S.camFor !== p.setup) { const h = HOME[p.setup]; S.cam = Camera({ theta: h[0], phi: h[1], dist: 5, target: [0, 0, 0.6], fov: 0.66 }); S.camFor = p.setup; S.cam.minDist = 1; S.cam.maxDist = 16; }
     ['n', 'count', 'litterN', 'litter', 'up', 'kindsN', 'years', 'family', 'more', 'perPot', 'pots', 'bed'].forEach(k => { p[k] = Math.round(p[k]); });
     S.t1 = 0; S.drag = false; S.own = false; S.see = {};
     if (p.setup === 'genes') S.now = p.day;
@@ -445,7 +447,7 @@
     if (p.setup === 'punnett') { S.Q = M.pots(potP(p)); S.B = M.bed(Object.assign(crossP(p), { n: p.bed, seed: p.pseed })); S.sown = p.pots; S.grown = p.pots > 0 ? 1 : 0; }
   }
   const go = (v, to, dt, k) => { const n = v + (to - v) * (1 - Math.exp(-dt * (k || 8))); return Math.abs(n - to) < .002 * Math.max(1, Math.abs(to)) ? to : n; };
-  function step(S, dt) {
+  function step(S, dt) { noteHands(S);
     const p = S.p, hand = mine(S) || S.own, auto = !hand && !S.drag; S.t1 += dt; const late0 = S.t1 > .8;
     if (p.setup === 'genes') { if (auto && late0 && p.day < 70) p.day = Math.min(70, p.day + dt * 7); S.now = go(S.now, p.day, dt); }
     if (p.setup === 'sexual') {
@@ -492,7 +494,7 @@
   /* ============================================================
      THE STAGES
      ============================================================ */
-  function drawStage(S, g) { ({ genes: drawGenes, sexual: drawDeal, resemble: drawPups, asexual: drawForest, compare: drawField, diagrams: drawTree, punnett: drawSquare })[S.p.setup](S, g); }
+  function drawStage(S, g) { noteHands(S); ({ genes: drawGenes, sexual: drawDeal, resemble: drawPups, asexual: drawForest, compare: drawField, diagrams: drawTree, punnett: drawSquare })[S.p.setup](S, g); }
   const UP = [Math.PI / 2, 0, 0], WHITE = '#F4F7FB', GOOD = '#7CF0B0', COOL = '#9CD0FF', HOT = '#FFB98A', GOLD = '#FFE2A0';
   const RAILS = {
     genes: { x: -.10, y: -.74, z: .035, len: 2.2, ticks: [0, 10, 20, 30, 40, 50, 60, 70].map(d => [d / 70, d ? String(d) : 'day 0']) },

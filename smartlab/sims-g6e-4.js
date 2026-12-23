@@ -366,10 +366,12 @@
     pair: 'none', garden: 'top', qg: 'top', summer: 1, from: 'cuttings', year: 0,
     place: 'back', pack: 15, hutch: 20, weeks: 0, kind: 'himalayan', view: 'fur' };
   /* What the student's hand moves in each experiment. A new run (Reset, Predict again, another setting) puts it back to where
-     the experiment began: BASE, or the value its ready-made settings gave (kept in p.home). Everything else stays as it was set. */
+     the experiment began: BASE, or the value its ready-made settings gave (kept in p.home). Everything else stays as it was set.
+     A value that was given since the last picture (a preset, a link) is a new start and stays; one that the run has already shown is where the hand left it. */
   const HANDS = { environment: ['day'], test: ['day'], genes: ['day'], compare: ['year'], coat: ['weeks'] };
   const preset = o => Object.assign({}, BASE, o, { home: Object.values(HANDS).flat().filter((k, i, a) => a.indexOf(k) === i && o && k in o).map(k => k + '=' + o[k]).join(';') });
-  const goHome = p => { const H = {}; String(p.home || '').split(';').forEach(q => { const e = q.split('='); if (e[1] != null) H[e[0]] = +e[1]; }); (HANDS[p.setup] || []).forEach(k => { p[k] = k in H ? H[k] : BASE[k]; }); };
+  const noteHands = S => { const W = S.handWas = S.handWas || {}; Object.values(HANDS).flat().forEach(k => { W[k] = S.p[k]; }); };
+  const goHome = S => { const p = S.p, W = S.handWas, H = {}; String(p.home || '').split(';').forEach(q => { const e = q.split('='); if (e[1] != null) H[e[0]] = +e[1]; }); (HANDS[p.setup] || []).forEach(k => { if (W && p[k] === W[k]) p[k] = k in H ? H[k] : BASE[k]; }); noteHands(S); };
   /* a slider or a switch tells the lab that something has changed, unless it says that it need not */
   /* choices that bring other controls with them: the deck is built again, and the button keeps the focus */
   const DECK = ['pair', 'place'], keepFocus = () => { const k = document.activeElement && document.activeElement.closest && document.activeElement.closest('.ctl'); if (!k) return; const key = k.dataset.key; requestAnimationFrame(() => { const b = document.querySelector('.ctl[data-key="' + key + '"] button[aria-pressed="true"], .ctl[data-key="' + key + '"] input'); if (b) b.focus({ preventScroll: true }); }); };
@@ -385,7 +387,7 @@
   const LAST = { environment: 30, test: 28, genes: 60, compare: 1, coat: 10 };
 
   function setup(S) {
-    const p = S.p; goHome(p); if (!S.cam || S.camFor !== p.setup) { const h = HOME[p.setup]; S.cam = Camera({ theta: h[0], phi: h[1], dist: 5, target: [0, 0, 0.6], fov: 0.66 }); S.camFor = p.setup; S.cam.minDist = 1; S.cam.maxDist = 14; }
+    const p = S.p; goHome(S); if (!S.cam || S.camFor !== p.setup) { const h = HOME[p.setup]; S.cam = Camera({ theta: h[0], phi: h[1], dist: 5, target: [0, 0, 0.6], fov: 0.66 }); S.camFor = p.setup; S.cam.minDist = 1; S.cam.maxDist = 14; }
     S.ta = 0; S.drag = false; S.own = false; ['plants', 'batch', 'd1', 'd2', 'd3', 'd4', 'drops'].forEach(k => { p[k] = Math.round(p[k]); });
     const k = TIME[p.setup][0]; p[k] = clamp(p[k], 0, LAST[p.setup]); S.t0 = p[k]; S.now = p[k];
     /* the first act of the hand: the box pulled over, the lever set, the tray carried up, the pack laid on. 0 = not yet, 1 = done */
@@ -393,7 +395,7 @@
     if (p.setup === 'environment' && p.box < .02) S.act = 1; if (p.setup === 'coat' && p.place === 'none') S.act = 1; if (p.setup === 'test') S.act = 1; if (p.setup === 'genes' && Math.abs(p.careR - .5) < .03) S.act = 1;
   }
   /* left alone (before a prediction, or after "just run it") the hand is played by the lab; after a prediction nothing moves by itself */
-  function step(S, dt) {
+  function step(S, dt) { noteHands(S);
     const p = S.p, k = TIME[p.setup][0], end = p.setup === 'environment' ? p.till : TIME[p.setup][1], hand = mine(S) || S.own; S.ta += dt; S.puff = Math.max(0, S.puff - dt);
     if (!hand && !S.drag && S.ta > .8) {
       if (S.act < 1) S.act = Math.min(1, S.act + dt / 1.8);
@@ -438,7 +440,7 @@
   /* ============================================================
      THE STAGES
      ============================================================ */
-  function drawStage(S, g) { ({ environment: drawBeans, test: drawPots, genes: drawPeas, compare: drawMountain, coat: drawRabbit })[S.p.setup](S, g); }
+  function drawStage(S, g) { noteHands(S); ({ environment: drawBeans, test: drawPots, genes: drawPeas, compare: drawMountain, coat: drawRabbit })[S.p.setup](S, g); }
   const UP = [Math.PI / 2, 0, 0], WHITE = '#F4F7FB', GOOD = '#7CF0B0', COOL = '#9CD0FF', HOT = '#FFB98A', GOLD = '#FFE2A0';
   /* the rails of time: where they lie, how long they are, what is printed on them */
   const RAILS = {

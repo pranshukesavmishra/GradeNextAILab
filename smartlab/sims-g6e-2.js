@@ -593,10 +593,12 @@
     SL: 35, TL: 25, SR: 0, TR: 5, frz: 0, gate: false,
     plan: 'shut', air: 1, sea: 1, sun: 100, iceAlb: true, hand: 0 };
   /* What the student's hand moves in each experiment. A new run (Reset, Predict again, another setting) puts it back to where
-     the experiment began: BASE, or the value its ready-made settings gave (kept in p.home). Everything else stays as it was set. */
-  const HANDS = { cells: ['day'], heat: ['air', 'sea'] };
+     the experiment began: BASE, or the value its ready-made settings gave (kept in p.home). Everything else stays as it was set.
+     A value that was given since the last picture (a preset, a link) is a new start and stays; one that the run has already shown is where the hand left it. */
+  const HANDS = { cells: ['day'], heat: ['air', 'sea'], density: ['gate'] };
   const preset = o => Object.assign({}, BASE, o, { home: Object.values(HANDS).flat().filter((k, i, a) => a.indexOf(k) === i && o && k in o).map(k => k + '=' + o[k]).join(';') });
-  const goHome = p => { const H = {}; String(p.home || '').split(';').forEach(q => { const e = q.split('='); if (e[1] != null) H[e[0]] = +e[1]; }); (HANDS[p.setup] || []).forEach(k => { p[k] = k in H ? H[k] : BASE[k]; }); };
+  const noteHands = S => { const W = S.handWas = S.handWas || {}; Object.values(HANDS).flat().forEach(k => { W[k] = S.p[k]; }); };
+  const goHome = S => { const p = S.p, W = S.handWas, H = {}; String(p.home || '').split(';').forEach(q => { const e = q.split('='); if (e[1] != null) H[e[0]] = +e[1]; }); (HANDS[p.setup] || []).forEach(k => { if (W && p[k] === W[k]) p[k] = k in H ? H[k] : BASE[k]; }); noteHands(S); };
   /* a slider or a switch tells the lab that something has changed, unless it says that it need not */
   /* choices that bring other controls with them: the deck is built again, and the button keeps the focus */
   const DECK = ['top', 'two', 'size'], keepFocus = () => { const k = document.activeElement && document.activeElement.closest && document.activeElement.closest('.ctl'); if (!k) return; const key = k.dataset.key; requestAnimationFrame(() => { const b = document.querySelector('.ctl[data-key="' + key + '"] button[aria-pressed="true"], .ctl[data-key="' + key + '"] input'); if (b) b.focus({ preventScroll: true }); }); };
@@ -610,7 +612,7 @@
   /* once the student has predicted, the lab waits for the student's hand: light the burner, throw, tip the ducks in, lift the gate, shut the taps */
   const mine = S => !!A3() && A3().asked(S) === 'run';
   function setup(S) {
-    const p = S.p; goHome(p); if (p.setup === 'density') p.gate = false; const key = p.setup + (p.setup === 'coriolis' ? p.size : '');
+    const p = S.p; goHome(S); const key = p.setup + (p.setup === 'coriolis' ? p.size : '');
     if (!S.cam || S.camFor !== key) { const h = HOME[p.setup]; S.cam = Camera({ theta: h[0], phi: h[1], dist: 5, target: [0, 0, 0.2], fov: 0.66 }); S.camFor = key; const s = { convection: [.4, 4], density: [.4, 4], cells: [2.2, 14], heat: [2.2, 14], currents: [1.5, 14], coriolis: p.size === 'sink' ? [.4, 4] : [2, 26] }[p.setup]; S.cam.minDist = s[0]; S.cam.maxDist = s[1]; }
     S.ta = 0;
     if (p.setup === 'convection') setTank(S);
@@ -682,7 +684,7 @@
     const p = S.p, k = [p.air, p.sea, p.sun, p.iceAlb, p.hand].join(); S.rot += dt * 0.10; if (k !== S.tk) { S.tk = k; S.yr = 0; S.moved = true; S.hist = [[0, S.E.tEq, S.E.t35, S.E.t65]]; } if (!S.moved || S.yr > 80) return;
     S.yr += dt * 2.5; M.ebmStep(S.E, { air: p.air, sea: p.sea, sun: p.sun / 100, iceAlb: p.iceAlb, hand: p.hand }, dt * 2.5); heatRead(S); if (S.yr - S.hist[S.hist.length - 1][0] > 0.5) S.hist.push([S.yr, S.E.tEq, S.E.t35, S.E.t65]);
   }
-  function step(S, dt) { S.ta += dt; ({ convection: stepTank, cells: stepCells, coriolis: stepSpin, currents: stepOcean, density: stepGate, heat: stepHeat })[S.p.setup](S, dt); }
+  function step(S, dt) { noteHands(S); S.ta += dt; ({ convection: stepTank, cells: stepCells, coriolis: stepSpin, currents: stepOcean, density: stepGate, heat: stepHeat })[S.p.setup](S, dt); }
   const onPointer = () => {};
   /* a ring moves its thing also while the lab is paused */
   function onDrag(S, e) { drag(S, e); const R = window.__R; if (R && R.S === S && !R.playing) for (let i = 0; i < (S.drag ? 1 : 12); i++) step(S, .04); }
@@ -703,7 +705,7 @@
   /* ============================================================
      THE STAGES
      ============================================================ */
-  function drawStage(S, g) { ({ convection: drawTank, cells: drawCells, coriolis: drawSpin, currents: drawOcean, density: drawGate, heat: drawHeat })[S.p.setup](S, g); }
+  function drawStage(S, g) { noteHands(S); ({ convection: drawTank, cells: drawCells, coriolis: drawSpin, currents: drawOcean, density: drawGate, heat: drawHeat })[S.p.setup](S, g); }
   const UP = [Math.PI / 2, 0, 0], WHITE = '#F4F7FB', COOL = '#7CC8FF', HOT = '#FFB27A', GOOD = '#7CF0B0';
 
   /* ---------------- 1 · a loop in a tank ----------------
