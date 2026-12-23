@@ -70,3 +70,18 @@ fall the same way. Three materials in a scene, not one. A camera low enough to s
 Grey untextured primitives · a scene that fills less than half the stage · labels in mid-air · text
 under 11 px · glowing arrows with no meaning · particles that do not obey the model · a cut-out
 "X-ray" instead of `K.cut` · anything cartoon · an empty bench with a graph card over it.
+
+## 7. Predict first, plain words (lab-core, Grades 3–8)
+```js
+predict: { conduction: {                       // one entry per set-up value
+  ask: 'Which rod will melt its wax the furthest?',
+  options: [{ v: 'copper', label: 'Copper' }, { v: 'steel', label: 'Steel' }],
+  answer: S => 'copper',                       // read from the run, so it stays true at any setting
+  done: S => S.ts > 300,                       // when the result can be seen
+  why: S => 'Copper passes energy along 25 times better than steel.' } },
+plain: S => 'energy each second = how well it conducts × thickness × temperature difference ÷ length',
+```
+The lab waits, asks on the stage, starts on the student's choice (or "Just run it"), and compares
+the guess with the result when `done`. It asks again on Reset, a new set-up or a "Try this". The
+harness switches it off; look at it with `pageshot.mjs`. `plain` (text, or a function of S) shows the
+relation in words and folds the equation behind "Go deeper".

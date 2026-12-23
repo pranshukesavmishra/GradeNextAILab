@@ -761,6 +761,9 @@ many chats in parallel; and first a pipeline, with the quality of the experiment
 - **The page for Grades 3–8**: experiments as numbered tabs above the stage, "Try this" shows only the ideas
   of the open experiment, readable type, stage above the fold, the lab list folded away on phones.
 - **The harness runs side by side** (`harness.mjs`, `ship.mjs`, `sheet.sh`, `glshot.mjs`, `gl3-demo.mjs`).
+- **The first critic failed the first rebuild** (scores 4–5, 2026-12-23) and was right: the old model made
+  energy, and answers came before the experiment. So every old model is audited (PIPELINE stage 2), and
+  every set-up asks for a prediction first. Do not trust green tests on an old lab.
 - To build: 53 labs (6F-2…4; 7A 3, 7B 4, 7C 3, 7D 5, 7E 6, 7F 3; 8A 3, 8B 3, 8C 3, 8D 5, 8E 6, 8F 6).
 - **Release rule** (founder, 2026-12-23: "Publish passed labs"): a lab goes to the live site once it is
   SHIP-CLEAN, the gate is green and the independent critic gives 9+ on every line; not before. Only the
