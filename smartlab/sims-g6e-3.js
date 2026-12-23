@@ -655,10 +655,12 @@
 
   /* ---------------- 5 · seeds ---------------- */
   const seedP = p => ({ seed: p.seedKind, wing: p.wing, wind: p.wind, tree: p.tree, shade: p.shade, n: 400, rng: 1 });
+  /* the birds that are drawn: about twenty, one after another; of those leaving at the same time, the one that stays longest in the picture */
+  const birdsOf = seeds => { const f = seeds.map((s, i) => i).filter(i => seeds[i].by === 'bird').sort((a, b) => seeds[a].wait - seeds[b].wait), n = Math.max(1, Math.ceil(f.length / 20)), o = []; for (let k = 0; k < f.length; k += n) o.push(f.slice(k, k + n).sort((a, b) => Math.abs(seeds[a].dist - 30) - Math.abs(seeds[b].dist - 30))[0]); return o; };
   const SP = [0, 0, 0, 0], PEGS = 44;                             // m: as far as the meadow is in the picture
   function setSeeds(S) {
     const p = S.p, q = seedP(p), D = M.drop(q), G = M.grow(D, p.shade, 5); S.shaken = false; S.pull = 0; S.drag = false; S.fallT = 0; S.years = 0; S.birds = []; S.Dname = { maple: 'a silver maple in May', acorn: 'an oak in October, and jays', cherry: 'a cherry tree in July, and thrushes' }[p.seedKind];
-    S.D = { n: D.n, away: D.seeds.filter(s => s.dist > PEGS).length, speed: M.fallSpeed(p.wing, p.seedKind), mean: p.tree / M.fallTime(p.tree, M.fallSpeed(p.wing, p.seedKind)), landings: D.landings, longest: D.longest, median: D.median, seeds: D.seeds, flown: D.seeds.map((s, i) => i).filter(i => D.seeds[i].by === 'bird').sort((a, b) => D.seeds[a].dist - D.seeds[b].dist), spin: i => D.seeds[i].turning ? 14 + 4 * hash(i, 1, 2) : 0, posAt: (i, t) => { const e = D.posAt(i, t, SP); return { x: e[0], y: e[1], z: e[2], down: t >= D.seeds[i].T }; }, lightAt: d => M.light(d, p.shade, p.seedKind) };
+    S.D = { n: D.n, away: D.seeds.filter(s => s.dist > PEGS).length, speed: M.fallSpeed(p.wing, p.seedKind), mean: p.tree / M.fallTime(p.tree, M.fallSpeed(p.wing, p.seedKind)), landings: D.landings, longest: D.longest, median: D.median, seeds: D.seeds, flown: birdsOf(D.seeds), spin: i => D.seeds[i].turning ? 14 + 4 * hash(i, 1, 2) : 0, posAt: (i, t) => { const e = D.posAt(i, t, SP); return { x: e[0], y: e[1], z: e[2], down: t >= D.seeds[i].T }; }, lightAt: d => M.light(d, p.shade, p.seedKind) };
     S.grow = G; S.tall = i => D.seeds[i]; S.young = []; S.dur = Math.max(6, Math.min(14, D.longest * .45)); S.yd = G.young.map(i => D.seeds[i].dist).sort((a, b) => a - b); S.median = S.yd.length ? S.yd[S.yd.length >> 1] : 0; const m = G.young.map(i => D.seeds[i]).sort((a, b) => a.dist - b.dist)[S.yd.length >> 1]; S.far = m ? [m.x, m.y] : null; { const w = m || D.seeds.slice().sort((a, b) => b.dist - a.dist)[40]; S.hero = p.seedKind === 'maple' && w ? D.seeds.indexOf(w) : -1; }
   }
   function stepSeeds(S, dt) {
@@ -789,7 +791,7 @@
         const n = Math.min(ng, s.landed ? q.grains : 0), wh = q.noTip && q.where === 'tip' ? 'side' : q.where, sticks = W.sticks; for (let i = 0; i < n; i++) { const a = i * 2.4, r = Math.sqrt((i + .5) / Math.max(12, n)) * .12, fall = sticks ? 0 : Math.max(0, s.since - .4 - i * .02); const e = TOUCH[wh]; gn.at(i, e[0] + r * Math.cos(a) + (sticks ? 0 : .1 * fall * (A.hash(i, 1, 3) - .5)), e[1] + r * Math.sin(a) * .8, e[2] + (sticks ? .055 - 1.8 * r * r : 0) - Math.min(e[2] - .02, .6 * fall * fall)); } gn.done(n);
         let m = 0, h = 0; if (sticks && W.sprouts) for (let i = 0; i < n; i++) { const L = s.lenOf(i); if (L <= 0) continue; const ph = tubePath(i, OV, n), N = Math.min(110, Math.ceil(L * 110)); for (let k = 0; k < N && m < 4200; k += n > 30 ? 2 : 1) { const e = ph(k / 110); tb.at(m++, e[0], e[1], e[2], 1); } const e = ph(Math.min(1, L)); hd.at(h++, e[0], e[1] - .004, e[2], 1); } tb.done(s.opened && !hid ? m : 0); hd.done(s.opened && !hid ? h : 0);
         const sd = s.seeds; OV.forEach((e, i) => { const f = clamp(sd - s.order[i], 0, 1); ov.at(i, e[0], e[1], e[2], [.022 + .010 * f, .018 + .006 * f, .030 + .010 * f], qo); ov.tint(i, A.css(A.mix([246, 246, 232], [150, 96, 44], f))); }); ov.done(s.opened && !hid ? OV.length : 0);
-        lens.visible = s.opened && !hid; const kk = Math.floor(s.ta * 6); if (s.opened && kk !== lk) { lk = kk; ls.paint('l' + kk, (x, W2, H2) => lensPic(x, W2, H2, s, A)); } void hid;
+        lens.visible = s.opened && !hid; const kk = Math.floor(s.ta * 6) + (s.landed ? 'y' : 'n') + s.tube.nSprouted; if (s.opened && kk !== lk) { lk = kk; ls.paint('l' + kk, (x, W2, H2) => lensPic(x, W2, H2, s, A)); } void hid;
       };
     }, { id: 'flower', focus: [0, 0, 1], radius: 2.2, light: [-.5, -.85, .75], env: .8, frame: [[-1.52, -.4, .05], [1.90, .4, 2.30]], frameN: [[-1.62, -.5, 0], [1.75, .5, 2.3]], view: { theta: -PI / 2 + .02, phi: .10 } });
     G.draw(g, S, sc, {}); const bx = brushAt(S.bk, S.brush); if (!S.landed) ring(g, S, bx, 'brush', { r: 13 });
@@ -998,7 +1000,7 @@
       { group: 'The net', when: is('pollinate'), items: [{ key: 'net', label: 'Share of the bed under it', min: 0, max: 1, step: 0.08333333333333333, unit: '', fmt: v => f0(v * 100) + ' %' }] },
       { group: 'The bed', when: is('pollinate'), items: [
         { key: 'plant', type: 'select', label: 'Plants', restructure: true, options: [{ value: 'bee', label: 'white and red clover' }, { value: 'grass', label: 'a wild grass' }, { value: 'mixed', label: 'half and half' }] },
-        { key: 'planting', type: 'select', label: 'Planted', restructure: true, options: [{ value: 'mixed', label: 'mixed' }, { value: 'clumps', label: 'in clumps' }] },
+        { key: 'planting', type: 'select', label: 'Planted', restructure: true, when: S => S.p.plant !== 'grass', options: [{ value: 'mixed', label: 'mixed' }, { value: 'clumps', label: 'in clumps' }] },
         { key: 'bees', label: 'Bees', min: 0, max: 40, step: 1, unit: '', fmt: f0 },
         { key: 'loyal', label: 'Bees keep to one kind of flower', min: 0, max: 1, step: 0.05, unit: '', when: S => S.p.plant === 'bee', fmt: v => f0(v * 100) + ' %' },
         { key: 'breeze', label: 'Wind', min: 0, max: 10, step: 0.5, unit: 'm/s', fmt: f1 }] },
