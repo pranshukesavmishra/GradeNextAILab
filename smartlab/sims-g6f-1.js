@@ -432,8 +432,8 @@
     { k: 'cycle', name: 'one sunspot cycle', dur: 5.5, dT: 0.07, col: '#FFD66B' },
     { k: 'nino', name: 'an El Niño', dur: 1, dT: 0.2, col: '#8FD4FA' },
     { k: 'tambora', name: 'Tambora, 1815', dur: 2, dT: 0.6, col: '#B0B8C8' },
-    { k: 'deglacial', name: 'the end of the last ice age', dur: 10000, dT: 6, col: '#9FE0B8' },
-    { k: 'petm', name: 'a hot spell 56 million years ago', dy: 16, dur: 5000, dT: 5, col: '#E8A0FF' },
+    { k: 'deglacial', name: 'the end of the last ice age', dy: -24, dur: 10000, dT: 6, col: '#9FE0B8' },
+    { k: 'petm', name: 'a hot spell 56 million years ago', dur: 5000, dT: 5, col: '#E8A0FF' },
     { k: 'now', name: 'since 1850', dur: 170, dT: 1.2, col: '#FF8A80' },
     { k: 'path', name: 'a 3 °C century ahead', dur: 100, dT: 3, col: '#FF6E6E' }
   ];
