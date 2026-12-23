@@ -543,12 +543,13 @@ describe("6D-3 The Weather Station — the lab as a student runs it", () => {
   });
 
   it("times the cup wheel for ten seconds at its own pace, one turn for each metre a second, and tells the wind only when the student has given a count", () => {
-    const W = engine.InsightLab.models["g6d-weather-station"] as unknown as { onDrag: (S: St, e: P) => void; measured: (S: St) => boolean };
+    const W = engine.InsightLab.models["g6d-weather-station"] as unknown as { onDrag: (S: St, e: P) => void; measured: (S: St) => boolean; sayCount: (S: St) => void }, press = (S: St) => W.onDrag(S, { id: "watch", phase: "start", x: 0, y: 0, dx: 0, dy: 0 });
     for (const u of [0, 1, 5, 15]) {
       const S = start({ setup: "wind", u }), go = (t0: number) => { for (let t = 0; t < t0 - 1e-9; t += 0.05) M.step(S, 0.05); }; go(3); expect(S.clock).toBe(0);
-      const a = S.spin as number; W.onDrag(S, { id: "watch", phase: "start", x: 0, y: 0, dx: 0, dy: 0 }); go(10.1); expect(S.clock).toBe(10); expect(S.turns as number).toBeCloseTo(u, 1); expect(((S.spin as number) - a) / 2 / Math.PI).toBeCloseTo(u * 1.01, 1);
-      expect(W.measured(S)).toBe(u === 0); S.p.mine = Math.max(1, u); expect(W.measured(S)).toBe(true);
-      W.onDrag(S, { id: "watch", phase: "start", x: 0, y: 0, dx: 0, dy: 0 }); expect(S.clock).toBe(0); expect(S.p.mine).toBe(0);                    // count again
+      const a = S.spin as number; press(S); go(10.1); expect(S.clock).toBe(10); expect(S.turns as number).toBeCloseTo(u, 1); expect(((S.spin as number) - a) / 2 / Math.PI).toBeCloseTo(u * 1.01, 1);
+      expect(W.measured(S)).toBe(false); S.mine = u + 3; W.sayCount(S); expect(W.measured(S)).toBe(false);                 // a first wrong count is not told the number
+      press(S); expect([S.clock, S.mine]).toEqual([0, 0]); go(10.1); S.mine = u + 3; W.sayCount(S); expect(W.measured(S)).toBe(true);                    // after a second try it is
+      M.setup(S); expect([S.tries, S.known]).toEqual([0, false]); go(1); press(S); go(10.1); S.mine = u; W.sayCount(S); expect(W.measured(S)).toBe(true);
     }
   });
 
