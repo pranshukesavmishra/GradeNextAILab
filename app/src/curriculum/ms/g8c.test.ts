@@ -618,6 +618,18 @@ describe("8C-3 — as a student plays it", () => {
     const B = start(lab, { ...lab.params, setup: "evidence" }); run(lab, B, 12); const nights = () => (B.gh as { nights: unknown[] }).nights.length, n0 = nights(); expect(n0).toBeGreaterThan(0); click(lab, B, "air8", "out"); run(lab, B, 12); expect(nights()).toBe(n0 + 1); click(lab, B, "cover", "mesh"); run(lab, B, 12); expect(nights()).toBeGreaterThanOrEqual(n0 + 1);
     const C = start(lab, { ...lab.params, setup: "map" }); run(lab, C, 16); const pins = (C.pins7 as unknown[]).length; expect(pins).toBeGreaterThan(8); click(lab, C, "sensor", "grav"); run(lab, C, 1); expect((C.pins7 as unknown[]).length).toBeGreaterThanOrEqual(pins);
   });
+  it("8C-3: the night's question tells what differs from the night before, and the ball at the centre weighs nothing", () => {
+    const lab = labOf("g8c-gravity-fields"), P = (lab.predict as unknown as Record<string, { ask: (s: State) => string; answer: (s: State) => string }>), S = start(lab, { ...lab.params, setup: "evidence" }); run(lab, S, 10);
+    expect(P.evidence.ask(S)).toMatch(/Ghost Club/); S.n08 = 2; S.l08 = { feet: false, air: "in", cover: "mesh", twin: false }; Object.assign(S.p, { cover: "mesh", air8: "out" });
+    expect(P.evidence.ask(S)).toBe("For night 3 you pump the air out of the case. The copper mesh stays in place. You now shut out two things at once. The needle will…");
+    S.l08 = { feet: false, air: "out", cover: "mesh", twin: false }; S.p.twin = true; expect(P.evidence.ask(S)).toMatch(/^For night 3 you hang a brass twin beside the needle\. The air pump and the copper mesh stay in place\. The needle/);
+    const B = start(lab, { ...lab.params, setup: "field", r6: 0, ball: 5 }); run(lab, B, 6); const R = (lab as unknown as { readouts: (s: State) => { label: string; value: string }[] }).readouts(B); expect(R.find((q) => q.label === "Pull on the ball")?.value).toMatch(/^0(\.0+)?$/);
+  });
+  it("8C-3: a mystery is judged by the sensor that feels it, whichever sensor is on", () => {
+    const lab = labOf("g8c-gravity-fields"), P = (lab.predict as unknown as Record<string, { answer: (s: State) => string }>), seen: Record<string, string> = {};
+    for (let n = 1; n <= 12; n++) for (const sensor of ["mag", "grav"]) { const S = start(lab, { ...lab.params, setup: "map", thing7: "mystery", plan7: "grid", sea7: n, sensor }), k = (S.sea as { thing: string }).thing; expect(P.map.answer(S), k + sensor + n).toBe({ ship: "two", ore: "one", cave: "dip" }[k]); seen[k] = k; }
+    expect(Object.keys(seen).length).toBeGreaterThan(1);
+  });
 });
 
 /* a release leaves this group out while any lab named in its title is still held */
