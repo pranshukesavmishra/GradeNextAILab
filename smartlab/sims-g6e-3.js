@@ -4,990 +4,1012 @@
    (E3.1 Courtship behavior; E3.2 Nesting and parental care; E3.3 Flower
     structures and pollen; E3.4 Pollination; E3.5 Seeds and dispersal)
 
-   Five field and bench experiments, each run, not told:
-     courtship — Andersson's (1982) long-tailed widowbirds in Kenya: four
-                 groups of nine males, tails cut, cut and glued back, left,
-                 or lengthened; females choose among the males they visit
-                 (choice ∝ e^{βL}), a kite takes males at a rate that grows
-                 with tail length and display; nests counted day by day.
-     care      — great tit broods in a nest box: each chick grows (logistic,
-                 18 days to ~20 g) on the caterpillars its parents can bring,
-                 shared by begging; heavier fledglings survive their first
-                 winter (Perrins 1965) — Lack's (1947) most productive clutch.
-     flower    — a lily and a grass floret, dissected in 3D; pollen grains
-                 under the microscope; Stokes' law for how fast each falls,
-                 and how far the wind carries it.
-     pollinate — honeybees working a meadow of buttercups and cranesbills:
-                 each bee an agent with its own flight, handling time,
-                 flower constancy and pollen carryover; ovules fertilised
-                 only by pollen from another plant of the same species.
-     seeds     — sycamore samaras and dandelion achenes in a turbulent wind
-                 (terminal speed from mass and area, a logarithmic wind
-                 profile, random gusts), acorns cached by jays, cherries
-                 carried in a thrush's gut.
-   Registration and every model load without a page (the tests run them in a
-   bare VM); only the drawing uses window.G6L, G6E, R3 and KITMS.
+   Be chosen, feed the young, make a seed, get the pollen moved, get the seed
+   away. Five places, one question: what helps a living thing leave young that
+   live? The model (first part) runs without a page: the tests load it in a
+   bare VM. The stages (second part) are drawn in GL3 with the plants, birds
+   and bees of a3-g6e-life.js.
    ============================================================ */
 (function (L) {
   'use strict';
-  const { clamp, TAU, Camera } = L;
-  const kit = () => window.KITMS, LF = () => window.G6L, ART = () => window.G6E;
-  function rng(seed) { let s = (seed >>> 0) || 1; return () => { s ^= s << 13; s ^= s >>> 17; s ^= s << 5; return ((s >>> 0) % 1000003 + 0.5) / 1000003.5; }; }
-  const G = 9.81, RHO_AIR = 1.2, MU_AIR = 1.81e-5;
+  const { TAU, Camera } = L;
+  const kit = () => window.KITMS, A3 = () => window.A3_6E, D3 = () => window.A3_6D;
+  const clamp = (v, a, b) => v < a ? a : v > b ? b : v, lerp = (a, b, t) => a + (b - a) * t;
 
   /* ============================================================
-     1. COURTSHIP — the widowbird experiment
-     Four groups of nine males (Andersson 1982: tails shortened to 14 cm,
-     cut and glued back, left alone, lengthened by 25 cm to ~75 cm). Each day
-     F/45 females arrive; each visits k living males at random and builds in
-     the territory of one, chosen with weight e^{β·L/50·(display/10)^0.3},
-     β = 2. Each day a male is taken by a kite with chance
-     h = 0.004 · risk · (display/10) · (L/50)^1.5. The four groups' nests per
-     male reproduce the paper's order and spread: shortened ≈ ⅓, controls ≈ 1,
-     lengthened ≈ 1.7.
+     6E-3  MAKING THE NEXT GENERATION — the model alone (no drawing).
+     Five experiments: courtship · care · flower · pollinate · seeds.
+     Numbers marked [S] have a source given beside them; numbers marked
+     [est.] are estimates, chosen so that the sourced results come out.
+     Plain functions, seeded chance only, no DOM.
      ============================================================ */
-  const WB = { per: 9, days: 45, beta: 2.0, h0: 0.004 };
-  const GROUPS = [{ g: 'short', name: 'shortened' }, { g: 'ctrl1', name: 'cut and glued back' }, { g: 'ctrl2', name: 'untouched' }, { g: 'long', name: 'lengthened' }];
-  const tailOf = (p, g) => g === 'short' ? p.shortTo : g === 'long' ? 50 + p.add : 50;
-  function attract(p, L) { return Math.exp(WB.beta * L / 50 * Math.pow(p.display / 10, 0.3)); }
-  function hazard(p, L) { return WB.h0 * p.risk * (p.display / 10) * Math.pow(L / 50, 3); }
-  function courtSeason(p, seed) {
-    const r = rng(seed * 7919 + 17), males = [];
-    GROUPS.forEach(({ g }) => { for (let k = 0; k < WB.per; k++) males.push({ g, L: tailOf(p, g) + (g === 'ctrl2' ? (r() - 0.5) * 8 : (r() - 0.5) * 3), alive: true, died: -1, nests: [] }); });
-    const daily = [];
-    for (let d = 0; d < WB.days; d++) {
-      males.forEach(m => { if (m.alive && r() < hazard(p, m.L)) { m.alive = false; m.died = d; } });
-      const arr = p.females / WB.days, n = Math.floor(arr) + (r() < arr % 1 ? 1 : 0);
-      for (let f = 0; f < n; f++) {
-        const alive = males.filter(m => m.alive); if (!alive.length) break;
-        const set = []; for (let k = 0; k < Math.round(p.choosy); k++) set.push(alive[Math.floor(r() * alive.length)]);
-        const w = set.map(m => attract(p, m.L)), ws = w.reduce((a, b) => a + b, 0); let u = r() * ws;
-        for (let i = 0; i < set.length; i++) { u -= w[i]; if (u <= 0) { set[i].nests.push(d); break; } }
+  const M3 = (function () {
+    'use strict';
+    const G = 9.81, RHO = 1.2, TAU = Math.PI * 2;
+    const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+    const num = (v, d) => (v === undefined || v === null || !isFinite(v)) ? d : +v;
+    /* seeded chance (mulberry32): neighbouring seeds give unrelated streams */
+    function rng(seed) {
+      let a = (Math.imul((seed | 0) + 0x9E37, 0x85EBCA6B) ^ 0x5bd1e995) >>> 0;
+      return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+    }
+    const gauss = r => Math.sqrt(-2 * Math.log(1 - r())) * Math.cos(TAU * r());
+    function memo(max, keyOf, fn) {
+      const c = new Map();
+      return p => { const k = keyOf(p); if (c.has(k)) return c.get(k); const v = fn(p); if (c.size >= max) c.delete(c.keys().next().value); c.set(k, v); return v; };
+    }
+  
+    /* ============================================================
+       1. COURTSHIP — long-tailed widowbird, Kenya
+       [S] Andersson 1982, Nature 299:818. 36 males in four groups of nine.
+           New nests per male after the change: shortened 0.45, cut and glued
+           back 0.45, untouched 0.9, lengthened 1.9 (read from the redrawn
+           figure in J. P. Gibson's NSTA case study "Exaggerated Traits and
+           Breeding Success in Widowbirds"). Only the lengthened group differs
+           clearly from the rest.
+       [S] Male tail about half a metre; he displays 0.5 to 2 m above his patch;
+           Andersson lengthened tails by 20 to 30 cm (Wikipedia, "Long-tailed
+           widowbird").
+       [est.] The geometry of being seen, how choosy she is, and every number
+           about the kite. No source gives a death rate by tail length (in a
+           relative, Jackson's widowbird, hunting birds often disturbed the
+           displays but no catch was recorded: Condor 96:1). The kite stands
+           for "hunting birds see him too".
+       ============================================================ */
+    const WB = { days: 45, females: 8, R: 160, pick: 5.5, first: 0.3, h50: 0.0045, hPow: 3, attackPerCatch: 3, winter: 0.55 };
+    /* Seen from how far? Geometry only [est.]: he and his arched tail make a
+       silhouette S = 0.10 m + 0.6 of the tail; he bobs between 0.5 and 2 m above
+       the ground and the grass hides what is below its top; a bird notices a
+       moving black shape about 0.2 degrees high. Metres. */
+    function seenFrom(tailCm, grass) {
+      const S = 0.10 + 0.6 * clamp(num(tailCm, 50), 0, 200) / 100, g = clamp(num(grass, 0.5), 0, 3);
+      const F = u => u <= 0 ? 0 : u <= S ? u * u / 2 : S * S / 2 + S * (u - S);
+      const shown = (F(2 + S - g) - F(0.5 + S - g)) / 1.5;          // average height that shows, m
+      return shown / Math.tan(0.2 * Math.PI / 180);
+    }
+    /* She compares the males she visits; the one who shows the most is the likelier choice */
+    const pull = (tail, grass) => Math.pow(seenFrom(tail, grass) / seenFrom(50, 0.5), WB.pick);
+    /* chance a day that a kite takes him */
+    const danger = (tail, grass, kites) => Math.min(0.3, WB.h50 * num(kites, 0) * Math.pow(seenFrom(tail, grass) / seenFrom(50, 0.5), WB.hPow));
+  
+    function runSeason(T, nF, k, kites, grass, seed, rec) {
+      const n = T.length, D = WB.days, r = rng(seed), w = T.map(t => pull(t, grass)), died = new Array(n).fill(Infinity), nests = new Array(n).fill(0);
+      if (kites > 0) for (let m = 0; m < n; m++) {
+        const rm = rng(seed * 31 + m * 977 + 5), h = danger(T[m], grass, kites);
+        for (let d = 1; d <= D; d++) {
+          const u = rm(), v = rm();
+          if (u < h * WB.attackPerCatch) {                             // she stoops; one stoop in three catches
+            const caught = v < 1 / WB.attackPerCatch;
+            if (rec) rec.kiteDays.push({ day: d - 0.5, male: m, caught });
+            if (caught) { died[m] = d - 0.5; break; }
+          }
+        }
       }
-      daily.push(GROUPS.map(({ g }) => { const ms = males.filter(m => m.g === g); return [ms.reduce((s, m) => s + m.nests.length, 0) / ms.length, ms.filter(m => m.alive).length]; }));
-    }
-    return { males, daily };
-  }
-  const CCACHE = {};
-  function courtExpected(p, n) {
-    const key = [p.shortTo, p.add, p.risk, p.display, p.choosy, p.females, n].join('|');
-    if (CCACHE[key]) return CCACHE[key];
-    const acc = GROUPS.map(() => ({ nests: 0, alive: 0 }));
-    for (let s = 1; s <= n; s++) { const R = courtSeason(p, 1000 + s), last = R.daily[R.daily.length - 1]; last.forEach((v, i) => { acc[i].nests += v[0] / n; acc[i].alive += v[1] / WB.per / n; }); }
-    const ks = Object.keys(CCACHE); if (ks.length > 40) delete CCACHE[ks[0]];
-    return (CCACHE[key] = acc);
-  }
-  /* one male of tail L among ordinary males: nests this season plus, if he lives, next season's — computed, not simulated */
-  function tailFitness(p, L) {
-    const N = 4 * WB.per, k = Math.round(p.choosy), pin = 1 - Math.pow(1 - 1 / N, k), w = attract(p, L), wb = attract(p, 50), h = hazard(p, L);
-    let nests = 0, S = 1; for (let d = 0; d < WB.days; d++) { S *= 1 - h; nests += p.females / WB.days * pin * w / (w + (k - 1) * wb) * S; }
-    const overWinter = 0.55;
-    return { nests, survive: S, total: nests * (1 + S * overWinter) };
-  }
-
-  /* ============================================================
-     2. CARE — a great tit brood, chick by chick
-     Caterpillars the pair can bring in a day: D = 430 f/(f + 0.5), f the
-     caterpillar supply (1 = an ordinary Wytham Wood spring); a lone parent
-     brings 60 % of a pair's. A chick needs 60 caterpillars a day when grown,
-     less while small; the day's catch is shared by begging (∝ mass), no chick
-     taking more than it needs. Growth: dm/dt = 0.42 m (1 − m/20.5) q, q the
-     share of its need it got; starved for four days, it dies. Chance of
-     surviving the first year: 0.32/(1 + e^{−(m − 17.8)/0.8}) — heavier
-     fledglings survive, as Perrins (1965) found. Lack's clutch: the number of
-     eggs that raises the most young that live.
-     ============================================================ */
-  const TIT = { need: 60, mmax: 20.5, m0: 1.4, r: 0.42, days: 18 };
-  const delivery = (f, parents) => 430 * f / (f + 0.5) * (parents === 2 ? 1 : 0.6);
-  const recruitP = m => 0.32 / (1 + Math.exp(-(m - 17.8) / 0.8));
-  function brood(n, f, parents) {
-    const ch = []; for (let i = 0; i < n; i++) ch.push({ m: TIT.m0 * (1 - 0.03 * i), alive: true, hunger: 0, hist: [TIT.m0 * (1 - 0.03 * i)], q: [] });
-    const D = delivery(f, parents), need = c => TIT.need * Math.min(1, 0.15 + c.m / TIT.mmax);
-    for (let day = 0; day < TIT.days; day++) {
-      const alive = ch.filter(c => c.alive), got = new Map(); let left = D, open = alive.slice();
-      for (let it = 0; it < 6 && open.length && left > 1e-9; it++) {
-        const ws = open.reduce((s, c) => s + c.m, 0), nxt = []; let used = 0;
-        open.forEach(c => { const want = need(c) - (got.get(c) || 0), give = Math.min(want, left * c.m / ws); got.set(c, (got.get(c) || 0) + give); used += give; if (give < want - 1e-9) nxt.push(c); });
-        left -= used; open = nxt;
+      for (let f = 0; f < nF; f++) {
+        const start = 1 + (f + r()) / nF * (D - 6), gap = Math.min(0.6, 3.5 / k), seen = [], ev = [];
+        let first = -1;
+        for (let j = 0; j < k; j++) {
+          const day = start + j * gap; let live = 0; for (let m = 0; m < n; m++) if (died[m] > day) live++;
+          const u = r(); if (!live) continue;
+          let q = Math.floor(u * live), m = 0; for (; m < n; m++) if (died[m] > day && q-- === 0) break;
+          if (first < 0) first = m;
+          if (seen.indexOf(m) < 0) seen.push(m);
+          if (rec) ev.push({ day, male: m, seen: true, stays: false });
+        }
+        const dayC = start + k * gap, quick = r() < WB.first, u = r(), look = r();   // three draws whatever happens, so seasons compare fairly
+        let c = -1; const cand = seen.filter(m => died[m] > dayC);
+        if (quick && died[first] > dayC) c = first;
+        else if (cand.length) { let s = 0; for (const m of cand) s += w[m]; let x = u * s; c = cand[cand.length - 1]; for (const m of cand) { x -= w[m]; if (x <= 0) { c = m; break; } } }
+        else { const live = []; for (let m = 0; m < n; m++) if (died[m] > dayC) live.push(m); if (live.length) c = live[Math.floor(u * live.length)]; }
+        if (c >= 0) { nests[c]++; }
+        if (rec) {
+          let z = look;                                                 // males she did not choose may simply not have been noticed
+          ev.forEach(e => { z = (z * 7.13 + 0.37) % 1; if (e.male !== c) e.seen = z < clamp(seenFrom(T[e.male], grass) / WB.R, 0.05, 1); });
+          if (c >= 0) { ev.push({ day: dayC, male: c, seen: true, stays: true }); rec.stay.push({ day: dayC, male: c }); }
+          rec.females.push({ events: ev, chose: c });
+        }
       }
-      ch.forEach(c => {
-        if (!c.alive) { c.hist.push(null); c.q.push(0); return; }
-        const q = (got.get(c) || 0) / need(c);
-        c.m += TIT.r * c.m * (1 - c.m / TIT.mmax) * q - (q < 0.5 ? (0.5 - q) * 0.12 * c.m : 0);
-        c.hunger = q < 0.3 ? c.hunger + 1 : Math.max(0, c.hunger - 1);
-        if (c.hunger >= 4 || c.m < 0.6) c.alive = false;
-        c.hist.push(c.alive ? c.m : null); c.q.push(q);
-      });
+      return { nests, died };
     }
-    const fl = ch.filter(c => c.alive);
-    return { chicks: ch, D, fledged: fl.length, mean: fl.length ? fl.reduce((s, c) => s + c.m, 0) / fl.length : 0, recruits: fl.reduce((s, c) => s + recruitP(c.m), 0) };
-  }
-  function lackCurve(f, parents) { const out = []; for (let n = 1; n <= 16; n++) out.push([n, brood(n, f, parents).recruits]); return out; }
-  const bestClutch = (f, parents) => lackCurve(f, parents).reduce((b, q) => q[1] > b[1] ? q : b, [0, -1])[0];
-
-  /* ============================================================
-     3. POLLEN — Stokes' law. A grain falling through still air reaches
-     v = (ρ_p − ρ_air) g d² / (18 μ) within a millisecond (Re ≪ 1); released
-     at height H in a wind U it lands about H·U/v downwind.
-     ============================================================ */
-  const POLLEN = {
-    lily: { name: 'lily (insects)', d: 70, rho: 1100, carrier: 'insects', note: 'big, oily and sticky' },
-    sun: { name: 'sunflower (insects)', d: 30, rho: 1300, carrier: 'insects', note: 'spiny, clumps on hairs' },
-    grass: { name: 'grass (wind)', d: 35, rho: 1000, carrier: 'wind', note: 'smooth, dry, one pore' },
-    pine: { name: 'pine (wind)', d: 60, rho: 450, carrier: 'wind', note: 'two air sacs' },
-    rag: { name: 'ragweed (wind)', d: 20, rho: 1300, carrier: 'wind', note: 'small: the hay-fever grain' }
-  };
-  const settle = k => (POLLEN[k].rho - RHO_AIR) * G * Math.pow(POLLEN[k].d * 1e-6, 2) / (18 * MU_AIR);
-  const reynolds = k => RHO_AIR * settle(k) * POLLEN[k].d * 1e-6 / MU_AIR;
-  const carried = (k, H, U) => H * U / settle(k);
-  const PARTS = {
-    lily: [['tepals', 6, 'three petals and three sepals, alike'], ['stamens', 6, 'filament and anther'], ['carpels', 3, 'fused into one pistil'], ['ovules', 180, 'in three chambers']],
-    grass: [['petals', 0, 'none: no insect to attract'], ['stamens', 3, 'anthers hang outside'], ['stigmas', 2, 'feathery, to comb the air'], ['ovules', 1, 'one seed, the grain']]
-  };
-
-  /* ============================================================
-     4. POLLINATION — agents in a meadow
-     Flowers on a 12 × 9 m patch, two species (buttercup A, cranesbill B).
-     A honeybee flies at 3 m/s and spends 4 s on a flower (about 10 flowers
-     a minute). It next goes to a flower within 3 m it has not just visited,
-     the nearer the likelier, of the same species with chance `constancy`.
-     On each flower it leaves a fraction d of every packet of pollen it
-     carries (carryover: a grain from one flower reaches the next few) and
-     picks up 200 grains × what the anthers still hold. Each flower has 12
-     ovules, self-incompatible: only pollen from another plant of its own
-     species fertilises, ovules = 12(1 − e^{−g/12}) for g such grains.
-     With the wind instead, each flower catches pollen in proportion to how
-     many flowers of its species stand within 4 m.
-     ============================================================ */
-  const MW = { W: 12, H: 9, speed: 3, handle: 4, ovules: 30, pick: 25, eff: 0.15 };
-  function meadowStart(p) {
-    const r = rng(31 + p.seed * 101), fl = [], n = Math.round(p.nFlowers);
-    for (let i = 0; i < n; i++) fl.push({ x: 0.4 + r() * (MW.W - 0.8), y: 0.4 + r() * (MW.H - 0.8), sp: r() < p.fracB ? 'B' : 'A', anther: 1, out: 0, het: 0, self: 0, visits: 0, rot: r() * TAU });
-    const bees = [];
-    const nb = Math.round(p.bees * (p.pesticide ? 0.5 : 1));
-    for (let b = 0; b < nb; b++) { const f = Math.floor(r() * n); bees.push({ x: fl[f].x, y: fl[f].y, at: f, tgt: f, hold: r() * MW.handle, load: [], recent: [f], ang: 0 }); }
-    return { fl, bees, r, t: 0, visits: 0, deposited: 0, wasted: 0 };
-  }
-  function pickNext(M, b, p) {
-    const fl = M.fl, cur = fl[b.at], r = M.r, cand = [];
-    const want = r() < p.constancy ? cur.sp : null;
-    for (let i = 0; i < fl.length; i++) {
-      if (b.recent.indexOf(i) >= 0) continue;
-      const d = Math.hypot(fl[i].x - cur.x, fl[i].y - cur.y); if (d > 3) continue;
-      if (want && fl[i].sp !== want) continue;
-      cand.push([i, Math.exp(-d / 1.2)]);
+    const courtP = p => { p = p || {}; return { T: [num(p.tail, 50), num(p.nb1, 25), num(p.nb2, 50)].map(t => clamp(t, 5, 120)), k: Math.round(clamp(num(p.visits, 4), 1, 10)), kites: clamp(num(p.kites, 0), 0, 3), grass: clamp(num(p.grass, 0.5), 0, 1.5), seed: Math.round(num(p.seed, 1)) }; };
+    /* one season to watch. Male 0 is yours, 1 and 2 the neighbours */
+    function season(p) {
+      const q = courtP(p), rec = { females: [], kiteDays: [], stay: [] };
+      const R = runSeason(q.T, WB.females, q.k, q.kites, q.grass, q.seed * 101 + 7, rec), nests = [[], [], []], alive = [[], [], []];
+      for (let d = 0; d <= WB.days; d++) for (let m = 0; m < 3; m++) { nests[m].push(rec.stay.filter(s => s.male === m && s.day <= d).length); alive[m].push(R.died[m] > d); }
+      rec.kiteDays.sort((a, b) => a.day - b.day);
+      return { days: WB.days, tails: q.T, females: rec.females, nests, alive, diedOn: R.died, kiteDays: rec.kiteDays, seenFrom: q.T.map(t => seenFrom(t, q.grass)) };
     }
-    if (!cand.length) { for (let i = 0; i < fl.length; i++) if (b.recent.indexOf(i) < 0 && (!want || fl[i].sp === want)) cand.push([i, Math.exp(-Math.hypot(fl[i].x - cur.x, fl[i].y - cur.y) / 2)]); }
-    if (!cand.length) return Math.floor(r() * fl.length);
-    let u = r() * cand.reduce((s, c) => s + c[1], 0);
-    for (const c of cand) { u -= c[1]; if (u <= 0) return c[0]; }
-    return cand[cand.length - 1][0];
-  }
-  function visit(M, b, p) {
-    const f = M.fl[b.at];
-    f.visits++; M.visits++;
-    // leave a fraction of every packet on the stigma
-    b.load.forEach(pk => {
-      const g = pk.n * p.carry; pk.n -= g;
-      if (pk.sp !== f.sp) { f.het += g; M.wasted += g; }
-      else if (pk.from === b.at) f.self += g;
-      else { f.out += g; M.deposited += g; }
+    /* the mean of many seasons: what the answer is judged by, never one lucky season */
+    const expected = memo(400, p => { const q = courtP(p); return [q.T, q.k, q.kites, q.grass].join('|'); }, p => {
+      const q = courtP(p), N = 1500, nests = [0, 0, 0];
+      for (let s = 0; s < N; s++) { const R = runSeason(q.T, WB.females, q.k, q.kites, q.grass, 50000 + s, null); for (let m = 0; m < 3; m++) nests[m] += R.nests[m] / N; }
+      const survive = q.T.map(t => Math.pow(1 - danger(t, q.grass, q.kites), WB.days));
+      return { nests, survive, twoSeasons: nests.map((n, m) => n * (1 + survive[m] * WB.winter)) };   // [est.] 0.55 live from one season to the next
     });
-    b.load = b.load.filter(pk => pk.n > 0.5);
-    // pick up from the anthers
-    const take = MW.pick * f.anther; f.anther *= 0.85;
-    b.load.push({ from: b.at, sp: f.sp, n: take });
-    b.recent.push(b.at); if (b.recent.length > 5) b.recent.shift();
-  }
-  function meadowStep(M, dt, p) {
-    if (p.mode === 'wind') {
-      // wind: every flower sheds into the air; each catches from its own kind nearby
-      M.fl.forEach(f => {
-        let near = 0; M.fl.forEach(g => { if (g !== f && g.sp === f.sp && Math.hypot(g.x - f.x, g.y - f.y) < 4) near += g.anther; });
-        const gin = 0.001 * near * dt; f.out += gin; M.deposited += gin; f.anther = Math.max(0.05, f.anther - 0.00002 * dt);
-      });
-      M.t += dt; return;
+    /* the tail with the most nests this season (two: true, over two seasons) */
+    function bestTail(p) {
+      let b = 10, v = -1;
+      for (let t = 10; t <= 100; t += 5) { const E = expected(Object.assign({}, p, { tail: t })), x = p && p.two ? E.twoSeasons[0] : E.nests[0]; if (x > v * 1.005) { v = x; b = t; } }
+      return b;
     }
-    let left = dt;
-    while (left > 1e-9) {
-      const h = Math.min(0.5, left);
-      M.bees.forEach(b => {
-        if (b.hold > 0) { b.hold -= h; if (b.hold <= 0) { b.tgt = pickNext(M, b, p); } return; }
-        const t = M.fl[b.tgt], dx = t.x - b.x, dy = t.y - b.y, d = Math.hypot(dx, dy), step = MW.speed * h;
-        if (d > 1e-6) b.ang = Math.atan2(dy, dx);
-        if (d <= step) { b.x = t.x; b.y = t.y; b.at = b.tgt; visit(M, b, p); b.hold = MW.handle; }
-        else { b.x += dx / d * step; b.y += dy / d * step; }
-      });
-      left -= h; M.t += h;
+    function moreOrFewer(p) {
+      const a = expected(Object.assign({}, p, { tail: num(p.from, 50) })).nests[0], b = expected(Object.assign({}, p, { tail: num(p.to, p.tail) })).nests[0];
+      if (b < 0.2) return 'none';
+      return Math.abs(b - a) < 0.07 * Math.max(a, b) ? 'same' : b > a ? 'more' : 'fewer';
     }
-  }
-  const fert = g => MW.ovules * (1 - Math.exp(-MW.eff * g / MW.ovules));
-  function seedSet(M, sp) { const fs = M.fl.filter(f => f.sp === sp); return fs.length ? fs.reduce((s, f) => s + fert(f.out), 0) / (fs.length * MW.ovules) : 0; }
-  const MCACHE = {};
-  function meadowRun(p, secs) {
-    const key = [p.bees, p.constancy, p.fracB, p.nFlowers, p.carry, p.mode, p.pesticide, p.seed, secs].join('|');
-    if (MCACHE[key]) return MCACHE[key];
-    const M = meadowStart(p); meadowStep(M, secs, p);
-    const out = { A: seedSet(M, 'A'), B: seedSet(M, 'B'), visits: M.visits, het: M.wasted / Math.max(1, M.wasted + M.deposited) };
-    const ks = Object.keys(MCACHE); if (ks.length > 80) delete MCACHE[ks[0]];
-    return (MCACHE[key] = out);
-  }
+    /* Andersson's own design: four groups of nine, 33 new nests, no kite */
+    const andersson = memo(8, o => [num(o.cut, 14), num(o.add, 25), num(o.visits, 4)].join('|'), o => {
+      const T = []; [num(o.cut, 14), 50, 50, 50 + num(o.add, 25)].forEach(t => { for (let i = 0; i < 9; i++) T.push(t); });
+      const N = 400, g = [0, 0, 0, 0];
+      for (let s = 0; s < N; s++) runSeason(T, 33, Math.round(num(o.visits, 4)), 0, 0.5, 9000 + s, null).nests.forEach((x, i) => { g[Math.floor(i / 9)] += x / 9 / N; });
+      return { shortened: g[0], glued: g[1], untouched: g[2], lengthened: g[3], measured: { shortened: 0.45, glued: 0.45, untouched: 0.9, lengthened: 1.9 } };
+    });
+  
+    /* ============================================================
+       2. CARE — great tit, two nest boxes
+       [S] Eggs: mean clutch 8.53 in Wytham Wood (Boyce & Perrins 1987, Ecology
+           68:142; the clutch that gave most young there was 12, but good pairs
+           lay more: Pettifor, Perrins & McCleery 1988, Nature 336:160 added and
+           removed chicks for nine years, and each pair did best with the number
+           it had laid itself).
+       [S] Feeding visits an hour, both parents = 7.6 + 1.0 × chicks (Barba et al.
+           2009, Bird Study: 229 nests); one caterpillar a visit; parents feed
+           from sunrise to near sunset, 15 h [est.].
+       [S] 1.7 g at hatching, full mass by day 13 to 14, about 20 g the top
+           (Orell 1983, Ornis Fennica); an adult is about 18 g.
+       [S] Chicks in larger broods are lighter, most of all when food is short
+           (Klomp 1970, Ardea 58, after Perrins 1965). With the father gone the
+           chicks are lighter (Oecologia 2005, s00442-005-0088-2).
+       [S] Heavier chicks are likelier to live to breed: Monrós et al. 2002, Oikos
+           99:481, logit = −4.01 + 0.14 × grams; about 15 % live a year (PMC4930993).
+           In "poor" years mass matters much, in "good" years hardly (Blakey &
+           Perrins 1999, cited there). winter: 'mild' uses Monrós's slope; the
+           ordinary (hard) winter is steeper [est.].
+       [est.] food share of one parent 0.6, catch against food supply, a full
+           chick's 32 caterpillars a day, and all of the cold-egg numbers.
+       ============================================================ */
+    const TIT = { eggDays: 13, days: 20, top: 20, m0: 1.7, r: 0.42, full: 32, hours: 15, hatch: 0.94 };
+    const careP = p => { p = p || {}; return { n: Math.round(clamp(num(p.eggs, 9), 1, 15)), food: clamp(num(p.food, 1), 0.2, 2), parents: num(p.parents, 2) >= 2 ? 2 : 1, lining: clamp(num(p.lining, 4), 0, 6), night: clamp(num(p.night, 8), -5, 15), winter: p.winter === 'mild' ? 'mild' : 'hard', seed: Math.round(num(p.seed, 1)) }; };
+    /* most caterpillars the parents can bring in a day for k chicks; with fewer than nine they
+       could bring as much as for nine, but are not asked to [est.] */
+    const canBring = (k, food, parents) => k <= 0 ? 0 : TIT.hours * (7.6 + Math.max(k, 9)) * 1.5 * food / (food + 0.5) * (parents === 2 ? 1 : 0.6);
+    /* what one chick of m grams wants in a day */
+    const wants = m => TIT.full * Math.pow(m / TIT.top, 0.75);
+    /* Can she keep the eggs warm? The nest holds 33 °C above the night air bare,
+       4 °C more for each cm of lining; below about 33 °C an egg does not hatch [est.] */
+    const eggTemp = (lining, night) => Math.min(37.5, night + 33 + 4 * lining);
+    const hatchChance = (lining, night) => TIT.hatch / (1 + Math.exp(-(eggTemp(lining, night) - 32.5) / 0.8));
+    function liveChance(m, winter) {
+      if (!(m > 0)) return 0;
+      return winter === 'mild' ? 1 / (1 + Math.exp(4.01 - 0.14 * m)) : 0.32 / (1 + Math.exp(-(m - 18) * 0.8));
+    }
+    /* h chicks from hatching (day 0) to the day they fly (day 19) */
+    function raise(h, food, parents) {
+      const mass = [], fed = [], m = [], live = [], hungry = [], brought = [];
+      for (let i = 0; i < h; i++) { m.push(TIT.m0 * (1 - 0.018 * i)); live.push(true); hungry.push(0); }   // later eggs hatch a little later
+      for (let d = 0; d < TIT.days; d++) {
+        mass.push(m.map((x, i) => live[i] ? x : null));
+        const got = new Array(h).fill(0), k = live.filter(Boolean).length; let left = canBring(k, food, parents), sum = 0;
+        let open = []; for (let i = 0; i < h; i++) if (live[i]) open.push(i);
+        while (open.length && left > 1e-9) {                              // bigger chicks beg harder; a full chick closes its beak and the rest is shared
+          let ws = 0; for (const i of open) ws += Math.pow(m[i], 1.3);
+          const next = []; let used = 0;
+          for (const i of open) { const w = wants(m[i]) - got[i], g = left * Math.pow(m[i], 1.3) / ws; if (g >= w) { got[i] += w; used += w; } else { got[i] += g; used += g; next.push(i); } }
+          left -= used; if (next.length === open.length) break; open = next;
+        }
+        for (let i = 0; i < h; i++) sum += got[i];
+        brought.push(sum); fed.push(got.map((g, i) => live[i] ? g : null));
+        for (let i = 0; i < h; i++) if (live[i]) {
+          const s = Math.min(1, got[i] / wants(m[i]));
+          m[i] += Math.max(-0.08 * m[i], TIT.r * m[i] * (1 - m[i] / (TIT.top * Math.max(s, 0.05))));
+          hungry[i] = s < 0.62 ? hungry[i] + 1 : 0;
+        }
+        /* after three days on much too little, the weakest chick is lost, at most one a day; the rest then get more [est.] */
+        let weak = -1; for (let i = 0; i < h; i++) if (live[i] && hungry[i] >= 3 && (weak < 0 || m[i] <= m[weak])) weak = i;
+        if (weak >= 0 && d < TIT.days - 1) live[weak] = false;
+      }
+      return { mass, fed, brought, flew: live, last: mass[TIT.days - 1].map((x, i) => live[i] ? x : null) };
+    }
+    const RAISED = new Map();
+    function raised(h, food, parents) { const k = h + '|' + food + '|' + parents; if (!RAISED.has(k)) { if (RAISED.size > 300) RAISED.clear(); RAISED.set(k, raise(h, food, parents)); } return RAISED.get(k); }
+    function liveSum(h, q) { return h ? raised(h, q.food, q.parents).last.reduce((s, m) => s + (m ? liveChance(m, q.winter) : 0), 0) : 0; }
+    /* birds alive next spring, on average: over every number that may hatch */
+    function aliveMean(p) {
+      const q = careP(p), c = hatchChance(q.lining, q.night); let s = 0, pr = Math.pow(1 - c, q.n);
+      for (let h = 0; h <= q.n; h++) { s += pr * liveSum(h, q); if (c < 1) pr *= (q.n - h) / (h + 1) * c / (1 - c); }
+      return s;
+    }
+    function brood(p) {
+      const q = careP(p), c = hatchChance(q.lining, q.night), r = rng(q.seed * 7919 + 13), hatched = [], id = [];
+      const hu = [], wu = []; for (let i = 0; i < 15; i++) { hu.push(r()); wu.push(r()); }
+      for (let i = 0; i < q.n; i++) { hatched.push(hu[i] < c); if (hatched[i]) id.push(i); }
+      const h = id.length, R = raised(h, q.food, q.parents);
+      const spread = row => { const o = new Array(q.n).fill(null); id.forEach((e, j) => { o[e] = row[j]; }); return o; };
+      const mass = R.mass.map(spread), fed = R.fed.map(spread), fledgeMass = spread(R.last), fledged = fledgeMass.map(m => m !== null);
+      const chance = fledgeMass.map(m => m === null ? 0 : liveChance(m, q.winter)), alive = chance.map((x, i) => wu[i] < x);
+      const flew = R.last.filter(m => m !== null);
+      return {
+        eggs: q.n, eggDays: TIT.eggDays, days: TIT.days, eggTemp: eggTemp(q.lining, q.night), hatchChance: c, hatched, nHatched: h,
+        mass, fed, brought: R.brought, fledged, nFledged: flew.length, fledgeMass, meanMass: flew.length ? flew.reduce((a, b) => a + b, 0) / flew.length : 0,
+        chance, springAlive: { expected: aliveMean(p), draw: alive.filter(Boolean).length, who: alive },
+        perChick: day => { const d = Math.round(clamp(day, 0, TIT.days - 1)), g = R.fed[d].filter(x => x !== null); return g.length ? g.reduce((a, b) => a + b, 0) / g.length : 0; }
+      };
+    }
+    function moreAlive(A, B) { const a = aliveMean(A), b = aliveMean(B), top = Math.max(a, b); return top < 0.05 || Math.abs(a - b) < 0.08 * top ? 'same' : a > b ? 'A' : 'B'; }
+    function clutchCurve(p) { const o = []; for (let n = 1; n <= 15; n++) o.push([n, aliveMean(Object.assign({}, p, { eggs: n }))]); return o; }
+    const bestClutch = p => clutchCurve(p).reduce((b, c) => c[1] > b[1] ? c : b, [0, -1])[0];
+  
+    /* ============================================================
+       3. FLOWER — white trumpet lily (Lilium longiflorum), and a grass
+       [S] Janson 1992, Wageningen thesis (edepot.wur.nl/201610): pillar (style)
+           about 9 cm, seed chamber (ovary) 4 to 5 cm; after a slow start of 6 h
+           (longest tube 1 mm, about half the grains do not sprout) tubes grow
+           2.4 mm an hour; they reach the end of the pillar in 2 days, more slowly
+           in the chamber, the first ovules on day 3 to 4; 70 to 78 % of ovules get
+           a tube. Amaki & Yamamoto 1988 estimated 5 mm an hour.
+           Removing the petals did not change the share of seeds.
+       [S] Grain 98 × 64 µm (thesis, Universitas Gadjah Mada).
+       [est.] 30 ovules are drawn; a real lily chamber holds many more. Speed in
+           the chamber 1 mm/h. All grass numbers (one ovule, two feathery tips,
+           tube 3 mm at 4 mm/h, grain 35 µm). Pollen of another kind never sprouts
+           here; in real life some does and stops on the way. A pillar with its tip
+           cut off can still take 1 to 11 % (Janson): the model says none.
+       ============================================================ */
+    const LILY = { pillar: 90, chamber: 45, grain: 0.098, speed: 2.4, speedLow: 1.0, slow: 6, ovules: 30, petals: 6, stamens: 6, sprout: 0.5, joins: 0.75 };
+    const GRASS = { pillar: 2, chamber: 1, grain: 0.035, speed: 4, speedLow: 4, slow: 0.2, ovules: 1, petals: 0, stamens: 3, sprout: 0.6, joins: 0.95 };
+    const timesOwnLength = f => { const F = f === 'grass' ? GRASS : LILY; return (F.pillar + F.chamber / 2) / F.grain; };
+    function tube(p) {
+      p = p || {};
+      const kind = p.flower === 'grass' ? 'grass' : 'lily', F = kind === 'grass' ? GRASS : LILY, n = Math.round(clamp(num(p.grains, 40), 0, 100));
+      const off = p.plucked || {}, noTip = p.tip === true || p.tipPlucked === true || off.tip === true, where = p.where || 'tip';
+      const gone = (where === 'petal' && (off.petals || kind === 'grass')) || (where === 'stamen' && off.stamens);
+      const sticks = n > 0 && where === 'tip' && !noTip, sprouts = sticks && (p.pollen || 'same') !== 'other', r = rng(num(p.seed, 1) * 53 + 11), grains = [];
+      for (let i = 0; i < n; i++) {
+        const a = r(), b = r(), c = r(), d = r();                        // the same four draws for each grain whatever is chosen
+        grains.push({ sprouted: sprouts && (i === 0 || a < F.sprout), start: F.slow * (0.15 + 0.35 * b), v: F.speed * (1 - 0.25 * c * c), u: d, ovule: -1, goal: F.pillar + F.chamber, arrive: Infinity });
+      }
+      /* ovules from the top down; early tubes pass the first ones, so each tube bends to a free ovule at random */
+      const depth = [], ready = [], free = [];
+      for (let k = 0; k < F.ovules; k++) { depth.push(F.pillar + F.chamber * (F.ovules === 1 ? 0.5 : 0.12 + 0.8 * k / (F.ovules - 1))); ready.push(r() < F.joins || F.ovules === 1); free.push(k); }
+      const order = grains.map((g, i) => i).filter(i => grains[i].sprouted).sort((a, b) => (grains[a].start + F.pillar / grains[a].v) - (grains[b].start + F.pillar / grains[b].v));
+      const arriveOv = new Array(F.ovules).fill(Infinity);
+      const inPillar = g => F.slow + (F.pillar - F.grain * 10) / g.v + g.start;   // about 1 mm by the end of the slow start
+      order.forEach(i => { const g = grains[i]; g.bottom = inPillar(g); if (!free.length) return; const k = free.splice(Math.floor(g.u * free.length), 1)[0]; g.ovule = k; g.goal = depth[k]; g.arrive = g.bottom + (depth[k] - F.pillar) / F.speedLow; arriveOv[k] = g.arrive; });
+      const length = (t, i) => {
+        const one = g => { if (!g.sprouted || t <= g.start) return 0; const t1 = g.start + F.slow, l1 = F.grain * 10; if (t < t1) return l1 * (t - g.start) / F.slow; const l = l1 + (t - t1) * g.v; return Math.min(g.goal, l < F.pillar ? l : F.pillar + (t - g.bottom) * F.speedLow); };
+        return i === undefined ? grains.map(one) : one(grains[i]);
+      };
+      const arr = grains.map(g => g.arrive), first = arr.length ? Math.min.apply(null, arr) : Infinity;
+      const ovulesReached = t => { const o = []; arriveOv.forEach((a, k) => { if (a <= t) o.push(k); }); return o; };
+      const seedList = ready.map((x, k) => x && arriveOv[k] < Infinity), last = Math.max(0, ...arr.filter(isFinite));
+      return { kind, sticks, sprouts, touches: n > 0 && !gone, grains, nSprouted: order.length, length, bottomHours: order.length ? Math.min(...order.map(i => grains[i].bottom)) : Infinity, arriveHours: first, lastHours: last, arrive: arr, ovuleDepth: depth, ovuleArrive: arriveOv, ovulesReached, seedsAt: t => seedList.filter((x, k) => x && arriveOv[k] <= t).length, seedList, seeds: seedList.filter(Boolean).length, parts: F };
+    }
+    const tubeOrNone = p => tube(p).nSprouted > 0 ? 'tube' : 'none';
+  
+    /* ============================================================
+       4. POLLINATE — a bed of 12 × 6 plants, one summer day
+       [S] White clover heads: under 3 seeds a head with bees kept out, 90 with
+           bees (Dunavan, in McGregor's pollination handbook); 20 open heads gave
+           2,290 seeds (114 a head) and 20 covered heads none (Darwin, Origin of
+           Species). Clover needs pollen from another plant.
+       [S] About 2 honeybees to a square metre through an 8 h day give clover all
+           the seed it can set (19,420 a hectare; Canterbury study, AGRIS): this
+           18 m² bed would need about 35, the end of the slider.
+       [S] A sedge pollinated by wind set as much seed inside insect-proof mesh as
+           outside (ESA 2013 meeting abstract).
+       [est.] shares of pollen dropped and picked up, how fast heads fill, 100
+           seeds a grass head, 15 % less pollen through the net.
+       The day is speeded up about 1,150 times (8 h in 25 s). A bee really makes
+       several hundred landings a day; here one landing stands for about ten.
+       ============================================================ */
+    const MW = { cols: 12, rows: 6, gap: 0.5, day: 480, minPerSec: 19.2, full: 100, self: 1.5, leave: 0.25, pick: 100, K: 300, dust: 600, hive: [3.9, 0, 0.7] };
+    const isGrass = k => k === 2;
+    function meadow(p) {
+      p = p || {};
+      const seed = Math.round(num(p.seed, 1)), r = rng(seed * 101 + 31), cols = Math.round(num(p.cols, MW.cols)), rows = Math.round(num(p.rows, MW.rows)), N = cols * rows, plants = [], what = p.plant || 'bee';
+      /* kinds: 0 and 1 two bee flowers of different colour, 2 grass */
+      const pair = what === 'grass' ? [2, 2] : what === 'mixed' ? [0, 2] : [0, 1], deck = [];
+      for (let i = 0; i < N; i++) deck.push(pair[i % 2]);
+      for (let i = N - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)), t = deck[i]; deck[i] = deck[j]; deck[j] = t; }
+      for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
+        const kind = p.planting === 'clumps' ? pair[(Math.floor(i / 3) + Math.floor(j / 3)) % 2] : deck[j * cols + i];
+        plants.push({ id: j * cols + i, col: i, row: j, x: (i - (cols - 1) / 2) * MW.gap + (r() - 0.5) * 0.12, y: (j - (rows - 1) / 2) * MW.gap + (r() - 0.5) * 0.12, z: kind === 2 ? 0.7 : 0.35 + 0.1 * r(), kind, anther: 1, own: 0, other: 0, wrong: 0, visits: 0 });
+      }
+      const near = new Float64Array(N * N);                               // how much wind pollen b gets from a: thins out with distance
+      for (let a = 0; a < N; a++) for (let b = 0; b < N; b++) if (a !== b && isGrass(plants[a].kind) && isGrass(plants[b].kind)) near[b * N + a] = 1 / (Math.hypot(plants[a].x - plants[b].x, plants[a].y - plants[b].y) + 1);
+      const W = { t: 0, day: MW.day, done: false, N, cols, rows, plants, bees: [], dust: [], got: new Float64Array(N * N), near, seeds: new Array(N).fill(0), covered: new Array(N).fill(false), seedsUnder: null, seedsOpen: null, r, landings: 0, _w: 0, _b: 0 };
+      return W;
+    }
+    const covers = (W, i, net) => (W.plants[i].col + 0.5) / W.cols < net;
+    function addBee(W) {
+      const r = W.r, b = { x: MW.hive[0], y: MW.hive[1], z: MW.hive[2], at: -1, target: -1, kind: r() < 0.5 ? 0 : 1, load: new Float64Array(W.N), full: 0, phase: 'home', left: r() * 25, t: 0, T: 1, x0: MW.hive[0], y0: MW.hive[1], z0: MW.hive[2], past: [], heading: Math.PI };
+      if (!W.plants.some(q => q.kind === b.kind)) b.kind = W.plants.some(q => q.kind === 0) ? 0 : 1;
+      W.bees.push(b);
+    }
+    function nextFlower(W, b, net, constancy) {
+      const r = W.r, keep = r() < constancy, u = r(); let sum = 0; const w = W._wt || (W._wt = new Float64Array(W.N));
+      for (let i = 0; i < W.N; i++) {
+        const q = W.plants[i]; w[i] = 0;
+        if (isGrass(q.kind) || W.covered[i] || b.past.indexOf(i) >= 0 || (keep && q.kind !== b.kind)) continue;
+        w[i] = b.at < 0 ? 1 : Math.exp(-Math.hypot(q.x - b.x, q.y - b.y) / 0.7); sum += w[i];
+      }
+      if (!sum) return -1;
+      let x = u * sum; for (let i = 0; i < W.N; i++) if (w[i]) { x -= w[i]; if (x <= 0) return i; }
+      for (let i = W.N - 1; i >= 0; i--) if (w[i]) return i; return -1;
+    }
+    function land(W, b) {
+      const to = b.target, q = W.plants[to], N = W.N; W.landings++; q.visits++; b.at = to;
+      let best = -1, bv = 1;
+      for (let s = 0; s < N; s++) {
+        const n = b.load[s]; if (n < 0.5) { b.load[s] = 0; continue; }
+        const g = n * MW.leave; b.load[s] = n - g; W.got[to * N + s] += g;
+        if (s === to) q.own += g; else if (W.plants[s].kind === q.kind) q.other += g; else q.wrong += g;
+        if (s !== to && g > bv) { bv = g; best = s; }
+      }
+      if (best >= 0) puff(W, { from: best, to, by: 'bee', bee: W.bees.indexOf(b), t: W.t, T: 0, works: W.plants[best].kind === q.kind });
+      b.load[to] += MW.pick * q.anther; W.got[to * N + to] += 6 * q.anther; q.own += 6 * q.anther; q.anther = Math.max(0.15, q.anther * 0.93);   // the bee also knocks its own pollen onto it
+      b.kind = q.kind;
+      b.past.push(to); if (b.past.length > 4) b.past.shift();
+      b.full = 0; for (let s = 0; s < N; s++) b.full += b.load[s];
+    }
+    function puff(W, d) { W.dust.push(d); if (W.dust.length > MW.dust) W.dust.shift(); }
+    /* move the bed on by dt minutes; p may change at any time (the net slides) */
+    function meadowStep(W, p, dt) {
+      p = p || {};
+      const net = clamp(num(p.net, 0), 0, 1), nb = Math.round(clamp(num(p.bees, 12), 0, 40)), con = clamp(num(p.constancy, 0.8), 0, 1), wind = clamp(num(p.wind, 3), 0, 10), N = W.N;
+      for (let i = 0; i < N; i++) W.covered[i] = covers(W, i, net);
+      while (W.bees.length < nb) addBee(W);
+      if (W.bees.length > nb) W.bees.length = nb;
+      let left = Math.min(num(dt, 0.32), W.day - W.t);
+      while (left > 1e-9) {
+        const h = Math.min(2, left); left -= h; W.t += h;
+        for (const b of W.bees) {
+          if (b.phase === 'fly' && W.covered[b.target]) { b.phase = 'sit'; b.left = 0; }        // the net came down in front of it
+          if (b.phase !== 'fly') {
+            b.left -= h; if (b.left > 0) { if (b.phase === 'home') hover(b, W.t); continue; }
+            const n = nextFlower(W, b, net, con);
+            if (n < 0) { goHome(b); hover(b, W.t); continue; }
+            const q = W.plants[n]; b.target = n; b.phase = 'fly'; b.x0 = b.x; b.y0 = b.y; b.z0 = b.z; b.t = 0; b.T = 3 + 2.5 * Math.hypot(q.x - b.x, q.y - b.y); b.heading = Math.atan2(q.y - b.y, q.x - b.x);
+          }
+          b.t += h; const q = W.plants[b.target], u = Math.min(1, b.t / b.T), s = u * u * (3 - 2 * u);
+          b.x = b.x0 + (q.x - b.x0) * s; b.y = b.y0 + (q.y - b.y0) * s; b.z = b.z0 + (q.z - b.z0) * s + 0.25 * Math.sin(Math.PI * u);
+          if (u >= 1) { land(W, b); b.phase = 'sit'; b.left = 5 + 3 * W.r(); }
+        }
+        if (wind > 0) windPollen(W, wind, h);
+      }
+      const ripe = W.t / W.day; let su = 0, nu = 0, so = 0, no = 0;
+      for (let i = 0; i < N; i++) { const q = W.plants[i]; W.seeds[i] = seedsOf(q, ripe); if (W.covered[i]) { su += W.seeds[i]; nu++; } else { so += W.seeds[i]; no++; } }
+      W.seedsUnder = nu ? su / nu : null; W.seedsOpen = no ? so / no : null; W.done = W.t >= W.day - 1e-9;
+      return W;
+    }
+    const seedsOf = (q, ripe) => Math.min(MW.full, MW.full * (1 - Math.exp(-q.other / MW.K)) + (isGrass(q.kind) ? 0 : MW.self * num(ripe, 1)));
+    function goHome(b) { if (b.phase !== 'home') { b.phase = 'home'; b.left = 6; b.at = -1; b.target = -1; } else b.left = 6; }
+    function hover(b, t) { const a = t * 0.35 + b.kind * 3 + b.load.length, i = 0.12; b.x += (MW.hive[0] + 0.25 * Math.cos(a) - b.x) * i; b.y += (MW.hive[1] + 0.25 * Math.sin(a * 1.3) - b.y) * i; b.z += (MW.hive[2] + 0.1 * Math.sin(a * 2) - b.z) * i; }
+    /* Wind: dry, light grass pollen (a grain falls about 4 cm a second by Stokes' law)
+       drifts right across the bed; the wind veers all day, so no side is favoured.
+       What lands on a feathery tip hardly depends on wind once the air moves. */
+    function windPollen(W, wind, h) {
+      const N = W.N, f = 0.27 * wind / (wind + 0.5) * h; let any = 0;
+      for (let b = 0; b < N; b++) {
+        if (!isGrass(W.plants[b].kind)) continue; any++;
+        const k = f * (W.covered[b] ? 0.85 : 1); let s = 0;
+        for (let a = 0; a < N; a++) { const g = W.near[b * N + a] * k; if (g) { W.got[b * N + a] += g; s += g; } }
+        W.plants[b].other += s;
+      }
+      if (!any) return;
+      W._w += h * Math.min(1.2, 0.3 * wind);                              // specks to draw: a few of the millions
+      while (W._w >= 1) {
+        W._w -= 1; const r = W.r, a = Math.floor(r() * N), b = Math.floor(r() * N);
+        if (a === b || !isGrass(W.plants[a].kind) || !isGrass(W.plants[b].kind)) continue;
+        puff(W, { from: a, to: b, by: 'wind', bee: -1, t: W.t, T: Math.max(2, 14 / wind * Math.hypot(W.plants[a].x - W.plants[b].x, W.plants[a].y - W.plants[b].y) + 2), works: true });
+      }
+    }
+    /* a grain falling in still air, m/s (Stokes): grass, 35 micrometres, about 0.037 */
+    const settle = (micron, density) => (num(density, 1000) - RHO) * G * Math.pow(micron * 1e-6, 2) / (18 * 1.81e-5);
+    /* seeds a head by kind of plant: { under: [k0, k1, k2], open: [..] }, null where there is none */
+    function seedsBy(W) {
+      const a = { under: [0, 0, 0], open: [0, 0, 0] }, n = { under: [0, 0, 0], open: [0, 0, 0] };
+      W.plants.forEach((q, i) => { const k = W.covered[i] ? 'under' : 'open'; a[k][q.kind] += W.seeds[i]; n[k][q.kind]++; });
+      for (const k in a) a[k] = a[k].map((x, i) => n[k][i] ? x / n[k][i] : null);
+      return a;
+    }
+    /* what the violet lamp shows: specks stuck on each plant and the plant each came from */
+    function lamp(W, max) {
+      const N = W.N, out = []; let tot = 0; for (let i = 0; i < N * N; i++) tot += W.got[i];
+      if (!tot) return out; const per = tot / num(max, 600);
+      for (let to = 0; to < N; to++) { let carry = 0.5 * per; for (let s = 0; s < N; s++) { carry += W.got[to * N + s]; while (carry >= per) { carry -= per; out.push({ on: to, from: s, works: s !== to && W.plants[s].kind === W.plants[to].kind }); } } }
+      return out;
+    }
+    const meadowMean = memo(120, p => [p.net, p.bees, p.constancy, p.plant, p.wind, p.planting, p.seed].join('|'), p => {
+      let u = 0, o = 0, nu = 0, no = 0;
+      for (let s = 0; s < 3; s++) { const W = meadow(Object.assign({}, p, { seed: num(p.seed, 1) * 10 + s })); meadowStep(W, p, W.day); if (W.seedsUnder !== null) { u += W.seedsUnder; nu++; } if (W.seedsOpen !== null) { o += W.seedsOpen; no++; } }
+      return { under: nu ? u / nu : null, open: no ? o / no : null };
+    });
+    /* seeds per flower head, under the net against in the open. With no net (or a net over all) only one side exists */
+    function whichSide(p) {
+      const E = meadowMean(p), u = E.under === null ? 0 : E.under, o = E.open === null ? 0 : E.open, top = Math.max(u, o);
+      if (top < 8) return 'neither';
+      return Math.abs(u - o) < 0.15 * top ? 'same' : u > o ? 'under' : 'open';
+    }
+  
+    /* ============================================================
+       5. SEEDS — silver maple (Acer saccharinum), and three others
+       [S] Whole winged seed: 131 mg, wing 41 of 52 mm² , falls 0.99 m/s, 19 %
+           spread (Sipe & Linnerooth 1995, Am. J. Bot. 82:1412, 300 seeds).
+       [S] Cut the wing: speed rises as (area left)^−0.79, and up to 40 % can go
+           before it stops spinning (PMC10907639, eight maples).
+       [S] Spin 81 rad/s = 13 turns a second and 0.87 of the wind's speed (Norway
+           maple, arXiv 2010.12553). Dandelion 0.39 m/s (Cummins et al. 2018).
+       Not spinning, it drops like a small stone: v = √(2mg/ρCA), C = 1.2.
+       [S] Holm-oak acorns are carried by jays 250 m and more, some 1 km (Gómez
+           2003, Ecography 26:573). [est.] half the crop taken, mean 150 m; birds
+           carry six cherries in ten, mean 40 m.
+       [S] Light under a wood 2.6 % of full daylight: every aspen seedling (a tree
+           that needs light) died there, many lived in clearings (Kaelke et al.
+           2001, Can. J. For. Res. 31:1602); in 0.6 to 7 % light only kinds that
+           stand shade last (Walters & Reich 2000, Ecology 81:1887). Silver maple
+           "cannot compete with overtopping vegetation, first-year mortality is
+           high" (US Forest Service, Silvics) though on good soil it is rated
+           tolerant. Seedlings far from the parent and in light gaps live best
+           (Augspurger 1983, J. Ecol. 71:759).
+       [est.] The survival curve: no source gives silver maple year by year.
+       ============================================================ */
+    const SEED = {
+      maple: { name: 'silver maple', head: 111e-6, wing: 19.2e-6, aHead: 11e-6, aWing: 41e-6, v: 0.99, half: 0.16, windage: 0.87 },
+      dandelion: { name: 'dandelion', v: 0.39, top: 0.3, half: 0.2, windage: 1 },
+      acorn: { name: 'acorn', m: 3e-3, a: 1.8e-4, half: 0.08, windage: 1, carried: 0.5, mean: 150 },
+      cherry: { name: 'cherry', m: 5e-3, a: 2.5e-4, half: 0.16, windage: 1, carried: 0.6, mean: 40 }
+    };
+    const SPIN = { need: 0.62, turns: 81.4 / TAU };
+    const areaLeft = wing => (SEED.maple.aHead + SEED.maple.aWing * wing) / (SEED.maple.aHead + SEED.maple.aWing);
+    const stoneSpeed = (m, a, C) => Math.sqrt(2 * m * G / (RHO * C * a));
+    const spins = (wing, need) => areaLeft(clamp(wing, 0, 1)) >= num(need, SPIN.need);
+    /* steady fall speed in still air, m/s; wing 0..1 of its length left (maple) */
+    function fallSpeed(wing, seed, need) {
+      const S = SEED[seed || 'maple'] || SEED.maple; wing = clamp(num(wing, 1), 0, 1);
+      if (S === SEED.maple) return spins(wing, need) ? S.v * Math.pow(areaLeft(wing), -0.79) : stoneSpeed(S.head + S.wing * wing, S.aHead + S.aWing * wing, 1.2);
+      return S.v || stoneSpeed(S.m, S.a, 0.5);
+    }
+    /* time to fall h metres from rest, speed building up to v: z = v²/g · ln cosh(gt/v) */
+    const fallTime = (h, v) => { const x = G * h / (v * v); return x > 30 ? h / v + v * Math.LN2 / G : v / G * Math.log(Math.exp(x) + Math.sqrt(Math.exp(2 * x) - 1)); };
+    const fallen = (t, v) => { const x = G * t / v; return v * v / G * (x > 30 ? x - Math.LN2 : Math.log(Math.cosh(x))); };
+    /* wind over grass: faster higher up (measured at 10 m), roughness 0.05 m; I = its sum from the ground to z */
+    const Z0 = 0.05, LN = Math.log(10 / Z0), windAt = (U, z) => z <= Z0 ? 0 : U * Math.log(z / Z0) / LN;
+    const windSum = z => z <= Z0 ? 0 : (z * Math.log(z / Z0) - z + Z0) / LN;
+    function drop(p) {
+      p = p || {};
+      const kind = SEED[p.seed] ? p.seed : 'maple', S = SEED[kind], wing = clamp(num(p.wing, 1), 0, 1), U = clamp(num(p.wind, 3), 0, 12), H = kind === 'dandelion' ? S.top : clamp(num(p.tree, 15), 3, 30);
+      const n = Math.round(clamp(num(p.n, 300), 1, 400)), r = rng(num(p.rng, num(p.rand, 1)) * 131 + 77), crown = kind === 'dandelion' ? 0.05 : 0.8 * clamp(num(p.shade, 6), 2, 12), seeds = [];
+      for (let i = 0; i < n; i++) {
+        const u = [r(), r(), r(), r(), r(), r()], g1 = gauss(r), g2 = gauss(r), g3 = gauss(r), g4 = gauss(r);   // the same draws for every setting
+        const a0 = TAU * u[0], rad = crown * Math.sqrt(u[1]), x0 = rad * Math.cos(a0), y0 = rad * Math.sin(a0), z0 = kind === 'dandelion' ? H : H * (0.5 + 0.5 * u[2]);
+        const need = SPIN.need + 0.05 * clamp(g4, -2, 2), sp = kind === 'maple' && spins(wing, need);
+        let v = fallSpeed(wing, kind, need) * (kind === 'maple' ? Math.max(0.55, 1 + 0.19 * g1) : Math.max(0.7, 1 + 0.08 * g1));
+        const Ui = U * Math.exp(0.35 * g2 - 0.06);                        // some fall in a gust, some in a lull [est.]
+        const lift = 0.03 * Ui * g3; v = Math.max(0.45 * v, v - lift);    // air also moves up and down [est.]
+        const T = fallTime(z0, v), dir = 0.25 * gauss(r), tau = v / G, w = S.windage * T / (T + 1.5 * tau);   // a heavy seed is slow to pick up the wind's speed
+        const run = w * Ui * windSum(z0) / z0 * T, s = { x0, y0, z0, v, T, spin: sp ? SPIN.turns * v / S.v : 0, turning: sp, by: 'wind', x: x0 + run * Math.cos(dir), y: y0 + run * Math.sin(dir), run, dir };
+        if (S.carried && u[3] < S.carried) { const L = -S.mean * Math.log(1 - 0.995 * u[4]), a = TAU * u[5]; s.by = 'bird'; s.x = L * Math.cos(a); s.y = L * Math.sin(a); s.T = 6 + L / 10; }
+        s.dist = Math.hypot(s.x, s.y); s.angle = Math.atan2(s.y, s.x); seeds.push(s);
+      }
+      /* where seed i is t seconds after leaving: writes [x, y, z, turns so far] */
+      const posAt = (i, t, out) => {
+        const s = seeds[i], o = out || [0, 0, 0, 0]; t = clamp(t, 0, s.T);
+        if (s.by === 'bird') { const f = t / s.T; o[0] = s.x0 + (s.x - s.x0) * f; o[1] = s.y0 + (s.y - s.y0) * f; o[2] = s.z0 * (1 - f) + 6 * Math.sin(Math.PI * f); o[3] = 0; return o; }
+        const z = Math.max(0, s.z0 - fallen(t, s.v)), all = windSum(s.z0), k = t >= s.T ? 1 : all > 0 ? 1 - windSum(z) / all : t / s.T;
+        o[0] = s.x0 + (s.x - s.x0) * k; o[1] = s.y0 + (s.y - s.y0) * k; o[2] = t >= s.T ? 0 : z; o[3] = s.spin * t; return o;
+      };
+      const d = seeds.map(s => s.dist).sort((a, b) => a - b);
+      return { kind, seeds, n, posAt, longest: Math.max(...seeds.map(s => s.T)), median: d[n >> 1], far95: d[Math.floor(n * 0.95)], farthest: d[n - 1], landings: seeds.map(s => s.dist) };
+    }
+    /* share of full daylight at a distance from the trunk: 4 % under the crown, open light a little
+       beyond its edge. A dandelion stands in the meadow: only its own leaves (0.2 m) shade the ground */
+    const light = (dist, shade, kind) => { const own = kind === 'dandelion', R = own ? 0.2 : clamp(num(shade, 6), 2, 12), e = own ? 0.05 : 0.5 + 0.08 * R; return 0.04 + 0.96 / (1 + Math.exp(-(dist - R - 1.5 * e) / (e / 2))); };
+    /* chance that a young plant lives through a year in this light [est.]: most fail in their first year */
+    const yearChance = (L, kind, year) => { const h = (SEED[kind] || SEED.maple).half; return (year <= 1 ? 0.25 : 0.85) * L * L / (L * L + h * h); };
+    const fiveChance = (dist, shade, kind, years) => { const L = light(dist, shade, kind); let c = 1; for (let y = 1; y <= num(years, 5); y++) c *= yearChance(L, kind, y); return c; };
+    /* landings: a drop() result, its .seeds, or plain distances */
+    function grow(landings, shade, years, o) {
+      o = o || {}; const D = landings && landings.seeds ? landings : null, list = D ? D.seeds : landings || [], kind = o.seed || (D && D.kind) || 'maple', Y = num(years, 5), r = rng(num(o.rng, 1) * 17 + 3), room = kind === 'dandelion' ? 0.15 : 1, lives = [], count = new Array(Y + 1).fill(0); count[0] = list.length;
+      for (let i = 0; i < list.length; i++) {
+        const d = typeof list[i] === 'number' ? list[i] : list[i].dist, L = light(d, shade, kind), row = []; let live = true;
+        for (let y = 1; y <= Y; y++) { const u = r(); if (live && u >= yearChance(L, kind, y)) live = false; row.push(live); if (live) count[y]++; }
+        lives.push(row);
+      }
+      /* room to stand: of two young trees nearer than 1 m the second stops in the last year [est.] */
+      if (D && Y > 1) { const kept = []; for (let i = 0; i < list.length; i++) if (lives[i][Y - 1]) { const s = list[i]; if (kept.some(k => Math.hypot(k.x - s.x, k.y - s.y) < room)) { lives[i][Y - 1] = false; count[Y]--; } else kept.push(s); } }
+      const young = []; lives.forEach((row, i) => { if (row[Y - 1]) young.push(i); });
+      return { lives, count, young, years: Y };
+    }
+    /* seeds (or young trees) in rings of w metres out to max; the last bin takes all beyond */
+    function histogram(dists, w, max) { const n = Math.ceil(max / w), b = new Array(n + 1).fill(0); dists.forEach(d => { b[Math.min(n, Math.floor(d / w))]++; }); return b; }
+    const seedKey = p => [p.seed, p.wing, p.wind, p.tree, p.shade].join('|');
+    const youngMean = memo(120, seedKey, p => {
+      const shade = p.seed === 'dandelion' ? 0.2 : clamp(num(p.shade, 6), 2, 12); let close = 0, far = 0, landClose = 0, n = 0;
+      for (let s = 1; s <= 4; s++) { const D = drop(Object.assign({}, p, { n: 300, rng: 400 + s })); D.landings.forEach(d => { const c = fiveChance(d, shade, D.kind); n++; if (d <= shade) { close += c / 4; landClose++; } else far += c / 4; }); }
+      return { close, far, landClose: landClose / n };                    // young trees from 300 seeds, on average
+    });
+    /* where the young trees stand after five years: 'close' = under the parent's shade */
+    function whereYoung(p) { const E = youngMean(p || {}), all = E.close + E.far; if (all < 1) return 'nowhere'; const c = E.close / all; return c > 0.6 ? 'close' : c < 0.3 ? 'far' : 'even'; }
+    /* where most seeds land: ask this before saying "most fall close" */
+    const whereLand = p => { const c = youngMean(p || {}).landClose; return c > 0.6 ? 'close' : c < 0.4 ? 'far' : 'both'; };
+  
+    return {
+      rng,
+      WB, seenFrom, danger, season, expected, bestTail, moreOrFewer, andersson,
+      TIT, canBring, wants, hatchChance, liveChance, brood, aliveMean, moreAlive, clutchCurve, bestClutch,
+      LILY, GRASS, timesOwnLength, tube, tubeOrNone,
+      MW, meadow, meadowStep, seedsBy, settle, lamp, meadowMean, whichSide,
+      SEED, fallSpeed, fallTime, windAt, drop, light, yearChance, fiveChance, grow, histogram, youngMean, whereYoung, whereLand
+    };
+  })();
 
   /* ============================================================
-     5. SEEDS — how far they go
-     Terminal speed v = √(2mg/(ρ C A)): a sycamore samara autorotating
-     (A the disc its wing sweeps, C = 0.23 fitted to the measured 1.0 m/s;
-     Azuma & Yasuda 1989), a dandelion achene under its pappus (0.39 m/s;
-     Cummins et al. 2018). Wind U(z) = U₁₀ ln(z/z₀)/ln(10/z₀), z₀ = 0.1 m;
-     gusts: vertical air velocity w a random process with σ_w = 1.25u*·turb
-     and a memory of 2 s. An acorn drops, and a jay carries half the crop to
-     caches up to a few hundred metres away; a cherry is eaten by a thrush
-     and its stone dropped after the time it takes to pass the gut, the bird
-     moving between trees meanwhile.
+     THE EXPERIMENT — set-ups, settings, the run
      ============================================================ */
-  const SEEDS = {
-    maple: { name: 'sycamore samara', m: 0.09e-3, C: 0.23, carrier: 'wind', H: 12 },
-    dandelion: { name: 'dandelion achene', m: 0.6e-6, C: 0.42, R: 0.007, carrier: 'wind', H: 0.4 },
-    acorn: { name: 'acorn', m: 3e-3, C: 0.5, R: 0.01, carrier: 'jay', H: 10 },
-    cherry: { name: 'cherry', m: 5e-3, C: 0.5, R: 0.009, carrier: 'thrush', H: 6 }
-  };
-  const discR = (k, wing) => k === 'maple' ? 0.012 + wing / 100 : SEEDS[k].R;
-  const terminal = (k, wing) => Math.sqrt(2 * SEEDS[k].m * G / (RHO_AIR * SEEDS[k].C * Math.PI * Math.pow(discR(k, wing), 2)));
-  const Z0 = 0.1;
-  const windAt = (U10, z) => U10 * Math.log(Math.max(z, Z0 * 1.01) / Z0) / Math.log(10 / Z0);
-  function disperse(p) {
-    const r = rng(77 + p.seed * 131), k = p.stype, v = terminal(k, p.wing), n = Math.round(p.nSeeds), land = [], paths = [];
-    const ustar = 0.4 * p.wind / Math.log(10 / Z0), sw = 1.25 * ustar * p.turb, tau = 2;
-    const gauss = () => { const a = r(), b = r(); return Math.sqrt(-2 * Math.log(a)) * Math.cos(TAU * b); };
-    for (let i = 0; i < n; i++) {
-      const keep = i < 24, path = keep ? [] : null;
-      if (k === 'acorn') {
-        // most fall under the crown; a jay takes about half and caches each one
-        let x = (r() - 0.5) * 8; if (r() < 0.5) x += -p.jay * Math.log(r()) * (r() < 0.5 ? -1 : 1) * 0.5 + p.jay * 0.25 * (r() < 0.5 ? -1 : 1);
-        land.push(x); if (keep) path.push([0, p.relH], [x, 0]); paths.push(path); continue;
-      }
-      if (k === 'cherry') {
-        // eaten by a thrush (seven in ten), carried for the gut time while it hops between trees ~40 m at a time
-        if (r() < 0.3) { const x = (r() - 0.5) * 6; land.push(x); if (keep) path.push([0, p.relH], [x, 0]); paths.push(path); continue; }
-        const T = -p.gut * Math.log(r()), hops = Math.floor(T / 4); let x = 0;
-        if (keep) path.push([0, p.relH]);
-        for (let h = 0; h < hops; h++) { x += (r() - 0.5) * 2 * 40; if (keep) path.push([x, p.relH * (0.6 + r() * 0.6)]); }
-        land.push(x); if (keep) path.push([x, 0]); paths.push(path); continue;
-      }
-      let x = (r() - 0.5) * (k === 'maple' ? 6 : 0.1), z = p.relH * (k === 'maple' ? 0.75 + r() * 0.25 : 1), w = 0, t = 0;
-      if (keep) path.push([x, z]);
-      const dt = k === 'dandelion' ? 0.05 : 0.04;
-      while (z > 0 && t < 900) {
-        w = w * Math.exp(-dt / tau) + sw * Math.sqrt(1 - Math.exp(-2 * dt / tau)) * gauss();
-        x += windAt(p.wind, z) * dt; z += (w - v) * dt; t += dt;
-        if (keep && (path.length < 400) && Math.round(t / dt) % 5 === 0) path.push([x, Math.max(0, z)]);
-      }
-      land.push(x); if (keep) path.push([x, 0]); paths.push(path);
-    }
-    const s = land.map(Math.abs).sort((a, b) => a - b), med = s[Math.floor(s.length / 2)], far = s[Math.floor(s.length * 0.95)];
-    return { land, paths, v, median: med, p95: far, mean: s.reduce((a, b) => a + b, 0) / s.length };
-  }
-
-  /* ============================================================
-     6. THE EXPERIMENT
-     ============================================================ */
+  const M = M3, PI = Math.PI;
   const SETUPS = [
-    { value: 'courtship', label: 'Long tails and choosy females', teaches: ['E3.1'] },
-    { value: 'care', label: 'How many eggs?', teaches: ['E3.2'] },
-    { value: 'flower', label: 'Take a flower apart', teaches: ['E3.3'] },
-    { value: 'pollinate', label: 'Bees in a meadow', teaches: ['E3.4'] },
-    { value: 'seeds', label: 'How far do seeds go?', teaches: ['E3.5'] }
+    { value: 'courtship', label: 'A tail to be chosen', teaches: ['E3.1'] },
+    { value: 'care', label: 'Nine eggs or fourteen?', teaches: ['E3.2'] },
+    { value: 'flower', label: 'Down inside a lily', teaches: ['E3.3'] },
+    { value: 'pollinate', label: 'A net over the bees', teaches: ['E3.4'] },
+    { value: 'seeds', label: 'Cut the wing, shake the tree', teaches: ['E3.5'] }
   ];
+  const BASE = { setup: 'courtship',
+    tail: 75, kites: 1, visits: 4, nb1: 25, nb2: 50, grass: 0.5,
+    eA: 9, eB: 14, pA: 2, pB: 2, linA: 4, linB: 4, food: 1, night: 6,
+    where: 'tip', grains: 30, pollen: 'same', noPetals: false, noStamens: false, noTip: false, flower: 'lily',
+    net: 0.5, plant: 'bee', planting: 'mixed', bees: 24, loyal: 0.9, breeze: 3,
+    seedKind: 'maple', wing: 1, wind: 0.7, tree: 15, shade: 8 };
+  const preset = o => Object.assign({}, BASE, o);
   const is = (...a) => S => a.indexOf(S.p.setup) >= 0;
-  const BASE = { setup: 'courtship', shortTo: 14, add: 25, risk: 1, display: 10, choosy: 4, females: 36, pace: 3, seed: 1,
-    clutch: 9, food: 1, parents: 2, cpace: 1,
-    flower: 'lily', dissect: 0, ptype: 'lily', wind: 5, relH: 1,
-    mode: 'bees', bees: 8, constancy: 0.8, fracB: 0.3, nFlowers: 60, carry: 0.25, pesticide: false, lapse: 60,
-    stype: 'maple', swind: 6, turb: 1, sH: 12, wing: 3.5, jay: 250, gut: 25, nSeeds: 300 };
-  const SETUP_DEFAULTS = { courtship: {}, care: {}, flower: { ptype: 'lily' }, pollinate: {}, seeds: {} };
-  const SEED_H = { maple: 12, dandelion: 0.4, acorn: 10, cherry: 6 };
-  function preset(o) { return Object.assign({}, BASE, SETUP_DEFAULTS[o.setup || BASE.setup] || {}, o, { pre: 1 }); }
+  const f0 = v => v.toFixed(0), f1 = v => v.toFixed(1), f2 = v => v.toFixed(2), neg = s => String(s).replace('-', '−');
+  const HOME = { courtship: [-1.55, 0.05], care: [-1.55, 0.06], flower: [-1.55, 0.10], pollinate: [-1.55, 0.32], seeds: [-1.56, 0.15] };
+  const hash = (i, j, k) => { let h = Math.imul(i | 0, 374761393) + Math.imul(j | 0, 668265263) + Math.imul((k || 0) | 0, 1440662683) | 0; h = Math.imul(h ^ h >>> 13, 1274126177); return ((h ^ h >>> 16) >>> 0) / 4294967296; };
+
   function setup(S) {
-    const p = S.p, first = S._lastSetup === undefined;
-    if (!p.pre && (first ? p.setup !== BASE.setup : S._lastSetup !== p.setup)) Object.assign(p, SETUP_DEFAULTS[p.setup] || {});
-    // a new kind of seed is released from its own plant's height unless a preset says otherwise
-    if (p.setup === 'seeds' && !p.pre && S._lastStype !== undefined && S._lastStype !== p.stype) p.sH = SEED_H[p.stype];
-    S._lastStype = p.stype;
-    p.pre = 0; S._lastSetup = p.setup;
-    p.clutch = Math.round(clamp(p.clutch, 1, 16)); p.dissect = Math.round(clamp(p.dissect, 0, 3)); p.seed = Math.round(p.seed);
-    S.t = 0; S.ts = 0;
-    if (p.setup === 'courtship') { S.C = courtSeason(p, p.seed); S.day = 0; }
-    if (p.setup === 'care') { S.B = brood(p.clutch, p.food, p.parents); S.day = 0; S.lack = lackCurve(p.food, p.parents); }
-    if (p.setup === 'flower') { S.puffs = []; S._puffT = 0; S._r = rng(5); }
-    if (p.setup === 'pollinate') {
-      S.M = meadowStart(p); S.hist = [[0, 0, 0]]; S._rec = 0;
-      S.landQ = []; [1, 2, 4, 8, 16, 30].forEach(b => [0.2, 0.9].forEach(c => S.landQ.push({ b, c, M: null, done: false, A: 0 })));
-    }
-    if (p.setup === 'seeds') { S.D = disperse({ stype: p.stype, wing: p.wing, wind: p.swind, turb: p.turb, relH: p.sH, nSeeds: p.nSeeds, jay: p.jay, gut: p.gut, seed: p.seed }); }
-    if (p.setup === 'flower') {
-      if (!S.cam || S.camKey !== 'flower') { S.cam = Camera({ theta: -1.25, phi: 0.22, dist: 0.36, target: [0, 0.02, 0.15], fov: 0.66 }); S.cam.minDist = 0.2; S.cam.maxDist = 3; S.camKey = 'flower'; }
-    } else if (!S.cam || S.camKey !== 'flat') { S.cam = Camera({ theta: -1.5, phi: 0.2, dist: 3, target: [0, 0, 0], fov: 0.66 }); S.camKey = 'flat'; }
+    const p = S.p; if (!S.cam || S.camFor !== p.setup) { const h = HOME[p.setup]; S.cam = Camera({ theta: h[0], phi: h[1], dist: 5, target: [0, 0, 0.8], fov: 0.66 }); S.camFor = p.setup; S.cam.minDist = 1; S.cam.maxDist = 16; }
+    S.ta = 0; ({ courtship: setTail, care: setCare, flower: setFlower, pollinate: setBed, seeds: setSeeds })[p.setup](S);
   }
-  const MEADOW_DT = 30;
-  function step(S, dt) {
-    const p = S.p;
-    S.ts += dt;
-    if (p.setup === 'courtship') S.day = Math.min(WB.days, S.day + dt * p.pace);
-    if (p.setup === 'care') S.day = Math.min(TIT.days, S.day + dt * p.cpace);
-    if (p.setup === 'flower') {
-      // a tap on the stem every 1.5 s shakes a puff of pollen from the anthers into the wind
-      S._puffT += dt;
-      if (S._puffT > 1.5) { S._puffT = 0; for (let k = 0; k < 14; k++) S.puffs.push({ x: (S._r() - 0.5) * 0.01, y: (S._r() - 0.5) * 0.01, z: 0, age: 0 }); }
-      const v = settle(p.ptype), slow = 0.25;           // a quarter of real speed, so the eye can follow
-      S.puffs.forEach(q => { q.x += p.wind * dt * slow * 0.06; q.z -= v * dt * slow * 6; q.y += (S._r() - 0.5) * 0.002; q.age += dt; });
-      S.puffs = S.puffs.filter(q => q.age < 8 && q.z > -0.4);
-    }
-    if (p.setup === 'pollinate') {
-      if (S.M.t < 4 * 3600) meadowStep(S.M, dt * p.lapse, p);
-      const m = Math.floor(S.M.t / MEADOW_DT); if (m !== S._rec) { S._rec = m; S.hist.push([S.M.t / 60, seedSet(S.M, 'A'), seedSet(S.M, 'B')]); if (S.hist.length > 600) S.hist.shift(); }
-      const q = S.landQ.find(x => !x.done);
-      if (q) { const pp = Object.assign({}, p, { bees: q.b, constancy: q.c, mode: 'bees' }); if (!q.M) q.M = meadowStart(pp); meadowStep(q.M, 300, pp); if (q.M.t >= 1800) { q.done = true; q.A = (seedSet(q.M, 'A') * (1 - p.fracB) + seedSet(q.M, 'B') * p.fracB); q.M = null; } }
-    }
+  function step(S, dt) { S.ta += dt; ({ courtship: stepTail, care: stepCare, flower: stepFlower, pollinate: stepBed, seeds: stepSeeds })[S.p.setup](S, dt); }
+
+  /* ---------------- 1 · courtship: one watched season, chosen to be a usual one ---------------- */
+  const courtP = p => ({ tail: p.tail, nb1: p.nb1, nb2: p.nb2, kites: p.kites, visits: p.visits, grass: p.grass });
+  const PK = {}; function usual(p) { const k = Object.values(courtP(p)).join(); if (PK[k]) return PK[k]; const E = M.expected(courtP(p)); let best = null, bd = 1e9; for (let s = 1; s <= 24; s++) { const R = M.season(Object.assign({ seed: s }, courtP(p))), e = R.nests.reduce((t, n, i) => t + Math.abs(n[n.length - 1] - E.nests[i]), 0) + (R.alive[0][44] === (E.survive[0] > .5) ? 0 : 1.5); if (e < bd) { bd = e; best = R; } } return (PK[k] = { R: best, E }); }
+  const SEASON = 22, TOP = [1, 0, 2];                              // seconds for 45 days; the patch each male of the model holds: left, yours, right
+  function setTail(S) { const U = usual(S.p); S.R = U.R; S.E = U.E; S.day = 0; S.snip = S.lastTail != null && S.lastTail !== S.p.tail ? 0.001 : 0; S.lastTail = S.p.tail; S.nests = [0, 0, 0]; S.alive = [true, true, true]; S.fem = []; S.kites = []; placeTail(S); }
+  const slotOf = m => TOP.indexOf(m);
+  function placeTail(S) {
+    const R = S.R, d = S.day, di = Math.min(44, Math.floor(d)); S.nests = TOP.map(m => R.nests[m][di]); S.alive = TOP.map(m => R.alive[m][di]);
+    S.fem = R.females.map((F, i) => {
+      const ev = F.events, home = [(-3.2 + 6.4 * hash(i, 1, 2)), 3.4 + 1.8 * hash(i, 2, 2), 1.0 + .7 * hash(i, 3, 2)], at = k => { const P = [[-2.5, 2.3], [.2, 1.5], [2.7, 2.6]][slotOf(ev[k].male)], a = i * 1.9 + k; return [P[0] + .55 * Math.cos(a), P[1] - .25 + .25 * Math.sin(a), .72 + .12 * Math.sin(a * 2)]; };
+      let k = 0; while (k < ev.length && ev[k].day <= d) k++; if (k && ev[k - 1].stays && d > ev[k - 1].day + .25) return { nest: true };
+      const A = k ? at(k - 1) : home, B = k < ev.length ? at(k) : [home[0] * 1.6, home[1] + 2, home[2] + .8], t0 = k ? ev[k - 1].day : 0, t1 = k < ev.length ? ev[k].day : t0 + 8, u = clamp((d - t0) / Math.max(.3, t1 - t0), 0, 1), f = u * u * (3 - 2 * u); return { x: lerp(A[0], B[0], f), y: lerp(A[1], B[1], f), z: lerp(A[2], B[2], f) + .18 * Math.sin(PI * f) + .03 * Math.sin(S.ta * 6 + i), h: Math.atan2(B[1] - A[1], B[0] - A[0]) };
+    });
+    S.kites = []; for (let i = 0; i < S.p.kites; i++) { const a = S.ta * .55 + i * 2.1, c = { x: 1.6 + 1.5 * Math.cos(a) - i * 1.4, y: 3.6 + .9 * Math.sin(a), z: 2.05 + .16 * Math.sin(a * 1.7) + i * .12, h: a + PI / 2, bank: -.35 }; const e = R.kiteDays.find((q, j) => j % S.p.kites === i && Math.abs(q.day - d) < .9); if (e) { const P = [[-2.5, 2.3], [.2, 1.5], [2.7, 2.6]][slotOf(e.male)], u = 1 - Math.abs(e.day - d) / .9, f = u * u * (3 - 2 * u); c.x = lerp(c.x, P[0], f); c.y = lerp(c.y, P[1], f); c.z = lerp(c.z, 1.0, f); c.bank = 0; c.pitch = .5 * f; } S.kites.push(c); }
+  }
+  function stepTail(S, dt) { if (S.snip > 0 && S.snip < 1) S.snip = Math.min(1, S.snip + dt / 1.2); if (S.ta > 1.2) S.day = Math.min(45, S.day + dt * 45 / SEASON); placeTail(S); }
+
+  /* ---------------- 2 · care: eggs 13 days, chicks 20 days, a winter, a spring ---------------- */
+  const careP = (p, b) => ({ eggs: b ? p.eB : p.eA, food: p.food, parents: b ? p.pB : p.pA, lining: b ? p.linB : p.linA, night: p.night, seed: 3 + b });
+  const BOX = {}; let WELL = null;
+  function boxOf(p, b) {
+    const q = careP(p, b), k = Object.values(q).join(); if (BOX[k]) return BOX[k]; const B = M.brood(q); if (!WELL) WELL = M.brood({ eggs: 4, food: 2, seed: 1 }); const need = d => { const m = WELL.mass[d].filter(x => x); return m.length ? Math.max(...m) : 18; }, ks = Object.keys(BOX); if (ks.length > 60) delete BOX[ks[0]];
+    const D = []; for (let d = 0; d < B.days; d++) { const m = B.mass[d].filter(x => x !== null && x > 0); D.push({ n: m.length, mass: m, per: m.length ? B.perChick(d) : 0, mean: m.length ? m.reduce((a, v) => a + v, 0) / m.length : 0, need: need(d) }); }
+    return (BOX[k] = { eggs: q.eggs, parents: q.parents, hatched: B.hatched, nHatched: B.nHatched, fledged: B.nFledged, fledgeMass: B.meanMass || 0, spring: Math.round(M.aliveMean(q) * 10), D, day: d => D[clamp(Math.floor(d - 13), 0, D.length - 1)] });
+  }
+  function setCare(S) { S.box = [boxOf(S.p, 0), boxOf(S.p, 1)]; S.dayN = 0; S.phase = 'start'; S.snow = 0; }
+  function stepCare(S, dt) {
+    const t = S.ta; S.box = [boxOf(S.p, 0), boxOf(S.p, 1)]; if (t < 1.5) { S.phase = 'start'; S.dayN = 0; } else if (t < 5.5) { S.phase = 'eggs'; S.dayN = 13 * (t - 1.5) / 4; } else if (t < 18.5) { S.phase = 'chicks'; S.dayN = 13 + 19.9 * (t - 5.5) / 13; } else if (t < 23) { S.phase = 'winter'; S.dayN = 33; } else S.phase = 'spring';
+    S.snow = S.phase === 'winter' ? clamp(Math.min(t - 18.5, 23 - t) * .8, 0, 1) : 0;
+  }
+  function nestLine(S, held) {
+    const [a, b] = S.box, P = S.phase, D = [a.day(S.dayN), b.day(S.dayN)]; if (held || P === 'start') return 'Two boxes on one oak: ' + a.eggs + ' eggs in A, ' + b.eggs + ' in B'; if (P === 'eggs') return 'The mothers keep the eggs warm for about two weeks';
+    if (P === 'chicks') return D[0].n && D[1].n ? 'Each chick in A weighs ' + f1(D[0].mean) + ' g, in B ' + f1(D[1].mean) + ' g' : D[0].n + D[1].n === 0 ? 'No chicks are left in either box' : 'Only box ' + (D[0].n ? 'A' : 'B') + ' has living chicks';
+    if (P === 'winter') return a.fledged + ' young birds left A and ' + b.fledged + ' left B. Now comes their first winter'; return a.spring === b.spring ? 'Next spring, from ten nests like each: ' + a.spring + ' birds alive in both' : 'Next spring, from ten nests like each: ' + a.spring + ' birds alive from A, ' + b.spring + ' from B';
+  }
+
+  /* ---------------- 3 · the lily ---------------- */
+  const tubeP = p => ({ where: p.where, grains: Math.round(p.grains), pollen: p.pollen, tip: p.noTip, flower: 'lily' });
+  function setFlower(S) { const T = S.tube = M.tube(tubeP(S.p)); S.hours = 0; S.landed = false; S.brush = 0; S.opened = !A3() || !A3().held(S); S.seeds = 0; S.goal = T.grains; const o = T.ovuleArrive.slice(0, 18).map((a, i) => [a === null || a === undefined ? 1e9 : a, i]).sort((a, b) => a[0] - b[0]); S.order = new Array(18); o.forEach((q, r) => { S.order[q[1]] = r; }); S.arr = o.map(q => q[0]); S.lenOf = i => { const q = T.grains[i]; if (!q || !q.sprouted) return 0; return clamp(T.length(S.hours, i) / Math.max(1, q.goal || 100), 0, 1); }; }
+  function stepFlower(S, dt) { S.opened = true; S.brush = clamp((S.ta - .6) / 1.8, 0, 1); if (S.ta > 2.8) { S.landed = true; S.hours = Math.min(96, S.hours + dt * 5); } S.seeds = S.tube.nSprouted ? S.arr.filter(a => a <= S.hours).length : 0; }
+  const partSay = w => ({ tip: 'the sticky tip', petal: 'a petal', stamen: 'a pollen maker', side: 'the side of the pillar' })[w];
+  function flowerLine(S, held) { const p = S.p, T = S.tube; if (held) return 'A lily, still closed. A brush of pollen waits on the left'; if (!S.landed) return 'The brush carries ' + f0(p.grains) + ' grains of pollen to ' + partSay(p.where); if (p.grains < 1) return 'No pollen on the brush, so nothing can begin'; if (!T.sticks) return 'The pollen does not hold on ' + partSay(p.where) + ': it falls off'; if (!T.nSprouted) return p.pollen === 'other' ? 'Pollen of another kind sticks, but does not grow' : 'The grains lie there and do not grow'; const L = Math.max(...T.grains.map((g, i) => T.length(S.hours, i))); return S.seeds > 0 ? 'Tubes have reached the ovules: ' + S.seeds + ' seeds have begun' : L < 1 ? 'The grains drink from the sticky tip and swell' : 'The longest tube has grown ' + f0(L) + ' mm down the pillar'; }
+
+  /* ---------------- 4 · the bed ---------------- */
+  const bedP = p => ({ net: p.net, bees: p.bees, constancy: p.loyal, plant: p.plant, wind: p.breeze, planting: p.planting, seed: 1 }), BU = .54;
+  function setBed(S) { S.W = M.meadow(bedP(S.p)); S.W.plants.forEach(q => { q.kindName = q.kind === 2 ? 'grass' : 'bee'; }); S.night = 0; S.running = false; S.specks = []; S.trayOpen = false; S.trayN = [0, 0]; S.clock = '9:00'; S.spT = 0; S.hist = [[0, 0, 0]]; S.bedK = [S.p.net, S.p.bees, S.p.loyal, S.p.breeze].join(); viewBees(S); }
+  const headXY = q => [q.x * BU, q.y * BU + .35];
+  function viewBees(S) { S.W.bees.forEach(b => { const X = b.x * BU, Y = b.y * BU + .35, Z = .05 + b.z * .92; if (b.X != null) { const dx = X - b.X, dy = Y - b.Y; if (dx * dx + dy * dy > 1e-6) b.h = Math.atan2(dy, dx); } b.X = X; b.Y = Y; b.Z = Z; }); }
+  function relight(S) { const L = M.lamp(S.W, 900), out = []; L.forEach((e, i) => { const q = S.W.plants[e.on], c = headXY(q), a = hash(i, 1, 9) * TAU, r = .075 * Math.sqrt(hash(i, 2, 9)), g = q.kind === 2; out.push({ x: c[0] + r * Math.cos(a) * (g ? .4 : 1), y: c[1] + r * Math.sin(a) * (g ? .4 : 1), z: (g ? .42 + .16 * hash(i, 3, 9) : .485 + .02 * hash(i, 3, 9)), c: (e.from * 5 + Math.floor(e.from / 12) * 3) % 8 }); }); S.specks = out; const B = M.seedsBy(S.W), mean = a => { const v = a.filter(x => x !== null); return v.length ? v.reduce((s, x) => s + x, 0) / v.length : 0; }; S.trayN = [S.W.seedsUnder == null ? mean(B.under) : S.W.seedsUnder, S.W.seedsOpen == null ? mean(B.open) : S.W.seedsOpen]; }
+  function stepBed(S, dt) {
+    const W = S.W, p = S.p; S.running = !W.done; if (S.ta < 1) return; if (!W.done) { M.meadowStep(W, bedP(p), dt * 19.2); viewBees(S); S.spT += dt; if (S.spT > .5 || W.done) { S.spT = 0; relight(S); S.hist.push([W.t / 60, S.trayN[0], S.trayN[1]]); } } else { S.night = Math.min(1, S.night + dt / 3); if (S.night >= .7 && !S.trayOpen) { relight(S); S.trayOpen = true; } }
+    const m = 540 + W.t; S.clock = Math.floor(m / 60) + ':' + String(Math.floor(m % 60)).padStart(2, '0');
+  }
+  function bedLine(S, held) { const p = S.p; if (held) return 'A flower bed, a net on rails, and a hive'; if (!S.trayOpen) return S.night > .1 ? 'Dusk. The violet lamp comes on' : p.net < .02 ? 'No net yet: bees can go everywhere' : p.bees < 1 ? 'A day without a single bee' : 'Bees work the open side. Under the net there are none'; const a = S.trayN[0], b = S.trayN[1]; if (p.net < .02) return 'Autumn: ' + f0(b) + ' seeds in each flower head'; if (p.net > .98) return 'Autumn: ' + f0(a) + ' seeds in each flower head under the net'; return Math.abs(a - b) < .12 * Math.max(a, b, 8) ? 'Autumn: about ' + f0((a + b) / 2) + ' seeds a head, with the net or without' : 'Autumn: ' + f0(a) + (a >= 1.5 && a < 2.5 ? '' : '') + ' seeds a head under the net, ' + f0(b) + ' in the open'; }
+
+  /* ---------------- 5 · seeds ---------------- */
+  const seedP = p => ({ seed: p.seedKind, wing: p.wing, wind: p.wind, tree: p.tree, shade: p.shade, n: 400, rng: 1 });
+  const SP = [0, 0, 0, 0];
+  function setSeeds(S) {
+    const p = S.p, q = seedP(p), D = M.drop(q), G = M.grow(D, p.shade, 5); S.shaken = false; S.fallT = 0; S.years = 0; S.jay = null; S.Dname = { maple: 'silver maple', acorn: 'oak, its acorns carried by jays', cherry: 'cherry, its fruit eaten by thrushes' }[p.seedKind];
+    S.D = { n: D.n, speed: M.fallSpeed(p.wing, p.seedKind), landings: D.landings, longest: D.longest, median: D.median, seeds: D.seeds, spin: i => D.seeds[i].turning ? 14 + 4 * hash(i, 1, 2) : 0, posAt: (i, t) => { const e = D.posAt(i, t, SP); return { x: e[0], y: e[1], z: e[2], down: t >= D.seeds[i].T }; }, lightAt: d => M.light(d, p.shade, p.seedKind) };
+    S.grow = G; S.tall = i => D.seeds[i]; S.young = []; S.dur = Math.max(6, Math.min(14, D.longest * .45)); S.yd = G.young.map(i => D.seeds[i].dist).sort((a, b) => a - b); S.median = S.yd.length ? S.yd[S.yd.length >> 1] : 0; const m = G.young.map(i => D.seeds[i]).sort((a, b) => a.dist - b.dist)[S.yd.length >> 1]; S.far = m ? [m.x, m.y] : null;
+  }
+  function stepSeeds(S, dt) {
+    const p = S.p, D = S.D; if (S.ta < 1.2) return; S.shaken = true; const spd = Math.max(1, Math.min(D.longest, 60) / 11); if (S.fallT < D.longest) S.fallT = Math.min(D.longest, S.fallT + dt * spd); else S.years = Math.min(5, S.years + dt * .7);
+    if (p.seedKind !== 'maple') { const c = D.seeds.findIndex(s => s.by === 'bird' && S.fallT < s.T && S.fallT > s.T * .02); if (c >= 0) { const e = D.posAt(c, S.fallT); S.jay = [SX + e.x * MU, e.y * MU * .9, e.z * MU + .12, Math.atan2(D.seeds[c].y, D.seeds[c].x)]; } else S.jay = null; }
+    const Y = S.years, G = S.grow, o = []; if (Y > .02) for (let i = 0; i < G.lives.length; i++) { const L = G.lives[i], s = D.seeds[i]; let last = 0; while (last < 5 && L[last]) last++; if (!last) continue; const age = Math.min(Y, last), dead = Y > last ? clamp(1 - (Y - last) * 2, 0, 1) : 1; o.push({ x: s.x, y: s.y, h: (.05 + .075 * age) * Math.min(1, Y * 3) * dead }); } S.young = o.sort((a, b) => b.h - a.h).slice(0, 80);
+  }
+  function seedLine(S, held) { const p = S.p, D = S.D; if (held || !S.shaken) return p.seedKind === 'maple' ? 'A tree full of seeds, and one giant seed under the scissors' : 'A tree full of ' + (p.seedKind === 'acorn' ? 'acorns' : 'cherries'); if (S.fallT < D.longest && S.years < .01) return p.seedKind === 'maple' ? (M.spins ? (D.spin(0) || D.spin(1) || D.spin(2) ? 'They spin, and fall only ' + f1(D.speed) + ' m each second' : 'Too little wing to spin: they drop like stones') : 'They fall') : 'Most drop below the tree. ' + (p.seedKind === 'acorn' ? 'Jays carry others off to hide them' : 'Birds swallow others and fly on'); const n = S.grow.count[Math.min(5, Math.ceil(S.years))]; return S.years < 5 ? 'Year ' + Math.ceil(S.years) + ': in the deep shade the seedlings die' : S.yd.length ? S.yd.length + ' of 400 became young trees; half of them stand more than ' + f0(S.median) + ' m out' : 'After five years not one of 400 seeds has become a tree'; void n; }
+
+  const onPointer = () => {};
+  function onDrag(S, e) {
+    const p = S.p, A = A3(), al = (a, b, x, y) => A.along(S, e, a, b, x, y);
+    if (e.id === 'tail') { const t = Math.round(al([TIPX(10), 0, .9], [TIPX(100), 0, .9], 10, 100) / 5) * 5; if (t !== p.tail) { p.tail = t; setTail(S); } }
+    if (e.id === 'eggsA' || e.id === 'eggsB') { const b = e.id === 'eggsB' ? 1 : 0, n = Math.round(al([BX[b] + HOLE(0) + .031, -.34, BZ - .20], [BX[b] + HOLE(14) + .031, -.34, BZ - .20], 1, 15)); p[b ? 'eB' : 'eA'] = n; S.box = [boxOf(p, 0), boxOf(p, 1)]; }
+    if (e.id === 'brush' && S.ta < 3.2) { const G = window.GL3; let best = p.where, bd = 1e9; Object.keys(TOUCH).forEach(k => { const q = G.at(S, [TOUCH[k][0] + .05, TOUCH[k][1] - .1, TOUCH[k][2] + .62]), d = Math.hypot(q.x - e.x, q.y - e.y); if (d < bd) { bd = d; best = k; } }); if ((e.phase === 'end') && best !== p.where) { p.where = best; setFlower(S); S.ta = 0; } }
+    if (e.id === 'net') { const v = Math.round(al([NETX(0), .35 - .86, .78], [NETX(1), .35 - .86, .78], 0, 1) * 12) / 12; if (v !== p.net) { p.net = v; setBed(S); S.ta = 0; } }
+    if (e.id === 'wing') { const v = Math.round(al([WX(0), -1.15, WZ], [WX(1), -1.15, WZ], 0, 1) * 20) / 20; if (v !== p.wing) { p.wing = v; setSeeds(S); S.ta = 0; } }
+  }
+  /* ============================================================
+     THE STAGES
+     ============================================================ */
+  function drawStage(S, g) { ({ courtship: drawTail, care: drawNest, flower: drawFlower, pollinate: drawMeadow, seeds: drawSeeds })[S.p.setup](S, g); }
+  const UP = [Math.PI / 2, 0, 0], WHITE = '#F4F7FB', GOOD = '#7CF0B0';
+  function tailLine(S, held) { const p = S.p; if (held) return 'Three males, three patches of grass, eight females'; if (S.day < 1) return p.tail === 50 ? 'His own tail, 50 cm long' : p.tail > 50 ? 'Feathers glued on: his tail is now ' + p.tail + ' cm' : 'Feathers cut off: his tail is now ' + p.tail + ' cm'; if (!S.alive[1]) return 'The kite caught your male. ' + S.nests[1] + (S.nests[1] === 1 ? ' nest was' : ' nests were') + ' already in his patch'; return S.day < 44.9 ? S.nests[1] + (S.nests[1] === 1 ? ' female has' : ' females have') + ' chosen your male so far' : 'End of the season: ' + S.nests[1] + (S.nests[1] === 1 ? ' nest' : ' nests') + ' in your male’s patch, ' + S.nests[0] + ' and ' + S.nests[2] + ' in his neighbours’'; }
+
+  /* ---------------- 1 · a tail in the grass ----------------
+     Your male hovers in front, drawn large; two neighbours hold their patches on either side. */
+  const BS = .34, CM = BS / 15, XT = .15;                         // the bird's body is 15 cm of the drawing; the tail starts at XT
+  const TIPX = t => XT - BS * .40 - t * CM * .985, PATCH = [[-2.5, 2.3], [.2, 1.5], [2.7, 2.6]];
+  function drawTail(S, g) {
+    const p = S.p, G = window.GL3, K0 = kit(), A = A3(), nar = g.w < 640, held = A.held(S), R = S.R;
+    const sc = G.scene(S, 'tail' + p.grass, K => {
+      const T = K.T, gh = .10 + p.grass * .55; K.sky({ elevation: 16, azimuth: 238, clouds: .30, haze: .9, r: 60 }); const hf = (u, v) => { const x = (u - .5) * 40, y = v * 26 - 3; return -.35 + .16 * A.fbm(x * .3 + 9, y * .3 + 9, 3, 4) + (y > 12 ? .05 * (y - 12) * A.fbm(x * .12 + 40, y * .1, 3, 2) : 0); }, zf = (x, y) => hf(x / 40 + .5, (y + 3) / 26);
+      K.terrain(40, 26, 120, 80, hf, (u, v) => { const n = A.fbm(u * 60, v * 40, 3, 5); return A.css(A.mix(A.mix([196, 158, 84], [168, 132, 66], n), [176, 180, 170], A.sm(.55, 1, v))); }, { at: [0, 10, 0], cast: false });
+      const ng = 2600, gr = A.plants(K, 'tuft', ng, { cast: false }); for (let i = 0; i < ng; i++) { const f = Math.pow(A.hash(i, 2, 3), 1.7), y = -.9 + f * 14, x = (A.hash(i, 1, 3) - .5) * (5 + y * 2.0), s = gh * (.7 + .6 * A.hash(i, 3, 3)); gr.put(i, x, y, zf(x, y) - .02, Math.max(.03, s * (y < 0 ? .55 : 1)), .7); gr.tint(i, A.css(A.mix([232, 190, 104], [178, 142, 70], A.hash(i, 4, 3)))); } gr.done();
+      /* an acacia far off, and a dead tree the kite watches from */
+      const ac = A.tree(K, { at: [-6.5, 11, -.2], h: 2.6, seed: 8, leaves: 1400, colour: ['#7C8A44', '#8E9A50', '#6A7A3C'] }); ac.scale.set(1.5, 1.5, .8); const dead = K.group({ at: [3.4, 5.4, -.2] }); [[[0, 0, 0], [.05, 0, .8], [-.05, 0, 1.6], [.1, 0, 2.3]], [[.0, 0, 1.2], [.4, .1, 1.7], [.55, .1, 2.1]], [[-.02, 0, 1.5], [-.4, 0, 1.9], [-.7, .05, 2.0]]].forEach((q, i) => K.tube(q, i ? .035 : .06, 'wood', { in: dead, m: { color: '#A39A8C' } }));
+      const male = A.bird(K, { kind: 'male', s: BS }), nb = [0, 1].map(i => A.bird(K, { kind: 'male', s: .20 })), fem = Array.from({ length: 8 }, () => A.bird(K, { kind: 'female', s: .17 })), kite = [0, 1, 2].map(() => A.bird(K, { kind: 'kite', s: .34 }));
+      /* a tape measure under the tail, from its root */
+      const tape = K.group({ at: [XT - BS * .40, -.06, .52] }), ts = K.screen(100 * CM + .10, .085, { in: tape, at: [-(100 * CM) / 2, 0, 0], rot: UP, px: 2600, lit: false }); K.box([100 * CM + .12, .012, .095], 'brass', { in: tape, at: [-(100 * CM) / 2, .008, 0], bevel: .003 }); ts.paint('t', (x, W, H) => { x.fillStyle = '#F6EFD8'; x.fillRect(0, 0, W, H); x.fillStyle = '#26303C'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = '700 ' + H * .55 + 'px ' + A.SANS; const L = 100 * CM + .10; for (let c = 0; c <= 100; c += 5) { const X = W * (1 - (.05 + c * CM) / L); x.fillRect(X - 1.5, 0, 3, H * (c % 10 ? .16 : .26)); if (c % 20 === 0 && c) x.fillText(c + (c === 100 ? '' : ''), clamp(X, H * .8, W - H * .5), H * .62); } });
+      const nests = [0, 1, 2].map(k => { const sw = K.swarm(10, A.nestGeo(T), 'matt', { m: Object.assign({}, A.VC, { side: T.DoubleSide }) }); return sw; }); const cut = K.swarm(24, new T.PlaneGeometry(.30, .012), 'matt', { m: { color: '#16130F', side: T.DoubleSide }, cast: false });
+      return s => {
+        const q = s.p, t = s.ta, fl = Math.sin(t * 9), hov = .03 * Math.sin(t * 2.1), al = s.alive; male.visible = al[1]; male.position.set(XT, 0, .98 + hov); male.fly(.30 + .55 * fl); male.tail(q.tail * CM / BS); male.rotation.y = -.10;
+        [q.nb1, q.nb2].forEach((L, i) => { const P = PATCH[i ? 2 : 0], b = nb[i], a = t * .5 + i * 2; b.visible = al[i ? 2 : 0]; b.position.set(P[0] + .30 * Math.cos(a), P[1] + .2 * Math.sin(a), .85 + .07 * Math.sin(t * 1.7 + i)); b.fly(.3 + .55 * Math.sin(t * 9.6 + i)); b.tail(L * CM / BS * (BS / .20) * .62); b.rotation.set(0, -.12, i ? PI : 0); });
+        fem.forEach((b, i) => { const F = s.fem[i]; b.visible = !F.nest; if (F.nest) return; b.position.set(F.x, F.y, F.z); b.rotation.set(0, 0, F.h); b.fly(.25 + .6 * Math.sin(t * 14 + i * 1.7)); }); kite.forEach((b, i) => { b.visible = i < q.kites; const K2 = s.kites[i]; if (!K2) return; b.position.set(K2.x, K2.y, K2.z); b.rotation.set(K2.bank, K2.pitch || 0, K2.h); b.fly(.12 + .10 * Math.sin(t * 2 + i)); });
+        nests.forEach((sw, k) => { const n = A.held(s) ? 0 : Math.min(10, s.nests[k]); for (let i = 0; i < n; i++) { const a = i * 2.4, r = .28 + .10 * i, x = PATCH[k][0] + r * Math.cos(a) * 1.2, y = PATCH[k][1] - .55 + r * Math.sin(a) * .5; sw.at(i, x, y, zf(x, y) + .16, .17); } sw.done(n); });
+        const nc = s.snip > 0 && s.snip < 1 ? 14 : 0; for (let i = 0; i < nc; i++) { const u = s.snip; cut.at(i, TIPX(q.tail) - .1 - .5 * A.hash(i, 1, 4), -.05 - .2 * A.hash(i, 2, 4), .95 - u * (1.1 + .4 * A.hash(i, 3, 4)), 1); } cut.done(nc);
+      };
+    }, { id: 'tail', focus: [0, 1, .4], radius: 4.2, light: [-.85, -.55, .45], env: .75, key: 2.7, keyColour: '#FFE2B4', frame: [[-2.35, -.2, -.28], [1.9, .6, 1.45]], view: { theta: -PI / 2 + .02, phi: .05 } });
+    G.draw(g, S, sc, {}); G.handle(g, S, [TIPX(p.tail), 0, .98 + (-.10) * 0 - .16 * p.tail * CM * .25], 'tail'); const N = S.nests, vis = !held;
+    G.labels(g, S, [{ at: [TIPX(p.tail), 0, .93], r: 12, text: f0(p.tail) + ' cm', sub: nar ? null : p.tail === 50 ? 'as nature made it' : p.tail > 50 ? 'feathers glued on' : 'feathers cut off', side: 'b', colour: '#FFE2A0' }, vis ? { at: [PATCH[1][0] + .3, PATCH[1][1] - .5, .02], text: N[1] + (N[1] === 1 ? ' nest' : ' nests') + ' in his patch', side: 'r', colour: GOOD } : null, vis && !nar ? { at: [PATCH[0][0], PATCH[0][1], .95], text: 'neighbour, ' + p.nb1 + ' cm', sub: N[0] + (N[0] === 1 ? ' nest' : ' nests'), side: 't' } : null, vis && !nar ? { at: [PATCH[2][0], PATCH[2][1], .95], text: 'neighbour, ' + p.nb2 + ' cm', sub: N[2] + (N[2] === 1 ? ' nest' : ' nests'), side: 't' } : null, p.kites > 0 && S.kites[0] ? { at: [S.kites[0].x, S.kites[0].y, S.kites[0].z], text: 'a kite, hunting', side: 't', colour: '#FFB0A8' } : null]);
+    K0.header(g, tailLine(S, held), 'day ' + f0(S.day) + ' of 45 · your bird is drawn larger than the others · after a real experiment in Kenya, 1982: feathers, not skin');
+  }
+
+  /* ---------------- 2 · two nest boxes, cut open ---------------- */
+  const BX = [-.95, .95], BZ = 1.02, BW = .98, BH = 1.0, BD2 = .62, HOLE = i => (i - 7) * .062;
+  const seatOf = (i, n) => { const row = Math.max(3, Math.ceil(n / 2.4)), r = Math.floor(i / row), c = i % row, m = Math.min(row, n - r * row); return [(c - (m - 1) / 2) * Math.min(.17, .74 / row) + (r % 2 ? .03 : 0), -.10 + r * .13, .20 + r * .085]; };
+  function drawNest(S, g) {
+    const p = S.p, G = window.GL3, K0 = kit(), A = A3(), nar = g.w < 640, held = A.held(S), B = S.box, ph = S.phase, day = S.dayN;
+    const sc = G.scene(S, 'nest', K => {
+      const T = K.T, sky = K.sky({ elevation: 38, azimuth: 225, clouds: .3, haze: .8, r: 40 }); K.terrain(30, 14, 70, 40, (u, v) => .5 * A.fbm(u * 8, v * 4, 3, 2) * v - .15, (u, v) => { const n = A.fbm(u * 40, v * 24, 3, 5); return A.css(A.mix([96 + 34 * n, 126 + 34 * n, 62 + 20 * n], [156, 180, 170], A.sm(.4, 1, v))); }, { at: [0, 6, 0], cast: false }); const wd = []; for (let i = 0; i < 46; i++) wd.push([(A.hash(i, 1, 2) - .5) * 22, 4.5 + 7 * A.hash(i, 2, 2), 0, 2.4 + 2.2 * A.hash(i, 3, 2), 1]); const wood = D3().trees(K, wd); void wood;
+      /* the oak they hang on */
+      const bark = A.sheet(T, 70, 44, (u, v) => { const a = u * TAU, z = v * 2.7 - .1, r = .34 + .03 * Math.sin(a * 3) + .05 * Math.pow(1 - v, 6) * (1 + Math.sin(a * 5)) + .030 * Math.abs(A.noise(a * 9, z * 2.2, 3) - .5) * 2; return [r * Math.cos(a), r * Math.sin(a), z]; }, (u, v) => { const k = Math.abs(A.noise(u * TAU * 9, (v * 2.7 - .1) * 2.2, 3) - .5) * 2, l = A.noise(u * 20, v * 9, 8) > .66 ? 1 : 0; return A.mix(A.mix([62, 50, 40], [138, 118, 96], k), [130, 142, 96], l * .5); }); K.mesh(bark, 'matt', { at: [0, .42, 0], m: Object.assign({}, A.VC, { side: T.DoubleSide }) }); [[-1, 2.0], [1, 2.15]].forEach(([s, z]) => K.tube([[s * .2, .42, z - .25], [s * .7, .40, z + .02], [s * 1.7, .30, z + .06]], .055, 'wood', { m: { color: '#7A6854' } }));
+      const boxes = [0, 1].map(b => { const o = K.group({ at: [BX[b], .10, BZ] }), wc = { m: { color: '#C9A678' }, in: o }; K.box([BW, .04, BH], 'wood', Object.assign({ at: [0, BD2 / 2, BH / 2] }, wc)); [-1, 1].forEach(s => K.box([.04, BD2, BH], 'wood', Object.assign({ at: [s * BW / 2, 0, BH / 2] }, wc))); K.box([BW + .04, BD2, .04], 'wood', Object.assign({ at: [0, 0, .0] }, wc)); K.box([BW + .22, BD2 + .22, .05], 'wood', { in: o, at: [0, -.03, BH + .05], rot: [.12, 0, 0], m: { color: '#8E6E4A' } }); K.box([BW, .035, .10], 'wood', Object.assign({ at: [0, -BD2 / 2, .05] }, wc)); const hole = K.cyl(.12, .06, 'matt', { in: o, at: [b ? .5 : -.5 - .03, -.02, .72], rot: [0, PI / 2, 0], m: { color: '#1C140C' } }); void hole;
+        const cup = A.cup(K, .40, .20, { in: o, at: [0, -.01, .03] }), eg = K.swarm(15, new T.SphereGeometry(.036, 18, 14).scale(1.28, 1, 1), 'ceramic', { in: o, m: { color: '#F7EEE4', roughness: .45 } }), ch = Array.from({ length: 15 }, () => A.chick(K, { in: o })); const ad = [0, 1].map(() => A.bird(K, { kind: 'tit', s: .24 })), wm = [0, 1].map(() => K.mesh(A.grubGeo(T), 'matt', { m: A.VC })); wm.forEach(w => w.scale.setScalar(.10));
+        /* the tray of eggs under the box, fifteen hollows in a row */
+        const tr = K.group({ at: [BX[b], -.34, BZ - .24] }); K.box([1.02, .13, .035], 'wood', { in: tr, m: { color: b ? '#3F6FA8' : '#B9652E' }, bevel: .01 }); const hl = K.swarm(15, new T.SphereGeometry(.026, 14, 8).scale(1.2, 1, .25), 'matt', { in: tr, m: { color: '#2A1C10' } }); for (let i = 0; i < 15; i++) hl.at(i, HOLE(i), 0, .018); hl.done(); const te = K.swarm(15, new T.SphereGeometry(.025, 14, 10).scale(1.28, 1, 1), 'ceramic', { in: tr, m: { color: '#F7EEE4', roughness: .45 } });
+        const hp = K.swarm(120, A.grubGeo(T), 'matt', { m: A.VC }), bal = K.meter('ONE CHICK', { at: [BX[b] + (b ? .28 : -.28), -.62, .02], rot: [0, 0, b ? -.12 : .12], w: .42, h: .25, tilt: .5 }), plate = K.cyl(.20, .02, 'ceramic', { at: [BX[b] - (b ? .30 : -.30), -.58, .02], m: { color: '#E9E6DC' } }); void plate; const sp = Array.from({ length: 8 }, () => A.bird(K, { kind: 'tit', s: .17 })); sp.forEach(q => q.perch()); return { o, cup, eg, ch, ad, wm, te, hp, bal, sp, hk: '' }; });
+      const snow = D3().rain(K, 900, { at: [0, .6], w: 6, d: 4, z0: 0, z1: 3.2, snow: true, r: .011 }), wh = K.plane(12, 8, 'matt', { at: [0, 1, .012], m: { color: '#F4F8FC', transparent: true, opacity: 0 }, cast: false }); const cloth = [0, 1].map(b => K.box([BW + .02, .015, BH - .06], 'matt', { at: [BX[b], -.24, BZ + BH / 2 - .02], m: { color: '#6E7F96' } })); cloth.forEach(c => { c.visible = false; }); K.box([5, 1.4, .02], 'matt', { at: [0, -.6, .0], bevel: 0, m: { color: '#8E9A62' }, cast: false });
+      return s => {
+        const q = s.p, d = s.dayN, P = s.phase, t = s.ta; sky.sun(P === 'winter' ? 14 : 38, 225); sky.clouds(P === 'winter' ? .9 : .3, t * .01); snow.step(t, s.snow, .5, .1); wh.material.opacity = s.snow * .85; wh.visible = s.snow > .02;
+        boxes.forEach((X, b) => { const R = s.box[b], n = R.eggs, D = R.day(d), eggs = P === 'eggs' || P === 'start'; const lift = P === 'start' ? 0 : 1; let k = 0; for (let i = 0; i < n; i++) { const a = i * 2.4, r = .10 * Math.sqrt(i / 2.2) * .62; if (eggs || !R.hatched[i]) X.eg.at(k++, r * Math.cos(a) * 1.25, r * Math.sin(a) - .02, .145 + .01 * (i % 2)); } void lift; X.eg.done(P === 'winter' || P === 'spring' ? 0 : k); for (let i = 0; i < 15; i++) X.te.at(i, HOLE(i), 0, i < n ? -9 : .022); X.te.done();
+          let ci = 0; X.ch.forEach((c, i) => { const on = P === 'chicks' && i < D.n; c.visible = on; if (!on) return; const e = seatOf(i, D.n), m = D.mass[i], f = Math.cbrt(clamp(m, 1, 21) / 18), beg = .55 + .45 * Math.sin(t * 5 + i * 1.7) * .6; c.position.set(e[0], e[1] + .06, e[2] - .06 + .015 * Math.sin(t * 6 + i)); c.rotation.set(0, 0, -PI / 2 + (hash(i, 1, 4) - .5) * .9); c.scale.setScalar(.30 * f); c.set({ fat: clamp((m / Math.max(3, D.need) - .55) * 2.2, 0, 1.1), gape: clamp(beg, .15, 1), feathers: clamp((d - 13 - 5) / 9, 0, 1) }); ci++; }); void ci;
+          X.ad.forEach((a, i) => { const on = i < R.parents && (P === 'chicks' || eggs); a.visible = on; X.wm[i].visible = false; if (!on) return; const sd = b ? 1 : -1; if (eggs) { if (i) { a.position.set(BX[b] + sd * .30, .28, 2.34); a.rotation.set(0, 0, sd > 0 ? PI : 0); a.perch(); } else { a.position.set(BX[b], .08, BZ + .27); a.rotation.set(0, 0, 0); a.perch(); a.visible = P !== 'start'; } return; } const T2 = 2.6, u = ((t / T2 + i * .5) % 1), away = [BX[b] + sd * 1.25, -.35, 2.15], at = [BX[b] + sd * .30, -.12, BZ + .62]; let f = u < .42 ? u / .42 : u < .62 ? 1 : 1 - (u - .62) / .38; f = f * f * (3 - 2 * f); const inn = u < .52, x = lerp(away[0], at[0], f), y = lerp(away[1], at[1], f), z = lerp(away[2], at[2], f) + .12 * Math.sin(PI * f); a.position.set(x, y, z); a.rotation.set(0, inn ? .25 : -.25, (inn ? (sd > 0 ? PI : 0) : (sd > 0 ? 0 : PI)) + .2); a.fly(.35 + .6 * Math.sin(t * 22 + i)); if (inn) { X.wm[i].visible = true; X.wm[i].position.set(x - sd * .165, y - .04, z + .045); X.wm[i].rotation.set(0, 0, PI / 2); } });
+          const hk = P === 'chicks' ? Math.round(D.per) : 0; if (X.hk !== hk) { X.hk = hk; for (let i = 0; i < Math.min(120, hk); i++) { const a = i * 2.4, r = .020 * Math.sqrt(i) * .9, l = Math.floor(i / 34); X.hp.at(i, BX[b] - (b ? .30 : -.30) + r * Math.cos(a) * (1 - l * .2), -.58 + r * Math.sin(a) * (1 - l * .2), .055 + l * .024, .075); } X.hp.done(Math.min(120, hk)); }
+          const hd = A.held(s), show = P === 'chicks' || P === 'winter' || P === 'spring'; X.bal.show(hd || !show ? '—' : f1(P === 'chicks' ? D.mean : R.fledgeMass), 'g', b ? '#A9D6FF' : '#FFC79A'); X.sp.forEach((a, i) => { a.visible = P === 'spring' && i < R.spring; if (!a.visible) return; const sd = b ? 1 : -1; a.position.set(sd * (.42 + i * .20), .36, 2.02 + (b ? .15 : 0) + .07 + .065 * Math.min(1, i / 5)); a.rotation.set(0, 0, i % 2 ? .3 : PI - .3); }); });
+      };
+    }, { id: 'nest', focus: [0, 0, 1.1], radius: 2.4, light: [-.45, -.95, .85], env: .8, frame: [[-1.62, -.66, 0], [1.62, .4, 2.42]], view: { theta: -PI / 2 + .02, phi: .06 } });
+    G.draw(g, S, sc, {}); if (ph === 'start') [0, 1].forEach(b => G.handle(g, S, [BX[b] + HOLE(B[b].eggs - 1) + .031, -.34, BZ - .20], b ? 'eggsB' : 'eggsA'));
+    const sum = b => { const R = B[b], D = R.day(day); return ph === 'start' ? R.eggs + (R.eggs === 1 ? ' egg' : ' eggs') : ph === 'eggs' ? R.eggs + ' eggs, kept warm' : ph === 'chicks' ? D.n + (D.n === 1 ? ' chick' : ' chicks') : ph === 'winter' ? R.fledged + ' flew out' : R.spring + ' alive in spring'; };
+    G.labels(g, S, [0, 1].map(b => ({ at: [BX[b] + (b ? .40 : -.40), -.1, BZ + BH + .10], text: 'box ' + 'AB'[b] + ': ' + sum(b), sub: ph === 'chicks' && !nar ? f0(B[b].day(day).per) + ' caterpillars each, every day' : null, side: 't', colour: b ? '#A9D6FF' : '#FFC79A' })).concat(ph === 'start' ? [{ at: [BX[0] + HOLE(B[0].eggs - 1) + .031, -.34, BZ - .20], r: 12, text: 'carry eggs up', side: 'b', colour: '#FFE2A0' }] : ph === 'chicks' && !nar ? [{ at: [BX[0] + .30, -.6, .08], text: 'one chick’s food for a day', side: 'b' }] : []));
+    K0.header(g, nestLine(S, held), 'great tits · day ' + f0(Math.min(day, 32)) + ' · a chick needs about 18 g to be ready for winter');
+  }
+
+  /* ---------------- 3 · a lily as tall as a house ----------------
+     The flower is drawn about 50 times too big: its pillar, 10 cm in life, stands 1.5 units. Cut open down the middle. */
+  const FLW = { base: .42, top: 1.92, half: .10 };
+  const TOUCH = { petal: [-.92, -.28, 1.55], stamen: [-.46, -.30, 1.70], tip: [0, -.05, 2.02], side: [.10, -.10, 1.15] };
+  function drawFlower(S, g) {
+    const p = S.p, G = window.GL3, K0 = kit(), A = A3(), nar = g.w < 640, held = A.held(S), U = S.tube, open = !held;
+    const sc = G.scene(S, 'flower' + p.flower, K => {
+      const T = K.T; D3().backdrop(K, { top: '#F1E9DE', mid: '#C9D8C6', low: '#7D9C84' }); K.cyl(1.7, .08, 'stone', { at: [0, .1, -.08], seg: 80, m: { color: '#CFC8BA' } });
+      const VC2 = Object.assign({}, A.VC, { side: T.DoubleSide, roughness: .5, sheen: .4 }); const lily = p.flower === 'lily';
+      /* the stalk and the cup */
+      K.lathe([[.0, 0], [.10, 0], [.085, .20], [.095, .32], [0, .33]], 'leaf', { m: { color: '#6F9A48' } });
+      const petals = K.group(); if (lily) for (let k = 0; k < 5; k++) { const a = [20, 62, 104, 146, 178][k] * PI / 180 - (k === 4 ? .02 : 0), inner = k % 2; const g2 = A.sheet(T, 40, 18, (u, v) => { const w = (v - .5) * (inner ? .86 : .66) * Math.pow(Math.sin(PI * clamp(.06 + .92 * u, 0, 1)), .75), rr = .10 + 1.32 * Math.pow(u, 1.25), z = .34 + 1.75 * u - .95 * Math.pow(u, 3.2), cup = .16 * (v - .5) * (v - .5) * 4 * Math.sin(u * PI); const r = rr - cup * .8; return [r * Math.cos(a) - w * Math.sin(a), r * Math.sin(a) + w * Math.cos(a), z + cup * .5 + .02 * Math.sin(u * 14 + v * 9) * u]; }, (u, v) => { const c = Math.abs(v - .5) * 2, mid = Math.exp(-c * c * 26), sp = A.noise(u * 34 + k * 9, v * 16, 6) > .76 && u > .12 && u < .62 && c < .8; let q = A.mix([252, 236, 240], [228, 104, 142], clamp(mid * .85 + (1 - c) * .30 * (1 - u) + .12, 0, 1)); q = A.mix(q, [150, 190, 110], clamp(.7 - u * 4, 0, .8)); return sp ? [150, 34, 66] : q; }); K.mesh(g2, 'matt', { in: petals, m: VC2 }); }
+      else [-1, 1].forEach(s => K.mesh(A.sheet(T, 30, 10, (u, v) => { const w = (v - .5) * .34 * Math.sin(PI * clamp(.05 + .9 * u, 0, 1)); return [s * (.08 + .30 * Math.sin(u * 2.2)), w + .18, .34 + 1.15 * u]; }, (u, v) => A.mix([150, 178, 96], [206, 206, 140], Math.abs(v - .5) * 2)), 'matt', { in: petals, m: VC2 }));
+      /* six pollen makers on their threads */
+      const st = K.group(), SA = [-155, -100, -52, 20, 90, 160]; (lily ? SA : [-150, -30, 90]).forEach(d => { const a = d * PI / 180, r1 = lily ? .52 : .40, x = r1 * Math.cos(a), y = r1 * Math.sin(a) * .75, zt = lily ? 1.72 : 1.05; if (y < -.35) return; K.tube([[.10 * Math.cos(a), .08 * Math.sin(a), .36], [.24 * Math.cos(a), .22 * Math.sin(a), .95], [x * .86, y * .86, zt - .14], [x, y, zt]], .017, 'wax', { in: st, m: { color: '#E6EDC8' } }); const an = K.mesh(new T.SphereGeometry(1, 24, 16), 'matt', { in: st, at: [x, y, zt], m: { color: '#C2551E', roughness: 1 } }); an.scale.set(.16, .055, .05); an.rotation.set(0, .35, a + PI / 2); });
+      const dust = K.swarm(500, .010, 'matt', { in: st, seg: 6, m: { color: '#F08A2A' } }); let di = 0; (lily ? SA : [-150, -30, 90]).forEach((d, k) => { const a = d * PI / 180, r1 = lily ? .52 : .40, x = r1 * Math.cos(a), y = r1 * Math.sin(a) * .75, zt = lily ? 1.72 : 1.05; if (y < -.35) return; for (let i = 0; i < 80; i++) { const u = (A.hash(i, k, 5) - .5) * .30, b = A.hash(i, k, 6) * TAU; dust.at(di++, x - u * Math.sin(a), y + u * Math.cos(a), zt - u * .35 + .05 * Math.sin(b), .7 + .7 * A.hash(i, k, 7)); } }); dust.done(di);
+      /* the pillar: solid from behind, cut open in front; the ovary with two rows of seeds-to-be */
+      const pil = K.group(), half = (prof, m, o) => { const q = new T.LatheGeometry(prof.map(e => new T.Vector2(e[0], e[1])), 40, PI / 2, PI).rotateX(PI / 2); return K.mesh(q, m, Object.assign({ in: pil }, o)); };
+      const P1 = [[.0, .30], [.15, .32], [.17, .45], [.165, .72], [.12, .84], [.060, .92], [.052, 1.4], [.060, 1.84], [.085, 1.93]]; half(P1, 'wax', { m: { color: '#9DB86A', side: T.DoubleSide, roughness: .45 } }); const face = A.sheet(T, 60, 16, (u, v) => { const z = .30 + 1.63 * u, i = P1.findIndex(e => e[1] >= z), e = P1[Math.max(0, i)], d = P1[Math.max(0, i - 1)], f = e[1] > d[1] ? (z - d[1]) / (e[1] - d[1]) : 1; return [(v - .5) * 2 * lerp(d[0], e[0], clamp(f, 0, 1)), -.001, z]; }, (u, v) => { const c = Math.abs(v - .5) * 2, z = .30 + 1.63 * u, ov = z < .80; return ov ? (c > .84 ? [150, 180, 96] : c < .10 ? [214, 226, 170] : [228, 236, 196]) : c < .30 ? [250, 246, 214] : c > .86 ? [150, 180, 96] : [206, 222, 160]; }); K.mesh(face, 'matt', { in: pil, m: Object.assign({}, VC2, { side: T.DoubleSide }) });
+      const shut = K.mesh(new T.LatheGeometry(P1.map(e => new T.Vector2(e[0] + .002, e[1])), 40, -PI / 2, PI).rotateX(PI / 2), 'wax', { in: pil, m: { color: '#A8C274', roughness: .45 } }), sti = K.group({ in: pil, at: [0, 0, 1.94] }); [0, 1, 2].forEach(k => { const a = k / 3 * TAU + .5, b = K.sphere(.085, 'wax', { in: sti, at: [.055 * Math.cos(a), .055 * Math.sin(a), .02], m: { color: '#B9A0C8', clearcoat: 1, roughness: .12 } }); b.scale.set(1, 1, .7); });
+      const OV = []; for (let k = 0; k < 9; k++) [-1, 1].forEach(s => OV.push([s * .068, -.022, .41 + k * .042])); const ov = K.swarm(OV.length, 1, 'gloss', { in: pil, seg: 16, m: { color: '#FFFFFF', roughness: .3 } }), qo = new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), 1.2);
+      const ng = 60, gn = K.swarm(ng, .020, 'matt', { seg: 10, m: { color: '#F08A2A', roughness: .9 } }), tb = K.swarm(4200, .0085, 'glow', { seg: 6, m: { color: '#FFE27A' }, cast: false, order: 5 }), hd = K.swarm(ng, .013, 'glow', { seg: 8, m: { color: '#FFFFFF' }, cast: false, order: 6 });
+      const brush = K.group(); K.rod([0, 0, .10], [.05, -.10, .72], .024, 'gloss', { in: brush, m: { color: '#2B5FA8' } }); K.cyl(.032, .07, 'brass', { in: brush, at: [0, 0, .045] }); const br = K.swarm(60, new T.ConeGeometry(.006, .12, 5).rotateX(-PI / 2).translate(0, 0, -.02), 'matt', { in: brush, m: { color: '#C98A4A' } }); for (let i = 0; i < 60; i++) { const a = i * 2.4, r = .026 * Math.sqrt(i / 60); br.at(i, r * Math.cos(a), r * Math.sin(a), 0); } br.done(); K.jar(.12, .13, { at: [-1.45, -.45, 0] }).fill(.07, '#E8842A', .95);
+      const lens = K.group({ at: [1.42, -.25, 1.02] }), ls = K.screen(.92, .92, { in: lens, rot: UP, px: 512, clear: true }); K.mesh(new T.TorusGeometry(.47, .030, 16, 72), 'brass', { in: lens, rot: UP }); K.rod([0, .02, -.48], [0, .02, -1.02], .020, 'brass', { in: lens }); K.cyl(.16, .03, 'castIron', { in: lens, at: [0, .02, -1.03] }); let lk = -1;
+      return s => {
+        const q = s.p, W = s.tube, hid = A.held(s), t = s.hours; petals.visible = !q.noPetals; st.visible = !q.noStamens; sti.visible = !q.noTip; shut.visible = !s.opened; face; const C = TOUCH[q.where], b = s.brush; brush.position.set(lerp(-1.45, C[0], b), lerp(-.45, C[1], b) - .02, lerp(.10, C[2], b) + .30 * Math.sin(PI * b) + .02); brush.visible = b < 1 || s.ta < 3.2; brush.rotation.z = .3;
+        const n = Math.min(ng, s.landed ? q.grains : 0), wh = q.noTip && q.where === 'tip' ? 'side' : q.where, sticks = W.sticks; for (let i = 0; i < n; i++) { const a = i * 2.4, r = Math.sqrt((i + .5) / Math.max(12, n)) * .12, fall = sticks ? 0 : Math.max(0, s.ta - 3.4 - i * .02); const e = TOUCH[wh]; gn.at(i, e[0] + r * Math.cos(a) + (sticks ? 0 : .1 * fall * (A.hash(i, 1, 3) - .5)), e[1] + r * Math.sin(a) * .8, e[2] + (sticks ? .055 - 1.8 * r * r : 0) - Math.min(e[2] - .02, .6 * fall * fall)); } gn.done(n);
+        let m = 0, h = 0; if (sticks && W.sprouts) for (let i = 0; i < n; i++) { const L = s.lenOf(i); if (L <= 0) continue; const ph = tubePath(i, OV, n), N = Math.min(110, Math.ceil(L * 110)); for (let k = 0; k < N && m < 4200; k += n > 30 ? 2 : 1) { const e = ph(k / 110); tb.at(m++, e[0], e[1], e[2], 1); } const e = ph(Math.min(1, L)); hd.at(h++, e[0], e[1] - .004, e[2], 1); } tb.done(s.opened ? m : 0); hd.done(s.opened ? h : 0);
+        const sd = s.seeds; OV.forEach((e, i) => { const f = clamp(sd - s.order[i], 0, 1); ov.at(i, e[0], e[1], e[2], [.022 + .010 * f, .018 + .006 * f, .030 + .010 * f], qo); ov.tint(i, A.css(A.mix([246, 246, 232], [150, 96, 44], f))); }); ov.done(s.opened ? OV.length : 0);
+        lens.visible = s.opened; const kk = Math.floor(s.ta * 6); if (s.opened && kk !== lk) { lk = kk; ls.paint('l' + kk, (x, W2, H2) => lensPic(x, W2, H2, s, A)); } void hid;
+      };
+    }, { id: 'flower', focus: [0, 0, 1], radius: 2.2, light: [-.5, -.85, .75], env: .8, frame: [[-1.58, -.5, -.05], [1.95, .5, 2.42]], frameN: [[-1.3, -.5, 0], [1.9, .5, 2.3]], view: { theta: -PI / 2 + .02, phi: .10 } });
+    G.draw(g, S, sc, {}); const C = TOUCH[p.where], b = S.brush, bx = [lerp(-1.45, C[0], b), lerp(-.45, C[1], b), lerp(.10, C[2], b) + .30 * Math.sin(PI * b)]; if (S.ta < 3.2 || b < 1) G.handle(g, S, [bx[0] + .05, bx[1] - .10, bx[2] + .62], 'brush');
+    G.labels(g, S, [!p.noPetals ? { at: [-1.0, .25, 1.62], text: 'petal', side: 't' } : null, !p.noStamens ? { at: [-.46, -.20, 1.72], text: 'pollen maker', sub: nar ? null : 'its name is anther', side: 'l', colour: '#FFC79A' } : null, !p.noTip ? { at: [.05, -.05, 1.99], text: 'sticky tip', sub: nar ? null : 'its name is stigma', side: 't', colour: '#E2CCF2' } : null, open && !nar ? { at: [.05, 0, 1.3], text: 'pillar, 10 cm in life', side: 'r' } : null, open ? { at: [.07, -.02, .55], text: S.seeds > .5 ? f0(S.seeds) + ' of 18 seeds begun' : 'seeds-to-be: ovules', side: 'r', colour: S.seeds > .5 ? GOOD : null } : null, S.opened && !nar ? { at: [1.42, -.25, .52], text: 'the tip of one tube, 200 times', side: 'b' } : null]);
+    K0.header(g, flowerLine(S, held), (p.flower === 'lily' ? 'a lily' : 'a grass flower') + ', drawn about 15 times too tall and cut open · ' + (S.landed ? f0(S.hours) + ' hours since the pollen landed' : 'one real pollen grain is 0.1 mm across'));
+  }
+  /* the way one tube takes: along the tip, down the pillar's soft middle, to its own ovule */
+  function tubePath(i, OV, n) { const a = i * 2.4, r = Math.sqrt((i + .5) / Math.max(12, n)) * .12, x0 = r * Math.cos(a), t = OV[(i * 5) % OV.length], w = (hash(i, 1, 8) - .5) * .034; return u => { if (u < .08) { const f = u / .08; return [lerp(x0, w, f), -.012, lerp(2.06 - 1.8 * r * r, 1.90, f)]; } if (u < .84) { const f = (u - .08) / .76; return [w + .006 * Math.sin(f * 22 + i), -.012, lerp(1.90, t[2] + .06, f)]; } const f = (u - .84) / .16; return [lerp(w, t[0], f * f * (3 - 2 * f)), lerp(-.012, t[1], f), t[2] + .06 * (1 - f)]; }; }
+  function lensPic(x, W, H, s, A) { x.save(); x.beginPath(); x.arc(W / 2, H / 2, W / 2 - 4, 0, TAU); x.clip(); x.fillStyle = '#E9EDC4'; x.fillRect(0, 0, W, H); const L = s.lenOf(0), off = (L * 5200) % 128; for (let j = -1; j < 6; j++) [[0, .20], [.80, 1]].forEach(([a, b], k) => { for (let i = 0; i < 2; i++) { const X = W * lerp(a, b, i / 2), w = W * (b - a) / 2, y = j * 128 - off + (i % 2 ? 60 : 0); x.fillStyle = k ? '#CFDDA0' : '#C9D898'; x.strokeStyle = '#8FA85E'; x.lineWidth = 5; x.beginPath(); x.roundRect(X + 3, y, w - 6, 120, 16); x.fill(); x.stroke(); x.fillStyle = 'rgba(120,150,80,.55)'; x.beginPath(); x.arc(X + w * .5, y + 62, 13, 0, TAU); x.fill(); } }); const st = L > 0; if (st) { const yT = L >= 1 ? H * .62 : H * .66, wob = 10 * Math.sin(s.ta * 1.3); x.strokeStyle = '#D79A2A'; x.lineWidth = W * .17; x.lineCap = 'round'; x.beginPath(); x.moveTo(W * .5, -20); x.quadraticCurveTo(W * .5 + wob, H * .3, W * .5, yT); x.stroke(); x.strokeStyle = '#FFE9A0'; x.lineWidth = W * .135; x.stroke(); [[.50, -56, '#B0641A'], [.485, -118, '#B0641A']].forEach((n, i) => { x.fillStyle = n[2]; x.beginPath(); x.ellipse(W * n[0] + wob * .4, yT + n[1], 15, 23, .1, 0, TAU); x.fill(); void i; }); for (let i = 0; i < 34; i++) { const u = (A.hash(i, 1, 2) + s.ta * .35) % 1; x.fillStyle = 'rgba(190,130,40,.55)'; x.beginPath(); x.arc(W * (.455 + .09 * A.hash(i, 2, 2)) + wob * .3, u * yT, 3.5, 0, TAU); x.fill(); } if (L >= 1) { x.fillStyle = '#F7F4E2'; x.strokeStyle = '#9FB06A'; x.lineWidth = 6; x.beginPath(); x.ellipse(W * .5, H * .85, W * .24, H * .17, 0, 0, TAU); x.fill(); x.stroke(); x.fillStyle = '#C47A2A'; x.beginPath(); x.arc(W * .5, H * .82, 16, 0, TAU); x.fill(); } } else { x.fillStyle = '#5B6A3A'; x.font = '600 34px ' + A.SANS; x.textAlign = 'center'; x.fillText('no tube here', W / 2, H / 2); } x.restore(); }
+
+  /* ---------------- 4 · a flower bed under a net ---------------- */
+  const BED = { dx: .27, x0: -1.485 }, NETX = u => BED.x0 - .16 + u * (12 * BED.dx + .05);
+  const DYE = ['#FF5A7A', '#FFD23C', '#4DE0A0', '#5AB4FF', '#C98AFF', '#FF9A3C', '#7CF0F0', '#F27CE0'];
+  function drawMeadow(S, g) {
+    const p = S.p, G = window.GL3, K0 = kit(), A = A3(), nar = g.w < 640, held = A.held(S), W = S.W;
+    const sc = G.scene(S, ['bed', p.plant, p.planting].join('|'), K => {
+      const T = K.T, sky = K.sky({ elevation: 34, azimuth: 225, clouds: .35, haze: .7, r: 40 }), V = Object.assign({}, A.VC, { side: T.DoubleSide }); K.terrain(34, 18, 90, 50, (u, v) => .55 * A.fbm(u * 7, v * 4, 3, 2) * A.sm(.24, 1, v) - .03, (u, v) => { const n = A.fbm(u * 60, v * 34, 3, 5); return A.css(A.mix([92 + 36 * n, 124 + 36 * n, 58 + 20 * n], [150, 176, 168], A.sm(.35, 1, v))); }, { at: [0, 6.6, 0], cast: false }); const tl = []; for (let i = 0; i < 40; i++) tl.push([(A.hash(i, 1, 6) - .5) * 24, 6 + 7 * A.hash(i, 2, 6), 0, 1.6 + 1.6 * A.hash(i, 3, 6), i % 5 ? 1 : 0]); D3().trees(K, tl); K.box([3.55, 1.85, .10], 'soil', { at: [0, .35, .0], bevel: .02 }); [[3.65, .06, 0, -.60], [3.65, .06, 0, 1.30]].forEach(q => K.box([q[0], q[1], .16], 'wood', { at: [q[2], q[3], .04], bevel: .01, m: { color: '#A9825A' } })); [-1.8, 1.8].forEach(x => K.box([.06, 1.96, .16], 'wood', { at: [x, .35, .04], bevel: .01, m: { color: '#A9825A' } }));
+      const n = 72, st = K.swarm(n, A.stalkGeo(T), 'matt', { m: V }), bl = K.swarm(n * 3, A.blossomGeo(T), 'matt', { m: Object.assign({}, V, { roughness: .55 }) }), sp = K.swarm(n * 2, A.spikeGeo(T), 'matt', { m: V }), q = new T.Quaternion(), e = new T.Euler(); S.W.plants.forEach((P, i) => { const xy = headXY(P), x = xy[0], y = xy[1], z = .05; e.set(0, 0, A.hash(i, 1, 9) * 6); q.setFromEuler(e); if (P.kind === 2) { st.at(i, 0, 0, -9, .001); for (let k = 0; k < 2; k++) sp.at(i * 2 + k, x + (k - .5) * .07, y + .03 * k, z, .50 + .12 * A.hash(i, k, 3), q); for (let k = 0; k < 3; k++) bl.at(i * 3 + k, 0, 0, -9, .001); } else { for (let k = 0; k < 2; k++) sp.at(i * 2 + k, 0, 0, -9, .001); st.at(i, x, y, z, .40, q); for (let k = 0; k < 3; k++) { const a = k * 2.1 + i, r = k ? .065 : 0; e.set((A.hash(i, k, 4) - .5) * .7 - .35, (A.hash(i, k, 5) - .5) * .6, a); q.setFromEuler(e); bl.at(i * 3 + k, x + r * Math.cos(a), y + r * Math.sin(a) - .01, z + .40 - k * .05, .155 - .02 * k, q); bl.tint(i * 3 + k, A.css(P.kind === 1 ? A.mix([255, 208, 120], [246, 176, 70], A.hash(i, k, 6)) : A.mix([190, 150, 236], [150, 104, 214], A.hash(i, k, 6)))); } } }); [st, bl, sp].forEach(s => s.done());
+      /* the net: a fine white mesh on a frame that slides along the bed */
+      const cv = document.createElement('canvas'); cv.width = cv.height = 64; const cx = cv.getContext('2d'); cx.strokeStyle = 'rgba(255,255,255,.95)'; cx.lineWidth = 5; cx.strokeRect(0, 0, 64, 64); const mk = (w, h) => { const t = new T.CanvasTexture(cv); t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.set(w / .035, h / .035); t.anisotropy = 8; K.sc.trash.push(t); return new T.MeshBasicMaterial({ map: t, transparent: true, opacity: .46, side: T.DoubleSide, depthWrite: false }); }, net = K.group(), NH = .78, ND = 1.72, LW = 12 * BED.dx + .05, roof = K.mesh(new T.PlaneGeometry(1, ND).translate(.5, 0, 0), mk(LW, ND), { in: net, at: [0, .35, NH], cast: false, order: 6 }), fr = K.mesh(new T.PlaneGeometry(1, NH).translate(.5, 0, 0).rotateX(PI / 2), mk(LW, NH), { in: net, at: [0, .35 - ND / 2, NH / 2], cast: false, order: 7 }), bk = K.mesh(new T.PlaneGeometry(1, NH).translate(.5, 0, 0).rotateX(PI / 2), mk(LW, NH), { in: net, at: [0, .35 + ND / 2, NH / 2], cast: false, order: 5 }), end = K.group({ in: net }); K.mesh(new T.PlaneGeometry(ND, NH).rotateX(PI / 2).rotateZ(PI / 2), mk(ND, NH), { in: end, at: [0, .35, NH / 2], cast: false, order: 6 }); [[-1, 0], [1, 0]].forEach(([a]) => K.rod([0, .35 + a * ND / 2, .04], [0, .35 + a * ND / 2, NH], .011, 'steel', { in: end })); K.rod([0, .35 - ND / 2, NH], [0, .35 + ND / 2, NH], .011, 'steel', { in: end }); const rails = [-1, 1].map(a => K.mesh(new T.CylinderGeometry(.010, .010, 1, 10).rotateZ(PI / 2).translate(.5, 0, 0), 'steel', { in: net, at: [0, .35 + a * ND / 2, NH] })); net.position.x = NETX(0);
+      /* hive, lamp post, two seed trays */
+      const hv = K.group({ at: [2.25, .75, 0] }); [0, 1, 2].forEach(i => K.box([.46, .42, .20], 'wood', { in: hv, at: [0, 0, .24 + i * .205], m: { color: i % 2 ? '#F2EBD8' : '#E2D6B6' }, bevel: .012 })); K.box([.54, .50, .05], 'steel', { in: hv, at: [0, 0, .79], bevel: .01 }); K.box([.30, .03, .03], 'matt', { in: hv, at: [0, -.215, .17], m: { color: '#2A1C10' }, bevel: 0 }); [[-.18, -.16], [.18, -.16], [.18, .16], [-.18, .16]].forEach(o => K.rod([o[0], o[1], 0], [o[0], o[1], .15], .02, 'wood', { in: hv }));
+      const tray = [0, 1].map(i => { const t = K.group({ at: [i ? .85 : -.85, -1.02, 0] }); K.box([.86, .42, .03], 'wood', { in: t, at: [0, 0, .02], bevel: .008, m: { color: '#D9C39A' } }); [[.86, .02, 0, -.21], [.86, .02, 0, .21]].forEach(o => K.box([o[0], o[1], .07], 'wood', { in: t, at: [o[2], o[3], .05], bevel: .004, m: { color: '#B9986A' } })); [-.43, .43].forEach(x => K.box([.02, .42, .07], 'wood', { in: t, at: [x, 0, .05], bevel: .004, m: { color: '#B9986A' } })); A.plate(K, .60, .075, [[i ? 'IN THE OPEN' : 'UNDER THE NET', .9, '#26303C']], { in: t, at: [0, -.222, .055], rot: UP, bg: '#F6F0E0' }); const s = K.swarm(420, new T.SphereGeometry(.0095, 8, 6).scale(1.3, 1, .9), 'gloss', { in: t, m: { color: '#5A3A1E', roughness: .5 } }), c = K.box([.88, .44, .05], 'matt', { in: t, at: [0, 0, .11], bevel: .015, m: { color: '#7C8EA3' } }); return { t, s, c }; });
+      const nb = 40, bb = K.swarm(nb, A.beeGeo(T), 'matt', { m: V }), bw = K.swarm(nb, A.beeWings(T), new T.MeshPhysicalMaterial({ color: '#FFFFFF', vertexColors: true, transparent: true, opacity: .42, side: T.DoubleSide, roughness: .2 }), { cast: false, order: 5 }), sk = K.swarm(900, .0062, new T.MeshBasicMaterial({ color: '#FFFFFF' }), { seg: 6, cast: false, order: 6 }), gp = K.swarm(700, .0045, 'matt', { seg: 5, m: { color: '#F2EAA8' }, cast: false }), post = K.group({ at: [-2.15, .9, 0] }); K.rod([0, 0, 0], [0, 0, 1.55], .022, 'castIron', { in: post }); K.lathe([[.12, 0], [.10, .04], [.02, .09]], 'castIron', { in: post, at: [0, 0, 1.55], m: { side: T.DoubleSide } }); const uv = K.sphere(.05, 'glow', { in: post, at: [0, 0, 1.55], m: { color: '#4A3A78' } }), ul = K.lamp('#7A5CFF', 0, { at: [0, -1.2, 1.9] }), qb = new T.Quaternion(), zz = new T.Vector3(0, 0, 1);
+      return s => {
+        const q2 = s.p, Q = s.W, nt = s.night, L = q2.net * LW, t = s.ta; sky.sun(lerp(34, -9, nt), 225); uv.material.color.set(nt > .5 ? '#9A7CFF' : '#3A3060'); ul.intensity = 5 * A.sm(.5, 1, nt); K.sc.scene.environmentIntensity = lerp(.75, .10, nt); const on = q2.net > .01; net.visible = true; [roof, fr, bk].forEach(m => { m.scale.x = Math.max(.001, L); m.visible = on; m.material.map.repeat.x = Math.max(1, L / .035); }); rails.forEach(r => { r.scale.x = Math.max(.001, L); }); end.position.x = L;
+        const nB = nt > .55 ? 0 : Q.bees.length; Q.bees.forEach((b, i) => { qb.setFromAxisAngle(zz, b.h || 0); const wob = .012 * Math.sin(t * 9 + i * 2); bb.at(i, b.X, b.Y, b.Z + wob, .085, qb); bw.at(i, b.X, b.Y, b.Z + wob, [.085, .085, .085 * (Math.sin(t * 60 + i) > 0 ? 1.7 : .1)], qb); }); bb.done(nB); bw.done(nB);
+        let k = 0; const sh = s.specks; for (let i = 0; i < sh.length && k < 900; i++) { const e2 = sh[i]; sk.at(k, e2.x, e2.y, e2.z, nt > .3 ? 1.55 : .75); sk.tint(k, DYE[e2.c]); k++; } sk.done(k); const gw = q2.plant !== 'bee' && nt < .5 && s.running ? Math.round(700 * Math.min(1, q2.breeze / 5)) : 0; for (let i = 0; i < gw; i++) { const f = (A.hash(i, 1, 4) + t * (.03 + .03 * q2.breeze) * (.7 + .6 * A.hash(i, 2, 4))) % 1; gp.at(i, -1.9 + 3.9 * f, -.55 + 1.8 * A.hash(i, 3, 4) + .05 * Math.sin(t * 2 + i), .30 + .45 * A.hash(i, 4, 4) + .04 * Math.sin(t * 3 + i * 2) - .10 * f); } gp.done(gw);
+        const sd = s.trayN; tray.forEach((T2, i) => { T2.c.visible = !s.trayOpen; const m = s.trayOpen ? Math.min(420, Math.round(sd[i] * 4)) : 0; for (let j = 0; j < m; j++) T2.s.at(j, (A.hash(j, 1, 8 + i) - .5) * .78, (A.hash(j, 2, 8 + i) - .5) * .35, .045 + .012 * Math.floor(j / 160)); T2.s.done(m); });
+      };
+    }, { id: 'bed', focus: [0, .3, .2], radius: 2.8, light: [-.55, -.7, .85], env: .75, frame: [[-2.2, -1.25, 0], [2.5, 1.1, .85]], frameN: [[-1.85, -1.25, 0], [1.9, 1.1, .8]], view: { theta: -PI / 2 + .02, phi: .32 } });
+    G.draw(g, S, sc, {}); G.handle(g, S, [NETX(p.net), .35 - .86, .78], 'net'); const D = S.trayN, name = p.plant === 'bee' ? 'bee flowers' : p.plant === 'grass' ? 'a wild grass' : 'bee flowers and grass';
+    G.labels(g, S, [{ at: [NETX(p.net), .35 - .86, .78], r: 12, text: p.net < .02 ? 'pull the net over' : 'net', sub: p.net < .02 || nar ? null : 'keeps bees out, lets wind in', side: 't', colour: '#FFE2A0' }, S.trayOpen ? { at: [-.85, -1.02, .06], text: f0(D[0]) + ' seeds a flower head', side: 'b', colour: '#CFE3FF' } : null, S.trayOpen ? { at: [.85, -1.02, .06], text: f0(D[1]) + ' seeds a flower head', side: 'b', colour: GOOD } : null, !nar && S.night < .5 ? { at: [2.25, .6, .8], text: 'beehive', side: 't' } : null, S.night > .6 && !nar ? { at: [-2.15, .9, 1.55], text: 'violet lamp', sub: 'each plant’s pollen glows in its own colour', side: 'r' } : null]);
+    K0.header(g, bedLine(S, held), name + ', 72 plants · ' + (S.night > .5 ? 'dusk: where did every speck of pollen go?' : 'one summer day in 25 seconds, at ' + S.clock) + ' · one landing stands for ten');
+  }
+
+  /* ---------------- 5 · scissors and a maple ----------------
+     1 unit = 9 m of meadow; seeds are drawn far too large. */
+  const MU = 1 / 9, SX = -1.9, WX = w => 1.75 - .42 + .92 * (.18 + .82 * w), WZ = 1.02;                                     // the trunk stands at SX
+  function drawSeeds(S, g) {
+    const p = S.p, G = window.GL3, K0 = kit(), A = A3(), nar = g.w < 640, held = A.held(S), D = S.D, kd = p.seedKind;
+    const sc = G.scene(S, ['mead', kd, p.tree].join('|'), K => {
+      const T = K.T, V = Object.assign({}, A.VC, { side: T.DoubleSide }), hz = p.tree * MU, sky = K.sky({ elevation: 11, azimuth: 118, clouds: .25, haze: .9, r: 60 }); void sky; const hf = (u, v) => .05 * A.fbm(u * 14, v * 9, 3, 3) + .9 * A.sm(.45, 1, v) * A.fbm(u * 6 + 3, v * 3, 3, 8) - .05; K.terrain(34, 18, 150, 80, hf, (u, v) => { const n = A.fbm(u * 80, v * 44, 3, 5); return A.css(A.mix([118 + 50 * n, 138 + 40 * n, 60 + 20 * n], [176, 178, 150], A.sm(.4, 1, v))); }, { at: [2, 6, 0], cast: false }); const zf = (x, y) => hf((x - 2) / 34 + .5, (y - 6) / 18 + .5);
+      const ng = 1500, gr = A.plants(K, 'tuft', ng, { cast: false }); for (let i = 0; i < ng; i++) { const y = -1.3 + 5 * Math.pow(A.hash(i, 2, 3), 1.4), x = -3.6 + 8.4 * A.hash(i, 1, 3); gr.put(i, x, y, zf(x, y), .045 + .04 * A.hash(i, 3, 3)); gr.tint(i, A.css(A.mix([198, 190, 104], [130, 156, 72], A.hash(i, 4, 3)))); } gr.done();
+      const col = kd === 'acorn' ? ['#7A8E3C', '#94863C', '#5E7430'] : kd === 'cherry' ? ['#5E8A3C', '#79A04A', '#4C742E'] : ['#D89A34', '#C8742A', '#A9A03C'], tr = A.tree(K, { at: [SX, 0, zf(SX, 0)], h: hz * 1.12, seed: 5, leaves: 4200, colour: col }); if (kd === 'dandelion') tr.visible = false; const shade = K.mesh(new T.CircleGeometry(1, 64), new T.MeshBasicMaterial({ color: '#20301A', transparent: true, opacity: .34, depthWrite: false }), { at: [SX, 0, .035], cast: false, order: 1 }); shade.visible = kd !== 'dandelion';
+      const wood2 = []; for (let i = 0; i < 30; i++) wood2.push([-12 + 28 * A.hash(i, 1, 7), 5.5 + 6 * A.hash(i, 2, 7), .1, .8 + .9 * A.hash(i, 3, 7), i % 4 ? 1 : 0]); D3().trees(K, wood2);
+      for (let m = 0; m <= 40; m += 10) { const x = SX + m * MU; K.box([.026, .026, .30], 'wood', { at: [x, -.62, zf(x, -.62) + .10], bevel: .003, m: { color: '#F2EDE0' } }); A.plate(K, .26, .10, [[m + ' m', .85, '#26303C']], { at: [x, -.636, zf(x, -.62) + .27], rot: UP, bg: '#F6F0E0' }); }
+      const geo = kd === 'maple' ? A.samaraGeo(T) : A.nutGeo(T, kd), ns = 400, sw = K.swarm(ns, geo, 'matt', { m: V }), sz = { maple: .085, dandelion: .07, acorn: .05, cherry: .05 }[kd], q = new T.Quaternion(), e = new T.Euler(), yng = A.plants(K, 'broadleaf', 80);
+      /* the giant seed on its stump, with the scissors */
+      const stp = K.group({ at: [1.75, -1.12, zf(1.75, -1.12)] }); K.lathe([[0, 0], [.42, 0], [.36, .10], [.33, .34], [0, .34]], 'wood', { in: stp, m: { color: '#8A6A48' } }); K.lathe([[0, 0], [.325, 0], [.325, .004], [0, .004]], 'wood', { in: stp, at: [0, 0, .34], m: { color: '#E2C290' } }); const big = K.group({ in: stp, at: [-.42, -.03, .66], rot: [1.25, 0, 0] }), bm = K.mesh(kd === 'maple' ? geo.clone() : geo.clone(), 'matt', { in: big, m: V }); bm.scale.setScalar(kd === 'maple' ? .92 : .55); if (kd !== 'maple') bm.position.x = .42; const cutter = kd === 'maple' ? K.cut(big, [1, 0, 0], 9) : null; K.rod([-.36, .0, .34], [-.36, 0, .62], .012, 'steel', { in: stp });
+      const sci = K.group({ in: stp }); [-1, 1].forEach(s => { const a = K.group({ in: sci, rot: [0, 0, 0] }); a.rotation.y = s * .20; K.extrude([[0, -.012], [.36, -.002], [.37, .004], [0, .016]], .006, 'steel', { in: a, rot: [PI / 2, 0, PI / 2 * 0], at: [0, s * .004, 0] }); K.mesh(new T.TorusGeometry(.055, .012, 10, 30), 'gloss', { in: a, at: [-.17, 0, s * -.02], rot: UP, m: { color: '#D8432F' } }); K.rod([-.12, 0, s * -.012], [0, 0, 0], .010, 'steel', { in: a }); }); sci.visible = kd === 'maple'; const m1 = K.meter('IT FALLS', { at: [2.42, -1.05, zf(2.4, -1.05)], rot: [0, 0, -.25], w: .42, h: .25, tilt: .5 }), jay = A.bird(K, { kind: 'tit', s: .22 }); jay.visible = false; const lm = K.meter('LIGHT HERE', { at: [SX + 20 * MU, -.55, .02], w: .34, h: .20, tilt: .6 });
+      return s => {
+        const Q = s.D, w = s.p, t = s.ta, n = Math.min(ns, Q.n), ft = s.fallT; cutter && cutter.at(stp.position.x - .42 + .92 * (.18 + .82 * w.wing) + .001); sci.position.set(-.42 + .92 * (.18 + .82 * w.wing), -.03, .98); sci.rotation.set(0, PI / 2, 0); shade.scale.set(w.shade * MU, w.shade * MU * .8, 1);
+        for (let i = 0; i < n; i++) { const P = Q.posAt(i, ft), dn = P.down, sp = Q.spin(i) * ft; if (!s.shaken) e.set(1.2, .2, i); else if (kd === 'maple' && !dn) e.set(.25, .12, -sp); else e.set(dn ? .1 : A.hash(i, 2, 3) * 3, dn ? 0 : sp * .4, i); q.setFromEuler(e); const x = SX + P.x * MU, y = P.y * MU * .9; sw.at(i, x, y, dn ? zf(x, y) + .02 : Math.max(zf(x, y) + .02, P.z * MU), sz * (kd === 'maple' ? 1 : 1) * (s.years > .5 && dn ? Math.max(.001, 1 - s.years) : 1) || .001, q); } sw.done(n);
+        const Y = s.young; let k = 0; Y.forEach(o => { const h = o.h; if (h <= .003 || k >= 80) return; const x = SX + o.x * MU, y = o.y * MU * .9; yng.put(k++, x, y, zf(x, y), h); }); yng.done(k); m1.show(f1(Q.speed), 'm a second', WHITE); lm.show(s.years > .2 ? f0(Q.lightAt(20) * 100) : '—', '%', '#FFE9A8'); tr.shed(s.shaken ? .8 : 1); jay.visible = s.jay != null; if (s.jay) { jay.position.set(s.jay[0], s.jay[1], s.jay[2]); jay.fly(.3 + .5 * Math.sin(t * 16)); jay.rotation.z = s.jay[3]; }
+      };
+    }, { id: 'mead', focus: [0, 0, .5], radius: 4.6, light: [.55, .55, .42], env: .7, key: 2.6, keyColour: '#FFE0B0', frame: [[-3.1, -1.3, -.05], [2.9, .8, 1.95]], frameN: [[-2.9, -1.3, 0], [2.7, .8, 1.9]], view: { theta: -PI / 2 + .01, phi: .15 } });
+    G.draw(g, S, sc, {}); const wx = WX(p.wing); if (kd === 'maple') G.handle(g, S, [wx, -1.15, WZ], 'wing');
+    G.labels(g, S, [kd === 'maple' ? { at: [wx, -1.15, 1.02], r: 12, text: p.wing > .98 ? 'whole wing' : f0(p.wing * 100) + ' % of the wing', side: 't', colour: '#FFE2A0' } : null, S.years > .2 && !nar ? { at: [SX + .5, -.1, .06], text: 'deep shade', sub: 'reaches ' + f0(p.shade) + ' m', side: 'b' } : null, S.years > 2 && S.far ? { at: [SX + S.far[0] * MU, S.far[1] * MU * .9, .25], text: 'young trees', sub: nar ? null : 'most stand ' + f0(S.median) + ' m out', side: 't', colour: GOOD } : null, p.wind > 0 && !nar ? { at: [SX + .4, 0, p.tree * MU * 1.05], text: 'wind ' + f0(p.wind) + ' m/s', side: 't' } : null]);
+    K0.header(g, seedLine(S, held), S.Dname + ' · tree ' + f0(p.tree) + ' m tall · seeds and pegs drawn far too large');
   }
 
   /* ============================================================
-     7. THE STAGE
+     GRAPHS
      ============================================================ */
-  const mono = (s, w) => (w || 500) + ' ' + s + 'px "IBM Plex Mono",monospace';
-  const sans = (s, w) => (w || 600) + ' ' + s + 'px "IBM Plex Sans","Source Sans 3",sans-serif';
-  const LIGHT = '#EAF1FF', DIM = '#9FB0CC';
-  const f1 = v => v.toFixed(1), f2 = v => v.toFixed(2);
-  function lay(g) { const W = g.w, narrow = W < 640, cardW = narrow ? W - 20 : Math.min(360, Math.max(280, W * 0.30)); return { W, H: g.h, narrow, cardW, sw: narrow ? W : W - cardW - 24, HD: 58 }; }
-  function drawStage(S, g) {
-    const p = S.p, K = kit(), A = LF();
-    if (!K || !A || !ART()) return;
-    const Ly = lay(g);
-    if (p.setup === 'courtship') stageCourt(S, g, Ly);
-    if (p.setup === 'care') stageCare(S, g, Ly);
-    if (p.setup === 'flower') stageFlower(S, g, Ly);
-    if (p.setup === 'pollinate') stageMeadow(S, g, Ly);
-    if (p.setup === 'seeds') stageSeeds(S, g, Ly);
-    const H = headerOf(S); K.header(g, H[0], H[1], H[2]);
+  function waiting(g, words) { const c = g.ctx; c.save(); c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#A9B6D3'; c.font = '500 13px "IBM Plex Sans",sans-serif'; c.fillText(words || 'This graph appears with your result.', g.w / 2, g.h / 2, g.w - 20); c.restore(); }
+  const late = S => { const A = A3(), a = A ? A.asked(S) : 'off'; return a === 'ask' || a === 'run' || (A && A.held(S)); };
+  const CA = '#FFB98A', CB = '#8FC8FF';
+  function plot1(S, g) {
+    const p = S.p, K = kit();
+    if (p.setup === 'courtship') { const R = S.R, n = Math.floor(S.day), C = ['#FFD36B', '#C9D4EA', '#8FC8FF'], N = ['yours, ' + p.tail + ' cm', p.nb1 + ' cm', p.nb2 + ' cm'], Kk = K.plotKey(g, N.map((t, i) => ({ c: C[i], label: t }))), ym = Math.max(3, ...R.nests.map(q => q[44])) + 1, P = g.Plot({ xmin: 0, xmax: 45, ymin: 0, ymax: ym, pad: { t: Kk.t }, xlabel: 'day of the season', ylabel: 'nests in his patch', xfmt: f0, yfmt: f0 }).frame(); P.clip(() => R.nests.forEach((q, i) => P.line(q.slice(0, n + 1).map((v, d) => [d, v]), C[i], 2.4))); Kk.draw(P); return; }
+    if (p.setup === 'care') { const d = clamp(S.dayN - 13, 0, 19), Kk = K.plotKey(g, [{ c: CA, label: 'a chick in box A' }, { c: CB, label: 'a chick in box B' }]), P = g.Plot({ xmin: 0, xmax: 20, ymin: 0, ymax: 22, pad: { t: Kk.t }, xlabel: 'days since they hatched', ylabel: 'grams', xfmt: f0, yfmt: f0 }).frame(); P.clip(() => { P.hline(18, 'rgba(255,214,107,.55)', [4, 3]); P.tag(0.4, 18, 'ready for winter', '#FFD66B', 'left', -8); S.box.forEach((B, b) => { const o = []; for (let k = 0; k <= d; k++) if (B.D[k].n) o.push([k, B.D[k].mean]); if (S.phase !== 'start' && S.phase !== 'eggs') P.line(o, b ? CB : CA, 2.6); }); }); Kk.draw(P); return; }
+    if (p.setup === 'flower') { const T = S.tube, Kk = K.plotKey(g, [{ c: '#FFE27A', label: 'one line for each tube' }]), P = g.Plot({ xmin: 0, xmax: 96, ymin: 0, ymax: 130, pad: { t: Kk.t }, xlabel: 'hours since the pollen landed', ylabel: 'mm down the pillar', xticks: [0, 24, 48, 72, 96], xfmt: f0, yfmt: f0 }).frame(); P.clip(() => { P.hline(95, 'rgba(124,240,176,.55)', [4, 3]); P.tag(2, 95, 'the first ovules', '#7CF0B0', 'left', -8); T.grains.slice(0, 24).forEach((q, i) => { if (!q.sprouted) return; const o = []; for (let h = 0; h <= S.hours; h += 2) o.push([h, T.length(h, i)]); P.line(o, 'rgba(255,226,122,.75)', 1.3); }); }); Kk.draw(P); return; }
+    if (p.setup === 'pollinate') { const H = S.hist, Kk = K.plotKey(g, [{ c: '#A9C0FF', label: 'under the net' }, { c: '#7CF0B0', label: 'in the open' }]), P = g.Plot({ xmin: 0, xmax: 8, ymin: 0, ymax: 105, pad: { t: Kk.t }, xlabel: 'hours of the day', ylabel: 'seeds begun, each flower head', xfmt: f0, yfmt: f0 }).frame(); P.clip(() => { if (p.net > .02) P.line(H.map(q => [q[0], q[1]]), '#A9C0FF', 2.4); if (p.net < .98) P.line(H.map(q => [q[0], q[2]]), '#7CF0B0', 2.4); }); Kk.draw(P); return; }
+    const D = S.D, w = 2, mx = 40, h = M.histogram(D.seeds.filter(s => S.fallT >= s.T).map(s => s.dist), w, mx), Kk = K.plotKey(g, [{ c: '#E2B36A', label: 'seeds on the ground' }]), P = g.Plot({ xmin: 0, xmax: mx, ymin: 0, ymax: Math.max(20, ...h) * 1.15, pad: { t: Kk.t }, xlabel: 'metres from the trunk', ylabel: 'seeds', xfmt: f0, yfmt: f0 }).frame(); P.clip(() => { for (let i = 0; i < mx / w; i++) P.bar((i + .5) * w, h[i] || 0, w * .85, 0, '#E2B36A'); P.vline(p.shade, 'rgba(120,150,90,.9)', [4, 3]); P.tag(p.shade, Math.max(20, ...h) * 1.05, 'edge of the shade', '#B9D08A', 'left', 0); }); Kk.draw(P);
   }
-  function headerOf(S) {
-    const p = S.p;
-    if (p.setup === 'courtship') {
-      const d = Math.min(WB.days - 1, Math.floor(S.day)), row = S.C.daily[d];
-      return ['Day ' + (d + 1) + ' of ' + WB.days + ': lengthened males ' + f2(row[3][0]) + ' nests each, shortened ' + f2(row[0][0]),
-        'tails: ' + p.shortTo + ' cm · 50 cm · 50 cm · ' + (50 + p.add) + ' cm · ' + p.females + ' females, each visits ' + Math.round(p.choosy) + ' males · kites ×' + p.risk,
-        'alive: ' + row.map((r, i) => r[1] + '/9').join(' · ') + ' · after Andersson 1982, Nature 299: 818'];
-    }
-    if (p.setup === 'care') {
-      const d = Math.min(TIT.days, Math.floor(S.day)), al = S.B.chicks.filter(c => c.hist[d] != null), mm = al.length ? al.reduce((s, c) => s + c.hist[d], 0) / al.length : 0;
-      return [p.clutch + ' eggs, day ' + d + ' of ' + TIT.days + ': ' + al.length + ' chicks alive, ' + f1(mm) + ' g on average',
-        'parents bring ' + Math.round(S.B.D) + ' caterpillars a day · caterpillar supply × ' + f2(p.food) + ' · ' + (p.parents === 2 ? 'both parents' : 'one parent'),
-        'expected to live a year: ' + f2(S.B.recruits) + ' young · the best clutch this spring: ' + bestClutch(p.food, p.parents) + ' eggs (Lack 1947)'];
-    }
-    if (p.setup === 'flower') {
-      const k = p.ptype, v = settle(k);
-      return [(p.flower === 'lily' ? 'A lily: ' : 'A grass floret: ') + ['whole', 'tepals folded back', 'stamens laid out', 'ovary cut across'][p.dissect],
-        POLLEN[k].name + ' pollen, ' + POLLEN[k].d + ' µm: falls ' + (v * 100).toFixed(2) + ' cm/s in still air (Stokes) · Re = ' + reynolds(k).toExponential(1),
-        'from ' + f1(p.relH) + ' m in a ' + p.wind + ' m/s wind it lands ~' + Math.round(carried(k, p.relH, p.wind)) + ' m away · ' + POLLEN[k].note];
-    }
-    if (p.setup === 'pollinate') {
-      const M = S.M, A_ = seedSet(M, 'A'), B_ = seedSet(M, 'B');
-      return [(p.mode === 'wind' ? 'Wind alone: ' : M.bees.length + ' bees: ') + Math.round(A_ * 100) + ' % of buttercup ovules and ' + Math.round(B_ * 100) + ' % of cranesbill ovules fertilised',
-        Math.floor(M.t / 60) + ' min · ' + M.visits + ' visits · constancy ' + p.constancy.toFixed(2) + ' · carryover ' + p.carry.toFixed(2) + (p.pesticide ? ' · half the bees lost to pesticide' : ''),
-        'pollen on the wrong species: ' + Math.round(M.wasted / Math.max(1, M.wasted + M.deposited) * 100) + ' % · self-pollen cannot fertilise these flowers'];
-    }
-    const D = S.D, k = p.stype;
-    return [SEEDS[k].name + ': half land within ' + f1(D.median) + ' m, one in twenty beyond ' + f1(D.p95) + ' m',
-      (SEEDS[k].carrier === 'wind' ? 'falls at ' + f2(D.v) + ' m/s · wind ' + p.swind + ' m/s at 10 m · gusts × ' + p.turb.toFixed(1) : SEEDS[k].carrier === 'jay' ? 'jays carry half the crop up to ' + p.jay + ' m (typical) to bury' : 'thrushes swallow seven in ten; the stone passes in about ' + p.gut + ' min'),
-      'released from ' + f1(p.sH) + ' m · ' + Math.round(p.nSeeds) + ' seeds · rule of thumb: distance ≈ height × wind ÷ fall speed'];
+  const C2 = {}, keep = (k, f) => { if (!C2[k]) { const ks = Object.keys(C2); if (ks.length > 30) delete C2[ks[0]]; C2[k] = f(); } return C2[k]; };
+  function plot2(S, g) {
+    const p = S.p, K = kit(); if (late(S)) { waiting(g); return; }
+    if (p.setup === 'courtship') { const c = keep('t' + [p.kites, p.visits, p.grass, p.nb1, p.nb2].join(), () => { const o = []; for (let t = 10; t <= 100; t += 15) o.push([t, M.expected(Object.assign(courtP(p), { tail: t })).twoSeasons[0]]); return o; }), Kk = K.plotKey(g, [{ c: '#FFD36B', label: 'nests over two seasons, on average' }, { c: '#FFFFFF', dot: true, label: 'your male' }]), P = g.Plot({ xmin: 10, xmax: 100, ymin: 0, ymax: Math.max(3, ...c.map(q => q[1])) * 1.15, pad: { t: Kk.t }, xlabel: 'length of the tail, cm', ylabel: 'nests', xfmt: f0, yfmt: f0 }).frame(); P.clip(() => { P.line(c, '#FFD36B', 2.6); P.vline(50, 'rgba(201,212,234,.4)', [3, 3]); P.tag(50, .3, 'as nature made it', '#C9D4EA', 'left', 0); P.dot(p.tail, S.E.twoSeasons[0], 6, '#FFFFFF', '#0B0F18'); }); Kk.draw(P); return; }
+    if (p.setup === 'care') { const cv = b => { const q = careP(p, b); return keep('c' + b + [q.food, q.parents, q.lining, q.night].join(), () => M.clutchCurve(q)); }, a = cv(0), b = cv(1), Kk = K.plotKey(g, [{ c: CA, label: 'like box A' }, { c: CB, label: 'like box B' }]), P = g.Plot({ xmin: 1, xmax: 15, ymin: 0, ymax: Math.max(1, ...a.map(q => q[1]), ...b.map(q => q[1])) * 1.2 * 10, pad: { t: Kk.t }, xlabel: 'eggs in the nest', ylabel: 'alive next spring, from 10 nests', xfmt: f0, yfmt: f0 }).frame(); P.clip(() => { P.line(b.map(q => [q[0], q[1] * 10]), CB, 2.6); P.line(a.map(q => [q[0], q[1] * 10]), CA, 2.6, a.every((q, i) => q[1] === b[i][1]) ? [5, 4] : null); P.dot(p.eA, a[p.eA - 1][1] * 10, 6, CA, '#FFFFFF'); P.dot(p.eB, b[p.eB - 1][1] * 10, 6, CB, '#FFFFFF'); }); Kk.draw(P); return; }
+    if (p.setup === 'flower') { const c = keep('f' + p.where + p.pollen + p.noTip, () => [0, 2, 5, 10, 15, 20, 30, 40, 50, 60].map(n => [n, Math.min(18, M.tube(Object.assign(tubeP(p), { grains: n })).ovuleArrive.slice(0, 18).filter(a => a !== null && a !== undefined && a < 96).length)])), Kk = K.plotKey(g, [{ c: '#7CF0B0', label: 'seeds begun after 4 days, of 18 on show' }]), P = g.Plot({ xmin: 0, xmax: 60, ymin: 0, ymax: 20, pad: { t: Kk.t }, xlabel: 'grains on the brush', ylabel: 'seeds', xfmt: f0, yfmt: f0 }).frame(); P.clip(() => { P.line(c, '#7CF0B0', 2.6); P.dot(p.grains, S.arr.filter(a => a < 96).length * (S.tube.nSprouted ? 1 : 0), 6, '#FFFFFF', '#0B0F18'); }); Kk.draw(P); return; }
+    if (p.setup === 'pollinate') { const c = keep('b' + [p.net, p.loyal, p.plant, p.breeze, p.planting].join(), () => [0, 5, 10, 20, 30, 40].map(b => { const m = M.meadowMean(Object.assign(bedP(p), { bees: b })); return [b, m.under, m.open]; })), Kk = K.plotKey(g, [{ c: '#A9C0FF', label: 'under the net' }, { c: '#7CF0B0', label: 'in the open' }]), P = g.Plot({ xmin: 0, xmax: 40, ymin: 0, ymax: 105, pad: { t: Kk.t }, xlabel: 'bees', ylabel: 'seeds in each flower head', xfmt: f0, yfmt: f0 }).frame(); P.clip(() => { if (c[0][1] !== null) P.line(c.map(q => [q[0], q[1]]), '#A9C0FF', 2.4); if (c[0][2] !== null) P.line(c.map(q => [q[0], q[2]]), '#7CF0B0', 2.4); if (p.net > .02) P.dot(p.bees, S.trayN[0], 5, '#A9C0FF', '#FFFFFF'); if (p.net < .98) P.dot(p.bees, S.trayN[1], 5, '#7CF0B0', '#FFFFFF'); }); Kk.draw(P); return; }
+    const y = M.histogram(S.yd, 2, 40), ym = Math.max(4, ...y) * 1.2, Kk = K.plotKey(g, [{ c: '#FFE9A8', label: 'light on the ground, % of full' }, { c: '#7CF0B0', label: 'young trees after 5 years' }]), P = g.Plot({ xmin: 0, xmax: 40, ymin: 0, ymax: 105, pad: { t: Kk.t }, xlabel: 'metres from the trunk', ylabel: '% of full light', xfmt: f0, yfmt: f0 }).frame(); P.clip(() => { for (let i = 0; i < 20; i++) if (S.years >= 5) P.bar(i * 2 + 1, (y[i] || 0) / ym * 100, 1.6, 0, '#7CF0B0'); const o = []; for (let d = 0; d <= 40; d += .5) o.push([d, S.D.lightAt(d) * 100]); P.line(o, '#FFE9A8', 2.4); }); Kk.draw(P);
   }
-
-  /* ---------- the widowbird grassland ---------- */
-  function stageCourt(S, g, Ly) {
-    const p = S.p, ctx = g.ctx, A = LF(), sw = Ly.sw, H = g.h, gy = H * 0.66;
-    ctx.save(); ctx.beginPath(); ctx.rect(0, 0, sw, H); ctx.clip();
-    const sky = ctx.createLinearGradient(0, 0, 0, gy); sky.addColorStop(0, '#3E6EA8'); sky.addColorStop(1, '#C8D8E0'); ctx.fillStyle = sky; ctx.fillRect(0, 0, sw, gy);
-    // the far Kinangop plateau and its acacias
-    ctx.fillStyle = '#7A8A6A'; ctx.beginPath(); ctx.moveTo(0, gy - 30); for (let x = 0; x <= sw; x += 20) ctx.lineTo(x, gy - 30 - 14 * Math.sin(x * 0.012) - 8 * Math.sin(x * 0.031)); ctx.lineTo(sw, gy); ctx.lineTo(0, gy); ctx.closePath(); ctx.fill();
-    [0.08, 0.3, 0.55, 0.77, 0.95].forEach((fx, i) => A.tree(ctx, fx * sw, gy - 6, 40 + (i % 2) * 14, { leaf: '#4A6030', seed: i + 2 }));
-    const gr = ctx.createLinearGradient(0, gy, 0, H); gr.addColorStop(0, '#9A9450'); gr.addColorStop(1, '#5E6A2E'); ctx.fillStyle = gr; ctx.fillRect(0, gy, sw, H - gy);
-    A.grassTufts(ctx, 0, sw, gy + 4, 22, { seed: 3 });
-    const d = Math.min(WB.days - 1, Math.floor(S.day)), row = S.C.daily[d];
-    const s = clamp(sw / 14, 30, 70);
-    GROUPS.forEach((G_, gi) => {
-      const cx = sw * (0.13 + gi * 0.245), males = S.C.males.filter(m => m.g === G_.g), m0 = males[0], alive = males.filter(m => m.died < 0 || m.died > d).length;
-      // the territory: a tall stem the male perches on
-      ctx.strokeStyle = '#8A8040'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(cx, H - 30); ctx.quadraticCurveTo(cx + 4, gy - s * 0.4, cx + 2, gy - s * 1.6); ctx.stroke();
-      ctx.fillStyle = '#C8B070'; ctx.beginPath(); ctx.ellipse(cx + 2, gy - s * 1.6 - 6, 3, 9, 0.1, 0, TAU); ctx.fill();
-      const L_ = tailOf(p, G_.g), tail = L_ / 19;
-      const shown = males.find(m => m.died < 0 || m.died > d);
-      if (shown) {
-        const disp = ((S.ts * 0.6 + gi * 0.37) % 1) < 0.35;
-        if (disp) A.birdSide(ctx, cx - s * 0.2, gy - s * 2.4 - Math.sin(S.ts * 3 + gi) * 6, s, { kind: 'widowM', pose: 'display', phase: S.ts * 9 + gi, tail, facing: gi % 2 ? -1 : 1 });
-        else A.birdSide(ctx, cx + 2, gy - s * 1.6 - s * 0.36, s, { kind: 'widowM', pose: 'perch', tail, facing: gi % 2 ? -1 : 1 });
-      } else { ctx.fillStyle = '#16161A'; for (let k = 0; k < 5; k++) { ctx.beginPath(); ctx.ellipse(cx - 10 + k * 5, H - 40 + (k % 2) * 4, 7, 2, k, 0, TAU); ctx.fill(); } }
-      // the nests in the grass: one for every female that settled here
-      const nests = Math.round(row[gi][0] * WB.per);
-      for (let k = 0; k < Math.min(nests, 12); k++) {
-        const nx = cx - s * 0.85 + (k % 4) * s * 0.55, ny = gy + 40 + Math.floor(k / 4) * s * 0.5;
-        // each nest slung between grass stems, the stems in front of it
-        ctx.strokeStyle = '#8A8040'; ctx.lineWidth = 1.5; [-0.3, 0.3].forEach(o => { ctx.beginPath(); ctx.moveTo(nx + o * s * 0.5, H - 30); ctx.lineTo(nx + o * s * 0.4, ny - s * 0.5); ctx.stroke(); });
-        A.wovenNest(ctx, nx, ny, s * 0.5, { facing: k % 2 ? 1 : -1 });
-        A.grassTufts(ctx, nx - s * 0.3, nx + s * 0.3, ny + s * 0.32, s * 0.4, { seed: k + gi * 7 });
-      }
-      // a female arriving in the last days
-      if (nests > 0 && males[0].nests.some(n => Math.abs(n - S.day) < 1.2)) A.birdSide(ctx, cx + s * 0.6, gy + 6, s * 0.75, { kind: 'widowF', pose: 'fly', phase: S.ts * 10, facing: -1 });
-      // the label
-      ctx.font = sans(Ly.narrow ? 10 : 11.5, 700); ctx.textAlign = 'center'; ctx.textBaseline = 'top'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(5,8,15,.85)';
-      const t1 = Ly.narrow ? Math.round(L_) + ' cm' : G_.name + ', ' + Math.round(L_) + ' cm', t2 = Ly.narrow ? nests + ' nests' : nests + ' nests · ' + alive + '/9 alive', yb = Ly.narrow ? H - 100 : H - 52;
-      ctx.strokeText(t1, cx, yb); ctx.fillStyle = '#FFFFFF'; ctx.fillText(t1, cx, yb);
-      ctx.font = mono(10, 600); ctx.strokeText(t2, cx, yb + 16); ctx.fillStyle = '#FFD38A'; ctx.fillText(t2, cx, yb + 16);
-      void m0;
-    });
-    // the kite, quartering the grassland
-    if (p.risk > 0) { const kx = (S.ts * 40) % (sw + 200) - 100; A.birdSide(ctx, kx, 90 + Math.sin(S.ts) * 10, s * 0.9, { kind: 'kite', pose: 'fly', phase: S.ts * 5 }); }
-    ctx.restore();
-    const K = kit(), sl = K.cardSlot(g, S, 'The experiment', Ly.cardW, { x: g.w - Ly.cardW - 12, y: Ly.HD + 6 });
-    if (sl) {
-      const h = 200; K.card(ctx, sl.x, sl.y, sl.w, h);
-      ctx.font = sans(12, 700); ctx.fillStyle = LIGHT; ctx.textAlign = 'left'; ctx.textBaseline = 'top'; ctx.fillText('Andersson’s tail experiment', sl.x + 10, sl.y + 8);
-      ctx.font = mono(9.5); ctx.fillStyle = DIM;
-      ['36 males, nine in each group, before', 'any female had chosen. Count the new', 'nests in each territory after.'].forEach((t, i) => ctx.fillText(t, sl.x + 10, sl.y + 26 + i * 13));
-      const E = courtExpected(p, 120), mx = Math.max(2, ...E.map(e => e.nests));
-      E.forEach((e, i) => {
-        const yy = sl.y + 76 + i * 28, w = (sl.w - 150) * e.nests / mx;
-        ctx.font = mono(10, 600); ctx.fillStyle = LIGHT; ctx.fillText(GROUPS[i].name, sl.x + 10, yy);
-        ctx.fillStyle = ['#8FA3C0', '#C9D4EA', '#C9D4EA', '#FFD38A'][i]; ctx.fillRect(sl.x + 10, yy + 13, Math.max(2, w), 8);
-        ctx.font = mono(9.5); ctx.fillStyle = DIM; ctx.fillText(f2(e.nests) + ' nests/male · ' + Math.round(e.alive * 100) + ' % alive', sl.x + 18 + w, yy + 11);
-      });
-      ctx.font = mono(9); ctx.fillStyle = DIM; ctx.fillText('bars: the average of 120 seasons like this one', sl.x + 10, sl.y + h - 16);
-    }
-  }
-
-  /* ---------- the nest box ---------- */
-  function stageCare(S, g, Ly) {
-    const p = S.p, ctx = g.ctx, A = LF(), sw = Ly.sw, H = g.h;
-    ctx.save(); ctx.beginPath(); ctx.rect(0, 0, sw, H); ctx.clip();
-    const bg = ctx.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, '#2E4A36'); bg.addColorStop(1, '#16241A'); ctx.fillStyle = bg; ctx.fillRect(0, 0, sw, H);
-    // oak leaves behind, out of focus
-    for (let k = 0; k < 40; k++) { ctx.fillStyle = 'rgba(90,140,70,' + (0.15 + (k % 4) * 0.05) + ')'; ctx.beginPath(); ctx.ellipse((k * 97) % sw, (k * 53) % H, 18, 9, k, 0, TAU); ctx.fill(); }
-    const w = Math.min(sw * 0.5, (H - 120) / 1.6), bx = sw * 0.42, by = H - 50;
-    const NB = A.nestBox(ctx, bx, by, w, {});
-    const d = Math.min(TIT.days, Math.floor(S.day)), frac = S.day - Math.floor(S.day);
-    // the chicks, as heavy as the model says they are today
-    const alive = S.B.chicks.map((c, i) => ({ c, i, m: c.hist[d] })).filter(o => o.m != null);
-    const n = alive.length, beg = (k) => 0.5 + 0.5 * Math.sin(S.ts * 6 + k * 1.3);
-    alive.forEach((o, k) => {
-      const sz = w * (0.15 + 0.2 * o.m / TIT.mmax), row = k % 2, x = NB.cx + (k - (n - 1) / 2) * w * 0.7 / Math.max(1, n) * 1.15, y = NB.cy - sz * 0.25 - row * sz * 0.25;
-      A.chick(ctx, x, y, sz, { beg: beg(k) > 0.6 ? 1 : 0.2, thin: o.c.q[Math.max(0, d - 1)] < 0.6 ? 1 - o.c.q[Math.max(0, d - 1)] : 0, ang: (k - n / 2) * 0.05 });
-    });
-    // a parent arriving with a caterpillar, as often as the pair's catch allows
-    const visitsPerHour = S.B.D / 15, cyc = clamp(60 / visitsPerHour, 0.6, 4), ph = (S.ts % cyc) / cyc;
-    if (ph < 0.55) {
-      const t = ph / 0.55, x = sw * 0.95 - t * (sw * 0.95 - (bx + w * 0.62)), y = NB.top + w * 0.4 - Math.sin(t * Math.PI) * 30;
-      A.birdSide(ctx, x, y, w * 0.32, { kind: 'tit', pose: 'fly', phase: S.ts * 14, facing: -1 });
-      A.caterpillar(ctx, x - w * 0.2, y - w * 0.05, w * 0.12, 0.3);
-    }
-    // the other parent waiting on an oak twig
-    ctx.strokeStyle = '#4A3A2A'; ctx.lineWidth = 4; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(0, NB.top + w * 0.32); ctx.quadraticCurveTo(bx - w * 0.7, NB.top + w * 0.28, bx - w * 0.5, NB.top + w * 0.36); ctx.stroke();
-    for (let k = 0; k < 4; k++) { ctx.fillStyle = '#4C7A3A'; ctx.beginPath(); ctx.ellipse(bx - w * (1.1 - k * 0.18), NB.top + w * 0.28 + (k % 2) * 8, 12, 6, k, 0, TAU); ctx.fill(); }
-    if (p.parents === 2) A.birdSide(ctx, bx - w * 0.75, NB.top + w * 0.32 - w * 0.13, w * 0.3, { kind: 'tit', pose: 'perch', facing: 1 });
-    if (g.labels && !Ly.narrow) {
-      ctx.font = mono(10, 600); ctx.fillStyle = '#E8E0D0'; ctx.textAlign = 'left';
-      ctx.fillText('nest box, front cut away', bx + w * 0.55, NB.top + 12);
-      ctx.fillText('moss cup lined with hair', bx + w * 0.55, NB.cy + 20);
-      ctx.fillText('parent with a winter-moth caterpillar', Math.min(sw - 230, bx + w * 0.7), NB.top - 14);
-    }
-    ctx.restore();
-    const K = kit(), sl = K.cardSlot(g, S, 'The brood', Ly.cardW, { x: g.w - Ly.cardW - 12, y: Ly.HD + 6 });
-    if (sl) {
-      const B = S.B, al = B.chicks.filter(c => c.hist[d] != null), need = al.reduce((s, c) => s + TIT.need * Math.min(1, 0.15 + c.hist[d] / TIT.mmax), 0);
-      const rows = [['day', d + ' of ' + TIT.days], ['eggs laid', String(p.clutch)], ['chicks alive', String(al.length)], ['caterpillars brought a day', String(Math.round(B.D))], ['the brood needs today', String(Math.round(need))], ['mean chick mass', f1(al.length ? al.reduce((s, c) => s + c.hist[d], 0) / al.length : 0) + ' g'], ['young alive in a year', f2(B.recruits)]];
-      const h = 34 + rows.length * 19 + 8; K.card(ctx, sl.x, sl.y, sl.w, h);
-      ctx.font = sans(12, 700); ctx.fillStyle = LIGHT; ctx.textAlign = 'left'; ctx.textBaseline = 'top'; ctx.fillText('The brood, weighed every day', sl.x + 10, sl.y + 8);
-      rows.forEach((r, i) => { const yy = sl.y + 30 + i * 19; ctx.font = mono(10); ctx.fillStyle = DIM; ctx.textAlign = 'left'; ctx.fillText(r[0], sl.x + 10, yy); ctx.font = mono(10, 700); ctx.fillStyle = i === rows.length - 1 ? '#FFD38A' : LIGHT; ctx.textAlign = 'right'; ctx.fillText(r[1], sl.x + sl.w - 10, yy); });
-    }
-    void frac;
-  }
-
-  /* ---------- the flower on the bench ---------- */
-  function stageFlower(S, g, Ly) {
-    const p = S.p, ctx = g.ctx, A = LF(), cam = S.cam, sw = Ly.sw, Me = window.MEAS;
-    cam.fov = Ly.narrow ? 0.9 : 0.66; cam.setViewport(sw, g.h); cam.update();
-    ctx.save(); ctx.beginPath(); ctx.rect(0, 0, sw, g.h); ctx.clip();
-    const F = R3.Frame(ctx, cam, { floorZ: 0, ambient: 0.34 });
-    if (Me) { Me.bench(F, -0.4, 0.4, -0.25, 0.3, { cabinet: '#A9B2BC' }); Me.tileWall(F, -0.4, 0.4, 0.3, 0, 0.6); }
-    // the white dissecting tile the parts are laid on
-    R3.box(F, [0.0, -0.02, 0.004], [0.32, 0.22, 0.008], '#F2F2EE', { shadow: false, bias: F.GROUND - 1 });
-    const at = [0, 0.02, 0.12], s = 0.055;
-    // a clamp holding the stem
-    R3.cylinder(F, [0.0, 0.08, 0.008], [0.0, 0.08, 0.10], 0.005, '#8A939E', { shadow: false });
-    R3.box(F, [0.0, 0.05, 0.075], [0.012, 0.06, 0.012], '#6A7480', { shadow: false });
-    let parts;
-    if (p.flower === 'lily') parts = A.lily3D(F, at, s, { open: p.dissect >= 1 ? 1 : 0, layStamens: p.dissect >= 2 ? 1 : 0, cut: p.dissect >= 3, pollen: 0.3 });
-    else parts = A.grass3D(F, at, s * 0.9, { t: S.ts });
-    // the pollen puff from the anthers, carried by the wind, falling at the computed speed (slowed for the eye)
-    const src = parts.anther || at;
-    ART().dots(F, src, S.puffs.map(q => ({ w: [src[0] + q.x, src[1] + q.y, src[2] + q.z], a: clamp(0.9 - q.age / 8, 0.1, 0.9) })), p.ptype === 'lily' ? '#C84A12' : '#F0D060', 0.0022, { bias: -0.01 });
-    if (g.labels && !Ly.narrow) {
-      const lab = (pt, dx, dy, t) => pt && R3.callout(F, pt, dx, dy, t, '#DDE7F7');
-      if (p.flower === 'lily') { lab(parts.tepal, -70, 30, 'tepal (petal or sepal)'); lab(parts.anther, 60, -40, 'anther on its filament: the stamen'); lab(parts.stigma, -50, -50, 'stigma'); lab(parts.style, -80, -10, 'style'); lab(parts.ovary, 60, 30, p.dissect >= 3 ? 'ovary cut: three chambers of ovules' : 'ovary'); }
-      else { lab(parts.anther, 60, 30, 'anthers hang out in the wind'); lab(parts.stigma, -60, -30, 'feathery stigma'); }
-    }
-    F.render();
-    ctx.restore();
-    // the microscope's view of the pollen
-    const K = kit(), sl = K.cardSlot(g, S, 'Pollen ×400', Ly.cardW, { x: g.w - Ly.cardW - 12, y: Ly.HD + 6 });
-    if (sl) {
-      const h = Math.min(sl.w, 300); K.card(ctx, sl.x, sl.y, sl.w, h + 40);
-      ctx.font = sans(12, 700); ctx.fillStyle = LIGHT; ctx.textAlign = 'left'; ctx.textBaseline = 'top'; ctx.fillText('Under the microscope: ' + POLLEN[p.ptype].name, sl.x + 10, sl.y + 8);
-      const R = (h - 30) / 2, cx = sl.x + sl.w / 2, cy = sl.y + 30 + R;
-      ctx.save(); ctx.beginPath(); ctx.arc(cx, cy, R, 0, TAU); ctx.clip();
-      const bgc = ctx.createRadialGradient(cx, cy, R * 0.2, cx, cy, R); bgc.addColorStop(0, '#F4F0E4'); bgc.addColorStop(1, '#BDB6A2'); ctx.fillStyle = bgc; ctx.fillRect(cx - R, cy - R, 2 * R, 2 * R);
-      const pxPerUm = R / 120, d = POLLEN[p.ptype].d * pxPerUm, r = rng(9);
-      for (let k = 0; k < 9; k++) A.pollenGrain(ctx, cx + (r() - 0.5) * R * 1.4, cy + (r() - 0.5) * R * 1.4, d, p.ptype);
-      ctx.restore();
-      ctx.strokeStyle = '#3A3A44'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(cx, cy, R, 0, TAU); ctx.stroke();
-      ctx.strokeStyle = '#111'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(cx - 25 * pxPerUm, cy + R * 0.78); ctx.lineTo(cx + 25 * pxPerUm, cy + R * 0.78); ctx.stroke();
-      ctx.font = mono(9, 700); ctx.fillStyle = '#111'; ctx.textAlign = 'center'; ctx.fillText('50 µm', cx, cy + R * 0.78 + 3);
-      ctx.font = mono(9.5); ctx.fillStyle = DIM; ctx.textAlign = 'left'; ctx.fillText(POLLEN[p.ptype].note + ' · falls ' + (settle(p.ptype) * 100).toFixed(1) + ' cm/s', sl.x + 10, sl.y + h + 14);
-    }
-  }
-
-  /* ---------- the meadow from above ---------- */
-  function stageMeadow(S, g, Ly) {
-    const p = S.p, ctx = g.ctx, A = LF(), M = S.M, sw = Ly.sw, H = g.h;
-    const top = Ly.narrow ? 90 : 66, sc = Math.min((sw - 24) / MW.W, (H - top - 40) / MW.H), ox = (sw - MW.W * sc) / 2, oy = top;
-    ctx.save(); ctx.beginPath(); ctx.rect(0, 0, sw, H); ctx.clip();
-    const pat = ctx.createPattern(ART().grassTex(false), 'repeat'); ctx.fillStyle = pat; ctx.save(); ctx.translate(ox, oy); ctx.scale(0.35, 0.35); ctx.fillRect(0, 0, MW.W * sc / 0.35, MW.H * sc / 0.35); ctx.restore();
-    ctx.fillStyle = 'rgba(10,30,10,.18)'; ctx.fillRect(ox, oy, MW.W * sc, MW.H * sc);
-    const fs = clamp(sc * 0.42, 14, 46);
-    M.fl.forEach(f => A.meadowFlower(ctx, ox + f.x * sc, oy + f.y * sc, fs, f.sp === 'A' ? 'butter' : 'crane', { rot: f.rot, anther: f.anther, seeded: fert(f.out) / MW.ovules, dusted: clamp((f.out + f.het) / 40, 0, 1), dustColour: f.het > f.out ? '#B060F0' : '#F2B830' }));
-    if (p.mode === 'bees') M.bees.forEach((b, i) => {
-      const load = b.load.reduce((s, k) => s + k.n, 0);
-      A.bee(ctx, ox + b.x * sc, oy + b.y * sc, clamp(sc * 0.16, 10, 26), b.ang, { load: clamp(load / 120, 0, 1), colour: M.fl[b.at].sp === 'A' ? '#F2B830' : '#B87AE0', phase: S.ts * 60 + i });
-    });
-    else { ctx.strokeStyle = 'rgba(255,240,180,.35)'; ctx.lineWidth = 1; for (let k = 0; k < 40; k++) { const x = ((k * 61 + S.ts * 60) % (MW.W * sc)) + ox, y = oy + (k * 37) % (MW.H * sc); ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + 18, y + 2); ctx.stroke(); } }
-    // a 1 m scale bar
-    ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(ox + 8, oy + MW.H * sc - 10); ctx.lineTo(ox + 8 + sc, oy + MW.H * sc - 10); ctx.stroke();
-    ctx.font = mono(10, 700); ctx.fillStyle = '#FFFFFF'; ctx.textAlign = 'left'; ctx.fillText('1 m', ox + 12 + sc, oy + MW.H * sc - 14);
-    ctx.restore();
-    const K = kit(), sl = K.cardSlot(g, S, 'Counts', Ly.cardW, { x: g.w - Ly.cardW - 12, y: Ly.HD + 6 });
-    if (sl) {
-      const A_ = M.fl.filter(f => f.sp === 'A'), B_ = M.fl.filter(f => f.sp === 'B');
-      const rows = [['buttercups / cranesbills', A_.length + ' / ' + B_.length], ['bees working', p.mode === 'wind' ? 'none: wind only' : String(M.bees.length)], ['visits so far', String(M.visits)], ['visits per bee per minute', M.bees.length && M.t > 0 ? f1(M.visits / M.bees.length / (M.t / 60)) : '—'],
-        ['buttercup ovules fertilised', Math.round(seedSet(M, 'A') * 100) + ' %'], ['cranesbill ovules fertilised', Math.round(seedSet(M, 'B') * 100) + ' %'], ['grains on the wrong species', Math.round(M.wasted).toLocaleString('en-US')]];
-      const h = 34 + rows.length * 19 + 10; K.card(ctx, sl.x, sl.y, sl.w, h);
-      ctx.font = sans(12, 700); ctx.fillStyle = LIGHT; ctx.textAlign = 'left'; ctx.textBaseline = 'top'; ctx.fillText('The meadow, ' + Math.floor(M.t / 60) + ' minutes in', sl.x + 10, sl.y + 8);
-      rows.forEach((r, i) => { const yy = sl.y + 30 + i * 19; ctx.font = mono(10); ctx.fillStyle = DIM; ctx.textAlign = 'left'; ctx.fillText(r[0], sl.x + 10, yy); ctx.font = mono(10, 700); ctx.fillStyle = i >= 4 ? '#FFD38A' : LIGHT; ctx.textAlign = 'right'; ctx.fillText(r[1], sl.x + sl.w - 10, yy); });
-    }
-  }
-
-  /* ---------- the seed field, side on ---------- */
-  function stageSeeds(S, g, Ly) {
-    const p = S.p, ctx = g.ctx, A = LF(), D = S.D, sw = Ly.sw, H = g.h, k = p.stype;
-    const gy = H - (Ly.narrow ? 120 : 70), xmax = Math.max(15, Math.min(1000, D.p95 * 1.25)), x0 = sw * 0.14, sx = (sw - x0 - 20) / xmax;
-    const hTop = Math.max(p.sH * 1.3, 14), sy = (gy - 80) / hTop;
-    const X = x => x0 + x * sx, Y = z => gy - z * sy;
-    ctx.save(); ctx.beginPath(); ctx.rect(0, 0, sw, H); ctx.clip();
-    const sky = ctx.createLinearGradient(0, 0, 0, gy); sky.addColorStop(0, '#4A7AB8'); sky.addColorStop(1, '#D0E0EA'); ctx.fillStyle = sky; ctx.fillRect(0, 0, sw, gy);
-    ctx.fillStyle = '#7E9A5E'; ctx.beginPath(); ctx.moveTo(0, gy - 20); for (let x = 0; x <= sw; x += 24) ctx.lineTo(x, gy - 20 - 10 * Math.sin(x * 0.01)); ctx.lineTo(sw, gy); ctx.lineTo(0, gy); ctx.closePath(); ctx.fill();
-    const gr = ctx.createLinearGradient(0, gy, 0, H); gr.addColorStop(0, '#6A8A3A'); gr.addColorStop(1, '#3A5222'); ctx.fillStyle = gr; ctx.fillRect(0, gy, sw, H - gy);
-    // the parent plant
-    if (k === 'dandelion') {
-      const hx = X(0), hy = Y(p.sH);
-      ctx.strokeStyle = '#7AA048'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(hx, gy); ctx.lineTo(hx, hy); ctx.stroke();
-      for (let a = 0; a < 18; a++) { ctx.strokeStyle = 'rgba(240,240,236,.8)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(hx + Math.cos(a / 18 * TAU) * 14, hy + Math.sin(a / 18 * TAU) * 14); ctx.stroke(); }
-      for (let a = 0; a < 5; a++) { ctx.fillStyle = '#4C8030'; ctx.beginPath(); ctx.ellipse(hx + (a - 2) * 8, gy - 3, 12, 3, (a - 2) * 0.4, 0, TAU); ctx.fill(); }
-    } else A.tree(ctx, X(0), gy, p.sH * sy * 1.12, { leaf: k === 'maple' ? '#4A8A3A' : k === 'acorn' ? '#3E6A2A' : '#4A7A34', seed: 4 });
-    // the wind, stronger with height (log profile)
-    for (let z = 2; z <= hTop; z += hTop / 6) { const u = windAt(p.swind, z), l = clamp(u * 6, 0, 80); if (l < 2) continue; const yy = Y(z); ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.moveTo(8, yy); ctx.lineTo(8 + l, yy); ctx.stroke(); ART().arrowHead(ctx, 8 + l, yy, 0, 5, 'rgba(255,255,255,.7)'); }
-    // landed seeds and their spread along the ground
-    const bins = new Array(40).fill(0); D.land.forEach(x => { const b = Math.floor(Math.abs(x) / xmax * 40); if (b < 40) bins[b]++; }); const bm = Math.max(...bins, 1);
-    bins.forEach((c, i) => { ctx.fillStyle = 'rgba(255,211,138,.75)'; const h = c / bm * 40; ctx.fillRect(X(i / 40 * xmax), gy + 26 - h, xmax / 40 * sx - 1, h); });
-    // seeds in flight: each of the first two dozen along its own computed path, one after another
-    const anim = S.ts * (k === 'cherry' || k === 'acorn' ? 6 : 1.4);
-    D.paths.forEach((path, i) => {
-      if (!path || path.length < 2) return;
-      const t = (anim - i * 0.35); if (t < 0) return;
-      const pos = Math.min(path.length - 1, t * (path.length / 6)), j = Math.floor(pos), f = pos - j, a = path[j], b = path[Math.min(path.length - 1, j + 1)];
-      const x = a[0] + (b[0] - a[0]) * f, z = a[1] + (b[1] - a[1]) * f;
-      if (x * sx > sw) return;
-      if (k === 'maple') A.samara(ctx, X(x), Y(z), 14, S.ts * 20 + i);
-      else if (k === 'dandelion') A.dandelionSeed(ctx, X(x), Y(z), 16, Math.sin(S.ts + i) * 0.2);
-      else if (k === 'acorn') { if (z > 0.3 && j > 0) A.birdSide(ctx, X(x), Y(z) - 6, 26, { kind: 'jay', pose: 'fly', phase: S.ts * 12 + i, facing: b[0] >= a[0] ? 1 : -1 }); A.acorn(ctx, X(x), Y(z), 9); }
-      else { if (z > 0.3 && j > 0) A.birdSide(ctx, X(x), Y(z) - 6, 24, { kind: 'thrush', pose: 'fly', phase: S.ts * 12 + i, facing: b[0] >= a[0] ? 1 : -1 }); A.cherry(ctx, X(x), Y(z), 9); }
-    });
-    // the tape along the ground
-    ctx.strokeStyle = '#F2E6A0'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(X(0), gy + 30); ctx.lineTo(X(xmax), gy + 30); ctx.stroke();
-    const stepM = xmax > 400 ? 100 : xmax > 150 ? 50 : xmax > 60 ? 20 : xmax > 25 ? 10 : 5;
-    ctx.font = mono(9.5); ctx.fillStyle = '#F2E6A0'; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
-    for (let m = 0; m <= xmax; m += stepM) { ctx.fillRect(X(m) - 0.5, gy + 26, 1, 8); ctx.fillText(m + ' m', X(m), gy + 36); }
-    ctx.strokeStyle = '#FF8A5C'; ctx.setLineDash([4, 3]); ctx.beginPath(); ctx.moveTo(X(D.median), gy - 10); ctx.lineTo(X(D.median), gy + 26); ctx.stroke(); ctx.setLineDash([]);
-    ctx.fillStyle = '#FF8A5C'; ctx.textBaseline = 'bottom'; ctx.fillText('half land inside ' + f1(D.median) + ' m', X(D.median), gy - 12);
-    ctx.restore();
-    const K = kit(), sl = K.cardSlot(g, S, 'The seed', Ly.cardW, { x: g.w - Ly.cardW - 12, y: Ly.HD + 6 });
-    if (sl) {
-      const h = 170; K.card(ctx, sl.x, sl.y, sl.w, h);
-      ctx.font = sans(12, 700); ctx.fillStyle = LIGHT; ctx.textAlign = 'left'; ctx.textBaseline = 'top'; ctx.fillText(SEEDS[k].name[0].toUpperCase() + SEEDS[k].name.slice(1) + ', life size ×3', sl.x + 10, sl.y + 8);
-      const cx = sl.x + 70, cy = sl.y + 90;
-      if (k === 'maple') A.samara(ctx, cx - 40, cy, 30 + p.wing * 18, -0.2);
-      if (k === 'dandelion') A.dandelionSeed(ctx, cx, cy, 110, 0);
-      if (k === 'acorn') A.acorn(ctx, cx, cy, 70);
-      if (k === 'cherry') A.cherry(ctx, cx, cy, 70);
-      const rows = SEEDS[k].carrier === 'wind' ? [['mass', (SEEDS[k].m * 1e6 < 1000 ? (SEEDS[k].m * 1e6).toFixed(SEEDS[k].m < 1e-5 ? 1 : 0) + ' mg' : '')], ['falls at', f2(D.v) + ' m/s'], k === 'maple' ? ['wing', f1(p.wing) + ' cm'] : ['pappus', '14 mm across']] : [['mass', (SEEDS[k].m * 1e3).toFixed(1) + ' g'], ['carried by', SEEDS[k].carrier], k === 'acorn' ? ['caches', 'up to ~' + p.jay + ' m'] : ['gut passage', p.gut + ' min']];
-      rows.forEach((r, i) => { const yy = sl.y + 40 + i * 34; ctx.font = mono(9.5); ctx.fillStyle = DIM; ctx.textAlign = 'left'; ctx.fillText(r[0], sl.x + sl.w * 0.52, yy); ctx.font = mono(11, 700); ctx.fillStyle = LIGHT; ctx.fillText(r[1], sl.x + sl.w * 0.52, yy + 13); });
-    }
-  }
-  function onPointer(S, x, y, down, type) { if (type === 'pointerdown' && kit() && kit().chipHit(S, x, y)) return true; return false; }
 
   /* ============================================================
-     8. PLOTS, READOUTS, EQUATION
+     READOUTS AND WORDS
      ============================================================ */
-  function keyBand(g, items, note) { const K = kit(); return K ? K.plotKey(g, items, note) : { t: 14, draw() {} }; }
-  const GCOL = ['#8FA3C0', '#C9D4EA', '#E8E8E8', '#FFD38A'];
-  const plot1 = {
-    title: S => ({ courtship: 'New nests per male, this season', care: 'Each chick’s mass, day by day', flower: 'Pollen falling from 1 m in still air', pollinate: 'Ovules fertilised as the bees work', seeds: 'Where the seeds land' })[S.p.setup],
-    draw(S, g) {
-      const p = S.p, ctx = g.ctx;
-      if (p.setup === 'courtship') {
-        const Kk = keyBand(g, [{ c: '#FFFFFF', dot: true, label: 'one male' }, { c: '#FFD38A', box: true, label: 'group mean' }, { c: '#8FA3C0', label: 'average of 120 seasons', dash: [3, 3] }]);
-        const P = g.Plot({ xmin: 0, xmax: 4, ymin: 0, ymax: Math.max(5, ...S.C.males.map(m => m.nests.length)) + 0.5, xlabel: 'treatment', ylabel: 'nests per male', xticks: [0.5, 1.5, 2.5, 3.5], xfmt: v => ['shortened', 'glued', 'untouched', 'lengthened'][Math.floor(v)], pad: { t: Kk.t } }).frame(); Kk.draw(P);
-        const d = Math.min(WB.days - 1, Math.floor(S.day)), E = courtExpected(p, 120);
-        P.clip(() => {
-          GROUPS.forEach((G_, i) => {
-            const ms = S.C.males.filter(m => m.g === G_.g), counts = ms.map(m => m.nests.filter(n => n <= d).length), mean = counts.reduce((a, b) => a + b, 0) / ms.length;
-            P.bar(i + 0.5, mean, 0.3, 0, g.alpha('#FFD38A', 0.55));
-            counts.forEach((c, j) => P.dot(i + 0.3 + j * 0.05, c + (j % 2) * 0.06, 3, ms[j].died >= 0 && ms[j].died <= d ? '#E05A4A' : '#FFFFFF'));
-            P.line([[i + 0.15, E[i].nests], [i + 0.85, E[i].nests]], '#8FA3C0', 2, [3, 3]);
-          });
-        });
-        return;
-      }
-      if (p.setup === 'care') {
-        const Kk = keyBand(g, [{ c: '#FFB27A', label: 'a chick' }, { c: '#E05A4A', label: 'starved', dash: [3, 3] }, { c: '#8FA3C0', label: '17.8 g: half the best survival', dash: [4, 3] }]);
-        const P = g.Plot({ xmin: 0, xmax: TIT.days, ymin: 0, ymax: 22, xlabel: 'days since hatching', ylabel: 'mass (g)', pad: { t: Kk.t } }).frame(); Kk.draw(P);
-        const d = Math.min(TIT.days, Math.floor(S.day));
-        P.clip(() => {
-          P.hline(17.8, '#8FA3C0', [4, 3]);
-          S.B.chicks.forEach((c, i) => { const pts = []; c.hist.forEach((m, k) => { if (k <= d && m != null) pts.push([k, m]); }); const dead = !c.alive && c.hist.indexOf(null) <= d && c.hist.indexOf(null) >= 0; P.line(pts, dead ? '#E05A4A' : RX_mix('#FFB27A', '#FFE8C8', i / 16), dead ? 1.4 : 1.8, dead ? [3, 3] : null); });
-          P.vline(d, 'rgba(255,255,255,.5)', [2, 3]);
-        });
-        return;
-      }
-      if (p.setup === 'flower') {
-        const keys = Object.keys(POLLEN), cols = { lily: '#E89A3A', sun: '#F0C030', grass: '#E8D8A0', pine: '#C8A060', rag: '#9AD07A' };
-        const Kk = keyBand(g, keys.map(k => ({ c: cols[k], label: POLLEN[k].name.split(' ')[0], w: k === p.ptype ? 3 : 1.5 })));
-        const tmax = 1 / settle('rag') * 1.05;
-        const P = g.Plot({ xmin: 0, xmax: tmax, ymin: 0, ymax: 1, xlabel: 'time (s)', ylabel: 'height (m)', pad: { t: Kk.t } }).frame(); Kk.draw(P);
-        P.clip(() => keys.forEach(k => P.line([[0, 1], [1 / settle(k), 0]], cols[k], k === p.ptype ? 3 : 1.4)));
-        return;
-      }
-      if (p.setup === 'pollinate') {
-        const Kk = keyBand(g, [{ c: '#F2C830', label: 'buttercups' }, { c: '#B87AE0', label: 'cranesbills' }]);
-        const tm = Math.max(10, S.M.t / 60);
-        const P = g.Plot({ xmin: 0, xmax: tm, ymin: 0, ymax: 100, xlabel: 'minutes', ylabel: '% of ovules', pad: { t: Kk.t } }).frame(); Kk.draw(P);
-        P.clip(() => { P.line(S.hist.map(h => [h[0], h[1] * 100]), '#F2C830', 2.4); P.line(S.hist.map(h => [h[0], h[2] * 100]), '#B87AE0', 2.4); });
-        return;
-      }
-      const D = S.D, xmax = Math.max(10, D.p95 * 1.3), nb = 30, bins = new Array(nb).fill(0);
-      D.land.forEach(x => { const b = Math.floor(Math.abs(x) / xmax * nb); if (b < nb) bins[b]++; });
-      const Kk = keyBand(g, [{ c: '#FFD38A', box: true, label: 'seeds per band' }, { c: '#FF8A5C', label: 'median', dash: [4, 3] }]);
-      const P = g.Plot({ xmin: 0, xmax: xmax, ymin: 0, ymax: Math.max(...bins) * 1.1 + 1, xlabel: 'distance from the parent (m)', ylabel: 'seeds', pad: { t: Kk.t } }).frame(); Kk.draw(P);
-      P.clip(() => { bins.forEach((c, i) => P.bar((i + 0.5) * xmax / nb, c, xmax / nb / 2, 0, 'rgba(255,211,138,.75)')); P.vline(D.median, '#FF8A5C', [4, 3]); });
-    },
-    hover(S, x) {
-      const p = S.p;
-      if (p.setup === 'care') { const d = clamp(Math.round(x), 0, TIT.days), ms = S.B.chicks.map(c => c.hist[d]).filter(m => m != null); return [{ label: 'day', value: String(d) }, { label: 'alive', value: String(ms.length) }, { label: 'mean mass', value: f1(ms.reduce((a, b) => a + b, 0) / Math.max(1, ms.length)) + ' g' }]; }
-      if (p.setup === 'flower') return Object.keys(POLLEN).map(k => ({ label: POLLEN[k].name.split(' ')[0], value: f1(Math.max(0, 1 - settle(k) * x) * 100) + ' cm up' }));
-      if (p.setup === 'seeds') { const n = S.D.land.filter(v => Math.abs(v) <= x).length; return [{ label: 'within', value: f1(x) + ' m' }, { label: 'seeds', value: Math.round(n / S.D.land.length * 100) + ' %' }]; }
-      if (p.setup === 'pollinate') { const h = S.hist.reduce((b, q) => Math.abs(q[0] - x) < Math.abs(b[0] - x) ? q : b, S.hist[0]); return [{ label: 'minute', value: f1(h[0]) }, { label: 'buttercups', value: Math.round(h[1] * 100) + ' %' }, { label: 'cranesbills', value: Math.round(h[2] * 100) + ' %' }]; }
-      const i = clamp(Math.floor(x), 0, 3), E = courtExpected(p, 120)[i]; return [{ label: GROUPS[i].name, value: f2(E.nests) + ' nests' }, { label: 'alive at the end', value: Math.round(E.alive * 100) + ' %' }];
-    }
-  };
-  const RX_mix = (a, b, t) => window.RX ? window.RX.mix(a, b, t) : a;
-  const plot2 = {
-    title: S => ({ courtship: 'A male’s two-season success against tail length, at each level of danger', care: 'Young alive a year later, against the number of eggs (Lack’s curve)', flower: 'How far the wind carries each pollen, from ' + S.p.relH.toFixed(1) + ' m', pollinate: 'Ovules fertilised in 30 minutes, against the number of bees', seeds: 'Median distance against wind speed' })[S.p.setup],
-    draw(S, g) {
-      const p = S.p;
-      if (p.setup === 'courtship') {
-        const risks = [0, 1, 3, 8], cols = ['#4FD18B', '#FFD38A', '#FF8A5C', '#E05A4A'];
-        const Kk = keyBand(g, risks.map((r, i) => ({ c: cols[i], label: 'kites ×' + r, w: r === p.risk ? 3 : 1.5 })).concat([{ c: '#FFFFFF', dot: true, label: 'now' }]));
-        const curves = risks.map(r => { const pts = []; for (let L_ = 5; L_ <= 100; L_ += 2.5) pts.push([L_, tailFitness(Object.assign({}, p, { risk: r }), L_).total]); return pts; });
-        const now = []; for (let L_ = 5; L_ <= 100; L_ += 2.5) now.push([L_, tailFitness(p, L_).total]);
-        const hi = Math.max(2, ...curves.flat().map(q => q[1]), ...now.map(q => q[1])) * 1.05;
-        const P = g.Plot({ xmin: 5, xmax: 100, ymin: 0, ymax: hi, xlabel: 'tail length (cm)', ylabel: 'nests, this year + next', pad: { t: Kk.t } }).frame(); Kk.draw(P);
-        P.clip(() => { curves.forEach((c, i) => P.line(c, cols[i], 1.4)); P.line(now, '#FFFFFF', 2.6); const best = now.reduce((b, q) => q[1] > b[1] ? q : b, now[0]); P.dot(best[0], best[1], 5, '#FFFFFF', 'rgba(0,0,0,.5)'); P.tag(best[0], best[1], 'best ' + best[0].toFixed(0) + ' cm', '#FFFFFF', 'left', -10); P.vline(50, 'rgba(255,255,255,.35)', [2, 3]); });
-        return;
-      }
-      if (p.setup === 'care') {
-        const Kk = keyBand(g, [{ c: '#FFB27A', label: 'this spring' }, { c: '#8FA3C0', label: 'a poor spring (× 0.4)', dash: [4, 3] }, { c: '#4FD18B', label: 'a rich spring (× 2)', dash: [4, 3] }, { c: '#FFFFFF', dot: true, label: 'this clutch' }]);
-        const poor = lackCurve(0.4, p.parents), rich = lackCurve(2, p.parents), hi = Math.max(3.2, ...S.lack.map(q => q[1]), ...rich.map(q => q[1])) * 1.08;
-        const P = g.Plot({ xmin: 0.5, xmax: 16.5, ymin: 0, ymax: hi, xlabel: 'eggs in the clutch', ylabel: 'young alive next year', pad: { t: Kk.t } }).frame(); Kk.draw(P);
-        P.clip(() => { P.line(poor, '#8FA3C0', 1.4, [4, 3]); P.line(rich, '#4FD18B', 1.4, [4, 3]); P.line(S.lack, '#FFB27A', 2.6); P.dot(p.clutch, S.B.recruits, 5.5, '#FFFFFF', 'rgba(0,0,0,.5)'); const b = S.lack.reduce((x, q) => q[1] > x[1] ? q : x, S.lack[0]); P.vline(b[0], 'rgba(255,178,122,.5)', [2, 3]); P.tag(b[0], b[1], 'most: ' + b[0] + ' eggs', '#FFB27A', 'left', -10); });
-        return;
-      }
-      if (p.setup === 'flower') {
-        const keys = Object.keys(POLLEN), cols = { lily: '#E89A3A', sun: '#F0C030', grass: '#E8D8A0', pine: '#C8A060', rag: '#9AD07A' };
-        const Kk = keyBand(g, keys.map(k => ({ c: cols[k], label: POLLEN[k].name.split(' ')[0], w: k === p.ptype ? 3 : 1.5 })).concat([{ c: '#FFFFFF', dot: true, label: 'now' }]));
-        const hi = carried('rag', p.relH, 10) * 1.05;
-        const P = g.Plot({ xmin: 0, xmax: 10, ymin: 0, ymax: hi, xlabel: 'wind (m/s)', ylabel: 'distance (m)', pad: { t: Kk.t } }).frame(); Kk.draw(P);
-        P.clip(() => { keys.forEach(k => P.line([[0, 0], [10, carried(k, p.relH, 10)]], cols[k], k === p.ptype ? 3 : 1.4)); P.dot(p.wind, carried(p.ptype, p.relH, p.wind), 5, '#FFFFFF', 'rgba(0,0,0,.5)'); });
-        return;
-      }
-      if (p.setup === 'pollinate') {
-        const Kk = keyBand(g, [{ c: '#4FD18B', label: 'bees faithful (0.9)' }, { c: '#E8907F', label: 'bees fickle (0.2)' }, { c: '#FFFFFF', dot: true, label: 'this meadow now' }]);
-        const P = g.Plot({ xmin: 0, xmax: 31, ymin: 0, ymax: 100, xlabel: 'bees', ylabel: '% fertilised, 30 min', pad: { t: Kk.t } }).frame(); Kk.draw(P);
-        P.clip(() => {
-          [[0.9, '#4FD18B'], [0.2, '#E8907F']].forEach(([c, col]) => { const pts = S.landQ.filter(q => q.c === c && q.done).map(q => [q.b, q.A * 100]); if (pts.length > 1) P.line(pts, col, 2.2); pts.forEach(q => P.dot(q[0], q[1], 3.5, col)); });
-          if (S.M.t >= 1) P.dot(S.M.bees.length, (seedSet(S.M, 'A') * (1 - p.fracB) + seedSet(S.M, 'B') * p.fracB) * 100, 5, '#FFFFFF', 'rgba(0,0,0,.5)');
-        });
-        P.tag(1, 95, S.landQ.filter(q => q.done).length + ' of ' + S.landQ.length + ' meadows run alongside', '#9FB0CC', 'left', 0);
-        return;
-      }
-      const Kk = keyBand(g, [{ c: '#D8B070', label: 'samara: H·U/v' }, { c: '#F0F0E8', label: 'dandelion: H·U/v' }, { c: '#FFFFFF', dot: true, label: 'this release (simulated median)' }]);
-      const sam = [], dan = []; for (let u = 0; u <= 15; u += 0.5) { sam.push([u, p.sH * windAt(u, p.sH * 0.6) / terminal('maple', p.wing)]); dan.push([u, p.sH * windAt(u, p.sH * 0.6) / terminal('dandelion', 0)]); }
-      const hi = Math.max(10, S.D.median * 1.3, ...sam.map(q => q[1]).slice(0, 25));
-      const P = g.Plot({ xmin: 0, xmax: 15, ymin: 0, ymax: hi, xlabel: 'wind at 10 m (m/s)', ylabel: 'median distance (m)', pad: { t: Kk.t } }).frame(); Kk.draw(P);
-      P.clip(() => { P.line(sam, '#D8B070', 2.2); P.line(dan, '#F0F0E8', 2.2); P.dot(p.swind, S.D.median, 5.5, '#FFFFFF', 'rgba(0,0,0,.5)'); });
-    },
-    hover(S, x) {
-      const p = S.p;
-      if (p.setup === 'courtship') { const f = tailFitness(p, clamp(x, 5, 100)); return [{ label: 'tail', value: Math.round(x) + ' cm' }, { label: 'nests this year', value: f2(f.nests) }, { label: 'survives the season', value: Math.round(f.survive * 100) + ' %' }]; }
-      if (p.setup === 'care') { const n = clamp(Math.round(x), 1, 16); return [{ label: 'eggs', value: String(n) }, { label: 'young alive in a year', value: f2(S.lack[n - 1][1]) }]; }
-      if (p.setup === 'flower') return [{ label: 'wind', value: f1(x) + ' m/s' }, { label: POLLEN[p.ptype].name, value: Math.round(carried(p.ptype, p.relH, clamp(x, 0, 10))) + ' m' }];
-      return [{ label: 'x', value: f1(x) }];
-    }
-  };
-
   function readouts(S) {
-    const p = S.p;
-    if (p.setup === 'courtship') {
-      const E = courtExpected(p, 120), d = Math.min(WB.days - 1, Math.floor(S.day)), row = S.C.daily[d];
-      return [
-        { label: 'Day', value: String(d + 1), unit: 'of 45' },
-        { label: 'Shortened (' + p.shortTo + ' cm): nests/male', value: f2(row[0][0]), unit: '' },
-        { label: 'Controls (50 cm)', value: f2((row[1][0] + row[2][0]) / 2), unit: 'nests/male' },
-        { label: 'Lengthened (' + (50 + p.add) + ' cm)', value: f2(row[3][0]), unit: 'nests/male', flag: 'accent' },
-        { label: 'Lengthened ÷ shortened, 120 seasons', value: f1(E[3].nests / Math.max(0.01, E[0].nests)), unit: '×' },
-        { label: 'Lengthened males alive at the end', value: Math.round(E[3].alive * 100), unit: '%' },
-        { label: 'Daily risk, lengthened: 0.004·risk·(L/50)³', value: (hazard(p, 50 + p.add) * 1000).toFixed(1), unit: '‰ a day' },
-        { label: 'Best tail, two seasons', value: (() => { let b = [0, -1]; for (let L_ = 5; L_ <= 100; L_ += 2.5) { const v = tailFitness(p, L_).total; if (v > b[1]) b = [L_, v]; } return String(b[0]); })(), unit: 'cm' }
-      ];
-    }
-    if (p.setup === 'care') {
-      const B = S.B, d = Math.min(TIT.days, Math.floor(S.day)), al = B.chicks.filter(c => c.hist[d] != null);
-      return [
-        { label: 'Eggs', value: String(p.clutch), unit: '' },
-        { label: 'Day', value: String(d), unit: 'of 18' },
-        { label: 'Chicks alive', value: String(al.length), unit: '' },
-        { label: 'Caterpillars a day D = 430f/(f+0.5)', value: String(Math.round(B.D)), unit: '' },
-        { label: 'Mean fledging mass', value: f1(B.mean), unit: 'g', flag: B.mean < 17.8 ? 'warn' : 'ok' },
-        { label: 'Fledged', value: String(B.fledged), unit: 'of ' + p.clutch },
-        { label: 'Young alive in a year', value: f2(B.recruits), unit: '', flag: 'accent' },
-        { label: 'The most productive clutch', value: String(bestClutch(p.food, p.parents)), unit: 'eggs' }
-      ];
-    }
-    if (p.setup === 'flower') {
-      const k = p.ptype, v = settle(k), parts = PARTS[p.flower];
-      return [
-        { label: 'Grain diameter', value: String(POLLEN[k].d), unit: 'µm' },
-        { label: 'Fall speed (ρ−ρa)gd²/18μ', value: (v * 100).toFixed(2), unit: 'cm/s', flag: 'accent' },
-        { label: 'Reynolds number', value: reynolds(k).toExponential(1), unit: '', hint: 'below 1: Stokes holds' },
-        { label: 'Time to fall ' + f1(p.relH) + ' m', value: f1(p.relH / v), unit: 's' },
-        { label: 'Carried in ' + p.wind + ' m/s, H·U/v', value: String(Math.round(carried(k, p.relH, p.wind))), unit: 'm' },
-        ...parts.map(q => ({ label: q[0][0].toUpperCase() + q[0].slice(1), value: String(q[1]), unit: q[2] }))
-      ];
-    }
-    if (p.setup === 'pollinate') {
-      const M = S.M;
-      return [
-        { label: 'Minutes', value: f1(M.t / 60), unit: '' },
-        { label: 'Bees', value: p.mode === 'wind' ? '0' : String(M.bees.length), unit: p.mode === 'wind' ? '(wind only)' : '' },
-        { label: 'Visits', value: String(M.visits), unit: '' },
-        { label: 'Buttercup ovules fertilised', value: Math.round(seedSet(M, 'A') * 100), unit: '%', flag: 'accent' },
-        { label: 'Cranesbill ovules fertilised', value: Math.round(seedSet(M, 'B') * 100), unit: '%', flag: 'accent' },
-        { label: 'Pollen on the wrong species', value: Math.round(M.wasted / Math.max(1, M.wasted + M.deposited) * 100), unit: '%' },
-        { label: 'Anthers still full', value: Math.round(M.fl.reduce((s, f) => s + f.anther, 0) / M.fl.length * 100), unit: '%' }
-      ];
-    }
-    const D = S.D, k = p.stype;
-    return [
-      { label: 'Seed', value: SEEDS[k].name, unit: '' },
-      { label: 'Fall speed √(2mg/ρCA)', value: SEEDS[k].carrier === 'wind' ? f2(D.v) : '—', unit: 'm/s' },
-      { label: 'Released from', value: f1(p.sH), unit: 'm' },
-      { label: 'Median distance', value: f1(D.median), unit: 'm', flag: 'accent' },
-      { label: '1 in 20 beyond', value: f1(D.p95), unit: 'm' },
-      { label: 'Mean distance', value: f1(D.mean), unit: 'm' },
-      { label: 'Rule of thumb H·U/v', value: SEEDS[k].carrier === 'wind' ? f1(p.sH * windAt(p.swind, p.sH * 0.6) / D.v) : '—', unit: 'm' }
-    ];
+    const p = S.p, held = A3() && window.__R ? A3().held(S) : false, q = (label, value, unit, hint, flag) => held ? { label, value: '?', unit: '', hint: '' } : { label, value, unit, hint, flag };
+    if (p.setup === 'courtship') return [{ label: 'Day of the season', value: f0(S.day), unit: 'of 45' }, { label: 'His tail', value: f0(p.tail), unit: 'cm', hint: p.tail > 50 ? f0(p.tail - 50) + ' cm glued on' : p.tail < 50 ? f0(50 - p.tail) + ' cm cut off' : 'as nature made it' }, q('Nests in his patch', String(S.nests[1]), '', 'this season', 'accent'), q('Nests, an average season', S.day >= 44.9 ? f1(S.E.nests[0]) : '—', '', S.day >= 44.9 ? 'over many seasons' : 'when this season ends'), q('He can be seen from', f0(M.seenFrom(p.tail, p.grass)), 'm', 'by females and kites')];
+    if (p.setup === 'care') { const [a, b] = S.box, D = [a.day(S.dayN), b.day(S.dayN)], ch = S.phase === 'chicks', e = S.phase === 'spring'; return [{ label: 'Day', value: f0(Math.min(33, S.dayN)), unit: '', hint: { start: 'eggs laid', eggs: 'kept warm', chicks: 'feeding', winter: 'their first winter', spring: 'the next spring' }[S.phase] }, q('Food for one chick, A and B', ch ? f0(D[0].per) + ' and ' + f0(D[1].per) : '—', ch ? 'caterpillars a day' : ''), q('One chick weighs, A and B', ch ? f1(D[0].mean) + ' and ' + f1(D[1].mean) : S.phase === 'start' || S.phase === 'eggs' ? '—' : f1(a.fledgeMass) + ' and ' + f1(b.fledgeMass), 'g', '', 'accent'), q('Left the nest, A and B', S.phase === 'winter' || e ? a.fledged + ' and ' + b.fledged : '—', ''), q('Alive next spring', e ? a.spring + ' and ' + b.spring : '—', e ? 'from 10 nests' : '', '', 'accent')]; }
+    if (p.setup === 'flower') { const T = S.tube, L = S.landed ? Math.max(0, ...T.grains.map((x, i) => T.length(S.hours, i))) : 0; return [{ label: 'Time', value: f0(S.hours), unit: 'hours' }, q('Grains that sprouted', S.hours > 4 ? String(T.nSprouted) : '—', S.hours > 4 ? 'of ' + f0(p.grains) : ''), q('Longest tube', f0(L), 'mm', L > 1 ? 'about ' + (Math.round(L / .098 / 50) * 50).toLocaleString('en-US') + ' times the grain' : '', 'accent'), q('Seeds begun', String(S.seeds), 'of 18 on show', '', 'accent')]; }
+    if (p.setup === 'pollinate') return [{ label: 'Time of day', value: S.clock, unit: '' }, { label: 'Bees at work', value: String(S.night > .1 ? 0 : p.bees), unit: '' }, q('Seeds a head, under the net', S.trayOpen && p.net > .02 ? f1(S.trayN[0]) : '—', '', S.trayOpen ? '' : 'counted in autumn', 'accent'), q('Seeds a head, in the open', S.trayOpen && p.net < .98 ? f1(S.trayN[1]) : '—', '', S.trayOpen ? '' : 'counted in autumn', 'accent'), { label: 'Wind', value: f1(p.breeze), unit: 'm/s' }];
+    const D = S.D, dn = S.fallT >= D.longest; return [{ label: 'A seed falls', value: f1(D.speed), unit: 'm a second' }, q('Half the seeds within', dn ? f0(D.median) : '—', dn ? 'm' : '', 'of the trunk'), { label: 'Light under the tree', value: f0(D.lightAt(2) * 100), unit: '% of full', hint: 'at 20 m: ' + f0(D.lightAt(20) * 100) + ' %' }, q('Years gone', f0(S.years), ''), q('Young trees', S.years >= 5 ? String(S.yd.length) : '—', S.years >= 5 ? 'of 400 seeds' : '', S.years >= 5 && S.yd.length ? 'half beyond ' + f0(S.median) + ' m' : '', 'accent')];
   }
-  const { E } = L;
+  const PLAIN = {
+    courtship: 'nests in his patch = females who see him × how often they choose him, for as long as he lives.',
+    care: 'food for one chick = food the parents can bring ÷ number of chicks.',
+    flower: 'pollen on the sticky tip → a tube grows down the pillar → it joins an ovule → a seed begins.',
+    pollinate: 'seeds = pollen that arrives from another plant of the same kind. Something has to carry it.',
+    seeds: 'how far a seed goes = how fast the wind blows × how long the seed stays in the air.' };
   function equation(S) {
     const p = S.p;
-    if (p.setup === 'courtship') return E.v('P') + '(choose a male) ∝ ' + E.v('e') + E.sup('βL/50') + ' &nbsp; ' + E.v('h') + ' = 0.004 × ' + p.risk + ' × (' + (50 + p.add) + '/50)³ = ' + E.n((hazard(p, 50 + p.add) * 1000).toFixed(1) + '‰') + ' a day → survives 45 days: <b>' + Math.round(Math.pow(1 - hazard(p, 50 + p.add), 45) * 100) + ' %</b>';
-    if (p.setup === 'care') return E.v('R') + '(n) = Σ ' + E.v('p') + '(' + E.v('m') + E.sub('i') + '), ' + E.v('p') + '(' + E.v('m') + ') = ' + E.frac('0.32', '1 + e' + E.sup('−(m − 17.8)/0.8')) + ' &nbsp; ' + p.clutch + ' eggs → <b>' + f2(S.B.recruits) + '</b> young in a year';
-    if (p.setup === 'flower') { const k = p.ptype; return E.v('v') + ' = ' + E.frac('(ρ' + E.sub('p') + ' − ρ' + E.sub('a') + ') ' + E.v('g') + E.v('d') + '²', '18μ') + ' = ' + E.frac('(' + POLLEN[k].rho + ' − 1.2) × 9.81 × (' + POLLEN[k].d + '×10⁻⁶)²', '18 × 1.81×10⁻⁵') + ' = <b>' + (settle(k) * 100).toFixed(2) + ' cm/s</b>'; }
-    if (p.setup === 'pollinate') return 'ovules = 30(1 − ' + E.v('e') + E.sup('−0.15g/30') + ') &nbsp; ' + E.v('g') + ' = grains from another plant of the same species · each visit leaves ' + Math.round(p.carry * 100) + ' % of every packet';
-    const D = S.D, k = p.stype;
-    return SEEDS[k].carrier === 'wind' ? E.v('x') + ' ≈ ' + E.frac(E.v('H') + E.v('U'), E.v('v')) + ' = ' + E.frac(f1(p.sH) + ' × ' + f1(windAt(p.swind, p.sH * 0.6)), f2(D.v)) + ' = ' + E.n(f1(p.sH * windAt(p.swind, p.sH * 0.6) / D.v) + ' m') + ' &nbsp; simulated median <b>' + f1(D.median) + ' m</b>' : 'carried by a ' + SEEDS[k].carrier + ': median <b>' + f1(D.median) + ' m</b>, 1 in 20 beyond ' + f1(D.p95) + ' m';
+    if (p.setup === 'courtship') return 'distance he is seen from ∝ √(tail above the grass) → chance of being chosen; chance of being caught grows with it too';
+    if (p.setup === 'care') { const D = [S.box[0].day(S.dayN), S.box[1].day(S.dayN)]; return 'share = food ÷ chicks: A ' + f0(D[0].per * D[0].n) + ' ÷ ' + D[0].n + ' = ' + f0(D[0].per) + ', B ' + f0(D[1].per * D[1].n) + ' ÷ ' + D[1].n + ' = ' + f0(D[1].per); }
+    if (p.setup === 'flower') return 'time = length ÷ speed ≈ 90 mm ÷ 2.4 mm an hour ≈ 38 hours';
+    if (p.setup === 'pollinate') return 'seeds = 100 × (1 − e<sup>−grains from other plants ÷ 300</sup>)';
+    return 'distance ≈ wind × height ÷ falling speed = ' + f1(p.wind) + ' × ' + f0(p.tree) + ' ÷ ' + f1(S.D.speed) + ' ≈ ' + f0(p.wind * p.tree / S.D.speed) + ' m from the very top';
   }
   const EQ_NOTE = S => ({
-    courtship: '<b>A long tail is a cost as well as a lure.</b> Females prefer the longest tail they see, so lengthened males win more nests — but a kite catches a long-tailed male more easily. Raise the danger and the best tail shortens. Andersson’s experiment showed the preference; the cost is the other half of the balance.',
-    care: '<b>More eggs do not always mean more young.</b> Parents can bring only so many caterpillars; the more mouths, the less each chick gets and the lighter it leaves the nest — and light fledglings rarely survive the winter. The best clutch moves with the food supply, which is why great tits lay fewer eggs in poor springs.',
-    flower: '<b>A flower is built for the way its pollen travels.</b> Insect flowers spend on petals, scent and nectar and make big, sticky grains that ride on a bee; wind flowers make no petals, hang their anthers in the air and make small, smooth, light grains — in vast numbers, because almost all are lost.',
-    pollinate: '<b>Pollen on the wrong flower is wasted.</b> A bee that switches species carries buttercup pollen to cranesbills, where it can fertilise nothing — that is why flower constancy matters, and why plants self-incompatible to their own pollen need visitors from other plants.',
-    seeds: '<b>A seed has no legs; its shape is its travel plan.</b> A wing or a parachute slows the fall so the wind can carry it; a fruit pays an animal to carry it. Most seeds still land near the parent — the few that go far are what spreads a species.'
-  })[S.p.setup];
+    courtship: 'Fitted to the experiment of Malte Andersson in Kenya (1982): lengthened tails won about twice as many new nests. How often kites catch a male is an estimate. The season you watch is a usual one; the average is over 1,500 seasons.',
+    care: 'Weights and feeding follow great tits in English woods. How strongly a chick’s weight decides its first winter is an estimate. In a very rich spring, or a mild winter, big broods do better: try it.',
+    flower: 'Speeds are measured in lilies: about 2.4 mm an hour, two days to the first ovule. A real lily has some 250 ovules in six rows; 18 are shown here.',
+    pollinate: 'The numbers follow white clover: about 90 seeds a head with bees and hardly any without (Dunavan; Darwin). Each landing on the stage stands for about ten real ones. How grass pollen spreads here is an estimate.',
+    seeds: 'A silver maple seed falls about 1 m a second while it spins. It stops spinning when about two fifths of the wing is gone. How many seedlings live in shade is an estimate.' })[S.p.setup];
 
   /* ============================================================
-     9. REGISTRATION
+     PREDICT FIRST
      ============================================================ */
-  const R_ = true;
+  const PREDICT = {
+    courtship: { ask: S => { const p = S.p, d = p.tail - 50; return 'This male’s own tail is 50 cm long. ' + (d > 0 ? 'You glue on feathers to make it ' + p.tail + ' cm.' : d < 0 ? 'You cut it to ' + p.tail + ' cm.' : 'You leave it as it is.') + (p.kites > 1 ? ' ' + p.kites + ' kites hunt over the grass.' : p.kites < 1 ? ' No kite is hunting.' : ' One kite hunts over the grass.') + ' Will more or fewer females nest in his patch than with his own tail?'; }, options: [{ v: 'more', label: 'More' }, { v: 'fewer', label: 'Fewer' }, { v: 'same', label: 'About the same' }], about: S => Object.values(courtP(S.p)).join(),
+      answer: S => { const k = M.moreOrFewer(Object.assign(courtP(S.p), { from: 50, to: S.p.tail })); return k === 'none' ? 'fewer' : k; }, now: 'Watch the season: where do the females go down?', done: S => S.day >= 44.9, why: S => { const p = S.p, own = M.expected(Object.assign(courtP(p), { tail: 50 })).nests[0], k = PREDICT.courtship.answer(S); return 'Over many seasons a male like this has ' + f1(S.E.nests[0]) + ' nests, and with 50 cm ' + f1(own) + '. ' + (p.visits < 2 ? 'Each female looks at one male only, so she has nothing to choose between.' : p.tail > 50 ? (k === 'more' ? 'Females see a long tail from far off, and pick the longest they find.' : 'Females like it, but the kites see it too, and he is caught too soon.') : p.tail < 50 ? 'A short tail is hidden by the grass, and the females choose others.' : 'His tail has not changed.'); } },
+    care: { ask: S => { const p = S.p, pr = n => n > 1 ? 'two parents' : 'one parent'; return 'Box A has ' + p.eA + ' eggs and ' + pr(p.pA) + ', box B has ' + p.eB + ' eggs and ' + pr(p.pB) + '.' + (p.food < .85 ? ' It is a poor spring for caterpillars.' : p.food > 1.3 ? ' It is a rich spring for caterpillars.' : '') + (p.night < 3 ? ' Nights are freezing, and the linings are ' + p.linA + ' and ' + p.linB + ' cm thick.' : '') + ' Which box gives more birds that are still alive next spring?'; }, options: [{ v: 'A', label: 'Box A' }, { v: 'B', label: 'Box B' }, { v: 'same', label: 'About the same' }], about: S => [0, 1].map(b => Object.values(careP(S.p, b)).join()).join('|'),
+      answer: S => M.moreAlive(careP(S.p, 0), careP(S.p, 1)), now: 'Watch the food, the weights, and then the winter.', done: S => S.phase === 'spring', why: S => { const [a, b] = S.box; return 'From ten nests like A, ' + a.spring + ' birds live to spring; from ten like B, ' + b.spring + '. ' + (Math.abs(a.fledgeMass - b.fledgeMass) > .7 ? 'Parents can bring only so much. Shared among more beaks, each chick leaves thinner, and thin birds seldom live through winter.' : a.fledged === b.fledged ? 'Both sent out equally strong young.' : 'The chicks were equally heavy, so numbers decided it.'); } },
+    flower: { ask: S => { const p = S.p; return 'You brush ' + f0(p.grains) + ' grains of pollen from ' + (p.pollen === 'same' ? 'another lily' : 'a different kind of plant') + ' on ' + (p.noTip && p.where === 'tip' ? 'the place where the sticky tip was cut off' : partSay(p.where)) + '. The ovules, the seeds-to-be, wait 10 cm below. How will the pollen’s part get down there?'; }, options: [{ v: 'fall', label: 'It falls down a hollow tube' }, { v: 'tube', label: 'It grows a tube down' }, { v: 'bee', label: 'A bee carries it down' }, { v: 'none', label: 'It cannot: no seed forms' }], about: S => Object.values(tubeP(S.p)).join(), answer: S => M.tubeOrNone(tubeP(S.p)), now: 'The flower is open now. Follow the grains.', done: S => S.landed && (S.tube.nSprouted ? S.seeds > 0 : S.hours > 12), why: S => S.tube.nSprouted ? 'There is no hole. Each grain sprouts and grows its own tube through the pillar, about a thousand times as long as itself, to one ovule.' : !S.tube.sticks ? 'Only the sticky tip holds pollen and wets it.' : S.p.pollen === 'other' ? 'The tip wakes only pollen of its own kind.' : 'Without the sticky tip pollen cannot sprout.' },
+    pollinate: { ask: S => { const p = S.p; return (p.plant === 'bee' ? 'These are bee flowers.' : p.plant === 'grass' ? 'This bed is a wild grass.' : 'Bee flowers and a wild grass grow side by side.') + ' The net keeps bees out of ' + f0(p.net * 100) + ' % of the bed; wind and rain pass through it. ' + (p.bees ? p.bees + ' bees and a wind of ' + f1(p.breeze) + ' m/s visit the bed.' : 'There is no bee anywhere today.') + ' In autumn, where will the flower heads hold more seeds?'; }, options: [{ v: 'under', label: 'Under the net' }, { v: 'open', label: 'In the open' }, { v: 'same', label: 'The same, and plenty' }, { v: 'neither', label: 'Hardly any on either side' }], about: S => Object.values(bedP(S.p)).join(),
+      answer: S => M.whichSide(bedP(S.p)), now: 'Watch the day go by. At dusk the lamp shows every speck of pollen.', done: S => S.trayOpen && S.night >= 1, why: S => { const p = S.p; return p.plant === 'grass' ? (p.breeze < .3 ? 'With no wind, nothing moves grass pollen.' : 'Grass pollen is light and dry. The wind carries it straight through the net.') : p.bees < 1 ? 'No bee, no carrier: this pollen is too heavy and sticky for the wind.' : 'Under the net each bee flower keeps only its own pollen, and that does not work for this plant. In the open the bees bring pollen from other plants.'; } },
+    seeds: { ask: S => { const p = S.p, w = M.whereLand(seedP(p)); return (w === 'close' ? 'Most seeds of this tree land close to the trunk' : w === 'far' ? 'Most seeds of this tree are carried past its shade' : 'About half the seeds of this tree land close to the trunk, the others further out') + (p.seedKind === 'maple' && p.wing < .98 ? ', with ' + f0(p.wing * 100) + ' % of the wing left' : '') + '. Five years later, where will its young trees stand?'; }, options: [{ v: 'close', label: 'Close in, near the trunk' }, { v: 'far', label: 'Further out, past the shade' }, { v: 'even', label: 'Evenly all over' }, { v: 'nowhere', label: 'Nowhere: none will live' }], about: S => Object.values(seedP(S.p)).join(),
+      answer: S => S.yd.length < 1 ? 'nowhere' : M.whereYoung(seedP(S.p)) === 'nowhere' ? 'far' : M.whereYoung(seedP(S.p)), now: 'The tree is shaken. Then five years go by.', done: S => S.years >= 5, why: S => 'Under the crown only ' + f0(S.D.lightAt(2) * 100) + ' % of the light gets through, too little for a young tree. ' + (S.yd.length ? 'The seeds that got past ' + f0(S.p.shade) + ' m came out into the light, and those are the ones that grew.' : 'No seed got far enough out to live.') }
+  };
+
+  /* ============================================================
+     REGISTRATION
+     ============================================================ */
   L.register({
     id: 'g6e-generation',
     grade: 6, unit: '6E', topics: ['E3'],
     subject: 'biology',
     name: 'Making the Next Generation',
     chapter: 'Regional Climate, Organisms and Heredity',
-    exams: ['NGSS MS-LS1-4', 'NGSS Science and Engineering Practice 7: engaging in argument from evidence', 'CAST'],
-    weight: 'Reproduction',
-    is3D: true,
-    autoplay: true,
-    bloom: 0.05,
-    stageHint: 'Drag to look round the flower · every bird, bee and seed moves as the model computes',
-    lede: 'Five experiments on how animals and plants raise the next generation. Repeat <b>Andersson’s widowbird experiment</b>: cut or lengthen 36 males’ tails and count the nests females build. Lay more or fewer eggs in a <b>great tit</b>’s box and weigh every chick until it fledges. ' +
-      'Take a <b>lily</b> and a grass flower apart and see why their pollen differs; let <b>bees</b> work a meadow, one agent each; and throw <b>samaras, dandelion seeds, acorns and cherries</b> to the wind, to jays and to thrushes.',
+    exams: ['NGSS MS-LS1-4', 'NGSS MS-LS1-B', 'CAST'],
+    weight: 'Unit anchor',
+    is3D: true, bloom: false, autoplay: true,
+    stageHint: S => ({ courtship: 'Gold ring: make his tail longer or shorter', care: S.phase === 'start' ? 'Gold rings: how many eggs in each box' : 'Watch the parents feed', flower: 'Choose where the brush touches', pollinate: 'Gold ring: slide the net over the bed', seeds: S.p.seedKind === 'maple' ? 'Gold ring: cut the wing shorter' : 'Watch where they land' })[S.p.setup] + ' · drag to turn',
+    predict: PREDICT,
+    plain: S => PLAIN[S.p.setup],
+    lede: 'Living things leave young behind in very different ways. Glue feathers on a widowbird’s tail and see <b>whom the females choose</b>. Fill two nests and find out why <b>more eggs can mean fewer birds</b>. Cut open a lily as tall as a house and follow <b>one grain of pollen down</b>. Keep the bees off a flower bed. Cut the wing off a maple seed, and shake the tree.',
 
     params: preset({}),
     presets: [
-      { name: 'Andersson’s experiment', params: preset({}) },
-      { name: 'Many kites: long tails cost lives', params: preset({ risk: 6 }) },
-      { name: 'Females who look at only one male', params: preset({ choosy: 1 }) },
-      { name: 'A great tit in an ordinary spring', params: preset({ setup: 'care', clutch: 9 }) },
-      { name: 'Fourteen eggs: more eggs, fewer young', params: preset({ setup: 'care', clutch: 14 }) },
-      { name: 'A poor spring', params: preset({ setup: 'care', clutch: 9, food: 0.4 }) },
-      { name: 'One parent left', params: preset({ setup: 'care', clutch: 9, parents: 1 }) },
-      { name: 'A lily, whole', params: preset({ setup: 'flower' }) },
-      { name: 'The lily’s ovary cut open', params: preset({ setup: 'flower', dissect: 3 }) },
-      { name: 'Grass: pollen on the wind', params: preset({ setup: 'flower', flower: 'grass', ptype: 'grass', wind: 6 }) },
-      { name: 'Pine pollen and its air sacs', params: preset({ setup: 'flower', flower: 'grass', ptype: 'pine', relH: 15, wind: 4 }) },
-      { name: 'Eight faithful bees', params: preset({ setup: 'pollinate' }) },
-      { name: 'Fickle bees', params: preset({ setup: 'pollinate', constancy: 0.1 }) },
-      { name: 'One bee', params: preset({ setup: 'pollinate', bees: 1 }) },
-      { name: 'No bees, only wind', params: preset({ setup: 'pollinate', mode: 'wind' }) },
-      { name: 'Sycamore samaras in a breeze', params: preset({ setup: 'seeds' }) },
-      { name: 'Dandelion clocks', params: preset({ setup: 'seeds', stype: 'dandelion', sH: 0.4, swind: 6 }) },
-      { name: 'Acorns and jays', params: preset({ setup: 'seeds', stype: 'acorn', sH: 10 }) },
-      { name: 'Cherries and thrushes', params: preset({ setup: 'seeds', stype: 'cherry', sH: 6 }) }
+      { name: 'Glue it on: a 75 cm tail', params: preset({}) },
+      { name: 'Snip it to 25 cm', params: preset({ tail: 25 }) },
+      { name: 'Three kites overhead', params: preset({ kites: 3 }) },
+      { name: 'Females who see only one male', params: preset({ visits: 1 }) },
+      { name: '9 eggs against 14', params: preset({ setup: 'care' }) },
+      { name: 'A poor spring', params: preset({ setup: 'care', eA: 6, eB: 9, food: 0.5 }) },
+      { name: 'One parent against two', params: preset({ setup: 'care', eA: 9, eB: 9, pB: 1 }) },
+      { name: 'A bare nest on a frosty night', params: preset({ setup: 'care', eA: 9, eB: 9, night: -4, linB: 0 }) },
+      { name: 'Pollen on the sticky tip', params: preset({ setup: 'flower' }) },
+      { name: 'Pollen on a petal', params: preset({ setup: 'flower', where: 'petal' }) },
+      { name: 'Pollen from another kind of plant', params: preset({ setup: 'flower', pollen: 'other' }) },
+      { name: 'No petals, no pollen makers', params: preset({ setup: 'flower', noPetals: true, noStamens: true }) },
+      { name: 'Net over half the bee flowers', params: preset({ setup: 'pollinate' }) },
+      { name: 'Net over half the grass', params: preset({ setup: 'pollinate', plant: 'grass' }) },
+      { name: 'No bees anywhere', params: preset({ setup: 'pollinate', bees: 0 }) },
+      { name: 'Bees that visit anything', params: preset({ setup: 'pollinate', plant: 'mixed', loyal: 0 }) },
+      { name: 'Whole wing, shake the tree', params: preset({ setup: 'seeds' }) },
+      { name: 'No wing left', params: preset({ setup: 'seeds', wing: 0 }) },
+      { name: 'No wind', params: preset({ setup: 'seeds', wind: 0 }) },
+      { name: 'A stronger wind', params: preset({ setup: 'seeds', wind: 3 }) },
+      { name: 'Cherries and thrushes', params: preset({ setup: 'seeds', seedKind: 'cherry' }) },
+      { name: 'Acorns and jays', params: preset({ setup: 'seeds', seedKind: 'acorn' }) }
     ],
 
     controls: [
-      { group: 'Set-up', items: [
-        { key: 'setup', type: 'select', label: 'Investigation', restructure: true, rebuild: true, options: SETUPS } ] },
-      { group: 'The tails', when: is('courtship'), items: [
-        { key: 'shortTo', label: 'Shortened to', min: 5, max: 45, step: 1, unit: 'cm', restructure: R_ },
-        { key: 'add', label: 'Lengthened by', min: 0, max: 40, step: 1, unit: 'cm', restructure: R_ },
-        { key: 'display', label: 'Display flights', min: 2, max: 30, step: 1, unit: 'an hour', restructure: R_ } ] },
+      { group: 'Set-up', items: [{ key: 'setup', type: 'select', label: 'Experiment', restructure: true, rebuild: true, options: SETUPS }] },
+      { group: 'Your male', when: is('courtship'), items: [{ key: 'tail', label: 'Length of his tail', min: 10, max: 100, step: 5, unit: 'cm' }] },
       { group: 'The grassland', when: is('courtship'), items: [
-        { key: 'females', label: 'Females nesting', min: 9, max: 90, step: 1, unit: '', restructure: R_ },
-        { key: 'choosy', label: 'Males each female visits', min: 1, max: 10, step: 1, unit: '', restructure: R_ },
-        { key: 'risk', label: 'Kites (predation risk)', min: 0, max: 8, step: 0.5, unit: '×', restructure: R_ },
-        { key: 'seed', label: 'Another season', min: 1, max: 9, step: 1, restructure: R_ },
-        { key: 'pace', type: 'select', label: 'Days pass', restructure: false, options: [{ value: 1, label: 'a day a second' }, { value: 3, label: '3 a second' }, { value: 10, label: '10 a second' }] } ] },
-      { group: 'The nest', when: is('care'), items: [
-        { key: 'clutch', label: 'Eggs laid', min: 1, max: 16, step: 1, unit: '', restructure: R_ },
-        { key: 'food', label: 'Caterpillar supply', min: 0.2, max: 2.5, step: 0.05, unit: '× ordinary', restructure: R_ },
-        { key: 'parents', type: 'select', label: 'Feeding', restructure: R_, options: [{ value: 2, label: 'both parents' }, { value: 1, label: 'one parent' }] },
-        { key: 'cpace', type: 'select', label: 'Days pass', restructure: false, options: [{ value: 0.5, label: 'a day in 2 s' }, { value: 1, label: 'a day a second' }, { value: 4, label: '4 a second' }] } ] },
-      { group: 'The flower', when: is('flower'), items: [
-        { key: 'flower', type: 'select', label: 'Flower', restructure: R_, options: [{ value: 'lily', label: 'lily (insect)' }, { value: 'grass', label: 'grass (wind)' }] },
-        { key: 'dissect', type: 'select', label: 'Dissect', restructure: R_, when: S => S.p.flower === 'lily', options: [{ value: 0, label: 'whole' }, { value: 1, label: 'fold back the tepals' }, { value: 2, label: 'lay out the stamens' }, { value: 3, label: 'cut the ovary' }] },
-        { key: 'ptype', type: 'select', label: 'Pollen to examine', restructure: R_, options: Object.keys(POLLEN).map(k => ({ value: k, label: POLLEN[k].name })) },
-        { key: 'wind', label: 'Wind', min: 0, max: 10, step: 0.5, unit: 'm/s', restructure: R_ },
-        { key: 'relH', label: 'Released from', min: 0.2, max: 30, step: 0.1, unit: 'm', restructure: R_ } ] },
-      { group: 'The meadow', when: is('pollinate'), items: [
-        { key: 'mode', type: 'select', label: 'Pollen carried by', restructure: R_, options: [{ value: 'bees', label: 'honeybees' }, { value: 'wind', label: 'the wind alone' }] },
-        { key: 'bees', label: 'Bees', min: 1, max: 30, step: 1, unit: '', restructure: R_, when: S => S.p.mode === 'bees' },
-        { key: 'constancy', label: 'Flower constancy', min: 0, max: 1, step: 0.05, unit: '', restructure: R_, when: S => S.p.mode === 'bees' },
-        { key: 'carry', label: 'Pollen left at each visit', min: 0.05, max: 0.6, step: 0.05, unit: '', restructure: R_, when: S => S.p.mode === 'bees' },
-        { key: 'pesticide', type: 'toggle', label: 'Pesticide sprayed nearby', restructure: R_, when: S => S.p.mode === 'bees' },
-        { key: 'fracB', label: 'Share of cranesbills', min: 0.05, max: 0.6, step: 0.05, unit: '', restructure: R_ },
-        { key: 'nFlowers', label: 'Flowers', min: 20, max: 120, step: 5, unit: '', restructure: R_ },
-        { key: 'lapse', type: 'select', label: 'Time-lapse', restructure: false, options: [{ value: 10, label: '10 s a second' }, { value: 60, label: 'a minute a second' }, { value: 300, label: '5 minutes a second' }] } ] },
-      { group: 'The seeds', when: is('seeds'), items: [
-        { key: 'stype', type: 'select', label: 'Seed', restructure: R_, options: Object.keys(SEEDS).map(k => ({ value: k, label: SEEDS[k].name })) },
-        { key: 'swind', label: 'Wind at 10 m', min: 0, max: 15, step: 0.5, unit: 'm/s', restructure: R_, when: S => SEEDS[S.p.stype].carrier === 'wind' },
-        { key: 'turb', label: 'Gustiness', min: 0, max: 2, step: 0.1, unit: '×', restructure: R_, when: S => SEEDS[S.p.stype].carrier === 'wind' },
-        { key: 'sH', label: 'Released from', min: 0.2, max: 30, step: 0.1, unit: 'm', restructure: R_ },
-        { key: 'wing', label: 'Samara wing length', min: 1.5, max: 6, step: 0.1, unit: 'cm', restructure: R_, when: S => S.p.stype === 'maple' },
-        { key: 'jay', label: 'How far jays carry', min: 20, max: 1000, step: 10, unit: 'm', restructure: R_, when: S => S.p.stype === 'acorn' },
-        { key: 'gut', label: 'Time in the thrush’s gut', min: 5, max: 90, step: 1, unit: 'min', restructure: R_, when: S => S.p.stype === 'cherry' },
-        { key: 'nSeeds', label: 'Seeds released', min: 50, max: 600, step: 10, unit: '', restructure: R_ } ] }
+        { key: 'kites', label: 'Kites hunting', min: 0, max: 3, step: 1, unit: '' },
+        { key: 'visits', label: 'Males each female looks at', min: 1, max: 10, step: 1, unit: '' },
+        { key: 'nb1', label: 'Left neighbour’s tail', min: 10, max: 100, step: 5, unit: 'cm' }, { key: 'nb2', label: 'Right neighbour’s tail', min: 10, max: 100, step: 5, unit: 'cm' },
+        { key: 'grass', label: 'Height of the grass', min: 0, max: 1.5, step: 0.1, unit: 'm', fmt: f1 }] },
+      { group: 'Box A', when: is('care'), items: [{ key: 'eA', label: 'Eggs', min: 1, max: 15, step: 1, unit: '' }, { key: 'pA', label: 'Parents feeding', min: 1, max: 2, step: 1, unit: '' }, { key: 'linA', label: 'Lining of moss and hair', min: 0, max: 6, step: 1, unit: 'cm' }] },
+      { group: 'Box B', when: is('care'), items: [{ key: 'eB', label: 'Eggs', min: 1, max: 15, step: 1, unit: '' }, { key: 'pB', label: 'Parents feeding', min: 1, max: 2, step: 1, unit: '' }, { key: 'linB', label: 'Lining of moss and hair', min: 0, max: 6, step: 1, unit: 'cm' }] },
+      { group: 'The wood', when: is('care'), items: [{ key: 'food', label: 'Caterpillars', min: 0.2, max: 2, step: 0.1, unit: '× an ordinary spring', fmt: f1 }, { key: 'night', label: 'Coldest nights', min: -5, max: 15, step: 1, unit: '°C' }] },
+      { group: 'The pollen', when: is('flower'), items: [
+        { key: 'where', type: 'select', label: 'The brush touches', restructure: true, options: [{ value: 'tip', label: 'the sticky tip' }, { value: 'petal', label: 'a petal' }, { value: 'stamen', label: 'a pollen maker' }, { value: 'side', label: 'the side of the pillar' }] },
+        { key: 'grains', label: 'Grains on the brush', min: 0, max: 60, step: 1, unit: '' },
+        { key: 'pollen', type: 'select', label: 'Pollen from', restructure: true, options: [{ value: 'same', label: 'another lily of the same kind' }, { value: 'other', label: 'a different kind of plant' }] }] },
+      { group: 'Pluck parts off', when: is('flower'), items: [{ key: 'noPetals', type: 'toggle', label: 'Petals gone', restructure: true }, { key: 'noStamens', type: 'toggle', label: 'Pollen makers gone', restructure: true }, { key: 'noTip', type: 'toggle', label: 'Sticky tip gone', restructure: true }] },
+      { group: 'The net', when: is('pollinate'), items: [{ key: 'net', label: 'Share of the bed under it', min: 0, max: 1, step: 0.08333333333333333, unit: '', fmt: v => f0(v * 100) + ' %' }] },
+      { group: 'The bed', when: is('pollinate'), items: [
+        { key: 'plant', type: 'select', label: 'Plants', restructure: true, options: [{ value: 'bee', label: 'bee flowers' }, { value: 'grass', label: 'a wild grass' }, { value: 'mixed', label: 'half and half' }] },
+        { key: 'planting', type: 'select', label: 'Planted', restructure: true, options: [{ value: 'mixed', label: 'mixed' }, { value: 'clumps', label: 'in clumps' }] },
+        { key: 'bees', label: 'Bees', min: 0, max: 40, step: 1, unit: '' },
+        { key: 'loyal', label: 'Bees keep to one kind', min: 0, max: 1, step: 0.05, unit: '', fmt: v => f0(v * 100) + ' %' },
+        { key: 'breeze', label: 'Wind', min: 0, max: 10, step: 0.5, unit: 'm/s', fmt: f1 }] },
+      { group: 'The seed', when: is('seeds'), items: [
+        { key: 'seedKind', type: 'select', label: 'Seeds of', restructure: true, options: [{ value: 'maple', label: 'a silver maple' }, { value: 'acorn', label: 'an oak, with jays' }, { value: 'cherry', label: 'a cherry, with thrushes' }] },
+        { key: 'wing', label: 'Wing left on', min: 0, max: 1, step: 0.05, unit: '', when: S => S.p.seedKind === 'maple', fmt: v => f0(v * 100) + ' %' }] },
+      { group: 'The meadow', when: is('seeds'), items: [
+        { key: 'wind', label: 'Wind', min: 0, max: 12, step: 0.5, unit: 'm/s', fmt: f1 }, { key: 'tree', label: 'Height of the tree', min: 3, max: 30, step: 1, unit: 'm' }, { key: 'shade', label: 'Its shade reaches', min: 2, max: 12, step: 1, unit: 'm' }] }
     ],
 
-    setup, step, drawStage, onPointer,
-    plots: [plot1, plot2],
-    readouts,
-    equation,
-    eqNote: EQ_NOTE,
+    setup, step, drawStage, onDrag, onPointer,
+    plots: [
+      { title: S => ({ courtship: 'Nests through the season', care: 'A chick’s weight, day by day', flower: 'How far the tubes have grown', pollinate: 'Seeds through the day', seeds: 'Where the seeds landed' })[S.p.setup], draw: plot1 },
+      { title: S => ({ courtship: 'Which tail does best over two seasons?', care: 'Birds alive next spring, for every number of eggs', flower: 'More pollen, more seeds', pollinate: 'More bees, more seeds', seeds: 'Light, and where the young trees stand' })[S.p.setup], draw: plot2 }
+    ],
+    readouts, equation, eqNote: EQ_NOTE,
+
     problems: [
-      { source: 'CAST pattern · a model of mate choice', params: preset({}),
-        q: 'A female widowbird picks between two males with weights e^(2L/50). One has a 75 cm tail, the other 50 cm. In what share of such choices does she pick the long-tailed male?',
-        predict: { label: 'Picks the long tail', unit: '%', tol: 0.02 },
-        measure: S => attract(S.p, 75) / (attract(S.p, 75) + attract(S.p, 50)) * 100,
-        working: 'e³ ÷ (e³ + e²) = e ÷ (e + 1) = 2.718 ÷ 3.718 = <b>73 %</b>. Not every time — she sometimes picks the other — but over a season that preference is what doubles the lengthened males’ nests.' },
-      { source: 'CAST pattern · the cost of a trait', params: preset({}),
-        q: 'A lengthened male (75 cm) is taken by a kite with a chance of 1.35 % each day. What is his chance of surviving the 45-day season?',
-        predict: { label: 'Survives', unit: '%', tol: 0.03 },
-        measure: S => Math.pow(1 - hazard(S.p, 50 + S.p.add), WB.days) * 100,
-        working: '(1 − 0.0135)⁴⁵ = 0.9865⁴⁵ = <b>54 %</b>, against 84 % for a 50 cm male. The extra nests are bought with nearly twice the risk of dying.' },
-      { source: 'CAST pattern · parental care', params: preset({ setup: 'care' }),
-        q: 'In an ordinary spring (supply f = 1) a pair of great tits can bring D = 430 f ÷ (f + 0.5) caterpillars a day. How many is that?',
-        predict: { label: 'Caterpillars a day', unit: '', tol: 0.01 },
-        measure: S => S.B.D,
-        working: '430 × 1 ÷ 1.5 = <b>287</b> a day — about 19 an hour through a 15-hour day. Nine grown chicks need about 540: the parents cannot feed more than they bring, so each extra chick takes food from the others.' },
-      { source: 'CAST pattern · Lack’s clutch', params: preset({ setup: 'care', clutch: 9 }),
-        q: 'Run the clutch from 1 to 16 eggs in an ordinary spring. Which clutch raises the most young that live a year?',
-        predict: { label: 'Best clutch', unit: 'eggs', tol: 0.01 },
-        measure: S => bestClutch(S.p.food, S.p.parents),
-        working: 'The curve rises, peaks and falls: <b>9 eggs</b> (2.53 young). With 14 eggs all the chicks still fledge but at 16–17 g, too light to survive the winter: about 0.7 young. Great tits at Wytham lay 8–9.' },
-      { source: 'CAST pattern · pollen and wind', params: preset({ setup: 'flower', flower: 'grass', ptype: 'grass', wind: 5, relH: 1 }),
-        q: 'A grass pollen grain is 35 µm across and as dense as water. Stokes: v = (ρ − 1.2) g d² ÷ (18 × 1.81 × 10⁻⁵). How fast does it fall?',
-        predict: { label: 'Fall speed', unit: 'cm/s', tol: 0.02 },
-        measure: S => settle(S.p.ptype) * 100,
-        working: '998.8 × 9.81 × (35 × 10⁻⁶)² ÷ (3.26 × 10⁻⁴) = 0.0368 m/s = <b>3.7 cm/s</b>. From 1 m in a 5 m/s wind it travels 1 × 5 ÷ 0.0368 ≈ 136 m; a sticky lily grain falls 16 cm/s and goes only 31 m.' },
-      { source: 'CAST pattern · seeds in the wind', params: preset({ setup: 'seeds' }),
-        q: 'A sycamore samara falls at 0.96 m/s. Released 12 m up where the wind averages 5.6 m/s, about how far does it go?',
-        predict: { label: 'Distance', unit: 'm', tol: 0.03 },
-        measure: S => S.p.sH * windAt(S.p.swind, S.p.sH * 0.6) / S.D.v,
-        working: 'Time to fall: 12 ÷ 0.96 = 12.5 s; in that time the wind carries it 12.5 × 5.6 = <b>70 m</b>. The simulated median is a little less, because the wind is slower near the ground.' }
+      { source: 'NGSS MS-LS1-4 · reading evidence', params: preset({}),
+        q: 'In the real experiment each group had 9 males. The males with lengthened tails had about 1.9 new nests each, and those with ordinary tails about 0.9. About how many times as many nests did the long tails win?',
+        predict: { label: 'Times as many', unit: 'times', tol: 0.08 }, measure: () => 1.9 / 0.9,
+        working: '1.9 ÷ 0.9 is about <b>2.1</b>. The females chose, and they chose long tails.' },
+      { source: 'CAST pattern · equal shares', params: preset({ setup: 'care', eA: 7, eB: 14 }),
+        q: 'Two parents bring 420 caterpillars a day. How many does each chick get in a nest of 14?',
+        predict: { label: 'Caterpillars for each', unit: 'a day', tol: 0.02 }, measure: () => 420 / 14,
+        working: '420 ÷ 14 = <b>30</b>. In a nest of 7 each would get 60.' },
+      { source: 'CAST pattern · scale', params: preset({ setup: 'flower' }),
+        q: 'A grain of lily pollen is about 0.1 mm across, and its tube must grow about 100 mm. How many times its own width is that?',
+        predict: { label: 'Times its width', unit: 'times', tol: 0.02 }, measure: () => 100 / 0.1,
+        working: '100 ÷ 0.1 = <b>1000</b>. A tennis ball would have to grow a tube 65 m long.' },
+      { source: 'NGSS MS-LS1-4 · comparing groups', params: preset({ setup: 'pollinate' }),
+        q: 'Under a net each flower set 6 seeds. In the open each set 24. How many times as many is that?',
+        predict: { label: 'Times as many', unit: 'times', tol: 0.02 }, measure: () => 24 / 6,
+        working: '24 ÷ 6 = <b>4</b> times as many. The only difference was that insects could not get in.' },
+      { source: 'CAST pattern · time and distance', params: preset({ setup: 'seeds' }),
+        q: 'A maple seed falls 1 m each second from 15 m up. The wind blows at 4 m each second. How far from the tree does it land?',
+        predict: { label: 'Distance', unit: 'm', tol: 0.02 }, measure: () => 15 / 1 * 4,
+        working: 'It falls for 15 ÷ 1 = 15 s, and 15 × 4 = <b>60 m</b>. Without a wing it falls six times faster and lands about 10 m away.' }
     ],
 
     walkthrough: [
-      { title: '1 · Lengthen a tail', ask: 'Andersson cut 25 cm from some males’ tails and glued it to others’. Which males got the most nests?', reveal: 'The lengthened ones — about 1.5 nests each against 1 for the controls and 0.4 for the shortened. And the controls, cut and glued back, did as well as the untouched: the cutting itself did nothing. <b>Females chose the tails.</b>', params: preset({}) },
-      { title: '2 · Add kites', ask: 'If long tails win mates, why aren’t all tails a metre long?', reveal: 'Turn the kites up. Long-tailed males die faster; at high danger the lengthened males lose their lead and the best tail in the second plot moves back toward 50 cm. <b>A display is a balance of mates won and lives lost.</b>', params: preset({ risk: 6 }) },
-      { title: '3 · Lay more eggs', ask: 'A great tit lays 14 eggs instead of 9. Does she raise more young?', reveal: 'No — fewer that live. All fourteen fledge, but at 16–17 g; light fledglings rarely survive their first winter. Nine eggs give 2.5 surviving young, fourteen about 0.7. <b>More eggs is not more young raised.</b>', params: preset({ setup: 'care', clutch: 14 }) },
-      { title: '4 · Lose a parent', ask: 'With one parent feeding, what is the best clutch now?', reveal: 'About six. Parental care is the limit: the food a pair can bring decides how many chicks can be raised well.', params: preset({ setup: 'care', clutch: 9, parents: 1 }) },
-      { title: '5 · Grass has no petals', ask: 'Why does a grass flower have no petals, while a lily has six big coloured tepals?', reveal: 'The lily pays insects (colour, scent, nectar) to carry its big sticky pollen. Grass uses the wind: its anthers hang out on long filaments, its stigmas are feathery brushes, its pollen small and dry — 3.7 cm/s against the lily’s 16. <b>Structure follows the way pollen travels.</b>', params: preset({ setup: 'flower', flower: 'grass', ptype: 'grass' }) },
-      { title: '6 · Fickle bees', ask: 'The bees no longer stick to one kind of flower. What happens to the seed set?', reveal: 'It falls, most in the rarer cranesbills: bees carry buttercup pollen to them, where it fertilises nothing. Nearly half the pollen lands on the wrong species. <b>Constancy makes pollination work.</b>', params: preset({ setup: 'pollinate', constancy: 0.1 }) },
-      { title: '7 · Seeds on the move', ask: 'A dandelion seed falls at 0.39 m/s, a samara at 1 m/s. Which goes further?', reveal: 'From the same height the dandelion goes about 2.5 times as far — but it starts at 40 cm, not 12 m. Released low, most dandelion seeds land within a metre or two; a gust takes a few kilometres. <b>Height, wind and fall speed together set the distance.</b>', params: preset({ setup: 'seeds', stype: 'dandelion', sH: 0.4, swind: 6 }) }
+      { title: 'What does the kite see?', live: true, ask: 'A long tail can be seen from far off. Who else is looking, besides the females?', reveal: 'The kite. With no kites, longer is better. With three, most long-tailed males are caught before the season ends. Real tails are a balance: long enough to be chosen, short enough to live.', params: preset({ kites: 3 }) },
+      { title: 'Nine or fourteen?', live: true, ask: 'Look at the two meters when the chicks leave. Which chicks are ready for winter?', reveal: 'The nine. Their parents bring as much food as they can, and shared among fourteen it makes thin chicks. Few thin chicks live to spring. Great tits in England lay eight or nine eggs, close to the number that leaves most young alive.', params: preset({ setup: 'care' }) },
+      { title: 'Three wrong places', ask: 'The brush touches a petal. What will the pollen do there?', reveal: 'Nothing. Only the sticky tip holds it, wets it and lets it sprout. A petal’s work is to be seen by the bee.', params: preset({ setup: 'flower', where: 'petal' }) },
+      { title: 'Do you need petals?', ask: 'All petals and pollen makers have been plucked. Can this flower still make seeds?', reveal: 'Yes, because somebody brought pollen from another flower. The tip, the pillar and the ovules do the rest. In nature, without petals, few bees would call.', params: preset({ setup: 'flower', noPetals: true, noStamens: true }) },
+      { title: 'Grass does not mind', ask: 'The net keeps bees out, and this time it covers grass. Will it make a difference?', reveal: 'Hardly any. Grass pollen is light and dry, and there is a great deal of it. The wind carries it straight through the net. Grass flowers have no bright petals, because no one needs to see them.', params: preset({ setup: 'pollinate', plant: 'grass' }) },
+      { title: 'Why travel?', ask: 'Most seeds land near the trunk. Is that the best place to grow up?', reveal: 'No. Under the crown it is too dark for a young maple. The few seeds that were carried past the shade become the next trees. A wing is a ticket out.', params: preset({ setup: 'seeds' }) }
     ],
 
     quiz: [
-      { q: 'In Andersson’s experiment, why were some tails cut and glued back on?', options: ['to show that cutting itself did not change the result', 'to make them longer', 'to hurt the birds', 'to attract kites'], answer: 0, why: 'A control: those males were handled exactly like the others but kept normal tails — and did as well as untouched males.' },
-      { q: 'A great tit lays 14 eggs in an ordinary spring. Compared with 9 eggs, she will most likely raise', options: ['fewer young that survive the winter', 'more surviving young', 'exactly the same', 'no young at all'], answer: 0, why: 'The parents cannot bring more food; the chicks fledge lighter and fewer survive.' },
-      { q: 'Which is a structure of a wind-pollinated flower?', options: ['feathery stigmas held out in the air', 'bright petals and nectar', 'large sticky pollen', 'a strong scent'], answer: 0, why: 'Wind flowers comb pollen from the air; they spend nothing on attracting animals.' },
-      { q: 'A bee that visits buttercups and then a cranesbill', options: ['wastes the buttercup pollen it carries', 'fertilises the cranesbill', 'makes a hybrid', 'helps both equally'], answer: 0, why: 'Pollen fertilises only flowers of its own species.' },
-      { q: 'Which change makes a samara travel further?', options: ['a longer wing, so it falls more slowly', 'a heavier seed', 'releasing it lower', 'calmer air'], answer: 0, why: 'x ≈ H·U/v: lower fall speed, higher release or more wind carry it further.' }
+      { q: 'Why does a male widowbird grow a tail half a metre long?', options: ['females choose males with long tails', 'it helps him fly faster', 'it keeps him warm', 'it frightens kites'], answer: 0, why: 'It makes flying harder and draws the kite’s eye. But it is seen from far off, and females choose it.' },
+      { q: 'A pair of birds lays 14 eggs instead of 9. What usually happens?', options: ['fewer young live to the next spring', 'exactly five more birds live', 'the parents bring twice the food', 'all the chicks starve in a day'], answer: 0, why: 'The same food is shared among more mouths. The chicks leave thin, and thin birds seldom live through the winter.' },
+      { q: 'Which part of a flower must pollen reach to make a seed?', options: ['the sticky tip (stigma)', 'a petal', 'the stalk', 'the pollen maker (anther)'], answer: 0, why: 'There the grain sprouts and grows a tube down to an ovule, a seed-to-be.' },
+      { q: 'A net keeps insects out but lets wind in. Which plant will still make plenty of seeds?', options: ['a grass', 'a foxglove', 'a sunflower', 'an apple tree'], answer: 0, why: 'Grass pollen travels on the wind. The others need a carrier.' },
+      { q: 'What does the wing of a maple seed do?', options: ['slows its fall, so wind carries it further', 'makes it fall faster', 'feeds the seed', 'keeps birds away'], answer: 0, why: 'It spins and falls about 1 m a second, so the wind has time to carry it out of the parent’s shade.' }
     ],
 
-    notes: '<p><b>Courtship.</b> Displays — long tails, bright patches, songs, dances — raise an animal’s chance of mating. Andersson (1982) cut and lengthened the tails of long-tailed widowbirds in Kenya: lengthened males attracted the most females. Displays cost energy and draw predators, so their size is a balance.</p>' +
-      '<p><b>Nests and care.</b> Parents that build nests, guard and feed their young raise more of them. But care is limited: a great tit pair can bring only so many caterpillars, and Lack (1947) argued birds lay the number of eggs that raises the most surviving young — fewer in poor years.</p>' +
-      '<p><b>Flowers and pollen.</b> A flower’s sepals and petals protect and advertise; stamens (filament and anther) make pollen; the pistil (stigma, style, ovary) receives it, and its ovules become seeds. Insect-pollinated flowers offer colour, scent and nectar and make sticky pollen; wind-pollinated flowers make light pollen in vast amounts.</p>' +
-      '<p><b>Pollination and seeds.</b> Pollen must reach a stigma of the same species. Seeds are dispersed by wind (wings, parachutes), by animals (eaten fruits, caches, hooks) and by water; most land near the parent, a few far away.</p>' +
-      '<div class="pyq"><em>Misconception to catch</em> “More eggs always means more young raised.” Each extra chick shares the same food; past the best clutch, the brood fledges lighter and fewer survive. The same balance governs displays: showier is not always better when predators are watching.</div>'
+    notes: '<p><b>Courtship.</b> Many animals show off to be chosen: by a tail, a song, a dance, a gift. What wins a mate can also draw danger.</p>' +
+      '<p><b>Care.</b> Birds build nests, keep eggs warm and feed their young. Parents can only bring so much, so there is a best number of eggs.</p>' +
+      '<p><b>Flowers.</b> Pollen is made in the anthers. On the stigma of the same kind of flower it grows a tube down to an ovule. The two join, and the ovule becomes a seed.</p>' +
+      '<p><b>Pollination.</b> Bright, scented flowers use animals as carriers and pay them in nectar and pollen. Dull flowers with light pollen use the wind.</p>' +
+      '<p><b>Dispersal.</b> Wings, parachutes, hooks, and sweet fruit take seeds away from the parent’s shade.</p>' +
+      '<div class="pyq"><em>Misconception to catch</em> “The more eggs, the more young.” What counts is how many live to have young of their own. Shared too thinly, food makes many weak chicks and few grown birds.</div>'
   });
 
   L.models = L.models || {};
-  L.models['g6e-generation'] = { WB, GROUPS, courtSeason, courtExpected, tailFitness, hazard, attract, TIT, brood, lackCurve, bestClutch, delivery, recruitP, POLLEN, settle, reynolds, carried, meadowStart, meadowStep, meadowRun, seedSet, fert, SEEDS, terminal, windAt, disperse };
+  L.models['g6e-generation'] = Object.assign({}, M, { PREDICT, preset, setup, step, BASE });
 })(window.InsightLab);

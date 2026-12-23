@@ -26,6 +26,7 @@ describe("6E-1 Climate from Weather — the models", () => {
     koppen: (T: number[], P: number[], lat: number) => { code: string; Pth: number };
     zoneOf: (T: number[], P: number[], lat: number) => Zone; zoneAt: (o: { mean: number; range: number; rain: number }) => Zone;
     plantsOf: (T: number[], P: number[], lat?: number, depth?: number) => Record<string, number>; latOf: (m: number) => number;
+    groundOf: (T: number[], P: number[], lat: number) => { cover: string; big: string; r: number; pet: number; dry: boolean; grow: Record<string, number> };
     country: (p: CP) => Land; dryChange: (a: CP, b: CP) => { from: number; to: number; change: number; word: string };
     slice: (c: Land, row: number) => { x: number[]; z: number[]; T: number[]; rain: number[]; vapour: number[]; land: boolean[] };
     crestAt: (y: number, mx: number) => number;
@@ -98,6 +99,14 @@ describe("6E-1 Climate from Weather — the models", () => {
     expect(one.mean).toBeGreaterThan(29);
     expect(M.pile({ n: 1, seed: 1 }).sd).toBe(0);
     expect(M.pile({ n: 930, freakN: 1, freakT: -35, seed: 1 }).shift).toBeLessThan(0);
+  });
+
+  it("keeps every day of every town on the tray, even 3 °C colder or 5 °C warmer, and hardly shifts its average", () => {
+    for (const k of M.SK) for (const seed of [1, 13, 30]) {
+      const p = M.pile({ town: k, n: 930, seed }), t = p.balls.map((b) => b.T);
+      expect(Math.min(...t) - 3, k).toBeGreaterThanOrEqual(-45); expect(Math.max(...t) + 5, k).toBeLessThanOrEqual(35);
+      const raw = mean(p.balls.map((b) => M.genYear(k, b.y, seed).T[b.d])); expect(Math.abs(p.mean - raw), k).toBeLessThan(0.04 * p.sd + 0.05);
+    }
   });
 
   /* ---------- set-up 2: the field and the rake ---------- */
@@ -180,6 +189,14 @@ describe("6E-1 Climate from Weather — the models", () => {
     expect(M.plantsOf(oak.T, oak.P, 40, 5).broadleaf).toBeLessThan(0.1);
   });
 
+  it("reads the ground of the garden from rain ÷ what the air could dry up, with no step from forest to desert", () => {
+    const cov = (mean: number, rain: number) => { const c = M.makeClimate({ mean, range: Math.min(31, Math.max(3, 4 + 0.95 * (27 - mean))), rain }); return M.groundOf(c.T, c.P, M.latOf(mean)); };
+    expect(cov(24, 150).cover).toBe("desert"); expect(cov(-11, 150).cover).toBe("tundra"); expect(cov(27, 2500).cover).toBe("rainforest"); expect(cov(27, 1200).cover).toBe("savanna");
+    expect(cov(11, 1000).cover).toBe("broadleaf"); expect(cov(11, 330).cover).toBe("steppe"); expect(cov(3, 700).cover).toBe("conifer"); expect(cov(-20, 300).cover).toBe("ice");
+    const step: Record<string, number> = { desert: 0, steppe: 1, parkland: 2, savanna: 2, broadleaf: 3, conifer: 3, rainforest: 3 };
+    for (const m of [-5, 0, 5, 11, 15, 20, 24, 28]) { let last = 0; for (let r = 20; r <= 4000; r *= 1.05) { const g = cov(m, r), k = step[g.cover]; expect(k, m + " " + r).toBeGreaterThanOrEqual(last); expect(k - last, m + " " + r).toBeLessThan(2); last = k; expect(g.dry).toBe(g.r < 0.5); for (const v of Object.values(g.grow)) { expect(v).toBeGreaterThanOrEqual(0); expect(v).toBeLessThanOrEqual(1); } } }
+  });
+
   /* ---------- set-up 4: the invented country ---------- */
   it("keeps the books of the air: vapour in + evaporation = rain + vapour out, for every wind, height and latitude", () => {
     for (const p of [{ mx: 0, h: 2 }, { mx: 1, h: 4, wind: "E", wspeed: 2 }, { h: 0, lat: 10 }, { wspeed: 0, lat: 70 }, { mx: 0.3, h: 3, month: 6 }] as CP[]) {
@@ -211,6 +228,9 @@ describe("6E-1 Climate from Weather — the models", () => {
       expect(M.dryChange(mid, mid).word).toBe("same");
     }
     let last = 1; for (const mx of [0, 0.25, 0.5, 0.75, 1]) { const d = M.country({ mx, h: 2 }).dryShare; expect(d).toBeLessThan(last); last = d; }
+    // dry against its own warmth (rain under 20 T + 140): the same tale, and hardly any dry land in a cold country
+    const arid = (o: CP) => M.country(Object.assign({ mx: 0.5, h: 2, lat: 40 }, o)).aridShare;
+    expect(arid({ mx: 0.05 })).toBeGreaterThan(arid({}) + 0.1); expect(arid({ mx: 0.95 })).toBeLessThan(arid({}) - 0.2); expect(arid({ h: 0 })).toBeLessThan(0.05); expect(arid({ lat: 60 })).toBeLessThan(0.1); expect(arid({ lat: 20 })).toBeGreaterThan(arid({ lat: 60 }));
   });
 
   it("does nothing when flat mountains are moved, mirrors with the wind, and rains only near the coasts without wind", () => {
@@ -235,8 +255,9 @@ describe("6E-1 Climate from Weather — the models", () => {
 });
 
 describe("6E-1 Climate from Weather — the runs and their predictions", () => {
-  type S = { p: Record<string, unknown>; stage?: string; ta?: number; flag0?: number | null; flag1?: number | null; mf?: number };
+  type S = { p: Record<string, unknown>; stage?: string; ta?: number; flag0?: number | null; flag1?: number | null; mf?: number; gr?: number };
   const M = engine.InsightLab.models["g6e-climate"] as unknown as {
+    meanNow: (s: S) => number; isLevel: (s: S) => boolean; flagsOf: (p: Record<string, unknown>) => { z1: { big: string } }[];
     preset: (o: object) => Record<string, unknown>; setup: (s: S) => void; step: (s: S, dt: number) => void; moved: (s: S) => number; allFit: (s: S) => number; nSeen: (s: S) => number;
     PREDICT: Record<string, { answer: (s: S) => string; done: (s: S) => boolean }>;
   };
@@ -244,23 +265,44 @@ describe("6E-1 Climate from Weather — the runs and their predictions", () => {
   const go = (S: S, secs: number) => { for (let t = 0; t < secs; t += 0.05) M.step(S, 0.05); };
 
   it("levels the beam, lets the freak day fall, and levels it again", () => {
-    const S = run({}); go(S, 12); expect(S.stage).toBe("level");
-    S.p.pivot = -4.4; go(S, 12); expect(S.stage).toBe("told");
+    const S = run({}); go(S, 7); expect(S.stage).toBe("level"); go(S, 20); expect(S.stage).toBe("level");            // nothing goes on until the student has levelled it
+    S.p.pivot = -4.4; go(S, 6); expect(S.stage).toBe("told");
     expect((S.flag1 as number) - (S.flag0 as number)).toBeGreaterThan(0.01); expect((S.flag1 as number) - (S.flag0 as number)).toBeLessThan(0.03);
-    const Q = run({ n: 3 }); go(Q, 6); expect(Q.stage).toBe("level"); Q.p.pivot = Math.round((Q as unknown as { mean0: number }).mean0 * 10) / 10; go(Q, 6); expect(Q.stage).toBe("fell");
-    Q.p.pivot = Math.round(((Q.flag0 as number) + M.moved(Q)) * 10) / 10; go(Q, 4); expect(Q.stage).toBe("told"); expect(M.moved(Q)).toBeGreaterThan(3);
+    const Q = run({ n: 3 }); go(Q, 5); expect(Q.stage).toBe("level"); Q.p.pivot = M.meanNow(Q); go(Q, 20); expect(Q.stage).toBe("fell"); expect(M.isLevel(Q)).toBe(false);
+    Q.p.pivot = M.meanNow(Q); go(Q, 4); expect(Q.stage).toBe("told"); expect(M.moved(Q)).toBeGreaterThan(3); expect((Q.flag1 as number) - (Q.flag0 as number)).toBeCloseTo(M.moved(Q), 6);
+  });
+
+  it("finds the old balance point before the climate changes: every day 2 °C warmer moves it by 2 °C, and only then", () => {
+    const S = run({ warm: 2, freakN: 0 }); go(S, 7); S.p.pivot = M.meanNow(S); const old = M.meanNow(S); go(S, 12);
+    expect(S.stage).toBe("fell"); expect(M.isLevel(S)).toBe(false); expect(S.flag0).toBeCloseTo(old, 6); expect(S.flag1).toBeNull();
+    S.p.pivot = M.meanNow(S); go(S, 3); expect(S.stage).toBe("told"); expect((S.flag1 as number) - old).toBeCloseTo(2, 6);
   });
 
   it("answers each prediction from the state: at the start, at the other end, and when nothing can happen", () => {
     const a = (k: string, o: object) => M.PREDICT[k].answer(run(Object.assign({ setup: k }, o)));
-    expect(a("weathervsclimate", {})).toBe("tiny"); expect(a("weathervsclimate", { n: 3 })).toBe("five"); expect(a("weathervsclimate", { freakN: 0, n: 3 })).toBe("tiny");
-    expect(a("build", {})).toBe("none"); expect(["half", "most"]).toContain(a("build", { place: "singapore" })); expect(a("build", { tol: 5 })).not.toBe("none");
-    expect(a("graphs", {})).toBe("B"); expect(a("graphs", { seA: 1, seB: -1 })).toBe("A"); expect(a("graphs", { seA: 0, seB: 0 })).toBe("same");
-    expect(a("maps", {})).toBe("up"); expect(a("maps", { h: 0 })).toBe("same"); expect(a("maps", { wind: "E" })).toBe("up"); expect(a("maps", { mx: 0.04 })).toBe("same");
+    expect(a("weathervsclimate", {})).toBe("tiny"); expect(a("weathervsclimate", { n: 3 })).toBe("big"); expect(a("weathervsclimate", { warm: 2, freakN: 0 })).toBe("mid"); expect(a("weathervsclimate", { warm: 0.5, freakN: 0 })).toBe("mid"); expect(a("weathervsclimate", { warm: 5, freakN: 0 })).toBe("big");
+    expect(a("weathervsclimate", { freakN: 0 })).toBe("m10"); expect(a("weathervsclimate", { freakN: 0, town: "miami" })).toBe("p20");
+    expect(a("weathervsclimate", { freakN: 0, rival: "miami" })).toBe("a"); expect(a("weathervsclimate", { freakN: 0, town: "singapore", rival: "fairbanks" })).toBe("b"); expect(a("weathervsclimate", { freakN: 0, rival: "chicago" })).toBe("same");
+    expect(a("build", {})).toBe("none"); expect(["half", "most"]).toContain(a("build", { place: "singapore" })); expect(a("build", { tol: 5 })).not.toBe("none"); expect(a("build", { nr: 1 })).toBe("few");
+    expect(a("graphs", {})).toBe("B"); expect(a("graphs", { seA: 1, seB: -1 })).toBe("A"); expect(a("graphs", { seA: 0, seB: 0 })).toBe("same"); expect(a("graphs", { depth: 5 })).toBe("same");
+    expect(a("maps", {})).toBe("up"); expect(a("maps", { h: 0 })).toBe("same"); expect(a("maps", { wind: "E" })).toBe("up"); expect(a("maps", { mx: 0.04 })).toBe("same"); expect(a("maps", { task: "flat" })).toBe("down");
+    expect(a("maps", { task: "rain", mx: 0.25 })).toBe("lee"); expect(a("maps", { task: "rain", wind: "E" })).toBe("lee"); expect(a("maps", { task: "temp" })).toBe("top"); expect(a("maps", { task: "temp", h: 0 })).toBe("north");
     expect(a("zones", {})).toBe("dw"); expect(a("zones", { aT: -11, aP: 150, bT: 24, bP: 150 })).toBe("wd"); expect(a("zones", { bT: 24, bP: 150 })).toBe("dd"); expect(a("zones", { aT: 25, aP: 3000 })).toBe("ww");
+    expect(a("zones", { task: "flags", flag: "denver", wet: 1.4 })).toBe("y"); expect(a("zones", { task: "flags", flag: "denver" })).toBe("n"); expect(a("zones", { task: "flags", flag: "all", dT: 4 })).toBe("1"); expect(a("zones", { task: "flags", flag: "all" })).toBe("0");
   });
 
-  it("carries the glass through all thirty years", () => { const S = run({ setup: "build" }); go(S, 45); expect(M.nSeen(S)).toBe(30); expect(M.PREDICT.build.done(S)).toBe(true); expect(M.allFit(S)).toBe(0); });
+  it("leaves the glass, the month and the years where the student put them", () => {
+    const S = run({ setup: "build" }); go(S, 20); expect(M.nSeen(S)).toBe(0);
+    for (let i = 1; i <= 30; i++) { S.p.glass = i; go(S, 0.5); } expect(M.nSeen(S)).toBe(30); expect(M.PREDICT.build.done(S)).toBe(true); expect(M.allFit(S)).toBe(0);
+    const G = run({ setup: "graphs" }); go(G, 20); expect(G.mf).toBe(0); expect(M.PREDICT.graphs.done(G)).toBe(false); G.p.month = 7.6; go(G, 1); expect(M.PREDICT.graphs.done(G)).toBe(true);
+    const Z = run({ setup: "zones" }); go(Z, 20); expect(Z.gr).toBe(0); Z.p.year = 20; go(Z, 2); expect(M.PREDICT.zones.done(Z)).toBe(true);
+    const W = run({ setup: "maps", task: "rain", mx: 0.25, qx: 0.18, qy: 0.5 }); expect(M.PREDICT.maps.done(W)).toBe(false);
+  }, 30000);
+
+  it("moves a town out of its zone at the published dry line, and not before", () => {
+    const at = (wet: number) => M.flagsOf(M.preset({ setup: "zones", flag: "denver", wet }))[0].z1.big;
+    expect(at(1)).toBe("dry"); expect(at(1.3)).toBe("dry"); expect(at(1.35)).not.toBe("dry");
+  });
 });
 
 describe("6E-2 Circulation of Air and Ocean — the models", () => {
@@ -482,60 +524,168 @@ describe("6E-2 Circulation of Air and Ocean — the runs and their predictions",
 });
 
 describe("6E-3 Making the Next Generation — the models", () => {
-  type P = Record<string, unknown>;
+  type P = Record<string, number | string | boolean>;
+  type Ex = { nests: number[]; survive: number[]; twoSeasons: number[] };
+  type Season = { females: { events: { day: number; male: number; seen: boolean; stays: boolean }[]; chose: number }[]; nests: number[][]; alive: boolean[][]; kiteDays: { day: number; male: number; caught: boolean }[] };
+  type Brood = { hatched: boolean[]; nHatched: number; mass: (number | null)[][]; fed: (number | null)[][]; brought: number[]; nFledged: number; meanMass: number; springAlive: { expected: number; draw: number }; perChick: (d: number) => number };
+  type Tube = { sticks: boolean; sprouts: boolean; nSprouted: number; length: (t: number) => number[]; bottomHours: number; arriveHours: number; ovulesReached: (t: number) => number[]; seeds: number };
+  type Plant = { x: number; y: number; kind: number };
+  type Bed = { t: number; done: boolean; N: number; plants: Plant[]; bees: { x: number; y: number; z: number }[]; dust: { from: number; to: number; by: string }[]; seeds: number[]; got: Float64Array; covered: boolean[]; seedsUnder: number | null; seedsOpen: number | null };
+  type Drop = { seeds: { x: number; y: number; z0: number; v: number; T: number; dist: number; turning: boolean }[]; posAt: (i: number, t: number) => number[]; median: number; kind: string };
   const M = engine.InsightLab.models["g6e-generation"] as unknown as {
-    courtExpected: (p: P, n: number) => { nests: number; alive: number }[]; tailFitness: (p: P, L: number) => { total: number };
-    brood: (n: number, f: number, parents: number) => { D: number; recruits: number; mean: number; fledged: number };
-    bestClutch: (f: number, parents: number) => number; settle: (k: string) => number; reynolds: (k: string) => number;
-    terminal: (k: string, wing: number) => number; meadowRun: (p: P, secs: number) => { A: number; B: number; het: number };
-    disperse: (p: P) => { median: number; p95: number; v: number };
+    andersson: (o: P) => { shortened: number; glued: number; untouched: number; lengthened: number };
+    seenFrom: (tail: number, grass: number) => number; season: (p: P) => Season; expected: (p: P) => Ex; bestTail: (p: P) => number; moreOrFewer: (p: P) => string;
+    brood: (p: P) => Brood; aliveMean: (p: P) => number; moreAlive: (a: P, b: P) => string; bestClutch: (p: P) => number; canBring: (k: number, food: number, parents: number) => number;
+    tube: (p: P) => Tube; tubeOrNone: (p: P) => string; timesOwnLength: (f: string) => number;
+    meadow: (p: P) => Bed; meadowStep: (W: Bed, p: P, dt: number) => Bed; meadowMean: (p: P) => { under: number | null; open: number | null }; whichSide: (p: P) => string; lamp: (W: Bed, max: number) => { on: number; from: number; works: boolean }[]; settle: (micron: number, density: number) => number;
+    fallSpeed: (wing: number, seed?: string) => number; drop: (p: P) => Drop; light: (d: number, shade: number) => number; whereYoung: (p: P) => string; whereLand: (p: P) => string;
+    grow: (D: Drop, shade: number, years: number) => { count: number[]; lives: boolean[][]; young: number[] }; youngMean: (p: P) => { close: number; far: number; landClose: number };
   };
-  const court = { shortTo: 14, add: 25, risk: 1, display: 10, choosy: 4, females: 36 };
+  const sum = (a: number[]) => a.reduce((x, y) => x + y, 0);
 
-  it("repeats Andersson (1982): lengthened males win the most nests, shortened the fewest, the two controls alike", () => {
-    const E = M.courtExpected(court, 120);
-    expect(E[3].nests).toBeGreaterThan(1.3 * E[2].nests);
-    expect(E[0].nests).toBeLessThan(0.5 * E[2].nests);
-    expect(Math.abs(E[1].nests - E[2].nests)).toBeLessThan(0.15);
+  // Andersson 1982, Nature 299:818 — new nests per male: 0.45 shortened, 0.45 and 0.9 controls, 1.9 lengthened
+  it("repeats Andersson's widowbirds: shortened, then the two controls alike, then lengthened", () => {
+    const A = M.andersson({}), ctrl = (A.glued + A.untouched) / 2;
+    expect(A.shortened).toBeLessThan(0.6 * ctrl);
+    expect(A.lengthened).toBeGreaterThan(1.7 * ctrl);
+    expect(Math.abs(A.glued - A.untouched)).toBeLessThan(0.1);
+    expect(Math.abs(A.shortened - 0.45)).toBeLessThan(0.25);
+    expect(Math.abs(ctrl - 0.67)).toBeLessThan(0.3);
+    expect(Math.abs(A.lengthened - 1.9)).toBeLessThan(0.5);
+    expect(9 * (A.shortened + A.glued + A.untouched + A.lengthened)).toBeCloseTo(33, 6);
   });
 
-  it("moves the best tail shorter as predation grows — showier is not always better", () => {
-    const best = (risk: number) => { let b = [0, -1]; for (let L = 5; L <= 100; L += 2.5) { const v = M.tailFitness({ ...court, risk }, L).total; if (v > b[1]) b = [L, v]; } return b[0]; };
-    expect(best(0)).toBeGreaterThan(best(1));
-    expect(best(1)).toBeGreaterThan(best(4));
-    expect(best(4)).toBeGreaterThan(best(8));
+  it("gives a 75 cm tail more nests than 50 cm with no kite or one, and fewer with three", () => {
+    const say = (kites: number, o: P = {}) => M.moreOrFewer({ from: 50, to: 75, nb1: 25, nb2: 50, visits: 4, grass: 0.5, kites, ...o });
+    expect(say(0)).toBe("more"); expect(say(1)).toBe("more"); expect(say(3)).toBe("fewer");
+    expect(say(0, { to: 25 })).toBe("fewer"); expect(say(0, { to: 50 })).toBe("same");
+    expect(say(0, { visits: 1 })).toBe("same");                 // no choice: the tail does not matter
+    const best = [0, 1, 3].map((kites) => M.bestTail({ kites }));
+    expect(best[0]).toBeGreaterThan(best[1]); expect(best[1]).toBeGreaterThan(best[2]);
   });
 
-  it("finds Lack's most productive clutch near the great tit's 8–9 eggs, fewer in a poor spring or with one parent", () => {
-    expect(M.bestClutch(1, 2)).toBe(9);
-    expect(M.bestClutch(0.4, 2)).toBeLessThan(9);
-    expect(M.bestClutch(2, 2)).toBeGreaterThan(9);
-    expect(M.bestClutch(1, 1)).toBeLessThan(9);
-    expect(M.brood(14, 1, 2).recruits).toBeLessThan(0.5 * M.brood(9, 1, 2).recruits);
-    expect(M.brood(9, 1, 2).D).toBeCloseTo(286.7, 0);
+  it("keeps a watched season straight: at most 8 nests, none after a male is caught, long tails seen from farther", () => {
+    for (const p of [{ tail: 10, kites: 3, visits: 10, grass: 1.5 }, { tail: 100, kites: 3, visits: 1, grass: 0 }, { tail: 75, kites: 0, visits: 4, grass: 0.5 }]) for (let seed = 1; seed < 12; seed++) {
+      const S = M.season({ ...p, seed });
+      expect(S.females.length).toBe(8);
+      expect(sum(S.nests.map((n) => n[45]))).toBe(S.females.filter((f) => f.events.some((e) => e.stays)).length);
+      S.females.forEach((f) => f.events.forEach((e) => { const k = S.kiteDays.find((c) => c.male === e.male && c.caught); if (k) expect(e.day).toBeLessThanOrEqual(k.day); expect(e.day).toBeLessThan(45); }));
+      if (!p.kites) expect(S.kiteDays.length).toBe(0);
+    }
+    expect(M.seenFrom(75, 0.5)).toBeGreaterThan(M.seenFrom(50, 0.5));
+    expect(M.seenFrom(50, 1.5)).toBeLessThan(M.seenFrom(50, 0.5));
+    const E = M.expected({ tail: 100, kites: 3 }); E.survive.forEach((s) => { expect(s).toBeGreaterThan(0); expect(s).toBeLessThanOrEqual(1); });
   });
 
-  it("drops pollen at Stokes' speed: grass 3.7 cm/s, ragweed 1.6 cm/s, all with Re below 1", () => {
-    expect(M.settle("grass") * 100).toBeCloseTo(3.68, 1);
-    expect(M.settle("rag") * 100).toBeCloseTo(1.56, 1);
-    for (const k of ["lily", "sun", "grass", "pine", "rag"]) expect(M.reynolds(k)).toBeLessThan(1);
+  // Boyce & Perrins 1987: great tits in Wytham Wood lay 8.53 eggs on average. Orell 1983: 1.7 g at hatching, about 20 g at most
+  it("grows great tit chicks to 18–20 g in a brood of 9 and 16–17 g in one of 14, and fewer of the 14 live", () => {
+    const warm = { lining: 6, night: 10 }, full = (eggs: number) => { for (let seed = 1; ; seed++) { const b = M.brood({ ...warm, eggs, seed }); if (b.nHatched === eggs) return b; } };
+    const a = full(9), b = full(14);
+    expect(a.mass[0][0]).toBeCloseTo(1.7, 1);
+    expect(a.meanMass).toBeGreaterThan(18); expect(a.meanMass).toBeLessThan(20);
+    expect(b.meanMass).toBeGreaterThan(16); expect(b.meanMass).toBeLessThan(17.2);
+    expect(b.perChick(15)).toBeLessThan(0.9 * a.perChick(15));
+    expect(b.brought[15]).toBeGreaterThan(a.brought[15]);        // the parents do work harder
+    expect(M.moreAlive({ eggs: 9 }, { eggs: 14 })).toBe("A"); expect(M.moreAlive({ eggs: 14 }, { eggs: 9 })).toBe("B"); expect(M.moreAlive({ eggs: 9 }, { eggs: 9 })).toBe("same");
+    const ratio = M.aliveMean({ eggs: 14 }) / M.aliveMean({ eggs: 9 });
+    expect(ratio).toBeGreaterThan(0.5); expect(ratio).toBeLessThan(0.85);
   });
 
-  it("gives a samara its measured 1 m/s and a dandelion its 0.39 m/s, and carries them about H·U/v", () => {
-    expect(M.terminal("maple", 3.5)).toBeCloseTo(0.96, 1);
-    expect(M.terminal("dandelion", 0)).toBeCloseTo(0.39, 2);
-    const d = M.disperse({ stype: "maple", wing: 3.5, wind: 6, turb: 1, relH: 12, nSeeds: 300, jay: 250, gut: 25, seed: 1 });
-    expect(d.median).toBeGreaterThan(35); expect(d.median).toBeLessThan(80);
-    const calm = M.disperse({ stype: "maple", wing: 3.5, wind: 1, turb: 1, relH: 12, nSeeds: 300, jay: 250, gut: 25, seed: 1 });
-    expect(calm.median).toBeLessThan(d.median / 3);
+  it("moves the best number of eggs with food and with parents, as Lack argued", () => {
+    const best = M.bestClutch({});
+    expect(best).toBeGreaterThanOrEqual(8); expect(best).toBeLessThanOrEqual(9);
+    expect(M.bestClutch({ food: 0.4 })).toBeLessThan(best); expect(M.bestClutch({ parents: 1 })).toBeLessThan(best); expect(M.bestClutch({ food: 2 })).toBeGreaterThan(best);
+    // in a mild winter weight hardly matters (Monrós et al. 2002) and the big brood wins
+    expect(M.moreAlive({ eggs: 9, winter: "mild" }, { eggs: 14, winter: "mild" })).toBe("B");
   });
 
-  it("wastes pollen on the wrong species when bees are fickle, and sets more seed when they are faithful", () => {
-    const base = { bees: 8, fracB: 0.3, nFlowers: 60, carry: 0.25, mode: "bees", pesticide: false, seed: 1 };
-    const faithful = M.meadowRun({ ...base, constancy: 0.9 }, 1800), fickle = M.meadowRun({ ...base, constancy: 0.1 }, 1800);
-    expect(fickle.het).toBeGreaterThan(2 * faithful.het);
-    expect(faithful.B).toBeGreaterThan(fickle.B);
-  }, 30000);
+  it("feeds no chick food that was not brought, and hatches nothing in a bare nest on a frosty night", () => {
+    for (const eggs of [1, 9, 15]) for (const food of [0.2, 1, 2]) for (const parents of [1, 2]) {
+      const b = M.brood({ eggs, food, parents, seed: 3 });
+      b.fed.forEach((row, d) => { expect(sum(row.map((x) => x ?? 0))).toBeCloseTo(b.brought[d], 6); expect(b.brought[d]).toBeLessThanOrEqual(M.canBring(eggs, food, parents) + 1e-6); });
+      b.mass.forEach((row) => row.forEach((m) => { if (m !== null) { expect(m).toBeGreaterThan(1); expect(m).toBeLessThanOrEqual(20); } }));
+      expect(b.nFledged).toBeLessThanOrEqual(b.nHatched); expect(b.springAlive.draw).toBeLessThanOrEqual(b.nFledged); expect(b.springAlive.expected).toBeLessThanOrEqual(eggs);
+    }
+    expect(M.brood({ eggs: 9, lining: 0, night: -5 }).nHatched).toBe(0);
+    expect(M.brood({ eggs: 9, lining: 4, night: -5 }).nHatched).toBeGreaterThan(5);
+    expect(M.moreAlive({ eggs: 9, lining: 0, night: -5 }, { eggs: 9, lining: 6, night: -5 })).toBe("B");
+  });
+
+  // Janson 1992 (Wageningen): 9 cm pillar, 2.4 mm an hour, end of the pillar after 2 days, 70–78 % of ovules get a tube
+  it("grows a lily's pollen tube down 9 cm in about two days, some thousand times the grain's own length", () => {
+    const T = M.tube({ where: "tip", grains: 100, pollen: "same", flower: "lily" }), l = (t: number) => Math.max(...T.length(t));
+    expect(l(30) - l(20)).toBeCloseTo(24, 0);
+    expect(T.bottomHours).toBeGreaterThan(38); expect(T.bottomHours).toBeLessThan(52);
+    expect(T.arriveHours).toBeGreaterThan(T.bottomHours); expect(T.arriveHours).toBeLessThan(96);
+    expect(M.timesOwnLength("lily")).toBeGreaterThan(900); expect(M.timesOwnLength("lily")).toBeLessThan(1400);
+    expect(T.seeds / 30).toBeGreaterThan(0.55); expect(T.seeds / 30).toBeLessThanOrEqual(0.9);
+    expect(T.ovulesReached(40).length).toBe(0); expect(T.ovulesReached(200).length).toBe(30);
+  });
+
+  it("starts a tube only for the right pollen on the sticky tip", () => {
+    const say = (o: P) => M.tubeOrNone({ where: "tip", grains: 40, pollen: "same", flower: "lily", ...o });
+    expect(say({})).toBe("tube"); expect(say({ grains: 1 })).toBe("tube"); expect(say({ flower: "grass" })).toBe("tube");
+    for (const o of [{ where: "petal" }, { where: "stamen" }, { where: "side" }, { pollen: "other" }, { tip: true }, { grains: 0 }] as P[]) { expect(say(o)).toBe("none"); expect(M.tube({ where: "tip", grains: 40, ...o }).seeds).toBe(0); }
+    expect(M.tube({ where: "tip", grains: 5 }).seeds).toBeLessThanOrEqual(5);
+    expect(M.tube({ where: "tip", grains: 100, flower: "grass" }).seeds).toBe(1);
+  });
+
+  // White clover, seeds a head: bees kept out under 3, with bees 90 (Dunavan); 0 and 114 (Darwin, Origin of Species)
+  const bed = { net: 0.5, bees: 12, constancy: 0.8, plant: "bee", wind: 3, planting: "mixed", seed: 1 };
+  it("leaves bee flowers under the net almost without seed, and grass with as much as ever", () => {
+    const busy = M.meadowMean({ ...bed, bees: 36 });
+    expect(busy.under!).toBeLessThan(3); expect(busy.open!).toBeGreaterThan(80); expect(busy.open!).toBeLessThan(115);
+    expect(M.whichSide(bed)).toBe("open"); expect(M.whichSide({ ...bed, bees: 0 })).toBe("neither");
+    expect(M.whichSide({ ...bed, plant: "grass" })).toBe("same"); expect(M.whichSide({ ...bed, plant: "grass", bees: 0, wind: 10 })).toBe("same");
+    expect(M.whichSide({ ...bed, plant: "grass", wind: 0 })).toBe("neither"); expect(M.whichSide({ ...bed, net: 1 })).toBe("neither");
+    expect(M.settle(35, 1000) * 100).toBeCloseTo(3.7, 1);
+  });
+
+  it("sets more seed with more bees and with bees that keep to one kind", () => {
+    const open = (o: P) => M.meadowMean({ ...bed, net: 0, ...o }).open!;
+    expect(open({ bees: 4 })).toBeGreaterThan(open({ bees: 1 })); expect(open({ bees: 12 })).toBeGreaterThan(open({ bees: 4 })); expect(open({ bees: 40 })).toBeGreaterThan(open({ bees: 12 }));
+    expect(open({ constancy: 1 })).toBeGreaterThan(1.1 * open({ constancy: 0 }));
+  });
+
+  it("runs a day of 40 bees frame by frame: no bee under the net, no pollen from the open under it", () => {
+    const p = { ...bed, bees: 40 }, W = M.meadow(p); let n = 0;
+    while (!W.done && n++ < 3000) M.meadowStep(W, p, 0.32);
+    expect(W.t).toBeCloseTo(480, 6); expect(W.bees.length).toBe(40); expect(W.dust.length).toBeLessThanOrEqual(600);
+    for (let to = 0; to < W.N; to++) { expect(W.seeds[to]).toBeLessThanOrEqual(100); for (let from = 0; from < W.N; from++) if (W.covered[to] && from !== to) expect(W.got[to * W.N + from]).toBe(0); }
+    W.bees.forEach((b) => { expect(Number.isFinite(b.x + b.y + b.z)).toBe(true); expect(b.z).toBeGreaterThan(0); });
+    M.lamp(W, 600).forEach((s) => { if (W.covered[s.on]) expect(s.from).toBe(s.on); });
+  });
+
+  // Silver maple 0.99 m/s (Sipe & Linnerooth 1995); a wing can lose up to 40 % and still spin (PMC10907639); dandelion 0.39 m/s (Cummins et al. 2018)
+  it("drops a whole maple seed at 1 m/s, a wingless one several times faster, a dandelion at 0.39 m/s", () => {
+    expect(M.fallSpeed(1)).toBeCloseTo(0.99, 2); expect(M.fallSpeed(1, "dandelion")).toBeCloseTo(0.39, 2);
+    expect(M.fallSpeed(0.65)).toBeLessThan(1.6); expect(M.fallSpeed(0)).toBeGreaterThan(5);
+    for (let w = 0; w < 1; w += 0.1) expect(M.fallSpeed(w)).toBeGreaterThan(M.fallSpeed(w + 0.1));
+    const D = M.drop({ seed: "maple", wing: 1, wind: 3, tree: 15, n: 300 });
+    expect(sum(D.seeds.map((s) => s.v)) / 300).toBeCloseTo(1, 1);
+    D.seeds.forEach((s, i) => { const a = D.posAt(i, 0), b = D.posAt(i, s.T); expect(a[2]).toBeCloseTo(s.z0, 6); expect(b[0]).toBeCloseTo(s.x, 6); expect(b[1]).toBeCloseTo(s.y, 6); expect(b[2]).toBe(0); });
+    const med = (o: P) => M.drop({ seed: "maple", wing: 1, wind: 3, tree: 15, n: 300, ...o }).median;
+    expect(med({})).toBeGreaterThan(4 * med({ wing: 0 })); expect(med({ wind: 6 })).toBeGreaterThan(1.7 * med({})); expect(med({ tree: 30 })).toBeGreaterThan(1.7 * med({})); expect(med({ wind: 0 })).toBeLessThan(5);
+  });
+
+  it("grows young trees only beyond the shade, and none where no seed gets out", () => {
+    const p = { seed: "maple", wing: 1, wind: 0.7, tree: 15, shade: 8 };
+    expect(M.whereLand(p)).toBe("close"); expect(M.whereYoung(p)).toBe("far");          // most fall close, the few far ones live
+    expect(M.whereYoung({ ...p, wind: 0 })).toBe("nowhere"); expect(M.whereYoung({ ...p, wing: 0 })).toBe("nowhere"); expect(M.whereYoung({ ...p, wind: 3 })).toBe("far");
+    expect(M.youngMean({ ...p, wind: 3 }).far).toBeGreaterThan(M.youngMean(p).far);
+    expect(M.light(0, 6)).toBeLessThan(0.06); expect(M.light(12, 6)).toBeGreaterThan(0.95);
+    const D = M.drop({ ...p, wind: 3, n: 300 }), R = M.grow(D, 8, 5);
+    for (let y = 1; y <= 5; y++) expect(R.count[y]).toBeLessThanOrEqual(R.count[y - 1]);
+    expect(R.count[5]).toBe(R.young.length); expect(R.count[5]).toBeGreaterThan(8); expect(R.count[5]).toBeLessThan(60);
+  });
+
+  it("holds at both ends of every seed slider", () => {
+    for (const seed of ["maple", "dandelion", "acorn", "cherry"]) for (const wing of [0, 1]) for (const wind of [0, 12]) for (const tree of [3, 30]) for (const shade of [2, 12]) {
+      const D = M.drop({ seed, wing, wind, tree, shade, n: 200 });
+      D.seeds.forEach((s) => { expect(Number.isFinite(s.dist + s.T + s.v)).toBe(true); expect(s.T).toBeGreaterThan(0); expect(s.v).toBeGreaterThan(0.1); });
+      expect(["close", "far", "even", "nowhere"]).toContain(M.whereYoung({ seed, wing, wind, tree, shade }));
+    }
+  });
 });
 
 describe("6E-4 Nature and Nurture Growth Chambers — the models", () => {
