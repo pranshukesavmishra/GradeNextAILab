@@ -291,6 +291,7 @@
   function setup(S) {
     const p = S.p;
     if (!S.cam || S.camFor !== p.setup) { S.cam = Camera({ theta: -1.44, phi: 0.17, dist: 2, target: [0, 0, 0.4], fov: 0.42 }); S.cam.minDist = 0.3; S.cam.maxDist = 12; S.camFor = p.setup; }
+    S._places = null;                                         // a fresh start: labels find their places again
     S.res = null; S.tried = {}; S.lvKey = null; S.pull = null; S.dg = null; S.cam2 = null;
     S.seed = 20260925; S.ta = 0;
     S.col = vessel(1, p.dmm, (p.setup === 'scale' ? 50 : p.h0) / 100);
