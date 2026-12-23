@@ -989,6 +989,10 @@ describe("6A-3 Earth's Four Spheres — every tab, worked as a student would", (
     const M = engine.InsightLab.models["g6a-four-spheres"] as unknown as { geoVerdict: (p: object) => { tS: number | null; tP: number | null; creep: boolean } };
     for (let station = 96; station <= 118; station++) { const S = open({ station }), v = M.geoVerdict(S.p); run(S); const w = lab.predict.geo.why(S), r = lab.readouts(S).map((q) => q.value + q.hint).join(" ");
       if (v.tS != null) expect(w, String(station)).not.toMatch(/Nothing came|none/i); else expect(w, String(station)).not.toMatch(/side-to-side wave came|Side-to-side came/i); if (v.creep) expect(w + r, String(station)).toMatch(/crept/); if (v.tP == null) expect(r).toContain("none came straight through"); }
+    // the marked answer and the sentence agree: a push wave that only crept round the core did not come straight through
+    for (let station = 95; station <= 119; station++) { const S = open({ station }); run(S); const v = M.geoVerdict(S.p), a = lab.predict.geo.answer(S), w = lab.predict.geo.why(S);
+      expect(a, String(station)).toBe(v.creep ? (v.tS != null ? "S" : "none") : v.tP != null && v.tS != null ? "both" : v.tP != null ? "P" : v.tS != null ? "S" : "none");
+      if (/Nothing came straight through|Hardly anything/.test(w)) expect(a, String(station)).toBe("none"); if (/side-to-side wave came straight through/.test(w)) expect(a, String(station)).toBe("S"); }
   });
 
   it("keeps the guess of the ball's width once the water has started to rise", () => {
