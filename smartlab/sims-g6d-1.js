@@ -446,7 +446,7 @@
   const mL = v => v >= 100 ? v.toFixed(0) + ' mL' : v >= 1 ? v.toFixed(1) + ' mL' : v.toFixed(2) + ' mL';
   const nDrops = v => { const n = v / DROP; return n >= 10 ? n.toFixed(0) + ' drops' : n >= 1 ? n.toFixed(1) + ' drops' : n.toFixed(2) + ' of a drop'; };
   const minSay = s => s < 90 ? s.toFixed(0) + ' s' : (s / 60).toFixed(0) + ' min';
-  const BG = '#141A24', hsh = (i, k) => window.A3.hash(i, k, 77);
+  const BG = '#141A24', hsh = (i, k) => window.A3_6D.hash(i, k, 77);
 
   /* ============================================================
      THE STAGES — GL3 (docs/GL3_GUIDE.md), scenery and glass from a3-g6d.js
@@ -457,7 +457,7 @@
   const DROPS = [['lakeFresh', 'fresh lakes'], ['soil', 'soil'], ['air', 'the air'], ['swamp', 'marshes'], ['river', 'rivers'], ['life', 'living things']];
   const domeR = v => Math.cbrt(3 * v / (2 * Math.PI)) / 100;    // m: a half-ball drop of v millilitres
   function drawReservoirs(S, g) {
-    const p = S.p, K0 = kit(), G = window.GL3, A = window.A3, st = stopsOf(p), X = ROW[p.view], n = st.length, mg = p.view === 'fresh' ? 2 : 6, B = bottle(p), left = leftIn(S), ready = !!(window.EARTH && EARTH.ready());
+    const p = S.p, K0 = kit(), G = window.GL3, A = window.A3_6D, st = stopsOf(p), X = ROW[p.view], n = st.length, mg = p.view === 'fresh' ? 2 : 6, B = bottle(p), left = leftIn(S), ready = !!(window.EARTH && EARTH.ready());
     const sc = G.scene(S, 'res' + p.view + ready, K => {
       const T = K.T; K.lab({ w: 1.5, d: 0.62 });
       // Earth without its water, and the water, to one scale
@@ -478,7 +478,7 @@
       A.plate(K, 0.062, 0.05, (x, W, H) => { x.fillStyle = '#F6F3EA'; x.beginPath(); x.roundRect(0, 0, W, H, 40); x.fill(); x.fillStyle = '#1C3F66'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = '700 ' + H * 0.2 + 'px "IBM Plex Sans",sans-serif'; x.fillText(p.view === 'fresh' ? 'ALL THE FRESH' : 'ALL THE WATER', W / 2, H * 0.27, W * 0.9); x.fillText('ON EARTH', W / 2, H * 0.52, W * 0.9); x.font = '500 ' + H * 0.15 + 'px "IBM Plex Sans",sans-serif'; x.fillText('shrunk to 1 litre', W / 2, H * 0.78, W * 0.9); }, { in: car, at: [0, 0.045 - BOT.r - 0.0026, SHELF + 0.085], rot: [Math.PI / 2, 0, 0] });
       const jet = K.cyl(0.0024, 1, 'liquid', { in: car, bevel: 0, seg: 14, m: { color: '#7CCBF0', opacity: 0.75 } }), m = K.meter('LEFT IN THE BOTTLE', { at: [-0.085, -0.225, 0], rot: [0, 0, 0.06], w: 0.150, h: 0.080 });
       return s => {
-        const i = Math.min(n - 1, Math.floor(s.q)), f = s.q - i, a = i ? X[i - 1] : X[0] - 0.055, u = window.A3.smooth(0, TRAVEL, f), x = s.q >= n ? X[n - 1] : a + (X[i] - a) * u; car.position.x = x; s.carX = x;
+        const i = Math.min(n - 1, Math.floor(s.q)), f = s.q - i, a = i ? X[i - 1] : X[0] - 0.055, u = window.A3_6D.smooth(0, TRAVEL, f), x = s.q >= n ? X[n - 1] : a + (X[i] - a) * u; car.position.x = x; s.carX = x;
         const run = f > TRAVEL && f < 0.95 && s.q < n && Math.abs(s.q - s.p.stop) > 1e-6, L = leftIn(s); bt.fill(L < 0.12 ? 0 : L / 1e6 / (Math.PI * BOT.r * BOT.r) + 0.0002, '#4FA9E0', 0.5); tap.rotation.z = run ? 1.57 : 0;
         let top = 0.062; st.forEach((q, j) => { const w = q.mL * pouredAt(s, j), v = ves[j]; if (v) { const z = v.z0 + w / 1e6 / (Math.PI * v.R * v.R); v.fill(z, COLS[q.k], q.k === 'ice' ? 0.55 : 0.6); if (j === i) top = z; } else dr.forEach((d, e) => { const r = domeR(B.mL[DROPS[e][0]] * pouredAt(s, j)) * mg; d.visible = r > 1e-4; d.scale.set(r, r, r); }); });
         write(pouredAt(s, n - 1) > 0.5); jet.visible = run; if (run) { const z1 = SHELF + 0.004; jet.position.set(0, -0.024, top); jet.scale.set(i === n - 1 ? 0.4 : 1, i === n - 1 ? 0.4 : 1, z1 - top); }
@@ -500,7 +500,7 @@
   const BOX = { w: 0.56, d: 0.26, h: 0.345 }, PX = -0.135, LSL = 0.045;     // the hot plate's place, and the fall of the lid
   const lidZ = x => BOX.h + 0.012 - LSL * x;
   function drawEvaporate(S, g) {
-    const p = S.p, K0 = kit(), G = window.GL3, A = window.A3, C = S.ch, rd = p.dish / 200, dep = 300e-6 / (Math.PI * rd * rd), dh = dep + 0.016, open = p.lid === 'open';
+    const p = S.p, K0 = kit(), G = window.GL3, A = window.A3_6D, C = S.ch, rd = p.dish / 200, dep = 300e-6 / (Math.PI * rd * rd), dh = dep + 0.016, open = p.lid === 'open';
     const cold = p.lid !== 'ice' ? 0 : p.lidT <= 0 ? 2 : p.lidT <= 5 ? 1 : 0;       // a heap of ice, ice floating in water, or only cool water
     const sc = G.scene(S, ['box', p.dish, p.lid, cold, p.lid === 'ice' && p.lidT < 13].join(), K => {
       const T = K.T; K.lab({ w: 1.5, d: 0.7 });
@@ -552,7 +552,7 @@
   const RUNT = [0.17, 0.20, 0.315], DEEPT = [0.40, 0.15, 0.185], TT = 0.003;     // the tanks: 10 litres each, enough for the hardest storm
   const soilSay = (p, b) => { const q = trayP(p, b); return q.soil === 'paved' ? 'pavement' : SOILS[q.soil].name.toLowerCase() + (q.cover === 'bare' ? '' : q.cover === 'grass' ? ' under grass' : ' under straw'); };
   function trayOf(K, p, b) {                                     // built lying level from the lip (0) inward to L; dir = +1 for A (left), −1 for B
-    const T = K.T, A = window.A3, q = trayP(p, b), dir = b ? -1 : 1, { L, W, depth: D } = TRAY, g = K.group({ at: [b ? PIV : -PIV, 0, ZP] }), cx = dir * L / 2, tex = A.soilTex(T, q.soil), paved = q.soil === 'paved';
+    const T = K.T, A = window.A3_6D, q = trayP(p, b), dir = b ? -1 : 1, { L, W, depth: D } = TRAY, g = K.group({ at: [b ? PIV : -PIV, 0, ZP] }), cx = dir * L / 2, tex = A.soilTex(T, q.soil), paved = q.soil === 'paved';
     const tx = (u, v) => { const t = tex.clone(); t.repeat.set(u, v); t.needsUpdate = true; K.sc.trash.push(t); return t; };
     K.box([L, W - 0.006, D], 'matt', { in: g, at: [cx, 0, D / 2], bevel: 0, m: { color: '#FFFFFF', map: tx(2.2, 0.8), roughness: 1, bumpMap: tx(2.2, 0.8), bumpScale: 1.5 } });
     if (paved) { K.box([L, W - 0.005, D * 0.62], 'stone', { in: g, at: [cx, -0.0008, D * 0.31], bevel: 0, m: { color: '#C9BFAE' } }); }
@@ -575,7 +575,7 @@
     return g;
   }
   function drawRain(S, g) {
-    const p = S.p, K0 = kit(), G = window.GL3, A = window.A3, th = p.slope * Math.PI / 180, raining = S.tr[0].t < p.dur * 60;
+    const p = S.p, K0 = kit(), G = window.GL3, A = window.A3_6D, th = p.slope * Math.PI / 180, raining = S.tr[0].t < p.dur * 60;
     const sc = G.scene(S, ['rain', p.soil, p.cover, p.soilB, p.coverB].join(), K => {
       const T = K.T; K.lab({ w: 1.75, d: 0.75 }); const tr = [0, 1].map(b => trayOf(K, p, b));
       // the frame, the spray bar and its valve
@@ -602,7 +602,7 @@
   /* ---------- 4 · two shoots, two bubbles ---------- */
   const SX = 0.285, ZC = 0.052, X0 = 0.022, ZB = 0.135, HS = 0.17, ZL = ZB + HS + 0.03, FULLW = 0.50;     // shoots at ±SX; each bubble starts at X0 and is pulled outward
   function drawTranspire(S, g) {
-    const p = S.p, K0 = kit(), G = window.GL3, A = window.A3, side = p.vas === 'upper' ? 'up' : 'low', Pl = PLANTS[p.plant], num = Math.round(Pl[side] * Math.PI * 0.175 * 0.175);
+    const p = S.p, K0 = kit(), G = window.GL3, A = window.A3_6D, side = p.vas === 'upper' ? 'up' : 'low', Pl = PLANTS[p.plant], num = Math.round(Pl[side] * Math.PI * 0.175 * 0.175);
     const sc = G.scene(S, ['pot', p.plant, p.area, side, p.bag, p.vas].join(), K => {
       const T = K.T; K.lab({ w: 1.5, d: 0.66 });
       const half = [-1, 1].map((q, b) => {
@@ -644,7 +644,7 @@
   const LW = 3.2, LD = 1.5, SEA = 0.40;                         // 500 km × 235 km of country; heights drawn 30 times too tall
   const RY = u => 0.46 + 0.10 * Math.sin(u * 9 + 0.5) + 0.03 * Math.sin(u * 23);
   function cycleLand(K) {
-    const A = window.A3, sm = A.smooth, hf = (u, v) => {
+    const A = window.A3_6D, sm = A.smooth, hf = (u, v) => {
       const x = u * LW, y = v * LD, coast = 0.36 + 0.03 * Math.sin(v * 7) + 0.02 * Math.sin(v * 17 + 1), sea = -0.16 * sm(coast, coast - 0.22, u) - 0.02 * sm(coast + 0.01, coast - 0.01, u), pl = 0.035 * sm(coast, coast + 0.05, u) + 0.05 * sm(coast, 0.7, u);
       const m = sm(0.58, 0.90, u), rg = A.ridge(x * 1.5 + 3.4, y * 1.5 + 2.2, 6, 11), mt = m * (0.13 + 0.62 * Math.pow(rg, 0.85)) + sm(0.5, 0.66, u) * 0.05 * A.fbm(x * 5, y * 5, 4, 2), cut = Math.abs(v - RY(u)) * LD, val = sm(coast - 0.02, coast + 0.03, u), z = sea + pl + mt, bed = 0.012 + 0.05 * sm(coast, 0.6, u) + 0.24 * sm(0.62, 0.95, u);
       return z * (1 - val) + val * (bed + (z - bed) * sm(0.012, 0.05 + 0.20 * sm(0.55, 0.8, u), cut)); };
@@ -654,12 +654,12 @@
   }
   const SPR = [1.34, -1.02, -0.37], stretch = g => 0.09 + 0.24 * g;     // the spring balance: where it stands, and how far the weight hangs
   /* a printed notice fixed to the cut face of the block, so that the scale is on the picture itself */
-  function boardOn(K, w, h, at, lines) { K.box([w, 0.004, h], 'plastic', { at, m: { color: '#F1EFE6', roughness: 0.8 }, bevel: 0.001 }); window.A3.plate(K, w, h, (x, W, H) => { x.fillStyle = '#17212E'; x.textAlign = 'center'; x.textBaseline = 'middle'; lines.forEach((t, i) => { x.font = '700 ' + H / lines.length * 0.80 + 'px "IBM Plex Sans",sans-serif'; x.fillText(t, W / 2, H * (i + 0.53) / lines.length, W * 0.97); }); }, { at: [at[0], at[1] - 0.0028, at[2]], rot: [Math.PI / 2, 0, 0], px: 2048 }); }
+  function boardOn(K, w, h, at, lines) { K.box([w, 0.004, h], 'plastic', { at, m: { color: '#F1EFE6', roughness: 0.8 }, bevel: 0.001 }); window.A3_6D.plate(K, w, h, (x, W, H) => { x.fillStyle = '#17212E'; x.textAlign = 'center'; x.textBaseline = 'middle'; lines.forEach((t, i) => { x.font = '700 ' + H / lines.length * 0.80 + 'px "IBM Plex Sans",sans-serif'; x.fillText(t, W / 2, H * (i + 0.53) / lines.length, W * 0.97); }); }, { at: [at[0], at[1] - 0.0028, at[2]], rot: [Math.PI / 2, 0, 0], px: 2048 }); }
   /* where that notice stands on the screen, so that no label covers it */
   function boardRect(S, w, h, at) { const G = window.GL3, P = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => G.at(S, [at[0] + a * w / 2, at[1], at[2] + b * h / 2])), x = P.map(q => q.x), y = P.map(q => q.y); return { x: Math.min(...x), y: Math.min(...y), w: Math.max(...x) - Math.min(...x), h: Math.max(...y) - Math.min(...y) }; }
   const PER = 10;                                               // one bead stands for 10,000 km³ of water a year
   function drawDrivers(S, g) {
-    const p = S.p, K0 = kit(), G = window.GL3, A = window.A3, R = flowsNow(S), sunAt = v => { const a = Math.asin(clamp(v / 100 * 0.70, 0, 0.99)); return [-1.62, -0.2, -0.06 + 0.98 * Math.sin(a) / 0.99 + (v <= 0 ? -0.2 : 0)]; };
+    const p = S.p, K0 = kit(), G = window.GL3, A = window.A3_6D, R = flowsNow(S), sunAt = v => { const a = Math.asin(clamp(v / 100 * 0.70, 0, 0.99)); return [-1.62, -0.2, -0.06 + 0.98 * Math.sin(a) / 0.99 + (v <= 0 ? -0.2 : 0)]; };
     const sc = G.scene(S, 'cycle', K => {
       const T = K.T, sky = K.sky({ elevation: 42, azimuth: 215, clouds: 0, haze: 0.5 }), back = A.backdrop(K), Ld = cycleLand(K), sea = A.sea(K, LW * SEA, LD, { at: [-LW / 2 + LW * SEA / 2, 0, 0], depth: { s: q => Math.max(0, -Ld.h(q * SEA, 0)), w: q => Math.max(0, -Ld.h(0, 1 - q)) }, chop: 0.22, tile: 3.2 });
       const pts = []; for (let u = 0.93; u > 0.345; u -= 0.02) pts.push([(u - 0.5) * LW, (RY(u) - 0.5) * LD]); const riv = A.river(K, Ld, pts, { w0: 0.022, w1: 0.075 });
@@ -701,7 +701,7 @@
   function course(P, n) { const o = [], at = i => P[clamp(i, 0, P.length - 1)]; for (let s0 = 0; s0 < P.length - 1; s0++) for (let k = 0; k < n; k++) { const t = k / n, a = at(s0 - 1), b = at(s0), c = at(s0 + 1), d = at(s0 + 2), f = i => 0.5 * (2 * b[i] + (c[i] - a[i]) * t + (2 * a[i] - 5 * b[i] + 4 * c[i] - d[i]) * t * t + (3 * b[i] - a[i] - 3 * c[i] + d[i]) * t * t * t); o.push([f(0), f(1)]); } o.push(P[P.length - 1]); return o; }
   const FALLX = -1.16;                                          // where the river out leaves the block, over its front edge
   function lakeLand(K, closed) {
-    const A = window.A3, sm = A.smooth, IN = course([[1.5, 0.30], [1.30, 0.36], [1.05, 0.36], [0.80, 0.42], [0.64, 0.30], [0.50, 0.12], [0.34, -0.10], [0.16, -0.30]], 8), OUT = course([[-0.62, -0.30], [-0.84, -0.28], [-1.02, -0.36], [-1.10, -0.56], [FALLX, -0.86]], 8), dPoly = (P, x, y) => { let d = 9; for (let i = 0; i < P.length - 1; i++) { const [a, b] = P[i], [c, e] = P[i + 1], t = clamp(((x - a) * (c - a) + (y - b) * (e - b)) / ((c - a) * (c - a) + (e - b) * (e - b)), 0, 1); d = Math.min(d, Math.hypot(x - a - t * (c - a), y - b - t * (e - b))); } return d; };
+    const A = window.A3_6D, sm = A.smooth, IN = course([[1.5, 0.30], [1.30, 0.36], [1.05, 0.36], [0.80, 0.42], [0.64, 0.30], [0.50, 0.12], [0.34, -0.10], [0.16, -0.30]], 8), OUT = course([[-0.62, -0.30], [-0.84, -0.28], [-1.02, -0.36], [-1.10, -0.56], [FALLX, -0.86]], 8), dPoly = (P, x, y) => { let d = 9; for (let i = 0; i < P.length - 1; i++) { const [a, b] = P[i], [c, e] = P[i + 1], t = clamp(((x - a) * (c - a) + (y - b) * (e - b)) / ((c - a) * (c - a) + (e - b) * (e - b)), 0, 1); d = Math.min(d, Math.hypot(x - a - t * (c - a), y - b - t * (e - b))); } return d; };
     const rr = (x, y) => { const X = x / 0.92, Y = (y + 0.38) / 0.78, a = Math.atan2(Y, X); return Math.hypot(X, Y) / (1 + 0.09 * Math.sin(a * 3 + 1) + 0.05 * Math.sin(a * 7 + 2)); };
     const hf = (u, v) => { const x = (u - 0.5) * RW, y = (v - 0.5) * RD, r = rr(x, y), back = sm(0.15, 0.85, y), hill = closed ? 0.62 : 0.26, bowl = -0.26 * Math.pow(clamp(1 - r, 0, 1), 0.6), rise = 0.03 + sm(1, 1.7, r) * (0.05 + (closed ? 0.03 : 0.10) * A.fbm(x * 3 + 7, y * 3 + 2, 4, 3)) + back * hill * Math.pow(A.ridge(x * 1.6 + 4, y * 1.8 + 7, 5, closed ? 61 : 33), closed ? 1 : 1.3); let z = r < 1 ? bowl : lerp0(0, rise, sm(1, 1.12, r)); const d = Math.min(dPoly(IN, x, y), closed ? 9 : dPoly(OUT, x, y)); if (r > 0.97) z = Math.min(z, 0.004 + Math.max(0, d - 0.058) * 0.42); return z; };
     const tint = (u, v, z, s, n) => { const x = (u - 0.5) * RW, y = (v - 0.5) * RD, f = A.fbm(x * 8, y * 8, 4, 20), f2 = A.fbm(x * 34, y * 34, 2, 25), k = 0.86 + 0.28 * n; let c; if (closed) { c = A.mix3([150, 136, 100], [176, 160, 122], f); c = A.mix3(c, [112, 118, 78], sm(0.5, 0.62, f2) * sm(0.015, 0.04, z) * 0.8); c = A.mix3(c, [226, 220, 204], sm(0.03, 0.004, z)); c = A.mix3(c, [120, 108, 98], sm(0.8, 1.6, s)); c = A.mix3(c, [244, 247, 250], sm(0.30, 0.40, z + 0.1 * (f - 0.5)) * sm(3.2, 2, s)); } else { c = A.mix3([98, 126, 58], [148, 152, 86], sm(0.35, 0.65, f)); c = A.mix3(c, [66, 96, 50], sm(0.40, 0.66, f) * (0.45 + 0.35 * f2)); c = A.mix3(c, [206, 190, 146], sm(0.012, 0.004, z)); c = A.mix3(c, [120, 112, 98], sm(1.1, 1.9, s)); } if (z < 0.002) c = A.mix3(closed ? [222, 214, 196] : [186, 168, 126], [92, 92, 78], sm(0, -0.2, z)); return [c[0] * k, c[1] * k, c[2] * k]; };
@@ -710,7 +710,7 @@
   const lerp0 = (a, b, t) => a + (b - a) * t;
   const lakeZ = v => v >= 1 ? 0.014 * Math.min(1, (v - 1) / 2) : -0.24 * Math.pow(1 - v, 0.75);      // how the surface stands when the lake holds v of its normal water
   function drawResidence(S, g) {
-    const p = S.p, K0 = kit(), G = window.GL3, A = window.A3, Lk = LAKES[p.lake], L = S.lk, F = lakeFlow(L, p);
+    const p = S.p, K0 = kit(), G = window.GL3, A = window.A3_6D, Lk = LAKES[p.lake], L = S.lk, F = lakeFlow(L, p);
     const sc = G.scene(S, 'lake' + !!Lk.closed, K => {
       const T = K.T, sky = K.sky({ elevation: 44, azimuth: 212, clouds: 0.35, haze: 0.5 }), back = A.backdrop(K), Q = lakeLand(K, !!Lk.closed), Ld = Q.L, wm = A.water(K, { tile: 7, ar: 0.6, chop: 0.13, m: { color: '#2C7FA6', opacity: 0.80, envMapIntensity: 1.5, roughness: 0.10 } }), top = K.mesh(new T.PlaneGeometry(2.2, 1.55), wm, { at: [0, -0.07, 0], order: 3, cast: false });
       // the cut face of the lake, from its surface to its bed, redrawn when the level moves
