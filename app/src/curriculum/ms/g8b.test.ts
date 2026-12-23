@@ -74,3 +74,75 @@ describe("8B-1 The Energy Launcher — the models", () => {
     r.rows.forEach((q: Row) => expect(Math.abs(q.total - r.E0)).toBeLessThan(r.E0 * 0.001));
   });
 });
+
+describe("8B-2 Where the Energy Goes — the models", () => {
+  const M = engine.InsightLab.models["g8b-energy-goes"] as unknown as Record<string, Fn>;
+  const near = (a: number, b: number, share: number) => expect(Math.abs(a / b - 1)).toBeLessThan(share);
+  const adds = (run: { rows: Row[]; E0: number }, stores: string[]) =>
+    run.rows.forEach((q) => expect(Math.abs(stores.reduce((t, k) => t + q[k], 0) - run.E0)).toBeLessThan(run.E0 * 0.01));
+
+  it("never cancels opposite motions: 2 J and 2 J become 4 J of warmth, bent metal and sound", () => {
+    const r = M.converted({});
+    near(r.E0, 4, 1e-9); near(r.gone, 4, 0.001); near(r.dT, 1.6, 0.05);
+    adds(r, ["KE", "warm", "bent", "sound"]);
+    adds(M.converted({ v1: 3, v2: 1, m1: 2 }), ["KE", "warm", "bent", "sound"]);
+  });
+
+  it("holds the energy in the spring at the frozen instant, but not in the tin", () => {
+    const s = M.elastic({ kind: "spring" }), t = M.elastic({ kind: "tin" });
+    expect(Math.abs(s.mid.KE)).toBeLessThan(1e-3); expect(Math.abs(t.mid.KE)).toBeLessThan(1e-3);
+    near(s.mid.spring, 1.8, 0.02); expect(t.mid.spring).toBeLessThan(0.05);
+    [s, t].forEach((r) => adds(r, ["KE", "spring", "warm", "bent", "sound"]));
+    expect(M.elastic({ kind: "spring", v: 3 }).clank).toBe(true);
+  });
+
+  it("matches the measured 35 mph wall test: about 95 ms on the wall and 2.4 % in the roll back (NHTSA)", () => {
+    const r = M.crash({});
+    near(r.E0, 147e3, 0.01); near(r.tEnd, 0.093, 0.1); near(r.roll, 0.024, 0.15);
+    expect(r.metal).toBeGreaterThan(0.96); expect(r.wall).toBeLessThan(0.001);
+    near(M.crash({ mph: 17.5 }).E0, r.E0 / 4, 1e-6);
+    adds(r, ["KE", "warm", "bent", "spring", "sound"]);
+  });
+
+  it("passes the bicycle-helmet limit of 300 times its weight only with the middle foam", () => {
+    const [a, b, c] = ["soft", "middle", "hard"].map((foam) => M.safety({ foam }));
+    expect([a.pass, b.pass, c.pass]).toEqual([false, true, false]);
+    near(a.E0, 98.1, 0.001); near(b.E0, a.E0, 1e-9); near(b.v, 6.26, 0.01);
+    expect(M.safety({ T: 0 }).pass).toBe(false);
+    adds(b, ["KE", "warm", "bent", "spring"]);
+  });
+
+  it("reproduces Joule 1850: 20 falls of 26 kg through 1.6 m warm 6 kg of water by about 0.31 °C", () => {
+    const r = M.conserved({}), bare = M.conserved({ wrapped: false });
+    near(r.dT, 0.31, 0.02); expect(r.found).toBeGreaterThan(0.98); near(bare.found, 0.92, 0.02);
+    near(M.conserved({ M: 26, falls: 10 }).dT * 2, r.dT, 0.03);
+    adds(bare, ["weights", "swirl", "water", "can", "air"]);
+  });
+
+  it("bounces a tennis ball inside the ITF rule: 254 cm back to 135–147 cm, the same share every time", () => {
+    const r = M.bounce({});
+    expect(r.tops[1]).toBeGreaterThan(1.35); expect(r.tops[1]).toBeLessThan(1.47);
+    near(r.tops[2] / r.tops[1], r.tops[1] / r.tops[0], 1e-9);
+    adds(r, ["PE", "KE", "warm"]);
+  });
+
+  it("lifts the twin block by the product of the shares, whatever the order, and refuses joints that do not fit", () => {
+    const r = M.multistep({ links: ["gear", "gen", "motor"] });
+    near(r.top, 5.76, 0.001); near(M.multistep({ links: ["gen", "motor", "gear"] }).top, r.top, 1e-9);
+    expect(M.multistep({ links: ["gen", "gear"] }).works).toBe(false);
+  });
+
+  it("keeps all 9,000 J in a sealed room while the lamp goes out", () => {
+    const r = M.dissipation({});
+    near(r.E0, 9000, 0.02); near(r.inRoom, 1, 1e-6); expect(r.tDark).toBeGreaterThan(60); near(r.dTair, 0.15, 0.05);
+    expect(M.dissipation({ disc: 1 }).lit).toBe(false); expect(M.dissipation({ open: true }).inRoom).toBeLessThan(0.5);
+    adds(r, ["KE", "disc", "air", "street"]);
+  });
+
+  it("stops the over-balanced wheel with every bearing, and gives back exactly what was put in", () => {
+    const [a, b, c] = ["plain", "ball", "magnetic"].map((bearing) => M.claim({ bearing, air: bearing !== "magnetic" }));
+    expect(a.turns).toBeLessThan(b.turns); expect(b.turns).toBeLessThan(c.turns); expect(c.turns).toBeLessThan(500);
+    [a, b, c].forEach((r) => near(r.warm, 10, 0.01));
+    expect(M.bird({ bell: 10 }).tStop).toBeGreaterThan(0); expect(M.bird({}).tStop).toBeNull();
+  });
+});

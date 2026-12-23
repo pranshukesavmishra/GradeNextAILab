@@ -18,4 +18,19 @@ export const LABS_8B: MsLab[] = [
       { value: "tradeoff", label: "The bungee sandbag", teaches: ["B2.5"] },
     ],
   },
+  {
+    id: "g8b-energy-goes", grade: 8, unit: "B", topics: ["B3", "B4"], subject: "physics",
+    name: "Where the Energy Goes — Collisions and Conservation",
+    setups: [
+      { value: "converted", label: "They hit, and stopped", teaches: ["B3.1"] },
+      { value: "elastic", label: "Bouncy against squashy", teaches: ["B3.2", "B3.5"] },
+      { value: "crash", label: "A car meets a wall", teaches: ["B3.3"] },
+      { value: "safety", label: "What a helmet does", teaches: ["B3.4"] },
+      { value: "conserved", label: "Can falling warm water?", teaches: ["B4.1"] },
+      { value: "bounce", label: "How high is the next bounce?", teaches: ["B4.4"] },
+      { value: "multistep", label: "A chain of machines", teaches: ["B4.2"] },
+      { value: "dissipation", label: "Still here, but no use", teaches: ["B4.3"] },
+      { value: "claim", label: "“It runs for ever”", teaches: ["B4.5"] },
+    ],
+  },
 ];
