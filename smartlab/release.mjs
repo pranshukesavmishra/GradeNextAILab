@@ -29,10 +29,12 @@ for (const [code, h] of Object.entries(held)) {
   /* the tests: whatever speaks of a held lab goes, and the live lab's own tests come back */
   let T = fs.readFileSync(tests, 'utf8'); for (const b of blocks(T).reverse()) if (b.title.includes(code)) T = T.slice(0, b.a) + T.slice(b.b);
   if (was) for (const b of blocks(show(live, tests) || '')) if (b.title.includes(code) && !T.includes(b.title)) T = T.trimEnd() + '\n\n' + b.text; 
-  T = tidy(T); fs.writeFileSync(tests, T); touched.add(tests);
+  if (!blocks(T).length) { fs.writeFileSync(tests, ''); touched.add(tests); }      // nothing of this unit is out yet: its test file goes at the end
+  else { T = tidy(T); fs.writeFileSync(tests, T); touched.add(tests); }
   console.log(code + '  ' + h.id + (was ? '  held: the live version stays' : '  held: not on the site yet'));
 }
 /* every script in smartlab/ is shipped to students: one that no page loads is a draft that strayed in */
 const js = fs.readdirSync('smartlab').filter(f => f.endsWith('.js')), code = Object.fromEntries(js.map(f => [f, fs.readFileSync('smartlab/' + f, 'utf8')])), stray = js.filter(f => !html.includes('"' + f + '"') && !js.some(k => k !== f && code[k].includes(f))); if (stray.length) throw new Error('no page loads ' + stray.join(', '));
-fs.writeFileSync('smartlab/index.html', html); git('add', '--', ...touched);
+fs.writeFileSync('smartlab/index.html', html); for (const f of touched) if (f.endsWith('.test.ts') && fs.existsSync(f) && !fs.readFileSync(f, 'utf8').trim()) fs.unlinkSync(f);
+git('add', '--', ...touched);
 console.log('\nlabs that change on the live site:\n' + git('diff', '--cached', '--stat', live, '--', 'smartlab/sims-*'));

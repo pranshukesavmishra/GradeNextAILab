@@ -11,7 +11,7 @@ await Promise.all(Array.from({ length: 4 }, async () => {
     p.on('pageerror', e => errs.push(e.message)); p.on('response', r => { const u = new URL(r.url()); if (u.host.startsWith('localhost')) { if (r.status() >= 400) errs.push(r.status() + ' ' + u.pathname); if (u.pathname.endsWith('.js')) got.add(path.basename(u.pathname)); } });
     await p.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
     await p.goto(base + '#' + d.id, { waitUntil: 'domcontentloaded', timeout: 240000 }); const ok = await p.waitForFunction(id => window.__R && window.__R.def && window.__R.def.id === id && window.__R.stage && window.__R.stage.w > 1, d.id, { timeout: 120000 }).then(() => true, () => false);
-    await p.waitForTimeout(400); if (!ok) errs.push('did not open'); { const extra = /* art-earth.js fetches its own map data */  [...got].filter(f => f !== 'lab-core.js' && f !== 'data-earth.js' && !d.lazy.includes(f)), miss = d.lazy.filter(f => !got.has(f)); if (extra.length || miss.length) errs.push('extra ' + extra + ' missing ' + miss); }
+    await p.waitForTimeout(400); if (!ok) errs.push('did not open'); { const extra = /* art files fetch their own map data (data-*.js) */  [...got].filter(f => f !== 'lab-core.js' && !/^data-.*\.js$/.test(f) && !d.lazy.includes(f)), miss = d.lazy.filter(f => !got.has(f)); if (extra.length || miss.length) errs.push('extra ' + extra + ' missing ' + miss); }
     if (errs.length) bad.push(d.id + ': ' + [...new Set(errs)].join(' | ')); await p.close();
   }
 }));
