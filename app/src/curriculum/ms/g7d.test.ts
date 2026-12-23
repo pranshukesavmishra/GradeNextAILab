@@ -330,6 +330,18 @@ describe("7D-5 Disruption and Succession — the models", () => {
     expect(M.timAnswer({ steps: 10, year: 2017.6 })).toBe("before");
     expect(M.timAfter({ steps: 10, year: 2017.6 }).kinds).toBeLessThan(33);
   });
+  it("no answer is there only to be wrong, and the two tests decide what the sources let them decide", () => {
+    const all = (setup: string, sets: Any[]) => sets.map((o) => M.PREDICT[setup].answer({ p: p({ setup, ...o }) }));
+    const wild = { wood: 1, damp: 0.05, wind: 34 };
+    expect(all("physical", [{ fire: false }, { ...wild }, { ...wild, dir: 180 }, {}])).toEqual(["none", "thousands", "huge", "huge"]);
+    expect(M.phyAfter({ ...wild, dir: 0, fire: true }, 1).giants).toBeLessThan(3);
+    expect(M.phyAfter({ ...wild, dir: 180, fire: true }, 1).giants).toBe(12);
+    expect(all("biological", [{ live: false, act: 1960 }, { tool: "none", season: "dry" }, { live: false, act: 1975 }, {}])).toEqual(["same", "twice", "ten", "forty"]);
+    expect(all("succession", [{ sea: false, wind2: false, birds: false }, { birds: false }, {}])).toEqual(["none", "few", "many"]);
+    const two = (island: string, e1: string, e2: string) => M.PREDICT.argue.answer({ p: p({ setup: "argue", island, e1, e2 }) });
+    expect([two("cruz", "count", "newcomer"), two("cruz", "count", "blood"), two("cruz", "blood", "food"), two("cruz", "carcass", "blood")]).toEqual(["three", "three", "two", "one"]);
+    expect([two("catalina", "count", "food"), two("catalina", "count", "newcomer"), two("catalina", "count", "blood"), two("catalina", "carcass", "food")]).toEqual(["three", "two", "one", "one"]);
+  });
   it("every prediction has its answer among the options, at the ends of the controls", () => {
     const val = (f: Any, S: Any) => (typeof f === "function" ? f(S) : f), sets: Any[] = [];
     [0, 0.6, 1].forEach((wood) => [0, 0.5, 1].forEach((damp) => [0, 20, 40].forEach((wind) => [0, 180].forEach((dir) => [true, false].forEach((fire) => sets.push({ wood, damp, wind, dir, fire }))))));
