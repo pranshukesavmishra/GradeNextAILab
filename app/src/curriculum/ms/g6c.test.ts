@@ -6,61 +6,10 @@ type Row = Record<string, number>;
 
 describe("6C-1 The Energy Chain Bench — the models", () => {
   const M = engine.InsightLab.models["g6c-energy-chain"] as unknown as {
-    cartRun: (o: P) => { rows: Row[]; gates: { v: number; dt: number }[]; E0: number; dent: number; peaks: { z: number }[] };
-    chainRun: (o: P) => { rows: { Ein: number; Ebat: number; PE: number; light: number; Q: Row }[]; overall: number };
     kettleRun: (o: P) => { t: number; ideal: number; eff: number };
     bikeRun: (o: P) => { KE0: number; Qb: number; Qa: number; Qr: number; dT: number };
     phoneRun: (o: P) => { Ein: number; Es: number; Qc: number; Qcab: number; Qb: number };
-    equivalents: (E: number, m: number) => Row;
   };
-  const total = (r: Row) => r.KE + r.PE + r.Esp + r.Q;
-
-  it("launches ½kx² = 0.50 J (400 N/m, 5 cm) into a 0.5 kg cart at √(2E/m) = 1.41 m/s, less the rolling losses", () => {
-    const R = M.cartRun({ kind: "flat", len: 1.8, m: 0.5, mu: 0.0004, k: 400, x0: 0.05, gates: [0.7, 1.0], flag: 0.05, tEnd: 3 });
-    expect(R.E0).toBeCloseTo(0.5, 9);
-    expect(R.gates[0].v).toBeGreaterThan(1.40);
-    expect(R.gates[0].v).toBeLessThan(Math.sqrt(2));
-  });
-
-  it("gives v = √(2gh) at the foot of a ramp whatever the mass: 2.43 m/s from 0.30 m on Earth, 0.986 m/s on the Moon", () => {
-    const run = (m: number, g: number) => {
-      const o = { kind: "ramp", h: 0.3, ang: 30, flat: 1.0, m, g, mu: 0.0004 };
-      const len = M.cartRun({ ...o, tEnd: 0.01 }) as unknown as { pr: { len: number } };
-      return M.cartRun({ ...o, gates: [len.pr.len - 1.0 + 0.2], flag: 0.05, tEnd: 3 }).gates[0].v;
-    };
-    expect(run(0.5, 9.81) / Math.sqrt(2 * 9.81 * 0.3)).toBeGreaterThan(0.99);
-    expect(Math.abs(run(2.0, 9.81) - run(0.5, 9.81))).toBeLessThan(0.01);
-    expect(run(0.5, 1.62) / 0.986).toBeGreaterThan(0.99);
-    expect(run(0.5, 1.62) / 0.986).toBeLessThan(1.0);
-  });
-
-  it("keeps the ledger KE + PE + spring + thermal equal to the start, to a part in ten thousand, in every case", () => {
-    const cases: P[] = [
-      { kind: "flat", len: 1.8, m: 0.5, mu: 0.004, k: 400, x0: 0.05, gates: [0.7, 1.0], flag: 0.05, clay: 1.55, tEnd: 5 },
-      { kind: "valley", H: 0.45, ang: 30, m: 0.5, mu: 0.035, sail: 0.04, brake: 0, s0: 0.2, tEnd: 30 },
-      { kind: "valley", H: 0.45, ang: 30, m: 1.0, mu: 0.004, sail: 0, brake: 0.6, s0: 0.2, tEnd: 30 },
-    ];
-    cases.forEach((o) => {
-      const R = M.cartRun(o);
-      R.rows.filter((_, i) => i % 50 === 0).forEach((r) => expect(Math.abs(total(r) - R.E0) / R.E0).toBeLessThan(1e-3));
-    });
-  });
-
-  it("loses height every swing in the valley, faster on a rougher track", () => {
-    const peaks = (mu: number) => M.cartRun({ kind: "valley", H: 0.45, ang: 30, m: 0.5, mu, s0: 0.2, tEnd: 30 }).peaks.map((q) => q.z);
-    const alu = peaks(0.004), felt = peaks(0.035);
-    for (let i = 1; i < 5; i++) expect(alu[i]).toBeLessThan(alu[i - 1]);
-    expect(felt[0]).toBeLessThan(alu[0]);
-  });
-
-  it("multiplies the chain's efficiencies: 21 × 95 × 78 × 90 × 90 × 78 × 35 % = 3.44 %, and the ledger balances", () => {
-    const C = M.chainRun({ G: 1000, tilt: 0, panel: "mono", batt: "liion", motor: "coreless", lamp: "led", m: 0.5, h: 0.5, tEnd: 90 });
-    expect(C.overall).toBeCloseTo(0.21 * 0.95 * 0.78 * 0.9 * 0.9 * 0.78 * 0.35, 9);
-    const r = C.rows[C.rows.length - 1], heat = Object.values(r.Q).reduce((u, v) => u + v, 0);
-    expect(r.Ein).toBeCloseTo(1000 * 0.05 * 90, 0);
-    expect(Math.abs(r.Ebat + r.PE + r.light + heat - r.Ein) / r.Ein).toBeLessThan(1e-3);
-  });
-
   it("boils 1 L from 20 °C at 2 kW in about 3 minutes against mcΔT/P = 167 s", () => {
     const K = M.kettleRun({ P: 2000, V: 1, T0: 20, lid: true });
     expect(K.ideal).toBeCloseTo((4186 * 80) / 2000, 6);
@@ -82,11 +31,99 @@ describe("6C-1 The Energy Chain Bench — the models", () => {
     expect(Math.abs(R.Es + R.Qc + R.Qcab + R.Qb - R.Ein) / R.Ein).toBeLessThan(1e-9);
   });
 
-  it("shows one joule as 1.02 m of lift for an apple, 4.47 m/s, and 2.39 mK in 100 mL of water", () => {
-    const Q = M.equivalents(1, 0.1);
-    expect(Q.lift).toBeCloseTo(1 / 0.981, 6);
-    expect(Q.speed).toBeCloseTo(Math.sqrt(20), 6);
-    expect(Q.warm).toBeCloseTo(1 / 418.6, 8);
+  // the models of the rebuild (stage 2): the hand crank, the pile-driver and the heavy ball
+  const N = engine.InsightLab.models["g6c-energy-chain"] as unknown as {
+    DEVS: Record<string, unknown>; crankRun: (d: string, turns: number) => Record<string, number>;
+    pileRun: (o: P) => { E: number; d: number; v: number }; ballRun: (o: P) => { rows: Row[]; turns: { t: number; x: number }[]; E0: number; plateT: number };
+  };
+
+  it("accounts for every joule of the hand crank: put to use or gone as warmth, and never gives back more than was stored", () => {
+    Object.keys(N.DEVS).forEach((d) => [1, 20, 60].forEach((n) => { const r = N.crankRun(d, n); expect(r.use + r.warm).toBeCloseTo(r.E, 9); expect(r.back).toBeLessThanOrEqual(r.use); expect(r.warm).toBeGreaterThan(0); }));
+    expect(N.crankRun("lift", 20).rise).toBeCloseTo(0.285, 3);                           // 14 J raises 5 kg by 0.285 m
+    expect(N.crankRun("lamp", 20).back).toBe(0); expect(N.crankRun("cell", 20).back).toBeCloseTo(40 * 0.7 * 0.9 * 0.9 * 0.7, 0);      // out through the generator, in and out of the battery, back through the motor
+  });
+
+  it("drives the nail twice as far from twice the height or with twice the weight, and four times as far from twice the stretch", () => {
+    const d = (o: P) => N.pileRun({ m: 1, h: 0.2, ...o }).d;
+    expect(d({ h: 0.4 }) / d({})).toBeCloseTo(2, 6); expect(d({ m: 2 }) / d({})).toBeCloseTo(2.08, 2);
+    const b = d({ way: "band", x: 0.2 }) / d({ way: "band", x: 0.1 }); expect(b).toBeGreaterThan(3.9); expect(b).toBeLessThan(4);      // the 100 g striker's own fall is counted: 4 % at 5 cm, 2 % at 10 cm
+    [0.1, 0.6].forEach((h) => [0.5, 2].forEach((m) => { const r = N.pileRun({ m, h }); expect(r.d).toBeGreaterThan(0); expect(r.d).toBeLessThan(0.075); }));
+  });
+
+  it("brings the bowling ball back about 2 mm short of the glass, never beyond; a push of 0.3 m/s sends it 9.5 mm too far", () => {
+    const back = (o: P) => { const R = N.ballRun({ x0: 0.6, tEnd: 3, ...o }); return (R.turns[1].x + 0.6) * 1000; };
+    expect(back({})).toBeGreaterThan(1); expect(back({})).toBeLessThan(2.5);
+    expect(back({ push: 0.3 })).toBeCloseTo(-9.5, 0);       // v²/2g = 4.6 mm higher, ÷ tan 22° = 11.3 mm further, less what the air takes
+    expect(back({ sail: 0.03 })).toBeGreaterThan(4);
+    for (const x0 of [0.2, 0.8]) for (const sail of [0, 0.09]) for (const brake of [0, 6]) expect(back({ sail, brake, x0 }) + (x0 - 0.6) * 1000).toBeGreaterThan(0);
+    expect(N.ballRun({ x0: 0.6, tEnd: 3 }).turns[1].t).toBeCloseTo(2 * Math.PI * Math.sqrt(1.6 / 9.81), 0);      // 2.54 s, a little longer for a wide swing
+  });
+
+  it("takes the energy that breaks the glass from the ball, and only when a push carries the ball that far", () => {
+    const run = (o: P) => N.ballRun({ x0: 0.6, tEnd: 30, glass: true, ...o }) as unknown as { rows: Row[]; E0: number; hit: number | null };
+    [{}, { x0: 0.8 }, { push: 0.1 }, { push: 0.2 }, { push: 0.3, sail: 0.09 }].forEach((o) => { const R = run(o); expect(R.hit).toBeNull(); expect(R.rows[R.rows.length - 1].Qg).toBe(0); });
+    const N2 = run({ push: 0.2 }) as unknown as { touch: number; nudge: number }; expect(N2.touch).toBeGreaterThan(2); expect(N2.nudge).toBeGreaterThan(0.001); expect(N2.nudge).toBeLessThan(0.02);
+    [0.3, 0.5].forEach((push) => { const R = run({ push }), end = R.rows[R.rows.length - 1]; expect(R.hit).toBeGreaterThan(2); expect(R.hit).toBeLessThan(3); expect(end.Qg).toBe(0.15); R.rows.forEach((r) => expect(Math.abs((r.KE + r.PE + r.Qa + r.Qb + r.Qp + r.Qg) / R.E0 - 1)).toBeLessThan(1e-3)); });
+  });
+
+  it("warms the charger's case to a temperature a hand can judge, and lets it cool as the charging tapers", () => {
+    const run = (charger: string, W: number) => O.phoneRun({ W, cap: 15, charger }) as unknown as { rows: Row[]; Tpk: number };
+    [["old", 20], ["std", 20], ["std", 25], ["gan", 25], ["gan", 5]].forEach(([c, w]) => { const R = run(c as string, w as number); expect(R.Tpk).toBeGreaterThan(21); expect(R.Tpk).toBeLessThan(65); expect(R.rows[R.rows.length - 1].Tc).toBeLessThan(R.Tpk); });
+  });
+
+  it("keeps the ball's energy account for 30 s with sail, brake and push: movement + height + warmth = the start, within 0.1 %", () => {
+    [{}, { sail: 0.03 }, { brake: 6 }, { push: 0.3 }, { x0: 1, brake: 1.5 }].forEach((o) => { const R = N.ballRun({ x0: 0.6, tEnd: 30, ...o }); R.rows.forEach((r) => expect(Math.abs((r.KE + r.PE + r.Qa + r.Qb + r.Qp) / R.E0 - 1)).toBeLessThan(1e-3)); });
+  });
+
+  // stage 2 audit: each kept or new model at both ends of its sliders
+  const O = engine.InsightLab.models["g6c-energy-chain"] as unknown as {
+    gliderRun: (o: P) => Record<string, number>; nightRun: (o: P) => Record<string, number> & { warm: Row };
+    kettleRun: (o: P) => Record<string, number>; bikeRun: (o: P) => Record<string, number>; phoneRun: (o: P) => Record<string, number>;
+  };
+
+  it("dents the clay in proportion to the glider's mass, and four times as deep at twice the speed (within 4 %)", () => {
+    const d = (m: number, v: number) => O.gliderRun({ m, v }).dent;
+    expect(d(0.6, 1.2) / d(0.3, 1.2)).toBeGreaterThan(1.96); expect(d(0.6, 1.2) / d(0.3, 1.2)).toBeLessThan(2.08);
+    expect(d(0.3, 2.4) / d(0.3, 1.2)).toBeGreaterThan(3.96); expect(d(0.3, 2.4) / d(0.3, 1.2)).toBeLessThan(4.08);
+    [0.2, 0.6].forEach((m) => [0.8, 2.4].forEach((v) => { const r = O.gliderRun({ m, v }); expect(r.KE + r.way).toBeCloseTo(r.KE0, 12); expect(r.way / r.KE0).toBeLessThan(0.06); expect(r.dent).toBeGreaterThan(0.0014); expect(r.dent).toBeLessThan(0.045); }));
+  });
+
+  it("accounts for a day of sunlight link by link, and makes the panel's tilt and every link matter to the lamp", () => {
+    const best = { G: 1000, tilt: 0, panel: "mono", batt: "liion", lamp: "led" }, run = (o: P) => O.nightRun({ ...best, ...o });
+    for (const G of [200, 1000]) for (const tilt of [0, 80]) for (const panel of ["mono", "thin"]) for (const batt of ["liion", "nimh"]) for (const lamp of ["led", "filament"]) {
+      const r = run({ G, tilt, panel, batt, lamp }); expect(r.warm.panel + r.warm.batt + r.warm.lamp + r.spilled + r.light + r.left).toBeCloseTo(r.sun, 9); expect(r.light).toBeLessThan(r.sun);
+    }
+    expect(run({}).lasts).toBeGreaterThan(10); expect(run({ tilt: 60 }).lasts).toBeCloseTo(run({}).lasts / 2, 6);
+    expect(run({ lamp: "filament" }).lasts).toBeLessThan(2); expect(run({ G: 200 }).lasts).toBeLessThan(3);
+  });
+
+  it("closes the accounts of the kettle, the bicycle and the phone at both ends of every slider", () => {
+    for (const P of [1000, 3000]) for (const V of [0.3, 1.7]) for (const lid of [true, false]) { const r = O.kettleRun({ P, V, T0: 5, lid }); expect((r.Ew + r.Eb + r.Eloss + r.Eevap) / r.Ein).toBeCloseTo(1, 3); expect(r.eff).toBeLessThan(1); }
+    for (const m of [50, 110]) for (const v0 of [3, 12]) for (const decel of [1, 6]) for (const brake of ["disc", "rim"]) { const r = O.bikeRun({ m, v0, decel, brake }); expect((r.Qb + r.Qa + r.Qr) / r.KE0).toBeCloseTo(1, 3); expect(r.dT).toBeLessThan(120); }
+    for (const W of [5, 65]) for (const cap of [10, 20]) for (const charger of ["old", "gan"]) { const r = O.phoneRun({ W, cap, charger }); expect((r.Qc + r.Qcab + r.Qb + r.Es) / r.Ein).toBeCloseTo(1, 3); }
+  });
+
+  it("marks every prediction by the same models that draw the result, at both ends of every slider", () => {
+    const Q = engine.InsightLab.models["g6c-energy-chain"] as unknown as { BASE: () => P; PREDICT: Record<string, { answer: (S: { p: P }) => string; options: { v: string }[] | ((S: { p: P }) => { v: string }[]) }> };
+    const ans = (setup: string, o: P) => { const S = { p: { ...Q.BASE(), setup, ...o } }, E = Q.PREDICT[setup], a = E.answer(S), L = typeof E.options === "function" ? E.options(S) : E.options; expect(L.map((q) => q.v)).toContain(a); return a; };
+    expect(["lamp", "buzzer", "fan", "plate"].map((dev) => ans("forms", { dev }))).toEqual(["none", "none", "none", "none"]);
+    expect(["lift", "cell"].map((dev) => ans("forms", { dev }))).toEqual(["some", "some"]);
+    expect([{}, { v: 1.2, m: 0.6 }, { v: 1.2 }, { v: 0.8, m: 0.2 }, { v: 1.2, m: 0.4 }, { v: 2.0 }].map((o) => ans("kinetic", o))).toEqual(["four", "two", "same", "less", "half", "three"]);
+    expect([{}, { g: "moon" }, { h: 0.5, w: 2 }, { h: 0.3 }, { way: "band", x: 0.1 }].map((o) => ans("potential", o))).toEqual(["two", "less", "four", "half", "two"]);
+    expect([ans("chain", {}), ans("chain", { tilt: 20 }), ans("chain", { tilt: 25 }), ans("chain", { lamp: "filament", tilt: 0 })]).toEqual(["late", "yes", "late", "early"]);
+    expect([ans("conserve", {}), ans("conserve", { push: 0.3 }), ans("conserve", { mag: "strong" }), ans("conserve", { push: 0.1 }), ans("conserve", { push: 0.2 })]).toEqual(["just", "hit", "short", "just", "bump"]);
+    for (const x0 of [0.2, 0.8]) for (const push of [0, 0.5]) for (const sail of ["none", "big"]) ans("conserve", { x0, push, sail });
+    for (const bm of [50, 110]) for (const bv of [3, 12]) for (const decel of [1, 6]) expect(ans("everyday", { bm, bv, decel })).toBe("brake");
+    expect([ans("everyday", { device: "kettle" }), ans("everyday", { device: "phone" }), ans("everyday", { device: "phone", charger: "old" })]).toEqual(["most", "most", "half"]);
+  });
+
+  it("lets every choice that brings other controls rebuild the control deck", () => {
+    const def = (engine.__REG as unknown as { id: string; params: P; controls: { when?: (S: { p: P }) => boolean; items: { key: string; type?: string; rebuild?: boolean; options?: { value: string }[]; when?: (S: { p: P }) => boolean }[] }[] }[]).find((d) => d.id === "g6c-energy-chain")!;
+    const shown = (p: P) => def.controls.flatMap((c) => (c.when && !c.when({ p }) ? [] : c.items.filter((t) => !t.when || t.when({ p })).map((t) => t.key))).join();
+    const items = def.controls.flatMap((c) => c.items), setups = items[0].options!.map((o) => o.value), changing = new Set<string>();
+    setups.forEach((setup) => ["bike", "kettle", "phone"].forEach((device) => items.slice(1).filter((t) => t.options).forEach((t) => { const k = t.options!.map((o) => shown({ ...def.params, setup, device, [t.key]: o.value })); if (new Set(k).size > 1) changing.add(t.key); })));
+    expect([...changing].sort()).toEqual(["charger", "device", "way"]);
+    changing.forEach((k) => expect(items.find((t) => t.key === k)!.rebuild).toBe(true));
   });
 });
 
