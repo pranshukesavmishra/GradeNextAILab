@@ -362,7 +362,7 @@
   /* ============================================================
      THE STAGE
      ============================================================ */
-  const kit = () => window.KITMS, X3 = () => window.A3_8E, U = () => window.A3_8E.ui, UP = [PI / 2, 0, 0], NAR = g => g.w < 640, G3 = () => window.GL3;
+  const kit = () => window.KITMS, X3 = () => window.A3_8E, U = () => window.A3_8E.ui, UP = [PI / 2, 0, 0], NAR = g => g.w < 740, G3 = () => window.GL3;
   const KM = 1 / 75, SCL = { e: .21 };                                                  // 1 unit = 75 million km
 
   /* ---------- 1 ---------- */

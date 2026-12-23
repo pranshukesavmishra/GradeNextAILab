@@ -237,7 +237,7 @@
   /* ---------------- the page furniture the space labs share ----------------
      u = A3.ui: split(g) → two rectangles (a big view, a window column); window(S, g, scene, rect, cam); frame(…); lcd(…); note(…) what is not to scale */
   A3.ui = (() => {
-    const HD = () => window.KITMS.HDR, nar = g => g.w < 640, u = { nar };
+    const HD = () => window.KITMS.HDR, nar = g => g.w < 740, u = { nar };
     u.scene = (S, k, b, o) => { const s = window.GL3.scene(S, k, b, o); if (s) s.o = o; return s; };
     u.split = (g, f, fn) => { f = f || .62; fn = fn || .56; return nar(g) ? { a: { x: 0, y: 0, w: g.w, h: Math.round(g.h * fn) }, b: { x: 6, y: Math.round(g.h * fn) + 3, w: g.w - 12, h: g.h - Math.round(g.h * fn) - 35 } } : { a: { x: 0, y: 0, w: Math.round(g.w * f), h: g.h }, b: { x: Math.round(g.w * f) + 6, y: HD() + 8, w: g.w - Math.round(g.w * f) - 16, h: g.h - HD() - 48 } }; };
     u.window = (S, g, sc, r, cam, bg) => { const c = g.ctx, m = S._gl3; c.save(); c.beginPath(); c.roundRect(r.x, r.y, r.w, r.h, 8); c.clip(); window.GL3.draw(g, S, sc, { rect: r, cam, bg: bg || '#05070D' }); c.restore(); S._gl3 = m; };

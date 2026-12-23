@@ -86,10 +86,10 @@ describe("8E-1 The Earth–Moon–Sun Orrery — the models", () => {
     const play = (s: number) => { for (let t = 0; t < s; t += 0.05) def.step(S, 0.05); };
     def.setup(S);
     play(20);
-    expect(Object.keys(S.stamp)).toEqual(["0"]);
+    expect(Object.keys(S.stamp)).toEqual([]);                // nothing flies before the first tap
     S.p.month = 5;
     play(3);
-    expect(Object.keys(S.stamp)).toHaveLength(2);
+    expect(Object.keys(S.stamp)).toEqual(["4"]);
     expect(def.predict.notmonthly.done(S)).toBe(false);
     S.rest = true;
     play(12);
@@ -159,11 +159,27 @@ describe("8E-1 The Earth–Moon–Sun Orrery — the models", () => {
     def.setup(S);
     play(4);
     expect(def.predict.phases.done(S)).toBe(false);
-    Object.assign(S.p, { place: 176.5, height: 0 });
+    Object.assign(S.p, { place: 176.5, height: 0, pre: 1 });
     def.setup(S);
     expect(def.predict.phases.answer(S)).toBe("bite");
     play(4);
     expect(def.predict.phases.done(S)).toBe(true);
+    def.setup(S);                                            // Reset, or coming back to the tab, leaves the shadow and its question
+    expect(S.shq).toBe(false);
+    expect(def.predict.phases.answer(S)).toBe("quarter");
+  });
+
+  it("keeps the photographs already hung when the student tries the shadow and comes back", () => {
+    const def = engine.__REG.find(d => d.id === "g8e-orrery") as Any, S: Any = { p: { ...def.params, setup: "phases", photo: "half", place: 90 } };
+    const play = (s: number) => { for (let t = 0; t < s; t += 0.05) def.step(S, 0.05); };
+    def.setup(S);
+    play(3);
+    S.p.place = 47;
+    play(3);
+    Object.assign(S.p, { place: 176, height: 0, photo: "gib", pre: 1 });
+    def.setup(S);
+    def.setup(S);
+    expect(Object.keys(S.hung).sort()).toEqual(["cres", "half"]);
   });
 
   it("moves the Moon live after a run: the clock holds at the darkest minute, the ring closes, and the question asked stays the same", () => {

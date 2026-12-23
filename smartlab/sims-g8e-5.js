@@ -496,7 +496,7 @@
   /* ============================================================
      THE STAGE
      ============================================================ */
-  const kit = () => window.KITMS, X3 = () => window.A3_8E, U = () => window.A3_8E.ui, NAR = g => g.w < 640, G3 = () => window.GL3, PIN = () => !!(window.__FX && window.__FX.pin);
+  const kit = () => window.KITMS, X3 = () => window.A3_8E, U = () => window.A3_8E.ui, NAR = g => g.w < 740, G3 = () => window.GL3, PIN = () => !!(window.__FX && window.__FX.pin);
   function dials(S, g, b, rows, btns, h0) {
     const u = U(), nar = NAR(g), n = rows.length + (btns ? 1 : 0), cw = nar ? Math.round(b.w * .42) : 0, bt = (x, y, w, h) => { const k = btns.length, w1 = (w - (k - 1) * 5) / k; btns.forEach((q, i) => button(S, g, x + i * (w1 + 5), y, w1, h, q)); }; let vw;
     if (nar) { const h = (b.h - (n - 1) * 3) / n; rows.forEach((r, i) => u.lcd(g, b.x + b.w - cw, b.y + i * (h + 3), cw, h, r[0], r[1], r[2])); if (btns) bt(b.x + b.w - cw, b.y + (n - 1) * (h + 3), cw, h); vw = { x: b.x, y: b.y, w: b.w - cw - 5, h: b.h }; }
