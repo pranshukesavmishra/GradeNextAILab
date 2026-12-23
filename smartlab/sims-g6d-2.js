@@ -290,7 +290,7 @@
   const sig = (v, n) => { if (!isFinite(v)) return '∞'; if (v === 0) return '0'; const d = Math.max(0, (n || 3) - 1 - Math.floor(Math.log10(Math.abs(v)))); return fmtN(v, Math.min(d, 7)); };
   const T1 = v => (v < -0.05 ? '−' : '') + Math.abs(v).toFixed(0) + ' °C', hPa = v => (v >= 100 ? v.toFixed(0) : v >= 1 ? v.toFixed(1) : sig(v, 2)) + ' hPa';
   const since = s => s < 90 ? s.toFixed(0) + ' s' : s < 5400 ? (s / 60).toFixed(0) + ' min' : (s / 3600).toFixed(1) + ' hours';
-  const BG = '#141A24', hsh = (i, k) => window.A3.hash(i, k, 177);
+  const BG = '#141A24', hsh = (i, k) => window.A3_6D.hash(i, k, 177);
   /* the layers a student has measured far enough to name: a boundary is found once the probe is 2 km past the turn */
   function found(S) { const b = boundaries(S.C); return b.filter(q => S.top >= q.z + 1 && q.z < TOPZ); }
 
@@ -302,7 +302,7 @@
   const NAMES = { iron: 'damp iron wool', soda: 'soda lime', candle: 'a lit candle' };
   const jz = v => JAR.z0 + JAR.h * 0.93 * v;                       // the water's height in the jar when v (0…1) of its air has gone
   function drawComposition(S, g) {
-    const p = S.p, K0 = kit(), G = window.GL3, A = window.A3, J = jarOf(p, S.tj), n0 = countsOf(air0(p).x, 100), n1 = countsOf(J.x, 100 * J.n);
+    const p = S.p, K0 = kit(), G = window.GL3, A = window.A3_6D, J = jarOf(p, S.tj), n0 = countsOf(air0(p).x, 100), n1 = countsOf(J.x, 100 * J.n);
     const nar = g.w < K0.NARROW, sc = G.scene(S, 'jar' + p.absorber + nar, K => {
       const T = K.T; K.lab({ w: 1.5, d: 0.62 }); const jars = [JX, 0.085].map((x, b) => {
         const tub = K.vessel([[0, 0.004], [0.098, 0.004], [0.100, 0.012], [0.100, 0.075]], { at: [x, 0, 0], t: 0.003 }); [0, 1, 2].forEach(i => { const a = i * TAU / 3 + 0.5; K.box([0.016, 0.016, JAR.z0 - 0.006], 'ceramic', { at: [x + Math.cos(a) * JAR.r, Math.sin(a) * JAR.r, JAR.z0 / 2], bevel: 0.002 }); });
@@ -344,7 +344,7 @@
   function tape(K, w, h, o) { const g = K.group(o); K.box([w + 0.03, 0.03, h + 0.03], 'plastic', { in: g, at: [0, 0.018, 0], m: { color: '#1B222C' }, bevel: 0.008 }); const s = K.screen(w, h, { in: g, rot: [Math.PI / 2, 0, 0], px: 384 }); const tri = K.extrude([[0, 0], [-0.055, 0.032], [-0.055, -0.032]], 0.006, 'glow', { in: g, at: [-w / 2 + 0.03, -0.008, 0], rot: [Math.PI / 2, 0, 0], m: { color: '#FFFFFF' }, cast: false }); void tri; g.show = (v, span, key, paint) => s.paint(v.toFixed(3) + key, (x, W, H) => { x.fillStyle = '#0B121B'; x.fillRect(0, 0, W, H); paint(x, u => H / 2 - (u - v) / span * H, W, H); }); return g; }
   const KM = 0.55;                                                // the things that pass by stand this many units apart for each kilometre
   function drawLayers(S, g) {
-    const p = S.p, K0 = kit(), G = window.GL3, A = window.A3, q = S.C.at(S.z), F = found(S);
+    const p = S.p, K0 = kit(), G = window.GL3, A = window.A3_6D, q = S.C.at(S.z), F = found(S);
     const sc = G.scene(S, 'ride', K => {
       const T = K.T, sky = A.skyAt(K, { land: 0.72, cloud: 0.5, el: 40, az: 222 }), field = K.group();
       const land = A.land(K, { in: field, w: 16, d: 16, nx: 80, ny: 80, base: -0.4, h: (u, v) => { const r = Math.hypot(u - 0.5, v - 0.5) * 2; return -0.9 - 0.25 * A.smooth(0.5, 1, r) + 0.10 * (A.fbm(u * 7, v * 7, 3, 7) - 0.5) - 2.5 * A.smooth(-0.95, -1.5, (v - 0.5) * 16); }, tint: (u, v, z, s, n) => { const f = A.fbm(u * 26, v * 26, 3, 9), k = 0.86 + 0.28 * n, c = A.mix3([96, 122, 58], [142, 146, 84], f); return [c[0] * k, c[1] * k, c[2] * k]; }, px: 512, grain: 24 }); void land;
@@ -389,7 +389,7 @@
   /* the mercury as it stands in this tube: tilted far enough, a tube this long is full to its shut end */
   function hgOf(p) { const h = baroOf(baroP(p)).h, c = Math.cos(p.tilt * Math.PI / 180), full = h / c > TUBE; return { h: full ? TUBE * c : h, len: full ? TUBE : h / c, full }; }
   function drawPressure(S, g) {
-    const p = S.p, K0 = kit(), G = window.GL3, A = window.A3, bp = nowP(S), B = baroOf(bp), Fk = flaskOf(bp, S.out), Cn = canOf(bp, S.out), rF = Math.cbrt(3 * p.flask * 1e-6 / (4 * Math.PI));
+    const p = S.p, K0 = kit(), G = window.GL3, A = window.A3_6D, bp = nowP(S), B = baroOf(bp), Fk = flaskOf(bp, S.out), Cn = canOf(bp, S.out), rF = Math.cbrt(3 * p.flask * 1e-6 / (4 * Math.PI));
     const nar = g.w < K0.NARROW, { TX, BX, CX, PX, MX } = PLACE(nar); S.TX = TX; const sc = G.scene(S, ['air', p.flask, nar].join(), K => {
       const T = K.T, sky = A.skyAt(K, { land: 0.85, cloud: 0.4, el: 42, az: 214 }); { const b = K.box([1.86, 0.72, 0.045], 'wood', { at: [0, 0, -0.0225], bevel: 0.006, cast: false }); void b; [[-0.86, -0.3], [0.86, -0.3], [0.86, 0.3], [-0.86, 0.3]].forEach(([x, y]) => K.box([0.05, 0.05, 1.1], 'wood', { at: [x, y, -0.6], bevel: 0.004, cast: false })); }
       const hill = A.land(K, { at: [0, 0, 0], w: 14, d: 14, nx: 90, ny: 90, base: -3, h: (u, v) => { const y = (v - 0.5) * 14, r = Math.hypot((u - 0.5) * 14, y); return -1.12 - 0.9 * A.smooth(1.4, 4.5, r) * (0.6 + 0.8 * A.fbm(u * 8, v * 8, 4, 5)) + 0.05 * (A.fbm(u * 40, v * 40, 3, 6) - 0.5); }, tint: (u, v, z, s, n) => { const k = 0.85 + 0.3 * n, f = A.fbm(u * 60, v * 60, 3, 9), c = A.mix3([118, 122, 84], [150, 142, 126], A.smooth(0.4, 0.65, f)); return [c[0] * k, c[1] * k, c[2] * k]; }, px: 640, grain: 30 }), white = new T.Color('#EEF4FA'), green = new T.Color('#C8DDA6'), rock = new T.Color('#FFFFFF');
@@ -425,7 +425,7 @@
   const ROD = 0.165, DISC = 0.0180, CB = 0.052;                                               // the cylinder's floor above the bench
   const psay = v => (v / 100).toFixed(0);
   function drawPtrho(S, g) {
-    const p = S.p, K0 = kit(), G = window.GL3, A = window.A3, q = S.g, hp = q.V * 1e-6 / SYR.A, v0 = p.v0 * 1e-6 / SYR.A;
+    const p = S.p, K0 = kit(), G = window.GL3, A = window.A3_6D, q = S.g, hp = q.V * 1e-6 / SYR.A, v0 = p.v0 * 1e-6 / SYR.A;
     const nar = g.w < K0.NARROW, sc = G.scene(S, 'piston' + nar, K => {
       const T = K.T; K.lab({ w: 1.4, d: 0.62 });
       // the bath with its heater, the cylinder standing in it, a stand that holds it upright
@@ -454,7 +454,7 @@
   /* ---------- 5 · the balloon: 1 unit is 10 metres ---------- */
   const U10 = 0.1, arrowK = p => { const T = 393.15, ro = atmRho(p, 0), top = p.vol * (ro - atmP(p, 0) / (RD * T)); return Math.min(0.62, 0.86 * Math.cbrt(p.vol / 2800) * 600 / Math.max(top, p.mass * 0.8)); };       // both arrows to one scale, which fits the hottest flight
   function drawRise(S, g) {
-    const p = S.p, K0 = kit(), G = window.GL3, A = window.A3, B = S.B, R0 = balRates(B, p), rb = Math.cbrt(3 * p.vol / (4 * Math.PI)) * U10;
+    const p = S.p, K0 = kit(), G = window.GL3, A = window.A3_6D, B = S.B, R0 = balRates(B, p), rb = Math.cbrt(3 * p.vol / (4 * Math.PI)) * U10;
     const nar = g.w < K0.NARROW, sc = G.scene(S, 'fly' + p.vol + nar, K => {
       const T = K.T, sky = A.skyAt(K, { land: 0.80, cloud: 0.35, el: 26, az: 224 }), field = K.group();
       const land = A.land(K, { in: field, w: 46, d: 46, nx: 110, ny: 110, base: -3, h: (u, v) => { const x = (u - 0.5) * 46, y = (v - 0.5) * 46, r = Math.hypot(x, y); return 1.5 * A.smooth(5, 17, Math.abs(y - 3 - 2 * Math.sin(x * 0.2)) + 0.1 * r) * A.fbm(u * 6 + 3, v * 6, 4, 5) - 1.2 * A.smooth(17, 23, r) - 0.02; }, tint: (u, v, z, s, n) => { const x = u * 46, y = v * 46, k = 0.86 + 0.26 * n, qx = x * 0.32 + 0.4 * A.noise(x * 0.2, y * 0.2, 3), qy = y * 0.45, id = A.hash(Math.floor(qx), Math.floor(qy), 7), e = Math.min(qx % 1, qy % 1, 1 - qx % 1, 1 - qy % 1); let c = id < 0.3 ? [168, 156, 84] : id < 0.6 ? [98, 130, 60] : id < 0.82 ? [128, 146, 74] : [136, 108, 76]; const w = 0.94 + 0.10 * Math.sin((id > 0.5 ? x : y) * 24); c = [c[0] * w, c[1] * w, c[2] * w]; c = A.mix3(c, [58, 84, 44], A.smooth(0.55, 0.62, A.fbm(x * 0.35, y * 0.35, 3, 9))); if (e < 0.018) c = [54, 78, 42]; return [c[0] * k, c[1] * k, c[2] * k]; }, px: 1024, grain: 40 });

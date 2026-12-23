@@ -1,6 +1,6 @@
 /* ============================================================
    A3 · GRADE 6 UNIT D — the scenery and instruments of the weather labs,
-   built on GL3 (docs/GL3_GUIDE.md). window.A3.<name> = (K, o) => object
+   built on GL3 (docs/GL3_GUIDE.md). window.A3_6D.<name> = (K, o) => object
 
    Land and sky
      land      a block of real-looking country: painted from height, slope and
@@ -17,7 +17,7 @@
    ============================================================ */
 (function () {
   'use strict';
-  const A3 = window.A3 = window.A3 || {}, TAU = Math.PI * 2;
+  const A3 = window.A3_6D = window.A3_6D || {}, TAU = Math.PI * 2;
   const clamp = (v, a, b) => v < a ? a : v > b ? b : v, lerp = (a, b, t) => a + (b - a) * t, sm = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
   const hash = (i, j, k) => { let h = Math.imul(i | 0, 374761393) + Math.imul(j | 0, 668265263) + Math.imul((k || 0) | 0, 2147483647 ^ 0x5bd1e995) | 0; h = Math.imul(h ^ h >>> 13, 1274126177); return ((h ^ h >>> 16) >>> 0) / 4294967296; };
   const noise = (x, y, s) => { const i = Math.floor(x), j = Math.floor(y), f = x - i, g = y - j, u = f * f * f * (f * (f * 6 - 15) + 10), v = g * g * g * (g * (g * 6 - 15) + 10); return lerp(lerp(hash(i, j, s), hash(i + 1, j, s), u), lerp(hash(i, j + 1, s), hash(i + 1, j + 1, s), u), v); };
