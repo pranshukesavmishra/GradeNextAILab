@@ -385,10 +385,11 @@
       };
     }, { focus: [0, 0, 0.05], radius: 0.4, frame: [[-wA - 0.040 - (wA - 0.132) * 0.45, -0.11, 0], [wB + 0.040 + (wB - 0.132) * 0.45, 0.04, Math.max(0.115, zb + Math.max(sA, sB) + 0.03)]], refit: true, view: { theta: -1.5, phi: 0.36 } });
     G.draw(g, S, sc, { ir, bg: ir ? '#0B0524' : BG });
-    // the arrow is the answer and the meters are the readings: no label may stand on any of them
+    // the arrow is the answer and the meters are the readings: no label may stand on any of them. The arrow's
+    // place is kept at its longest from the start, so no label has to jump when it appears
     const keepOff = [{ x: 0, y: 0, w: g.w, h: K0.HDR }], off = pts => { const q = pts.map(c => G.at(S, c)), x0 = Math.min(...q.map(c => c.x)) - 3, y0 = Math.min(...q.map(c => c.y)) - 2; keepOff.push({ x: x0, y: y0, w: Math.max(...q.map(c => c.x)) + 3 - x0, h: Math.max(...q.map(c => c.y)) + 2 - y0 }); };
     [[-wA, 0.30], [wB, -0.30]].forEach(([x, a]) => off([[-1, 0], [1, 0], [-1, 1], [1, 1]].map(([i, k]) => [x + i * 0.046 * Math.cos(a), -0.050 + i * 0.046 * Math.sin(a) + k * 0.016, 0.004 + k * 0.056])));
-    if (S.ta >= JOIN && Math.abs(r.q) > 0.05) { const l = 0.012 + 0.078 * clamp(Math.abs(r.q) / 280, 0, 1), za = zb + Math.max(sA, sB) + 0.013; off([[-l, -0.012, za - 0.011], [l, -0.012, za - 0.011], [-l, -0.012, za + 0.011], [l, -0.012, za + 0.011]]); }
+    { const l = 0.012 + 0.078 * clamp(R.rows.reduce((m, q) => Math.max(m, Math.abs(q.q)), 0) / 280, 0, 1), za = zb + Math.max(sA, sB) + 0.013; off([[-l, -0.012, za - 0.011], [l, -0.012, za - 0.011], [-l, -0.012, za + 0.011], [l, -0.012, za + 0.011]]); }
     G.labels(g, S, [{ at: [xA - sA * 0.32 - apart(S), -sA / 2, zb + sA * 0.88], text: MAT[p.matA].name, sub: p.mA + ' kg · ' + r.TA.toFixed(1) + ' °C', side: sA < 0.045 ? -2.1 : 'l' }, { at: [xB + sB * 0.32 + apart(S), -sB / 2, zb + sB * 0.88], text: MAT[p.matB].name, sub: p.mB + ' kg · ' + r.TB.toFixed(1) + ' °C', side: sB < 0.045 ? -1.0 : 'r' }], { avoid: keepOff });
     const hot = r.TA > r.TB ? MAT[p.matA].name : MAT[p.matB].name, cold = r.TA > r.TB ? MAT[p.matB].name : MAT[p.matA].name;
     const P = Math.abs(r.q), gap = Math.abs(r.TA - r.TB), mid = ((r.TA + r.TB) / 2).toFixed(1), tm = metAt(S), after = tm != null && S.ts > tm + 1, rm = after ? rowNear(R.rows, tm) : r, mm = (rm.TA + rm.TB) / 2;
@@ -626,8 +627,11 @@
     G.draw(g, S, sc, { ir, bg: ir ? '#0B0524' : BG });
     const thing = solid ? MAT[p.add].name + ' block' : 'cold water', m0 = R.tEq != null && S.ts > 0 && S.ts >= R.tEq, rE = m0 ? rowNear(R.rows, R.tEq) : r, mT = ((rE.TH + rE.TC) / 2).toFixed(1);
     const held = S.ta < PLACE, gH = (p.mH * 1000).toFixed(0) + ' g of hot water', gC = (p.mC * 1000).toFixed(0) + ' g ' + (solid ? MAT[p.add].name + ' block' : 'cold, in a thin can');
-    if (g.w < 760) G.labels(g, S, [{ at: [0.0, -(held ? rc : solid ? geo.side / 2 : RCAN) * 0.8, z0 + 0.010], text: held ? gH : gC, sub: held ? 'the ' + (solid ? 'block is ' : 'can holds ') + (p.mC * 1000).toFixed(0) + ' g' + (solid ? '' : ' of cold') : 'in ' + gH, side: 'b' }], { avoid: [{ x: 0, y: 0, w: g.w, h: K0.HDR }] });   // the meters name the two waters
-    else G.labels(g, S, [{ at: [-rc * 0.80, -rc * 0.5, z0 + geo.level * 0.45], text: 'hot water, ' + (p.mH * 1000).toFixed(0) + ' g', sub: 'in a ' + (p.cup === 'foam' && S.ta < PLACE + 0.6 ? 'foam cup, lid still off' : CUPS[p.cup].name), side: 'b', colour: '#FFC79A' }, { at: [solid ? geo.side * 0.3 : 0.016, solid ? -geo.side / 2 : -0.022, z0 + liftNow(S) + (solid ? geo.ht : geo.can) * 0.4], text: thing + ', ' + (p.mC * 1000).toFixed(0) + ' g', sub: solid ? null : 'in a thin metal can', side: 'b', colour: '#BFE2FF' }], { avoid: [{ x: 0, y: 0, w: g.w, h: K0.HDR }] });
+    // the can's whole way down is what the student watches: the water, the can and the grains stay uncovered from the start.
+    // Its label steps aside while it is lowered, and comes back once, in its last place
+    const zt = Math.min(h, z0 + Math.max(geo.level, lift0 + (solid ? geo.ht : geo.can))), wq = [0, 1, 2, 3, 4, 5, 6, 7].map(i => G.at(S, [i & 1 ? rc * 0.9 : -rc * 0.9, i & 2 ? rc * 0.9 : -rc * 0.9, i & 4 ? zt : z0])), wx = Math.min(...wq.map(c => c.x)), wy = Math.min(...wq.map(c => c.y)), clear = [{ x: 0, y: 0, w: g.w, h: K0.HDR }, { x: wx, y: wy, w: Math.max(...wq.map(c => c.x)) - wx, h: Math.max(...wq.map(c => c.y)) - wy }];
+    if (g.w < 760) G.labels(g, S, [{ at: [0.0, -(held ? rc : solid ? geo.side / 2 : RCAN) * 0.8, z0 + 0.010], text: held ? gH : gC, sub: held ? 'the ' + (solid ? 'block is ' : 'can holds ') + (p.mC * 1000).toFixed(0) + ' g' + (solid ? '' : ' of cold') : 'in ' + gH, side: 'b' }], { avoid: clear });   // the meters name the two waters
+    else G.labels(g, S, [{ at: [-rc * 0.80, -rc * 0.5, z0 + geo.level * 0.45], text: 'hot water, ' + (p.mH * 1000).toFixed(0) + ' g', sub: 'in a ' + (p.cup === 'foam' && S.ta < PLACE ? 'foam cup, lid still off' : CUPS[p.cup].name), side: 2.2, colour: '#FFC79A' }, S.ta > 0.02 && S.ta < PLACE ? null : { at: [solid ? geo.side * 0.3 : 0.016, solid ? -geo.side / 2 : -0.022, z0 + liftNow(S) + (solid ? geo.ht : geo.can) * 0.4], text: thing + ', ' + (p.mC * 1000).toFixed(0) + ' g', sub: solid ? null : 'in a thin metal can', side: 0.95, colour: '#BFE2FF' }], { avoid: clear });
     K0.header(g, S.ts <= 0 ? (solid ? 'The ' + thing + ' goes in at ' + p.TC + ' °C; the hot water is at ' + p.TH + ' °C' : 'A can of cold water, ' + p.TC + ' °C, goes into hot water at ' + p.TH + ' °C') : m0 ? (S.ts < R.tEq * 1.4 + 15 ? 'They have met, at ' + mT + ' °C: thermal equilibrium' : 'They met at ' + mT + ' °C. Now both ' + (+mT > 20 ? 'cool' : 'warm') + ' together to the room’s 20 °C') : 'The hot water has cooled to ' + r.TH.toFixed(1) + ' °C and the ' + thing + ' has warmed to ' + r.TC.toFixed(1) + ' °C',
       m0 && r.TC > r.TH + 0.25 ? 'after ' + fT(S.ts) + ' · the outer water loses heat to the room first, so a little energy now comes back out of the ' + (solid ? 'block' : 'can') : S.ts <= 0 ? 'one thermometer in each · the clock starts when the ' + (solid ? 'block' : 'can') + ' is in' : 'after ' + fT(S.ts) + ' · the hot water has lost ' + fJ(r.lostH) + ' · the ' + thing + ' has gained ' + fJ(r.gainC) + ' · the room took ' + fJ(r.toRoom) + (ir && solid ? ' · black tape shows the block’s true temperature' : ''));
   }
@@ -704,7 +708,7 @@
       const P = g.Plot({ xmin: 0, xmax: 28, ymin: 0, ymax: Math.max(5, (R.copper.frames[R.copper.frames.length - 1].x - ROD.dip) * 115), pad: { t: Kk.t }, xlabel: 'how well it conducts (steel = 1)', ylabel: 'wax melted (cm)', xfmt: v => v.toFixed(0), yfmt: v => v.toFixed(0) }).frame();
       const rel = k => MAT[k].k / MAT.steel.k; if (S.ts < 45) { P.tag(14, P.cfg.ymax * 0.5, 'fills in as the wax melts', T['text-3'], 'center'); Kk.draw(P); return; }
       P.clip(() => RODS.forEach(k => P.dot(rel(k), x(k), 5.5, ROD_COL[k], '#05080F')));
-      RODS.slice(0, 5).forEach(k => k === 'iron' ? P.tag(rel(k) - 0.5, x(k), 'iron', T['text-2'], 'right', 0) : P.tag(rel(k) + 0.5, x(k), MAT[k].name.replace('stainless ', ''), T['text-2'], 'left', 0)); P.tag(0.6, (x('glass') + x('wood')) / 2, 'glass, wood', T['text-2'], 'left', 0);
+      RODS.slice(0, 5).forEach(k => P.tag(rel(k), x(k), MAT[k].name.replace('stainless ', ''), T['text-2'], k === 'iron' ? 'right' : 'left', 0, 5)); P.tag(0.6, (x('glass') + x('wood')) / 2, 'glass, wood', T['text-2'], 'left', 0);
       Kk.draw(P); return;
     }
     if (p.setup === 'convection') {
@@ -813,7 +817,7 @@
       answer: S => S.p.pos === 'top' ? 'stay' : 'round', done: S => S.p.pos === 'top' ? S.tank.t > 130 : !!S.tank.ev.loop || S.tank.t > 600, why: S => S.p.pos === 'top' ? 'What is warm is lighter, and it is already on top. Nothing pushes it down.' : 'The warmed ' + liq(S.p) + ' is lighter, so cool ' + liq(S.p) + ' slides under it and pushes it up. More keeps rising behind it, so what is on top is pushed across and down, and round it goes.' },
     radiation: { ask: S => S.p.Tw === S.p.Troom ? 'The cube is as warm as the room, ' + S.p.Tw + ' °C, and the black face gives 0.00 mV. What will the white painted face give?' : 'The water is at ' + S.p.Tw + ' °C and the room at ' + S.p.Troom + ' °C. The matt black face gives ' + mvOf(S, 'black') + ' mV. What will the white painted face give?',
       options: S => S.p.Tw === S.p.Troom ? [{ v: 'nil', label: '0.00 mV as well' }, { v: 'more', label: 'A small reading' }, { v: 'lots', label: 'A strong reading' }] : [{ v: 'same', label: 'Nearly the same' }, { v: 'half', label: 'About half' }, { v: 'none', label: 'Almost nothing' }], answer: S => S.p.Tw === S.p.Troom ? 'nil' : 'same',
-      now: 'Turn the cube to its white face: tap the gold ring on its turntable.', done: S => S.seenF.white != null, why: S => S.p.Tw === S.p.Troom ? 'Both faces send out as much as they take in from a room at the same temperature, so nothing is left to measure.' : 'In infrared, white paint is nearly as strong as black. Now try the polished face.' },
+      now: 'Turn the cube to its white face: tap the gold ring on its turntable.', done: S => S.seenF.white != null, why: S => S.p.Tw === S.p.Troom ? 'Both faces send out as much as they take in from a room at the same temperature, so nothing is left to measure.' : 'In infrared, white paint is nearly as strong as black. The colour you see says little about it.' },
     materials: { ask: S => 'Both blocks have been in a ' + S.p.Tr + ' °C room all day. Whose ice cube will melt faster?', options: S => [{ v: S.p.mat1, label: 'On the ' + nm0(S.p.mat1) }, { v: S.p.mat2, label: 'On the ' + nm0(S.p.mat2) }, { v: 'tie', label: 'Both the same' }],
       answer: S => { const R = runOf(S), a = R.a.tMelt || 1e9, b = R.b.tMelt || 1e9, m = Q => Q.rows[Q.rows.length - 1].melted; return a !== b ? (a < b ? S.p.mat1 : S.p.mat2) : m(R.a) > m(R.b) ? S.p.mat1 : S.p.mat2; },
       done: S => { const R = runOf(S); return S.ts >= Math.min(R.a.tMelt || 600, R.b.tMelt || 600); }, why: S => 'The ' + nm0(PREDICT.materials.answer(S)) + ' was no warmer, but it hands its energy to the ice faster. It took energy from your finger faster too, so it felt colder.' },
@@ -923,6 +927,12 @@
         predict: { label: 'melted length', unit: 'cm', tol: 0.06 },
         measure: S => { const f = runOf(S).steel.frames; return (f[f.length - 1].x - ROD.dip) * 100; },
         working: '17.3 ÷ 5 = <b>3.5 cm</b>. The lab’s steel rod reads 3.3 cm: the far end of the copper rod holds in a little extra heat, so copper runs slightly long.' },
+      { source: 'Stretch · beyond MS-PS3-3: an energy sum',
+        q: 'The tank holds 2.7 kg of water, and its heater gives 30 J of energy every second. The current carries the warm water round the tank. If no energy leaks out, by how much does the water warm in 10 minutes, on average? Each kilogram needs 4,186 J to warm by 1 °C.',
+        params: preset({ setup: 'convection' }),
+        predict: { label: 'average rise', unit: '°C', tol: 0.03 },
+        measure: S => S.p.P * 600 / tankStats(S.tank).C,
+        working: 'Energy: 30 × 600 = 18,000 J. The water needs 2.7 × 4,186 = 11,300 J for each degree. 18,000 ÷ 11,300 = <b>1.6 °C</b>. Without a current all of that energy would stay in the water next to the heater, which would become far hotter while the rest stayed cold.' },
       { source: 'NGSS MS-PS3-3 · CAST pattern: analysing data',
         q: 'Leslie’s cube holds water at 90 °C in a 20 °C room. The thermopile, 10 cm away, reads 5.73 mV from the matt black face. White paint sends out 96 % as much infrared as matt black. What does it read from the white face?',
         params: preset({ setup: 'radiation', face: 'white' }),

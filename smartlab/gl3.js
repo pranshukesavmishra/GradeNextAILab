@@ -111,15 +111,16 @@
      lamp — alpha follows the Fresnel term and the highlight instead of being one number */
   function clear(o) {
     const m = new T.MeshPhysicalMaterial(Object.assign({ roughness: 0.04, metalness: 0, transparent: true, depthWrite: false, side: T.DoubleSide, envMapIntensity: 1.25 }, o));
-    const rimK = o.userData && o.userData.rim != null ? o.userData.rim : 0.5;
+    const rim = { value: o.userData && o.userData.rim != null ? o.userData.rim : 0.5 };      // a uniform: every glass and liquid shares one program, whatever its rim
     m.onBeforeCompile = sh => {
-      sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', `
+      sh.uniforms.gl3Rim = rim;
+      sh.fragmentShader = 'uniform float gl3Rim;\n' + sh.fragmentShader.replace('#include <opaque_fragment>', `
         float gl3F = pow(1.0 - abs(dot(normalize(normal), normalize(vViewPosition))), 2.6);
         float gl3S = max(totalSpecular.r, max(totalSpecular.g, totalSpecular.b));
-        diffuseColor.a = clamp(diffuseColor.a + gl3F * ${rimK.toFixed(2)} + min(gl3S, 1.0) * 0.75, 0.0, 1.0);
+        diffuseColor.a = clamp(diffuseColor.a + gl3F * gl3Rim + min(gl3S, 1.0) * 0.75, 0.0, 1.0);
         #include <opaque_fragment>`);
     };
-    m.customProgramCacheKey = () => 'gl3clear' + rimK.toFixed(2);
+    m.customProgramCacheKey = () => 'gl3clear';
     return m;
   }
   const MATS = {
@@ -492,15 +493,23 @@
       ctx.font = '600 ' + fs + 'px "IBM Plex Sans",sans-serif'; const w1 = ctx.measureText(a.l.text).width; let w2 = 0; if (a.l.sub) { ctx.font = '500 ' + (fs - 1.5) + 'px "IBM Plex Sans",sans-serif'; w2 = ctx.measureText(a.l.sub).width; }
       const w = Math.max(w1, w2) + 16, h = a.l.sub ? fs * 2.5 + 7 : fs + 10, cx = r.x + r.w / 2, cy = r.y + r.h / 2;
       const pref = typeof a.l.side === 'number' ? a.l.side : a.l.side ? { l: Math.PI, r: 0, t: -Math.PI / 2, b: Math.PI / 2 }[a.l.side] : Math.atan2(a.q.y - cy, a.q.x - cx);
-      let best = null;                                       // first clear of everything; if that is impossible, over a body but never over a label
-      for (const kept of [soft, []]) { if (best) break; for (const d of [22, 38, 58, 84, 115, 150]) { for (const da of [0, 0.5, -0.5, 1, -1, 1.6, -1.6, 2.3, -2.3, Math.PI]) {
+      /* first clear of everything; if that is impossible, over a body but never over a label. A label holds the place it
+         has for as long as that place is free, and goes to a better one only when that has been free for 2.5 seconds;
+         but it never waits on top of the apparatus when a clear place is free. */
+      const place = (kept, d, da) => {
         const th = pref + da, ex = a.q.x + Math.cos(th) * (d + (a.l.r || 0)), ey = a.q.y + Math.sin(th) * (d + (a.l.r || 0));
         const b = { x: ex - w / 2 + Math.cos(th) * w / 2, y: ey - h / 2 + Math.sin(th) * h / 2, w, h };
-        if (b.x < r.x + 6 || b.x + w > r.x + r.w - 6 || b.y < r.y + 6 || b.y + h > r.y + r.h - 6) continue;
+        if (b.x < r.x + 6 || b.x + w > r.x + r.w - 6 || b.y < r.y + 6 || b.y + h > r.y + r.h - 6) return null;
         const pad = { x: b.x - 4, y: b.y - 3, w: w + 8, h: h + 6 };
-        if (taken.some(t => hit(pad, t)) || kept.some(t => hit(pad, t)) || L.some(z => z !== a && hit(pad, z.dot))) continue;
-        { const tx = clamp(a.q.x, b.x + 6, b.x + w - 6), ty = clamp(a.q.y, b.y, b.y + h), inn = (t, x, y) => x > t.x && x < t.x + t.w && y > t.y && y < t.y + t.h; let cross = false; for (let i = 1; i < 12 && !cross; i++) { const x = a.q.x + (tx - a.q.x) * i / 12, y = a.q.y + (ty - a.q.y) * i / 12; cross = kept.some(t => inn(t, x, y) && !inn(t, a.q.x, a.q.y)) || out.some(o2 => inn(o2[1], x, y)); } if (cross) continue; }   // its pointer may not cross an instrument or a label
-        best = b; break; } if (best) break; } }
+        if (taken.some(t => hit(pad, t)) || kept.some(t => hit(pad, t)) || L.some(z => z !== a && hit(pad, z.dot))) return null;
+        { const tx = clamp(a.q.x, b.x + 6, b.x + w - 6), ty = clamp(a.q.y, b.y, b.y + h), inn = (t, x, y) => x > t.x && x < t.x + t.w && y > t.y && y < t.y + t.h; let cross = false; for (let i = 1; i < 12 && !cross; i++) { const x = a.q.x + (tx - a.q.x) * i / 12, y = a.q.y + (ty - a.q.y) * i / 12; cross = kept.some(t => inn(t, x, y) && !inn(t, a.q.x, a.q.y)) || out.some(o2 => inn(o2[1], x, y)); } if (cross) return null; }   // its pointer may not cross an instrument or a label
+        return b; };
+      if (!S._places || S.t < S._placesT || S._placesCam !== S.cam) S._places = {}; S._placesT = S.t; S._placesCam = S.cam;      // a new run remembers nothing of the last one
+      const mem = S._places, id = [(S.p && S.p.setup) || '', Math.round(r.w), list.indexOf(a.l), String(a.l.text).replace(/[\d.,]+/g, '#')].join('|'), now = performance.now(), had = mem[id] && now - mem[id].seen < 600 ? mem[id] : null;
+      let best = null, m = null;
+      search: for (const k of [0, 1]) for (const d of [22, 38, 58, 84, 115, 150]) for (const da of [0, 0.5, -0.5, 1, -1, 1.6, -1.6, 2.3, -2.3, Math.PI]) { best = place(k ? [] : soft, d, da); if (best) { m = { k, d, da }; break search; } }
+      if (best && had && had.k === m.k && (had.d !== m.d || had.da !== m.da)) { const b = place(had.k ? [] : soft, had.d, had.da), since = had.since || now; if (b && now - since < 2500) { best = b; m = { k: had.k, d: had.d, da: had.da, since }; } }
+      if (m) mem[id] = Object.assign(m, { seen: now });
       if (best) { taken.push(best); out.push([a, best]); }
       else if (g.missed) g.missed.push({ n: g.missed.length + 1, x: a.q.x, y: a.q.y, text: a.l.text, sub: a.l.sub });   // numbered here, named under the stage
     });

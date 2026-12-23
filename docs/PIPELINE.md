@@ -80,6 +80,9 @@ has happened, never a sentence the meters contradict.
   - Work the lab **as a student does**: click every tab, then change a control *after* answering the
     prediction. The guess must stay the student's own words, and the answer must fit the new setting.
   - Every prediction needs an option for "nothing happens / the same" wherever the controls allow it.
+  - No live reading inside `ask`: a value that drifts by 0.01 changes the question and throws the guess away.
+    `now` may be live (it is redrawn when its words change). A verdict once told stays; if a control can change the
+    answer, name that control in `about(S)`.
     Work the answer out from the state, never from the preset.
   - Set both sides **equal**, and set the driver **too weak**: the headline, arrow, bar and meters must agree.
   - A result once reached is never taken back: keep it, then say what follows it.
@@ -122,8 +125,9 @@ make this extraordinary?* — do that, and check again.
 
 **6 · Independent critic.** The builder never grades its own work. Start a fresh agent with the
 prompt in §4, the lab id and the sheet paths — not your opinion of it. Every line must score
-**9 or 10**. Fix everything it lists, re-ship, send it back (same agent). Three rounds without a
-pass: the design is wrong — return to stage 1.
+**9 or 10**. Fix everything it lists, re-ship, send it back (same agent). After three rounds
+with a line still at 7 or below, or scores that no longer rise, the design is wrong: return to stage 1.
+Before the first look, play the lab with the list at the end of `TEAM_BRIEF.md`.
 
 **7 · Land.** Exact files in one commit (`Grade 7 Unit A, lab 2: … (GL3)`), pushed at once. Update
 the lab's lines in `docs/labs/<unit>.md`: critic scores, bugs found, what is left.
@@ -169,7 +173,7 @@ cd app && (npx tsc -b --noEmit & npx vitest run & wait) && npm run build && cd .
 | `./sheet.sh <id>` | every set-up in one picture, in about 25 s — the working loop |
 | `node glshot.mjs <id> --setup a,b --p '{"key":1}' --t 6 --orbit --w 390` | chosen set-ups, settings, moments, angles, phone width |
 | `node ship.mjs <id> [--no-live]` | problems, controls, every preset, phone; contact sheets |
-| `node studentchk.mjs [id]` | every tab opens its own controls; every prediction keeps the student's words ; every problem is marked the same from every tab (`ship` runs it) |
+| `node studentchk.mjs [id]` | every tab opens its own controls; every prediction keeps the student's words ; every problem is marked the same from every tab; every ring on the stage is pulled before and after a run, and nothing breaks (`ship` runs it) |
 | `node pageshot.mjs <id>/<setup> out.png 1440 900` | the whole page |
 | `node gl3-demo.mjs` | every kind of place GL3 can draw |
 
@@ -193,3 +197,5 @@ Lessons of 23 December (lead):
 - The guided steps and the worked problem follow the open tab until the student has begun one. A tab's first problem is
   therefore the first one a student sees there: it is kept shut while the tab's prediction waits, because its numbers
   often give the answer. Every tab should own at least one step and one problem.
+- On a fast clock a day-and-night scene can flash several times a second: hold one steady light instead.
+- Work done ahead for a graph runs in slices of a few milliseconds, never all in one step.
