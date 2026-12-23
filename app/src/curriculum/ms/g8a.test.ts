@@ -419,8 +419,8 @@ describe.skipIf(!engine.InsightLab.models["g8a-newton-bench"])("8A-2 Newton's La
     const e = go({}, 4); expect(e.d.by).toBe("dash"); expect(e.d.x).toBeCloseTo(0.55, 6); expect(e.d.v).toBe(0); expect(e.x).toBeCloseTo(12 * 0.4 + 144 / 14, 1);
     expect(go({ belt: true }, 4).d.x).toBeCloseTo(0.05, 6); expect(go({ sa: 2.5 }, 7).d.x).toBeCloseTo(0, 6); expect(go({ sa: 2.5 }, 7).d.by).not.toBe("dash");
     for (const sv of [5, 15]) for (const sa of [1, 4, 9]) for (const belt of [true, false]) { const x = go({ sv, sa, belt }, 3, 0.05), y = go({ sv, sa, belt }, 3, 0.02); expect(Math.abs(x.x - y.x)).toBeLessThan(0.05); expect(x.d.v).toBeGreaterThanOrEqual(x.v - 1e-9); expect(clean(x)).toBe(true); }
-    expect([{}, { belt: true }, { sa: 2.5 }, { sa: 3 }, { sv: 5, sa: 3.5 }, { sv: 15, sa: 9 }].map((o) => M.ANSWER({ ...van, ...o }, "van"))).toEqual(["keep", "with", "with", "less", "less", "keep"]);
-    for (const sv of [5, 9, 15]) for (const sa of [3, 3.5, 5, 9]) { const R = go({ sv, sa }, 8), says = M.ANSWER({ ...van, sv, sa }, "van"); expect(says, `${sv} ${sa}`).toBe(R.d.at != null && R.d.at > 0.5 * sv ? "keep" : "less"); }
+    expect([{}, { belt: true }, { sa: 2.5 }, { sa: 3 }, { sv: 5, sa: 3.5 }, { sv: 15, sa: 9 }].map((o) => M.ANSWER({ ...van, ...o }, "van"))).toEqual(["less", "with", "with", "less", "less", "less"]);
+    for (const sv of [5, 9, 15]) for (const sa of [1, 2.9, 3, 3.5, 5, 9]) for (const belt of [true, false]) { const R = go({ sv, sa, belt }, 0.7), slid = go({ sv, sa, belt }, 20).d.x; expect(M.ANSWER({ ...van, sv, sa, belt }, "van"), `${sv} ${sa} ${belt}`).toBe(slid > 0.06 ? "less" : "with"); if (slid > 0.06) { expect(R.d.v).toBeLessThan(sv); expect(R.d.v).toBeGreaterThan(R.v); } }
   });
 
   it("answers every prediction from the state, not from the preset", () => {
