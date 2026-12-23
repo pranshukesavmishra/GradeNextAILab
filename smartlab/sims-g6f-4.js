@@ -123,7 +123,7 @@
      THE STAGE
      ============================================================ */
   const kit = () => window.KITMS, BG = '#141A24', UP = [PI / 2, 0, 0];
-  const sgn = (v, d) => (v >= 0 ? '+' : '−') + Math.abs(v).toFixed(d), mn = (v, d) => (v < 0 ? '−' : '') + Math.abs(v).toFixed(d), thou = v => Math.round(v).toLocaleString('en-US');
+  const sgn = (v, d) => (Math.abs(v) < .5 * Math.pow(10, -d) ? '' : v > 0 ? '+' : '−') + Math.abs(v).toFixed(d), mn = (v, d) => (v <= -.5 * Math.pow(10, -d) ? '−' : '') + Math.abs(v).toFixed(d), thou = v => Math.round(v).toLocaleString('en-US');
   const hdr = g => ({ avoid: [{ x: 0, y: 0, w: g.w, h: kit().HDR }, { x: 0, y: kit().HDR, w: Math.min(g.w, 470), h: 40 }] });
 
   /* ---------- the monitored coast ---------- */

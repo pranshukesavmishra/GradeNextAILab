@@ -155,7 +155,7 @@
      THE STAGE
      ============================================================ */
   const kit = () => window.KITMS, BG = '#141A24', UP = [PI / 2, 0, 0];
-  const sgn = (v, d) => (v >= 0 ? '+' : '−') + Math.abs(v).toFixed(d), mn = (v, d) => (v < 0 ? '−' : '') + Math.abs(v).toFixed(d), thou = v => Math.round(v).toLocaleString('en-US'), clock = h => { const m = Math.round(h * 60); return (Math.floor(m / 60) % 24) + ':' + String(m % 60).padStart(2, '0'); };
+  const sgn = (v, d) => (Math.abs(v) < .5 * Math.pow(10, -d) ? '' : v > 0 ? '+' : '−') + Math.abs(v).toFixed(d), mn = (v, d) => (v <= -.5 * Math.pow(10, -d) ? '−' : '') + Math.abs(v).toFixed(d), thou = v => Math.round(v).toLocaleString('en-US'), clock = h => { const m = Math.round(h * 60); return (Math.floor(m / 60) % 24) + ':' + String(m % 60).padStart(2, '0'); };
   const hdr = g => ({ avoid: [{ x: 0, y: 0, w: g.w, h: kit().HDR }, { x: 0, y: kit().HDR, w: Math.min(g.w, 470), h: 40 }] });
   const mix3 = (a, b, u) => { const A = parseInt(a.slice(1), 16), B = parseInt(b.slice(1), 16), f = s => Math.round(lerp(A >> s & 255, B >> s & 255, clamp(u, 0, 1))); return '#' + ((1 << 24) + (f(16) << 16) + (f(8) << 8) + f(0)).toString(16).slice(1); };
 
