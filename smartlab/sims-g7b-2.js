@@ -466,7 +466,7 @@ const M = (function () {
     }
     if (p.setup === 'open') M.beam.step(S.beam, cur(S).change * 3.2, 0, Math.min(0.1, dt * 2));
     if (p.setup === 'atoms') stepAtoms(S, dt);
-    if (p.setup === 'why') { const a1 = ((S.held === 'lever' && S.lev != null ? S.lev : levOf(p.oneIn)) - 2) * 0.34; S.lv = S.lv == null ? a1 : S.lv + (a1 - S.lv) * Math.min(1, dt * 8); S.zz += (p.zoom - S.zz) * Math.min(1, dt * 3); if (S.ta > 1) { M.why.step(S.w, {}, dt * 4); if (S.w.done && p.oneIn) earn(S, 'why'); } }
+    if (p.setup === 'why') { const a1 = ((S.held === 'lever' && S.lev != null ? S.lev : levOf(p.oneIn)) - 2) * 0.34; S.lv = S.lv == null ? a1 : S.lv + (a1 - S.lv) * Math.min(1, dt * 8); S.zz += (p.zoom - S.zz) * Math.min(1, dt * 3); if (S.ta > 1) { M.why.step(S.w, {}, dt * 8); if (S.w.done && p.oneIn) earn(S, 'why'); } }
     if (p.setup === 'apply') {
       if (p.start > 0 && S.locked == null) S.locked = p.guess; if (S.locked != null) { M.apply.step(S.a, { go: 1, lapse: M.apply.BOOK[p.kind].secs / 9 }, dt); if (S.a.done) S.swing = Math.min(1, S.swing + dt / 2.2); }
       M.beam.step(S.beam, S.swing >= 1 ? S.a.book.hidden_g * 1 : 0, S.locked == null ? p.guess * 0 + (p.guess > 0 ? p.guess : 0) : S.locked, Math.min(0.1, dt)); if (S.swing >= 1 && S.beam.done) { S.level = Math.abs(S.locked - S.a.book.hidden_g) < 0.101; earn(S, 'apply'); }
