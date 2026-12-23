@@ -1371,7 +1371,8 @@
       : nar ? 'At ' + S.o2.toFixed(1) + ' % oxygen: ' + nm[jam[0] ? 0 : 1] + ' jammed at ' + fl[jam[0] ? 0 : 1] + ' %, ' + nm[jam[0] ? 1 : 0] + ' at ' + fl[jam[0] ? 1 : 0] + ' %'
       : 'At ' + S.o2.toFixed(1) + ' % oxygen the ' + nm[jam[0] ? 0 : 1] + ' blood has jammed (' + fl[jam[0] ? 0 : 1] + ' % of the flow) while the ' + nm[jam[0] ? 1 : 0] + ' blood streams on (' + fl[jam[0] ? 1 : 0] + ' %)',
       nar ? bent.map(v => Math.round(v * 100) + ' %').join(' and ') + ' of cells bent out of shape' + (mal ? ' · the ratio comes from children, not a dish' : ' · one sealed chamber of gas')
-      : (mal ? 'four days in four seconds · the ratio is set by what happens to children, not by a dish · ' : '') + 'cells bent out of shape: ' + bent.map(v => Math.round(v * 100) + ' %').join(' and ') + (mal ? '' : ' · one sealed chamber of gas for both') + ' · magnified about 1,500 times');
+      : mal ? 'four days in four seconds · the ratio is set by what happens to children, not by a dish · ' + bent.map(v => Math.round(v * 100) + ' %').join(' and ') + ' of cells bent out of shape'
+      : 'cells bent out of shape: ' + bent.map(v => Math.round(v * 100) + ' %').join(' and ') + ' · one sealed chamber of gas for both · magnified about 1,500 times');
     G.labels(g, S, [0, 1].map(k => ({ at: [(nar ? -11 : -CH.X) + 2, 0, Z[k] + CH.H + .8], text: (k + 1) + ' · ' + TUBES[S.bl[k].t], side: nar ? 'r' : 't' })).concat(nar ? [] : [0, 1].map(k => ({ at: [13.4 + k * 12.4, -2, PZ + 4.4], text: 'inside one cell of ' + (k + 1), side: 't', tells: true })))
       .concat(nar ? [] : [{ at: [-(CH.X + .1), -3.4, Z[1] - CH.H - 7.1], text: 'gas in', side: 'b', key: 2 }]));
     G.handle(g, S, [oxX(S, p.o2), -.9, PZS], 'o2');
@@ -1407,7 +1408,7 @@
       for (let k = 1; k <= np; k++) drug.push(A.petri(K, { r: PL.r, agar: p.drug === 'none' ? '#E9D6A4' : '#D8C9AE', cap: 400 }));
       const vel = A.velvet(K, { r: PL.r * .94, h: .052 }), lawn = K.swarm(900, new T.SphereGeometry(1, 10, 6), 'gloss', { m: { color: '#F2EAD2', roughness: .4 } });
       /* rings drawn on the first plate afterwards, where the families that stood up to the drug must have been */
-      const mark = K.swarm(400, new T.TorusGeometry(PL.r * .090, PL.r * .017, 6, 22), 'gloss', { cast: false, m: { color: '#6FD6E8', roughness: .35, emissive: '#15606E' } });
+      const mark = K.swarm(400, new T.TorusGeometry(PL.r * .090, PL.r * .017, 6, 22), 'gloss', { cast: false, m: { color: '#5FE0A8', roughness: .35, emissive: '#10604A' } });
       K.box([.012, .012, .07], 'steel', { at: [XM - PL.r - .026, YM, .035], bevel: .002 });                     // the notch post: the plates stay in line
       return s => {
         const p = s.p, t = s.ta, ph = phaseAt(t), F = families(p), lift = ph === 'press' ? lerp(.075, .016, sm(3, 4.3, t)) : ph === 'print' ? (t % .6 < .3 ? .026 : .016) : .075;
@@ -1629,7 +1630,7 @@
       for (let i = 0; i < FAM.n; i++) { const y = Y(i);
         rib.push(A.ribbon(K, { at: [X0, y, .004], len: RL, n: NLET, w: .036 }));
         if (!nar) glass.push(K.vessel([[0, 0], [.0125, 0], [.014, .004], [.014, .034]], { at: [X0 - RL / 2 - .145, y, .001], t: .0009 }));
-        disp.push(K.screen(.125, .030, { at: [X0 - RL / 2 - (nar ? .062 : .078), y, .0022], px: 640, lit: false, clear: true }));
+        disp.push(K.screen(nar ? .070 : .125, nar ? .034 : .030, { at: [X0 - RL / 2 - (nar ? .048 : .078), y, .0022], px: 640, lit: false, clear: true }));
       }
       // the brass frame the student slides along the columns, standing clear of the strands
       const fr = K.group(); const yT = Y(0) + .030, yB = Y(FAM.n - 1) - .030;
@@ -1647,23 +1648,26 @@
           if (glass[i]) glass[i].fill(i < n && s.ta > .6 ? .003 + .026 * (1 - sm(1, 7, s.ta)) : .029, p.drink === 'water' ? '#CFE6F2' : '#F6F3EC', p.drink === 'water' ? .3 : .95);
           const v = breath(i, p), ok = i < n;
           disp[i].paint([ok, shown, held, v.toFixed(0)].join(), (x, W2, H) => { x.clearRect(0, 0, W2, H); x.textBaseline = 'middle';
-            x.fillStyle = ok ? '#C7D4E8' : '#495363'; x.textAlign = 'left'; x.font = '700 ' + H * .44 + 'px ' + A.SANS; x.fillText('age ' + T1.people[i].age, 2, H * .5);
-            const bx = W2 * .40; x.fillStyle = ok ? '#0A1512' : '#141A22'; x.beginPath(); x.roundRect(bx, 0, W2 - bx, H, 6); x.fill();
-            x.textAlign = 'left'; x.fillStyle = !ok ? '#39424F' : shown && !held ? (v > 20 ? '#FF9A6A' : '#7CF0B0') : '#5E6B7E'; x.font = '700 ' + H * .70 + 'px ' + A.MONO; x.fillText(!ok ? '—' : held ? '?' : shown ? v.toFixed(0) : '···', bx + W2 * .05, H * .52);
-            if (ok && shown && !held) { x.font = '700 ' + H * .30 + 'px ' + A.SANS; x.fillStyle = '#8FA0B8'; x.fillText('ppm', W2 * .82, H * .56); } }); }
+            const narrow = !!s._nar, bx = narrow ? 0 : W2 * .40;
+            if (!narrow) { x.fillStyle = ok ? '#C7D4E8' : '#495363'; x.textAlign = 'left'; x.font = '700 ' + H * .44 + 'px ' + A.SANS; x.fillText('age ' + T1.people[i].age, 2, H * .5); }
+            x.fillStyle = ok ? '#0A1512' : '#141A22'; x.beginPath(); x.roundRect(bx, 0, W2 - bx, H, 6); x.fill();
+            x.textAlign = narrow ? 'center' : 'left'; x.fillStyle = !ok ? '#39424F' : shown && !held ? (v > 20 ? '#FF9A6A' : '#7CF0B0') : '#5E6B7E'; x.font = '700 ' + H * (narrow ? .92 : .70) + 'px ' + A.MONO;
+            x.fillText(!ok ? '\u2014' : held ? '?' : shown ? v.toFixed(0) : '\u00b7\u00b7\u00b7', narrow ? W2 * .46 : bx + W2 * .05, H * .52);
+            if (!narrow && ok && shown && !held) { x.font = '700 ' + H * .30 + 'px ' + A.SANS; x.fillStyle = '#8FA0B8'; x.fillText('ppm', W2 * .82, H * .56); } }); }
         fr.position.x = colX(p.site);
-        mark.paint('m' + p.site + n + held + shown, (x, W2, H) => { COLS.slice(0, T1.places.length).forEach((c, j) => { const u = (c + .5) / NLET * W2, ok = !held && shown && fits(j, p.people, p); x.fillStyle = j === p.site ? '#F6C64A' : ok ? '#7CF0B0' : '#5A6478'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = '700 ' + H * .80 + 'px ' + A.SANS; x.fillText(SHORT_PLACE(T1.places[j], j, shown && !held), u, H * .5); }); });
+        mark.paint('m' + p.site + n + held + shown, (x, W2, H) => { COLS.slice(0, T1.places.length).forEach((c, j) => { const u = (c + .5) / NLET * W2, ok = !held && shown && fits(j, p.people, p); x.fillStyle = j === p.site ? '#F6C64A' : ok ? '#7CF0B0' : '#5A6478'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = '700 ' + H * (s._nar ? 1.05 : .80) + 'px ' + A.SANS; if (!s._nar || j === p.site) x.fillText(SHORT_PLACE(T1.places[j], j, shown && !held), u, H * .5); }); });
       };
-    }, { radius: .8, focus: [X0 - .06, 0, .01], frame: [[X0 - RL / 2 - (nar ? .118 : .198), Y(FAM.n - 1) - .030, 0], [X0 + RL / 2 + .015, Y(0) + .046, .022]], view: { theta: -1.57, phi: 1.02 } });
+    }, { radius: .8, focus: [X0 - .06, 0, .01], frame: [[X0 - RL / 2 - (nar ? .095 : .198), Y(FAM.n - 1) - .048, 0], [X0 + RL / 2 + .015, Y(0) + .046, .022]], view: { theta: -1.57, phi: 1.02 } });
     G.draw(g, S, sc, { bg: '#111822' });
     G.handle(g, S, [colX(p.site), Y(FAM.n - 1) - .030, .014], 'site');
     const nf = fitting(p.people, p), ok = fits(p.site, p.people, p), shown = S.ta > 7;
     G.labels(g, S, [{ at: [colX(p.site), Y(FAM.n - 1) - .034, .012], text: nar ? 'the place' : 'the place you are reading', side: 'b', key: 7 },
-      { at: [X0 - RL / 2 - (nar ? .080 : .048), Y(FAM.n - 1) + .012, .01], text: 'breath meters', sub: nar ? 'hydrogen, ppm' : 'hydrogen, parts per million', side: 'l', tells: true }]
-      .concat(nar ? [] : [{ at: [X0 - RL / 2 - .145, Y(0) + .030, .02], text: 'the drink', side: 't' }]));
+]
+      .concat(nar ? [] : [{ at: [X0 - RL / 2 - .048, Y(FAM.n - 1) - .028, .01], text: 'breath meters', sub: 'hydrogen, parts per million', side: 'b', tells: true },
+        { at: [X0 - RL / 2 - .145, Y(0) + .030, .02], text: 'the drink', side: 't' }]));
     const WHERE = (q => /^place /.test(q) ? 'At ' + q : 'At the place ' + q)(PLACE_SAY(p.site));
     K0.header(g, !shown ? p.people + ' people drink the milk sugar; their breath is measured three hours later' : ok ? WHERE + ', the letters keep step with every breath meter' + (p.people > FAM.n ? ', in all ' + p.people + ' people' : '') : WHERE + ', the letters do not keep step: one person breaks it',
-      (p.people > FAM.n ? p.people + ' people tested' : Math.min(p.people, FAM.n) + ' of the family tested') + ' · ' + (shown ? nf + ' of ' + FAM.sites + ' places still fit' : 'the meters are still counting') + (p.drink === 'water' ? ' · a check: water, not milk sugar' : ''));
+      (p.people > FAM.n ? p.people + ' people tested' : Math.min(p.people, FAM.n) + ' of the family tested') + ' · ' + (shown ? nf + ' of ' + FAM.sites + ' places still fit' : 'the meters are still counting') + (p.drink === 'water' ? ' · a check: water, not milk sugar' : '') + (nar ? ' · the meters read hydrogen in parts per million' : ''));
   }
 
   /* ============================================================
@@ -1994,7 +1998,7 @@
         { key: 'o2', label: 'Oxygen it will fall to', min: 0, max: 21, step: .5, unit: '%', restructure: true, fmt: v => v.toFixed(1) + (v <= 0 ? ' · none at all' : v <= 2.5 ? ' · a working muscle' : v <= 5.5 ? ' · resting tissue' : v <= 14 ? ' · the lungs' : ' · the air') },
         { key: 'test', type: 'select', label: 'The test', restructure: true, options: [{ value: 'flow', label: 'flow through the narrow place' }, { value: 'malaria', label: 'four days with malaria parasites' }] },
         { key: 'seed', label: 'Parasites at the start', min: 1, max: 10, step: 1, unit: 'in 1,000 cells', restructure: true, when: S => S.p.test === 'malaria' }] },
-      { group: 'The plates', when: is('source'), items: [{ key: 'cells', type: 'select', label: 'Size of the lawn', restructure: true, options: [{ value: 2e8, label: 'a lawn of three billion' }, { value: 3.2e9, label: 'a lawn of fifty billion' }, { value: 6.4e9, label: 'a lawn of a hundred billion' }] }, { key: 'rate', type: 'select', label: 'Copying mistakes', restructure: true, options: [{ value: 'none', label: 'none (imagined)' }, { value: 'usual', label: 'the usual rate' }, { value: 'x10', label: 'about four times the usual' }] }, { key: 'drug', type: 'select', label: 'In the printed plates', restructure: true, options: [{ value: 'full', label: 'the drug' }, { value: 'none', label: 'no drug' }] }, { key: 'plates', label: 'Plates printed', min: 1, max: 4, step: 1, unit: '', restructure: true, fmt: v => v.toFixed(0) }, { key: 'turn', label: 'Velvet turned', min: 0, max: 90, step: 15, unit: '°' }, { key: 'stack', type: 'toggle', label: 'Lay the plates one on another' }, { key: 'tooth', type: 'toggle', label: 'Take a toothpick to one spot', restructure: true }] },
+      { group: 'The plates', when: is('source'), items: [{ key: 'cells', type: 'select', label: 'Size of the lawn', restructure: true, options: [{ value: 2e8, label: 'three billion · the size the rate was measured in' }, { value: 3.2e9, label: 'fifty billion' }, { value: 6.4e9, label: 'a hundred billion · more than one plate really holds' }] }, { key: 'rate', type: 'select', label: 'Copying mistakes', restructure: true, options: [{ value: 'none', label: 'none (imagined)' }, { value: 'usual', label: 'the usual rate' }, { value: 'x10', label: 'about four times the usual' }] }, { key: 'drug', type: 'select', label: 'In the printed plates', restructure: true, options: [{ value: 'full', label: 'the drug' }, { value: 'none', label: 'no drug' }] }, { key: 'plates', label: 'Plates printed', min: 1, max: 4, step: 1, unit: '', restructure: true, fmt: v => v.toFixed(0) }, { key: 'turn', label: 'Velvet turned', min: 0, max: 90, step: 15, unit: '°' }, { key: 'stack', type: 'toggle', label: 'Lay the plates one on another' }, { key: 'tooth', type: 'toggle', label: 'Take a toothpick to one spot', restructure: true }] },
       { group: 'Your change', when: is('change'), items: [{ key: 'pos', label: 'Letter', min: 1, max: 444, step: 1, unit: 'of 444', restructure: true }, { key: 'kind', type: 'select', label: 'Edit', restructure: true, options: [{ value: 'swap', label: 'swap it' }, { value: 'out', label: 'take out' }, { value: 'in', label: 'put one in' }] }, { key: 'base', type: 'select', label: 'New letter', restructure: true, when: S => S.p.kind !== 'out', options: BASES.map(b => ({ value: b, label: b })) }, { key: 'nOut', label: 'How many out', min: 1, max: 3, step: 1, unit: 'letters', restructure: true, when: S => S.p.kind === 'out' }] },
       { group: 'The builder', when: is('change'), items: [{ key: 'speed', type: 'select', label: 'Speed', options: [{ value: 'true', label: 'as in life' }, { value: 'x3', label: '3 times faster' }, { value: 'slow', label: 'one bead a second' }] }, { key: 'ghost', type: 'toggle', label: 'Usual chain beside it' }] }],
     setup, step, drawStage, onDrag, onPointer, predict: PREDICT, plain: S => PLAIN[S.p.setup], equation: EQ, eqNote: S => EQN[S.p.setup],
