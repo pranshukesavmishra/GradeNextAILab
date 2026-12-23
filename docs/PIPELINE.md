@@ -190,3 +190,6 @@ Lessons of 23 December (lead):
 - Two units must never share a global name: each has `window.A3_<unit>`. The merged tree goes through the whole gate
   again, because a lab that is clean in its own lane can be broken by another lane's file.
 - Line colours in a graph are chosen to be told apart, not to look like the thing: white paint and polished metal are both white.
+- The guided steps and the worked problem follow the open tab until the student has begun one. A tab's first problem is
+  therefore the first one a student sees there: it is kept shut while the tab's prediction waits, because its numbers
+  often give the answer. Every tab should own at least one step and one problem.

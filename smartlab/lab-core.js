@@ -972,6 +972,7 @@ window.InsightLab = (function () {
   function syncUI() {
     renderReadouts(); renderEquation(); refreshTitles();
     (R.ctlSync || []).forEach(fn => fn());
+    meetTab();
     syncSetupHash();             // GradeNext: #<labId>/<setup> follows the set-up on screen
   }
 
@@ -983,6 +984,16 @@ window.InsightLab = (function () {
       if (t.html) { if (t.last !== v) { t.node.innerHTML = v; t.last = v; } }
       else if (t.node.textContent !== v) t.node.textContent = v;
     });
+  }
+
+  /* another experiment is open: until the student has begun the guided steps, or a problem, that panel turns to
+     the first one that belongs to it. Once begun it is the student's place, and stays. */
+  function meetTab() {
+    const def = R.def; if (!setupOption(def)) return; const now = String(R.S.p.setup); if (R.met === now || !(R.nodes.wt || R.nodes.prob)) return; R.met = now;
+    let cur = def.params.setup; const at = (def.walkthrough || []).findIndex(st => { if (st.params && st.params.setup != null) cur = st.params.setup; return String(cur) === now; });
+    if (R.nodes.wt && !R.wtBegun && at >= 0 && at !== R.wtIndex) { R.wtIndex = at; renderWalkthrough(); }
+    const pt = (def.problems || []).findIndex(pr => String(pr.params && pr.params.setup != null ? pr.params.setup : def.params.setup) === now);
+    if (R.nodes.prob && !R.probBegun && pt >= 0 && pt !== R.probIndex) { R.probIndex = pt; renderProblems(); }
   }
 
   /* ---------------- walkthrough ---------------- */
@@ -1000,12 +1011,13 @@ window.InsightLab = (function () {
     const body = el('div', 'wt-step');
     body.appendChild(el('h4', null, st.title));
     body.appendChild(el('p', null, st.body));
-    if (st.ask) {
+    if (!R.wtBegun && i > 0) body.appendChild(miniBtn('Start at this step', () => goStep(i), 'wide primary'));      // shown, not begun: its conditions are not on the stage yet
+    else if (st.ask) {
       body.appendChild(el('div', 'wt-ask', (st.live ? '<b>Try it, then answer</b>' : '<b>Predict first</b>') + st.ask));
       if (R.wtShown) body.appendChild(el('div', 'wt-reveal', st.reveal));
       else {
         if (R.wtHeld) body.appendChild(el('p', 'wt-held', 'The lab is waiting for your answer. It runs when you reveal ours, or when you press Play.'));
-        body.appendChild(miniBtn('Reveal answer', () => { R.wtShown = true; if (R.wtHeld) { R.wtHeld = false; showPlaying(true); } renderWalkthrough(); }, 'wide'));
+        body.appendChild(miniBtn('Reveal answer', () => { R.wtBegun = true; R.wtShown = true; if (R.wtHeld) { R.wtHeld = false; showPlaying(true); } renderWalkthrough(); }, 'wide'));
       }
     }
     host.appendChild(body);
@@ -1020,7 +1032,7 @@ window.InsightLab = (function () {
   }
   function goStep(i) {
     const def = R.def, S = R.S, steps = def.walkthrough || [];
-    R.wtIndex = clamp(i, 0, steps.length - 1);
+    R.wtIndex = clamp(i, 0, steps.length - 1); R.wtBegun = true;
     R.wtShown = false; R.wtHeld = false;
     const st = steps[R.wtIndex];
     if (st && st.params) {
@@ -1062,6 +1074,7 @@ window.InsightLab = (function () {
     const i = clamp(R.probIndex, 0, ps.length - 1);
     const pr = ps[i];
     host.innerHTML = '';
+    host.appendChild(el('p', 'plain held', 'A problem on this experiment opens here once you have seen what happens.')); drawIdea();
 
     const bar = el('div', 'wt-progress');
     ps.forEach((_, k) => { const sp = el('span'); if (k <= i) sp.className = 'done'; bar.appendChild(sp); });
@@ -1095,15 +1108,16 @@ window.InsightLab = (function () {
       row.appendChild(inp);
       const commit = () => {
         if (inp.value === '') return;
-        R.probTruth = probTruth(pr); R.probAnswer = +inp.value; R.probDone = true; loadProblem(pr); renderProblems();
+        R.probBegun = true; R.probTruth = probTruth(pr); R.probAnswer = +inp.value; R.probDone = true; loadProblem(pr); renderProblems();
       };
+      inp.addEventListener('input', () => { R.probBegun = true; });
       inp.addEventListener('keydown', e => { if (e.key === 'Enter') commit(); });
       const btn = miniBtn('Commit', commit, 'primary');
       row.appendChild(btn);
       host.appendChild(row);
       const load = el('div', 'prob-input');
       load.appendChild(miniBtn('Set the apparatus to these conditions', () => {
-        if (pr.params) loadProblem(pr);
+        R.probBegun = true; if (pr.params) loadProblem(pr);
         renderProblems();
       }, 'wide'));
       host.appendChild(load);
@@ -1127,7 +1141,7 @@ window.InsightLab = (function () {
   function goProblem(i, apply) {
     const def = R.def, S = R.S, ps = def.problems || [];
     R.probIndex = clamp(i, 0, ps.length - 1);
-    R.probAnswer = null; R.probDone = false;
+    R.probAnswer = null; R.probDone = false; if (apply !== false) R.probBegun = true;
     const pr = ps[R.probIndex];
     if (apply !== false && pr && pr.params) {
       Object.assign(S.p, def.params, pr.params);
@@ -1231,7 +1245,7 @@ window.InsightLab = (function () {
     applyHashSetup(def, R.S);    // GradeNext: #<labId>/<setup> opens on that set-up
     R.playing = def.autoplay !== false;
     R.speed = 1;
-    R.wtIndex = 0; R.wtShown = false; R.wtHeld = R.wtOn = false;
+    R.wtIndex = 0; R.wtShown = false; R.wtHeld = R.wtOn = R.wtBegun = R.probBegun = false; R.met = null;
     R.liveTitles = [];
     window.__S = R.S; window.__R = R; window.__FX = FX;   // the harness needs the live runtime, not just state
     R.quizIndex = 0; R.quizPick = null;
@@ -1534,6 +1548,7 @@ window.InsightLab = (function () {
   function drawIdea() {
     const I = R.nodes.idea; if (I) { I.body.dataset.wait = ideaWaits() ? '1' : '0'; const h = I.say(R.S); if (I.pl.innerHTML !== h) I.pl.innerHTML = h; }
     if (R.nodes.notes) R.nodes.notes.dataset.wait = ideaWaits() ? '1' : '0';
+    if (R.nodes.prob) R.nodes.prob.dataset.wait = !R.probBegun && ideaWaits() ? '1' : '0';      // its numbers could give the prediction away
   }
   function drawAsk() {
     drawIdea();
