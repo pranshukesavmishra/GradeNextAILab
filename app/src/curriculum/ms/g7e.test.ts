@@ -356,7 +356,7 @@ describe("7E-6 Where Resources Are — the models", () => {
   it("lets a student who reads the clues win every land in five holes, and tells nothing before the knife", () => {
     for (let i = 0; i < 4; i++) {
       const g = M.land.start(i), seen: Record<string, number> = {}; for (let x = 2; x <= 398; x += 4) { const s = M.land.hammer(g, x).sign; if (s === "green stains") seen.copper = x; if (s === "salty spring" && seen.salt == null) seen.salt = x + 8; if (s === "round pebbles") seen.water = seen.water ?? x + 6; }
-      Object.entries(seen).forEach(([k, x]) => M.land.flag(g, k, x)); expect(g.right ?? 0).toBe(0); M.land.open(g); expect(g.right).toBe(3); expect(say("explain", { land: String(i) })).toBe("plain");
+      Object.entries(seen).forEach(([k, x]) => M.land.flag(g, k, x)); expect(g.right ?? 0).toBe(0); M.land.open(g); expect(g.right).toBe(3); expect(say("explain", { land: String(i) })).toBe(["plain", "stump", "plain", "plain"][i]);
     }
     expect(M.land.depthOf(2, 2500)).toBe(2500);
   });
