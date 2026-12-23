@@ -35,4 +35,15 @@ export const LABS_8D: MsLab[] = [
       { value: "energy", label: "Write with light", teaches: ["D3.5"] },
     ],
   },
+  {
+    id: "g8d-sound", grade: 8, unit: "D", topics: ["D4"], subject: "physics",
+    name: "The Sound Lab",
+    setups: [
+      { value: "medium", label: "Take the air away", teaches: ["D4.1"] },
+      { value: "pitchloud", label: "A note in fire", teaches: ["D4.2"] },
+      { value: "speed", label: "One blow, heard twice?", teaches: ["D4.3"] },
+      { value: "ear", label: "Walk inside an ear", teaches: ["D4.4"] },
+      { value: "echo", label: "See with an echo", teaches: ["D4.5"] },
+    ],
+  },
 ];

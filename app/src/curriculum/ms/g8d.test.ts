@@ -462,3 +462,86 @@ describe("8D-3 The Electromagnetic Spectrum — the models", () => {
     expect(M.answerEnergy("red", 100)).toBe("dark"); expect(M.answerEnergy("violet", 5)).toBe("faint"); expect(M.answerEnergy("violet", 100)).toBe("bright");
   });
 });
+
+type Blow = { sounds: { id: string; at: number; x: number }[]; bangs: { at: number }[]; gap: number };
+type Echo = { dB: number; over: number; heard: boolean; time: number };
+
+describe("8D-4 The Sound Lab — the models", () => {
+  const M = engine.InsightLab.models["g8d-sound"] as unknown as {
+    jar: (a: number, b: boolean) => { clock: number; meter: number }; answerMedium: (a: number, b: boolean) => string; playable: (f: number) => boolean;
+    NOTES: { n: number; hz: number; gap: number }[]; flames: (hz: number, vol: number) => Float64Array; tubeMeter: (v: number) => number; energyTimes: (dB: number) => number; answerPitch: (o: object) => string;
+    airSpeed: (t: number) => number; blow: (o: object, t?: number) => Blow; answerPipe: (o: object) => string;
+    HEARER: Record<string, object>; noteAt: (x: number, w: string) => number; placeOf: (f: number, w: string) => number; loss: (w: string, f: number) => number; earRange: (w: string, dB: number) => { low: number; high: number }; hears: (w: string, f: number, dB: number) => boolean; earLook: (w: string, f: number, dB: number) => { nerve: boolean; why: string }; reedsLeft: (w: string, x: number) => number; answerEar: (w: string, f: number, dB: number) => string;
+    soak: (f: number, t?: number, rh?: number) => number; mothEcho: (f: number, d: number) => Echo; wallEcho: (f: number) => Echo; answerEcho: (f: number, d: number) => string; barnCall: (f: number, moth: number[], t: number) => { things: { id: string; heard: boolean }[] }; strike: (g: number, d: number) => { caught: boolean; twice: boolean };
+  };
+  const near = (v: number, want: number, tol: number) => expect(Math.abs(v - want)).toBeLessThanOrEqual(tol);
+
+  it("loses 20 dB for each tenth part of the air left, and gets 50 dB back through the steel", () => {
+    ([[1, 75], [0.1, 55], [0.01, 35], [0.001, 15]] as const).forEach(([a, d]) => near(M.jar(a, false).clock, d, 1e-9));
+    near(M.jar(0.001, true).meter, 50, 0.1);
+    expect([M.answerMedium(1, false), M.answerMedium(0.01, false), M.answerMedium(0.001, false), M.answerMedium(0.001, true)]).toEqual(["same", "less", "none", "less"]);
+  });
+
+  it("stands n humps in the fire, 2.0 m ÷ n apart, and louder makes them taller and never moves them", () => {
+    expect(M.NOTES.length).toBe(11);
+    for (const q of M.NOTES) {
+      const tops = (v: number) => { const H = M.flames(q.hz, v), t: number[] = []; for (let i = 1; i < 99; i++) if (H[i] >= H[i - 1] && H[i] > H[i + 1]) t.push(i); return { t, max: Math.max(...H), min: Math.min(...H) }; };
+      const a = tops(0.3), b = tops(0.9);
+      expect(a.t.length).toBe(q.n); expect(b.t.length).toBe(q.n); a.t.forEach((v, i) => near(b.t[i], v, 1));   // a hump midway between two holes may sit on either
+      expect(b.max).toBeGreaterThan(a.max); expect(b.min).toBeLessThan(a.min);
+    }
+    const flat = M.flames(257, 0); expect(Math.max(...flat) - Math.min(...flat)).toBeLessThan(1e-12);
+    expect(M.energyTimes(20)).toBeCloseTo(100, 9);
+  });
+
+  it("answers the flame question by what the flames do", () => {
+    const o = { note: 257, to: 257, vol: 0.3, vol2: 0.3 };
+    expect([M.answerPitch({ ...o, to: 514 }), M.answerPitch({ ...o, to: 128 }), M.answerPitch({ ...o, vol2: 0.9 }), M.answerPitch({ ...o, vol2: 0 }), M.answerPitch({ ...o, vol2: 0.1 }), M.answerPitch(o)]).toEqual(["close", "wide", "tall", "flat", "low", "same"]);
+  });
+
+  it("Biot, Journal des Mines 24 (1808): 951 m of iron pipe, two sounds 2.5 s apart, 0.26 s through the iron", () => {
+    const B = M.blow({ dist: 951, fill: "air", temp: 15 });
+    near(B.gap, 2.5, 0.05); near(B.sounds[0].at, 0.26, 0.006); near(M.airSpeed(0), 331, 0.5); near(M.airSpeed(40), 355, 0.5);
+  });
+
+  it("records one, two or three bangs by distance and filling", () => {
+    const at = (dist: number, fill: string) => M.answerPipe({ dist, fill, temp: 15 });
+    expect([at(10, "air"), at(18, "air"), at(19, "air"), at(951, "air"), at(60, "water"), at(951, "water"), at(10, "water")]).toEqual(["one", "one", "two", "two", "two", "three", "one"]);
+    for (let d = 5; d <= 951; d += 7) expect(at(d, "water")).toBe(["one", "two", "three"][M.blow({ dist: d, fill: "water", temp: 15 }).bangs.length - 1]);
+  });
+
+  it("Greenwood's map: 513 Hz sits 10 mm from the far end of a 35 mm walkway", () => {
+    near(M.noteAt(1 - 10 / 35, "you"), 513, 1);
+    expect(M.placeOf(8000, "you")).toBeLessThan(M.placeOf(500, "you"));
+  });
+
+  it("Heffner: dogs hear 67 Hz to about 45,000 Hz at 60 dB; ISO 7029: a median loss of about 50 dB at 8,000 Hz by age 70", () => {
+    const d = M.earRange("dog", 60); near(d.low, 67, 3); near(d.high, 44500, 900);
+    near(M.loss("old", 8000), 50.5, 0.1);
+    const o = M.earRange("old", 60); near(o.high, 8000, 300);
+    near(M.earRange("you", 60).high, 18000, 300); near(M.earRange("drummer", 60).high, 12000, 300);
+  });
+
+  it("answers for the ear as the nerve does, for every listener, note and level", () => {
+    const seen: Record<string, Set<string>> = {};
+    for (const w in M.HEARER) { seen[w] = new Set(); for (let k = 0; k <= 60; k++) for (const dB of [0, 30, 60, 80]) { const f = 10 * Math.pow(5000, k / 60), a = M.answerEar(w, f, dB); seen[w].add(a); expect(a === "none").toBe(!M.earLook(w, f, dB).nerve); } expect(seen[w].size).toBe(4); }
+    expect([M.answerEar("old", 12000, 60), M.answerEar("you", 12000, 60), M.answerEar("dog", 23000, 60), M.answerEar("you", 23000, 60), M.answerEar("drummer", 5000, 30)]).toEqual(["none", "high", "high", "none", "none"]);
+    expect(M.earLook("drummer", 5000, 30).why).toBe("worn"); expect(M.reedsLeft("you", M.placeOf(5000, "you"))).toBe(1);
+  });
+
+  it("ISO 9613-1: air soaks up 4.7 dB a kilometre at 1 kHz (20 °C, 50 %), and over a decibel a metre at 40 kHz", () => {
+    near(1000 * M.soak(1000, 20, 50), 4.7, 0.1);
+    expect(M.soak(40000)).toBeGreaterThan(1); expect(M.soak(120000)).toBeGreaterThan(3);
+  });
+
+  it("loses the moth to a low call and the wall to a very high one", () => {
+    expect([M.answerEcho(2000, 3), M.answerEcho(40000, 3), M.answerEcho(120000, 3), M.answerEcho(120000, 9)]).toEqual(["wall", "both", "moth", "none"]);
+    for (let d = 1; d <= 9; d++) { expect(M.mothEcho(2000, d).heard).toBe(false); for (const k of [2, 10, 40, 80, 120]) { const m = M.mothEcho(k * 1000, d).heard, w = M.wallEcho(k * 1000).heard; expect(M.answerEcho(k * 1000, d)).toBe(m && w ? "both" : m ? "moth" : w ? "wall" : "none"); } }
+    const low = M.barnCall(2000, [3, 0, 0], 0.07).things.filter((q) => q.heard).map((q) => q.id);
+    expect(low).toContain("cart"); expect(low).not.toContain("rope"); expect(low).not.toContain("moth");
+    expect(M.mothEcho(40000, 3.4).time).toBeCloseTo(0.02, 9);
+    expect(M.strike(3.4, 3.4).caught).toBe(true); expect(M.strike(6.8, 3.4).twice).toBe(true);
+  });
+
+  it("plays aloud only what a small speaker can make", () => { expect([M.playable(100), M.playable(257), M.playable(4000), M.playable(12000)]).toEqual([false, true, true, false]); });
+});
