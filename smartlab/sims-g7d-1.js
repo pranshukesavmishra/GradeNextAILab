@@ -489,7 +489,7 @@ function reinVerdict(R) {
   const span = p => { const a = Math.min(p.y0, p.y1), b = Math.max(p.y0, p.y1); return a === b ? [a, b === 2023 ? b : b + 1, b === 2023] : [a, b, false]; };
   const Y0 = p => span(p)[0] - (span(p)[2] ? 1 : 0), Y1 = p => span(p)[1];
   const dryCount = p => { let d = 0, n = 0; for (let y = Y0(p) + 1; y <= Y1(p); y++) { const w = rainWord(y); if (w) { n++; if (w === 'dry') d++; } } return { d, n }; };
-  function rainPhrase(p) { const c = dryCount(p); return !c.n ? 'The rain was not recorded for these years.' : c.d === c.n ? (c.n === 1 ? 'That year was dry.' : 'All ' + c.n + ' of those years were dry.') : c.d ? c.d + ' of the ' + c.n + ' years with a rain record were dry.' : 'None of those years was dry.'; }
+  function rainPhrase(p) { const c = dryCount(p); return !c.n ? 'The rain was not recorded for these years.' : c.d === c.n ? (c.n === 1 ? 'That year was dry.' : c.n === 2 ? 'Both of those years were dry.' : 'All ' + c.n + ' of those years were dry.') : c.d ? c.d + ' of the ' + c.n + ' years with a rain record were dry.' : 'None of those years was dry.'; }
   function dataAsk(p) {
     const a = Y0(p), b = Y1(p), n = elkAt(a); if (n == null) return 'Nobody counted the elk in ' + a + '. What can the two flags tell you about the change up to ' + b + '?';
     return (a === 2012 && b === 2014 ? 'From 1987 to 1992 most years were dry, and the herd <b>grew</b> from 82 to 205. ' : '') + 'In ' + a + ' there are <b>' + n + ' elk</b>. ' + rainPhrase(p) + ' By ' + b + ' the herd will…';
@@ -541,19 +541,19 @@ function reinVerdict(R) {
     if (p.setup === 'competition') { const k = compKinds(p), o = i => ({ seed: i + 1 }); S.C = [parStart([k[0]], [p.n1], o(0)), parStart(k, [p.n1, p.n2], o(1)), parStart([k[1]], [p.n2], o(2))]; S.sm = [[p.n1, 0, 0, 0], [p.n1, p.n2, 0, 0], [0, p.n2, 0, 0]]; }
     S.v = view(S);
   }
-  const PACE = { limits: 1, capacity: .8, competition: 1.25 };                      // weeks, days, days a second
-  const dataPace = p => (Y1(p) - Y0(p)) / clamp((Y1(p) - Y0(p)) * 1.1, 8, 24), scarPace = p => p.from === 1963 ? (scarEndY(p) === 1966 ? .3 : 1.6) : 2;
+  const PACE = { limits: w => w < 4 ? .4 : 1.8, capacity: d => d < 7 ? .7 : 1.4, competition: d => d < 18 ? 1 : 2 };      // weeks, days, days a second: slow while the change is there to be watched
+  const dataPace = p => (Y1(p) - Y0(p)) / clamp((Y1(p) - Y0(p)) * 1.1, 8, 24), scarPace = (p, t) => p.from === 1963 ? (t < 1 ? .1 : scarEndY(p) === 1966 ? .4 : 1.8) : t < 8 ? 1.4 : 2.2;
   function step(S, dt) {
     const p = S.p; S.ta += dt; const ease = (a, b, tau) => a + (b - a) * (1 - Math.exp(-dt / tau));
     if (p.setup === 'limits') {
       const sig = ['CA', 'NA', 'PA', 'CB', 'NB', 'PB'].map(k => p[k]).join(); if (S.sig !== null && S.sig !== sig && S.ts >= WK) { S.J = { A: lakeStart(), B: lakeStart() }; S.ts = 0; } S.sig = sig;      // new sacks after the summer: a new summer
-      S.ts = Math.min(WK, S.ts + dt * PACE.limits); ['A', 'B'].forEach(k => lakeTo(S.J[k], sideOf(loadOf(p, k)), S.ts * 7));
+      S.ts = Math.min(WK, S.ts + dt * PACE.limits(S.ts)); ['A', 'B'].forEach(k => lakeTo(S.J[k], sideOf(loadOf(p, k)), S.ts * 7));
     } else if (p.setup === 'capacity') {
-      S.ts = Math.min(CAPD, S.ts + dt * PACE.capacity); ['A', 'B'].forEach(k => { const T = S.T[k]; parTo(T, { bacteria: p['food' + k] }, S.ts); const q = parLook(T), end = S.ts >= CAPD; S.sm[k] = end ? parLast(T).kind[0].sample : ease(S.sm[k], parLast(T).kind[0].sample, .4); S.sm['f' + k] = ease(S.sm['f' + k], q.bacteria / 3 * (5 / p.vol), .25); });
+      S.ts = Math.min(CAPD, S.ts + dt * PACE.capacity(S.ts)); ['A', 'B'].forEach(k => { const T = S.T[k]; parTo(T, { bacteria: p['food' + k] }, S.ts); const q = parLook(T), end = S.ts >= CAPD; S.sm[k] = end ? parLast(T).kind[0].sample : ease(S.sm[k], parLast(T).kind[0].sample, .4); S.sm['f' + k] = ease(S.sm['f' + k], q.bacteria / 3 * (5 / p.vol), .25); });
     } else if (p.setup === 'competition') {
-      S.ts = Math.min(COMPD, S.ts + dt * PACE.competition); S.C.forEach((T, i) => { parTo(T, compFood(p), S.ts); const q = parLook(T), m = S.sm[i], end = S.ts >= COMPD, v = j => parLast(T).kind[j].sample; if (i < 2) m[0] = end ? v(0) : ease(m[0], v(0), .3); if (i > 0) m[1] = end ? v(i === 1 ? 1 : 0) : ease(m[1], v(i === 1 ? 1 : 0), .3); m[2] = ease(m[2], q.bacteria / 2, .25); m[3] = ease(m[3], q.yeast / 2, .25); });
+      S.ts = Math.min(COMPD, S.ts + dt * PACE.competition(S.ts)); S.C.forEach((T, i) => { parTo(T, compFood(p), S.ts); const q = parLook(T), m = S.sm[i], end = S.ts >= COMPD, v = j => parLast(T).kind[j].sample; if (i < 2) m[0] = end ? v(0) : ease(m[0], v(0), .3); if (i > 0) m[1] = end ? v(i === 1 ? 1 : 0) : ease(m[1], v(i === 1 ? 1 : 0), .3); m[2] = ease(m[2], q.bacteria / 2, .25); m[3] = ease(m[3], q.yeast / 2, .25); });
     } else if (p.setup === 'data') S.ts = Math.min(Y1(p) - Y0(p), S.ts + dt * dataPace(p));
-    else S.ts = Math.min(scarEndY(p) - p.from, S.ts + dt * scarPace(p));
+    else S.ts = Math.min(scarEndY(p) - p.from, S.ts + dt * scarPace(p, S.ts));
     S.v = view(S);
   }
   /* what the stage, the meters and the words all read */
@@ -573,7 +573,7 @@ function reinVerdict(R) {
       v.sub = 'Tomales Point, California · National Park Service counts · every elk on the headland is drawn · a model headland, not a map'; return v;
     }
     const R = scarRun(p), t = p.from + S.ts, q = reinAt(R, t), L = q.lichen, y = Math.floor(t + 1e-6), win = q.season === 'winter', hardNow = p.hard && y === 1963, here = lichenAt(L, p.sx, p.sy), u = t - y, sn = win ? Math.sin(clamp((u - .3) / .4, 0, 1) * Math.PI) : 0, deep = p.from === 1963 && scarEndY(p) === 1966;
-    const v = { t, year: y, n: q.herd, lichen: L, here, hereCm: here * REIN.depth0, depthMax: REIN.depth0, snow: deep ? sn * (hardNow ? 1 : .85) : hardNow ? sn : 0, snowCm: deep || hardNow ? sn * (hardNow ? 60 : 25) : 0, bones: Math.min(900, q.carcasses), season: q.season, done: S.ts >= scarEndY(p) - p.from, hunted: q.hunted };
+    const v = { t, year: y, n: q.herd, lichen: L, here, hereCm: here * REIN.depth0, depthMax: REIN.depth0, snow: deep ? sn * (hardNow ? 1 : .85) : hardNow ? sn : 0, snowCm: deep || hardNow ? sn * (hardNow ? 60 : 25) : 0, bones: Math.min(900, q.carcasses), died: q.carcasses, season: q.season, done: S.ts >= scarEndY(p) - p.from, hunted: q.hunted };
     const N = fmt(Math.round(q.herd)); v.head = q.herd < .5 ? y + ': no reindeer are left on the island' : v.done && S.ts > 0 ? y + ': ' + N + ' reindeer are alive, and ' + f0(L * 100) + ' % of the lichen is left' : q.season === 'winter' && q.carcasses > .25 * q.herd && q.carcasses > 50 ? 'Winter of ' + y + ': the lichen is too thin, and reindeer are starving' : (deep ? q.season[0].toUpperCase() + q.season.slice(1) + ' ' + y : y) + ': ' + N + ' reindeer, lichen ' + v.depthMax * L.toFixed(3) + ' cm deep on average';
     v.head = v.head.replace(/lichen ([\d.]+) cm/, () => 'lichen ' + (REIN.depth0 * L).toFixed(1) + ' cm'); v.sub = 'St Matthew Island, Alaska · one reindeer drawn for each one alive, larger than life · a model fitted to four real counts'; return v;
   }
@@ -718,7 +718,7 @@ function reinVerdict(R) {
       return s => {
         const q = s.v, t = s.ta || 0, n = Math.round(q.n || 0); sea.step(t); const dry = clamp(.42 - q.rain / 62, 0, 1); land.wear(s.p.rain ? dry : .45); if (Math.abs(dry - tw) > .03) { tw = dry; const c = a.mixc([.52, .74, .30], [.98, .86, .50], s.p.rain ? dry : .45), h = '#' + c.map(u => Math.round(u * 255).toString(16).padStart(2, '0')).join(''); for (let i = 0; i < tp.length; i++) tuft.tint(i, h); }
         for (let i = 0; i < Math.min(600, n + 1); i++) { const P = pts[i], z = Zr[i], w = z[2] < .35 ? 1 : 0, u = t * .10 * w + z[0], rr = .030 * w, x = P[0] + rr * Math.cos(u), y = P[1] + rr * .6 * Math.sin(u), b = i < n ? 1 : 0; cow.put(i, x, y, H(x, y), w ? Math.atan2(.6 * Math.cos(u), -Math.sin(u)) : z[0], E.len * z[1] * b, w * .6, z[3] < .62 && !w ? 1 : 0); } cow.done(n); cow.tick(t);
-        const key = [q.y0, q.y1, Math.floor(q.now + .001), s.p.line].join(); if (key !== tint.last) { tint.last = key; for (const y in where) { const on = +y <= q.now + .001 && +y >= Math.min(q.y0, q.y1), c = on ? '#FFFFFF' : '#B9AF98'; for (let i = where[y][0]; i < where[y][1]; i++) line.tint(i, c); } } line.visible = !!s.p.line; line.tick(t * .2);
+        const key = [q.y0, q.y1, Math.floor(q.now + .001), s.p.line].join(); if (key !== tint.last) { tint.last = key; for (const y in where) { const on = +y <= q.now + .001 && +y >= Math.min(q.y0, q.y1), c = on ? '#FFFFFF' : '#B9AF98'; for (let i = where[y][0]; i < where[y][1]; i++) line.tint(i, c); } } line.visible = !!s.p.line; line.tick(t * .2); { let c = 0; const lim = q.done && s.ts > 0 ? 2023 : Math.floor(q.now + .001); for (const y in where) if (+y <= lim) c = Math.max(c, where[y][1]); line.count = c; }      // years still to come stay empty: the herd must not give the answer away
         F1.position.set(colX(q.y0), E.fence, H(colX(q.y0), E.fence)); F2.position.set(colX(q.y1), E.fence, H(colX(q.y1), E.fence)); tube.fill(.003 + gh * clamp(q.inches, 0, 75) / 75, '#5AA9E6', .62); gg.visible = !!s.p.rain;
       };
     }, { radius: 2.4, focus: [0, 0, .05], frame: [[-1.55, -1.20, 0], [1.55, 1.35, .16]], frameN: [[-1.55, -1.0, 0], [1.55, 1.15, .12]], view: { theta: -Math.PI / 2, phi: .62 } });
@@ -763,7 +763,7 @@ function reinVerdict(R) {
     L.push({ at: [-.92, -1.50, .22], text: 'lichen here: ' + fmt(v.hereCm, 1) + ' cm', sub: N ? '' : 'ground under the shovel, cut out and enlarged' + (v.snowCm > .5 ? ' · snow on top' : ''), side: 'r' });
     if (!N) L.push({ at: [ISL.px, ISL.py, .02 + .62 * clamp(v.n / 7200, 0, 1)], text: fmt(v.n) + ' reindeer', sub: 'every one is drawn', side: 't', colour: '#FFB3A4' });
     L.push({ at: [ISL.px, ISL.py - .02, .02 + .62 * p.rule / 7200], text: p.rule ? 'hunt down to ' + fmt(p.rule) : 'no hunting', sub: N ? '' : p.rule ? 'every autumn' : 'pull the ring up to set a rule', side: 'l', r: 8, colour: '#A9CFFF' });
-    if (v.bones > 5 && !N) L.push({ at: [.55, -.35, .08], text: 'bones of the starved', side: 't' });
+    if (v.bones > 600 && !N) L.push({ at: [.55, -.35, .08], text: 'bones of the starved', side: 't' });
     G.labels(g, S, L); kit().header(g, v.head, v.sub);
   }
 
@@ -828,7 +828,7 @@ function reinVerdict(R) {
     if (p.setup === 'limits') { const go = v.week > 3; return [R('Week', f0(v.week), 'of ' + WK), R('Left: algae', v.A.algae.toFixed(1), 'mg in 1,000 L', v.A.isGreen ? 'looks green' : 'looks clear', 'accent'), R('Right: algae', v.B.algae.toFixed(1), 'mg in 1,000 L', v.B.isGreen ? 'looks green' : 'looks clear', 'accent'), R('Left is short of', go ? SHORT[v.A.limit] : '?', '', go ? null : 'wait three weeks'), R('Right is short of', go ? SHORT[v.B.limit] : '?', '', go ? null : 'wait three weeks'), R('Disk seen down to', v.A.sec.toFixed(1) + ' / ' + v.B.sec.toFixed(1), 'm', 'left / right'), R('Disk is at', p.disk.toFixed(1), 'm')]; }
     if (p.setup === 'capacity') return [R('Day', f0(v.day), 'of ' + CAPD), R('A: in one sample', f0(v.A.n), '', f0(v.A.tube) + ' in the tube', 'accent'), R('B: in one sample', f0(v.B.n), '', f0(v.B.tube) + ' in the tube', 'accent'), R('A: born in a day', f0(v.A.births), 'a sample', 'lost: ' + f0(v.A.lost)), R('B: born in a day', f0(v.B.births), 'a sample', 'lost: ' + f0(v.B.lost)), R('Water in each tube', p.vol, 'mL')];
     if (p.setup === 'data') { const c = elkChange(v.y0, v.y1), q = dryCount(p); return [R('Year', v.year), R('Elk counted', v.count == null ? 'no count' : v.count, '', v.year === 1998 ? 'maybe counted twice' : null, 'accent'), R('Rain', v.known ? fmt(v.inches) : 'not recorded', v.known ? 'inches' : '', v.known ? 'usual: 38' : null), R('Change between flags', v.done ? (c.change == null ? 'unknown' : (c.change > 0 ? '+' : '') + c.change) : '?', v.done && c.change != null ? 'elk' : '', v.done ? null : 'when the years have run'), R('Dry years between', q.n ? q.d + ' of ' + q.n : 'no record')]; }
-    if (p.setup === 'scarcity') return [R('Year', v.year, '', v.season), R('Reindeer', f0(v.n), '', null, 'accent'), R('Lichen left', f0(v.lichen * 100), '%', 'of the first carpet', 'accent'), R('Under the shovel', v.hereCm.toFixed(1), 'cm of lichen'), R('Hunted this autumn', f0(v.hunted), ''), R('Starved or died, last winter', f0(v.bones), v.bones >= 900 ? 'or more' : '')];
+    if (p.setup === 'scarcity') return [R('Year', v.year, '', v.season), R('Reindeer', f0(v.n), '', null, 'accent'), R('Lichen left', f0(v.lichen * 100), '%', 'of the first carpet', 'accent'), R('Under the shovel', v.hereCm.toFixed(1), 'cm of lichen'), R('Hunted this autumn', f0(v.hunted), ''), R('Starved or died, last winter', f0(v.died), '')];
     const g1 = compKinds(p)[0]; return [R('Day', f0(v.day), 'of ' + COMPD), R('Together: ' + g1, f0(v.tube[1].s), 'a sample', null, 'accent'), R('Together: large', f0(v.tube[1].l), 'a sample', null, 'accent'), R(g1[0].toUpperCase() + g1.slice(1) + ' alone', f0(v.tube[0].s), 'a sample'), R('Large alone', f0(v.tube[2].l), 'a sample'), R('Food each day', p.bact.toFixed(2) + ' + ' + p.yeast.toFixed(2), 'scoops', 'bacteria + yeast')];
   }
   function equation(S) {
