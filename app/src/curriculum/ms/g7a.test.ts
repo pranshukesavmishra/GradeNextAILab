@@ -171,6 +171,20 @@ describe("7A-2 Inside the Atom — the models", () => {
       const left = S.mass / m.atomOf(N[atom][0], N[atom][1], N[atom][0]).mass_u; expect(a).toBe(left > 0.99 ? "all" : left > 0.4 && left < 0.6 ? "half" : left < 0.01 ? "none" : "?");
     }
     for (const shelf of ["heavy", "light"]) for (const [goal, key, want] of [["element", "p", "p"], ["light", "n", "n"], ["charge", "e", "e"]]) { const [, a] = run({ setup: "number", shelf, goal }, S2 => { S2.p[key === "e" ? "de" : (shelf === "heavy" ? "d" : "l") + key] -= 1; }); expect(a).toBe(want); }
-    const [al] = run({ setup: "early", metal: "aluminium", gun: "on" }, () => {}); expect(predict.early.why(al)).toMatch(/^None of/);
+    const behind = (o: M) => run({ setup: "early", gun: "on", ...o }, S2 => { S2.p.arm = 130; });
+    const [au, few] = behind({}); expect(few).toBe("few"); expect(au.count).toBeGreaterThanOrEqual(3);
+    const [al, none] = behind({ metal: "aluminium" }); expect(none).toBe("none"); expect(predict.early.why(al)).toMatch(/None in this run.*about 1 in \d/); expect(behind({ model: "pudding" })[1]).toBe("none");
+    // the glass on the gun's side catches the upper half of the ring from 100 to 160 degrees: as many as the single-meeting sum says
+    const S3 = run({ setup: "early", gun: "on" }, S2 => { S2.p.arm = 130; })[0]; for (let k = 0; k < 330; k++) step(S3, 0.05); const want = (m.shareBeyond("gold", 1, 100) - m.shareBeyond("gold", 1, 160)) / 2 * (S3.G.fired - S3.n0); expect(Math.abs(S3.count - want)).toBeLessThan(4 * Math.sqrt(want));
+  });
+
+  it("one rule for one thing: the gas names, the spots on the plate and the clicks of the net", () => {
+    const { setup, step } = m.defs, make = (o: M) => { const S: M = { p: { ...m.BASE(), ...o, pre: 1 }, t: 0, cam: { minDist: 0 } }; setup(S); return S; };
+    for (const [tube, gases] of Object.entries(m.TUBES) as [string, string[]][]) { const S = make({ setup: "lamp", tube, lamp: "on" }); for (let k = 0; k < 30; k++) step(S, 0.05); for (let e = 700; e >= 400; e -= 5) { S.p.eye = e; step(S, 0.05); } expect(m.identify(Object.keys(S.found).map(Number)).sort()).toEqual([...gases].sort()); }
+    const lost = make({ setup: "isotopes", beam: "on", mag: 60, volts: 2000 }); for (let k = 0; k < 200; k++) step(lost, 0.05); expect(lost.on).toBe(0); expect(m.spotsOf(lost)).toHaveLength(0);
+    const ne = make({ setup: "isotopes", beam: "on" }); for (let k = 0; k < 200; k++) step(ne, 0.05); expect(ne.inCup).toBeLessThan(5); ne.p.mag = 99.3; for (let k = 0; k < 60; k++) step(ne, 0.05); expect(ne.cupKind).toBe(10); expect(ne.log.iso.Ne10).toBeTruthy();
+    for (const arm of [0, 20, 30, 40, 60, 90]) { const S = make({ setup: "early", gun: "on" }); S.p.arm = arm; for (let k = 0; k < 60; k++) step(S, 0.05); expect(S.count > 0.2 * (S.G.fired - S.n0)).toBe(m.inFront(S.p)); }
+    const net = make({ setup: "cloud", nx: 0, nz: 0, nw: 0.05 }); for (let k = 0; k < 40; k++) m.defs.onDrag(net, { id: "fire", phase: "end" }); near(net.clicks / net.tries, m.within("hydrogen", "1s", 0.05), 0.03);
+
   });
 });

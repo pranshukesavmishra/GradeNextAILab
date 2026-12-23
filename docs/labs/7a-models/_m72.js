@@ -303,8 +303,8 @@
     if (tube === 'bulb') return { kind: 'full', lines: [] }; if (tube === 'sunlight') return { kind: 'dark lines', lines: LINES.sunlight.map(l => ({ nm: l[0], w: l[1], gas: SOLAR[l[0]], rgb: rgbOf(l[0]) })) };
     const out = []; for (const g of TUBES[tube] || []) { const top = Math.max(...LINES[g].map(l => l[1])); for (const l of LINES[g]) out.push({ nm: l[0], w: Math.pow(l[1] / top, 0.4), gas: g, rgb: rgbOf(l[0]) }); } return { kind: 'lines', lines: out.sort((a, b) => a.nm - b.nm) };
   }
-  /* which barcodes fit wholly inside a set of lines (nm), to 0.5 nm */
-  const identify = nms => ['hydrogen', 'helium', 'neon', 'mercury'].filter(g => LINES[g].every(l => nms.some(x => Math.abs(x - l[0]) < 0.5)));
+  /* which barcodes fit wholly inside a set of lines (nm), to 0.5 nm. Only lines the telescope can reach count: 400 to 700 nm */
+  const identify = nms => ['hydrogen', 'helium', 'neon', 'mercury'].filter(g => LINES[g].filter(l => l[0] >= 400 && l[0] <= 700).every(l => nms.some(x => Math.abs(x - l[0]) < 0.5)));
   /* colour of one wavelength on a screen: CIE 1931 observer, fit of Wyman, Sloan & Shirley (2013), to sRGB, clipped, brightest channel 1 */
   function rgbOf(nm) {
     const g = (m, a, b) => { const t = (nm - m) * (nm < m ? a : b); return Math.exp(-t * t / 2); };
