@@ -169,6 +169,56 @@ describe("6F-2 Reading the Climate Record — the models", () => {
   });
 });
 
+describe("6F-2 — every prediction answered from its settings, at both ends of the controls", () => {
+  const D = engine.InsightLab.models["g6f-climate-record"] as unknown as Record<string, Fn> & { ASK: Record<string, { answer: unknown; o: unknown; q: unknown; why: unknown }> };
+  const base: P = { core: "domec", archive: "tree", site: "cold", trees: 1, nst: 60, port: "sf", mice: 1000, T0: 8, salt: 35, claim: "pause", series: "temp" };
+  const val = (f: unknown, S: { p: P }) => (typeof f === "function" ? (f as Fn)(S) : f);
+  const ans = (k: string, p: P = {}) => {
+    const S = { p: { ...base, ...p } }, a = val(D.ASK[k].answer, S) as string, o = (val(D.ASK[k].o, S) as string[][]).map((x) => x[0]);
+    expect(o).toContain(a);
+    expect(String(val(D.ASK[k].q, S)) + String(val(D.ASK[k].why, S))).not.toMatch(/undefined|NaN|Infinity/);
+    return a;
+  };
+
+  it("finds no old air above today's in either core, and a thin ring for 1816 only where trees feel the cold", () => {
+    expect(ans("icecore")).toBe("less");
+    expect(ans("icecore", { core: "lawdome" })).toBe("less");
+    [1, 10, 30].forEach((trees) => expect(ans("rings", { trees })).toBe("thin"));
+    expect(ans("rings", { trees: 30, site: "dry" })).toBe("same");
+    expect(ans("rings", { archive: "coral" })).toBe("warm");
+  });
+
+  it("prefers spread-out stations once there are enough of them, and never throws at one or four hundred", () => {
+    [20, 60, 200, 400].forEach((nst) => expect(ans("thermo", { nst })).toBe("even"));
+    [1, 2, 5].forEach((nst) => ans("thermo", { nst }));
+  });
+
+  it("reads each port's own sea against its own land", () => {
+    expect(["sf", "galveston", "stockholm", "juneau"].map((port) => ans("sealevel", { port }))).toEqual(["up", "up", "down", "down"]);
+  });
+
+  it("raises the water only for ice on the rock, for the least and most ice, fresh or salty, cold or warm", () => {
+    [200, 1200].forEach((mice) => [0, 40].forEach((salt) => [1, 25].forEach((T0) => expect(ans("melt", { mice, salt, T0 })).toBe("land"))));
+  });
+
+  it("never lets a brighter Sun cool the high air, and judges each claim against the long record", () => {
+    expect(ans("cause")).toBe("warm");
+    expect(["pause", "fair", "boil", "recover", "small", "drown"].map((claim) => ans("graphs", { claim }))).toEqual(["contradicted", "supported", "overstated", "contradicted", "understated", "overstated"]);
+    expect(["temp", "co2", "ice", "sea"].map((series) => ans("graphs", { claim: "none", series }))).toEqual(["up", "up", "down", "up"]);
+    expect(ans("agree")).toBe("64");
+    expect(ans("keeling")).toBe("plants");
+  });
+
+  it("keeps the melting tank inside nature at both ends of every slider: no lost ice, no boiling, no frozen sea", () => {
+    for (const mice of [200, 1200]) for (const lamp of [0, 250]) for (const dist of [0.08, 0.24]) for (const T0 of [1, 25]) {
+      const o = { mice, lamp, dist, T0, salt: 35 }, K = D.tankStart(o) as { ice: number; T: number; t: number };
+      let last = K.ice;
+      for (let i = 0; i < 120; i++) { D.tankStep(K, o, 300); expect(K.ice).toBeLessThanOrEqual(last + 1e-12); last = K.ice; expect(K.T).toBeGreaterThan(-0.5); expect(K.T).toBeLessThan(60); }
+      expect(K.ice).toBeGreaterThanOrEqual(0);
+    }
+  });
+});
+
 describe("6F-3 Living Systems Under Warming — the models", () => {
   const M = engine.InsightLab.models["g6f-living-systems"] as unknown as Record<string, Fn>;
 

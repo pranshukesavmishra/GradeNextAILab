@@ -53,7 +53,11 @@
   };
 
   /* layered ground on the cut faces of a K.terrain block: topsoil, then beds of rock that wander a little */
-  A3.strata = (ter, cols, o) => { o = o || {}; const sk = ter.children.find(c => c.isMesh); if (!sk) return ter; const C = cols || ['#4A3626', '#8A6F50', '#A98C66', '#77675A', '#B39B78', '#6E6259'], T = window.THREE; const m = sk.material; m.color.set('#FFFFFF'); m.onBeforeCompile = sh => { sh.uniforms.sc = { value: C.map(c => new T.Color(c)) }; sh.uniforms.sk = { value: o.k || 14 }; sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vSt;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvSt = position;'); sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vSt; uniform vec3 sc[6]; uniform float sk; float shh(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5); } float shn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(shh(i), shh(i + vec2(1, 0)), f.x), mix(shh(i + vec2(0, 1)), shh(i + vec2(1, 1)), f.x), f.y); }').replace('#include <color_fragment>', '#include <color_fragment>\nfloat sx = vSt.x + vSt.y * .7; float sb = vSt.z * sk + 1.1 * shn(vec2(sx * 1.4, 2.0)) + .5 * shn(vec2(sx * 5.0, vSt.z * 3.0)); float si = mod(floor(sb), 5.0) + 1.0; vec3 sq = si < 1.5 ? sc[1] : si < 2.5 ? sc[2] : si < 3.5 ? sc[3] : si < 4.5 ? sc[4] : sc[5]; sq *= .82 + .36 * shn(vec2(sx * 34.0, vSt.z * 60.0)); sq *= mix(.70, 1.0, smoothstep(0.0, .10, fract(sb))); diffuseColor.rgb = sq;'); }; m.customProgramCacheKey = () => 'strata' + C.join(); m.needsUpdate = true; return ter; };
+  A3.strata = (ter, cols, o) => { o = o || {}; const sk = ter.children.find(c => c.isMesh); if (!sk) return ter; const C = cols || ['#4A3626', '#8A6F50', '#A98C66', '#77675A', '#B39B78', '#6E6259'], T = window.THREE; const m = sk.material; m.color.set('#FFFFFF'); m.onBeforeCompile = sh => { sh.uniforms.sc = { value: C.map(c => new T.Color(c)) }; sh.uniforms.sk = { value: o.k || 14 }; sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vSt;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvSt = position;'); sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vSt; uniform vec3 sc[6]; uniform float sk; float shh(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5); } float shn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(shh(i), shh(i + vec2(1, 0)), f.x), mix(shh(i + vec2(0, 1)), shh(i + vec2(1, 1)), f.x), f.y); }').replace('#include <color_fragment>', '#include <color_fragment>\nfloat sx = vSt.x + vSt.y * .7; float sb = vSt.z * sk + 1.1 * shn(vec2(sx * 1.4, 2.0)) + .5 * shn(vec2(sx * 5.0, vSt.z * 3.0)); sb += 1.6 * shn(vec2(vSt.z * sk * .55, 7.0)); float si = mod(floor(sb), 5.0) + 1.0; vec3 sq = si < 1.5 ? sc[1] : si < 2.5 ? sc[2] : si < 3.5 ? sc[3] : si < 4.5 ? sc[4] : sc[5]; sq = mix((sc[1] + sc[2] + sc[3] + sc[4] + sc[5]) / 5.0, sq, .42); sq *= .82 + .36 * shn(vec2(sx * 34.0, vSt.z * 60.0)); sq *= mix(.86, 1.0, smoothstep(0.0, .16, fract(sb))) * (.86 + .28 * shn(vec2(sx * 9.0, vSt.z * 7.0))); diffuseColor.rgb = sq;'); }; m.customProgramCacheKey = () => 'strata' + C.join(); m.needsUpdate = true; return ter; };
+
+  /* a person in a parka, about 1.8 m tall when h is, and a loaded cargo sledge: scale cues for a polar camp */
+  A3.parka = (K, o) => { const g = K.group(o), h = o.h || .3, c = { color: o.colour || '#C8321E', roughness: .85 }, d = { color: '#20262E', roughness: .8 }; g.rotation.z = o.turn || 0; [-1, 1].forEach(q => { K.lathe([[h * .055, 0], [h * .050, h * .10], [h * .058, h * .30], [h * .066, h * .46], [0, h * .47]], 'matt', { in: g, at: [q * h * .062, 0, 0], m: d }); K.blob(h * .058, (x, y, z) => 1 + (y < 0 ? .35 : 0) * -y, 'matt', { in: g, at: [q * h * .062, -h * .025, h * .03], m: { color: '#3A3F46' } }); }); K.lathe([[h * .118, h * .40], [h * .138, h * .46], [h * .132, h * .62], [h * .120, h * .74], [h * .075, h * .83], [0, h * .85]], 'matt', { in: g, m: c }); [-1, 1].forEach(q => { K.tube([[q * h * .115, 0, h * .76], [q * h * .165, -h * .02, h * .62], [q * h * .135, -h * .12, h * .52]], h * .040, 'matt', { in: g, m: c }); K.sphere(h * .046, 'matt', { in: g, at: [q * h * .13, -h * .145, h * .505], m: d }); }); K.sphere(h * .088, 'matt', { in: g, at: [0, h * .008, h * .905], m: c }); K.sphere(h * .066, 'matt', { in: g, at: [0, -h * .040, h * .902], m: { color: '#C99A78' } }); K.box([h * .10, h * .03, h * .035], 'gloss', { in: g, at: [0, -h * .098, h * .915], m: { color: '#1B2A38' }, bevel: h * .010 }); return g; };
+  A3.sledge = (K, o) => { const g = K.group(o), s = o.s || .4; [-1, 1].forEach(q => K.tube([[-s * .5, q * s * .17, s * .02], [s * .42, q * s * .17, s * .02], [s * .54, q * s * .17, s * .06], [s * .58, q * s * .17, s * .14]], s * .014, 'wood', { in: g })); for (let i = 0; i < 5; i++) K.box([s * .05, s * .38, s * .02], 'wood', { in: g, at: [-s * .42 + i * s * .2, 0, s * .085], bevel: 0 }); [-.36, -.08, .20].forEach((x, i) => K.box([s * .24, s * .30, s * [.20, .15, .18][i]], 'matt', { in: g, at: [x * s, 0, s * (.10 + [.10, .075, .09][i])], m: { color: ['#3F6F8C', '#8A6B3E', '#B8BEC2'][i] }, bevel: s * .012 })); [-.36, .20].forEach(x => K.box([s * .02, s * .31, s * .21], 'rubber', { in: g, at: [x * s, 0, s * .20], bevel: 0, m: { color: '#E8A21C' } })); return g; };
 
   /* coniferous tree and a broad-leaved one, for landscapes: many as one swarm */
   A3.conifers = (K, list, o) => {
@@ -75,9 +79,9 @@
   A3.recorder = (K, o) => {
     const g = K.group(o), w = o.w || .165, h = .125, b = K.group({ in: g, at: [0, 0, h / 2 + .006] }); b.rotation.x = -.42;
     K.box([w, .05, h], 'plastic', { in: b, at: [0, .02, 0], m: { color: o.body || '#D8DCD6', roughness: .55 }, bevel: .006 }); K.box([w * .92, .004, h * .74], 'plastic', { in: b, at: [0, -.006, .010], m: { color: '#2A3038' }, bevel: .001 });
-    const s = K.screen(w * .86, h * .66, { in: b, at: [0, -.0084, .010], rot: [Math.PI / 2, 0, 0], px: 768, lit: false, rough: .9 });
+    const s = K.screen(w * .86, h * .66, { in: b, at: [0, -.0084, .014], rot: [Math.PI / 2, 0, 0], px: 768, lit: false, rough: .9 });
     [-1, 1].forEach(q => K.cyl(.0032, w * .90, 'chrome', { in: b, at: [-w * .45, -.0095, .010 + q * h * .345], dir: [1, 0, 0] }));
-    const t = K.screen(w * .70, h * .13, { in: b, at: [-w * .10, -.0056, -h * .405], rot: [Math.PI / 2, 0, 0], px: 640, lit: false, clear: true }); t.paint('t', (x, W, H) => { x.fillStyle = '#20262E'; x.textBaseline = 'middle'; x.textAlign = 'left'; x.font = '700 ' + H * .68 + 'px ' + SANS; x.fillText(o.title || '', 4, H * .52, W - 8); });
+    const t = K.screen(w * .84, h * .185, { in: b, at: [-w * .035, -.0056, -h * .395], rot: [Math.PI / 2, 0, 0], px: 900, lit: false, clear: true }); t.paint('t', (x, W, H) => { x.fillStyle = '#20262E'; x.textBaseline = 'middle'; x.textAlign = 'left'; let fs = H * .86; do { x.font = '700 ' + fs + 'px ' + SANS; fs *= .96; } while (x.measureText(o.title || '').width > W - 12); x.fillText(o.title || '', 4, H * .52, W - 8); });
     const L = K.sphere(.0048, 'gloss', { in: b, at: [w * .40, -.007, -h * .40], seg: 16, m: { color: '#444', emissive: '#000000' } }), pen = K.group({ in: b, at: [0, -.0115, 0] }); K.rod([w * .43, 0, 0], [w * .455, 0, 0], .003, 'chrome', { in: pen }); const nib = K.cyl(.0022, .008, 'gloss', { in: pen, at: [w * .425, .001, 0], dir: [-1, .15, 0], m: { color: '#C8323C' } });
     g.paint = s.paint; g.pen = u => { pen.position.z = .010 + (u - .5) * h * .62; }; g.lamp = c => { L.material.color.set(c); L.material.emissive.set(c); L.material.emissiveIntensity = c === '#3A4048' ? 0 : 1.1; }; K.contact(w * .6, { in: g }); K.keep(b, w, .05, h); return g;
   };
@@ -157,39 +161,33 @@
     g.paint = (c, tip) => { M.color.copy(c); tipM.color.copy(tip || c); }; return g;
   };
 
-  /* PREDICT, THEN TEST. ASK[setup] = { q, o: [...], right }; the choice lives in S.p.guess ('none' | 'a' | 'b' | 'c' | 'seen').
-     Until the student answers, nothing on the stage may give the answer away: meters, monitors and the
-     small print of labels are veiled, and the lab holds its clock. After the answer the numbers appear,
-     but the prediction is only judged once the student has tested it (changed something, or let it run). */
-  let VEIL = false, NARROW = false;
+  /* PREDICT, TEST, FIND on the engine's own question bar (def.predict). ASK[setup] = { q, o: [[value, label], …], answer, task, see, … };
+     any entry may be a function of S. The engine asks, keeps the student's words and gives the verdict. This part adds:
+       · while the question is open, meters, monitors and labels marked `tells` are veiled, so nothing on the stage answers it;
+       · after the guess the headline counts the test's progress; the verdict waits until the test is done.
+     see(S, m) → true when the test is done, or a short progress text; m is its memory, new for every guess. */
+  let VEIL = false;
+  const val = (f, S) => typeof f === 'function' ? f(S) : f;
   A3.ask = {
-    held: S => S.p.guess === 'none',
-    /* call first in setup(): a new set-up asks its own question; a preset does not */
-    enter: S => { const p = S.p; if (p._su && p._su !== p.setup && !p.pre) p.guess = 'none'; p._su = p.setup; },
-    /* wraps the lab's own draw: veils while held, gives phones a strip for the buttons, keeps their labels few */
-    stage: (S, g, ASK, drawIt) => {
-      const K0 = window.KITMS, G = window.GL3, h0 = K0.header, s0 = G.scene, l0 = G.labels, d0 = G.draw, hold = S.p.guess === 'none', open = !A3.ask.follow(S, ASK), nar = g.w < 640, strip = nar && S.p.guess !== 'seen' ? 34 : 0; VEIL = hold; NARROW = nar; { const n = document.querySelector('.stage-hint'); if (n) n.style.display = nar ? 'none' : ''; }
-      if (hold || open) K0.header = () => {}; G.scene = (S1, key, build, o) => s0(S1, key, K => { veilKit(K); return build(K, S1); }, o);
-      G.draw = (g1, S1, sc, o) => { if (strip) { g1.ctx.fillStyle = (o && o.bg) || '#141A24'; g1.ctx.fillRect(0, 0, g1.w, strip + 2); o = Object.assign({}, o, { rect: { x: 0, y: strip, w: g1.w, h: g1.h - strip } }); } return d0(g1, S1, sc, o); };
-      G.labels = (g1, S1, list, o) => { let L = list.filter(Boolean); if (hold) L = L.filter(l => !l.tells).map(l => Object.assign({}, l, { sub: null })); if (nar) L = L.sort((a, b) => (b.key || 0) - (a.key || 0)).slice(0, 3).map((l, i) => i ? Object.assign({}, l, { sub: null }) : l); return l0(g1, S1, L, o); };
-      try { drawIt(); } finally { K0.header = h0; G.scene = s0; G.labels = l0; G.draw = d0; } A3.ask.draw(S, g, ASK);
-    },
-    draw: (S, g, ASK) => {
-      const p = S.p, A = ASK[p.setup], ctx = g.ctx, K0 = window.KITMS, nar = g.w < 640; S._ask = null; if (!A || p.guess === 'seen') return; const y = K0.HDR + 6; if (nar) { ctx.fillStyle = 'rgba(5,8,15,.62)'; ctx.fillRect(0, 0, g.w, 50); }
-      if (p.guess === 'none') { K0.header(g, A.q, 'your prediction first: tap an answer, and the instruments switch on'); ctx.save(); let fs = nar ? 11.5 : 13.5; const pad = nar ? 16 : 26, font = () => '600 ' + fs + 'px ' + SANS; ctx.font = font(); while (fs > 8.5 && A.o.reduce((a, t) => a + ctx.measureText(t).width + pad + 8, 16) > g.w) { fs -= .5; ctx.font = font(); } ctx.textBaseline = 'middle'; ctx.textAlign = 'center'; let x = 12; const h = nar ? 28 : 30; S._ask = A.o.map((t, i) => { const w = ctx.measureText(t).width + pad, b = { x, y, w, h, v: 'abc'[i] }; ctx.fillStyle = 'rgba(12,18,32,.94)'; ctx.strokeStyle = '#FFD36B'; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.roundRect(x, y, w, h, 8); ctx.fill(); ctx.stroke(); ctx.fillStyle = '#FFE8B4'; ctx.fillText(t, x + w / 2, y + h / 2 + .5); x += w + 8; return b; }); ctx.restore(); return; }
-      /* TEST: the headline is a task, with its progress; the finding waits until the task is done */
-      const N = S._ans, i = Math.min(A.o.length - 1, Math.max(0, 'abc'.indexOf(p.guess))), ok = i === A.right; ctx.save(); let t; if (!N.done) { K0.header(g, 'Test it: ' + A.task, 'you said: ' + A.o[i] + (N.got ? ' · ' + N.got : '')); ctx.restore(); return; }
-      t = (ok ? '✓ You said: ' : '✗ You said: ') + A.o[i] + (ok ? '. Your test agrees.' : '. Your test shows: ' + (A.shows || A.o[A.right]) + '.'); let fs = nar ? 11 : 12.5; ctx.font = '600 ' + fs + 'px ' + SANS; while (fs > 8.5 && ctx.measureText(t).width + 44 > g.w) { fs -= .5; ctx.font = '600 ' + fs + 'px ' + SANS; } const w = ctx.measureText(t).width + 20; ctx.fillStyle = ok ? 'rgba(16,70,44,.95)' : 'rgba(88,34,26,.95)'; ctx.beginPath(); ctx.roundRect(12, y, w, 25, 7); ctx.fill(); ctx.fillStyle = '#F4F7FB'; ctx.textBaseline = 'middle'; ctx.textAlign = 'left'; ctx.fillText(t, 22, y + 13); ctx.restore();
-    },
-    /* called every frame: remembers what the student has tried. ASK[su].see(S, m) → true when the task is done, or a short progress text; m is its memory; A3.ask.seen(m, value) counts different values */
-    follow: (S, ASK) => { const p = S.p, A = ASK[p.setup]; if (!A || p.guess === 'none' || p.guess === 'seen') { S._ans = null; return true; } if (!S._ans || S._ans.g !== p.guess || S._ans.su !== p.setup) { S._ans = { g: p.guess, su: p.setup, m: {} }; if (A.begin) A.begin(S, p.guess); } const N = S._ans; if (!N.done) { const r = A.see(S, N.m); if (r === true) { N.done = 1; if (A.reward) A.reward(S); } else N.got = r || ''; } return !!N.done; },
+    bar: S => { const R = window.__R; return R && R.S === S && R.ask && R.ask.P ? R.ask : null; },
+    state: S => { const b = A3.ask.bar(S); return b ? b.state : 'off'; },
+    held: S => A3.ask.state(S) === 'ask',
+    done: S => { const n = S._ans; return !!(n && n.done && n.bar === A3.ask.bar(S)); },
+    predict: ASK => { const P = {}; Object.keys(ASK).forEach(k => { const A = ASK[k]; P[k] = { ask: S => val(A.q, S), options: S => val(A.o, S).map(o => ({ v: o[0], label: o[1] })), answer: S => val(A.answer, S), about: S => String(A.about ? val(A.about, S) : ''), now: () => { const S = window.__R.S; return 'Now test it: ' + val(A.task, S) + '.'; }, why: S => val(A.why, S), done: S => A3.ask.follow(S, A) }; }); return P; },
+    follow: (S, A) => { const bar = A3.ask.bar(S); if (!S._ans || S._ans.bar !== bar) S._ans = { bar, m: {} }; const N = S._ans; if (!N.done) { const r = A.see(S, N.m); if (r === true) { N.done = 1; if (A.reward) A.reward(S); } else N.got = r || ''; } return !!N.done; },
     seen: (m, v) => { const L = m.v || (m.v = []); if (!L.includes(v)) L.push(v); return L.length; },
-    hit: (S, x, y) => { const b = (S._ask || []).find(q => x >= q.x && x <= q.x + q.w && y >= q.y && y <= q.y + q.h); if (!b) return false; const c = document.querySelector('[data-key="guess"] select'); if (c) { c.value = b.v; c.dispatchEvent(new Event('input', { bubbles: true })); c.dispatchEvent(new Event('change', { bubbles: true })); } S.p.guess = b.v; return true; },
-    /* the other controls unlock with the answer */
-    lock: groups => groups.map((q, i) => i ? Object.assign({}, q, { when: S => S.p.guess !== 'none' && (!q.when || q.when(S)) }) : q),
+    /* a value counts once it has been held still for a moment, not while a ring is being dragged past it */
+    still: (S, m, v) => { if (m.lv !== v) { m.lv = v; m.lt = S.ta; } return S.ta - m.lt > .6; },
+    stage: (S, g, ASK, drawIt) => {
+      const K0 = window.KITMS, G = window.GL3, h0 = K0.header, s0 = G.scene, l0 = G.labels, st = A3.ask.state(S), hold = st === 'ask', test = st === 'run', nar = g.w < 560, A = ASK[S.p.setup]; VEIL = hold;
+      if (hold) K0.header = g1 => h0(g1, val(A.scene, S), val(A.look, S) || ''); if (test) K0.header = g1 => h0(g1, (S._ans && S._ans.got) || val(A.scene, S), val(A.look, S) || '');
+      G.scene = (S1, key, build, o) => s0(S1, key, K => { veilKit(K); return build(K, S1); }, o);
+      G.labels = (g1, S1, list, o) => { let L = list.filter(Boolean); if (hold) L = L.filter(l => !l.tells).map(l => Object.assign({}, l, { sub: null })); if (nar) L = L.sort((a, b) => (b.key || 0) - (a.key || 0)).slice(0, 3).map(l => Object.assign({}, l, { sub: null })); return l0(g1, S1, L, o); };
+      try { drawIt(); } finally { K0.header = h0; G.scene = s0; G.labels = l0; }
+    },
     /* the page around the stage says nothing either */
-    hush: (S, list) => S.p.guess !== 'none' ? list : list.map(r => ({ label: r.label, value: '?' })),
-    plot: (S, g, draw) => { if (S.p.guess !== 'none') return draw(); const c = g.ctx; c.save(); c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = 'rgba(150,170,210,.25)'; c.font = '700 64px ' + SANS; c.fillText('?', g.w / 2, g.h / 2 - 18); c.fillStyle = '#A9B6D3'; c.font = '500 13px ' + SANS; c.fillText('Predict first. The graph appears with your answer.', g.w / 2, g.h / 2 + 32, g.w - 20); c.restore(); }
+    hush: (S, list) => A3.ask.held(S) ? list.map(r => ({ label: r.label, value: '?' })) : list,
+    plot: (S, g, draw) => { if (!A3.ask.held(S)) return draw(); const c = g.ctx; c.save(); c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = 'rgba(150,170,210,.25)'; c.font = '700 64px ' + SANS; c.fillText('?', g.w / 2, g.h / 2 - 18); c.fillStyle = '#A9B6D3'; c.font = '500 13px ' + SANS; c.fillText('Predict first. The graph appears with your answer.', g.w / 2, g.h / 2 + 32, g.w - 20); c.restore(); }
   };
   /* inside a lab stage: meters and monitors show "?" while the question is open. Their second line is left out: it is too small to read, and the readouts carry it. */
   function veilKit(K) {
