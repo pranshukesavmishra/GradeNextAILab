@@ -429,3 +429,46 @@ describe("8E-3 Orbits, from a Cannon to the Galaxy — the models", () => {
     const bad: string[] = []; for (const o of Q) { const S = lab(o), a = ask(S); if (!a.options.includes(a.answer)) bad.push(JSON.stringify(o) + " answer " + a.answer); run(S, 30, () => a.done()); if (!a.done()) bad.push(JSON.stringify(o) + " not done in 30 s"); const b = ask(S); if (b.answer !== a.answer) bad.push(JSON.stringify(o) + " answer changed " + a.answer + " to " + b.answer); } expect(bad).toEqual([]);
   });
 });
+
+describe("8E-4 The Scale of the Solar System — the models", () => {
+  const R = engine.InsightLab.models["g8e-scale"] as Any, M = R.M(), VR = 0.042;
+  const def = ((engine as Any).__REG || (globalThis as Any).__REG || []).find((d: Any) => d.id === "g8e-scale") as Any;
+  const near = (v: number, w: number, tol: number) => expect(Math.abs(v - w)).toBeLessThanOrEqual(tol);
+  const lab = (o: Any) => { const S: Any = { p: R.preset(o), t: 0, cam: null }; def.setup(S); return S; };
+  const run = (S: Any, s: number, until?: (S: Any) => boolean) => { for (let i = 0; i < s * 20 && !(until && until(S)); i++) { def.step(S, 0.05); S.t += 0.05; } return S; };
+  const val = (f: Any, S: Any) => (typeof f === "function" ? f(S) : f);
+  const day = (y: number, m: number, d: number) => R.dayOf(y, m, d);
+
+  it("needs 5.6 minutes for a hello to Mars on 19 February 2027 and 19 minutes on 3 March 2026", () => {
+    near(M.hello("mars", R.JD(day(2027, 2, 19))).up / 60, 5.6, 0.1); near(M.hello("mars", R.JD(day(2026, 3, 3))).up / 60, 19.4, 0.3); near(M.hello("moon", R.JD(day(2026, 6, 1))).up, 1.3, 0.12);
+  });
+  it("finds one AU from one echo off Venus, within half a percent of 149.6 million km", () => {
+    near(M.auFromVenus(R.JD(day(2026, 10, 24))).au / 1e6, 149.6, 0.75);
+  });
+  it("rolls the rover on through both waits: a STOP at 30 m saves it with 1.5 m to spare, one at 27 m does not", () => {
+    const go = (edge: number, d: number) => run(lab({ setup: "rover", go: true, edge, day: d }), 60, (q) => q.done).rv;
+    const a = go(30, day(2027, 2, 19)); expect(a.stopT).not.toBe(null); near(a.roll, 28.4, 0.2); near(a.seen0 - a.late - VR * a.stopT, 1.6, 0.4); const b = go(27, day(2027, 2, 19)); expect(b.over).toBe(true); expect(b.lost).toBe(false);
+    const c = go(30, day(2026, 3, 3)); expect(c.over).toBe(true); near(c.roll, 98, 1);
+  });
+  it("lets the rover go over the edge while the screen still shows ground ahead, if nobody presses STOP", () => {
+    const S = run(lab({ setup: "rover" }), 60, (q) => q.rv.over); expect(S.rv.over).toBe(true); near(S.rv.seen0 - VR * S.rv.t, S.rv.late, 0.3); expect(run(S, 5).done).toBe(true);
+  });
+  it("offers four different distances for the rover on every date, and the true one is among them", () => {
+    for (let d = 0; d <= 4016; d += 73) { const S = lab({ setup: "rover", day: d }), q = def.predict.rover, o = val(q.options, S); expect(new Set(o.map((x: Any) => x.label)).size).toBe(4); expect(val(q.answer, S)).toBe("two"); near(S.rv.roll, (S.rv.h.up + S.rv.h.down) * VR, 1e-9); }
+  });
+  it("gives NASA's widths when the lines touch: Venus 12,104 km and Jupiter 142,984 km", () => {
+    for (const [n, w] of [["venus", 12104], ["jupiter", 142984]] as [string, number][]) { const v = M.view(n, R.JD(day(2026, 11, 20))); near(M.screw(v.seen, v, n).foundKm, w, w * 0.002); near(M.screw(v.seen * 1.1, v, n).foundKm, w * 1.1, w * 0.003); }
+  });
+  it("shrinks Earth below a hair in a 10 m classroom and needs 925 m for a Mercury of 1 mm", () => {
+    near(M.scale({ neptuneM: 10 }).mm.earth, 0.0283, 0.0003); near((4515e6 / 4879) / 1000, 925, 1); near(M.scale({ earthMm: 16 }).m.neptune, 5660, 30);
+  });
+  it("drops a ball 2 m in 0.64 s on Earth, 1.04 s on Mars and 0.42 s at Jupiter", () => {
+    near(M.dropS("earth", 2), 0.64, 0.01); near(M.dropS("mars", 2), 1.04, 0.01); near(M.dropS("jupiter", 2), 0.42, 0.01);
+  });
+  it("plants Earth at 90 m and Neptune at 2,726 m for an 84 cm Sun, 30 times as far at every scale", () => {
+    const b = M.bridge(0.84); near(b.flags.earth, 90, 0.6); near(b.flags.neptune, 2726, 6); for (const s of [0.1, 0.84, 3]) { const q = M.bridge(s); near(q.flags.neptune / q.flags.earth, 30.2, 0.2); }
+  });
+  it("has every right answer among its choices, on every tab", () => {
+    const bad: string[] = []; for (const o of [{ setup: "rover" }, { setup: "au" }, { setup: "au", to: "moon" }, { setup: "au", to: "neptune" }, { setup: "au", echo: true }, { setup: "data" }, ...["classroom", "gym", "field", "street", "town"].map((place) => ({ setup: "impossible", place })), { setup: "impossible", by: "ball" }, { setup: "impossible", by: "poster" }, ...["temp", "pull", "day", "year", "speed"].map((read) => ({ setup: "compare", read })), { setup: "compare", act: "race" }, { setup: "compare", act: "race", left: "mars", right: "mars" }, { setup: "build" }, { setup: "build", sun: 200 }] as Any[]) { const S = lab(o), q = def.predict[S.p.setup]; if (!val(q.options, S).some((x: Any) => x.v === val(q.answer, S))) bad.push(JSON.stringify(o)); } expect(bad).toEqual([]);
+  });
+});

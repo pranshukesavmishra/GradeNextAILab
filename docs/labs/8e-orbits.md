@@ -22,3 +22,12 @@ At equal ticks a white thread joins the two: that thread is how far gravity has 
 **Rules.** Nothing starts before the student has guessed and then acted (fire, cut, let go). No picture, meter or headline tells the answer first.
 Question limits stay as in the sheet: asked only where a nudge of 3 % in speed or 2° in aim leaves the answer the same.
 Every stretched size is stated on the picture. The full view comes first; the second view is a window in a corner, never half of the stage.
+
+**Scientist's check (23 December):** 34 points, all mended. The worst: a ball that leaves Jupiter was said to have fallen in; a cabin at 10 km/s was said to leave;
+the pull settings 1 to 3 % and 97 to 103 % had headlines and answers that disagreed (the slider now goes in tens, so each setting has one answer).
+
+# 8E-4 · The Scale of the Solar System · design, version 2
+**New first tab, `rover` · Stop the rover! (E4.1).** A test rover rolls toward the edge of a crater on Mars and the student holds the STOP button. The solid rover is
+where it really is, the glass one is where the screen shows it. The picture is minutes old and the STOP needs minutes too, so the rover rolls on through both waits:
+28 m on 19 February 2027, 98 m on 3 March 2026. If nobody presses, the rover is over the edge while the screen still shows 14 m of ground. Speed 4.2 cm/s: NASA, Perseverance.
+**Changed in the draft's five tabs:** the scene fills the stage, the second view is a window in a corner, the number panels are gone, one red button for the student's act.

@@ -36,4 +36,16 @@ export const LABS_8E: MsLab[] = [
       { value: "galaxy", label: "Find yourself in the Milky Way", teaches: ["E3.5"] },
     ],
   },
+  {
+    id: "g8e-scale", grade: 8, unit: "E", topics: ["E4"], subject: "earth",
+    name: "The Scale of the Solar System",
+    setups: [
+      { value: "rover", label: "Stop the rover!", teaches: ["E4.1"] },
+      { value: "au", label: "Say hello to a planet", teaches: ["E4.1"] },
+      { value: "data", label: "Measure a planet from here", teaches: ["E4.2"] },
+      { value: "impossible", label: "One honest scale", teaches: ["E4.3"] },
+      { value: "compare", label: "Stand on eight worlds", teaches: ["E4.4"] },
+      { value: "build", label: "Walk to Neptune", teaches: ["E4.5"] },
+    ],
+  },
 ];
