@@ -135,3 +135,64 @@ describe("7D-2 Food Webs and Energy Flow — the models", () => {
     sets.forEach((o) => { const S = { p: p(o) }, q = M.PREDICT[S.p.setup], ids = val(q.options, S).map((x: Any) => x.v); expect(ids).toContain(q.answer(S)); expect(val(q.ask, S)).not.toMatch(/undefined|NaN|null/); expect(q.why(S)).not.toMatch(/undefined|NaN|null/); });
   });
 });
+
+describe("7D-3 Decomposers and Nutrient Cycles — the models", () => {
+  const M = engine.InsightLab.models["g7d-cycles"] as Any;
+  const p = (o: Any) => M.preset(o);
+
+  it("a corked bottle weighs the same after ten years, to a hundredth of a gram, whatever grows inside", () => {
+    [{ cork: true, living: true, light: 1, water: 300 }, { cork: true, living: false, light: 1, water: 300 }, { cork: true, living: true, light: 0, water: 500 }].forEach((q) => {
+      const s = M.cycStep(M.cycNew(q), q, 10), b = M.cycBooks(s, q);
+      expect(Math.abs(M.cycRead(s).change)).toBeLessThan(0.01);
+      ["C", "O", "H", "N"].forEach((k) => expect(Math.abs(b[k])).toBeLessThan(1e-6));
+      const a = M.cycRead(s).atoms;
+      expect(a.air + a.plant + a.dead + a.compost).toBe(200);
+    });
+    expect(M.cycAfter({ cork: true, living: true, light: 1, water: 300 }, 10).plant).toBeGreaterThan(150);
+    expect(M.cycAfter({ cork: true, living: false, light: 1, water: 300 }, 10).plant).toBeLessThan(10);
+    expect(M.cycAnswer({ cork: false, living: true, light: 1, water: 300 }, 10)).toBe("less");
+  });
+  it("leaves rot only where decomposers are; animals add about 27 % (Garcia-Palacios 2013); most goes to the air", () => {
+    const lost = (holes: string, o: Any = {}) => M.decLostAt({ holes, baked: false, damp: 0.7, warm: 10, ...o }, 12);
+    expect(lost("none", { baked: true })).toBe(0);
+    expect(lost("fine", { warm: -5 })).toBe(0);
+    expect(lost("fine", { damp: 0 })).toBe(0);
+    expect(lost("coarse") / lost("fine")).toBeCloseTo(1.27, 1);
+    const q = { holes: "fine", baked: false, damp: 0.7, warm: 10 }, r = M.decRead(M.decStep(M.decNew(q), q, 12), q);
+    expect(r.gas).toBeGreaterThan(2 * r.crumbs);
+    expect(r.pieces.left + r.pieces.air + r.pieces.crumbs).toBe(100);
+  });
+  it("the Delta: Bacon Island's 7.2 and 2.9 cm a year (Deverel & Leighton 2010); tules build 4 cm a year (Miller 2008)", () => {
+    const at = (y: number) => M.carChange({ water: -1, tules: false }, y);
+    expect((100 * -at(32)) / 32).toBeCloseTo(7.2, 0);
+    expect((100 * (at(32) - at(80))) / 48).toBeCloseTo(2.9, 0);
+    expect(-at(100) / 0.3048).toBeGreaterThan(9); // islands lie 9 to 26 feet below sea level
+    expect(-at(100) / 0.3048).toBeLessThan(26);
+    expect(M.carAnswer({ water: 0.2, tules: false }, 100)).toBe("same");
+  });
+  it("spruce by a salmon stream: 24 % of its nitrogen from the sea; 86 years against 307 to 50 cm (Helfield & Naiman 2001)", () => {
+    const with_ = { salmon: 1, bears: true, tree: "spruce", dist: 12.5 }, s = M.nitNew(with_), r = M.nitRead(s, with_);
+    expect(r.atoms.sea).toBeGreaterThanOrEqual(22);
+    expect(r.atoms.sea).toBeLessThanOrEqual(26);
+    expect(Math.abs(r.yearsTo50cm - 86)).toBeLessThan(10);
+    expect(M.nitAnswer({ ...with_, salmon: 0 }, 50)).toBe("slower");
+    expect(M.nitAnswer({ ...with_, salmon: 0, tree: "alder" }, 50)).toBe("same");
+    expect(Math.abs(M.nitBooks(M.nitStep(s, { ...with_, salmon: 0.4 }, 60)))).toBeLessThan(1e-6);
+  });
+  it("Biosphere 2: 21 % to about 14 % oxygen in 16 months (Severinghaus 1994); too hot in 20 minutes without coolers", () => {
+    const real = { compost: 1, plants: 1, cloud: 0, painted: false, cooling: true }, r = M.togAfter(real, 16);
+    expect(r.oxygen).toBeGreaterThan(13.5);
+    expect(r.oxygen).toBeLessThan(15);
+    expect(M.togAnswer({ ...real, compost: 0 }, 16)).toBe("same");
+    expect(M.togAnswer({ ...real, cooling: false }, 16)).toBe("heat");
+    expect(Math.abs(M.togHotAfter({ cloud: 0 }) - 20)).toBeLessThan(8);
+    const s = M.togStep(M.togNew(real), real, 12), b = M.togBooks(s);
+    ["C", "O", "H"].forEach((k) => expect(Math.abs(b[k])).toBeLessThan(1e-5));
+    expect(Math.abs(b.E) / s.light).toBeLessThan(1e-6);
+  });
+  it("every prediction has its answer among the options, at the ends of the controls", () => {
+    const val = (f: Any, S: Any) => (typeof f === "function" ? f(S) : f);
+    const sets: Any[] = [{}, { cork: false, water: 0 }, { living: false, light: 0 }, { setup: "decomposers" }, { setup: "decomposers", hood: 0, baked: true }, { setup: "decomposers", hood: 2, warm: 30, damp: 0.7, months: 24 }, { setup: "decomposers", months: 1, warm: 1 }, { setup: "carbon" }, { setup: "carbon", wl: -0.05, years: 10 }, { setup: "carbon", wl: 0.3, tules: true, years: 150 }, { setup: "nitrogen" }, { setup: "nitrogen", salmon: 0.3, dist: 100 }, { setup: "nitrogen", tree: "alder", nyears: 10 }, { setup: "together" }, { setup: "together", compost: 0, plants: 0, cloud: 0.8 }, { setup: "together", cooling: false, cloud: 0.8 }];
+    sets.forEach((o) => { const S = { p: p(o) }, q = M.PREDICT[S.p.setup], ids = val(q.options, S).map((x: Any) => x.v); expect(ids).toContain(q.answer(S)); expect(val(q.ask, S)).not.toMatch(/undefined|NaN|null/); expect(q.why(S)).not.toMatch(/undefined|NaN|null/); });
+  });
+});

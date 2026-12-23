@@ -24,4 +24,15 @@ export const LABS_7D: MsLab[] = [
       { value: "pyramid", label: "How 4 grams feed 21", teaches: ["D2.5"] },
     ],
   },
+  {
+    id: "g7d-cycles", grade: 7, unit: "D", topics: ["D3"], subject: "biology",
+    name: "Decomposers and Nutrient Cycles",
+    setups: [
+      { value: "cycling", label: "Corked since 1972", teaches: ["D3.1"] },
+      { value: "decomposers", label: "Who eats a dead leaf?", teaches: ["D3.2"] },
+      { value: "carbon", label: "Where did the ground go?", teaches: ["D3.3"] },
+      { value: "nitrogen", label: "Can a tree eat a fish?", teaches: ["D3.4"] },
+      { value: "together", label: "Eight people, one sealed world", teaches: ["D3.5"] },
+    ],
+  },
 ];
