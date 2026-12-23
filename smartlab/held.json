@@ -10,5 +10,9 @@
   "7E-2": { "id": "g7e-stream-table", "file": "sims-g7e-2.js" },
   "7E-3": { "id": "g7e-fast-slow", "file": "sims-g7e-3.js" },
   "7A-2": { "id": "g7a-inside-atom", "file": "sims-g7a-2.js", "also": ["a3-g7a-2.js"] },
-  "7A-3": { "id": "g7a-periodic-table", "file": "sims-g7a-3.js", "also": ["a3-g7a-3.js"] }
+  "7A-3": { "id": "g7a-periodic-table", "file": "sims-g7a-3.js", "also": ["a3-g7a-3.js"] },
+  "6E-2": { "id": "g6e-circulation", "file": "sims-g6e-2.js", "also": ["art-g6e.js"] },
+  "6E-3": { "id": "g6e-generation", "file": "sims-g6e-3.js", "also": ["art-g6e.js", "art-g6e-life.js"] },
+  "6E-4": { "id": "g6e-nurture", "file": "sims-g6e-4.js", "also": ["art-g6e.js", "art-g6e-life.js"] },
+  "6E-5": { "id": "g6e-heredity", "file": "sims-g6e-5.js", "also": ["art-g6e-gene.js"] }
 }
