@@ -450,9 +450,10 @@
   const dropVol_mL = tipWidth => 0.65 * Math.PI * tipWidth * 0.0223 / (789 * G0) * 1e6;
   /* filmOf({oil, drops, dilution: 1 part in …, dropsPerMl, place:'tray'|'pond', spoon_mL}) — the film at rest */
   function filmOf(o) {
-    const oil = o.oil || 'oleic', pond = o.place === 'pond', V = pond ? (o.spoon_mL || POND.spoon_mL) * 1e-6 : (o.drops || 0) / (o.dropsPerMl || 50) * 1e-6 / (o.dilution || 1000), room = pond ? POND.area : TRAY.w * TRAY.l;
+    const oil = o.oil || 'oleic', pond = o.place === 'pond', V = pond ? (o.spoon_mL || POND.spoon_mL) * 1e-6 : (o.drops || 0) / (o.dropsPerMl || 50) * 1e-6 / (o.dilution || 1000), room = TRAY.w * TRAY.l;
     if (oil === 'paraffin') { const q = lens(V); return { V, spreads: false, thick: q.h, d: q.d, area: Math.PI * q.d * q.d / 4, atWalls: false, full: false, layers: NaN, molecules: V * 0.85e6 / 226.4 * NA }; }
-    const h = layer(oil), free = V / h, full = free >= room, area = full ? room : free, d = Math.sqrt(4 * area / Math.PI);
+    /* the pond follows Franklin's own note, half an acre from one teaspoon, so the calm area grows with the oil and the depth stays about two layers */
+    const h = layer(oil), free = V / h, full = !pond && free >= room, area = pond ? POND.area * V / (POND.spoon_mL * 1e-6) : full ? room : free, d = Math.sqrt(4 * area / Math.PI);
     return { V, spreads: true, thick: V / area, d, area, full, atWalls: !pond && d >= TRAY.w, layers: V / area / h, molecules: V * OILS[oil].rho * 1e6 / OILS[oil].Mol * NA };
   }
   /* the edge of the patch while it runs out: surface-tension spreading, R = (S²t³/ρη)^¼ (Fay 1969, his constant ~1), S = 30 mN/m; it stops at one layer. s → m */

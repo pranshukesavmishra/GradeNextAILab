@@ -65,6 +65,8 @@ describe("7A-1 The Particle Detective — the models", () => {
     const d = (n: number) => m.filmOf({ oil: "oleic", drops: n, dilution: 1000 }).d;
     near(d(1), 0.15, 0.01); near(d(4) / d(1), 2, 1e-6);
     near(m.filmOf({ oil: "olive", place: "pond" }).d, 50.8, 0.01);
+    const pond = (mL: number) => m.filmOf({ oil: "olive", place: "pond", spoon_mL: mL });
+    near(pond(10).area / pond(5).area, 2, 1e-9); near(pond(10).thick, pond(5).thick, 1e-9);        // more oil: wider, not deeper
     expect(m.filmOf({ oil: "paraffin", drops: 1 }).d).toBeLessThan(0.002);
   });
 
@@ -73,6 +75,18 @@ describe("7A-1 The Particle Detective — the models", () => {
     for (const k of ["gold", "copper", "iron"]) expect([0.01, 0.28, 100, 4e7].map((L) => m.lastCut(L, k, 0.5))).toEqual([25, 30, 38, 57]);
     expect([27, 28, 29, 30, 31].map((n) => m.atomsAlong(0.28, "gold", n))).toEqual([7, 4, 2, 1, 1]);
     expect(m.cutBelow(0.28, 7e-5)).toBe(12);
+  });
+
+  it("predict first: a changed setting puts the hands back, a guided step starts before its event, and only the student's own reading measures the film", () => {
+    const { setup, step } = m.defs;
+    const make = (o: M) => { const S: M = { p: { ...m.BASE(), ...o, pre: 1 }, t: 0, cam: { minDist: 0 } }; S.camFor = "x"; setup(S); return S; };
+    const run = (S: M, s: number) => { for (let k = 0; k < s * 20; k++) { step(S, 0.05); S.t += 0.05; } };
+    const a = make({ setup: "review", plate: "out" }); run(a, 2); a.p.air = 3; setup(a); expect(a.p.plate).toBe("in");
+    const b = make({ setup: "sharper", pair: "water", turns: 10, live: 1 }); expect(b.turned).toBe(0);
+    const c = make({ setup: "scale", drops: 4, live: 1 }); expect(c.fell).toBe(1); run(c, 12); expect(c.fell).toBe(4);
+    const d = make({ setup: "scale", drops: 1, ruler: "across" }); run(d, 3); expect(d.known).toBe(false);
+    d.p.mark = 8; run(d, 1); expect(d.known).toBe(false); d.p.mark = 15; run(d, 1); expect(d.known).toBe(true);
+    const e = make({ setup: "atoms", tube: "cold", live: 1 }); run(e, 1); expect(e.steam).toBeGreaterThan(13); run(e, 8); expect(e.steam).toBeLessThan(0.35);
   });
 
   it("the run: every tab steps from both ends of its controls without a broken number", () => {
