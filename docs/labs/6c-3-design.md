@@ -202,10 +202,13 @@ Runner-up: standing inside a foam bubble as big as a room.
 12. A lid held open: how fast warm air gets in.
 13. Painted metal melting ice *faster* than no coat (32 W against 27 W): a prediction hangs on it. Cardboard: I used 0.065; found 0.05 for paper, 0.05 to 0.12 for corrugated panels.
 
-## 8. For the lead to decide
+## 8. Decided by the lead (23 Dec 2026)
 
-- **Title.** Without the cooker "Coolers and Solar Cookers" is untrue; I propose **"The Thermal Design Studio: A Box for the Long Road"**. C5's six codes name no cooker, and MS-PS3-3 asks for a device that minimises *or* maximises.
-- **"Vaccine"** is a subject some families have views on. "Medicine" can replace the word without touching the science.
+- **Title:** "The Thermal Design Studio — A Box for the Long Road". No topic text, catalogue line or guided step may still promise a cooker.
+- **The word is "vaccine".** Keep to the engineering; say nothing on who should be vaccinated; keep the word in one place in the code.
+- **Heat passed fast, once.** MS-PS3-3 speaks of making the transfer small *or* large: in set-up 4 the student has little time to rest the packs, so
+  they choose what to lay them on: a folded blanket, the wooden bench, a thick metal plate, or a tub of water. The best conductor is now the friend.
+- **Every box can fail**, and several quite different boxes pass.
 
 ## Sources
 
