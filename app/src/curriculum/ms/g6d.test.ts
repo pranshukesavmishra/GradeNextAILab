@@ -553,6 +553,14 @@ describe("6D-3 The Weather Station — the lab as a student runs it", () => {
     }
   });
 
+  it("lets the headline follow what the student did last: through the hoop first, then timing, a wrong count, a right one, and a new launch", () => {
+    const W = engine.InsightLab.models["g6d-weather-station"] as unknown as { onDrag: (S: St, e: P) => void; sayCount: (S: St) => void; countSay: (S: St) => string | null };
+    const S = start({ setup: "wind", spot: 270 }), go = (t0: number) => { for (let t = 0; t < t0 - 1e-9; t += 0.05) M.step(S, 0.05); }, press = () => W.onDrag(S, { id: "watch", phase: "start", x: 0, y: 0, dx: 0, dy: 0 });
+    go(9); expect(S.won).toBe(true); expect(W.countSay(S)).toBeNull(); press(); go(1); expect(W.countSay(S)).toMatch(/^Count the turns/); go(9.2); expect(W.countSay(S)).toMatch(/How many turns/);
+    S.mine = 2; W.sayCount(S); expect(W.countSay(S)).toMatch(/^Not quite/); expect(W.countSay(S)).not.toMatch(/5/); press(); go(10.1); S.mine = 5; W.sayCount(S); expect(W.countSay(S)).toBe("You counted 5 turns in 10 s: the wind blows at 5 m/s");
+    S.p.spot = 90; go(0.2); go(0.2); expect(W.countSay(S)).toBeNull(); press(); go(0.2); expect(W.countSay(S)).toMatch(/^Count/);
+  });
+
   it("scores a launch only when the balloon has flown, and wins only from the wind's side", () => {
     const S = start({ setup: "wind", from: 0, spot: 180 }), go = (t0: number) => { for (let t = 0; t < t0; t += 0.05) M.step(S, 0.05); }; go(2); expect(S.shots).toEqual([]); go(10); expect((S.shots as unknown[]).length).toBe(1); expect(S.won).toBe(false); S.p.spot = 0; go(9); expect(S.won).toBe(true); expect((S.shots as unknown[]).length).toBe(2);
   });
