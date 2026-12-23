@@ -313,13 +313,16 @@ describe("8E-2 Seasons — the models", () => {
 
   it("sets a task after each verdict that is open at the start and can be done with the lab's own controls", () => {
     const got = (setup: string, o: Any) => L.GOAL[setup].got(P({ setup, ...o }));
-    for (const setup of ["tilt", "angle", "hemispheres", "solstice"]) expect(got(setup, {})).toBe(false);
+    for (const setup of ["tilt", "angle", "hemispheres"]) expect(got(setup, {})).toBe(false);
     expect(got("tilt", { lean: 0 })).toBe(false);
     expect(got("tilt", { lean: 0, stretch: 20 })).toBe(true);
     expect(got("angle", { place: "free", lat: 64.8, date: D.dec })).toBe(true);
     expect(got("hemispheres", { date: D.mar })).toBe(true);
-    expect(got("solstice", { place: "free", lat: 23.4, date: D.jun })).toBe(true);
-    expect(got("solstice", { place: "free", lat: 0, date: D.jun })).toBe(false);
+    const sun = (goal: string, o: Any) => L.GOAL[goal].got(P({ setup: "solstice", ...o }));
+    expect(sun("overhead", { place: "free", lat: 23.4, date: D.jun })).toBe(true);
+    expect(sun("overhead", { place: "free", lat: 0, date: D.jun })).toBe(false);
+    expect(sun("circle", { place: "free", lat: 66, date: D.jun })).toBe(true);
+    expect(sun("circle", { place: "utq", lat: 71.29, date: D.jun })).toBe(false);
   });
 
   it("gives USNO's day lengths: Los Angeles 9 h 53 min and 14 h 25 min, Utqiaġvik none and all day", () => {
@@ -422,7 +425,7 @@ describe("8E-2 Seasons — the models", () => {
   it("asks where the midnight Sun is only where it does not set, and finds it on the side away from the equator", () => {
     const S = { p: P({ setup: "solstice", place: "utq", lat: 71.29, date: D.jun }) };
     expect(L.upAll(S.p)).toBe(true);
-    expect(val(L.PREDICT.solstice.ask, S)).toMatch(/midnight/);
+    expect(val(L.PREDICT.solstice.ask, S)).toMatch(/at midnight/);
     expect(label("solstice", S)).toMatch(/north/);
     expect(label("solstice", { p: P({ setup: "solstice", lat: -71.29, date: D.dec }) })).toMatch(/south/);
     expect(L.upAll(P({ setup: "solstice", lat: 34, date: D.jun }))).toBe(false);
@@ -436,7 +439,7 @@ describe("8E-2 Seasons — the models", () => {
   });
 
   it("keeps a question, its answer and its reason once told, whatever the student changes next", () => {
-    for (const [setup, change] of [["angle", { date: D.jun }], ["hemispheres", { date: D.mar }], ["solstice", { lat: 10 }], ["model", { g0: 90, g1: 90, g2: 90, g3: 90 }]] as Any[]) {
+    for (const [setup, change] of [["angle", { date: D.jun }], ["hemispheres", { date: D.mar }], ["solstice", { lat: 10 }], ["model", { g0: 90, g1: 90, g2: 90 }]] as Any[]) {
       const S: Any = { p: P({ setup, lamp: true }) }, Q = L.PREDICT[setup], say = () => [Q.ask, Q.answer, Q.why, Q.about].map((f) => val(f, S)).join("|");
       L.setup(S);
       play(S, 30);
@@ -458,11 +461,70 @@ describe("8E-2 Seasons — the models", () => {
     expect(label("angle", S({ place: "utq", lat: 71.29 }))).toBe("None at all");
   });
 
+  it("shows the noon Sun standing still at the solstice and climbing fast at the equinox", () => {
+    const q = (date: number) => label("solstice", { p: P({ setup: "solstice", ask4: "week", date }) });
+    expect(q(D.jun)).toBe("Almost the same height");
+    expect(q(D.dec)).toBe("Almost the same height");
+    expect(q(D.mar)).toBe("Clearly higher");
+    expect(q(D.sep)).toBe("Clearly lower");
+  });
+
+  it("wants both equinoxes, found by hand, and counts neither solstice", () => {
+    const S: Any = { p: P({ setup: "solstice" }) };
+    L.setup(S);
+    play(S, 12);
+    for (const [d, n] of [[D.dec, 0], [D.mar, 1], [D.sep, 2]]) {
+      S.p.date = d;
+      play(S, 0.2);
+      expect(Object.keys(S.eqs).length).toBe(n);
+    }
+    expect(L.GOAL.equinox.got(S.p, S)).toBe(true);
+  });
+
+  it("gives being 2,800 km nearer its true size: thousandths of a degree against 8", () => {
+    const p = P({ setup: "hemispheres", ask3: "near" }), q = L.nearWarm(p);
+    near(q.km, 2800, 60);
+    near(q.dT, (288 / 2) * (q.km / 147.1e6), 1e-4);
+    expect(q.gap).toBeGreaterThan(6);
+    expect(label("hemispheres", { p })).toMatch(/hundredth/);
+  });
+
+  it("counts a sensor's hours only while it faces the lamp, and ends at the day it should", () => {
+    const S: Any = { p: P({ setup: "model" }), hr: 0 };
+    let last = 0, flat = 0;
+    for (let h = 0; h <= 24; h++) {
+      S.hr = h;
+      const c = L.sensedSoFar(S, 1)[0];
+      expect(c - last).toBeGreaterThanOrEqual(-1e-9);
+      expect(c - last).toBeLessThanOrEqual(1.2);
+      if (h && c - last < 0.05) flat++;
+      last = c;
+    }
+    near(last, L.read(S.p)[1].c, 0.15);
+    expect(flat).toBeGreaterThan(6);
+  });
+
+  it("keeps the thermometer to the latitudes it was checked for", () => {
+    const air = (lat: number) => L.airOf(L.pinOf(P({ setup: "hemispheres" }), lat));
+    expect(air(-90)).toBe("no data");
+    expect(air(34.05)).toMatch(/°C/);
+  });
+
   it("asks a new question of a finished build: Sydney's longest day comes in December", () => {
     const S = { p: P({ setup: "model", g0: 90, g1: 90, g2: 90, g3: 90 }) };
     expect(val(L.PREDICT.model.ask, S)).toMatch(/Sydney/);
     expect(label("model", S)).toBe("December");
     const r = L.read(S.p).map((q: Any) => q.s);
     expect(r[3]).toBe(Math.max(...r));
+  });
+
+  it("moves on to that question by itself when the student's build comes to match", () => {
+    const S: Any = { p: P({ setup: "model" }) };
+    L.setup(S);
+    play(S, 10);
+    expect(val(L.PREDICT.model.ask, S)).toMatch(/classmate/);
+    Object.assign(S.p, { g0: 90, g1: 90, g2: 90, g3: 90 });
+    play(S, 0.2);
+    expect(val(L.PREDICT.model.ask, S)).toMatch(/Sydney/);
   });
 });
