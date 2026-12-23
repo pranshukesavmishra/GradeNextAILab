@@ -459,8 +459,8 @@ window.ASTRO8E = (function () {
     for (const k in TS) { let f = 1, v = 0; const a = TS[k].p; for (let i = 0; i < a.length; i++) { const x = out[a[i][0]]; f *= x[0]; v += a[i][1] * x[1]; } out[k] = [f, v]; }
     return out;
   }
-  // amplitude (m) and Greenwich phase lag (deg). mllw: metres from mean sea level DOWN to the zero of the tide staff (NOAA MLLW datum;
-  // Burntcoat Head: Canadian chart datum). Height on the staff = portTide() + mllw.
+  // amplitude (m) and Greenwich phase lag (deg). mllw: metres from mean sea level DOWN to the zero of the tide staff (NOAA MLLW datum).
+  // Height on the staff = portTide() + mllw.
   const PORTS = {
     // published: NOAA station 8410140, api.tidesandcurrents.noaa.gov/mdapi/prod/webapi/stations/8410140/harcon.json; range MN from datums.json
     eastport: { name: 'Eastport, Maine (mouth of the Bay of Fundy)', lat: 44.905, lon: -66.983, meanRange: 5.593, mllw: 2.958, c: {
@@ -500,13 +500,7 @@ window.ASTRO8E = (function () {
       MK3: [0.018, 124.1], MN4: [0.008, 112], NU2: [0.026, 189.9], MU2: [0.007, 100.2], '2N2': [0.013, 153.3], OO1: [0.012, 260],
       LAM2: [0.007, 214.3], S1: [0.007, 282.6], M1: [0.011, 237.5], J1: [0.019, 244.3], SSA: [0.03, 272.3], SA: [0.044, 200.2],
       MF: [0.015, 153.1], RHO: [0.009, 200], Q1: [0.041, 202.4], T2: [0.009, 204.6], P1: [0.114, 222.1], '2SM2': [0.003, 37.3],
-      M3: [0.003, 37.6], L2: [0.018, 229.6], '2MK3': [0.014, 92.2], K2: [0.04, 206], MS4: [0.01, 149] } },
-    // DERIVED, not published: our least-squares fit to the Canadian Hydrographic Service's hourly predictions for 2024 (station 00270).
-    // Published check: mean range 12.1 m, large-tide range 15.9 m (CHS Tide and Current Tables 2022, vol. 1)
-    burntcoat: { name: 'Burntcoat Head, Nova Scotia (head of the Bay of Fundy)', lat: 45.311, lon: -63.806, meanRange: 12.1, mllw: 7.53, c: {
-      M2: [5.699, 125.9], S2: [0.934, 180.8], N2: [1, 98.7], K2: [0.261, 180.2], K1: [0.179, 219.4], O1: [0.136, 195.4], P1: [0.059, 219.8],
-      Q1: [0.024, 182], NU2: [0.18, 97.7], MU2: [0.264, 199.9], L2: [0.352, 149.5], M4: [0.132, 172], M6: [0.17, 53.9], M8: [0.025, 43.5],
-      MN4: [0.056, 139], MS4: [0.049, 214.2], MNS2: [0.048, 157.5], '2MN6': [0.077, 24.3], '2MS6': [0.074, 110.3] } }
+      M3: [0.003, 37.6], L2: [0.018, 229.6], '2MK3': [0.014, 92.2], K2: [0.04, 206], MS4: [0.01, 149] } }
   };
   // Height (m) above mean sea level at a port. o.moon/o.sun switch a body off; o.dist scales the Moon's part by 1/dist^3 (linear: the shallow-
   // water parts would really grow faster). o.season === false leaves out the yearly swing (heat and weather, not the sky's pull). o.tilt has no effect here.
