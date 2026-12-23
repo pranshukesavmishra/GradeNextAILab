@@ -1169,6 +1169,14 @@ describe("6E-5 The Heredity Lab — the runs and their predictions", () => {
   const a = (k: string, o: object) => M.PREDICT[k].answer(run(Object.assign({ setup: k }, o)));
   const keys = (k: string, o: object) => { const q = M.PREDICT[k].options, s = run(Object.assign({ setup: k }, o)); return ((typeof q === "function" ? (q as (s: S) => { v: string }[])(s) : q) as { v: string }[]).map((e) => e.v); };
 
+  it("says of the field what its last day shows, for any distance and any mixture", () => {
+    const n = (S: S, k: string) => { const F = S.F as { plants: { half: string }[] }, D = (M as unknown as { onDay: (f: unknown, d: number) => { state: string[] } }).onDay(F, S.dd as number); return D.state.filter((s, i) => F.plants[i].half === k && s !== "dead" && s !== "sick").length; };
+    for (const spacing of [0.4, 0.9, 1.2, 1.4, 1.8]) for (const kindsN of [1, 2, 10, 20]) for (const fseed of [1, 5]) {
+      const s = run({ setup: "compare", spacing, kindsN, fseed }), c = n(s, "copies"), m = n(s, "mixed");
+      expect(M.PREDICT.compare.answer(s)).toBe(Math.max(c, m) < 4 ? "none" : Math.abs(c - m) <= 6 ? "same" : c > m ? "copies" : "mixed");
+    }
+  }, 30000);
+
   it("answers each prediction from the state, and always offers the right answer", () => {
     expect(a("genes", {})).toBe("tall"); expect(a("genes", { b1: "t", b2: "T" })).toBe("tall"); expect(a("genes", { b1: "t" })).toBe("short");
     for (let n = 1; n <= 7; n++) { expect(a("sexual", { n })).toBe(String(2 ** n)); expect(keys("sexual", { n })).toContain(String(2 ** n)); expect(a("sexual", { n, alike: true })).toBe("1"); expect(keys("sexual", { n, alike: true })).toContain("1"); }
@@ -1177,7 +1185,7 @@ describe("6E-5 The Heredity Lab — the runs and their predictions", () => {
     expect(a("compare", {})).toBe("mixed"); expect(a("compare", { kindsN: 1 })).toBe("none"); expect(a("compare", { drop: "none", strength: 0 })).toBe("copies"); expect(a("compare", { spacing: 2 })).toBe("same");
     expect(a("diagrams", {})).toBe("b"); expect(a("diagrams", { family: 2 })).toBe("b"); expect(a("diagrams", { family: 3 })).toBe("f");
     for (let perPot = 1; perPot <= 12; perPot++) expect(keys("punnett", { perPot })).toContain(a("punnett", { perPot }));
-    expect(a("punnett", {})).toBe("q40"); expect(a("punnett", { perPot: 2 })).toBe("none"); expect(a("punnett", { m2: "T", f1: "t" })).toBe("none"); expect(a("punnett", { m2: "T", f1: "t", perPot: 3 })).toBe("all");
+    expect(a("punnett", {})).toBe("e"); { const q = (M.PREDICT.punnett.options as (s: S) => { v: string; label: string }[])(run({ setup: "punnett" })); expect(q.find((o) => o.v === "e")!.label).toBe("In about 40"); expect(new Set(q.map((o) => o.label)).size).toBe(q.length); } expect(a("punnett", { perPot: 2 })).toBe("none"); expect(a("punnett", { m2: "T", f1: "t" })).toBe("none"); expect(a("punnett", { m2: "T", f1: "t", perPot: 3 })).toBe("all");
   }, 60000);
 
   it("reaches every result as a student would", () => {

@@ -766,7 +766,7 @@
   /* which half has more living plants? counted on the very field that is shown, on its last day; six plants of 120 more or less are no difference */
   const fieldKey = S => { const D = M.onDay(S.F, S.dd), n = h => D.state.reduce((k, s, i) => k + (S.F.plants[i].half === h && s !== 'dead' && s !== 'sick' ? 1 : 0), 0), c = n('copies'), m = n('mixed'); return Math.max(c, m) < 4 ? 'none' : Math.abs(c - m) <= 6 ? 'same' : c > m ? 'copies' : 'mixed'; };
   /* in how many of 100 pots? the choices hold the average of many sowings, to the nearest five, and one number that is clearly off */
-  const potKey3 = p => M.answerPots(potP(p)).expected < .05 ? 'none' : 'e', potOpts = p => { const e = M.answerPots(potP(p)).expected, r = 5 * Math.round(e / 5), k = e < .05; return [{ v: 'all', label: 'In all 100' }, { v: 'q75', label: 'In about 75' }, { v: 'e', label: k ? 'In about 40' : e < 4 ? 'In fewer than 5' : 'In about ' + r }, { v: 'd', label: 'In about ' + (k ? 20 : e > 30 ? 10 : e > 15 ? 55 : 45) }, { v: 'none', label: 'In none' }]; };
+  const potKey3 = p => { const e = M.answerPots(potP(p)).expected; return e < .05 ? 'none' : e > 97 ? 'all' : 'e'; }, potOpts = p => { const e = M.answerPots(potP(p)).expected, r = 5 * Math.round(e / 5), k = e < .05 || e > 97; return [{ v: 'all', label: 'In all 100' }, { v: 'q75', label: 'In about 75' }, { v: 'e', label: k ? 'In about 40' : e < 4 ? 'In fewer than 5' : 'In about ' + r }, { v: 'd', label: 'In about ' + (k ? 20 : e > 30 ? 10 : e > 15 ? 55 : 45) }, { v: 'none', label: 'In none' }]; };
   const PREDICT = {
     genes: {
       ask: S => { const p = S.p; return 'This pea seed has a ' + gn(p.b1) + ' gene from one parent and a ' + gn(p.b2) + ' gene from the other. How tall will the plant become?'; },
