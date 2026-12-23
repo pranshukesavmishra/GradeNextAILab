@@ -1,0 +1,1027 @@
+/* ============================================================
+   GRADE 7 · UNIT C · THE CHEMISTRY OF BEING ALIVE
+   7C-1  The Photosynthesis Chamber
+   (C1.1 naming the inputs; C1.2 naming the outputs; C1.3 where in the cell;
+    C1.4 atoms rearranged; C1.5 what affects the rate; C2.1 the intuitive but
+    wrong answer; C2.2 van Helmont's willow; C2.3 what the soil shows;
+    C2.4 the case for air and water; C2.5 evaluating the conclusion)
+
+   Six set-ups:
+     room    — a person and 0 to 40 m² of leaves in 30 m³ of sealed air. A real
+               leaf model (Farquhar, von Caemmerer & Berry) for the leaves.
+     spot    — Engelmann's bacteria (1881-82) find the part of a living cell
+               that gives off oxygen. Diffusion from each light spot; bacteria
+               that steer by it.
+     atoms   — take CO2 and water apart and build one sugar; heavy oxygen shows
+               which molecule the gas comes from (Ruben and others, 1941).
+     leaf    — stand inside a leaf: open the pore, raise the Sun.
+     willow  — van Helmont's tree (1648), grown, dug up and weighed.
+     fair    — two seedlings, one change: CO2, water, soil or light; then judge
+               four claims by the runs that were really done.
+   Registration and every model load without a page (the tests run them in a bare
+   VM); only the drawing uses window.GL3, A3_7C (a3-g7c.js) and KITMS.
+   ============================================================ */
+(function (L) {
+  'use strict';
+  const { clamp, TAU, Camera } = L;
+
+  /* ============================================================
+     A LEAF — Farquhar, von Caemmerer & Berry (1980) C3 photosynthesis: Rubisco or light, whichever is slower.
+     Kinetics Bernacchi et al. (2001); peaked temperature response of the two capacities. Vcmax25 50, Jmax25 100, Rd25 1.0
+     µmol/m²/s: one average C3 leaf. The two CO2 steps (pore, then the still air at the leaf) meet the biochemistry in a
+     quadratic, solved exactly: no iteration.
+     ============================================================ */
+  const RGAS = 8.314, M_CO2 = 44.009, M_O2 = 31.998, M_H2O = 18.015, M_SUG = 180.156, FRESH = 400;       // g/mol; µmol of CO2 in a mol of fresh air
+  const LEAF = { V: 50, J: 100, Rd: 1, alpha: 0.3, theta: 0.7, gb: 2, gmin: 0.002 };       // gb, gmin mol/m²/s of water vapour; gmin leaks through the skin of a leaf with shut pores
+  const arrh = (H, T) => Math.exp(H * 1000 * (T - 25) / (298.15 * RGAS * (T + 273.15)));
+  const peakT = T => 1 + Math.exp((650 * (T + 273.15) - 200000) / (RGAS * (T + 273.15)));
+  const leafMem = { T: null, k: null };                         // the kinetics at the last temperature asked for
+  function leafKin(T) {
+    if (leafMem.T === T) return leafMem.k;
+    const Kc = 404.9 * arrh(79.43, T), Ko = 278.4 * arrh(36.38, T);
+    leafMem.T = T;
+    leafMem.k = { G: 42.75 * arrh(37.83, T), Km: Kc * (1 + 210 / Ko), V: LEAF.V * arrh(65.33, T) * peakT(25) / peakT(T), J: LEAF.J * arrh(43.5, T) * peakT(25) / peakT(T), Rd: LEAF.Rd * arrh(46.39, T) };
+    return leafMem.k;
+  }
+  function leaf(o) {                                            // ca or ci µmol/mol, I µmol/m²/s, T °C, gs mol/m²/s; o.f 0-1 scales the machinery (a wilted or starved leaf)
+    const k = leafKin(o.T == null ? 25 : o.T), f = o.f == null ? 1 : o.f, x = LEAF.alpha * Math.max(0, o.I), b = x + k.J;
+    const V = k.V * f, J = (b - Math.sqrt(b * b - 4 * LEAF.theta * x * k.J)) / (2 * LEAF.theta) * f, Rd = k.Rd;
+    const ks = [V, J / 4], bs = [k.Km, 2 * k.G];                // both limits have the form k(ci − G)/(ci + b)
+    if (o.ci != null) {
+      const c = Math.max(0, o.ci), v = V * (c - k.G) / (c + bs[0]), j = ks[1] * (c - k.G) / (c + bs[1]), g = Math.min(v, j);
+      return { A: g - Rd, gross: g, Rd, ci: c, G: k.G, by: j < v ? 'light' : 'co2', g: 0 };
+    }
+    const gs = Math.max(LEAF.gmin, o.gs == null ? 0.3 : o.gs), g = 1 / (1.6 / gs + 1.37 / LEAF.gb), ca = Math.max(0, o.ca);
+    let A = Infinity, by = 'co2', ci = 0;
+    for (let i = 0; i < 2; i++) {                               // g·ci² + B·ci − C = 0 has one positive root; the slower limit sets the leaf
+      const B = ks[i] - Rd - g * ca + g * bs[i], C = ks[i] * k.G + Rd * bs[i] + g * ca * bs[i];
+      const s = Math.sqrt(B * B + 4 * g * C), c = B > 0 ? 2 * C / (B + s) : (s - B) / (2 * g), a = ks[i] * (c - k.G) / (c + bs[i]) - Rd;
+      if (a < A) { A = a; ci = c; by = i ? 'light' : 'co2'; }
+    }
+    return { A, gross: A + Rd, Rd, ci, G: k.G, by, g };         // A net µmol/m²/s; below the CO2 a leaf can use (G) gross is below zero: light makes it give CO2 back
+  }
+  const keyOf = (...a) => a.join('|');
+  function cached(store, key, make) {                          // a small memory for the answers, so no question is worked out twice
+    if (store.m[key] === undefined) { if (store.n > 400) { store.m = {}; store.n = 0; } store.m[key] = make(); store.n++; }
+    return store.m[key];
+  }
+
+  /* ============================================================
+     1 · THE SEALED ROOM — 30 m³ (Martin et al. 2012, Extreme Physiol. Med. 1:4: 2.0 × 2.5 × 6.0 m)
+     One person: 0.84 kg of O2 in, 1.00 kg of CO2 out a day, the design average long quoted from NASA (these two from the
+     design sheet, their first edition not checked; the 2022 edition of NASA's
+     Baseline Values and Assumptions gives 0.895 and 1.085 for an astronaut who also exercises).
+     ============================================================ */
+  const ROOM = { V: 30, T: 22, breathCO2: 1.00, breathO2: 0.84, lamp: 500, gs: 0.2, door: 2, start: FRESH / 1e4, o2: 20.9, area: 40 };
+  ROOM.mol = 101325 * ROOM.V / (RGAS * (ROOM.T + 273.15));      // 1,239 mol of air; percents below are of this starting air
+  const roomLit = (p, t) => p.hours >= 24 || (t % 24) < p.hours - 1e-9;
+  function roomStart(p) {
+    const R = { t: 0, co2: ROOM.mol * FRESH * 1e-6 * M_CO2 / 1000, o2: ROOM.mol * ROOM.o2 / 100 * M_O2 / 1000, co2pct: ROOM.start, o2pct: ROOM.o2,
+      net: 0, sugar: 0, own: 0, made: 0, used: 0, in: 0, back: 0, water: 0, out: 0, breath: 0, breathO2: 0, A: 0, light: p.lamp > 0 && p.hours > 0, open: null };
+    R.start = R.co2; R.startO2 = R.o2; R.A = roomLeaf(p, FRESH, R.light).A;
+    return R;
+  }
+  /* dry plants: pores shut (only the skin leaks) and the wilted machinery at a tenth: an estimate for a badly wilted leaf */
+  const roomLeaf = (p, ca, lit) => leaf({ ca, I: lit ? ROOM.lamp * p.lamp / 100 : 0, T: ROOM.T, gs: p.watered === false ? 0.003 : ROOM.gs, f: p.watered === false ? 0.1 : 1 });
+  function roomStep(R, p, dtHours, longest) {
+    let left = dtHours;
+    while (left > 1e-9 && R.open == null) {
+      let h = Math.min(left, longest || 1 / 60);                // a minute at most; and never across the moment the lamp switches
+      const day = R.t % 24, edge = p.hours < 24 ? (day < p.hours - 1e-9 ? p.hours - day : 24 - day) : 24 - day;
+      if (edge > 1e-9) h = Math.min(h, edge);
+      const lit = roomLit(p, R.t), L = roomLeaf(p, R.co2 * 1000 / M_CO2 / ROOM.mol * 1e6, lit), area = Math.max(0, p.leaf);
+      const mol = L.A * 1e-6 * area * h * 3600;                 // mol of CO2 the leaves take in, net (below zero: they give some back)
+      const br = p.person === false ? 0 : h / 24;
+      R.co2 += br * ROOM.breathCO2 - mol * M_CO2 / 1000; R.o2 += mol * M_O2 / 1000 - br * ROOM.breathO2;
+      R.breath += br * ROOM.breathCO2 * 1000; R.breathO2 += br * ROOM.breathO2 * 1000;
+      if (mol >= 0) { R.in += mol * M_CO2; R.water += mol * M_H2O; R.out += mol * M_O2; R.made += mol / 6 * M_SUG; } else { R.back -= mol * M_CO2; R.used -= mol / 6 * M_SUG; }
+      /* the jar is the leaves' sugar account since the door closed. In the dark leaves spend some; if they spend more than they
+         have made here, the jar is empty and `own` counts what came out of the plants' own stores (paid back before the jar fills) */
+      R.net = R.made - R.used; R.sugar = Math.max(0, R.net); R.own = Math.max(0, -R.net);
+      R.t += h; left -= h; R.A = L.A; R.light = lit && p.lamp > 0;
+      R.co2pct = R.co2 * 1000 / M_CO2 / ROOM.mol * 100; R.o2pct = R.o2 * 1000 / M_O2 / ROOM.mol * 100;
+      if (R.co2pct >= ROOM.door) R.open = R.t;                  // the door opens by itself: the run is over
+    }
+    return R;
+  }
+  function roomRun(p, hours) { const R = roomStart(p); roomStep(R, p, hours == null ? 24 : hours); return R; }
+  const roomKey = p => keyOf(p.leaf, p.lamp, p.hours, p.watered !== false, p.person !== false);
+  const roomEnds = { m: {}, n: 0 }, roomNeeds = { m: {}, n: 0 };
+  const roomEnd = p => cached(roomEnds, roomKey(p), () => roomRun(p, 24));
+  /* the sheet's band for "about the same" is 0.1 percentage points either way. The air starts at 0.04 %, so no fall could ever
+     be bigger than that: "lower" is given when less than half of the CO2 of fresh air is left */
+  function roomAnswer(p) { const c = roomEnd(p).co2pct; return c > ROOM.start + 0.1 ? 'higher' : c < ROOM.start / 2 ? 'lower' : 'same'; }
+  /* m² of leaf that holds the air steady: the least that ends a day no more than 0.02 points above fresh air. null: no amount
+     up to 200 m² can (dark, dry plants, or a night long enough for the breath to pile up) */
+  function roomNeed(p) {
+    if (p.person === false) return 0;
+    return cached(roomNeeds, keyOf(p.lamp, p.hours, p.watered !== false), () => {
+      const ok = a => { const q = Object.assign({}, p, { leaf: a }), R = roomStep(roomStart(q), q, 24, 1 / 30); return R.open == null && R.co2pct <= ROOM.start + 0.02; };
+      let lo = 0, hi = 200;
+      if (!ok(hi)) return null;
+      for (let k = 0; k < 11; k++) { const m = (lo + hi) / 2; if (ok(m)) hi = m; else lo = m; }
+      return hi;
+    });
+  }
+
+  /* ============================================================
+     2 · THE LIGHT SPOT — Engelmann's bacteria. Lengths µm; the light comes down the optical axis, from +y.
+     ============================================================ */
+  /* Colour. How much light the green alga Ulva lactuca absorbs, every 10 nm from 400 to 700: relative optical density read off
+     Figure 1 of Britz & Seliger (1973), Biol. Bull. 144:12-18, less their light scattering (0.268, the value at 760 nm).
+     Haxo & Blinks (1950), J. Gen. Physiol. 33:389, measured that Ulva's oxygen follows its absorption very closely, apart from
+     some carotenoid light that does no work. Their own curve is not digitised here. ESTIMATE: the size of that loss (30 % at
+     485 nm) and the fall beyond 685 nm. */
+  const ULVA = [.784, .854, .945, 1.086, 1.145, 1.12, 1.056, 1.06, 1.068, 1.05, .95, .676, .467, .39, .357, .34, .332, .346, .387, .422, .449, .457, .479, .503, .53, .734, .78, .95, 1.17, .90, .522];
+  function odOf(nm) { const u = clamp((nm - 400) / 10, 0, 30), i = Math.min(29, Math.floor(u)); return Math.max(0, ULVA[i] + (ULVA[i + 1] - ULVA[i]) * (u - i) - 0.268); }
+  const useOf = nm => (1 - 0.3 * Math.exp(-Math.pow((nm - 485) / 25, 2))) * (nm > 685 ? 1 - 0.6 * (nm - 685) / 15 : 1);
+  /* an Ulva thallus is two chloroplast layers thick; one turn of the ribbon is taken as one layer */
+  const layerAbs = nm => 1 - Math.pow(10, -odOf(nm) / 2);
+  const CELL = { R: 25, L: 150, wall: 0.8, ribR: 23.5, pitch: 50, wide: 10, x0: 20, spot: 5 };       // one ribbon, three turns, as in the single-ribbon species of this width (typical shape, not one measured cell)
+  const THREAD = { R: 12, L: 300, from: -120, to: 120 };         // the Cladophora thread and the spectrum laid along it
+  const GAS = {
+    D: 2.1e-9,                                                  // m²/s, oxygen in water at 25 °C
+    lam: 60e-6,                                                 // m, ESTIMATE: how far oxygen gets before the cell and the bacteria have used most of it
+    I: 1000,                                                    // µmol/m²/s in a spot at 100 % brightness, at 680 nm; every colour carries the same energy
+    phi: 0.1,                                                   // O2 per photon absorbed, near the best a plant can do
+    Pmax: 80,                                                   // µmol O2/m²/s of ribbon in strong light: ESTIMATE
+    use: 2                                                      // µmol O2/m²/s used by the lit piece of cell itself: 2.5 % of Pmax, ESTIMATE
+  };
+  const ribWrap = d => d - CELL.pitch * Math.round(d / CELL.pitch);
+  function ribbonHits(x, z) {                                   // does a thin beam at (x, z) meet the near turn, the far turn?
+    if (Math.abs(z) >= CELL.ribR || Math.abs(x) > CELL.L / 2) return { front: false, back: false };
+    const a = Math.asin(z / CELL.ribR) / TAU * CELL.pitch;
+    return { front: Math.abs(ribWrap(x - CELL.x0 - a)) < CELL.wide / 2, back: Math.abs(ribWrap(x - CELL.x0 - CELL.pitch / 2 + a)) < CELL.wide / 2 };
+  }
+  function ribbonAt(x, z, nm) { const h = ribbonHits(x, z), T = 1 - layerAbs(nm == null ? 680 : nm); return 1 - (h.front ? T : 1) * (h.back ? T : 1); }
+  const DISC = [[0, 0]]; for (let i = 0; i < 8; i++) { const a = i * TAU / 8; DISC.push([0.45 * Math.cos(a), 0.45 * Math.sin(a)]); } for (let i = 0; i < 16; i++) { const a = (i + 0.5) * TAU / 16; DISC.push([0.82 * Math.cos(a), 0.82 * Math.sin(a)]); }
+  const SPOT_AREA = Math.PI * CELL.spot * CELL.spot * 1e-12;    // m²
+  const photons = (p, nm) => GAS.I * clamp(p.bright, 0, 100) / 100 * nm / 680;      // the same energy in blue light is fewer photons
+  const madeBy = (abs, I, nm) => GAS.Pmax * Math.tanh(GAS.phi * useOf(nm) * abs * I / GAS.Pmax);           // µmol O2/m²/s of one layer
+  /* oxygen from spot k (1 or 2), mol/s. on: share of the spot that meets ribbon anywhere; absorbed: share of its light taken
+     up; gross made, use = what the lit piece of cell uses itself, net = gross − use (not below 0) */
+  function spotSource(p, k) {
+    const x = k === 2 ? p.x2 : p.x1, z = k === 2 ? p.z2 : p.z1, nm = p.nm == null ? 680 : p.nm, a = layerAbs(nm), I = photons(p, nm), alive = p.cell == null || p.cell === 'living';
+    let nf = 0, nb = 0, on = 0, ab = 0, gf = 0, gb = 0;
+    for (const d of DISC) {
+      const h = p.cell === 'onion' ? { front: false, back: false } : ribbonHits(x + d[0] * CELL.spot, z + d[1] * CELL.spot);
+      const I2 = h.front ? I * (1 - a) : I;
+      if (h.front || h.back) on++;
+      if (h.front) { nf++; ab += a; gf += madeBy(a, I, nm); }
+      if (h.back) { nb++; ab += (h.front ? 1 - a : 1) * a; gb += madeBy(a, I2, nm); }
+    }
+    const n = DISC.length, S = alive ? 1e-6 * SPOT_AREA / n : 0, use = GAS.use * S;
+    const front = Math.max(0, gf * S - nf * use), back = Math.max(0, gb * S - nb * use);
+    const y = Math.sqrt(Math.max(0, CELL.ribR * CELL.ribR - z * z));
+    return { x, z, y, on: on / n, front: nf / n, back: nb / n, absorbed: ab / n, gross: (gf + gb) * S, use: (nf + nb) * use, net: front + back, netFront: front, netBack: back };
+  }
+  /* Oxygen spreading from a small source that was switched on t seconds ago, while cell and bacteria use it up in proportion
+     to how much there is: the exact solution of dc/dt = D∇²c − (D/λ²)c for a steady point source (Danckwerts / Carslaw &
+     Jaeger form). Free water all round: the glass is left out. */
+  function erfc(x) {                                            // Numerical Recipes' Chebyshev fit, error below 1.2e-7
+    const z = Math.abs(x), t = 1 / (1 + 0.5 * z);
+    const r = t * Math.exp(-z * z - 1.26551223 + t * (1.00002368 + t * (0.37409196 + t * (0.09678418 + t * (-0.18628806 + t * (0.27886807 + t * (-1.13520398 + t * (1.48851587 + t * (-0.82215223 + t * 0.17087277)))))))));
+    return x >= 0 ? r : 2 - r;
+  }
+  const KSINK = GAS.D / (GAS.lam * GAS.lam), GCON = M_O2 / (4 * Math.PI * GAS.D);        // 1/s; g·s/(mol·m²)
+  function spread(rm, t) {                                      // mg/L for 1 mol/s at rm metres after t seconds
+    const e = Math.exp(-rm / GAS.lam);
+    if (t > 5) return GCON * e / rm;
+    if (t <= 0) return 0;
+    const a = rm / (2 * Math.sqrt(GAS.D * t)), b = Math.sqrt(KSINK * t);
+    return GCON / (2 * rm) * (e * erfc(a - b) + erfc(a + b) / e);
+  }
+  const RAIN_N = 32, spotMem = { m: {}, n: 0 };
+  const nmAt = x => 400 + 300 * (x - THREAD.from) / (THREAD.to - THREAD.from);            // the colour that falls at x in the rainbow preset
+  function sourcesOf(p) {                                       // list of { x, y, z µm, q mol/s, r2 (softening for the width of the spot, µm²), k }
+    return cached(spotMem, keyOf(p.rainbow ? 1 : 0, p.x1, p.z1, p.x2, p.z2, p.bright, p.nm, p.cell), () => {
+      const S = [];
+      if (p.rainbow) {                                          // a thread with chloroplast on both faces, a strip of light 10 µm wide along it
+        const dx = (THREAD.to - THREAD.from) / RAIN_N;
+        for (let i = 0; i < RAIN_N; i++) {
+          const x = THREAD.from + (i + 0.5) * dx, nm = nmAt(x), a = layerAbs(nm), I = photons(p, nm), alive = p.cell == null || p.cell === 'living';
+          const q = alive ? Math.max(0, madeBy(a, I, nm) + madeBy(a, I * (1 - a), nm) - 2 * GAS.use) * 1e-6 * dx * 10 * 1e-12 : 0;
+          if (q > 0) S.push({ x, y: 0, z: 0, q, r2: 6, k: 1 });
+        }
+        /* 32 sources and 300 swimmers: the settled field round the thread is worked out once, on a grid along x and out from the axis */
+        S.grid = []; for (let i = 0; i <= 70; i++) for (let j = 0; j <= 20; j++) S.grid.push(fieldSum(S, -140 + 4 * i, THREAD.R + 3 * j, 0, 1e9, 1e9));
+      } else for (let k = 1; k <= 2; k++) {
+        const s = spotSource(p, k), r2 = CELL.spot * CELL.spot / 4;            // a disc of radius a has the same oxygen at its centre as a point seen from a/2
+        if (s.netFront > 0) S.push({ x: s.x, y: s.y, z: s.z, q: s.netFront, r2, k });
+        if (s.netBack > 0) S.push({ x: s.x, y: -s.y, z: s.z, q: s.netBack, r2, k });
+      }
+      return S;
+    });
+  }
+  function fieldSum(S, x, y, z, t1, t2) {
+    let c = 0;
+    for (let i = 0; i < S.length; i++) { const s = S[i], dx = x - s.x, dy = y - s.y, dz = z - s.z; c += s.q * spread(Math.sqrt(dx * dx + dy * dy + dz * dz + s.r2) * 1e-6, s.k === 2 ? t2 : t1); }
+    return c;
+  }
+  function threadO2(S, x, r, t) {                              // the same field, read off the grid (within 3 % of the full sum), rising as a point's would at that distance
+    const u = clamp((x + 140) / 4, 0, 69.999), v = clamp((r - THREAD.R) / 3, 0, 19.999), i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, g = S.grid, n = i * 21 + j;
+    const c = (g[n] * (1 - b) + g[n + 1] * b) * (1 - a) + (g[n + 21] * (1 - b) + g[n + 22] * b) * a;
+    return t > 5 ? c : c * spread(r * 1e-6, t) / spread(r * 1e-6, 1e9);
+  }
+  const o2At = (p, x, y, z, t) => fieldSum(sourcesOf(p), x, y, z, t == null ? 1e9 : t, t == null ? 1e9 : t);         // mg/L, t seconds after the light went on (left out: settled)
+  /* The probes: hair-thin tips just outside the wall over spot k */
+  const probeAt = (p, k, t) => { const x = k === 2 ? p.x2 : p.x1, z = k === 2 ? p.z2 : p.z1; return Math.max(o2At(p, x, SLIDE.probe, z, t), o2At(p, x, -SLIDE.probe, z, t)); };
+  /* The bacteria: the thin water layer between the glasses, outside the cell. ESTIMATES: the oxygen that wakes them, and how
+     strongly they lengthen a run; swimming speed inside the 20-40 µm/s of common water bacteria. */
+  const SLIDE = { x: 115, y: 32, z: 65, probe: 28 }, BACT = { v: 25, wake: 0.008, rest: 0.004, tumble: 2, gain: 4, mem: 0.2, lo: 0.1, hi: 12, K: 0.02, near: 20 };
+  const bodyR = p => (p.rainbow ? THREAD.R : CELL.R) + CELL.wall;
+  function rnd(B) { B.r = (B.r + 0x6D2B79F5) | 0; let t = Math.imul(B.r ^ (B.r >>> 15), 1 | B.r); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }
+  function bactTurn(B, i) { const c = 2 * rnd(B) - 1, a = TAU * rnd(B), s = Math.sqrt(1 - c * c); B.ux[i] = s * Math.cos(a); B.uy[i] = c; B.uz[i] = s * Math.sin(a); }
+  function bactStart(p, n) {
+    sourcesOf(p);
+    const N = n == null ? 300 : n, R = bodyR(p), hx = p.rainbow ? 140 : SLIDE.x;
+    const B = { t: 0, n: N, r: 7001 + N, hx, x: [], y: [], z: [], ux: [], uy: [], uz: [], m: [], awake: [], on: [0, 0], key: ['', ''], near1: 0, near2: 0, up: 0 };
+    for (let i = 0; i < N; i++) {
+      let x, y, z; do { x = (2 * rnd(B) - 1) * hx; y = (2 * rnd(B) - 1) * SLIDE.y; z = (2 * rnd(B) - 1) * SLIDE.z; } while (y * y + z * z < (R + 0.5) * (R + 0.5));
+      B.x.push(x); B.y.push(y); B.z.push(z); B.ux.push(1); B.uy.push(0); B.uz.push(0); B.m.push(Math.log(BACT.K)); B.awake.push(false); bactTurn(B, i);
+    }
+    bactCount(B, p);
+    return B;
+  }
+  /* seen down the microscope: within 20 µm of the spot's place in the picture, on either side of the cell */
+  function bactCount(B, p) {
+    let a = 0, b = 0, u = 0; const r2 = BACT.near * BACT.near;
+    for (let i = 0; i < B.n; i++) {
+      const dz1 = B.z[i] - p.z1, dx1 = B.x[i] - p.x1, dz2 = B.z[i] - p.z2, dx2 = B.x[i] - p.x2;
+      const d1 = dx1 * dx1 + dz1 * dz1, d2 = dx2 * dx2 + dz2 * dz2;
+      if (d1 < r2 && d1 <= d2) a++; else if (d2 < r2) b++;      // counted once, at the nearer spot
+      if (B.awake[i]) u++;
+    }
+    B.near1 = a; B.near2 = b; B.up = u;
+    return B;
+  }
+  const bactBands = (B, w) => { const h = []; for (let i = 0; i < 300 / (w || 50); i++) h.push(0); for (let i = 0; i < B.n; i++) { if (Math.hypot(B.y[i], B.z[i]) > THREAD.R + 15) continue; const j = Math.floor((nmAt(B.x[i]) - 400) / (w || 50)); if (j >= 0 && j < h.length) h[j]++; } return h; };   // rainbow: bacteria within 15 µm of the thread, by colour, from 400 nm in steps of w
+  function bactStep(B, p, dt) {
+    const S = sourcesOf(p), R = bodyR(p), R2 = R * R, steps = Math.max(1, Math.ceil(dt / 0.06 - 1e-9)), h = dt / steps, turn = Math.sqrt(2 * 0.1 * h);
+    for (let k = 0; k < 2; k++) {                               // a spot that was moved or changed starts its own cloud of oxygen again
+      const key = p.rainbow ? keyOf('r', p.bright, p.cell) : keyOf(k ? p.x2 : p.x1, k ? p.z2 : p.z1, p.bright, p.nm, p.cell);
+      if (B.key[k] !== key) { B.key[k] = key; B.on[k] = B.t; }
+    }
+    for (let q = 0; q < steps; q++) {
+      B.t += h; const t1 = B.t - B.on[0], t2 = B.t - B.on[1];
+      for (let i = 0; i < B.n; i++) {
+        const c = !S.length ? 0 : S.grid ? threadO2(S, B.x[i], Math.sqrt(B.y[i] * B.y[i] + B.z[i] * B.z[i]), t1) : fieldSum(S, B.x[i], B.y[i], B.z[i], t1, t2), l = Math.log(c + BACT.K);
+        if (!B.awake[i]) { if (c > BACT.wake && rnd(B) < 3 * h) { B.awake[i] = true; B.m[i] = l; bactTurn(B, i); } continue; }
+        if (c < BACT.rest && rnd(B) < 0.7 * h) { B.awake[i] = false; continue; }
+        const rise = (l - B.m[i]) / BACT.mem;                   // per second: is it better than a moment ago?
+        B.m[i] += (l - B.m[i]) * Math.min(1, h / BACT.mem);
+        const rate = clamp(BACT.tumble * Math.exp(-BACT.gain * rise), BACT.lo, BACT.hi);
+        if (rnd(B) < rate * h) bactTurn(B, i);
+        else { B.ux[i] += turn * (2 * rnd(B) - 1); B.uy[i] += turn * (2 * rnd(B) - 1); B.uz[i] += turn * (2 * rnd(B) - 1); const s = 1 / Math.sqrt(B.ux[i] * B.ux[i] + B.uy[i] * B.uy[i] + B.uz[i] * B.uz[i]); B.ux[i] *= s; B.uy[i] *= s; B.uz[i] *= s; }
+        const d = BACT.v * h; let x = B.x[i] + B.ux[i] * d, y = B.y[i] + B.uy[i] * d, z = B.z[i] + B.uz[i] * d;
+        if (x > B.hx || x < -B.hx) { x = clamp(x, -B.hx, B.hx); B.ux[i] = -B.ux[i]; }
+        if (y > SLIDE.y || y < -SLIDE.y) { y = clamp(y, -SLIDE.y, SLIDE.y); B.uy[i] = -B.uy[i]; }
+        if (z > SLIDE.z || z < -SLIDE.z) { z = clamp(z, -SLIDE.z, SLIDE.z); B.uz[i] = -B.uz[i]; }
+        const r2 = y * y + z * z;
+        if (r2 < R2) {                                          // it bumps into the wall and slides along it: never inside the cell
+          const r = Math.sqrt(r2) || 1e-6, ny = y / r, nz = z / r; y = ny * R * 1.0001; z = nz * R * 1.0001;
+          const v = B.uy[i] * ny + B.uz[i] * nz; if (v < 0) { B.uy[i] -= v * ny; B.uz[i] -= v * nz; }
+        }
+        B.x[i] = x; B.y[i] = y; B.z[i] = z;
+      }
+    }
+    return bactCount(B, p);
+  }
+  function bactRun(p, secs, n) { const B = bactStart(p, n); for (let k = 0; k < Math.round(secs * 20); k++) bactStep(B, p, 0.05); return B; }
+  /* a spot counts as making oxygen when it makes more than the lit piece uses, and enough of it reaches 25 µm out to wake a bacterium there */
+  function spotAnswer(p) {
+    const q = [1, 2].map(k => { const s = spotSource(p, k), m = Math.max(s.netFront, s.netBack); return m * spread(25e-6, 1e9) > 1.2 * BACT.wake ? s.net : 0; });
+    if (!q[0] && !q[1]) return 'none';
+    if (Math.abs(q[0] - q[1]) <= 0.2 * Math.max(q[0], q[1])) return 'both';
+    return q[0] > q[1] ? 'one' : 'two';
+  }
+  const SPOT0 = { x1: -30, z1: 0, x2: 32.5, z2: 0, bright: 60, nm: 680, cell: 'living', rainbow: false };           // spot 1 full on the near ribbon; spot 2 in the middle of a gap that is clear of near and far turns
+
+  /* ============================================================
+     3 · ATOMS — 6 CO2 + 6 H2O → C6H12O6 + 6 O2, counted. Masses in the whole units of school (C 12, H 1, O 16)
+     ============================================================ */
+  const AMU = { C: 12, H: 1, O: 16 }, SUGAR = { C: 6, H: 12, O: 6 };
+  const massOf = a => a.C * AMU.C + a.H * AMU.H + a.O * AMU.O;
+  /* the light splits only as many molecules as the sugars need, or all there are if there are too few.
+     tag 'water' or 'co2': that oxygen is red. Then 12 waters are loaded per sugar and 6 new ones come back, as in the leaf:
+     Ruben, Randall, Kamen & Hyde (1941), JACS 63:877: water 0.85 % heavy, CO2 source 0.41-0.61 %, oxygen given off 0.84-0.86 %
+     (their table as reprinted by Calvin & Bassham, UCRL-1861, 1952) */
+  function atomsOf(p) {
+    const tag = p.tag === 'water' || p.tag === 'co2' ? p.tag : 'none', t = tag !== 'none', a = t ? 6 : Math.max(0, Math.round(p.co2)), b = t ? 12 : Math.max(0, Math.round(p.water)), per = t ? 12 : 6;
+    const inn = { C: a, H: 2 * b, O: 2 * a + b }, sugars = Math.min(Math.floor(a / 6), Math.floor(b / per)), goal = Math.max(1, sugars);
+    const useC = Math.min(a, 6 * goal), useW = Math.min(b, per * goal), split = { C: useC, H: 2 * useW, O: 2 * useC + useW };
+    const frame = sugars ? { C: 6, H: 12, O: 6 } : { C: Math.min(6, split.C), H: Math.min(12, split.H), O: Math.min(6, split.O) };       // how far the (last) sugar frame fills
+    const gap = { C: 6 - frame.C, H: 12 - frame.H, O: 6 - frame.O }, short = ['C', 'H', 'O'].filter(k => gap[k] > 0), done = sugars > 0;
+    const inSugar = done ? { C: 6 * sugars, H: 12 * sugars, O: 6 * sugars } : frame, waterBack = t ? 6 * sugars : 0;
+    const spare = split.O - inSugar.O - waterBack, o2 = Math.floor(spare / 2);              // oxygen atoms that no frame needs pair up
+    const loose = { C: split.C - inSugar.C, H: split.H - inSugar.H - 2 * waterBack, O: spare - 2 * o2 }, left = { co2: a - useC, water: b - useW };
+    const add = { co2: Math.max(0, 6 - a), water: Math.max(0, 6 - b) };                 // what one whole sugar still needs
+    const massIn = 44 * a + 18 * b, massOut = massOf(inSugar) + 32 * o2 + 18 * waterBack + massOf(loose) + 44 * left.co2 + 18 * left.water;
+    const out = {}; for (const k of ['C', 'H', 'O']) out[k] = inSugar[k] + loose[k] + (k === 'C' ? left.co2 : k === 'H' ? 2 * left.water + 2 * waterBack : 2 * o2 + 2 * left.co2 + left.water + waterBack);
+    const red = tag === 'water' ? { in: 12, gas: 12, sugar: 0, water: 0 } : tag === 'co2' ? { in: 12, gas: 0, sugar: 6, water: 6 } : null;   // all the red oxygen of the water goes to the gas
+    return { co2: a, water: b, in: inn, out, sugars, done, o2, frame, gap, short, add, loose, left, waterBack, split, red, mass: { co2: 44 * a, water: 18 * b, in: massIn, sugar: massOf(inSugar), o2: 32 * o2, waterBack: 18 * waterBack, other: massOf(loose) + 44 * left.co2 + 18 * left.water, out: massOut } };
+  }
+  function atomsAnswer(p) { if (p.tag === 'water' || p.tag === 'co2') return 'enough'; const c = Math.round(p.co2) < 6, w = Math.round(p.water) < 6; return c && w ? 'both' : c ? 'co2' : w ? 'water' : 'enough'; }
+
+  /* ============================================================
+     4 · INSIDE A LEAF — pore 0-10 µm, a straight line from pore width to gas flow (simplification stated on the sheet)
+     Outside air: at the leaf's own temperature and 40 % damp, a dry summer afternoon (assumption).
+     ============================================================ */
+  const FULLSUN = 2000, HAND = 0.01, DAMP = 0.4;               // µmol/m²/s; m² of a hand-sized leaf
+  const poreG = w => 0.003 + 0.03 * clamp(w, 0, 10);            // mol/m²/s of water vapour: 0.30 wide open
+  const satP = T => 0.61121 * Math.exp((18.678 - T / 234.5) * (T / (257.14 + T)));           // kPa, Buck
+  const MGH = 1e-6 * HAND * 3600 / 6 * M_SUG * 1000;            // 1.08: mg of sugar an hour from 100 cm² for 1 µmol/m²/s
+  const caOf = p => Math.max(0, p.ca == null ? 0.04 : p.ca) * 1e4;
+  function leafNow(p) {
+    const gs = poreG(p.pore), I = FULLSUN * clamp(p.sun, 0, 100) / 100, ca = caOf(p), T = p.T == null ? 25 : p.T, at = (i, c, t) => leaf({ ca: c, I: i, T: t, gs }).A;
+    const L = leaf({ ca, I, T, gs }), g = 1 / (1 / gs + 1 / LEAF.gb), E = g * satP(T) * (1 - DAMP) / 101.325;      // mol/m²/s of water
+    /* which one, raised by a tenth (never by less than a hundredth of its scale), helps most */
+    const up = { light: at(I + Math.max(I * 0.1, 0.01 * FULLSUN), ca, T) - L.A, co2: at(I, ca + Math.max(ca * 0.1, 10), T) - L.A, heat: at(I, ca, T + Math.max(T * 0.1, 0.4)) - L.A };
+    const cool = at(I, ca, T - Math.max(T * 0.1, 0.4)) - L.A, k = up.light >= up.co2 && up.light >= up.heat ? 'light' : up.co2 >= up.heat ? 'co2' : 'heat', worth = 0.01 * Math.max(1, Math.abs(L.A));
+    return { sugar: L.A * MGH, gross: L.gross * MGH, water: E * HAND * 3600 * M_H2O, ciPct: L.ci / 1e4, short: up[k] > worth ? k : 'none', tooHot: cool > worth && cool > up[k], gain: up, A: L.A, E, gs, I, ci: L.ci };
+  }
+  /* the question: the Sun made twice as bright. null: it cannot be asked (dark, or already at full sun).
+     leafAsk 'ratio', or 'change' when the leaf now makes nothing or less (then twice/faster/same/slower is judged on mg an hour) */
+  const leafAsk = p => p.sun >= 100 || p.sun <= 0 ? null : leafNow(p).A <= 1e-9 ? 'change' : 'ratio';
+  function leafAnswer(p) {
+    const q = leafAsk(p); if (!q) return null;
+    const a = leafNow(p).sugar, b = leafNow(Object.assign({}, p, { sun: Math.min(100, 2 * p.sun) })).sugar;
+    if (q === 'change') return b - a > 0.2 ? 'faster' : b - a < -0.2 ? 'slower' : 'same';
+    const r = b / a; return r >= 1.75 ? 'twice' : r > 1.1 ? 'faster' : r >= 0.9 ? 'same' : 'slower';
+  }
+
+  /* ============================================================
+     5 · THE WILLOW — van Helmont, Ortus medicinae (1648), in Chandler's English (1662): a stem of 5 lb in 200 lb of dried
+     earth; after five years 169 lb and about 3 oz; the earth dried again, "wanting about two ounces"; the leaves of four
+     autumns not weighed; a tinned iron cover with holes. Only those numbers are real: everything between is an ESTIMATE.
+     Year 0 is early October: so four leaf falls come before the weighing, and the fifth summer's leaves are still on.
+     ============================================================ */
+  const LB = 0.45359237, TREE = { m0: 5 * LB, m5: (169 + 3 / 16) * LB, soil: 200 * LB, lost: 2 / 16 * LB };        // kg: 2.268, 76.74, 90.72, 0.057
+  const WIL = { tap: 60, dry: 0.5, eff: 6, leafShare: 0.12, dust: 0.02, bound: 17, airDry: 1.5, store: 14, half: 8, evapC: 1, evapO: 2.5, need: 2, dem: 0 };
+  /* dry: half of fresh willow is water. eff: g of dry tree for each litre drawn up: willows reach 1.4-6.3 (Lindroth & Cienciala 1996;
+     Martin & Stephens 2005). leafShare: leaves as a share of the wood. dust kg/year through an open top. bound, store: litres the soil
+     holds too tightly for roots (it dries off slowly, down to airDry, when nothing is poured), and litres it can give: a heavy loam. evap litres/week, covered and open. need: litres/week that keep a cut stem alive */
+  WIL.dem = 11.201916;                                          // litres/week a tree of 1 kg would draw in summer (∝ mass^0.75): set so that the default tap ends on 169 lb 3 oz
+  const willowLeaf = t => { const f = t - Math.floor(t); return f >= 0.5 ? clamp((f - 0.5) / 0.1, 0, 1) : t >= 1 && f < 0.08 ? 1 - f / 0.08 : 0; };
+  const WK = 52, WSUB = 14, willowMem = { m: {}, n: 0 };
+  function willowPath(tap, cover) {                             // the five years in half-days; one row a week is kept
+    return cached(willowMem, keyOf(tap, cover), () => {
+      const h = 1 / WSUB, P = []; let M = TREE.m0, S = WIL.store, alive = true, bad = 0, lit = 0, tr = 0, ev = 0, over = 0, fall = 0, died = null, wet = 1, hold = WIL.bound;
+      for (let i = 0; i <= 5 * WK * WSUB; i++) {
+        const t = i / (WK * WSUB);
+        if (i % WSUB === 0) P.push({ t, M, S, hold, alive, lit, tr, ev, over, fall, wet, died });
+        const f = t - Math.floor(t), grow = alive && f >= 0.5 ? clamp((f - 0.5) / 0.1, 0.2, 1) : 0;
+        S += tap * h; lit += tap * h;
+        const e = Math.min(S, (cover ? WIL.evapC : WIL.evapO) * h); S -= e; ev += e;
+        if (S <= 0 && tap < 0.5) { const d = Math.min(hold - WIL.airDry, 0.2 * h); hold -= d; ev += d; }
+        const T = S * (1 - Math.exp(-WIL.dem * grow * Math.pow(M, 0.75) * h / (S + WIL.half))); S -= T; tr += T;       // the drier the soil, the less a root can draw
+        if (S > WIL.store) { over += S - WIL.store; S = WIL.store; }              // the rest is lost: it dries off or runs over the rim
+        if (alive) {
+          M += T * WIL.eff / 1000 / WIL.dry / (1 + WIL.leafShare * 0.9);          // most of each summer's leaves are made anew
+          bad = grow > 0 && T < WIL.need * h * 0.95 * grow ? bad + h : Math.max(0, bad - 2 * h);
+          if (bad > 5) { alive = false; died = t; }                                // five dry weeks in leaf
+        } else wet = Math.max(0.15, wet - h / 30);                              // a dead tree dries out
+        if (alive && t >= 0.99 && f < 0.08) fall += WIL.leafShare * M * h / (0.08 * WK);
+      }
+      return P;
+    });
+  }
+  function willowAt(p, year) {
+    const P = willowPath(Math.max(0, p.tap), p.cover !== false), u = clamp(year == null ? p.years : year, 0, 5) * WK, i = Math.min(P.length - 2, Math.floor(u)), f = u - i, a = P[i], b = P[i + 1], mix = k => a[k] + (b[k] - a[k]) * f;
+    const t = u / WK, M = mix('M'), alive = f > 0.5 ? b.alive : a.alive, wet = mix('wet'), leafOn = alive ? willowLeaf(t) : 0, woodDry = M * WIL.dry;
+    /* the last leaves are part of the tree; the calibration counts them */
+    const dryMass = woodDry * (1 + WIL.leafShare * leafOn), fresh = woodDry * (1 + (1 / WIL.dry - 1) * wet) + M * WIL.leafShare * leafOn;
+    const gain = M - TREE.m0, dust = p.cover === false ? WIL.dust * t : 0, taken = TREE.lost * gain / WILGAIN, soilDry = TREE.soil - taken + dust, soilWater = mix('hold') + mix('S');
+    const grown = Math.pow(M / TREE.m0, 0.235), height = 1.5 * grown, stem = M * (0.95 - 0.4 * clamp((M / TREE.m0 - 1) / 10, 0, 1));
+    return { year: t, fresh, dryMass, weighed: p.weigh === 'dried' ? dryMass : fresh, soilDry, soilWater, soilWeighed: p.dry === false ? soilDry + soilWater : soilDry, soilChange: (p.dry === false ? soilDry + soilWater : soilDry) - TREE.soil,
+      taken, dust, litres: mix('lit'), drawn: mix('tr'), evap: mix('ev'), over: mix('over'), store: mix('S'), fallen: mix('fall'), alive, died: b.died, height, radius: Math.sqrt(stem / (Math.PI * height * 0.5 * 850)), leaf: leafOn, rootShare: 0.02 + 0.23 * clamp((M / TREE.m0 - 1) / 10, 0, 1), gain: fresh - TREE.m0 };
+  }
+  const WILGAIN = TREE.m5 / (1 + WIL.leafShare) - TREE.m0;       // kg of wood put on in the real five years, with the last leaves taken off
+  function willowAnswer(p) {                                    // the soil will have lost: 'all' about as much as the tree gained, 'half', 'little' under 1 kg, 'none' nothing, or heavier
+    const w = willowAt(p, p.years), loss = -w.soilChange;
+    if (loss < 0.0005) return 'none';                           // half a gram: no balance of the time could tell
+    if (loss < 1) return 'little';
+    return loss > 0.75 * w.gain ? 'all' : 'half';
+  }
+
+  /* ============================================================
+     6 · THE FAIR TEST — two seedlings in glass chambers, air flowing through, the roots sealed off from it
+     The leaf above, leaf area from mass, leaves that shade each other, and a carbon account for every gram.
+     ESTIMATES: a typical fast seedling (specific leaf area, leaf share, crown size), 0.2 g to about 10 g dry in 28 days.
+     In thin air leaves open their pores more and grow thinner: +60 % and +17 % at half of normal CO2, the means of Temme et al.
+     (2013), Ecology and Evolution (54 species), who also give the test of the result: 47 ± 6 % less dry mass.
+     ============================================================ */
+  const GROW = { dry0: 0.2, carbon: 0.42, T: 24, I: 400, day: 16, k: 0.7, crown: 0.0305, sla: 0.028, leafShare: 0.5, gs: 0.25, rm: 0.012, rg: 0.2, reserve: 0.3, ash0: 0.1, ashMin: 0.03, ash: 0.085 };
+  const ROOTS = { soil: { f: 1, feed: true, water: true }, minerals: { f: 0.985, feed: true, water: true }, plain: { f: 1, feed: false, water: true }, dry: { f: 0.1, feed: true, water: false } };
+  const plantA = p => ({ co2: 100, root: 'soil', light: true }), plantB = p => ({ co2: p.co2B, root: p.root, light: p.light !== false });
+  function plantStart() { const c = GROW.dry0 * GROW.carbon; return { dry: GROW.dry0, carbonIn: 0, carbonOut: 0, carbonInPlant: c, peak: c, minerals: GROW.dry0 * GROW.ash0, net: 0, gain: 0, alive: true, height: 0, leafArea: 0 }; }
+  function plantRate(P, c) {                                    // g of carbon a day: { up through the leaves in the light, back given off }
+    const dry = P.carbonInPlant / GROW.carbon, root = ROOTS[c.root] || ROOTS.soil, ca = FRESH * c.co2 / 100, thin = 400 / clamp(ca, 100, 1000);
+    const area = dry * GROW.leafShare * GROW.sla * Math.pow(thin, 0.23), lai = area / GROW.crown, gs = root.water ? GROW.gs * Math.pow(thin, 0.68) : 0.003;
+    const fed = root.feed ? 1 : clamp((P.minerals / dry - GROW.ashMin) / (0.6 * GROW.ash0 - GROW.ashMin), 0, 1);        // plain water: the seedling must share out the minerals it was born with
+    let A = 0;                                                  // mean over the leaves, top to bottom (three-point Gauss)
+    const xs = [0.1127, 0.5, 0.8873], ws = [5 / 18, 8 / 18, 5 / 18];
+    for (let i = 0; i < 3; i++) A += ws[i] * leaf({ ca, I: c.light ? GROW.I * Math.exp(-GROW.k * lai * xs[i]) : 0, T: GROW.T, gs, f: root.f * (0.05 + 0.95 * fed) }).A;
+    const Rd = leafKin(GROW.T).Rd, live = clamp((P.carbonInPlant / P.peak - (1 - GROW.reserve)) / 0.1, 0, 1);            // a starving plant can burn about 30 % of itself, then it stops
+    const C = area * 3600 * 1e-6 * 12.011, up = A > 0 ? A * GROW.day * C : 0;
+    let back = (Rd * (24 - GROW.day) + (A < 0 ? -A * GROW.day : 0)) * C + GROW.rm * P.carbonInPlant * (1 - GROW.leafShare);
+    if (up < back) back = up + (back - up) * live; else back += GROW.rg * (up - back);                  // building new plant costs a fifth of what is spare
+    return { up, back, area, lai, live };
+  }
+  function plantLook(P, c) { const r = plantRate(P, c); P.dry = P.carbonInPlant / GROW.carbon; P.gain = P.dry - GROW.dry0; P.net = P.carbonIn - P.carbonOut; P.leafArea = r.area; P.height = 0.05 + 0.40 * Math.pow(Math.max(0, P.peak / GROW.carbon - 0.15) / 10, 0.45); P.live = r.live; P.alive = r.live > 0.1; return P; }
+  function plantGo(P, c, h) {
+    const a = plantRate(P, c), mid = Object.assign({}, P); mid.carbonInPlant += (a.up - a.back) * h / 2; mid.peak = Math.max(P.peak, mid.carbonInPlant);
+    const r = plantRate(mid, c), d = (r.up - r.back) * h, root = ROOTS[c.root] || ROOTS.soil;
+    P.carbonIn += r.up * h; P.carbonOut += r.back * h; P.carbonInPlant += d; P.peak = Math.max(P.peak, P.carbonInPlant);
+    if (root.feed && root.water && d > 0) P.minerals += d / GROW.carbon * GROW.ash;
+  }
+  function fairStart(p) { return { t: 0, A: plantLook(plantStart(), plantA(p)), B: plantLook(plantStart(), plantB(p)) }; }
+  function fairStep(F, p, dtDays) {                             // stops at p.days
+    let left = Math.min(dtDays, Math.max(0, p.days - F.t)); const a = plantA(p), b = plantB(p);
+    while (left > 1e-9) { const h = Math.min(left, 0.1); plantGo(F.A, a, h); plantGo(F.B, b, h); F.t += h; left -= h; }
+    plantLook(F.A, a); plantLook(F.B, b);
+    return F;
+  }
+  function fairRun(p) { const F = fairStart(p); fairStep(F, p, p.days); return F; }
+  const fairMem = { m: {}, n: 0 };
+  const fairEnd = p => cached(fairMem, keyOf(p.co2B, p.root, p.light !== false, p.days), () => fairRun(p));
+  function fairAnswer(p) { const F = fairEnd(p), r = F.B.gain / F.A.gain; return r > 1.15 ? 'more' : r >= 0.85 ? 'same' : r >= 0.15 ? 'less' : 'none'; }
+  /* what B was given that A was not */
+  const changesOf = r => { const c = []; if (Math.abs(r.co2B - 100) > 5) c.push('co2'); if (r.root === 'dry') c.push('water'); else if (r.root === 'minerals' || r.root === 'plain') c.push('soil'); if (r.root === 'plain') c.push('minerals'); if (r.light === false) c.push('light'); return c; };
+  const logOf = p => { const F = fairEnd(p); return { co2B: p.co2B, root: p.root, light: p.light !== false, days: p.days, gainA: F.A.gain, gainB: F.B.gain }; };
+  /* The verdicts. Every finished run puts two plants on the table, A and B. A cause is shown only by two plants that differ in
+     that one thing and nothing else (they need not come from the same run), one of which grew well. Statuses:
+     'ruled' the runs rule the claim out · 'cant' they cannot tell yet · 'supported'. missing: the run that would settle it next. */
+  function verdicts(runs) {
+    const T = [], L = runs || [];
+    L.forEach((r, i) => { T.push({ co2: 100, root: 'soil', light: true, days: r.days, gain: r.gainA, run: i }); T.push({ co2: Math.abs(r.co2B - 100) <= 5 ? 100 : r.co2B, root: r.root, light: r.light !== false, days: r.days, gain: r.gainB, run: i }); });
+    const pair = (good, bad) => { for (const g of T) if (good(g) && g.gain > 2 * GROW.dry0 * 0.9) for (const b of T) if (bad(b, g) && b.days === g.days && b.light === g.light && b.gain < 0.15 * g.gain) return [g.run, b.run]; return null; };
+    const co2 = pair(g => g.co2 >= 50 && g.root !== 'dry', (b, g) => b.co2 < g.co2 && b.root === g.root);          // same roots, same light: only the CO2 was taken away, and nothing grew
+    const wat = pair(g => g.co2 >= 50 && g.root !== 'dry', (b, g) => b.root === 'dry' && g.root === 'soil' && b.co2 === g.co2);       // only the water was taken away
+    let soil = null; for (const b of T) if ((b.root === 'minerals' || b.root === 'plain') && b.gain > 2 * GROW.dry0 && b.gain >= 0.5 * L[b.run].gainA) { soil = [b.run]; break; }            // it grew well with no soil at all, whatever else was changed
+    const need = { air: { co2B: 0, root: 'soil', light: true }, water: { co2B: 100, root: 'dry', light: true }, soil: { co2B: 100, root: 'minerals', light: true } };
+    const mixed = L.map((r, i) => i).filter(i => changesOf(L[i]).filter(k => k !== 'minerals').length > 1), miss = !co2 ? need.air : !wat ? need.water : !soil ? need.soil : null;
+    return {
+      soil: { status: soil ? 'ruled' : 'cant', runs: soil || [], missing: soil ? null : need.soil },
+      water: { status: co2 ? 'ruled' : 'cant', runs: co2 || [], missing: co2 ? null : need.air },
+      air: { status: co2 && wat && soil ? 'supported' : 'cant', runs: [].concat(co2 || [], wat || [], soil || []).filter((v, i, a) => a.indexOf(v) === i), missing: miss, have: { co2: !!co2, water: !!wat, soil: !!soil } },
+      every: { status: 'cant', runs: [], missing: null },         // one kind of plant can never speak for all
+      mixed                                                     // runs that changed two things at once
+    };
+  }
+
+  const MODEL = { leaf, LEAF, roomStart, roomStep, roomRun, roomAnswer, roomNeed, roomEnd, ROOM,
+    ribbonAt, ribbonHits, spotSource, sourcesOf, o2At, probeAt, bactStart, bactStep, bactRun, bactCount, bactBands, spotAnswer, odOf, useOf, nmAt, erfc, SPOT0, CELL, THREAD, SLIDE, BACT, GAS,
+    atomsOf, atomsAnswer, poreG, leafNow, leafAsk, leafAnswer, satP, willowAt, willowAnswer, willowLeaf, TREE, WIL,
+    fairStart, fairStep, fairRun, fairEnd, fairAnswer, changesOf, logOf, verdicts, GROW };
+
+  /* the molecules, atom by atom, in ångström: glucose in its real chair form */
+  const glucose = () => {                                        // β-D-glucose, chair: every OH and the CH2OH stand outward
+    const A = [], B = [], ring = ['C', 'C', 'C', 'C', 'C', 'O'], R = 1.45, up = i => i % 2 ? 1 : -1;
+    ring.forEach((e, i) => { const a = -i * TAU / 6; A.push([e, Math.cos(a) * R, Math.sin(a) * R, up(i) * 0.25]); });
+    for (let i = 0; i < 6; i++) B.push([i, (i + 1) % 6, 1]);
+    const eq = (i, d) => { const a = -i * TAU / 6; return [A[i][1] + Math.cos(a) * d * 0.943, A[i][2] + Math.sin(a) * d * 0.943, A[i][3] - up(i) * d * 0.333]; };
+    for (let i = 0; i < 5; i++) {
+      A.push(['H', A[i][1], A[i][2], A[i][3] + up(i) * 1.09]); B.push([i, A.length - 1, 1]);
+      const c = -i * TAU / 6;
+      if (i < 4) { const o = eq(i, 1.42); A.push(['O', o[0], o[1], o[2]]); const k = A.length - 1; B.push([i, k, 1]); A.push(['H', o[0] + Math.cos(c + 1.1) * 0.9, o[1] + Math.sin(c + 1.1) * 0.9, o[2] + up(i) * 0.33]); B.push([k, k + 1, 1]); }
+      else { const q = eq(4, 1.52), k = A.length; A.push(['C', q[0], q[1], q[2]]); B.push([4, k, 1]);
+        const u = [Math.cos(c), Math.sin(c)], v = [-u[1], u[0]];
+        A.push(['H', q[0] + v[0] * -0.89 + u[0] * 0.36, q[1] + v[1] * -0.89 + u[1] * 0.36, q[2] - 0.5]); B.push([k, k + 1, 1]);
+        A.push(['H', q[0] + u[0] * 0.36, q[1] + u[1] * 0.36, q[2] + 1.03]); B.push([k, k + 2, 1]);
+        const o = [q[0] + v[0] * 1.16 + u[0] * 0.47, q[1] + v[1] * 1.16 + u[1] * 0.47, q[2] - 0.67]; A.push(['O', o[0], o[1], o[2]]); B.push([k, k + 3, 1]);
+        A.push(['H', o[0] + u[0] * 0.9, o[1] + u[1] * 0.9, o[2] + 0.3]); B.push([k + 3, k + 4, 1]); }
+    }
+    return { atoms: A, bonds: B };
+  };
+  const MOLS = {
+    CO2: { atoms: [['C', 0, 0, 0], ['O', -1.16, 0, 0], ['O', 1.16, 0, 0]], bonds: [[0, 1, 2], [0, 2, 2]] },
+    H2O: { atoms: [['O', 0, 0, 0], ['H', 0.757, 0, 0.586], ['H', -0.757, 0, 0.586]], bonds: [[0, 1, 1], [0, 2, 1]] },
+    O2: { atoms: [['O', -0.604, 0, 0], ['O', 0.604, 0, 0]], bonds: [[0, 1, 2]] },
+    glucose: glucose()
+  };
+
+  /* ============================================================
+     RUNNING THE LAB
+     ============================================================ */
+  const kit = () => window.KITMS, A3 = () => window.A3_7C, BG = '#0A0F17';
+  const lerp = (a, b, t) => a + (b - a) * t, ease = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
+  const CO2 = '#FF9E45', O2 = '#58B9FF', WAT = '#3F8FD8', SUG = '#F6E9C8';
+  const f0 = v => (+v).toLocaleString('en', { maximumFractionDigits: 0 }), fx = (v, d) => (+v).toLocaleString('en', { maximumFractionDigits: d, minimumFractionDigits: d });
+  const hourSay = h => h < 0.75 ? Math.round(h * 60) + ' minutes' : Math.abs(h - 1) < 0.25 ? 'an hour' : Math.round(h) + ' hours';
+  const VIEW = { room: [-1.45, 0.20], spot: [-1.50, 0.62], atoms: [-1.55, 0.14], leaf: [-1.52, 0.24], willow: [-1.53, 0.09], fair: [-1.50, 0.14] };
+  function setup(S) {
+    const p = S.p, first = !S.cam || S.camFor !== p.setup;
+    if (first) { const H = VIEW[p.setup]; S.cam = Camera({ theta: H[0], phi: H[1], dist: 1, target: [0, 0, 0.1], fov: 0.72 }); S.camFor = p.setup; const big = { room: [2, 16], spot: [0.8, 9], atoms: [0.3, 3], leaf: [0.9, 8], willow: [2.5, 22], fair: [0.5, 5] }[p.setup]; S.cam.minDist = big[0]; S.cam.maxDist = big[1]; }
+    S.ta = 0; S.hist = []; S.hT = 0; S.over = false;
+    if (p.setup === 'room') { S.r = roomStart(p); S.door = 0; }
+    if (p.setup === 'spot') { S.b = bactStart(p, NB); S.on = 0; S.n1 = S.n2 = 0; S.fk = ''; }
+    if (p.setup === 'atoms') { S.A = atomsStart(p); S.idle = 0; S.manual = 0; S.held = -1; S.auto = 0; S.beam = 0; }
+    if (p.setup === 'leaf') { S.tw = 0; S.pull = false; S.grain = 0; S.r0 = null; S.fluxPh = 0; S.pk = p.pore; }
+    if (p.setup === 'willow') { S.yr = 0; S.ph = 0; S.sw = 0; S.tp = 0; S.wt = 0; S.idle = 0; S.treeKg = S.soilKg = null; }
+    if (p.setup === 'fair') { S.f = fairStart(p); S.dry = 0; S.log = S.log || []; }
+  }
+  const put = (S, row, every) => { if (!S.hist.length || S.ta - S.hT >= every) { S.hT = S.ta; S.hist.push(row); } };
+  const DAY = 20, NB = 300, GROWT = 14, FAIR = 20;             // seconds of watching: a day in the room, five years of willow, the whole of the fair test
+  function step(S, dt) {
+    const p = S.p; S.ta += dt;
+    if (p.setup === 'room') {
+      const R = S.r; if (!S.over) { const h = Math.min(24 - R.t, dt * 24 / DAY); if (R.t < 24 - 1e-9 && R.open == null) roomStep(R, p, h); if (R.open != null || R.t >= 24 - 1e-6) S.over = true; put(S, [R.t, R.co2pct, R.o2pct], S.over ? 0 : 0.2); }
+      S.door = clamp(S.door + (R.open != null ? dt / 1.2 : -dt), 0, 1);
+    } else if (p.setup === 'spot') {
+      if (S.ta > 1.5) { S.on += dt; bactStep(S.b, p, dt); } S.n1 = S.b.near1; S.n2 = S.b.near2; put(S, [S.ta, S.n1, S.n2], 0.3); if (S.on >= SPOTT) S.over = true;
+    } else if (p.setup === 'atoms') atomsStep(S, dt);
+    else if (p.setup === 'leaf') {
+      if (S.r0 == null) S.r0 = leafNow(eff(S)).sugar; if (S.ta > 9 && !S.pull) S.tw = Math.min(1, S.tw + dt / 1.6); const L = leafNow(eff(S)); S.pk += (p.pore - S.pk) * Math.min(1, dt * 4); S.grain = clamp(S.grain + Math.max(0, L.sugar) / 20 * dt / 18, 0, 1); S.fluxPh += dt; if (S.tw >= 1) { S.since = (S.since || 0) + dt; if (S.since > 6) S.over = true; } else S.since = 0; put(S, [S.ta, L.sugar, L.water], 0.2); if (S.hist.length > 700) S.hist.splice(0, 100);
+    } else if (p.setup === 'willow') willowStep(S, dt);
+    else {
+      const F = S.f; if (F.t < p.days - 1e-9) { fairStep(F, p, Math.min(p.days - F.t, dt * p.days / FAIR)); put(S, [F.t, F.A.dry, F.B.dry], 0.2); } else { S.dry = Math.min(1, S.dry + dt / 2.5); if (S.dry >= 1 && !S.over) { S.over = true; S.hist.push([F.t, F.A.dry, F.B.dry]); logRun(S); } }
+    }
+  }
+  /* ---------- the atom builder: what every atom is doing ---------- */
+  const KA = 0.030, FR = { x: 0.165, z: 0.215 };              // metres to the ångström; the middle of the sugar's frame
+  const chair = v => { const a = 1.05, y = v[1] * Math.cos(a) - v[2] * Math.sin(a), z = v[1] * Math.sin(a) + v[2] * Math.cos(a); return [v[0] * KA, y * KA, z * KA]; };   // the ring turned to face the student
+  function molAt(name, at, turn) { return MOLS[name].atoms.map(a => { const c = Math.cos(turn || 0), s = Math.sin(turn || 0), v = name === 'glucose' ? chair([a[1], a[2], a[3]]) : [(a[1] * c - a[3] * s) * KA, a[2] * KA, (a[1] * s + a[3] * c) * KA]; return [a[0], at[0] + v[0], at[1] + v[1], at[2] + v[2]]; }); }
+  const waterIn = p => atomsOf(p).water, co2In = p => atomsOf(p).co2, shortOf = p => { const a = atomsOf(p).add; return [a.co2 ? 'carbon dioxide' : null, a.water ? 'water' : null].filter(Boolean); };
+  function atomsStart(p) {
+    const Q = [], A = atomsOf(p), nw = A.water, nc = A.co2, uc = nc - A.left.co2, uw = nw - A.left.water;
+    for (let i = 0; i < nc; i++) { const at = [-0.475 + (i % 3) * 0.088, 0, 0.075 + Math.floor(i / 3) * 0.085]; molAt('CO2', at, 0.35 * Math.sin(i * 2.1)).forEach((a, k) => Q.push({ el: a[0], src: 'co2', m: i, k, whole: i >= uc, home: [a[1], a[2], a[3]] })); }
+    for (let i = 0; i < nw; i++) { const at = [-0.190 + (i % 3) * 0.066, 0, 0.075 + Math.floor(i / 3) * 0.085]; molAt('H2O', at, Math.sin(i * 1.7) * 0.6).forEach((a, k) => Q.push({ el: a[0], src: 'water', m: 100 + i, k, whole: i >= uw, home: [a[1], a[2], a[3]] })); }
+    const cnt = { C: 0, O: 0, H: 0 }; ['C', 'O', 'H'].forEach(e => { let r = 0; Q.filter(q => q.el === e && !q.whole).forEach(q => { const col = { C: 0, O: 1, H: 2 }[e], w = { C: 3, O: 5, H: 5 }[e], x0 = { C: -0.50, O: -0.375, H: -0.175 }[e], sp = { C: 0.036, O: 0.036, H: 0.030 }[e]; q.tray = [x0 + (r % w) * sp, 0.01 * Math.sin(r * 2 + col), 0.075 + Math.floor(r / w) * sp * 1.12]; r++; }); cnt[e] = A.in[e]; });
+    Q.forEach(q => { q.x = q.home.slice(); q.slot = -1; });
+    // the empty places: the sugar first, then the oxygen gas, then (tagged water) the new water
+    const F = [], nS = Math.max(1, A.sugars); for (let s = 0; s < nS; s++) molAt('glucose', [nS > 1 ? (s ? 0.285 : 0.085) : FR.x, 0, nS > 1 ? (s ? 0.13 : 0.31) : FR.z], 0).forEach(a => F.push({ el: a[0], at: [a[1], a[2], a[3]], kind: 'sugar', g: 'S' + s }));
+    const nO2 = A.o2; for (let i = 0; i < nO2; i++) molAt('O2', [0.355 + (i % 2) * 0.070 + (nS > 1 ? 0.045 : 0), 0, 0.070 + Math.floor(i / 2) * 0.050], 0.3 * Math.sin(i * 1.9)).forEach(a => F.push({ el: a[0], at: [a[1], a[2], a[3]], kind: 'O2', g: 'G' + i }));
+    for (let i = 0; i < A.waterBack; i++) molAt('H2O', [0.500 + (i % 2) * 0.062, 0, 0.075 + Math.floor(i / 2) * 0.075], 0).forEach(a => F.push({ el: a[0], at: [a[1], a[2], a[3]], kind: 'water', g: 'W' + i }));
+    return { Q, F, cnt, nS, ends: A };
+  }
+  /* which empty place an atom may fill. Real leaves send the oxygen of the water to the gas, and the oxygen of the CO2 to the sugar and the new water */
+  function placeFor(S, q) { const F = S.A.F, tag = S.p.tag !== 'none'; for (let i = 0; i < F.length; i++) { const f = F[i]; if (f.by != null || f.el !== q.el) continue; if (tag && q.el === 'O' && (q.src === 'water') !== (f.kind === 'O2')) continue; return i; } return -1; }
+  function seat(S, i, k) { const q = S.A.Q[i]; q.slot = k; q.fly = 0; q.from = q.x.slice(); S.A.F[k].by = i; }
+  function atomsStep(S, dt) {
+    const p = S.p, A = S.A, t = S.ta, lit = !!p.lampOn; S.beam = clamp(S.beam + (lit && t > 1.2 ? dt * 2 : -dt * 2), 0, 1);
+    const ap = lit ? ease((t - 2.6) / 2.6) : 0; S.apart = ap;
+    A.Q.forEach((q, i) => { if (q.slot >= 0) { q.fly = Math.min(1, q.fly + dt * 2.2); const e = ease(q.fly), g = A.F[q.slot].at; q.x = [0, 1, 2].map(k => lerp(q.from[k], g[k], e) + (k === 1 ? -0.05 * Math.sin(e * Math.PI) : 0)); } else if (q.whole) q.x = q.home; else if (i !== S.held) { const sh = lit && t > 1.6 && ap < 1 ? 0.0035 * Math.min(1, (t - 1.6)) * (1 - ap) : 0, g = [0, 1, 2].map(k => lerp(q.home[k], q.tray[k], ap) + sh * Math.sin(t * 38 + i * 1.7 + k * 2)); q.x = ap >= 1 ? q.x.map((v, k) => v + (g[k] - v) * Math.min(1, dt * 9)) : g; } });
+    if (ap < 1) return; if (S.held < 0) S.idle += dt;
+    if (S.held < 0 && (S.manual >= 4 || S.idle > 4)) { S.auto += dt; const per = 0.17; while (S.auto >= per) { S.auto -= per; let done = false; for (const e of ['C', 'O', 'H']) { const i = A.Q.findIndex(q => q.slot < 0 && !q.whole && q.el === e && placeFor(S, q) >= 0); if (i >= 0) { seat(S, i, placeFor(S, A.Q[i])); done = true; break; } } if (!done) { S.auto = 0; if (A.Q.every(q => q.slot < 0 || q.fly >= 1)) { S.restT = (S.restT || 0) + 1; if (S.restT > 2) S.over = true; } break; } } }
+  }
+  const madeNow = S => { const G = {}; S.A.F.forEach(f => { (G[f.g] = G[f.g] || { kind: f.kind, n: 0, full: 0 }).n++; if (f.by != null && S.A.Q[f.by].fly >= 1) G[f.g].full++; }); const c = { sugar: 0, O2: 0, water: 0 }; Object.values(G).forEach(g => { if (g.full === g.n) c[g.kind]++; }); return c; };
+  /* ---------- the leaf: the settings that act now; the Sun is doubled once the first reading has been watched ---------- */
+  const eff = S => Object.assign({}, S.p, { sun: Math.min(100, S.p.sun * (1 + ease(S.tw || 0))) });
+  /* ---------- the willow: grow, weigh the tree, weigh the soil ---------- */
+  function willowStep(S, dt) {
+    const p = S.p; S.tp += dt;
+    if (S.ph === 0) { S.yr = Math.min(p.years, S.yr + dt * 5 / GROWT); const W = willowAt(p, S.yr); put(S, [S.yr, W.fresh, W.soilDry], S.yr >= p.years ? 0 : 0.15); if (S.yr >= p.years - 1e-9) { if (S.tp > 1.2 + p.years * GROWT / 5) { S.ph = 1; S.tp = 0; S.idle = 0; } } return; }
+    const W = willowAt(p, p.years), go = goal => { if (S.pull) { S.idle = 0; return; } S.idle += dt; if (S.idle > (goal ? 1.5 : 0.2)) S.sw = goal ? Math.min(1, S.sw + dt / 2.6) : Math.max(0, S.sw - dt / 1.8); };
+    if (S.ph === 1) { go(1); if (S.sw >= 1) { S.ph = 2; S.tp = 0; } }                                     // the tree, over to the pan
+    else if (S.ph === 2) { S.wt = ease(S.tp / 2); if (S.tp > 2) S.treeKg = p.weigh === 'dried' ? W.dryMass : W.fresh; if (S.tp > 4) { S.ph = 3; S.tp = 0; S.idle = 0; } }
+    else if (S.ph === 3) { S.wt = Math.max(0, S.wt - dt * 2); go(0); if (S.sw <= 0) { S.ph = 4; S.tp = 0; S.idle = 0; } }          // back, and the soil is dug out
+    else if (S.ph === 4) { go(1); if (S.sw >= 1) { S.ph = 5; S.tp = 0; } }
+    else if (S.ph === 5) { S.wt = ease(S.tp / 2); if (S.tp > 2) { S.soilKg = W.soilWeighed; S.over = true; } }
+  }
+  const loadKg = (S, W) => (S.ph === 2 ? (S.p.weigh === 'dried' ? W.dryMass : W.fresh) : S.ph === 5 ? W.soilWeighed : 0);
+  /* ---------- the fair test: a log of every run the student has finished ---------- */
+  function logRun(S) { const p = S.p, F = S.f, r = { co2B: p.co2B, root: p.root, light: p.light, days: p.days, gainA: F.A.gain, gainB: F.B.gain }, k = q => [q.co2B, q.root, q.light, q.days].join(); S.log = S.log.filter(q => k(q) !== k(r)).concat([r]).slice(-6); }
+
+  /* ============================================================
+     THE STAGES
+     ============================================================ */
+  /* where on the plane o + a·u + b·v the pointer is */
+  function pick(S, e, o, u, v) { const G = window.GL3, P = (a, b) => G.at(S, [0, 1, 2].map(i => o[i] + a * u[i] + b * v[i])); let a = 0, b = 0; for (let k = 0; k < 5; k++) { const q = P(a, b), h = 0.01, qa = P(a + h, b), qb = P(a, b + h), m = [(qa.x - q.x) / h, (qb.x - q.x) / h, (qa.y - q.y) / h, (qb.y - q.y) / h], D = m[0] * m[3] - m[1] * m[2] || 1e-9, dx = e.x - q.x, dy = e.y - q.y; a += (dx * m[3] - dy * m[1]) / D; b += (dy * m[0] - dx * m[2]) / D; } return [a, b]; }
+  function along(S, a, b, e) { const G = window.GL3, p = G.at(S, a), q = G.at(S, b), dx = q.x - p.x, dy = q.y - p.y; return clamp(((e.x - p.x) * dx + (e.y - p.y) * dy) / Math.max(1, dx * dx + dy * dy), 0, 1); }
+  /* a printed scale beside a rail */
+  const scalePlate = (K, w, h, o, n, max, title, fmt) => { const s = K.screen(w, h, Object.assign({ lit: false, clear: true, px: 1024 }, o)); s.paint('p', (x, W, H) => { x.fillStyle = '#EDE9DF'; x.beginPath(); x.roundRect(0, 0, W, H, H * 0.12); x.fill(); x.fillStyle = '#232B36'; x.textAlign = 'center'; x.textBaseline = 'middle'; const mx = W * 0.05; for (let i = 0; i <= n; i++) { const u = mx + (W - 2 * mx) * i / n; x.fillRect(u - 2.5, 0, 5, H * 0.24); if (i < n) for (let k = 1; k < 5; k++) x.fillRect(u + (W - 2 * mx) / n * k / 5 - 1.2, 0, 2.4, H * 0.14); x.font = '700 ' + H * 0.30 + 'px "IBM Plex Sans",sans-serif'; x.fillText(fmt ? fmt(max * i / n) : String(max * i / n), clamp(u, mx * 0.9, W - mx * 0.9), H * 0.40); } x.font = '600 ' + H * 0.28 + 'px "IBM Plex Sans",sans-serif'; x.fillText(title, W / 2, H * 0.77, W * 0.95); }); return s; };
+
+  /* ---------- 1 · the sealed room ---------- */
+  const PLANTS = [[0.35, 0.55, 0, 1]]; for (let i = 0; i < 8; i++) PLANTS.push([1.62 - i * 0.47, 1.20, 0, i]); for (let i = 0; i < 6; i++) PLANTS.push([1.40 - i * 0.47 + (i > 2 ? -0.30 : 0.06), 0.74, 0, i]); for (let i = 0; i < 8; i++) PLANTS.push([1.62 - i * 0.47, 1.22, 1.20, i]); for (let i = 0; i < 4; i++) PLANTS.push([1.70, 0.26 - i * 0.42, 0, i]); for (let i = 0; i < 5; i++) PLANTS.push([1.72, 0.74 - i * 0.44, 1.20, i]); for (let i = 0; i < 4; i++) PLANTS.push([1.18 - i * 0.44, 0.10 + (i % 2) * 0.10, 0, i]); for (let i = 0; i < 4; i++) PLANTS.push([-1.70, 0.74 - i * 0.42, 1.20, i]);
+  const RAIL = [-1.85, 1.85, -2.22, 0.075], LAMPZ = [0.55, 2.25], DOT = 4;      // one dot of carbon dioxide = 4 g
+  function drawRoom(S, g) {
+    const p = S.p, G = window.GL3, K0 = kit(), A = A3(), nar = g.w < 560, R = S.r;
+    const sc = G.scene(S, 'room', K => {
+      const T = K.T; A.darkFloor(K, 9, { x: 0.5 }); K.box([4.12, 3.12, 0.06], 'wood', { at: [0, 0, 0], m: { color: '#D9C2A4' } }); const F = (a, b) => K.rod(a, b, 0.021, 'aluminium'), C = [[-2, -1.5], [2, -1.5], [2, 1.5], [-2, 1.5]];
+      C.forEach((q, i) => { const r = C[(i + 1) % 4]; F([q[0], q[1], 0], [q[0], q[1], 2.5]); F([q[0], q[1], 2.5], [r[0], r[1], 2.5]); F([q[0], q[1], 0.04], [r[0], r[1], 0.04]); });
+      const gl = (s, at) => K.box(s, 'glass', { at, bevel: 0, order: 6, m: { opacity: 0.035, userData: { rim: 0.18 } } }); gl([3.0, 0.012, 2.44], [-0.5, -1.5, 1.27]); gl([4, 0.012, 2.44], [0, 1.5, 1.27]); gl([0.012, 3, 2.44], [-2, 0, 1.27]); gl([0.012, 3, 2.44], [2, 0, 1.27]);
+      const door = K.group({ at: [2, -1.5, 0] }); K.box([0.98, 0.012, 2.36], 'glass', { in: door, at: [-0.5, 0, 1.26], bevel: 0, order: 6, m: { opacity: 0.05, userData: { rim: 0.2 } } }); [[-0.985, 0], [-0.02, 0]].forEach(q => K.rod([q[0], 0, 0.07], [q[0], 0, 2.44], 0.016, 'chrome', { in: door })); [0.08, 2.43].forEach(z => K.rod([-0.985, 0, z], [-0.02, 0, z], 0.016, 'chrome', { in: door })); K.box([0.03, 0.05, 0.22], 'chrome', { in: door, at: [-0.90, -0.03, 1.12] });
+      const tubes = [-1.15, 0, 1.15].map(x => { K.box([0.46, 2.4, 0.05], 'aluminium', { at: [x, 0.1, 2.44], cast: false }); return K.plane(0.40, 2.3, new T.MeshBasicMaterial({ color: '#FFFFFF', toneMapped: false }), { at: [x, 0.1, 2.412], rot: [Math.PI, 0, 0], cast: false }); }), halo = [-1.15, 0, 1.15].map(x => K.glow('#FFF3D0', 1.7, { at: [x, 0.1, 2.36], alpha: 0.35 })), sh = [K.box([3.7, 0.40, 0.03], 'wood', { at: [0, 1.24, 1.185] }), K.box([0.40, 2.5, 0.03], 'wood', { at: [1.76, -0.1, 1.185] }), K.box([0.40, 2.0, 0.03], 'wood', { at: [-1.76, 0.15, 1.185] })];
+      const pl = A.housePlants(K, PLANTS, { at: [0, 0, 0.03] }); A.armchair(K, { at: [-1.05, -0.62, 0.03] }); const who = [A.reader(K, { at: [-1.05, -0.62, 0.03] }), A.reader(K, { at: [-1.05, -0.62, 0.03], pose: 'tired' })]; K.lathe([[0, 0], [0.62, 0], [0.64, 0.004], [0.62, 0.008], [0, 0.008]], 'matt', { at: [-0.85, -0.62, 0.03], m: { color: '#7C4A3A', roughness: 1 } });
+      // outside: the plant rail, the dimmer, the meters and the four columns
+      K.rod([RAIL[0] - 0.08, RAIL[2], RAIL[3]], [RAIL[1] + 0.08, RAIL[2], RAIL[3]], 0.020, 'chrome'); [RAIL[0] - 0.08, RAIL[1] + 0.08].forEach(x => K.box([0.06, 0.08, 0.12], 'castIron', { at: [x, RAIL[2], 0.06] })); scalePlate(K, 3.9 * 1.04, 0.24, { at: [0, RAIL[2] - 0.17, 0.02], rot: [0.45, 0, 0] }, 4, 40, 'square metres of leaves in the room'); const cart = K.group(); K.box([0.15, 0.14, 0.13], 'gloss', { in: cart, at: [0, RAIL[2], RAIL[3] + 0.02], m: { color: '#3E8F45' }, bevel: 0.02 });
+      K.rod([-2.30, -1.5, 0], [-2.30, -1.5, 2.42], 0.018, 'chrome'); K.box([0.16, 0.16, 0.03], 'castIron', { at: [-2.30, -1.5, 0.015] }); const knob = K.box([0.13, 0.10, 0.10], 'gloss', { at: [-2.30, -1.5, 1], m: { color: '#E8B23C' }, bevel: 0.015 });
+      const m1 = K.meter('CARBON DIOXIDE', { at: [-1.35, -1.84, 0], w: 0.78, h: 0.46 }), m2 = K.meter('OXYGEN', { at: [-0.50, -1.84, 0], w: 0.70, h: 0.42 }), ck = K.meter('CLOCK', { at: [0.26, -1.84, 0], w: 0.62, h: 0.37 }), col = A.columns(K, [{ t: 'CO₂', c: CO2 }, { t: 'water', c: WAT }, { t: 'oxygen', c: O2 }, { t: 'sugar', c: SUG }], 1000, { at: [2.95, -0.95, 0], rot: [0, 0, -0.16], w: 1.45, h: 1.85 });
+      const air = A.drift(K, 330, 0.017, CO2), give = A.drift(K, 120, 0.017, CO2), ox = A.drift(K, 160, 0.017, O2), still = []; for (let i = 0; i < 60; i++) { const h = (a, b) => A.hash(i, a, 91) * b; still.push([h(1, 3.6) - 1.8, h(2, 2.6) - 1.3, 0.2 + h(3, 1.9), h(4, 3.6) - 1.8, h(5, 2.6) - 1.3, 0.2 + h(6, 1.9), 0.1]); }
+      return s => {
+        const q = s.p, r = s.r, on = roomLit(q, r.t) ? q.lamp / 100 : 0, n = q.leaf, lit = 0.12 + 0.88 * Math.pow(on, 0.6); tubes.forEach(m => m.material.color.set('#FFF7E4').multiplyScalar(0.10 + 0.95 * on)); halo.forEach(m => { m.material.opacity = 0.42 * on; }); K.sc.sun.intensity = 0.35 + 2.5 * on; K.sc.sun.color.set(on > 0.02 ? '#FFF3E2' : '#8FB4FF'); K.sc.scene.environmentIntensity = 0.14 + 0.44 * lit;
+        pl.show(n, q.watered ? 0 : 0.95); sh[0].visible = n > 15.05; sh[1].visible = n > 27.05; sh[2].visible = n > 36.05; const bad = r.co2pct > 1; who[0].visible = q.person && !bad; who[1].visible = q.person && bad; door.rotation.z = 1.75 * ease(s.door);
+        cart.position.x = lerp(RAIL[0], RAIL[1], n / 40); knob.position.z = lerp(LAMPZ[0], LAMPZ[1], q.lamp / 100);
+        m1.show(fx(r.co2pct, 2), '%', r.co2pct > 0.5 ? '#FF9A6A' : '#FFD0A0', r.co2pct > 0.5 ? 'over the 0.5 % work limit' : 'fresh air: 0.04 %'); m2.show(fx(r.o2pct, 1), '%', '#8FD0FF', 'fresh air: 20.9 %'); ck.show(String(Math.floor(r.t + 1e-6)).padStart(2, '0') + ':' + String(Math.floor((r.t + 1e-6) % 1 * 60)).padStart(2, '0'), 'h', '#E7EDFB', on > 0 ? 'lamps on' : 'lamps off'); col.show([r.in, r.water, r.out, r.made]);
+        const list = PLANTS.slice(0, Math.max(1, Math.ceil(n))).map(v => [v[0], v[1], v[2] + 0.75]), mouth = [-0.86, -0.62, 1.16], ph = s.ta * 0.16, rate = { up: r.t > 0 ? Math.max(0, r.A) * 1e-6 * q.leaf * 3600 * 44 : 0 }; air.run(still, r.co2 * 1000 / DOT / 330, s.ta * 0.035);
+        const run = !s.over && s.ta > 0; give.run(run && q.person ? list.slice(0, 12).map(v => [...mouth, ...v, 0.35]) : [], run ? 0.10 + 0.55 * clamp(rate.up / 42, 0, 1) : 0, ph); ox.run(run && n > 0 ? list.slice(0, 20).map(v => [...v, ...(q.person ? mouth : [0, 0, 1.6]), 0.35]) : [], run ? clamp(rate.up / 42, 0, 1) : 0, ph + 0.4);
+      };
+    }, { radius: 3.6, light: [-0.22, -0.55, 1.25], env: 0.5, frame: [[-2.35, -2.3, 0], [3.65, 1.3, 2.5]], frameN: [[-2.25, -2.3, 0], [2.1, 1.3, 2.5]], view: { theta: VIEW.room[0], phi: VIEW.room[1] } });
+    G.draw(g, S, sc, { bg: '#05080D' }); G.handle(g, S, [lerp(RAIL[0], RAIL[1], p.leaf / 40), RAIL[2], RAIL[3] + 0.02], 'leaves'); G.handle(g, S, [-2.30, -1.56, lerp(LAMPZ[0], LAMPZ[1], p.lamp / 100)], 'lamp');
+    const L = [{ at: [lerp(RAIL[0], RAIL[1], p.leaf / 40), RAIL[2], RAIL[3] + 0.08], text: fx(p.leaf, p.leaf % 1 ? 1 : 0) + ' m² of leaves', side: 't', r: 10, colour: '#A9E08A' }, { at: [-2.30, -1.56, lerp(LAMPZ[0], LAMPZ[1], p.lamp / 100)], text: 'lamps ' + p.lamp + ' %', side: 'r', r: 10, colour: '#FFE0A0' }];
+    if (!nar && S.ta > 0 && !S.over) L.push({ at: [-0.3, -0.4, 1.75], text: 'carbon dioxide', sub: 'one orange dot = 4 g', colour: '#FFC48A', side: 't' }); G.labels(g, S, L.filter(q => !nar || q.at[2] < 0.5));
+    const base = (p.person ? 'one person' : 'nobody') + ' · ' + fx(p.leaf, p.leaf % 1 ? 1 : 0) + ' m² of leaves' + (p.watered ? '' : ', left dry') + ' · lamps on ' + p.hours + ' h a day · the door opens by itself at 2 %';
+    const n = R.co2pct, ans = S.over ? roomAnswer(p) : null, sayN = fx(n, 2) + ' % carbon dioxide';
+    K0.header(g, S.ta <= 0 ? 'A sealed glass room: nothing gets in, nothing gets out' : R.open != null ? 'After ' + hourSay(R.t) + ' the air reached 2 %, and the door opened' : S.over ? (ans === 'same' ? 'After 24 hours the air is steady: ' + sayN : ans === 'lower' ? 'After 24 hours the leaves have lowered it to ' + sayN : 'After 24 hours: ' + sayN + ', ' + f0(n / 0.04) + ' times fresh air') : 'After ' + hourSay(R.t) + ': ' + sayN + ' in the air', base);
+  }
+
+  /* ---------- 2 · the light spot ---------- */
+  const U = 1 / 50;                                            // one stage unit = 50 µm
+  function drawSpot(S, g) {
+    const p = S.p, G = window.GL3, K0 = kit(), A = A3(), nar = g.w < 560, rb = !!p.rainbow, col = rb ? '#FFFFFF' : A.nmColour(p.nm), C = CELL, lit = S.ta > 1.5 && (p.bright > 0);
+    const sc = G.scene(S, 'spot' + p.cell + rb, K => {
+      const T = K.T; K.fluid('#152B3A', '#050B12'); K.box([10, 6, 0.05], 'glass', { at: [0, 0, -0.66], bevel: 0, m: { color: '#9FC4D8', opacity: 0.09 }, order: 1 }); if (rb) { const w = K.cyl(THREAD.R * U, 8, 'glass', { at: [-4, 0, 0], dir: [1, 0, 0], bevel: 0, order: 6, m: { opacity: 0.08, color: '#D9F0DC' } }); w.castShadow = false; const ch = K.swarm(900, 0.05, 'gloss', { m: { color: '#4FA03C', roughness: 0.4 }, seg: 10 }); for (let i = 0; i < 900; i++) { const a = A.hash(i, 1, 92) * TAU, x = -4 + 8 * A.hash(i, 2, 92); ch.at(i, x, Math.cos(a) * THREAD.R * U * 0.86, Math.sin(a) * THREAD.R * U * 0.86, [1.1, 0.9, 0.9]); } ch.done(); [-3, -1, 1, 3].forEach(x => K.cyl(THREAD.R * U * 0.99, 0.02, 'glass', { at: [x, 0, 0], dir: [1, 0, 0], bevel: 0, m: { opacity: 0.2 } })); } else A.thread(K, { R: C.R * U, L: C.L * U, pitch: C.pitch * U, w: C.wide / 2 * U, phase: -TAU * C.x0 / C.pitch - Math.PI / 2, cells: 3, kind: p.cell });
+      const b = A.bacteria(K, NB, 0.075), F = K.field(72, 40, 6, 3.4, { at: [0, 0, -0.60], order: 2 }), spots = [0, 1].map(i => { const q = K.group(), lo = K.beam('#FFFFFF', 0.1, { add: true, in: q }).set([0, 0, -2.0], [0, 0, -0.62]), up = K.beam('#FFFFFF', 0.1, { add: true, in: q }).set([0, 0, -0.62], [0, 0, 0.62]), gl = K.glow('#FFFFFF', 0.62, { in: q, at: [0, 0, -0.6] }), ring = K.mesh(new T.TorusGeometry(0.1, 0.006, 8, 48), 'glow', { in: q, at: [0, 0, -0.62], m: { color: '#8FA6BC' } }); q.lo = lo; q.up = up; q.gl = gl; q.ring = ring; q.visible = !rb; return q; });
+      const bow = rb ? K.field(160, 2, NMX[1] * U - NMX[0] * U, 0.34, { at: [(NMX[0] + NMX[1]) / 2 * U, 0, -0.615], order: 3 }) : null; if (bow) { bow.tint = k => { for (let j = 0; j < 2; j++) for (let i = 0; i < 160; i++) { const c = new T.Color(A.nmColour(400 + 300 * i / 159)).convertLinearToSRGB(), q = (j * 160 + i) * 4; bow.data[q] = c.r * 255; bow.data[q + 1] = c.g * 255; bow.data[q + 2] = c.b * 255; bow.data[q + 3] = 235 * k; } bow.done(); }; }
+      const pr = [0, 1].map(i => { const q = K.group(); K.rod([0, 0, 0], [i ? 0.55 : -0.55, -0.62, 0.38], 0.010, 'chrome', { in: q }); K.rod([i ? 0.55 : -0.55, -0.62, 0.38], [i ? 0.80 : -0.80, -0.90, 0.55], 0.026, 'plastic', { in: q, m: { color: '#20262F' } }); q.visible = !rb; return q; }), M = [0, 1].map(i => { const m = K.meter('OXYGEN AT SPOT ' + (i + 1), { at: [i ? 1.55 : -1.55, -1.42, -0.62], w: 0.86, h: 0.50, rot: [0, 0, i ? 0.10 : -0.10] }); m.visible = !rb; return m; });
+      return s => {
+        const q = s.p, on = s.ta > 1.5 ? Math.min(1, s.on / 0.4) * Math.pow(q.bright / 100, 0.6) : 0, c = rb ? '#FFFFFF' : A.nmColour(q.nm); if (!rb) spots.forEach((h, i) => { h.position.set((i ? q.x2 : q.x1) * U, (i ? q.z2 : q.z1) * U, 0); [h.lo, h.up, h.gl].forEach(m => m.material.color.set(c)); h.lo.power(0.62 * on); h.up.power(0.26 * on); h.gl.material.opacity = 0.75 * on; h.ring.material.color.set(on > 0 ? c : '#8FA6BC'); }); else { const k = Math.round(on * 20) / 20; if (bow._k !== k) { bow._k = k; bow.tint(k); } }
+        const B = s.b; for (let i = 0; i < B.n; i++) b.put(i, B.x[i] * U, B.z[i] * U, -B.y[i] * U, Math.atan2(B.uz[i], B.ux[i]), Math.asin(clamp(B.uy[i], -1, 1)), B.awake[i]); b.done(B.n);
+        const key = Math.round(s.on * 5) + '|' + [q.x1, q.x2, q.z1, q.z2, q.bright, q.nm, q.cell].join(); if (key !== F._k) { F._k = key; for (let j = 0; j < 40; j++) for (let i = 0; i < 72; i++) { const v = s.on > 0 ? o2At(q, ((i + 0.5) / 72 * 6 - 3) / U, -28, ((j + 0.5) / 40 * 3.4 - 1.7) / U, s.on) : 0, k = (j * 72 + i) * 4; F.data[k] = 70; F.data[k + 1] = 175; F.data[k + 2] = 255; F.data[k + 3] = 210 * (1 - Math.exp(-v / O2SHOW)); } F.done(); }
+        pr.forEach((h, i) => h.position.set((i ? q.x2 : q.x1) * U, (i ? q.z2 : q.z1) * U - 0.02, C.R * U * 1.12)); M.forEach((m, i) => { const v = probeNow(s, i + 1); m.show(fx(v, 2), 'mg/L', v > 0.02 ? '#8FD0FF' : '#7E8CAF', (i ? s.n2 : s.n1) + ' bacteria close by'); });
+      };
+    }, { radius: 2.6, env: 0.42, key: 1.5, light: [-0.4, -0.5, 1.2], frame: rb ? [[-2.2, -1.0, -0.6], [2.2, 0.9, 0.5]] : [[-1.75, -1.35, -0.6], [1.75, 0.9, 0.5]], frameN: rb ? [[-1.9, -0.7, -0.6], [1.9, 0.6, 0.5]] : [[-1.25, -1.35, -0.6], [1.25, 0.6, 0.5]], view: { theta: VIEW.spot[0], phi: VIEW.spot[1] } });
+    G.draw(g, S, sc, { bg: '#050B12' }); if (!rb) [0, 1].forEach(i => G.handle(g, S, [(i ? p.x2 : p.x1) * U, (i ? p.z2 : p.z1) * U, -0.62], 'spot' + (i + 1)));
+    const L = [], bandAt = nm => (NMX[0] + (NMX[1] - NMX[0]) * (nm - 400) / 300) * U; if (!rb) { [0, 1].forEach(i => L.push({ at: [(i ? p.x2 : p.x1) * U, (i ? p.z2 : p.z1) * U, -0.62], text: 'light spot ' + (i + 1), sub: nar ? null : 'on the ' + whereSay(p, i), side: 'b', r: 12, colour: '#FFF0C0' })); if (!nar) { if (p.cell !== 'onion') { const x = ribbonTop(1); L.push({ at: [x * U, 0, C.R * U * 0.95], text: p.cell === 'boiled' ? 'dead green ribbon' : 'green ribbon', sub: 'a chloroplast', side: 't', colour: '#B8E89A' }); } else L.push({ at: [C.L * U * 0.22, 0, 0.1], text: 'onion skin cell', sub: 'no green parts', side: 't' }); if (S.on > 4 && S.n1 + S.n2 < 1) L.push({ at: [-0.9, 0.9, -0.6], text: 'bacteria', sub: 'lying still', side: 't' }); } } else L.push({ at: [bandAt(435), 0, -0.6], text: 'blue-violet', side: 'b', colour: '#A9A0FF' }, { at: [bandAt(545), 0, -0.6], text: 'green', side: 'b', colour: '#9CF08A' }, { at: [bandAt(672), 0, -0.6], text: 'red', side: 'b', colour: '#FF9A8A' }); G.labels(g, S, L);
+    const a = S.over ? spotAnswer(p) : null, sub = 'a living thread seen through a microscope, 1,000 times life size · light spots 10 µm wide · ' + (p.bright ? 'light at ' + p.bright + ' %' : 'light off');
+    K0.header(g, S.ta <= 1.5 ? 'In the dark the bacteria lie still: there is no oxygen here' : rb ? (S.over ? 'Two crowds: one in the blue-violet, one in the red' : 'A rainbow falls on a green thread: watch where the bacteria gather') : S.over ? ({ one: 'The bacteria crowd at spot 1: ' + S.n1 + ' there, ' + S.n2 + ' at spot 2', two: 'The bacteria crowd at spot 2: ' + S.n2 + ' there, ' + S.n1 + ' at spot 1', both: 'Both spots draw a crowd: ' + S.n1 + ' and ' + S.n2 + ' bacteria', none: 'No crowd anywhere: no oxygen is being made' })[a] : p.bright > 0 ? 'Light on: ' + S.n1 + ' bacteria at spot 1, ' + S.n2 + ' at spot 2' : 'No light: nothing stirs', sub);
+  }
+  const SPOTT = 18, NMX = [THREAD.from, THREAD.to], O2SHOW = 0.35;
+  const probeNow = (S, k) => { const B = S.b, t = B.t - B.on[k - 1]; return B.t > 0 && t > 0 ? probeAt(S.p, k, t) : 0; };
+  /* what a light spot is resting on, in words */
+  const whereSay = (p, i) => { if (p.cell === 'onion') return 'clear part'; const x = i ? p.x2 : p.x1, z = i ? p.z2 : p.z1, h = [[0, 0], [3, 0], [-3, 0], [0, 3], [0, -3]].map(d => ribbonHits(x + d[0], z + d[1])), n = h.filter(q => q.front || q.back).length; return n >= 4 ? 'green ribbon' : n ? 'ribbon’s edge' : 'clear part'; };
+  const ribbonTop = n => CELL.x0 + CELL.pitch / 2 + CELL.pitch * (n - 1);
+
+  /* ---------- 3 · the atom builder ---------- */
+  function drawAtoms(S, g) {
+    const p = S.p, G = window.GL3, K0 = kit(), A = A3(), nar = g.w < 560, X = S.A;
+    const sc = G.scene(S, 'atoms' + (p.tag !== 'none'), K => {
+      const T = K.T, tg = p.tag !== 'none'; K.lab({ top: 'slate', room: 0.22, w: 1.7, d: 0.7 }); // the rack and the building frame: two upright panels of dark glass
+      [[-0.285, 0.505], [tg ? 0.315 : 0.255, tg ? 0.60 : 0.46]].forEach(([x, w]) => { K.box([w, 0.008, 0.46], 'plastic', { at: [x, 0.075, 0.245], m: { color: '#141C27', roughness: 0.3, clearcoat: 0.8 }, bevel: 0.003 }); [[-1, 0], [1, 0]].forEach(([d]) => K.box([0.014, 0.05, 0.49], 'aluminium', { at: [x + d * (w / 2 + 0.005), 0.075, 0.245], bevel: 0.003 })); K.box([w + 0.03, 0.05, 0.014], 'aluminium', { at: [x, 0.075, 0.485], bevel: 0.003 }); K.box([w + 0.03, 0.16, 0.014], 'aluminium', { at: [x, 0.03, 0.007], bevel: 0.003 }); });
+      const M = A.molecules(K, 110, 140), ghost = K.swarm(90, new T.SphereGeometry(1, 18, 12), 'glass', { m: { opacity: 0.10, color: '#CFE0F2', userData: { rim: 0.75 } }, order: 4, cast: false }), blink = K.swarm(30, new T.SphereGeometry(1, 18, 12), 'glass', { m: { opacity: 0.22, color: '#FF7A6A', userData: { rim: 1 } }, order: 5, cast: false });
+      const lp = K.group({ at: [-0.285, -0.10, 0.60] }); K.lathe([[0, 0.09], [0.030, 0.088], [0.045, 0.06], [0.075, 0], [0.071, 0], [0.041, 0.057], [0, 0.082]], 'gloss', { in: lp, m: { color: '#D9DEE4', side: T.DoubleSide } }); const bulb = K.sphere(0.028, 'glow', { in: lp, at: [0, 0, 0.022] }); K.tube([[0, 0, 0.09], [0, 0.04, 0.14], [0, 0.15, 0.10], [0, 0.20, -0.1], [0, 0.20, -0.60]], 0.007, 'chrome', { in: lp }); const shut = K.group({ in: lp, at: [0.078, 0, -0.002] }); K.cyl(0.078, 0.004, 'steel', { in: shut, at: [-0.078, 0, -0.004] }); const cone = K.lathe([[0.07, 0], [0.265, -0.53]], new T.MeshBasicMaterial({ color: '#FFF1C4', transparent: true, opacity: 0.1, depthWrite: false, side: T.DoubleSide, blending: T.AdditiveBlending, toneMapped: false }), { in: lp, cast: false, order: 7 }), gl = K.glow('#FFF1C4', 0.35, { in: lp, at: [0, 0, 0] });
+      // the counting frame: beads for every atom in, and every atom built in
+      const bd = K.group({ at: [-0.33, -0.185, 0] }); K.box([0.40, 0.016, 0.135], 'wood', { in: bd, at: [0, 0, 0.075], rot: [-0.35, 0, 0] }); const cs = K.screen(0.38, 0.118, { in: bd, at: [0, -0.0085, 0.0752], rot: [Math.PI / 2 - 0.35, 0, 0], px: 1024 }); K.keep(bd, 0.40, 0.05, 0.16); const bal = A.balance2(K, { at: [tg ? 0.36 : 0.27, -0.17, 0], s: 0.155, w: 1.35, hang: 0.62, pr: 0.26 }), wl = [0, 1].map(i => K.cyl(0.02, 1, 'gloss', { in: bal.pan[i], at: [0, 0, bal.pan[i].floor], bevel: 0, m: { color: i ? '#9BB7D4' : '#D4B48A' } })), tags = [0, 1].map(i => K.screen(0.105, 0.034, { at: [(tg ? 0.36 : 0.27) + (i ? 0.115 : -0.115), -0.235, 0.022], rot: [1.1, 0, 0], px: 384, lit: false, clear: true }));
+      return s => {
+        const Q = s.A.Q, F = s.A.F, ap = s.apart || 0, tint = q => p.tag === 'water' && q.src === 'water' && q.el === 'O' || p.tag === 'co2' && q.src === 'co2' && q.el === 'O' ? 'O18' : q.el, B = 1; M.begin(); Q.forEach(q => M.atom(tint(q), q.x[0], q.x[1], q.x[2], KA * (q.el === 'H' ? 1.05 : 1.1)));
+        { const G2 = {}; Q.forEach(q => { if (ap >= 0.35 && !q.whole) return; (G2[q.m] = G2[q.m] || []).push(q); }); Object.values(G2).forEach(m => [1, 2].forEach(k => M.bond(m[0].x, m[k].x, KA, m[0].el === 'C' ? 2 : 1))); }
+        const at = i => { const f = F[i]; return f && f.by != null && Q[f.by].fly >= 1 ? f.at : null; }; let o = 0; const grp = {}; F.forEach((f, i) => { (grp[f.g] = grp[f.g] || []).push(i); }); Object.values(grp).forEach(ix => { const nm = { sugar: 'glucose', O2: 'O2', water: 'H2O' }[F[ix[0]].kind]; MOLS[nm].bonds.forEach(b => { const a = at(ix[b[0]]), c = at(ix[b[1]]); if (a && c) M.bond(a, c, KA, b[2]); }); }); M.end();
+        const show = ap >= 0.15 || s.ta === 0; let n = 0, m = 0; const ends = s.over; F.forEach(f => { if (f.by != null && Q[f.by].fly > 0.6) return; if (n < 90) { const a = A.ATOM[f.el]; ghost.at(n++, f.at[0], f.at[1], f.at[2], a.r * KA * 1.05); } if (ends && f.kind === 'sugar' && m < 30) blink.at(m++, f.at[0], f.at[1], f.at[2], A.ATOM[f.el].r * KA * (1.25 + 0.2 * Math.sin(s.ta * 5))); }); ghost.done(n); blink.done(m);
+        const on = s.beam; bulb.material.color.set('#FFF1C4').multiplyScalar(0.12 + 1.1 * on); cone.material.opacity = 0.15 * on; gl.material.opacity = 0.7 * on; shut.rotation.z = 2.2 * ease(on * 1.5); K.sc.scene.environmentIntensity = 0.44 + 0.1 * on;
+        const inn = s.A.cnt, out = { C: 0, H: 0, O: 0 }; F.forEach(f => { if (f.by != null && Q[f.by].fly >= 1) out[f.el]++; }); cs.paint([inn.C, inn.H, inn.O, out.C, out.H, out.O].join(), (x, W, H) => { x.fillStyle = '#F4EFE3'; x.fillRect(0, 0, W, H); x.textBaseline = 'middle'; ['C', 'H', 'O'].forEach((e, i) => { const y = H * (0.19 + 0.31 * i), nm = { C: 'carbon', H: 'hydrogen', O: 'oxygen' }[e]; x.fillStyle = '#1E2733'; x.font = '700 ' + H * 0.15 + 'px "IBM Plex Sans",sans-serif'; x.textAlign = 'left'; x.fillText(nm, W * 0.02, y); const mx = 36, r = Math.min(H * 0.050, W * 0.60 / mx / 2); for (let k = 0; k < inn[e]; k++) { x.beginPath(); x.arc(W * 0.245 + k * W * 0.0158, y, r, 0, TAU); x.fillStyle = k < out[e] ? { C: '#3B4048', H: '#FFFFFF', O: '#E0342B' }[e] : 'rgba(0,0,0,.07)'; x.fill(); x.strokeStyle = '#46505E'; x.lineWidth = 1.6; x.stroke(); } x.fillStyle = '#1E2733'; x.textAlign = 'right'; x.font = '700 ' + H * 0.17 + 'px "IBM Plex Mono",monospace'; x.fillText(s.apart >= 1 ? out[e] + '/' + inn[e] : inn[e] + ' in', W * 0.985, y); }); });
+        const m0 = inn.C * 12 + inn.H + inn.O * 16, hh = 0.05 * m0 / 744; wl.forEach(w => { w.scale.z = Math.max(1e-4, hh); w.visible = m0 > 0; }); tags.forEach((t, i) => t.paint(i + '|' + m0, (x, W, H) => { x.fillStyle = '#F4EFE3'; x.beginPath(); x.roundRect(0, 0, W, H, 16); x.fill(); x.fillStyle = '#1E2733'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = '700 ' + H * 0.40 + 'px "IBM Plex Sans",sans-serif'; x.fillText(i ? 'all matter now' : 'matter put in', W / 2, H * 0.30, W * 0.94); x.fillText(f0(m0), W / 2, H * 0.72); }));
+      };
+    }, { radius: 0.75, light: [-0.35, -0.9, 1.0], env: 0.5, key: 1.7, frame: p.tag !== 'none' ? [[-0.55, -0.2, 0], [0.62, 0.08, 0.58]] : [[-0.55, -0.2, 0], [0.49, 0.08, 0.58]], view: { theta: VIEW.atoms[0], phi: VIEW.atoms[1] } });
+    G.draw(g, S, sc, { bg: '#0B1017' }); const loose = [];
+    if ((S.apart || 0) >= 1 && !S.over) { let ring = -1; X.Q.forEach((q, i) => { if (q.slot >= 0 || q.whole) return; if (placeFor(S, q) >= 0 && ring < 0) ring = i; loose.push(i); }); loose.forEach(i => { if (i === ring) return; const q = G.at(S, X.Q[i].x); if (q.ok) g.handle(q.x, q.y, 9, 'atom' + i); }); if (ring >= 0) G.handle(g, S, X.Q[ring].x, 'atom' + ring, { r: 14 }); }
+    if (S.ta === 0) { G.handle(g, S, [-0.475 + 0.088, -0.02, 0.475], 'co2'); G.handle(g, S, [-0.19 + 0.066, -0.02, 0.475], 'water'); }
+    const L = [], made = madeNow(S); if (S.apart < 0.2 || !S.apart) L.push({ at: [-0.475 + 0.088, 0, 0.44], text: X.ends.co2 + ' CO₂', sub: nar ? null : 'carbon dioxide', side: 'l', r: 20, colour: '#FFC48A' }, { at: [-0.19 + 0.066, 0, 0.44], text: waterIn(p) + ' water', side: 'r', r: 20, colour: '#9CCBFF' }); const sx = X.nS > 1 ? 0.085 : FR.x; L.push({ at: [sx, 0, X.nS > 1 ? 0.41 : FR.z + 0.105], text: made.sugar ? (made.sugar > 1 ? made.sugar + ' sugars, whole' : 'sugar, whole') : S.over ? 'sugar, not finished' : 'one sugar goes here', side: 't', colour: made.sugar ? '#F6E9C8' : '#FFB0A0' }); if (X.F.some(f => f.kind === 'O2')) L.push({ at: [0.42 + (X.nS > 1 ? 0.045 : 0), 0, 0.09 + 0.05 * Math.ceil(X.F.filter(f => f.kind === 'O2').length / 4)], text: 'oxygen gas' + (S.apart >= 1 ? ': ' + made.O2 : ''), side: 't', colour: '#9CCBFF' }); if (p.tag !== 'none') L.push({ at: [0.53, 0, 0.27], text: 'new water: ' + made.water, side: 't', colour: '#9CCBFF' }); G.labels(g, S, L);
+    const sh = shortOf(p), need = sh.length ? 'not enough ' + sh.join(' or ') : ''; K0.header(g, !p.lampOn ? 'No light: the molecules stay whole' : (S.apart || 0) <= 0 ? (S.ta > 1.2 ? 'The light goes to work on the molecules' : X.ends.co2 + ' carbon dioxide and ' + waterIn(p) + ' water, waiting for light') : S.apart < 1 ? 'Light pulls the molecules apart. No atom is lost' : S.over ? (made.sugar ? (made.sugar > 1 ? 'Two whole sugars' : 'One whole sugar') + ' and ' + made.O2 + ' oxygen molecules' : 'The sugar cannot be finished: ' + need) : 'Every atom needs a place: drag them in', (p.tag !== 'none' ? '12 waters go in and 6 new ones come back, so 6 are used up · the tagged oxygen is orange' : 'same atoms, new molecules · black carbon, white hydrogen, red oxygen') + ' · a counting model: a real leaf works in many small steps');
+  }
+
+  /* ---------- 4 · inside a leaf ---------- */
+  const SUNR = [-1.52, -0.62, 0.42, 1.52];                     // the Sun's rail: x, y, bottom, top
+  function drawLeaf(S, g) {
+    const p = S.p, G = window.GL3, K0 = kit(), A = A3(), nar = g.w < 560, e = eff(S), N = leafNow(e);
+    const sc = G.scene(S, 'leaf', K => {
+      const T = K.T; K.fluid('#A9CF74', '#1F4A1E'); const g0 = A.leafCave(K, {}); const sky = K.mesh(new T.CircleGeometry(0.62, 40), new T.MeshBasicMaterial({ color: '#CDEBFF', toneMapped: false }), { at: [0, -0.20, -0.35], cast: false }), sg = K.glow('#CDEBFF', 0.9, { at: [0, -0.2, 0.02], alpha: 0.3 });
+      const back = K.swarm(420, new T.SphereGeometry(1, 10, 8), 'matt', { m: { color: '#2C5E24', roughness: 0.9 }, cast: false }); for (let i = 0; i < 420; i++) { const h = k => A.hash(i, k, 93); back.at(i, (h(1) - 0.5) * 7, 1.9 + h(2) * 0.8, h(3) * 3.0 - 0.1, 0.10 + 0.16 * h(4)); back.tint(i, ['#8DB070', '#6F9A58', '#A8C588'][i % 3]); } back.done();
+      const beams = [[-1.35, 0.28], [-0.72, 0.62], [-0.12, 0.10], [0.62, 0.52], [1.22, 0.20]].map(q => K.beam('#FFF8C8', 0.13, { add: true }).set([q[0] - 0.28, q[1] + 0.1, 2.6], [q[0] + 0.22, q[1] - 0.35, 0.05]));
+      const car = K.group({ at: [SUNR[0], SUNR[1], 0] }), ball = K.sphere(0.085, 'glow', { in: car, m: { color: '#FFD75A' }, seg: 24 }), halo = K.glow('#FFE08A', 0.62, { in: car }); K.rod([SUNR[0], SUNR[1] + 0.03, 0.06], [SUNR[0], SUNR[1] + 0.03, SUNR[3] + 0.08], 0.014, 'chrome'); [0, 25, 50, 75, 100].forEach(v => K.box([0.07, 0.02, 0.008], 'plastic', { at: [SUNR[0] - 0.05, SUNR[1] + 0.03, lerp(SUNR[2], SUNR[3], v / 100)], m: { color: '#F4F1E8' }, bevel: 0 })); const notch = K.box([0.15, 0.03, 0.02], 'glow', { at: [SUNR[0] + 0.05, SUNR[1] + 0.03, 1], m: { color: '#FFD36B' }, bevel: 0 });
+      const m1 = K.meter('SUGAR MADE', { at: [0.95, -0.92, 0.0], w: 0.62, h: 0.37, rot: [0, 0, 0.12] }), m2 = K.meter('WATER LOST', { at: [-0.88, -0.92, 0.0], w: 0.58, h: 0.35, rot: [0, 0, -0.12] });
+      const inn = K.swarm(90, 0.020, new T.MeshBasicMaterial({ color: CO2, toneMapped: false }), { seg: 10, cast: false }), vap = K.swarm(160, 0.016, new T.MeshBasicMaterial({ color: '#D7F0FF', toneMapped: false }), { seg: 8, cast: false }), oxy = K.swarm(90, 0.020, new T.MeshBasicMaterial({ color: '#3FA0F0', toneMapped: false }), { seg: 10, cast: false }), pp = g0.pore, way = (sw, n, share, sp, out, s, k) => { const m = Math.round(n * clamp(share, 0, 1)), w = Math.max(0.02, s.pk / 10 * 0.10); for (let i = 0; i < m; i++) { const h = j => A.hash(i, j, 94 + k); let f = (h(1) + s.fluxPh * sp * (0.7 + 0.6 * h(2))) % 1; if (out) f = 1 - f; const up = clamp((f - 0.28) / 0.72, 0, 1), e2 = Math.pow(up, 0.75), tg = g0.list[Math.floor(h(3) * g0.list.length)], x0 = (h(4) - 0.5) * (f < 0.28 ? lerp(0.5, w, f / 0.28) : w), y0 = pp[1] + (h(5) - 0.5) * 0.34, wob = 0.10 * Math.sin(Math.PI * up); sw.at(i, lerp(x0, tg[0] + tg[3] * 0.06, e2) + wob * Math.sin(f * 17 + i), lerp(y0, tg[1] + tg[4] * 0.06, e2) + wob * Math.cos(f * 14 + i), f < 0.28 ? lerp(-0.38, 0.10, f / 0.28) : lerp(0.10, tg[2] + tg[5] * 0.06, e2), Math.min(1, f * 10, (1 - f) * 12)); } sw.done(m); };
+      return s => {
+        const q = eff(s), n = leafNow(q), L = q.sun / 100, best = 22; g0.open(s.pk); g0.show(clamp(Math.max(0, n.sugar) / best, 0, 1), L, s.grain); beams.forEach((b, i) => b.power(0.42 * Math.pow(L, 0.6) * (0.75 + 0.25 * Math.sin(i * 2)))); K.sc.sun.intensity = 0.25 + 2.7 * Math.pow(L, 0.55); K.sc.scene.environmentIntensity = 0.16 + 0.46 * Math.pow(L, 0.45); car.position.z = lerp(SUNR[2], SUNR[3], L); ball.material.color.set('#FFD75A').multiplyScalar(0.35 + 0.9 * Math.sqrt(L)); halo.material.opacity = 0.15 + 0.75 * L; sky.material.color.set('#CDEBFF').multiplyScalar(0.15 + 0.85 * Math.pow(L, 0.4)); sg.material.opacity = 0.35 * Math.sqrt(L) * s.pk / 10;
+        notch.position.z = lerp(SUNR[2], SUNR[3], Math.min(1, s.p.sun * 2 / 100)); notch.visible = s.tw < 1 && s.p.sun < 100; m1.show(fx(n.sugar, 1), 'mg/h', n.sugar < 0 ? '#FF9A8A' : '#F6E9C8', n.sugar < 0 ? 'uses more than it makes' : 'leaf as big as a hand'); m2.show(fx(n.water, 1), 'g/h', '#9CD6FF', 'out through the pores'); way(inn, 90, 0.12 + 0.88 * clamp(n.sugar / best, 0, 1), 0.11, false, s, 0); way(oxy, 90, clamp(n.sugar / best, 0, 1), 0.10, true, s, 1); way(vap, 160, clamp(n.water / 6, 0, 1), 0.16, true, s, 2);
+      };
+    }, { radius: 2.3, env: 0.55, key: 2.2, light: [-0.25, -0.40, 1.3], frame: [[-1.62, -0.95, 0], [1.42, 0.3, 1.62]], frameN: [[-1.55, -0.95, 0], [1.25, 0.3, 1.62]], view: { theta: VIEW.leaf[0], phi: VIEW.leaf[1] } });
+    G.draw(g, S, sc, { bg: '#1F4A1E' }); G.handle(g, S, [SUNR[0], SUNR[1], lerp(SUNR[2], SUNR[3], e.sun / 100)], 'sun'); G.handle(g, S, [0.115 + S.pk / 10 * 0.11, -0.20, 0.16], 'guard');
+    const L = [{ at: [SUNR[0], SUNR[1], lerp(SUNR[2], SUNR[3], e.sun / 100)], text: 'Sun at ' + fx(e.sun, e.sun < 10 ? 1 : 0) + ' %', side: 'r', r: 12, colour: '#FFE08A' }, { at: [0.115 + S.pk / 10 * 0.11, -0.20, 0.16], text: 'pore ' + fx(p.pore, p.pore % 1 ? 1 : 0) + ' µm open', sub: nar ? null : 'two guard cells', side: 'r', r: 12, colour: '#C6F0A4' }]; if (!nar) { L.push({ at: [0.98, 0.05, 1.35], text: 'green chloroplasts', sub: S.over ? 'the bright ones have all they need' : 'inside clear cells', side: 'r', colour: '#D8F7B0' }); if (S.ta > 2 && N.sugar > 0) L.push({ at: [0, -0.2, -0.1], text: 'CO₂ in, oxygen and water out', side: 'b', colour: '#FFC48A' }); } G.labels(g, S, L);
+    const r0 = S.r0 == null ? N.sugar : S.r0, k = N.sugar / r0, now = fx(N.sugar, 1) + ' mg of sugar an hour'; K0.header(g, S.ta <= 0 ? 'You are standing in the air space inside a leaf' : S.tw < 1 ? (S.tw > 0 || S.pull ? 'More light: now ' + now : 'The leaf is making ' + now) : !S.over ? 'Twice the light: now ' + now : Math.abs(N.sugar - r0) < 0.05 * Math.abs(r0) + 0.02 ? 'Twice the light, the same sugar: ' + now : N.sugar < 0 ? 'The leaf uses more sugar than it makes: ' + now : 'From ' + fx(r0, 1) + ' to ' + now, '1 millimetre of leaf is drawn 20 metres wide · orange dots are carbon dioxide, dark blue oxygen, pale water vapour · air ' + fx(p.ca, 3) + ' % CO₂, leaf ' + p.T + ' °C');
+  }
+
+  /* ---------- 5 · the willow ---------- */
+  const TREE0 = TREE.m0, SOIL0 = TREE.soil;
+  const TUB = [3.0, 0], PAN = [1.10, 0], JIB = [2.05, 0.75], ARM = Math.hypot(0.95, 0.75), JA = [Math.atan2(-0.75, 0.95), Math.atan2(-0.75, -0.95)];
+  const hangAt = s => { const a = lerp(JA[0], JA[1], s); return [JIB[0] + ARM * Math.cos(a), JIB[1] + ARM * Math.sin(a), a]; };
+  function drawWillow(S, g) {
+    const p = S.p, G = window.GL3, K0 = kit(), A = A3(), nar = g.w < 560, yr = S.ph ? p.years : S.yr, W = willowAt(p, yr), carry = S.ph === 1 || S.ph === 2 || S.ph === 3 ? 'tree' : S.ph >= 4 ? 'sack' : null;
+    const sc = G.scene(S, 'willow', K => {
+      const T = K.T, sky = K.sky({ elevation: 42, clouds: 0.42, r: 60, azimuth: 215 }), land = K.terrain(46, 34, 90, 70, (u, v) => -0.03 + 0.05 * A.noise(u * 34, v * 30, 1) * sm3(0.10, 0.2, Math.abs(v - 0.5) + Math.abs(u - 0.5) * 0.5) + 4.2 * Math.max(0, v - 0.66) * A.fbm(u * 6, 2, 3, 3), (u, v) => { const n = A.fbm(u * 40, v * 34, 3, 5); return n > 0.55 ? '#6C9A48' : n > 0.45 ? '#79A653' : '#86B05E'; });
+      // a brick garden wall, a clipped hedge and trees behind
+      const br = canvasOf(512, 256, (x, w, h) => { x.fillStyle = '#C9B9A2'; x.fillRect(0, 0, w, h); for (let j = 0; j < 12; j++) for (let i = -1; i < 9; i++) { const v = 0.82 + 0.36 * A.hash(i, j, 95); x.fillStyle = `rgb(${158 * v | 0},${86 * v | 0},${62 * v | 0})`; x.fillRect(i * 64 + (j % 2) * 32 + 2, j * 21.3 + 2, 60, 17.5); } }), bt = new T.CanvasTexture(br); bt.colorSpace = T.SRGBColorSpace; bt.wrapS = bt.wrapT = T.RepeatWrapping; bt.repeat.set(12, 1.4); K.sc.trash.push(bt); K.box([26, 0.35, 2.1], 'matt', { at: [0, 5.2, 1.0], m: { map: bt, color: '#FFFFFF' }, bevel: 0 }); K.box([26.2, 0.5, 0.12], 'stone', { at: [0, 5.2, 2.1] });
+      const hd = K.swarm(900, A.leafGeo(T, 'broad', 0.34, 0.3, 5, 2), 'leaf', { m: { color: '#5E8C42' } }), q0 = new T.Quaternion(), eu = new T.Euler(); for (let i = 0; i < 900; i++) { const h = k => A.hash(i, k, 96); eu.set(h(4) * 6, h(5) * 6, h(6) * 6); q0.setFromEuler(eu); hd.at(i, (h(1) - 0.5) * 24, 4.6 + h(2) * 0.4, h(3) * 0.95, 1, q0); hd.tint(i, ['#CFE6B4', '#A9CC86', '#E2F0C8'][i % 3]); } hd.done();
+      const bal = A.balance2(K, { at: [-1.0, 0.10, 0], s: 4.7, w: 0.9, hang: 0.885, pr: 0.150, m: 'castIron' }), wt = A.weights(K, { r: 0.5, in: bal.pan[0] }); wt.position.z = bal.pan[0].floor; const tub = A.tub(K, 0.46, 0.60, { at: [TUB[0], TUB[1], 0] }), bar = A.rainBarrel(K, { at: [4.25, 0.35, 0] }), jib = A.jib(K, 4.55, ARM, { at: [JIB[0], JIB[1], 0] });
+      const tree = K.group(), wl = A.willow(K, { in: tree, leaves: 34, leaf: 0.17 }), rts = K.group({ in: tree }), rm = K.mat('matt', { color: '#B89B72', roughness: 0.9 }); for (let i = 0; i < 30; i++) { const a = i * 2.4, P = [[0, 0, 0.02]]; for (let k = 1; k < 5; k++) P.push([Math.cos(a + 0.3 * k * (A.hash(i, k, 97) - 0.5)) * 0.085 * k, Math.sin(a + 0.3 * k * (A.hash(i, k, 97) - 0.5)) * 0.085 * k, -0.045 * k * (0.6 + A.hash(i, 9, 97))]); K.tube(P, 0.010 - 0.005 * A.hash(i, 1, 97), rm, { in: rts, steps: 14, seg: 6 }); }
+      const sack = K.lathe([[0, 0], [0.22, 0.01], [0.33, 0.12], [0.34, 0.30], [0.25, 0.46], [0.07, 0.56], [0.055, 0.62], [0.10, 0.70], [0, 0.70]], 'matt', { m: { color: '#C9B48C', roughness: 1, bumpMap: K.tex.grainBump(), bumpScale: 1.5 } }), heap = K.lathe([[0.42, 0], [0.33, 0.12], [0.18, 0.24], [0.05, 0.31], [0, 0.315]], 'soil', { in: bal.pan[1], at: [0, 0, bal.pan[1].floor] });
+      const eas = K.group({ at: [-1.75, -1.25, 0], rot: [0, 0, 0.05] }); [-0.62, 0.62].forEach(x => K.rod([x, 0.05, 0], [x * 0.92, 0.22, 1.36], 0.028, 'wood', { in: eas })); K.rod([0, 0.75, 0], [0, 0.22, 1.30], 0.026, 'wood', { in: eas }); const bd = K.group({ in: eas, at: [0, 0.10, 0.80] }); bd.rotation.x = -0.12; K.box([1.72, 0.04, 1.06], 'wood', { in: bd, m: { color: '#8A6742' } }); const ch = K.screen(1.62, 0.96, { in: bd, at: [0, -0.0215, 0], rot: [Math.PI / 2, 0, 0], lit: false, px: 1024 }); K.keep(bd, 1.72, 0.1, 1.06);
+      const box = K.box([0.052, 0.034, 0.026], 'soil', { at: [0.25, -1.15, 0.555], bevel: 0.003 }), st = K.cyl(0.16, 0.54, 'wood', { at: [0.25, -1.15, 0], m: { color: '#8A6742' } }), wat = A.drift(K, 70, 0.016, '#9CD6FF'), fall = K.swarm(120, A.leafGeo(T, 'lance', 0.17, 0.4, 5, 2), 'leaf', { m: { color: '#E8C24A' } }), qf = new T.Quaternion(), ef = new T.Euler();
+      return s => {
+        const q = s.p, y = s.ph ? q.years : s.yr, w = willowAt(q, y), run = s.ph === 0 && s.ta > 0;   // the years are counted from October, when it was planted
+        sky.sun(run ? 32 + 20 * Math.sin((y % 1 - 0.45) * TAU) : 42, 215); wl.grow(y, s.ph ? w.alive ? 0.9 : 0 : w.leaf, w.height, w.radius); tub.cover.visible = q.cover; tub.rootG.visible = s.ph === 0 && y > 0.3; tub.rootG.scale.setScalar(1); tub.soilMesh.visible = s.ph < 4;
+        const on = s.ph >= 1 && s.ph <= 3, sk = s.ph === 4 || s.ph === 5, h = hangAt(s.sw), pz = bal.pan[1].floor + bal.pan[1].position.z, lift = 0.35 * Math.sin(Math.PI * clamp(s.sw, 0, 1)), z0 = on ? lerp(0.55, pz + 0.17, s.sw) + lift : 0.55; tree.position.set(on ? h[0] : TUB[0], on ? h[1] : TUB[1], z0); rts.visible = s.ph >= 1; wl.visible = tree.visible = true; if (sk || s.ph > 5) { tree.position.set(4.9, 1.9, 0.12); } jib.swing(h[2]); const zh = on ? z0 + 0.62 : sk ? 1.10 + lift : 2.6; jib.hook(Math.max(0.9, zh));
+        sack.visible = s.ph === 4; sack.position.set(h[0], h[1], lerp(0.55, pz + 0.02, s.sw) + lift); heap.visible = s.ph === 5; const kg = loadKg(s, w); wt.show(kg * s.wt); bal.tip(s.ph === 2 || s.ph === 5 ? clamp(0.55 * (1 - s.wt), 0, 0.55) : 0); box.visible = s.soilKg != null && SOIL0 - s.soilKg > 0.002 && SOIL0 - s.soilKg < 1; const lost = Math.cbrt(Math.max(1e-4, (SOIL0 - (s.soilKg || SOIL0)) / 0.057)); box.scale.setScalar(lost);
+        const fl = q.tap / 120; bar.key.rotation.y = 1.5 * fl; const tx = [bar.position.x + bar.tap[0], bar.position.y + bar.tap[1], bar.tap[2]]; wat.run(run && fl > 0 ? [[...tx, TUB[0] + 0.15, TUB[1] - 0.1, 0.66, 0.25], [...tx, TUB[0] - 0.12, TUB[1] + 0.1, 0.66, 0.3]] : [], fl, s.ta * 0.9);
+        const au = run ? (y >= 0.95 ? clamp(1 - Math.abs((y + 0.5) % 1 - 0.55) / 0.10, 0, 1) : 0) : 0, nf = Math.round(120 * au); for (let i = 0; i < nf; i++) { const hh = k => A.hash(i, k, 98), f = (hh(1) + s.ta * 0.35 * (0.7 + 0.6 * hh(2))) % 1; ef.set(s.ta * 3 * hh(3) + i, s.ta * 2 + i, i); qf.setFromEuler(ef); fall.at(i, TUB[0] + (hh(4) - 0.5) * 2 - 1.6 * f + 0.2 * Math.sin(f * 14 + i), (hh(5) - 0.5) * 2 - 0.4 * f, 0.6 + (w.height * 0.9) * (1 - f), 1, qf); } fall.done(nf);
+        const T0 = q.weigh === 'dried' ? TREE0 * WIL.dry : TREE0, tk = s.treeKg, sk2 = s.soilKg, sg = v => (v >= 0 ? '+' : '−') + fmtKg(Math.abs(v)); ch.paint([tk, sk2, q.weigh].join(), (x, w2, h2) => { x.fillStyle = '#26332E'; x.fillRect(0, 0, w2, h2); for (let i = 0; i < 60; i++) { x.fillStyle = 'rgba(255,255,255,.025)'; x.fillRect(A.hash(i, 1, 99) * w2, A.hash(i, 2, 99) * h2, 90, 14); } x.textBaseline = 'middle'; const F = '"IBM Plex Sans",sans-serif', cx = [0.03, 0.30, 0.53, 0.76]; x.fillStyle = '#BFD0C6'; x.font = '600 ' + h2 * 0.105 + 'px ' + F; ['', 'start', 'after', 'change'].forEach((t, i) => x.fillText(t, cx[i] * w2, h2 * 0.15)); [['tree', T0, tk, '#BFE8A0'], ['soil', SOIL0, sk2, '#F0CFA0']].forEach((r, i) => { const yy = h2 * (0.42 + 0.33 * i); x.fillStyle = r[3]; x.font = '700 ' + h2 * 0.135 + 'px ' + F; x.fillText(r[0], cx[0] * w2, yy); x.fillText(fx(r[1], 1), cx[1] * w2, yy); x.fillText(r[2] == null ? '?' : fx(r[2], 1), cx[2] * w2, yy); x.fillText(r[2] == null ? '?' : sg(r[2] - r[1]), cx[3] * w2, yy, w2 * 0.235); }); x.font = '500 ' + h2 * 0.075 + 'px ' + F; x.fillStyle = '#9FB3A8'; x.fillText('kilograms' + (q.weigh === 'dried' && tk != null ? ' · tree dried first' : ''), cx[0] * w2, h2 * 0.93); });
+      };
+    }, { radius: 5.2, env: 0.6, frame: [[-3.75, -1.0, 0], [4.75, 0.6, 4.75]], frameN: [[-3.4, -1.0, 0], [3.9, 0.6, 4.6]], view: { theta: VIEW.willow[0], phi: VIEW.willow[1] } });
+    G.draw(g, S, sc, { bg: '#8DB8DA' }); const h = hangAt(S.sw), L = []; G.handle(g, S, [4.25, 0.35 - 0.62, 0.70], 'tap'); if (S.ph === 1 || S.ph === 4) G.handle(g, S, [h[0], h[1], 1.35], 'hook', { r: 16 });
+    L.push({ at: [4.25, 0.35 - 0.62, 0.70], text: p.tap ? f0(p.tap) + ' litres a week' : 'tap shut', side: 't', r: 12, colour: '#9CD6FF' }); if (S.ph === 0 && !nar) L.push({ at: [TUB[0], TUB[1], 0.6 + W.height * 0.55], text: W.alive ? 'willow' : 'the willow has died', sub: 'about ' + fmtKg(W.fresh), side: 'r', r: 30, colour: '#C6F0A4' }); if (S.ph === 2 && S.treeKg != null) L.push({ at: [PAN[0], 0, 1.6], text: 'tree ' + fmtKg(S.treeKg), side: 'r', r: 20, colour: '#C6F0A4' }); if (S.soilKg != null) { L.push({ at: [PAN[0], 0, 0.75], text: 'soil ' + fx(S.soilKg, 1) + ' kg', side: 'r', r: 20, colour: '#F0CFA0' }); const d = SOIL0 - S.soilKg; if (d > 0.002 && d < 1) L.push({ at: [0.25, -1.15, 0.57], text: 'all the soil lost: ' + f0(d * 1000) + ' g', side: 't', colour: '#F0CFA0' }); }
+    G.labels(g, S, L); const gain = S.treeKg != null ? S.treeKg - (p.weigh === 'dried' ? TREE0 * WIL.dry : TREE0) : 0, d = S.soilKg != null ? SOIL0 - S.soilKg : 0;
+    K0.header(g, S.ta <= 0 ? 'A willow of ' + fx(TREE0, 1) + ' kg in ' + fx(SOIL0, 1) + ' kg of dry soil' : S.ph === 0 ? 'Year ' + Math.min(5, Math.floor(S.yr) + 1) + ': only water is added' + (W.alive ? '' : ', and too little of it: the tree has died') : S.over ? (d > 0.0005 ? 'The tree changed by ' + (gain < 0 ? '−' : '') + fmtKg(Math.abs(gain)) + '; the soil lost only ' + (d < 1 ? f0(d * 1000) + ' g' : fmtKg(d)) : d < -0.0005 ? 'The soil weighs ' + fmtKg(-d) + ' more than at the start' + (p.dry ? ': dust blew in' : ': it is still wet') : 'The soil weighs the same as at the start') : S.ph < 3 ? (S.treeKg != null ? 'The tree now weighs ' + fmtKg(S.treeKg) + (p.weigh === 'dried' ? ' dry' : '') : 'Now weigh the tree: swing it to the pan') : 'Now the soil' + (p.dry ? ', dried again' : ', still damp') + ': swing it to the pan', 'Van Helmont’s experiment, printed in 1648 · ' + f0(W.litres) + ' litres poured · weights at the start and after 5 years are his; the years between are estimated');
+  }
+  const sm3 = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }, canvasOf = (w, h, f) => { const c = document.createElement('canvas'); c.width = w; c.height = h; f(c.getContext('2d'), w, h); return c; };
+  const fmtKg = v => v < 0.0995 ? f0(v * 1000) + ' g' : v < 0.995 ? fx(v, 2) + ' kg' : fx(v, 1) + ' kg';
+
+  /* ---------- 6 · the fair test ---------- */
+  const SEED = GROW.dry0;
+  const CX = [-0.52, 0.02], BOARD = { x: 0.62, y: 0.06, z: 0.44, w: 0.62, h: 0.62 }, CLAIMS = [['soil', 'It comes mostly from the soil'], ['water', 'It comes from water alone'], ['air', 'It comes from CO₂ and water'], ['every', 'This is true of every plant']], COLS = [['ruled', 'ruled out'], ['cant', 'can’t tell'], ['supported', 'supported']];
+  const pegAt = (i, k) => [BOARD.x + BOARD.w * (0.07 + 0.165 * k), BOARD.y - 0.030, BOARD.z + BOARD.h * (0.215 - 0.135 * i)];
+  const rootSay = { soil: 'good soil', minerals: 'clear water with minerals', plain: 'plain clear water', dry: 'dry soil' };
+  function drawFair(S, g) {
+    const p = S.p, G = window.GL3, K0 = kit(), A = A3(), nar = g.w < 560, F = S.f;
+    const sc = G.scene(S, 'fair' + p.root, K => {
+      const T = K.T; K.lab({ w: 2.3, d: 0.9 }); const pl = CX.map((x, i) => { const r = i ? p.root : 'soil', wet = r === 'minerals' || r === 'plain'; const pot = K.jar(0.078, 0.27, { at: [x, 0, 0.03] }); if (!wet) K.cyl(0.0745, 0.245, 'soil', { at: [x, 0, 0.035], m: r === 'dry' ? { color: '#E8CDA6' } : undefined }); else pot.fill(0.245, r === 'minerals' ? '#A8DCF0' : '#CFEAF4', 0.30); K.cyl(0.215, 0.018, 'aluminium', { at: [x, 0, 0.300], m: { color: '#C9D0D6' } }); K.lathe([[0, 0], [0.115, 0], [0.115, 0.006], [0.10, 0.024], [0, 0.024]], 'castIron', { at: [x, 0, 0] });
+        K.vessel([[0.198, 0], [0.198, 0.50], [0.19, 0.535], [0.12, 0.575], [0.03, 0.59]], { at: [x, 0, 0.318], t: 0.003, lip: false, m: { opacity: 0.035, userData: { rim: 0.42 } } }); K.lathe([[0.199, 0], [0.206, 0], [0.206, 0.014], [0.199, 0.014]], 'rubber', { at: [x, 0, 0.318] }); K.cyl(0.032, 0.022, 'chrome', { at: [x, 0, 0.905] }); return A.seedling(K, { at: [x, 0, 0.03], z0: 0.245, rd: 0.215, rr: 0.068, h: 0.38, L: 0.155, turn: i * 0.3, rootColour: r === 'dry' ? '#B8A98A' : '#F6F1E2' }); });
+      // lamps, one over each chamber
+      const lamps = CX.map(x => { K.rod([x, 0.30, 0], [x, 0.30, 1.06], 0.008, 'chrome'); K.box([0.09, 0.16, 0.012], 'castIron', { at: [x, 0.30, 0.006] }); K.rod([x, 0.31, 1.05], [x, 0.02, 1.05], 0.007, 'chrome'); K.lathe([[0.11, 0], [0.115, 0.004], [0.05, 0.05], [0.02, 0.06], [0, 0.06]], 'gloss', { at: [x, 0, 0.99], m: { color: '#E8ECEF', side: T.DoubleSide } }); return [K.mesh(new T.CircleGeometry(0.105, 32), new T.MeshBasicMaterial({ color: '#FFF6DC', toneMapped: false }), { at: [x, 0, 0.992], rot: [Math.PI, 0, 0], cast: false }), K.glow('#FFF0C8', 0.42, { at: [x, 0, 0.985], alpha: 0.4 })]; });
+      // chamber B's air: a valve that takes CO2 out or adds it, and the pipe
+      const vx = CX[1] + 0.27; K.lathe([[0, 0], [0.030, 0], [0.032, 0.006], [0.032, 0.15], [0.016, 0.175], [0.016, 0.19], [0, 0.19]], 'gloss', { at: [vx, -0.06, 0], m: { color: '#4C5B6A' } }); K.tube([[vx, -0.06, 0.18], [vx, -0.06, 0.27], [vx - 0.05, -0.03, 0.36], [CX[1] + 0.19, -0.02, 0.36]], 0.0075, 'rubber', { m: { color: '#2B333D' } }); const dial = K.group({ at: [vx, -0.093, 0.105], rot: [0, 0, 0] }); K.cyl(0.030, 0.010, 'brass', { in: dial, dir: [0, -1, 0] }); K.box([0.006, 0.010, 0.046], 'castIron', { in: dial, at: [0, -0.013, 0.006] });
+      const M = CX.map((x, i) => K.meter(i ? 'B, DRIED' : 'A, DRIED', { at: [x, -0.265, 0], w: 0.172, h: 0.098 })), cm = K.meter('CO₂ FOR B', { at: [vx + 0.005, -0.265, 0], w: 0.150, h: 0.088 });
+      // the board of claims
+      const b = BOARD; [-1, 1].forEach(d => K.rod([b.x + d * b.w * 0.44, b.y + 0.05, 0], [b.x + d * b.w * 0.44, b.y + 0.02, b.z + b.h * 0.3], 0.009, 'chrome')); K.box([b.w + 0.03, 0.018, b.h + 0.03], 'wood', { at: [b.x, b.y, b.z] }); const scn = K.screen(b.w, b.h, { at: [b.x, b.y - 0.0098, b.z], rot: [Math.PI / 2, 0, 0], lit: false, px: 1536 }), pegs = CLAIMS.map((c, i) => { const q = K.group(); K.sphere(0.0165, 'gloss', { in: q, m: { color: ['#E2574C', '#3F8FD8', '#3FA65A', '#E8B23C'][i] } }); K.rod([0, 0, 0], [0, 0.022, 0], 0.003, 'chrome', { in: q }); return q; }); K.keep(scn, b.w, b.h, 0.02);
+      const inn = A.drift(K, 60, 0.0042, CO2), up = [new T.Color('#FFF6DC'), new T.Color('#2A2E33')];
+      return s => {
+        const q = s.p, f = s.f, dry = ease(s.dry), big = 10; pl.forEach((h, i) => { const P = i ? f.B : f.A, k = clamp((P.dry - 0.1) / big, 0, 1.4); h.grow(Math.min(1.15, k), (1 - dry) * (i && !q.light ? 0.35 : i && q.root === 'dry' ? 0.4 : 1)); }); lamps.forEach((l, i) => { const on = i ? q.light : true; l[0].material.color.copy(up[on ? 0 : 1]); l[1].material.opacity = on ? 0.55 : 0; }); dial.rotation.y = lerp(-2.2, 2.2, q.co2B / 200);
+        M.forEach((m, i) => { const P = i ? f.B : f.A; m.show(s.over ? fx(P.dry, 1) : '?', 'g', '#C6F0A4', s.over ? 'at the start ' + SEED + ' g' : 'day ' + Math.floor(f.t + 1e-6)); }); cm.show(String(q.co2B), '%', '#FFC48A', 'of normal air'); const w = [CX[1] + 0.19, -0.02, 0.36], rate = f.t > 0 && f.t < q.days ? 0.15 + 0.85 * Math.min(1, q.co2B / 200) : 0; inn.run(q.co2B > 0 ? [[...w, CX[1] - 0.05, 0.05, 0.62, 0.08], [...w, CX[1] + 0.06, -0.03, 0.55, 0.05], [...w, CX[1] - 0.03, -0.05, 0.72, 0.03]] : [], rate, s.ta * 0.4);
+        const V = verdicts(s.log), pg = CLAIMS.map(c => q['v_' + c[0]]); pegs.forEach((h, i) => { const k = COLS.findIndex(c => c[0] === pg[i]), at = pegAt(i, k); h.position.set(at[0], at[1], at[2]); });
+        scn.paint(JSON.stringify([s.log, pg]), (x, W, H) => { const Fo = '"IBM Plex Sans",sans-serif'; x.fillStyle = '#F2ECDD'; x.fillRect(0, 0, W, H); x.fillStyle = '#25303D'; x.textBaseline = 'middle'; x.font = '700 ' + H * 0.052 + 'px ' + Fo; x.textAlign = 'left'; x.fillText('What is a plant made from?', W * 0.03, H * 0.055); x.font = '600 ' + H * 0.036 + 'px ' + Fo; x.textAlign = 'center'; const cx = k => W * (0.57 + 0.165 * k), cy = i => H * (0.285 + 0.135 * i); COLS.forEach((c, k) => { x.fillStyle = '#25303D'; x.fillText(c[1], cx(k), H * 0.165, W * 0.16); x.fillStyle = 'rgba(37,48,61,.06)'; x.fillRect(cx(k) - W * 0.075, H * 0.205, W * 0.15, H * 0.53); }); CLAIMS.forEach((c, i) => { x.textAlign = 'left'; x.fillStyle = '#25303D'; x.font = '600 ' + H * 0.040 + 'px ' + Fo; const w = c[1].split(' '), cut = Math.ceil(w.length / 2); x.fillText(w.slice(0, cut).join(' '), W * 0.03, cy(i) - H * 0.024, W * 0.44); x.fillText(w.slice(cut).join(' '), W * 0.03, cy(i) + H * 0.026, W * 0.44); COLS.forEach((q2, k) => { x.beginPath(); x.arc(cx(k), cy(i), H * 0.012, 0, TAU); x.fillStyle = 'rgba(37,48,61,.35)'; x.fill(); }); const moved = pg[i] !== 'cant', right = V[c[0]] && V[c[0]].status === pg[i]; if (moved) { x.textAlign = 'center'; x.font = '700 ' + H * 0.030 + 'px ' + Fo; x.fillStyle = right ? '#2C7A3E' : '#B0402F'; x.fillText(right ? 'your runs show this' : 'your runs do not show this', cx(1), cy(i) + H * 0.055, W * 0.48); } });
+          x.fillStyle = 'rgba(37,48,61,.35)'; x.fillRect(W * 0.03, H * 0.765, W * 0.94, 2); x.textAlign = 'left'; x.fillStyle = '#25303D'; x.font = '700 ' + H * 0.036 + 'px ' + Fo; x.fillText('Finished runs: growth of B, and of A', W * 0.03, H * 0.795); x.font = '500 ' + H * 0.032 + 'px ' + Fo; const lg = s.log.slice(-4); if (!lg.length) x.fillText('none yet', W * 0.03, H * 0.84); lg.forEach((r, i) => x.fillText(runSay(r) + ': ' + fx(r.gainB, 1) + ' g, ' + fx(r.gainA, 1) + ' g', W * 0.03, H * (0.84 + 0.042 * i), W * 0.94)); });
+      };
+    }, { radius: 1.05, frame: [[-0.75, -0.30, 0], [0.94, 0.1, 1.05]], frameN: [[-0.74, -0.30, 0], [0.42, 0.1, 1.05]], view: { theta: VIEW.fair[0], phi: VIEW.fair[1] } });
+    G.draw(g, S, sc, { bg: BG }); const vx = CX[1] + 0.27; G.handle(g, S, [vx, -0.10, 0.105], 'valve'); CLAIMS.forEach((c, i) => { const k = COLS.findIndex(q => q[0] === p['v_' + c[0]]), a = pegAt(i, k); G.handle(g, S, a, 'peg' + i, { r: nar ? 10 : 12 }); });
+    const L = CX.map((x, i) => ({ at: [x + (i ? 0.05 : -0.05), -0.19, 0.86], text: i ? 'B: ' + (diffs(p).length ? diffs(p)[0] : 'the same as A') : 'A: never changed', sub: nar || !i || diffs(p).length < 2 ? null : 'and ' + diffs(p).slice(1).join(', '), side: i ? 't' : 't', colour: i ? '#FFD9A0' : '#C6F0A4' })); G.labels(g, S, L);
+    const ga = F.A.dry - SEED, gb = F.B.dry - SEED; K0.header(g, S.ta <= 0 ? 'Two seedlings, the same size. Only B will be changed' : S.over ? 'Dried and weighed: A grew ' + fx(ga, 1) + ' g, B grew ' + fx(Math.max(0, gb), 1) + ' g' : F.t >= p.days - 1e-6 ? 'Day ' + p.days + ': both plants are dried and weighed' : 'Day ' + Math.floor(F.t + 1e-6) + ' of ' + p.days + ': watch the two plants', 'A has good soil, water, light and normal air · ' + (diffs(p).length ? 'B has ' + diffs(p).join(' and ') : 'nothing is different for B'));
+  }
+  const diffs = p => [p.co2B !== 100 ? (p.co2B === 0 ? 'no CO₂ in its air' : p.co2B + ' % of normal CO₂') : null, p.root !== 'soil' ? 'roots in ' + rootSay[p.root] : null, !p.light ? 'no light' : null].filter(Boolean);
+  const runSay = r => { const d = diffs(r); return (d.length ? d.join(' + ') : 'nothing changed') + ' (' + r.days + ' days)'; };
+
+  function drawStage(S, g) { ({ room: drawRoom, spot: drawSpot, atoms: drawAtoms, leaf: drawLeaf, willow: drawWillow, fair: drawFair })[S.p.setup](S, g); }
+
+  /* the gold rings */
+  function onDrag(S, e) {
+    const p = S.p, set = (k, v) => { if (p[k] !== v) { p[k] = v; setup(S); } };
+    if (e.phase === 'start') { S.acc = 0; S.v0 = Object.assign({}, p); S.held = -1; if (/^atom/.test(e.id)) { S.held = +e.id.slice(4); S.idle = 0; } if (e.id === 'sun' || e.id === 'hook') S.pull = true; return; }
+    if (e.phase === 'end') { if (S.held >= 0 && S.A) { const q = S.A.Q[S.held]; let best = -1, bd = 34; S.A.F.forEach((f, k) => { if (f.by != null || f.el !== q.el) return; if (p.tag !== 'none' && q.el === 'O' && (q.src === 'water') !== (f.kind === 'O2')) return; const a = window.GL3.at(S, f.at), d = Math.hypot(a.x - e.x, a.y - e.y); if (d < bd) { bd = d; best = k; } }); if (best >= 0) { seat(S, S.held, best); S.manual++; } } S.held = -1; S.idle = 0; S.pull = false; return; }
+    if (e.phase !== 'move') return;
+    if (e.id === 'leaves') { const v = along(S, [RAIL[0], RAIL[2], RAIL[3]], [RAIL[1], RAIL[2], RAIL[3]], e) * 40; set('leaf', v < 3 ? Math.round(v * 2) / 2 : Math.round(v)); }
+    if (e.id === 'lamp') set('lamp', Math.round(along(S, [-2.30, -1.56, LAMPZ[0]], [-2.30, -1.56, LAMPZ[1]], e) * 20) * 5);
+    if (e.id === 'spot1' || e.id === 'spot2') { const [a, b] = pick(S, e, [0, 0, -0.62], [1, 0, 0], [0, 1, 0]), i = e.id.slice(4); p['x' + i] = clamp(Math.round(a / U), -70, 70); p['z' + i] = clamp(Math.round(b / U), -22, 22); if (S.ta > 0) { S.b = S.b; } }
+    if (e.id === 'co2' || e.id === 'water') { S.acc += e.dx - e.dy; set(e.id, clamp(Math.round(S.v0[e.id] + S.acc / 14), 0, 12)); }
+    if (S.held >= 0 && S.A) { const q = S.A.Q[S.held], [a, b] = pick(S, e, [0, -0.02, 0], [1, 0, 0], [0, 0, 1]); q.x = [clamp(a, -0.6, 0.7), -0.02, clamp(b, 0.02, 0.55)]; S.idle = 0; }
+    if (e.id === 'sun') { const v = along(S, [SUNR[0], SUNR[1], SUNR[2]], [SUNR[0], SUNR[1], SUNR[3]], e) * 100; if (S.tw >= 1) { p.sun = clamp(Math.round(v / 2 * 2) / 2, 0, 50); } else { const a = p.sun, b = Math.min(100, 2 * a); if (b - a > 0.5) S.tw = Math.max(S.tw, clamp((v - a) / (b - a), 0, 1)); if (S.tw > 0.93) S.tw = 1; } }
+    if (e.id === 'guard') p.pore = clamp(Math.round(((pick(S, e, [0, -0.20, 0.16], [1, 0, 0], [0, 0, 1])[0] - 0.115) / 0.11 * 10) * 2) / 2, 0, 10);
+    if (e.id === 'tap') { S.acc -= e.dy - e.dx; set('tap', clamp(Math.round((S.v0.tap + S.acc * 0.6) / 5) * 5, 0, 120)); }
+    if (e.id === 'hook' && (S.ph === 1 || S.ph === 4)) { S.idle = 0; let best = 0, bd = 1e9; for (let i = 0; i <= 40; i++) { const h = hangAt(i / 40), a = window.GL3.at(S, [h[0], h[1], 1.35]), d = Math.abs(a.x - e.x); if (d < bd) { bd = d; best = i / 40; } } S.sw = best; if (best > 0.97) { S.sw = 1; S.pull = false; } }
+    if (e.id === 'valve') { S.acc += e.dx - e.dy; set('co2B', clamp(Math.round((S.v0.co2B + S.acc) / 10) * 10, 0, 200)); }
+    if (/^peg/.test(e.id)) { const i = +e.id.slice(3); let best = 1, bd = 1e9; COLS.forEach((c, k) => { const a = window.GL3.at(S, pegAt(i, k)), d = Math.abs(a.x - e.x); if (d < bd) { bd = d; best = k; } }); p['v_' + CLAIMS[i][0]] = COLS[best][0]; }
+  }
+  function onPointer(S, x, y, down, type) { if (type === 'pointerdown' && kit()) kit().chipHit(S, x, y); }
+
+  /* ============================================================
+     THE GRAPHS
+     ============================================================ */
+  const wait = (P, x, y, t) => P.tag(x, y, t, '#A9B6D3', 'left', 0), CV = {}, memo = (k, f) => CV[k] || (CV[k] = f());
+  function plot1(S, g) {
+    const p = S.p, K = kit(), H = S.hist;
+    if (p.setup === 'room') {
+      const ym = Math.max(0.6, ...H.map(q => q[1])) * 1.12, Kk = K.plotKey(g, [{ c: CO2, label: 'carbon dioxide in the air' }, { c: '#FF7A6A', label: 'the limit at work', dash: [4, 3] }]), P = g.Plot({ xmin: 0, xmax: 24, ymin: 0, ymax: ym, pad: { t: Kk.t }, xlabel: 'hours since the door closed', ylabel: '% of the air', xticks: [0, 6, 12, 18, 24], xfmt: v => v.toFixed(0), yfmt: v => v.toFixed(1) }).frame();
+      P.clip(() => { P.hline(0.5, 'rgba(255,122,106,.7)', [4, 3]); P.line(H.map(q => [q[0], q[1]]), CO2, 2.6); if (H.length) { const e = H[H.length - 1]; P.dot(e[0], e[1], 4.5, CO2, '#0B0F18'); } }); Kk.draw(P); return;
+    }
+    if (p.setup === 'spot') {
+      const ym = Math.max(40, ...H.map(q => Math.max(q[1], q[2]))) * 1.12, rb = p.rainbow, Kk = K.plotKey(g, rb ? [{ c: '#B8E89A', box: true, label: 'bacteria beside the thread, by colour of light' }] : [{ c: '#FFD36B', label: 'at spot 1' }, { c: '#7CC7FF', label: 'at spot 2' }]);
+      if (rb) { const B = bactBands(S.b, 25), top = Math.max(20, ...B) * 1.15, P = g.Plot({ xmin: 400, xmax: 700, ymin: 0, ymax: top, pad: { t: Kk.t }, xlabel: 'colour of the light, nm (violet to red)', ylabel: 'bacteria', xticks: [400, 500, 600, 700], xfmt: v => v.toFixed(0), yfmt: v => v.toFixed(0) }).frame(); P.clip(() => B.forEach((n, i) => P.bar(412.5 + i * 25, n, 10, 0, nmHex(412.5 + i * 25)))); Kk.draw(P); return; }
+      const P = g.Plot({ xmin: 0, xmax: 20, ymin: 0, ymax: ym, pad: { t: Kk.t }, xlabel: 'seconds', ylabel: 'bacteria close by', xfmt: v => v.toFixed(0), yfmt: v => v.toFixed(0) }).frame(); P.clip(() => { P.line(H.map(q => [q[0], q[1]]), '#FFD36B', 2.6); P.line(H.map(q => [q[0], q[2]]), '#7CC7FF', 2.6); }); Kk.draw(P); return;
+    }
+    if (p.setup === 'atoms') {
+      const A = S.A, out = { C: 0, H: 0, O: 0 }; A.F.forEach(f => { if (f.kind === 'sugar' && f.by != null && A.Q[f.by].fly >= 1) out[f.el]++; }); const need = 1, rows = [['C', 'carbon', 6 * A.nS], ['H', 'hydrogen', 12 * A.nS], ['O', 'oxygen', 6 * A.nS]], Kk = K.plotKey(g, [{ c: 'rgba(169,182,211,.45)', box: true, label: 'places in the sugar' }, { c: '#7CF0B0', box: true, label: 'filled' }]), P = g.Plot({ xmin: -0.6, xmax: 2.6, ymin: 0, ymax: 13 * A.nS, pad: { t: Kk.t }, xticks: [0, 1, 2], xfmt: v => rows[v] ? rows[v][1] : '', ylabel: 'atoms', yfmt: v => v.toFixed(0) }).frame();
+      P.clip(() => rows.forEach((r, i) => { P.bar(i, r[2] * need, 0.32, 0, 'rgba(169,182,211,.30)'); if (out[r[0]]) P.bar(i, out[r[0]], 0.32, 0, '#7CF0B0'); })); Kk.draw(P); return;
+    }
+    if (p.setup === 'leaf') {
+      const t1 = Math.max(20, S.ta * 1.05), x0 = H.length ? Math.max(0, Math.min(H[0][0], t1 - 60)) : 0, ys = H.map(q => q[1]), ym = Math.max(4, ...ys) * 1.25, y0 = Math.min(0, ...ys) * 1.2, Kk = K.plotKey(g, [{ c: SUG, label: 'sugar made, mg an hour' }]), P = g.Plot({ xmin: x0, xmax: t1, ymin: y0, ymax: ym, pad: { t: Kk.t }, xlabel: 'seconds', ylabel: 'mg an hour', xfmt: v => v.toFixed(0), yfmt: v => v.toFixed(0) }).frame();
+      P.clip(() => { if (y0 < 0) P.hline(0, 'rgba(201,212,234,.5)', [3, 3]); P.line(H.map(q => [q[0], q[1]]), SUG, 2.6); }); Kk.draw(P); return;
+    }
+    if (p.setup === 'willow') {
+      const ym = Math.max(100, ...H.map(q => q[1])) * 1.1, Kk = K.plotKey(g, [{ c: '#A9E08A', label: 'tree, kg (estimated between the weighings)' }, { c: '#D9A860', label: 'dry soil, kg' }]), P = g.Plot({ xmin: 0, xmax: 5, ymin: 0, ymax: ym, pad: { t: Kk.t }, xlabel: 'years', ylabel: 'kilograms', xfmt: v => v.toFixed(0), yfmt: v => v.toFixed(0) }).frame();
+      P.clip(() => { P.line(H.map(q => [q[0], q[1]]), '#A9E08A', 2.6); if (S.soilKg == null) P.tag(2.6, SOIL0 + 6, 'soil: weighed at the end', '#D9A860', 'left', 0); else P.line([[0, SOIL0], [p.years, S.soilKg]], '#D9A860', 2.6); }); Kk.draw(P); return;
+    }
+    const ym = Math.max(2, ...H.map(q => Math.max(q[1], q[2]))) * 1.12, Kk = K.plotKey(g, [{ c: '#A9E08A', label: 'plant A' }, { c: '#FFC56B', label: 'plant B' }]), P = g.Plot({ xmin: 0, xmax: p.days, ymin: 0, ymax: ym, pad: { t: Kk.t }, xlabel: 'days', ylabel: 'dry grams', xfmt: v => v.toFixed(0), yfmt: v => v.toFixed(0) }).frame();
+    P.clip(() => { P.line(H.map(q => [q[0], q[1]]), '#A9E08A', 2.6); P.line(H.map(q => [q[0], q[2]]), '#FFC56B', 2.6, [6, 3]); }); Kk.draw(P);
+  }
+  const nmHex = nm => (typeof window !== 'undefined' && window.A3_7C ? window.A3_7C.nmColour(nm) : '#B8E89A');
+  function plot2(S, g) {
+    const p = S.p, K = kit();
+    if (p.setup === 'room') {
+      const k = [p.lamp, p.hours, p.watered, p.person].join(), C = S.over ? memo('r' + k, () => [0, 1, 2.5, 5, 7.5, 10, 12.5, 15, 17.5, 20, 22.5, 25, 30, 35, 40].map(a => [a, roomEnd(Object.assign({}, p, { leaf: a })).co2pct])) : [], Kk = K.plotKey(g, [{ c: '#A9E08A', label: 'carbon dioxide after one day' }]), P = g.Plot({ xmin: 0, xmax: 40, ymin: 0, ymax: 2.1, pad: { t: Kk.t }, xlabel: 'square metres of leaves', ylabel: '% of the air', xfmt: v => v.toFixed(0), yfmt: v => v.toFixed(1) }).frame();
+      P.clip(() => { if (!C.length) return wait(P, 7, 1.1, 'shows when the day is over'); P.line(C, '#A9E08A', 2.6); P.dot(p.leaf, S.r.co2pct, 6, '#FFFFFF', '#0B0F18'); }); Kk.draw(P); return;
+    }
+    if (p.setup === 'spot') {
+      const Kk = K.plotKey(g, [{ c: '#B8E89A', label: 'share of the light one ribbon takes in' }]), P = g.Plot({ xmin: 400, xmax: 700, ymin: 0, ymax: 100, pad: { t: Kk.t }, xlabel: 'colour of the light, nm (violet to red)', ylabel: '%', xticks: [400, 500, 600, 700], xfmt: v => v.toFixed(0), yfmt: v => v.toFixed(0) }).frame();
+      P.clip(() => { if (!S.over) return wait(P, 440, 50, 'shows when the run is over'); for (let n = 400; n < 700; n += 10) P.line([[n, 100 * (1 - Math.pow(10, -odOf(n) / 2))], [n + 10, 100 * (1 - Math.pow(10, -odOf(n + 10) / 2))]], nmHex(n + 5), 3.4); if (!p.rainbow) P.dot(p.nm, 100 * (1 - Math.pow(10, -odOf(p.nm) / 2)), 6, '#FFFFFF', '#0B0F18'); }); Kk.draw(P); return;
+    }
+    if (p.setup === 'atoms') {
+      const c = co2In(p), tg = p.tag !== 'none', Kk = K.plotKey(g, [{ c: SUG, dot: true, label: tg ? 'whole sugars from 6 CO₂' : 'whole sugars from ' + c + ' CO₂' }]), P = g.Plot({ xmin: 0, xmax: 12, ymin: 0, ymax: 2.4, pad: { t: Kk.t }, xlabel: 'water molecules put in', ylabel: 'whole sugars', xticks: [0, 2, 4, 6, 8, 10, 12], yticks: [0, 1, 2], xfmt: v => v.toFixed(0), yfmt: v => v.toFixed(0) }).frame();
+      P.clip(() => { if (!S.over) return wait(P, 2.5, 1.2, 'shows when the building is done'); for (let w = 0; w <= 12; w++) { const n = tg ? (w >= 12 ? 1 : 0) : atomsOf({ co2: p.co2, water: w, tag: 'none' }).sugars; P.dot(w, n, w === waterIn(p) ? 7 : 4, w === waterIn(p) ? '#FFFFFF' : SUG, '#0B0F18'); } }); Kk.draw(P); return;
+    }
+    if (p.setup === 'leaf') {
+      const e = eff(S), ax = { sun: ['light, % of full sun', 100, 'sun'], T: ['temperature of the leaf, °C', 45, 'T'], ca: ['carbon dioxide in the air, %', 0.1, 'ca'], pore: ['pore, µm open', 10, 'pore'] }[p.graph], x0 = p.graph === 'T' ? 5 : 0, q0 = Object.assign({}, e), key = p.graph + ['sun', 'T', 'ca', 'pore'].filter(k => k !== p.graph).map(k => e[k]).join(), C = S.over ? memo('l' + key, () => { const o = []; for (let i = 0; i <= 60; i++) { const x = x0 + (ax[1] - x0) * i / 60; q0[ax[2]] = x; o.push([x, leafNow(q0).sugar]); } return o; }) : [], ys = C.map(q => q[1]), hi = Math.max(8, ...ys) * 1.15, lo = Math.min(0, ...ys) * 1.15, Kk = K.plotKey(g, [{ c: SUG, label: 'sugar, mg an hour, all else as it is now' }]), P = g.Plot({ xmin: x0, xmax: ax[1], ymin: lo, ymax: hi, pad: { t: Kk.t }, xlabel: ax[0], ylabel: 'mg an hour', xfmt: v => ax[1] < 1 ? v.toFixed(2) : v.toFixed(0), yfmt: v => v.toFixed(0) }).frame();
+      P.clip(() => { if (!C.length) return wait(P, x0 + (ax[1] - x0) * 0.15, hi * 0.5, 'shows when the light has been doubled'); if (lo < 0) P.hline(0, 'rgba(201,212,234,.5)', [3, 3]); P.line(C, SUG, 2.6); P.dot(e[ax[2]], leafNow(e).sugar, 6, '#FFFFFF', '#0B0F18'); }); Kk.draw(P); return;
+    }
+    if (p.setup === 'willow') {
+      const gain = S.treeKg == null ? null : S.treeKg - (p.weigh === 'dried' ? TREE0 * WIL.dry : TREE0), lost = S.soilKg == null ? null : SOIL0 - S.soilKg, ym = Math.max(10, Math.abs(gain || 0), Math.abs(lost || 0)) * 1.25, lo = Math.min(0, gain || 0, lost || 0) * 1.25, Kk = K.plotKey(g, [{ c: '#A9E08A', box: true, label: 'what the tree gained' }, { c: '#D9A860', box: true, label: 'what the soil lost' }]), P = g.Plot({ xmin: -0.6, xmax: 1.6, ymin: lo, ymax: ym, pad: { t: Kk.t }, xticks: [0, 1], xfmt: v => v === 0 ? 'tree' : 'soil', ylabel: 'kilograms', yfmt: v => v.toFixed(0) }).frame();
+      P.clip(() => { if (gain == null) return wait(P, -0.2, ym * 0.5, 'shows as things are weighed'); P.bar(0, gain, 0.32, 0, '#A9E08A'); P.tag(0, Math.max(gain, 0), fmtKg(gain), '#C6F0A4', 'left', -10); if (lost != null) { P.bar(1, lost, 0.32, 0, '#D9A860'); P.tag(1, Math.max(lost, 0), lost < 0 ? 'heavier by ' + fmtKg(-lost) : fmtKg(lost), '#F0CFA0', 'left', -10); } else P.tag(1, 0, '?', '#F0CFA0', 'left', -10); }); Kk.draw(P); return;
+    }
+    const k = [p.root, p.light, p.days].join(), C = S.over ? memo('f' + k, () => [0, 25, 50, 75, 100, 125, 150, 175, 200].map(c => [c, Math.max(0, fairEnd(Object.assign({}, p, { co2B: c })).B.gain)])) : [], ym = Math.max(2, S.f.A.gain, ...C.map(q => q[1])) * 1.15, Kk = K.plotKey(g, [{ c: '#FFC56B', label: 'growth of B in ' + p.days + ' days' }, { c: '#A9E08A', label: 'growth of A', dash: [4, 3] }]), P = g.Plot({ xmin: 0, xmax: 200, ymin: 0, ymax: ym, pad: { t: Kk.t }, xlabel: 'CO₂ in B’s air, % of normal', ylabel: 'dry grams', xfmt: v => v.toFixed(0), yfmt: v => v.toFixed(0) }).frame();
+    P.clip(() => { if (!C.length) return wait(P, 30, ym * 0.5, 'shows when the plants are weighed'); P.hline(S.f.A.gain, 'rgba(169,224,138,.8)', [4, 3]); P.line(C, '#FFC56B', 2.6); P.dot(p.co2B, Math.max(0, S.f.B.gain), 6, '#FFFFFF', '#0B0F18'); }); Kk.draw(P);
+  }
+
+  /* ============================================================
+     READOUTS, THE IDEA IN WORDS, THE EQUATION
+     ============================================================ */
+  function readouts(S) {
+    const p = S.p, on = S.ta > 0;
+    if (p.setup === 'room') { const R = S.r; return [{ label: 'Carbon dioxide in the air', value: fx(R.co2pct, 2), unit: '%', flag: R.co2pct > 0.5 ? 'warn' : 'accent', hint: 'fresh air 0.04 %' }, { label: 'Oxygen in the air', value: fx(R.o2pct, 1), unit: '%', hint: 'fresh air 20.9 %' }, { label: 'Breathed out', value: f0(R.breath), unit: 'g of CO₂', hint: p.person ? 'a resting adult: 1,000 g a day' : 'nobody in the room' }, { label: 'CO₂ taken in by leaves', value: f0(R.in), unit: 'g' }, { label: 'Water used up', value: f0(R.water), unit: 'g', hint: 'not counting what dries off' }, { label: 'Oxygen given out', value: f0(R.out), unit: 'g' }, { label: 'Sugar made', value: f0(R.made), unit: 'g', hint: R.used > 0.5 ? f0(R.used) + ' g used by the leaves in the dark' : 'CO₂ + water = oxygen + sugar' }]; }
+    if (p.setup === 'spot') return p.rainbow ? [{ label: 'Bacteria awake', value: String(S.b.up), unit: 'of ' + NB, flag: 'accent' }, { label: 'Light', value: String(p.bright), unit: '%' }] : [{ label: 'Bacteria at spot 1', value: String(S.n1), unit: 'of ' + NB, flag: 'accent', hint: 'on the ' + whereSay(p, 0) }, { label: 'Bacteria at spot 2', value: String(S.n2), unit: 'of ' + NB, hint: 'on the ' + whereSay(p, 1) }, { label: 'Oxygen at spot 1', value: fx(probeNow(S, 1), 2), unit: 'mg/L' }, { label: 'Oxygen at spot 2', value: fx(probeNow(S, 2), 2), unit: 'mg/L' }, { label: 'Bacteria awake', value: String(S.b.up), unit: 'of ' + NB }];
+    if (p.setup === 'atoms') { const A = S.A.ends, m = madeNow(S); return [{ label: 'Carbon dioxide in', value: String(A.co2), unit: 'molecules' }, { label: 'Water in', value: String(A.water), unit: 'molecules' }, { label: 'Whole sugars', value: S.apart >= 1 ? String(m.sugar) : '–', unit: '', flag: 'accent', hint: 'C₆H₁₂O₆: 24 atoms' }, { label: 'Oxygen molecules', value: S.apart >= 1 ? String(m.O2) : '–', unit: '' }, { label: 'Matter put in', value: f0(A.mass.in), unit: 'units', hint: 'carbon 12, hydrogen 1, oxygen 16' }, { label: 'All matter now', value: f0(A.mass.in), unit: 'units', hint: 'never changes' }]; }
+    if (p.setup === 'leaf') { const N = leafNow(eff(S)); return [{ label: 'Sugar made', value: fx(N.sugar, 1), unit: 'mg an hour', flag: N.sugar < 0 ? 'warn' : 'accent', hint: 'leaf of 100 cm², a hand' }, { label: 'Water lost', value: fx(N.water, 2), unit: 'g an hour' }, { label: 'CO₂ in the air space', value: fx(N.ciPct, 3), unit: '%', hint: 'outside ' + fx(p.ca, 3) + ' %' }, { label: 'Sunlight now', value: fx(eff(S).sun, eff(S).sun < 10 ? 1 : 0), unit: '% of full sun' }, { label: 'In shortest supply', value: S.over ? (N.tooHot ? 'too hot' : { light: 'light', co2: 'carbon dioxide', heat: 'warmth', none: 'nothing' }[N.short]) : '?', unit: '', hint: S.over ? 'more of it would help most' : 'told after the light is doubled' }]; }
+    if (p.setup === 'willow') { const W = willowAt(p, S.ph ? p.years : S.yr); return [{ label: 'Tree at the start', value: fx(TREE0, 1), unit: 'kg' }, { label: 'Tree weighed after', value: S.treeKg == null ? '?' : fx(S.treeKg, 1), unit: S.treeKg == null ? '' : 'kg', flag: 'accent', hint: p.weigh === 'dried' ? 'after drying' : 'fresh' }, { label: 'Dry soil at the start', value: fx(SOIL0, 1), unit: 'kg' }, { label: 'Soil weighed after', value: S.soilKg == null ? '?' : fx(S.soilKg, 2), unit: S.soilKg == null ? '' : 'kg', hint: p.dry ? 'dried first' : 'still damp' }, { label: 'Soil lost', value: S.soilKg == null ? '?' : f0((SOIL0 - S.soilKg) * 1000), unit: S.soilKg == null ? '' : 'g', flag: 'accent' }, { label: 'Water poured', value: f0(W.litres), unit: 'litres' }]; }
+    const F = S.f, d = S.over; return [{ label: 'A grew', value: d ? fx(F.A.gain, 1) : '?', unit: d ? 'g, dry' : '', flag: 'accent' }, { label: 'B grew', value: d ? fx(Math.max(0, F.B.gain), 1) : '?', unit: d ? 'g, dry' : '', flag: 'accent', hint: d && F.B.gain < 0 ? 'it used up some of its own store' : null }, { label: 'Carbon B took from the air', value: d ? fx(Math.max(0, F.B.net), 1) : '?', unit: d ? 'g' : '', hint: 'taken in − given back' }, { label: 'New carbon found in B', value: d ? fx(Math.max(0, F.B.carbonInPlant - SEED * GROW.carbon), 1) : '?', unit: d ? 'g' : '', hint: 'the two should match' }, { label: 'Runs finished', value: String(S.log.length), unit: '' }, { label: 'Day', value: f0(Math.floor(F.t + 1e-6)), unit: 'of ' + p.days }];
+  }
+  const PLAIN = {
+    room: 'Carbon dioxide + water, with light for energy, become sugar + oxygen. The grams that go in equal the grams that come out. Light has no grams: it is energy, not matter.',
+    spot: 'Oxygen comes only from where light falls on the green parts of the cell, the chloroplasts. More light on them, more oxygen; none on them, none.',
+    atoms: '6 carbon dioxide + 6 water → 1 sugar + 6 oxygen. Count the atoms: 6 carbon, 12 hydrogen and 18 oxygen on each side.',
+    leaf: 'A leaf can only go as fast as what is in shortest supply lets it: light, carbon dioxide or warmth. More of anything else changes nothing.',
+    willow: 'What the tree gained is far more than what the soil lost. So most of the tree did not come from the soil.',
+    fair: 'Carbon taken out of the air = new carbon found in the plant. Take away the carbon dioxide or the water, and nothing grows.'
+  };
+  function equation(S) {
+    const p = S.p;
+    if (p.setup === 'room') { const R = S.r; return '6 CO<sub>2</sub> + 6 H<sub>2</sub>O → C<sub>6</sub>H<sub>12</sub>O<sub>6</sub> + 6 O<sub>2</sub>: ' + f0(R.in) + ' g + ' + f0(R.water) + ' g = ' + f0(R.made) + ' g + ' + f0(R.out) + ' g · CO<sub>2</sub> in the room: start + breath − leaves = <b>' + f0(R.co2 * 1000) + ' g</b>'; }
+    if (p.setup === 'spot') { const s = p.rainbow ? null : spotSource(p, 1); return p.rainbow ? 'oxygen made ∝ light absorbed × energy used: peaks near <b>430–480</b> and <b>680 nm</b>' : '<i>c</i> = <i>Q</i> ÷ 4π<i>Dr</i> · e<sup>−<i>r</i>/λ</sup>, <i>Q</i><sub>1</sub> = ' + (Math.max(0, s.net) * 1e15).toFixed(1) + ' × 10<sup>−15</sup> mol/s, <i>D</i> = 2.1 × 10<sup>−9</sup> m²/s: at the probe <b>' + fx(probeNow(S, 1), 2) + ' mg/L</b>'; }
+    if (p.setup === 'atoms') { const A = S.A.ends; return A.co2 + ' CO<sub>2</sub> + ' + A.water + ' H<sub>2</sub>O: C ' + A.in.C + ', H ' + A.in.H + ', O ' + A.in.O + ' · mass ' + A.mass.co2 + ' + ' + A.mass.water + ' = <b>' + A.mass.in + '</b>'; }
+    if (p.setup === 'leaf') { const e = eff(S), N = leafNow(e); return '<i>A</i> = min(<i>A</i><sub>CO₂</sub>, <i>A</i><sub>light</sub>) − <i>R</i> at <i>g</i> = ' + fx(poreG(p.pore), 3) + ' mol/m²/s, ' + f0(20 * e.sun) + ' µmol/m²/s, ' + f0(p.ca * 1e4) + ' ppm: <b>' + fx(N.A, 1) + ' µmol/m²/s</b> = ' + fx(N.sugar, 1) + ' mg/h'; }
+    if (p.setup === 'willow') { const W = willowAt(p, S.ph ? p.years : S.yr); return S.soilKg == null ? 'change in tree = after − before, change in soil = before − after: <b>weigh both</b>' : 'soil ' + f0((SOIL0 - S.soilKg) * 1000) + ' g ÷ tree ' + f0((W.weighed - (p.weigh === 'dried' ? TREE0 * WIL.dry : TREE0)) * 1000) + ' g = <b>' + fx(100 * (SOIL0 - S.soilKg) / Math.max(0.01, Math.abs(W.weighed - (p.weigh === 'dried' ? TREE0 * WIL.dry : TREE0))), 2) + ' %</b>'; }
+    const F = S.f; return S.over ? 'B: carbon in − out = ' + fx(F.B.carbonIn, 2) + ' − ' + fx(F.B.carbonOut, 2) + ' = <b>' + fx(F.B.net, 2) + ' g</b>; dry mass ' + fx(F.B.dry, 2) + ' g × 42 % carbon = ' + fx(F.B.carbonInPlant, 2) + ' g' : 'day ' + fx(F.t, 0) + ': the carbon is counted when the plants are weighed';
+  }
+  const EQ_NOTE = S => ({
+    room: 'The leaves follow a standard model of a leaf (Farquhar, von Caemmerer and Berry), all facing the lamp; real leaves shade each other, so a real room needs more of them. 100 % lamps are a quarter of full sunlight. A resting adult is taken to breathe out 1.0 kg of carbon dioxide a day and use 0.84 kg of oxygen. Percentages are of the air at the start. In 2011 Iain Stewart spent 48 hours in a sealed box of 30 m³ with 274 plants at the Eden Project.',
+    spot: 'Theodor Engelmann did this in 1881 and 1882, with one spot at a time. Here the oxygen spreads by diffusion and the bacteria steer towards more of it by swimming longer when things get better. How far oxygen reaches, and how little of it wakes a bacterium, are estimates. Spirogyra is an alga; the cells of a leaf hold many small chloroplasts instead of one long ribbon.',
+    atoms: 'A counting model. A real leaf works in many small steps and never lets all the atoms float free. In 1941 Ruben, Randall, Kamen and Hyde gave algae water with 0.85 % heavy oxygen: the gas that came off had 0.84 to 0.86 %.',
+    leaf: 'The curve comes from real leaf measurements: at each moment the slower of two chains sets the pace, one fed by carbon dioxide and one by light. The pore’s width is taken to set the gas flow in a straight line, in air of 40 % humidity. Harm done by very strong light is left out.',
+    willow: 'Jan Baptist van Helmont: a willow of 5 pounds in 200 pounds of dried soil, watered with rain; after five years 169 pounds and about 3 ounces, and the soil short by about 2 ounces. The litres, the years between and the tree’s height are estimates. Two ounces was near the limit of his scales, so say “very little”, not “exactly 57 g”.',
+    fair: 'Growth is worked out day by day from the same leaf model, with leaves that shade each other and use some sugar themselves. It is a typical fast seedling, not one published trial. At half of normal CO₂, 54 kinds of plant grew 47 % less on average (Temme and others, 2013); this one grows about half as much.'
+  })[S.p.setup];
+
+  /* ============================================================
+     PREDICT FIRST
+     ============================================================ */
+  const areaSay = v => (v === 1 ? 'One big house plant (1 m² of leaves)' : fx(v, v % 1 ? 1 : 0) + ' m² of leaves');
+  const PREDICT = {
+    room: { ask: S => { const p = S.p; return (p.leaf > 0 ? areaSay(p.leaf) + (p.watered ? '' : ', left dry,') + (p.person ? ' share' + (p.leaf === 1 ? 's' : '') + ' the sealed room with a person' : p.leaf === 1 ? ' is alone in the sealed room' : ' are alone in the sealed room') : p.person ? 'A person sits in the sealed room, with no plants' : 'The sealed room is empty') + '. Lamps at ' + p.lamp + ' % for ' + p.hours + ' hours. After 24 hours, or when the door opens, the carbon dioxide in the air will be…'; }, options: [{ v: 'lower', label: 'Lower than now' }, { v: 'same', label: 'About the same' }, { v: 'higher', label: 'Higher than now' }], about: S => [S.p.leaf, S.p.lamp, S.p.hours, S.p.watered, S.p.person].join(),
+      answer: S => roomAnswer(S.p), done: S => S.over, why: S => { const a = roomAnswer(S.p), R = S.r; return a === 'higher' ? 'The person breathed out ' + f0(R.breath) + ' g of carbon dioxide; the leaves took in only ' + f0(R.in) + ' g. Leaves work slowly. Drag in more leaves until the line on the graph stays flat.' : a === 'same' ? (S.p.person ? 'These leaves took in carbon dioxide about as fast as the person breathed it out.' : 'Nothing here gives off much carbon dioxide, or takes much in.') : 'With nobody breathing out, the leaves used up most of what little carbon dioxide there was.'; } },
+    spot: { ask: S => S.p.rainbow ? 'A rainbow is spread along a green thread, violet at one end and red at the other. Where will the bacteria crowd?' : 'Both light spots are ' + (S.p.bright ? 'equally bright' : 'switched off') + '. ' + (S.p.cell === 'boiled' ? 'The cell has been boiled. ' : S.p.cell === 'onion' ? 'This is an onion skin cell, with no green parts. ' : '') + 'Spot 1 is on the ' + whereSay(S.p, 0) + ', spot 2 on the ' + whereSay(S.p, 1) + '. The bacteria swim to oxygen. Where will they crowd?', options: S => S.p.rainbow ? [{ v: 'all', label: 'Evenly, all along' }, { v: 'green', label: 'In the green' }, { v: 'ends', label: 'In the blue-violet and the red' }, { v: 'none', label: 'Nowhere' }] : [{ v: 'one', label: 'At spot 1' }, { v: 'two', label: 'At spot 2' }, { v: 'both', label: 'At both about equally' }, { v: 'none', label: 'Nowhere' }], about: S => [S.p.x1, S.p.z1, S.p.x2, S.p.z2, S.p.bright, S.p.nm, S.p.cell, S.p.rainbow].join(),
+      answer: S => S.p.rainbow ? (S.p.bright > 0 && S.p.cell === 'living' ? 'ends' : 'none') : spotAnswer(S.p), done: S => S.over, why: S => { if (S.p.rainbow) return S.p.bright > 0 && S.p.cell === 'living' ? 'The green parts take in most of the blue-violet and red light, and use it. They let much of the green light through: that is why the thread looks green.' : 'No oxygen was made, so nothing woke the bacteria.'; const a = spotAnswer(S.p); return a === 'none' ? 'No spot made enough oxygen to wake them. It takes light, a living cell and a green part, all three.' : a === 'both' ? 'Both spots fall on the green ribbon, so oxygen comes from both.' : 'The light was the same. Only where it falls on the green ribbon, a <b>chloroplast</b>, is oxygen made.'; } },
+    atoms: { ask: S => S.p.tag !== 'none' ? 'The oxygen atoms in the ' + (S.p.tag === 'water' ? 'water' : 'carbon dioxide') + ' are tagged orange. Where will the orange atoms end up?' : 'You have ' + S.p.co2 + ' carbon dioxide and ' + S.p.water + ' water, and a bright light will be switched on. What must you add to finish one whole sugar, C₆H₁₂O₆?', options: S => S.p.tag !== 'none' ? [{ v: 'gas', label: 'All in the oxygen gas' }, { v: 'solid', label: 'In the sugar and the new water' }, { v: 'mix', label: 'Some in everything' }] : [{ v: 'light', label: 'More light' }, { v: 'co2', label: 'More carbon dioxide' }, { v: 'water', label: 'More water' }, { v: 'both', label: 'Both of those' }, { v: 'enough', label: 'Nothing: there is enough' }], about: S => [S.p.co2, S.p.water, S.p.tag, S.p.lampOn].join(),
+      answer: S => S.p.tag === 'water' ? 'gas' : S.p.tag === 'co2' ? 'solid' : atomsAnswer(S.p), now: S => S.p.lampOn ? 'Watch the light work, then drag atoms into the empty places.' : 'The lamp is off: switch it on to begin.', done: S => S.over, why: S => { if (S.p.tag !== 'none') return S.p.tag === 'water' ? 'All the oxygen gas comes from the water. Counting atoms could not tell us that: heavy oxygen did, in 1941.' : 'The oxygen of the carbon dioxide goes into the sugar and the new water, none into the gas.'; const a = atomsAnswer(S.p), A = S.A.ends; return a === 'enough' ? 'Six of each is just enough: 6 carbon, 12 hydrogen and 6 oxygen for the sugar, and 6 oxygen molecules left over.' : 'The sugar needs 6 carbon and 12 hydrogen atoms. You had ' + A.in.C + ' carbon and ' + A.in.H + ' hydrogen. Light gives energy, but it cannot make an atom.'; } },
+    leaf: { ask: S => { const p = S.p; if (p.sun <= 0) return 'It is dark. Doubling no light is still no light. What will the leaf make?'; if (p.sun >= 100) return 'The Sun is already at its strongest. What will the leaf do as you watch?'; return 'The pore is open ' + fx(p.pore, p.pore % 1 ? 1 : 0) + ' µm and the Sun is at ' + fx(p.sun, p.sun % 1 ? 1 : 0) + ' %. Then the light is made twice as bright' + (p.sun > 50 ? ', as far as 100 %' : '') + '. The leaf will make sugar…'; }, options: [{ v: 'twice', label: 'About twice as fast, or more' }, { v: 'faster', label: 'Faster, but not twice' }, { v: 'same', label: 'At the same speed' }, { v: 'slower', label: 'Slower' }], about: S => [S.p.pore, S.p.sun, S.p.ca, S.p.T].join(),
+      answer: S => leafSays(S.p), now: 'First see how fast it works now. Then raise the Sun to the gold mark.', done: S => S.over, why: S => { const a = leafSays(S.p), N = leafNow(eff(S)); return a === 'same' ? (S.p.sun <= 0 ? 'With no light there is no sugar, only a little used up.' : N.tooHot ? 'The leaf is too hot to work, so more light is no help.' : 'Light was not what the leaf was short of. Now try one other change: which one speeds it up?') : a === 'twice' ? 'Light was in shortest supply, so more light meant more sugar.' : 'The extra light helped at first. Then something else ran short.'; } },
+    willow: { ask: S => { const p = S.p, W = willowAt(p, p.years); return p.years <= 0 ? 'The willow has only just been planted. The soil is ' + (p.dry ? 'dried and ' : '') + 'weighed again. It will have…' : (W.alive ? fx(p.years, 0) + (p.years === 1 ? ' year' : ' years') + ' on, the tree is about ' + f0(W.gain) + ' kg heavier. ' : 'With too little water the tree has died. ') + 'The pot was ' + (p.cover ? 'covered' : 'left open to the dust') + ', and the soil is ' + (p.dry ? 'dried and weighed again.' : 'weighed as it is, still damp.') + ' It will have…'; }, options: [{ v: 'all', label: 'Lost about what the tree gained' }, { v: 'half', label: 'Lost about half as much' }, { v: 'little', label: 'Lost less than 1 kg' }, { v: 'none', label: 'Lost nothing, or got heavier' }], about: S => [S.p.tap, S.p.years, S.p.cover, S.p.dry].join(),
+      answer: S => willowAnswer(S.p), now: 'When it has grown, swing the tree, then the soil, to the balance.', done: S => S.over, why: S => { const a = willowAnswer(S.p), d = SOIL0 - S.soilKg; return a === 'little' ? 'The soil lost ' + f0(d * 1000) + ' g. That cannot be where most of a tree comes from. Something else built it.' : !S.p.dry ? 'The soil still held about ' + f0(-d) + ' kg of water. That is why van Helmont dried it first.' : !S.p.cover ? 'Dust blew in through the open top and hid the tiny loss. That is why he covered the pot.' : 'The tree hardly grew, so it took almost nothing.'; } },
+    fair: { ask: S => { const d = diffs(S.p); return (d.length ? 'A and B get the same, except that B has ' + d.join(' and ') : 'Nothing at all is different for B') + '. After ' + S.p.days + ' days, plant B will have grown…'; }, options: [{ v: 'more', label: 'More than A' }, { v: 'same', label: 'About as much as A' }, { v: 'less', label: 'Clearly less than A' }, { v: 'none', label: 'Hardly at all' }], about: S => [S.p.co2B, S.p.root, S.p.light, S.p.days].join(),
+      answer: S => fairAnswer(S.p), done: S => S.over, why: S => { const d = diffs(S.p), a = fairAnswer(S.p); return d.length > 1 ? 'You changed ' + d.length + ' things at once, so this run cannot say which one did it. Change one at a time.' : !d.length ? 'Two plants treated alike grow alike. That is what makes the test fair.' : S.p.co2B !== 100 ? (a === 'none' ? 'Good soil, water and light, but no carbon dioxide: nothing to build with.' : 'Only the carbon dioxide was changed, and the growth changed with it.') : S.p.root === 'minerals' ? 'It never touched soil, yet it grew almost as well as A. The mass came from somewhere else.' : S.p.root === 'plain' ? 'It ran out of minerals. Plants need a little of them, though they are a small part of the mass.' : S.p.root === 'dry' ? 'Without water it cannot build anything.' : 'Without light it has no energy to build with.'; } }
+  };
+  const leafSays = p => p.sun <= 0 || p.sun >= 100 ? 'same' : (leafAnswer(p) || 'same');
+
+  /* ============================================================
+     REGISTRATION
+     ============================================================ */
+  const BASE = { setup: 'room', leaf: 1, lamp: 100, hours: 24, watered: true, person: true, x1: SPOT0.x1, z1: SPOT0.z1, x2: SPOT0.x2, z2: SPOT0.z2, bright: 60, nm: 680, cell: 'living', rainbow: false, co2: 6, water: 4, lampOn: true, tag: 'none', pore: 1, sun: 25, ca: 0.04, T: 25, graph: 'sun', tap: 60, years: 5, cover: true, dry: true, weigh: 'fresh', co2B: 0, root: 'soil', light: true, days: 28, v_soil: 'cant', v_water: 'cant', v_air: 'cant', v_every: 'cant' };
+  const preset = o => Object.assign({}, BASE, o, { pre: 1 }), is = v => S => S.p.setup === v;
+  const SETUPS = [
+    { value: 'room', label: 'Sealed room', teaches: ['C1.1', 'C1.2'] },
+    { value: 'spot', label: 'Light spot', teaches: ['C1.3'] },
+    { value: 'atoms', label: 'Atom builder', teaches: ['C1.4'] },
+    { value: 'leaf', label: 'Inside a leaf', teaches: ['C1.5', 'C1.1', 'C1.2'] },
+    { value: 'willow', label: 'The willow', teaches: ['C2.1', 'C2.2', 'C2.3'] },
+    { value: 'fair', label: 'Fair test', teaches: ['C2.4', 'C2.5'] }
+  ];
+  const R1 = { restructure: true }, VD = [{ value: 'ruled', label: 'ruled out' }, { value: 'cant', label: 'can’t tell' }, { value: 'supported', label: 'supported' }];
+  L.register({
+    id: 'g7c-photosynthesis', grade: 7, unit: '7C', topics: ['C1', 'C2'], subject: 'biology',
+    name: 'The Photosynthesis Chamber', chapter: 'The Chemistry of Being Alive', exams: ['NGSS MS-LS1-6', 'CAST'], weight: 'Unit anchor',
+    is3D: true, bloom: false, autoplay: true,
+    stageHint: S => ({ room: 'Gold rings: leaves, lamps', spot: S.p.rainbow ? 'Turn the slide' : 'Gold rings: move the light spots', atoms: (S.apart || 0) >= 1 && !S.over ? 'Drag loose atoms into the empty places' : 'Gold rings: molecules on the racks', leaf: 'Gold rings: the Sun, the guard cell', willow: S.ph === 1 || S.ph === 4 ? 'Gold ring: swing the crane to the pan' : 'Gold ring: the water tap', fair: 'Gold rings: B’s CO₂ valve, your verdict pegs' })[S.p.setup] + ' · drag to turn',
+    predict: PREDICT, plain: S => PLAIN[S.p.setup],
+    lede: 'How many leaves would keep <b>you</b> alive in a sealed glass room? Hunt with bacteria for the part of a cell that makes oxygen. Take carbon dioxide and water apart and <b>build a sugar, atom by atom</b>. Stand inside a leaf and open its pore. Then weigh a whole tree, and find out what it is really made of.',
+    params: preset({}),
+    presets: [
+      { name: 'One plant and one person', params: preset({}) },
+      { name: 'No plants at all', params: preset({ leaf: 0 }) },
+      { name: 'Ten square metres of leaves', params: preset({ leaf: 10 }) },
+      { name: 'Twenty square metres, lamps on all day', params: preset({ leaf: 20 }) },
+      { name: 'Twenty square metres, but a real night', params: preset({ leaf: 20, hours: 12 }) },
+      { name: 'Forty square metres, never watered', params: preset({ leaf: 40, watered: false }) },
+      { name: 'Same light on two places', params: preset({ setup: 'spot' }) },
+      { name: 'Both spots on the ribbon', params: preset({ setup: 'spot', x2: 20 }) },
+      { name: 'A boiled cell', params: preset({ setup: 'spot', cell: 'boiled' }) },
+      { name: 'An onion skin cell', params: preset({ setup: 'spot', cell: 'onion' }) },
+      { name: 'A rainbow along a green thread', params: preset({ setup: 'spot', rainbow: true, bright: 100 }) },
+      { name: 'Six carbon dioxide, four water', params: preset({ setup: 'atoms' }) },
+      { name: 'Six of each', params: preset({ setup: 'atoms', water: 6 }) },
+      { name: 'Twelve of each', params: preset({ setup: 'atoms', co2: 12, water: 12 }) },
+      { name: 'Tag the oxygen in the water', params: preset({ setup: 'atoms', tag: 'water' }) },
+      { name: 'Tag the oxygen in the CO₂', params: preset({ setup: 'atoms', tag: 'co2' }) },
+      { name: 'Pore nearly shut: double the light', params: preset({ setup: 'leaf' }) },
+      { name: 'Pore open, dim light: double it', params: preset({ setup: 'leaf', pore: 8, sun: 2.5 }) },
+      { name: 'A leaf at 45 °C', params: preset({ setup: 'leaf', pore: 8, T: 45, graph: 'T' }) },
+      { name: 'Van Helmont’s willow', params: preset({ setup: 'willow' }) },
+      { name: 'Soil weighed while still damp', params: preset({ setup: 'willow', dry: false }) },
+      { name: 'No cover on the pot', params: preset({ setup: 'willow', cover: false }) },
+      { name: 'No water for five years', params: preset({ setup: 'willow', tap: 0 }) },
+      { name: 'Take away the carbon dioxide', params: preset({ setup: 'fair' }) },
+      { name: 'Take away the water', params: preset({ setup: 'fair', co2B: 100, root: 'dry' }) },
+      { name: 'Take away the soil', params: preset({ setup: 'fair', co2B: 100, root: 'minerals' }) },
+      { name: 'Twice the carbon dioxide', params: preset({ setup: 'fair', co2B: 200 }) }
+    ],
+    controls: [
+      { group: 'Set-up', items: [{ key: 'setup', type: 'select', label: 'Experiment', restructure: true, rebuild: true, options: SETUPS }] },
+      { group: 'The room', when: is('room'), items: [
+        { key: 'leaf', label: 'Leaves in the room', min: 0, max: 40, step: 0.5, unit: 'm²', ...R1, fmt: v => fx(v, v % 1 ? 1 : 0) }, { key: 'watered', type: 'toggle', label: 'Plants watered', ...R1 }, { key: 'person', type: 'toggle', label: 'A person in the room', ...R1 }] },
+      { group: 'The lamps', when: is('room'), items: [
+        { key: 'lamp', label: 'Lamps', min: 0, max: 100, step: 5, unit: '%', ...R1 }, { key: 'hours', label: 'Lamps on', min: 0, max: 24, step: 1, unit: 'hours a day', ...R1 }] },
+      { group: 'The slide', when: is('spot'), items: [
+        { key: 'rainbow', type: 'toggle', label: 'A rainbow along a thread', ...R1 }, { key: 'cell', type: 'select', label: 'Cell', ...R1, options: [{ value: 'living', label: 'living, green ribbon' }, { value: 'boiled', label: 'boiled' }, { value: 'onion', label: 'onion skin, no green' }], when: S => !S.p.rainbow }] },
+      { group: 'The light', when: is('spot'), items: [
+        { key: 'bright', label: 'Brightness', min: 0, max: 100, step: 5, unit: '%', ...R1 }, { key: 'nm', label: 'Colour', min: 400, max: 700, step: 10, unit: 'nm', ...R1, when: S => !S.p.rainbow },
+        { key: 'x1', label: 'Spot 1, along', min: -70, max: 70, step: 1, unit: 'µm', ...R1, when: S => !S.p.rainbow }, { key: 'z1', label: 'Spot 1, across', min: -22, max: 22, step: 1, unit: 'µm', ...R1, when: S => !S.p.rainbow }, { key: 'x2', label: 'Spot 2, along', min: -70, max: 70, step: 0.5, unit: 'µm', ...R1, when: S => !S.p.rainbow }, { key: 'z2', label: 'Spot 2, across', min: -22, max: 22, step: 1, unit: 'µm', ...R1, when: S => !S.p.rainbow }] },
+      { group: 'The racks', when: is('atoms'), items: [
+        { key: 'co2', label: 'Carbon dioxide', min: 0, max: 12, step: 1, unit: '', ...R1, when: S => S.p.tag === 'none' }, { key: 'water', label: 'Water', min: 0, max: 12, step: 1, unit: '', ...R1, when: S => S.p.tag === 'none' }, { key: 'lampOn', type: 'toggle', label: 'Lamp shutter open', ...R1 }, { key: 'tag', type: 'select', label: 'Tag the oxygen', ...R1, options: [{ value: 'none', label: 'no tag' }, { value: 'water', label: 'in the water' }, { value: 'co2', label: 'in the CO₂' }] }] },
+      { group: 'The leaf', when: is('leaf'), items: [
+        { key: 'pore', label: 'Pore', min: 0, max: 10, step: 0.5, unit: 'µm open', fmt: v => fx(v, 1) }, { key: 'sun', label: 'Sunlight at the start', min: 0, max: 100, step: 0.5, unit: '% of full sun', fmt: v => fx(v, v % 1 ? 1 : 0) }, { key: 'ca', label: 'CO₂ outside', min: 0, max: 0.1, step: 0.005, unit: '%', fmt: v => fx(v, 3) }, { key: 'T', label: 'Leaf temperature', min: 5, max: 45, step: 1, unit: '°C' }] },
+      { group: 'Display', when: is('leaf'), items: [{ key: 'graph', type: 'select', label: 'Second graph across', display: true, restructure: false, options: [{ value: 'sun', label: 'light' }, { value: 'pore', label: 'pore' }, { value: 'ca', label: 'CO₂' }, { value: 'T', label: 'temperature' }] }] },
+      { group: 'Five years', when: is('willow'), items: [
+        { key: 'tap', label: 'Water', min: 0, max: 120, step: 5, unit: 'litres a week', ...R1 }, { key: 'years', label: 'Let it grow', min: 0, max: 5, step: 1, unit: 'years', ...R1 }, { key: 'cover', type: 'toggle', label: 'Cover on the pot', ...R1 }] },
+      { group: 'The weighing', when: is('willow'), items: [
+        { key: 'dry', type: 'toggle', label: 'Dry the soil first', ...R1 }, { key: 'weigh', type: 'select', label: 'Weigh the tree', ...R1, options: [{ value: 'fresh', label: 'fresh' }, { value: 'dried', label: 'dried' }] }] },
+      { group: 'Plant B', when: is('fair'), items: [
+        { key: 'co2B', label: 'CO₂ in its air', min: 0, max: 200, step: 10, unit: '% of normal', ...R1 }, { key: 'root', type: 'select', label: 'Roots in', ...R1, options: Object.keys(rootSay).map(k => ({ value: k, label: rootSay[k] })) }, { key: 'light', type: 'toggle', label: 'Light on', ...R1 }] },
+      { group: 'Both plants', when: is('fair'), items: [{ key: 'days', label: 'Let them grow', min: 7, max: 28, step: 7, unit: 'days', ...R1 }] },
+      { group: 'Your verdict', when: is('fair'), items: CLAIMS.map(c => ({ key: 'v_' + c[0], type: 'select', label: c[1], display: true, restructure: false, options: VD })) }
+    ],
+    setup, step, drawStage, onDrag, onPointer,
+    plots: [
+      { title: S => ({ room: 'The air in the room', spot: S.p.rainbow ? 'Where the bacteria gather' : 'The crowd at each spot', atoms: 'Filling the sugar', leaf: 'How fast the leaf works', willow: 'Five years', fair: 'The two plants' })[S.p.setup], draw: plot1 },
+      { title: S => ({ room: 'More leaves, better air', spot: 'Which colours the ribbon takes in', atoms: 'How much water does a sugar need?', leaf: 'One change at a time', willow: 'Tree against soil', fair: 'Every level of CO₂' })[S.p.setup], draw: plot2 }
+    ],
+    readouts, equation, eqNote: EQ_NOTE,
+    problems: [
+      { source: 'CAST pattern · rates', params: preset({}), q: 'In one day a big house plant with 1 m² of leaves takes in 61 g of carbon dioxide. A resting person breathes out 1,000 g. About how many square metres of leaves would take in as much as the person breathes out?', predict: { label: 'Leaves needed', unit: 'm²', tol: 0.05 }, measure: () => 1000 / roomEnd(BASE).in, working: '1,000 ÷ 61 = <b>16.4 m²</b>. The room really needs about 20 m², because leaves slow down as the carbon dioxide runs low.' },
+      { source: 'CAST pattern · conservation of matter', params: preset({ leaf: 20 }), q: 'In one day 20 m² of leaves took in 989 g of carbon dioxide and used 405 g of water. They gave out 719 g of oxygen. How many grams of sugar did they make?', predict: { label: 'Sugar made', unit: 'g', tol: 0.03 }, measure: S => roomEnd(S.p).made, working: 'In: 989 + 405 = 1,394 g. Out: 719 g of oxygen, so 1,394 − 719 = <b>675 g</b> of sugar. The matter that goes in all comes out.' },
+      { source: 'CAST pattern · percentages', params: preset({ setup: 'spot' }), q: 'There are 300 bacteria on the slide. After 16 seconds, 145 of them are crowded round spot 1. What percentage is that?', predict: { label: 'Share at spot 1', unit: '%', tol: 0.08 }, measure: S => 100 * memo('b16' + [S.p.x1, S.p.z1, S.p.x2, S.p.z2, S.p.bright, S.p.nm, S.p.cell].join(), () => bactRun(S.p, 16, NB)).near1 / NB, working: '145 ÷ 300 = 0.483, about <b>48 %</b>. Not one is at spot 2, on the clear part.' },
+      { source: 'CAST pattern · counting atoms', params: preset({ setup: 'atoms' }), q: 'You have 6 carbon dioxide and 4 water. A sugar needs 12 hydrogen atoms, and each water brings 2. How many more waters do you need?', predict: { label: 'Waters to add', unit: '', tol: 0.01 }, measure: S => atomsOf(S.p).add.water, working: '4 waters bring 4 × 2 = 8 hydrogen atoms. 12 − 8 = 4 are missing, and 4 ÷ 2 = <b>2</b> more waters.' },
+      { source: 'CAST pattern · conservation of mass', params: preset({ setup: 'atoms', water: 6 }), q: '264 units of carbon dioxide and 108 units of water make one sugar and 192 units of oxygen. What is the mass of the sugar?', predict: { label: 'Mass of the sugar', unit: 'units', tol: 0.01 }, measure: S => atomsOf(S.p).mass.sugar, working: '264 + 108 = 372 units go in. 372 − 192 = <b>180</b> units of sugar.' },
+      { source: 'CAST pattern · reading a graph', params: preset({ setup: 'leaf', pore: 8, graph: 'T' }), q: 'Look at the graph across temperature. At about what temperature does this leaf make sugar fastest?', predict: { label: 'Best temperature', unit: '°C', tol: 0.12 }, measure: S => { let b = 0, m = -1e9; for (let t = 5; t <= 45; t++) { const v = leafNow(Object.assign({}, S.p, { T: t, sun: 50 })).sugar; if (v > m) { m = v; b = t; } } return b; }, working: 'The curve climbs from 5 °C, is highest at about <b>25 °C</b>, then falls. Near 45 °C the leaf uses more sugar than it makes.' },
+      { source: 'Stretch · ratios', params: preset({ setup: 'leaf', pore: 8 }), q: 'With the pore 8 µm open, a hand-sized leaf makes 12.9 mg of sugar an hour and loses 2,640 mg of water. How many milligrams of water does it lose for each milligram of sugar?', predict: { label: 'Water for each mg of sugar', unit: 'mg', tol: 0.03 }, measure: S => { const N = leafNow(S.p); return N.water * 1000 / N.sugar; }, working: '2,640 ÷ 12.9 = <b>205 mg</b>. The pore that lets carbon dioxide in lets far more water out. That is why pores shut on dry days.' },
+      { source: 'CAST pattern · percentages', params: preset({ setup: 'willow' }), q: 'The tree gained 74,500 g and the soil lost 57 g. What percentage of the tree’s gain could the soil explain, at the very most?', predict: { label: 'Share the soil could explain', unit: '%', tol: 0.05 }, measure: S => { const W = willowAt(S.p, 5); return -100 * W.soilChange / W.gain; }, working: '57 ÷ 74,500 = 0.00077, which is <b>0.077 %</b>: less than a tenth of one per cent.' },
+      { source: 'CAST pattern · using evidence', params: preset({ setup: 'fair', co2B: 100, root: 'minerals' }), q: 'Plant A, in good soil, grew 10.0 g. Plant B, in clear water with minerals, grew 9.7 g. By what percentage did B fall short of A?', predict: { label: 'B falls short by', unit: '%', tol: 0.12 }, measure: S => { const F = fairEnd(S.p); return 100 * (F.A.gain - F.B.gain) / F.A.gain; }, working: '10.0 − 9.7 = 0.3 g, and 0.3 ÷ 10.0 = <b>3 %</b>. A plant with no soil grew almost as well, so its mass cannot have come mostly from soil.' }
+    ],
+    walkthrough: [
+      { title: 'Four pipes', ask: 'Look at the four glass columns beside the room. Name what goes into the leaves, and what comes out.', reveal: 'In: carbon dioxide and water, with light for energy. Out: oxygen and sugar. Light has no column and no grams, because light is energy, not matter. This is <b>photosynthesis</b>.', params: preset({ leaf: 20 }) },
+      { title: 'Follow the bacteria', ask: 'A rainbow falls on a green thread. The light is there all along it. Will the bacteria crowd evenly?', reveal: 'No. Two crowds form, in the blue-violet and in the red. A thin green thread lets most green light through, so it makes little oxygen there. Engelmann saw this in 1882.', params: preset({ setup: 'spot', rainbow: true, bright: 100 }) },
+      { title: 'Which oxygen?', ask: 'The oxygen atoms in the water are orange. Will they end up in the sugar, in the oxygen gas, or some in each?', reveal: 'All in the gas. Every breath of oxygen you take was once part of water. Counting atoms could not show this; heavy oxygen did.', params: preset({ setup: 'atoms', tag: 'water' }) },
+      { title: 'The light did nothing. What would?', ask: 'The pore is nearly shut and the Sun has been doubled. If the speed does not change, what is the leaf short of?', reveal: 'Carbon dioxide. Open the pore and watch the sugar meter. Then look at the water meter: that is the price of an open pore.', params: preset({ setup: 'leaf' }) },
+      { title: 'Was van Helmont right?', ask: 'He said the tree came from water alone. Does his weighing prove that?', reveal: 'No. It rules out the soil as the main source. It does not show what the rest was. He never thought to test the air, which touched every leaf. Now weigh the tree dried: about half of it was water, so half is still unexplained.', params: preset({ setup: 'willow' }) },
+      { title: 'One run is not enough', ask: 'B has no carbon dioxide and does not grow. Can you now say “a plant is made from carbon dioxide <b>and</b> water”?', reveal: 'Not yet. You have shown that carbon dioxide is needed. Take away the water next, then the soil, one at a time. Then place your four pegs. “True of every plant” stays at <b>can’t tell</b>: you tested one kind.', params: preset({ setup: 'fair' }) }
+    ],
+    quiz: [
+      { q: 'What goes into a leaf and is turned into sugar and oxygen?', options: ['carbon dioxide and water', 'soil and water', 'oxygen and sunlight', 'light and soil'], answer: 0, why: 'Light gives the energy, but only matter can become matter: carbon dioxide and water.' },
+      { q: 'Light falls on a clear part of a living cell. Is oxygen made there?', options: ['no, only where light falls on a chloroplast', 'yes, light makes oxygen', 'yes, every part of a cell makes it', 'only at night'], answer: 0, why: 'The same light on two places drew one crowd of bacteria, at the green ribbon.' },
+      { q: 'You have 6 carbon dioxide, 5 water and a very bright light. Can you finish one sugar?', options: ['no, hydrogen atoms are missing', 'yes, light fills the gap', 'yes, carbon can stand in for hydrogen', 'no, there is too much water'], answer: 0, why: 'Five waters bring 10 hydrogen atoms and a sugar needs 12. Light cannot make atoms.' },
+      { q: 'A leaf’s pores are nearly shut on a bright day. What would speed it up most?', options: ['opening the pores', 'more light', 'more soil', 'less water'], answer: 0, why: 'It is short of carbon dioxide, so more light changes nothing.' },
+      { q: 'What did van Helmont’s dried soil show?', options: ['the soil lost far too little to build the tree', 'trees are made of soil', 'trees are made of water only', 'soil is never used at all'], answer: 0, why: 'The soil lost about 57 g and the tree gained 74 kg. That rules out soil as the main source; it does not prove “water alone”.' },
+      { q: 'You take away B’s water and its light together, and it does not grow. What have you shown?', options: ['nothing about which one mattered', 'that water is needed', 'that light is needed', 'that soil is not needed'], answer: 0, why: 'Two changes at once: either could be the cause. A fair test changes one thing.' }
+    ],
+    notes: '<p><b>In and out.</b> Leaves take in carbon dioxide and water and give out oxygen and sugar. Light supplies the energy. The grams in equal the grams out.</p>' +
+      '<p><b>Where.</b> Only the green parts, the chloroplasts, do it, and only in light.</p>' +
+      '<p><b>Atoms.</b> 6 CO₂ + 6 H₂O → C₆H₁₂O₆ + 6 O₂. No atom is made or lost; they change partners.</p>' +
+      '<p><b>How fast.</b> What is in shortest supply sets the pace: light, carbon dioxide or warmth.</p>' +
+      '<p><b>What a tree is made of.</b> Mostly carbon dioxide from the air and water. Soil gives a small but needed share: the minerals.</p>' +
+      '<div class="pyq"><em>Misconception to catch</em> “A plant gets its food, and its mass, from the soil.” The soil under a tree that gained 74 kg lost about as much as a matchbox holds. And one house plant cannot freshen a room: it would take about 20 m² of brightly lit leaves to keep up with one resting person.</div>'
+  });
+
+  L.models = L.models || {};
+  L.models['g7c-photosynthesis'] = Object.assign(MODEL, { BASE, PREDICT });
+})(window.InsightLab);
