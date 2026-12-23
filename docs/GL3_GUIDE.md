@@ -81,7 +81,8 @@ predict: { conduction: {                       // one entry per set-up value
   why: S => 'Copper passes energy along 25 times better than steel.' } },
 plain: S => 'energy each second = how well it conducts × thickness × temperature difference ÷ length',
 ```
-The lab waits, asks on the stage, starts on the student's choice (or "Just run it"), and compares
+`now` (optional) says what the student must do before the result can show. Any entry may be a function
+of S. The lab waits, asks above the stage, starts on the student's choice (or "Just run it"), and compares
 the guess with the result when `done`. It asks again on Reset, a new set-up or a "Try this". The
 harness switches it off; look at it with `pageshot.mjs`. `plain` (text, or a function of S) shows the
 relation in words and folds the equation behind "Go deeper".

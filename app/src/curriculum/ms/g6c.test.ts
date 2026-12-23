@@ -146,10 +146,10 @@ describe("6C-3 The Heat Transfer Bench — the models", () => {
     blocksRun: (o: P) => { rows: { TA: number; TB: number; q: number }[]; Tmix: number };
     rodsRun: (o: P) => Record<string, { frames: { x: number }[]; xSteady: number }>;
     tankNew: (o: P) => { T: Float64Array; heat: number }; tankStep: (K: unknown, dt: number) => void;
-    tankStats: (K: unknown) => { top: number; bot: number; umax: number };
+    tankStats: (K: unknown) => { top: number; bot: number; mean: number; umax: number; C: number };
     leslie: (o: P) => { mV: number; M: number };
     contactT: (a: unknown, TA: number, b: unknown, TB: number) => number;
-    iceBlock: (o: P) => { tMelt: number | null };
+    iceBlock: (o: P) => { tMelt: number | null; mIce: number; out: number; air: number; gave: number; rows: { melted: number; Ttop: number }[] };
     mixRun: (o: P) => { Tideal: number; rows: { TH: number; TC: number; lostH: number; gainC: number; toRoom: number }[] };
   };
 
@@ -171,11 +171,28 @@ describe("6C-3 The Heat Transfer Bench — the models", () => {
     expect(ratio / (401 / 16)).toBeLessThan(1.15);
   });
 
-  it("turns the tank over when heated from below, and stratifies it when heated from the top", { timeout: 30000 }, () => {
-    const run = (pos: string) => { const K = M.tankNew({ liq: "water", P: 30, pos }); for (let i = 0; i < 800; i++) M.tankStep(K, 0.1); return M.tankStats(K); };
-    const low = run("left"), top = run("top");
-    expect(low.umax).toBeGreaterThan(2 * top.umax);
-    expect(top.top - top.bot).toBeGreaterThan(0.3);
+  type Tank = { heat: number; lost: number; dye: [number, number][]; ev: { top?: number; loop?: number } };
+  const tank = (o: P, secs: number) => { const K = M.tankNew(o) as unknown as Tank; for (let i = 0; i < secs * 10; i++) M.tankStep(K, 0.1); return { K, s: M.tankStats(K) }; };
+
+  it("turns the tank over when heated from below, and leaves it lying in layers when heated from the top", { timeout: 40000 }, () => {
+    const low = tank({ liq: "water", P: 30, pos: "left" }, 130), top = tank({ liq: "water", P: 30, pos: "top" }, 130);
+    expect(low.K.ev.loop).toBeGreaterThan(40);
+    expect(top.K.ev.loop).toBeUndefined();
+    expect(top.s.top - top.s.bot).toBeGreaterThan(1);
+    expect(Math.min(...top.K.dye.map((d) => d[1]))).toBeGreaterThan(0.12);
+  });
+
+  it("keeps the tank's energy: warmer by exactly what the heater gave less what the surface lost", { timeout: 40000 }, () => {
+    for (const o of [{ liq: "water", P: 60, pos: "centre" }, { liq: "glycerol", P: 30, pos: "left" }]) {
+      const { K, s } = tank(o, 150);
+      expect((s.mean - 20) / ((K.heat - K.lost) / s.C)).toBeCloseTo(1, 4);
+    }
+  });
+
+  it("moves syrupy glycerol more slowly than water", { timeout: 40000 }, () => {
+    const w = tank({ liq: "water", P: 30, pos: "left" }, 110), g = tank({ liq: "glycerol", P: 30, pos: "left" }, 110);
+    expect(g.s.umax).toBeLessThan(0.65 * w.s.umax);
+    expect(g.K.ev.loop).toBeUndefined();
   });
 
   it("gives Leslie's cube at 90 °C the readings in the ratio of ε: black 5.73 mV, white 5.49, polished 0.30", () => {
@@ -188,9 +205,20 @@ describe("6C-3 The Heat Transfer Bench — the models", () => {
   it("lowers skin to 20.6 °C on aluminium and 30.2 °C on wood, and melts ice far faster on aluminium than acrylic", () => {
     expect(M.contactT(M.MAT.skin, 33, M.MAT.alu, 20)).toBeCloseTo(20.6, 1);
     expect(M.contactT(M.MAT.skin, 33, M.MAT.wood, 20)).toBeCloseTo(30.2, 1);
-    const a = M.iceBlock({ mat: "alu", Troom: 20, tEnd: 3000 }).tMelt as number, b = M.iceBlock({ mat: "acrylic", Troom: 20, tEnd: 3000 }).tMelt as number;
-    expect(a).toBeGreaterThan(60); expect(a).toBeLessThan(150);
-    expect(b / a).toBeGreaterThan(10);
+    const melt = (mat: string) => M.iceBlock({ mat, Troom: 20, tEnd: 1200 });
+    const a = melt("alu"), st = melt("steel"), ac = melt("acrylic");
+    expect(a.tMelt).toBeGreaterThan(60); expect(a.tMelt).toBeLessThan(150);
+    expect((st.tMelt as number) / (a.tMelt as number)).toBeGreaterThan(2);
+    expect(ac.tMelt).toBeNull();
+    expect(ac.rows[ac.rows.length - 1].melted / ac.mIce).toBeLessThan(0.3);
+  });
+
+  it("keeps the block's energy, and never melts less than nothing or more than the cube", () => {
+    for (const mat of ["copper", "steel", "wood"]) for (const Troom of [5, 32]) {
+      const r = M.iceBlock({ mat, Troom, tEnd: 1200 });
+      expect(Math.abs(r.out - r.air - r.gave)).toBeLessThan(0.01 * r.out);
+      r.rows.forEach((q) => { expect(q.melted).toBeGreaterThanOrEqual(0); expect(q.melted).toBeLessThanOrEqual(r.mIce); expect(q.Ttop).toBeLessThanOrEqual(Troom + 1e-9); });
+    }
   });
 
   it("mixes 100 g at 80 °C with 100 g at 20 °C to 50.2 °C, and balances the ledger: lost = gained + leaked", () => {

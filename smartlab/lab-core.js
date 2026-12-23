@@ -1248,7 +1248,8 @@ window.InsightLab = (function () {
     sp.appendChild(stageBox);
     R.nodes.key = el('div', 'stage-key'); R.nodes.key.hidden = true; sp.appendChild(R.nodes.key); R.keyText = '';
     if (def.stageHint) {
-      const hint = el('div', 'stage-hint', def.stageHint); stageBox.appendChild(hint);
+      const live = typeof def.stageHint === 'function', hint = el('div', 'stage-hint', live ? def.stageHint(R.S) : def.stageHint); stageBox.appendChild(hint);
+      if (live) R.liveTitles.push({ node: hint, fn: def.stageHint });
       // it has done its job once the student takes hold of the stage
       stageBox.addEventListener('pointerdown', () => hint.classList.add('done'), { once: true });
     }
@@ -1472,10 +1473,10 @@ window.InsightLab = (function () {
     if (R.nodes.playBtn) R.nodes.playBtn.innerHTML = on ? '❚❚ Pause' : '▶ Play';
   }
   function askNow() {
-    const def = R.def, host = R.nodes.ask; if (!host) return;
+    const def = R.def, host = R.nodes.ask, held = R.ask && R.ask.state === 'ask'; if (!host) return;
     const key = setupOption(def) ? String(R.S.p.setup) : '', P = def.predict[key] || (def.predict.ask ? def.predict : null);
     R.ask = P && !window.__NO_ASK ? { key, P, state: 'ask', guess: null } : { key, P: null, state: 'off' };
-    if (R.ask.P) showPlaying(false); else showPlaying(def.autoplay !== false);
+    if (R.ask.P) showPlaying(false); else if (held) showPlaying(def.autoplay !== false);   // a pause the student chose stays
     drawAsk();
   }
   function showPlaying(on) { R.playing = on; if (R.nodes.playBtn) R.nodes.playBtn.innerHTML = on ? '❚❚ Pause' : '▶ Play'; }
@@ -1488,7 +1489,7 @@ window.InsightLab = (function () {
       const row = el('div', 'ask-row');
       opts.forEach(o => row.appendChild(miniBtn(o.label, () => { A.guess = o.v; A.state = 'run'; showPlaying(true); drawAsk(); }, 'ask-opt')));
       row.appendChild(miniBtn('Just run it', () => setPlaying(true), 'ask-skip')); host.appendChild(row);
-    } else if (A.state === 'run') host.appendChild(el('p', 'ask-q', 'You predicted <b>' + name(A.guess) + '</b>. Watch what happens.'));
+    } else if (A.state === 'run') host.appendChild(el('p', 'ask-q', 'You predicted <b>' + name(A.guess) + '</b>. ' + (val(A.P.now) || 'Watch what happens.')));
     else {
       const right = val(A.P.answer), ok = right === A.guess; host.dataset.ok = ok ? '1' : '0';
       host.appendChild(el('p', 'ask-q', (ok ? '<b>✓ Your prediction held: ' + name(right) + '.</b> ' : '<b>You predicted ' + name(A.guess) + '. The lab shows: ' + name(right) + '.</b> ') + (val(A.P.why) || '')));
