@@ -618,7 +618,7 @@
     const hold = HELD.includes(p.setup), hrs = hold ? 1e-6 : dt * p.clock;      // the school and the dive are looked at under one steady noon light
     const h0 = S.hours;
     MODEL.advance(S.tank, p.setup === 'sealed' ? 1e-6 : hrs, S.hours);
-    if (S.twin) { MODEL.advance(S.twin, hrs, S.hours); if (aloneOut(S)) { const g = S.gap || (S.gap = { from: S.hours, o2: 0, tan: 0, T: 0 }), a = S.tank.y, b = S.twin.y; if (a[O2] - b[O2] < g.o2) { g.o2 = a[O2] - b[O2]; g.o2At = S.hours; } g.tan = Math.max(g.tan, (a[TAN] - b[TAN]) * MW_NH3 / MW_N); g.T = Math.min(g.T, a[TW] - b[TW]); } else S.gap = null; }
+    if (S.twin) { MODEL.advance(S.twin, hrs, S.hours); if (aloneOut(S)) { const g = S.gap || (S.gap = { from: S.hours, ta: S.ta, o2: 0, tan: 0, T: 0 }), a = S.tank.y, b = S.twin.y; if (a[O2] - b[O2] < g.o2) { g.o2 = a[O2] - b[O2]; g.o2At = S.hours; } g.tan = Math.max(g.tan, (a[TAN] - b[TAN]) * MW_NH3 / MW_N); g.T = Math.min(g.T, a[TW] - b[TW]); } else S.gap = null; }
     if (p.setup === 'sealed') { MODEL.advance(S.sphere, hrs, S.hours); MODEL.advance(S.dark, hrs, S.hours); MODEL.advance(S.openJar, hrs, S.hours); }
     S.hours += hrs;
     // evaporation takes water; the weekly change tops it back up
@@ -823,15 +823,15 @@
   /* the counter in one line: the two flows that matter most to the question */
   function tallySay(S) { if (S.p.question === 'dawn' && S.tally) return 'the living parts used ' + fmtN(S.tally.use) + ' mg of O₂, ' + fmtN(got(S, 'O₂', 'inn')) + ' mg came in'; const L = []; KEYFLOW[S.p.question].forEach(q => { const e = S.tally && S.tally.sum[q]; if (!e || L.length > 1) return; if (e.inn > 1e-3) L.push(q + ' in ' + fmtN(e.inn) + ' ' + e.unit); if (e.out > 1e-3 && L.length < 2) L.push(q + ' out ' + fmtN(e.out) + ' ' + e.unit); }); return L.join(', '); }
   const PREDICT = {
-    unplug: { about: S => S.cut ? 'cut' : S.p.test, ask: S => S.cut ? 'It is ' + clockStr(S.p.start).text.slice(-5) + ' and the power has failed. The room is at ' + S.p.roomT + ' °C, and nothing stirs the water. How will the ' + S.p.fish + ' fish be by the next morning?' : 'Suppose you pull out only the plug of ' + PLUG_NAME[S.p.test] + ' and leave it out for a whole day. What will change most in this tank?',
-      options: S => S.cut ? [{ v: 'safe', label: 'Fine: the plants give them oxygen' }, { v: 'gasp', label: 'Gasping for oxygen' }] : [{ v: 'o2', label: 'The water runs lower on oxygen' }, { v: 'nh3', label: 'Ammonia builds up' }, { v: 'cold', label: 'The water gets colder' }, { v: 'none', label: 'Nothing changes much' }],
-      answer: S => S.cut ? (S.low < 3 ? 'gasp' : 'safe') : biggest(S), done: S => S.cut ? S.hours - S.t0h >= 11 : aloneOut(S) && S.gap && S.hours - S.gap.from >= 24,
-      now: S => S.cut ? 'One hour passes each second. Watch the fish as the night goes on.' : 'Pull out only the plug of ' + PLUG_NAME[S.p.test] + ' and leave it out for a day: 24 seconds here. The screen on the bench compares this tank with a twin that keeps every plug in.',
-      why: S => { if (S.cut) return S.low < 3 ? 'In the dark plants use oxygen too, and the still surface lets in very little. It fell to ' + S.low.toFixed(1) + ' mg/L.' + lost(S) : 'Enough oxygen came in through the surface: it never fell below ' + S.low.toFixed(1) + ' mg/L.';
+    unplug: { about: S => (S.cut ? 'cut' : S.p.test) + '|' + ['roomT', 'setT', 'lampW', 'photo', 'plants', 'fish', 'food', 'media', 'kh', 'change', 'start'].map(k => S.p[k]).join('|'), ask: S => S.cut ? 'It is ' + clockStr(S.p.start).text.slice(-5) + ' and the power has failed. The room is at ' + S.p.roomT + ' °C, and nothing stirs the water. ' + (S.p.fish < 1 ? 'No fish live here. How much oxygen will the water hold by the next morning?' : 'How will the ' + S.p.fish + ' fish be by the next morning?') : 'Suppose you pull out only the plug of ' + PLUG_NAME[S.p.test] + ' and leave it out for a whole day. What will change most in this tank?',
+      options: S => S.cut ? [{ v: 'safe', label: S.p.fish < 1 ? 'Enough for fish' : 'Fine' }, { v: 'gasp', label: S.p.fish < 1 ? 'Too little for fish' : 'Gasping for oxygen' }].concat(S.p.fish < 1 ? [] : [{ v: 'dead', label: 'Some of them dead' }]) : [{ v: 'o2', label: 'The water runs lower on oxygen' }, { v: 'nh3', label: 'Ammonia builds up' }, { v: 'cold', label: 'The water gets colder' }, { v: 'none', label: 'Nothing changes much' }],
+      answer: S => S.cut ? (lost(S) ? 'dead' : S.low < 3 ? 'gasp' : 'safe') : biggest(S), done: S => S.cut ? S.hours - S.t0h >= 11 : aloneOut(S) && S.gap && S.hours - S.gap.from >= 24 && S.ta - S.gap.ta >= 6,
+      now: S => S.cut ? 'One hour passes each second. Watch the fish as the night goes on.' : 'Pull out only the plug of ' + PLUG_NAME[S.p.test] + ' and leave it out for a day: about ' + Math.max(6, Math.round(24 / S.p.clock)) + ' seconds here. The screen on the bench compares this tank with a twin that keeps every plug in.',
+      why: S => { if (S.cut) { const n = S.night, by = [['the plants', n.plants], ['the bacteria and rotting bits', n.rot], ['the fish', n.fish]].filter(q => q[1] > 1).sort((a, b) => b[1] - a[1]).map(q => q[0] + ' ' + q[1].toFixed(0)).join(', '); return 'Through the night the living parts used ' + n.use.toFixed(0) + ' mg of oxygen (' + by + '), and ' + n.air.toFixed(0) + ' mg came in through the surface' + (S.p.pump || S.p.filter ? ', stirred again by ' + (S.p.pump ? 'the air pump' : 'the filter') : '') + '. At its lowest the water held ' + S.low.toFixed(1) + ' mg/L.' + lost(S); }
         const w = biggest(S), y = S.tank.y, d = S.gap; return (w === 'none' ? 'After a day the tank still matches its twin: O₂, ammonia and warmth are all close. ' + (S.p.media === 'new' && S.p.test === 'filter' ? 'The twin’s filter is brand new too, so neither has bacteria yet to clean the water.' : 'Try another plug, or a harder day.') : (w === 'nh3' ? 'After a day it has ' + (y[TAN] * MW_NH3 / MW_N).toFixed(2) + ' mg/L of ammonia; the twin tank has ' + (S.twin.y[TAN] * MW_NH3 / MW_N).toFixed(2) + '. ' : w === 'cold' ? 'It ended ' + Math.abs(y[TW] - S.twin.y[TW]).toFixed(1) + ' °C colder than the twin tank. ' : 'At worst, ' + partOfDay(d.o2At) + ', it had ' + Math.abs(d.o2).toFixed(1) + ' mg/L less oxygen than the twin tank. ') + ((WHY[S.p.test] || {})[w] || '')) + lost(S); } },
     zoom: { ask: 'One neon tetra takes in about 0.18 mg of oxygen an hour. One cell in its gill is 2,000 times shorter than the fish. How much of that oxygen does this one cell use?', options: [{ v: 'none', label: 'None: only whole animals breathe' }, { v: 'k', label: 'About a thousandth' }, { v: 'm', label: 'About a millionth' }, { v: 'far', label: 'Far less than a millionth' }],
       answer: S => { const q = levelInfo(S, 'cell').o2 / levelInfo(S, 'fish').o2; return !(q > 0) ? 'none' : q > 1e-4 ? 'k' : q > 1e-7 ? 'm' : 'far'; }, done: S => ['cell', 'mito'].includes(S.p.level), now: 'Tap the gold ring to dive into a fish, then a gill, then a cell. Read the oxygen at each stop.', why: S => 'It uses about ' + o2Say(levelInfo(S, 'cell').o2) + ', one part in ' + Math.round(levelInfo(S, 'fish').o2 / levelInfo(S, 'cell').o2 / 1e6).toLocaleString('en') + ' million. The fish is 2,000 times longer, and also far taller and wider, so it holds that many cells. The cell is a system too: it has parts, and things go in and out.' },
-    shoal: { ask: 'One fish is tagged. If you take it out with the net, what will the others do?', options: [{ v: 'lost', label: 'Scatter: they lost their leader' }, { v: 'on', label: 'Swim on together' }, { v: 'was', label: 'Be scattered, with it or without it' }],
+    shoal: { about: S => ['leader', 'align', 'cohere', 'sepCm', 'noise', 'fish'].map(k => S.p[k]).join('|'), ask: 'One fish is tagged. If you take it out with the net, what will the others do?', options: [{ v: 'lost', label: 'Scatter: they lost their leader' }, { v: 'on', label: 'Swim on together' }, { v: 'was', label: 'Be scattered, with it or without it' }],
       answer: S => { return together(S.order || { phi: 0 }) ? 'on' : S.p.leader ? 'lost' : 'was'; }, done: S => S.p.removeTag && S.fish.length >= 6 && S.ta - (S.tagOut || 0) > 12 && (!S.p.leader || !together(S.order) || S.ta - (S.tagOut || 0) > 60),
       now: S => S.fish.length < 6 ? 'There are too few fish here to make a school. Add some more first.' : 'Drag the net through the school until you catch the tagged fish, or use the switch.',
       why: S => { const w = PREDICT.shoal.answer(S); return w === 'on' && S.p.leader ? 'The leader is gone, but by chance they still swim the same way. Nothing holds them together now.' : w === 'lost' ? 'These fish were told to follow one leader, so without it they had nothing to follow.' : w === 'was' && S.p.align < 0.3 ? 'No fish turns the way its neighbours turn now, so no school can form. That small rule was what made the school, not a leader.' : w === 'was' ? 'Their own random turning scatters them. No fish was leading, so taking one out changed nothing.' : 'Each fish only watches the fish next to it. The order comes from all of them together, so the school does not need any one fish.'; } },
@@ -842,7 +842,7 @@
     sealed: { about: S => S.p.window + '|' + S.p.shrimp + '|' + S.p.roomT, ask: S => S.p.shrimp < 1 ? 'There are no shrimp in these globes. After two months, which globe will hold less carbon than it started with?' : 'The room is at ' + S.p.roomT + ' °C. One globe is open to the air. Two are melted shut: one stands in the window with the blind ' + (S.p.window / 4).toFixed(0) + ' % open, one in a dark cupboard. After two months, where will shrimp still be alive?',
       options: S => S.p.shrimp < 1 ? [{ v: 'open', label: 'The open one' }, { v: 'win', label: 'The sealed one in the window' }, { v: 'dark', label: 'The sealed one in the cupboard' }] : [{ v: 'only', label: 'Only in the open globe' }, { v: 'light', label: 'In both globes at the window' }, { v: 'seal', label: 'Only in the sealed globe at the window' }, { v: 'all', label: 'In all three' }, { v: 'none', label: 'In none of them' }],
       answer: S => { if (S.p.shrimp < 1) return 'open'; const [o, w, d] = [S.openJar, S.sphere, S.dark].map(v => Math.round(v.y[NF]) > 0); return o && w && d ? 'all' : o && w ? 'light' : o ? 'only' : w ? 'seal' : 'none'; }, done: S => S.hours - S.t0h >= 1460, now: 'Three days pass each second. Watch the shrimp, the algae and the carbon.',
-      why: S => { const w = PREDICT.sealed.answer(S), d = MODEL.carbon(S.openJar) - S.c0.open, c = 'No atom crossed the sealed glass; the open globe ' + (d < 0 ? 'lost ' : 'gained ') + Math.abs(d).toFixed(0) + ' mg of carbon.'; return S.p.shrimp < 1 ? c : (w === 'light' ? 'A sealed world does not need air from outside. It needs light: the algae turn it into food and oxygen. In the cupboard there was none. ' : w === 'seal' ? 'The open globe lost carbon to the air, so its algae ran out and its shrimp starved. The sealed one kept every atom, and used them again. ' : w === 'none' ? (S.p.roomT > 30 ? 'The globes stood in a room at ' + S.p.roomT + ' °C, and that is too hot for shrimp, whatever the light. ' : S.p.roomT < 17 ? 'The globes stood in a room at ' + S.p.roomT + ' °C, and that is too cold for shrimp, whatever the light. ' : S.p.window < 40 ? 'With the blind almost shut hardly any light came in, so the algae made no food. Light is what a sealed world still needs from outside. ' : 'There were more shrimp than the algae could feed. ') : w === 'only' ? 'The sealed globe ran short first. ' : '') + c; } },
+      why: S => { const w = PREDICT.sealed.answer(S), d = MODEL.carbon(S.openJar) - S.c0.open, c = 'No atom crossed the sealed glass; the open globe ' + (d < 0 ? 'lost ' : 'gained ') + Math.abs(d).toFixed(0) + ' mg of carbon.'; return S.p.shrimp < 1 ? c : (w === 'light' ? 'A sealed world does not need air from outside. It needs light: the algae turn it into food and oxygen. In the cupboard there was none. ' : w === 'seal' ? 'The open globe lost carbon to the air, so its algae ran out and its shrimp starved. ' + (S.p.roomT > 26 ? 'In a warm room everything breathes faster, so it ran out sooner. ' : '') + 'The sealed one kept every atom, and used them again. ' : w === 'none' ? (S.p.roomT > 30 ? 'The globes stood in a room at ' + S.p.roomT + ' °C, and that is too hot for shrimp, whatever the light. ' : S.p.roomT < 17 ? 'The globes stood in a room at ' + S.p.roomT + ' °C, and that is too cold for shrimp, whatever the light. ' : S.p.window < 40 ? 'With the blind almost shut hardly any light came in, so the algae made no food. Light is what a sealed world still needs from outside. ' : 'There were more shrimp than the algae could feed. ') : w === 'only' ? 'The sealed globe ran short first. ' : '') + c; } },
     trace: { about: S => S.p.tracer + (S.p.tracer === 'carbon' && S.p.plants < 1 ? 'bare' : ''), ask: S => S.p.tracer === 'carbon' ? 'These carbon atoms start in a pinch of fish food. ' + (S.p.plants < 1 ? 'This tank has no plants. ' : '') + 'Will any of them come back to a place they have already left?' : 'These joules of light enter the tank. Will any that leave as heat come back?', options: [{ v: 'yes', label: 'Yes, round again' }, { v: 'no', label: 'No, one way only' }],
       answer: S => S.p.tracer === 'carbon' && backAgain(S) > 0 ? 'yes' : 'no',
       // "no" is only ever said when it is true: every atom has left the tank, or nothing here can take carbon back in
@@ -855,7 +855,7 @@
     P.done = S => !!hold(S); P.answer = S => { const h = hold(S); return h ? h.v : val(raw.answer, S); }; P.why = S => { const h = hold(S); return h ? h.why : val(raw.why, S); };
   });
   const PLAIN = {
-    unplug: S => 'oxygen gained each hour = what plants and algae make + what the air gives − what every living part uses. Now: <b>' + S.tank.flux.o2make.toFixed(0) + '</b> ' + (S.tank.flux.exO2 >= 0 ? '+ ' : '− ') + '<b>' + Math.abs(S.tank.flux.exO2).toFixed(0) + '</b> − <b>' + S.tank.flux.o2use.toFixed(0) + '</b> mg.',
+    unplug: S => S.cut || S.p.test === 'pump' || S.p.test === 'lamp' ? 'oxygen gained each hour = what plants and algae make + what the air gives − what every living part uses. Now: <b>' + S.tank.flux.o2make.toFixed(0) + '</b> ' + (S.tank.flux.exO2 >= 0 ? '+ ' : '− ') + '<b>' + Math.abs(S.tank.flux.exO2).toFixed(0) + '</b> − <b>' + S.tank.flux.o2use.toFixed(0) + '</b> mg.' : S.p.test === 'filter' ? 'Every part of a system leans on other parts. Fish give off ammonia, the filter’s bacteria change it, plants take some up. Take one part away and what it used to do stops, so something else builds up.' : 'The water loses heat to the room all day. The heater gives back just as much. Without it the water cools until it is nearly as cold as the room.',
     zoom: 'Every level is made of the parts one level down, and does what those parts do together. Living parts take in oxygen and give off carbon dioxide. On the whole planet plants turn it round again, so almost no matter leaves; only light comes in and heat goes out.',
     shoal: 'Each fish follows three small rules: keep your distance, turn the way your neighbours turn, stay near them. The school is what those rules add up to.',
     boundary: 'what builds up inside = what comes in − what goes out + what is made inside. The boundary is a line you choose. Draw it where it helps your question.',
@@ -983,7 +983,7 @@
       if (S.camFor !== p.setup && p.clock === 1 && FAST[p.setup]) p.clock = FAST[p.setup];      // opened by its link, a slow experiment still runs at its own pace
       // each set-up has its own home view; the camera keeps the student's orbit until the set-up changes
       if (!S.cam || S.camFor !== p.setup) { S.cam = Camera({ theta: -1.5708, phi: 0.2, dist: 1.4, target: [0, 0, 0.2], fov: 0.40 }); S.cam.minDist = 0.12; S.cam.maxDist = 8; S.camFor = p.setup; }
-      S.off = {}; S.res = null; S.cut = p.setup === 'unplug' && PLUGS.every(k => !p[k]); S.low = 99; S.phiWas = null; S.qWas = p.question; S.b0 = p.bound; S.bMoved = false; S.sunIn = 0; S.net = null; S.tagOut = null; S.pull = null; S.drop = { x: -0.02, z: 0.385 }; S.dragOn = false; S.dragAcc = 0; S.gl = null; S.bvAt = null; S.bv = p.bound; S.zIn = null; S.zWas = null; S.zBeen = {}; S.railY = null;
+      S.off = {}; S.res = null; S.cut = p.setup === 'unplug' && PLUGS.every(k => !p[k]); S.low = 99; S.night = { use: 0, air: 0, plants: 0, fish: 0, rot: 0 }; S.phiWas = null; S.qWas = p.question; S.b0 = p.bound; S.bMoved = false; S.sunIn = 0; S.net = null; S.tagOut = null; S.pull = null; S.drop = { x: -0.02, z: 0.385 }; S.dragOn = false; S.dragAcc = 0; S.gl = null; S.bvAt = null; S.bv = p.bound; S.zIn = null; S.zWas = null; S.zBeen = {}; S.railY = null;
       S.seed = 20260925;
       S.hist = []; S.vref = [MEDIA.mature, MEDIA.mature];
       S.tank = MODEL.vessel(tankCfg(p));
@@ -1030,11 +1030,11 @@
     step(S, dt) {
       tick(S, dt);
       const p = S.p;
-      if (p.setup === 'unplug') landStep(S, 4);
+      if (p.setup === 'unplug' && S.cut) landStep(S, 4);
       if (p.removeTag && S.tagOut == null) { S.tagOut = S.ta; const H = (S.oHist || []).slice(-10); S.phiWas = H.length > 4 ? H.reduce((a, h) => a + h.phi, 0) / H.length : null; } else if (!p.removeTag) S.tagOut = null;
       PLUGS.forEach(k => { if (p[k]) delete S.off[k]; else if (!S.off[k]) S.off[k] = { tan: S.tank.y[TAN], T: S.tank.y[TW] }; });
       if (p.question !== S.qWas) { S.qWas = p.question; S.b0 = p.bound; S.bMoved = false; } if (p.bound !== S.b0) S.bMoved = true;
-      S.low = Math.min(S.low, S.tank.y[O2]);
+      S.low = Math.min(S.low, S.tank.y[O2]); if (S.cut) { const f = S.tank.flux, h = dt * p.clock, n = S.night; n.use += f.o2use * h; n.air += Math.max(0, f.exO2) * h; n.plants += f.Rp * h; n.fish += f.Rf * h; n.rot += Math.max(0, f.o2use - f.Rp - f.Rf) * h; }
       S.wAvg += (wattsIn(S) - S.wAvg) * (1 - Math.exp(-dt * p.clock / 1.5)); S.roomUp += (S.wAvg / ROOM_UA - S.roomUp) * (1 - Math.exp(-dt * p.clock / ROOM_LAG));
       if (p.setup === 'boundary') tallyStep(S, dt * p.clock);
       if (S.sphere) S.sunIn += (S.sphere.flux.lightW - S.sunIn) * (1 - Math.exp(-dt * p.clock / (1 + 47 * fastOf(S))));
@@ -1062,7 +1062,7 @@
         hover(S, x) { return (S.p.setup === 'unplug' || S.p.setup === 'boundary' || S.p.setup === 'zoom') ? historyHover(S, x) : null; } },
       { title: S => titleTwo(S),
         draw(S, g) { plotTwo(S, g); },
-        hover(S, x) { return S.p.setup === 'unplug' ? landHover(S, x) : null; } }
+        hover(S, x) { return S.p.setup === 'unplug' && S.cut ? landHover(S, x) : null; } }
     ],
 
     predict: PREDICT,
@@ -1105,20 +1105,34 @@
         measure: S => 24 * S.tank.flux.Rf / Math.max(1, S.tank.flux.alive),
         working: 'A small tropical fish uses about 0.45 mg of O₂ per gram of body each hour at 25 °C; a neon weighs 0.4 g, so ' +
           '0.45 × 0.4 ≈ 0.18 mg/h. Warm the water and it rises (roughly doubling per 10 °C) — the boundary is the same, the flow is not. In a day that is 24 × 0.18 ≈ <b>4.3 mg</b>.' },
+      { source: 'NGSS · systems inside systems',
+        q: 'One gill cell uses about 2.3 million molecules of O₂ each second. It holds about 300 mitochondria, and they do nearly all of that work. About how many molecules does one mitochondrion use each second?',
+        params: preset({ setup: 'zoom', level: 'cell' }),
+        predict: { label: 'molecules a second', unit: '', tol: 0.1 },
+        measure: S => levelInfo(S, 'mito').o2 / 1000 / MW_O2 * 6.02214e23 / 3600,
+        working: 'Share the cell’s oxygen between its parts: 2,300,000 ÷ 300 ≈ <b>7,700</b> molecules each second. Every level does its small share of the same job, ' +
+          'and all the small shares together are the fish breathing.' },
+      { source: 'NGSS MS-LS2-3 · tracing matter',
+        q: 'The bodies of all 20 fish together hold about 890 mg of carbon. They breathe out about 1.4 mg of it each hour, and food puts the same amount back. How many days does a carbon atom stay in a fish, on average?',
+        params: preset({ setup: 'trace', tracer: 'carbon', clock: 24 }),
+        predict: { label: 'days', unit: 'days', tol: 0.12 },
+        measure: S => S.tank.y[FC] / S.tank.flux.resF / 24,
+        working: 'Divide what is stored by what leaves each hour: 890 ÷ 1.4 ≈ 636 hours, and 636 ÷ 24 ≈ <b>26.5 days</b>. The fish look the same all month, yet their atoms are ' +
+          'swapped for new ones. The body is a place that matter passes through.' },
       { source: 'NGSS · emergent properties',
         q: 'With the shoal rules at their starting values, the school’s order is close to 1. Raise the random turning to 3.0. What will the order be?',
         params: preset({ setup: 'shoal', noise: 3.0 }),
         predict: { label: 'order', unit: '', tol: 0.25 },
         measure: S => blindOrder(S.p, 3.0, S.stems),
         working: 'Order falls as each fish’s own random turning grows against the pull of its neighbours — but not steadily. It holds ' +
-          'near 0.9 up to a noise of about 2, then collapses: at 3.0 the school is only loosely aligned, and a little more breaks it up. ' +
+          'near 0.9 up to a random turning of about 2, then collapses: at 3.0 the school is only loosely aligned, and a little more breaks it up. ' +
           'No fish measures the order or aims for it: the order belongs to the group, which is what emergent means. The runs average <b>0.59</b>.' }
     ],
 
     walkthrough: [
       { title: '1 · The parts, and what joins them',
-        body: 'Every part of this tank is doing something to every other part. The web shows each interaction as an arrow whose ' +
-              'width is the flow the model is computing now.',
+        body: 'Every part of this tank is doing something to every other part. This step draws every interaction as an arrow, ' +
+              'and the thicker the arrow the bigger the flow. The switch is “Show every flow between the parts”.',
         ask: 'Which part makes the oxygen the fish breathe?',
         reveal: '<b>Two parts do.</b> The plants make it in the light, and the surface takes it in from the air — faster when the pump ' +
                 'and filter stir it. Watch the arrow at the surface turn round soon after the lamp comes on, when the plants overfill the water.',
@@ -1282,12 +1296,14 @@
       ph: [['ph', '#A98BFF', 'pH']],
       heat: [['T', '#FF9A5A', 'water']]
     }[p.graph];
+    if (p.setup === 'unplug' && p.graph === 'nitrogen') { series.pop(); if (p.media === 'mature') series.pop(); }      // nitrate is a hundred times more, and would flatten the finding
     if (S.twin && outOf(S).length && p.graph !== 'ph') series.push([{ o2: 'o2w', nitrogen: 'tanw', heat: 'Tw' }[p.graph], '#C9D3E6', 'twin tank, every plug in']);
     let lo = Infinity, hi = -Infinity;
     const vis = H.filter(h => h.t >= tS);
     vis.forEach(h => series.forEach(([k]) => { lo = Math.min(lo, h[k]); hi = Math.max(hi, h[k]); }));
     if (p.graph === 'heat') { lo = Math.min(lo, p.setT, p.roomT); hi = Math.max(hi, p.setT, p.roomT); }
     if (p.graph === 'o2' || p.graph === 'nitrogen') lo = 0;
+    if (p.setup === 'unplug' && p.graph === 'nitrogen') hi = Math.max(hi, 0.5);
     const pad = (hi - lo) * 0.12 || 0.5;
     const items = series.map(([k, col, name]) => ({ c: col, label: name, dash: k === 'sat' ? [5, 4] : k.endsWith('w') ? [2, 3] : null }));
     items.push({ c: 'rgba(22,30,52,1)', edge: 'rgba(120,140,190,.45)', label: 'lamp off', box: true });
@@ -1305,6 +1321,7 @@
         if (b > a) { g.ctx.fillStyle = 'rgba(10,16,30,.55)'; g.ctx.fillRect(P.X(a), P.y1, P.X(b) - P.X(a), P.y0 - P.y1); }
       }
       if (p.graph === 'o2') { level(P, 2.5, g.alpha(th.crit, .55), [4, 3]); level(P, 1.3, g.alpha(th.crit, .9), [2, 2]); }
+      if (p.setup === 'unplug' && p.graph === 'nitrogen') level(P, HARM, g.alpha(th.crit, .7), [4, 3]);
       if (p.graph === 'heat') { level(P, p.setT, g.alpha(th.accent, .6), [4, 3]); level(P, p.roomT, g.alpha(th['text-3'], .7), [2, 3]); }
       if (tS < t0h) P.vline(X(t0h), g.alpha(th['text-2'], .55), [2, 3]);
       series.forEach(([k, col], i) => P.line(vis.map(h => [X(h.t), h[k]]), col, i === 0 ? 2 : 1.5, k === 'sat' ? [5, 4] : k.endsWith('w') ? [2, 3] : null));
@@ -1315,6 +1332,7 @@
       ctx.fillStyle = th.crit; ctx.textAlign = 'right';
       ctx.fillText('fish gasp below 2.5', P.x1 - 4, P.Y(2.5) - 3); ctx.fillText('and die below 1.3', P.x1 - 4, P.Y(1.3) - 3);
     }
+    if (p.setup === 'unplug' && p.graph === 'nitrogen') { ctx.fillStyle = th.crit; ctx.textAlign = 'left'; ctx.fillText('ammonia harms fish above ' + HARM, P.x0 + 6, P.Y(HARM) - 3); }
     if (p.graph === 'heat') {
       ctx.textAlign = 'right';
       ctx.fillStyle = th.accent; ctx.fillText('thermostat ' + p.setT.toFixed(0) + ' °C', P.x1 - 4, P.Y(p.setT) - 3);
@@ -1333,6 +1351,13 @@
     return [{ label: 'time', value: clockStr(b.t).text }, { label: 'O₂', value: b.o2.toFixed(2) + ' mg/L', color: '#3DD6F5' },
             { label: 'pH', value: b.ph.toFixed(2) }, { label: 'NH₃/NH₄⁺', value: b.tan.toFixed(2) + ' mg/L' },
             { label: 'NO₂⁻', value: b.no2.toFixed(2) + ' mg/L' }, { label: 'T', value: b.T.toFixed(1) + ' °C' }];
+  }
+  /* the evidence for "what changed most": each gap from the twin, measured in the smallest step a class kit can show */
+  function gapPlot(S, g) {
+    const th = g.theme, d = S.gap || { o2: 0, tan: 0, T: 0 }, R = [['less O₂', -d.o2, GAPS.o2, 'mg/L', '#3DD6F5'], ['more ammonia', d.tan, GAPS.tan, 'mg/L', '#9ED86A'], ['colder water', -d.T, GAPS.T, '°C', '#FF9A5A']], top = Math.max(3, ...R.map(q => q[1] / q[2])) * 1.2;
+    const P = g.Plot({ xmin: -0.6, xmax: 2.6, ymin: 0, ymax: top, xlabel: '', ylabel: 'gap, in the smallest steps a class kit shows', xticks: [], yfmt: v => v.toFixed(0), pad: { b: 40 } }).frame(), c = g.ctx;
+    P.clip(() => { R.forEach((q, i) => P.bar(i, Math.max(0, q[1] / q[2]), 0.32, 0, g.alpha(q[4], 0.8))); level(P, 1, g.alpha(th['text-2'], .7), [4, 3]); });
+    c.save(); c.font = '500 10.5px "IBM Plex Mono",monospace'; c.textAlign = 'center'; c.textBaseline = 'top'; R.forEach((q, i) => { c.fillStyle = th['text-2']; c.fillText(q[0], P.X(i), P.y0 + 6); c.fillStyle = th['text-3']; c.fillText(q[1] > 0.004 ? 'by ' + q[1].toFixed(q[3] === '°C' ? 1 : 2) + ' ' + q[3] : 'no', P.X(i), P.y0 + 20); }); c.fillStyle = th['text-3']; c.textAlign = 'left'; c.textBaseline = 'bottom'; c.fillText('below this line a class kit sees no difference', P.x0 + 6, P.Y(1) - 3); c.restore();
   }
   function landPlot(S, g) {
     const th = g.theme, L2 = S.land, p = S.p;
@@ -1382,7 +1407,7 @@
       ...(p.graph !== 'nitrogen' ? [] : [{ label: 'Nitrite', value: n2.toFixed(2), unit: 'mg/L', flag: n2 > 5 ? 'crit' : n2 > 0.5 ? 'warn' : 'ok' },
       { label: 'Nitrate', value: n3.toFixed(1), unit: 'mg/L', flag: n3 > 80 ? 'warn' : '' }]), ...(p.graph !== 'ph' ? [] : [{ label: 'pH', value: f.pH.toFixed(2), hint: f.co2.toFixed(2) + ' mg/L of dissolved CO₂' }]),
       { label: 'Water temperature', value: y[TW].toFixed(1), unit: '°C', hint: tw ? 'twin tank ' + tw[TW].toFixed(1) : p.heater ? (S.tank.heatOn ? 'heater on' : 'heater resting') : 'no heater' },
-      { label: 'Fish alive', value: Math.round(f.alive) + ' / ' + p.fish, flag: f.alive < p.fish - 0.5 ? 'crit' : y[O2] < 2.5 ? 'warn' : 'ok', hint: y[O2] < 2.5 ? 'gasping at the surface' : p.fish < 1 ? 'no fish in this tank' : nh > HARM ? 'the ammonia is harming them' : fishStress(S) > 0.3 ? 'stressed: colours fading' : 'comfortable' },
+      { label: 'Fish alive', value: Math.round(f.alive) + ' / ' + p.fish, flag: f.alive < p.fish - 0.5 ? 'crit' : p.fish > 0 && (y[O2] < 2.5 || nh > HARM) ? 'warn' : 'ok', hint: p.fish < 1 ? 'no fish in this tank' : y[O2] < 2.5 ? 'gasping at the surface' : nh > HARM ? 'the ammonia is harming them' : fishStress(S) > 0.3 ? 'stressed: colours fading' : 'comfortable' },
       { label: 'Plants, dried and weighed', value: (y[PC] / PLANT.cfrac / 1000).toFixed(1), unit: 'g', hint: p.plants > 0 ? (dg >= 0 ? '+' : '') + dg.toFixed(1) + ' % a day' : 'none planted' },
       { label: 'Clock', value: c.text, hint: f.lampW > 0 ? 'lamp on' : 'lamp off' }
     ];
@@ -1848,7 +1873,7 @@
   }
   function scalePlot(S, g) {
     const th = g.theme, sizes = { planet: 1.2742e7, tank: 0.6, fish: 0.03, gill: 3e-3, cell: 1.5e-5, mito: 1e-6 };
-    const P = g.Plot({ xmin: -7, xmax: 8, ymin: -18, ymax: 18, xlabel: 'size, m (log)', ylabel: 'O₂ use, mg/h (log)',
+    const P = g.Plot({ xmin: -7, xmax: 8, ymin: -18, ymax: 18, xlabel: 'size in metres: each line is 1,000 times more', ylabel: 'O₂, mg/h: each line ×100,000',
                        xticks: [-6, -3, 0, 3, 6], yticks: [-15, -10, -5, 0, 5, 10, 15], xfmt: v => '10' + L.sup(v), yfmt: v => '10' + L.sup(v) }).frame();
     const been = S.zBeen || {}, pts = LEVELS.filter(lv => been[lv] || lv === S.p.level).map(lv => [Math.log10(sizes[lv]), Math.log10(Math.max(1e-30, levelInfo(S, lv).o2)), lv]); if (pts.length < 6) P.tag(-6.6, 15.5, 'each level you visit adds its point', th['text-3'], 'left');
     P.clip(() => {
@@ -1907,7 +1932,7 @@
       if (ang) { ang.at(0, s.pred.p, s.pred.v, s.pred.ph, 0.6, 0, p.predator ? 1 : 0.0001); ang.done(1); }
       const nB = p.pump ? nb : 0; for (let i = 0; i < nB; i++) { const u = (HB(i) + s.ta * 0.62) % 1, r = 0.004 + 0.020 * u, a = HB(i + 300) * TAU + s.ta * 2; bub.at(i, STONE_AT[0] + Math.cos(a) * r * HB(i + 9), STONE_AT[1] + Math.sin(a) * r * 0.7, STONE_AT[2] + 0.02 + u * (zw - STONE_AT[2] - 0.02), 0.45 + 0.7 * HB(i + 50) + 0.35 * u); } bub.done(nB);
       m = 0; s.pearls.forEach(b => { if (m < 90) prl.at(m++, b.p[0], b.p[1], b.p[2]); }); prl.done(m);
-      return { tk, strip, lit, day, zw, bench };
+      return { tk, strip, leads, lit, day, zw, bench };
     };
   }
   const TANK_FRAME = [[-0.45, -0.27, 0.012], [0.44, 0.0, 0.405]], TANK_VIEW = { theta: -1.5708, phi: 0.20 };
@@ -1925,10 +1950,10 @@
 const cmp = A.board(K, 0.300, 0.128, { at: [0.300, -0.245, 0], z: 0.016, monitor: true, tilt: -0.22, px: 1200, rot: [0, 0, -0.08] }), mC = window.A3_6A.bigMeter(K, 'TIME', { at: [-0.432, -0.235, 0], rot: [0, 0, 0.12], w: 0.112, h: 0.076 });
       const tip = [0.235, -0.10, 0.20], e = K.probe(tip, [0.12, -0.10, 1], 0.19); K.cable([e, [e[0] + 0.02, e[1] - 0.02, 0.415], [0.300, -0.175, 0.34], [0.262, -0.190, 0.12], [0.235, -0.215, 0.012], [0.222, -0.245, 0.018]], '#22262D');
       const fw = FL.map(q => A.flow(K, q[1], { over: true, out: q[3] }));
-      return s => { up(s); const Y = s.tank.y, F = s.tank.flux, c = clockStr(s.hours), o = Y[O2], tan = Y[TAN] * MW_NH3 / MW_N, n2 = Y[NO2] * 46.006 / MW_N, n3 = Y[NO3] * 62.004 / MW_N;
+      return s => { const T0 = up(s); K.sc.near = [cmp, mC, v, T0.strip].concat(T0.leads); const Y = s.tank.y, F = s.tank.flux, c = clockStr(s.hours), o = Y[O2], tan = Y[TAN] * MW_NH3 / MW_N, n2 = Y[NO2] * 46.006 / MW_N, n3 = Y[NO3] * 62.004 / MW_N;
         { const W = s.twin ? s.twin.y : null, R3 = [['O₂', o, W && W[O2], 'mg/L', 1, o < 2.5 ? '#FF6B6B' : o < 4 ? '#FFC46B' : '#7CF0B0'], ['ammonia', tan, W && W[TAN] * MW_NH3 / MW_N, 'mg/L', 2, tan > 1 ? '#FF6B6B' : tan > HARM ? '#FFC46B' : '#7CF0B0'], ['water', Y[TW], W && W[TW], '°C', 1, '#FFB27A']];
           cmp.paint(R3.map(q => q[1].toFixed(q[4]) + '/' + (q[2] == null ? '' : q[2].toFixed(q[4])) + q[5]).join('|'), (x, w, h) => { x.fillStyle = '#0B131E'; x.fillRect(0, 0, w, h); x.textBaseline = 'middle'; x.font = '700 ' + h * 0.125 + 'px "IBM Plex Sans",sans-serif'; x.textAlign = 'right'; x.fillStyle = '#FFFFFF'; x.fillText('THIS TANK', w * 0.60, h * 0.115); x.fillStyle = '#A9BAD6'; x.fillText('ITS TWIN', w * 0.965, h * 0.115); x.strokeStyle = '#2B3C55'; x.lineWidth = 3; x.beginPath(); x.moveTo(w * 0.03, h * 0.215); x.lineTo(w * 0.97, h * 0.215); x.stroke();
-            R3.forEach((q, i) => { const y0 = h * (0.345 + 0.255 * i); x.textAlign = 'left'; x.fillStyle = '#DCE6FA'; x.font = '600 ' + h * 0.135 + 'px "IBM Plex Sans",sans-serif'; x.fillText(q[0], w * 0.03, y0 - h * 0.035); x.fillStyle = '#8CA0C0'; x.font = '500 ' + h * 0.085 + 'px "IBM Plex Sans",sans-serif'; x.fillText(q[3], w * 0.03, y0 + h * 0.075); x.textAlign = 'right'; x.font = '700 ' + h * 0.235 + 'px "IBM Plex Mono",monospace'; x.fillStyle = q[5]; x.fillText(q[1].toFixed(q[4]), w * 0.60, y0); x.fillStyle = '#C3CFE4'; if (q[2] != null) x.fillText(q[2].toFixed(q[4]), w * 0.965, y0); }); }); } mC.show(fastOf(s) > 0.5 ? 'day ' + c.text.split(' ')[1] : c.text.slice(-5), '', '#8FD0FF');
+            R3.forEach((q, i) => { const y0 = h * (0.345 + 0.255 * i); x.textAlign = 'left'; x.fillStyle = '#DCE6FA'; x.font = '600 ' + h * 0.160 + 'px "IBM Plex Sans",sans-serif'; x.fillText(q[0], w * 0.03, y0 - h * 0.035); x.fillStyle = '#8CA0C0'; x.font = '500 ' + h * 0.085 + 'px "IBM Plex Sans",sans-serif'; x.fillText(q[3], w * 0.03, y0 + h * 0.075); x.textAlign = 'right'; x.font = '700 ' + h * 0.235 + 'px "IBM Plex Mono",monospace'; x.fillStyle = q[5]; x.fillText(q[1].toFixed(q[4]), w * 0.60, y0); x.fillStyle = '#C3CFE4'; if (q[2] != null) x.fillText(q[2].toFixed(q[4]), w * 0.965, y0); }); }); } mC.show(fastOf(s) > 0.5 ? 'day ' + c.text.split(' ')[1] : c.text.slice(-5), '', '#8FD0FF');
         v.show(0, A.chart(CHART.tan, tan)); v.show(1, A.chart(CHART.no2, n2)); v.show(2, A.chart(CHART.no3, n3));
         const W = flows(s), t = s.ta; FL.forEach((q, i) => { const w = W[q[0]]; if (!s.p.web && !MAIN.includes(q[0])) { fw[i].done(0); return; } fw[i].set(w.a, w.b, q[2], fluxK(w.v), t); }); };
     }, { focus: [0, -0.05, 0.15], radius: 0.62, frame: TANK_FRAME, view: TANK_VIEW });
@@ -1939,7 +1964,7 @@ const cmp = A.board(K, 0.300, 0.128, { at: [0.300, -0.245, 0], z: 0.016, monitor
     { const val = [y[TAN] * MW_NH3 / MW_N, y[NO2] * 46.006 / MW_N, y[NO3] * 62.004 / MW_N], k = val[0] > HARM && val[0] >= val[1] ? 0 : val[1] > 0.5 ? 1 : -1; if (k >= 0) L.push({ at: [[0.024, 0.068, 0.112][k], -0.275, 0.085], text: ['ammonia ', 'nitrite '][k] + val[k].toFixed(2) + ' mg/L: harmful to the fish', side: 't', colour: '#FFB3A0' }); }
     
     PLUGS.forEach((k, i) => { const v = S.pull && S.pull.k === k ? S.pull.v : p[k] ? 0 : 1, x = plugX(i); now[k] = 1; G.handle(g, S, [x, -0.265 - 0.004 * v, 0.066 + 0.050 * v], 'plug:' + k, { r: nar ? 9 : 13 }); });
-    if (nar) { const c = g.ctx; c.save(); c.font = '700 10.5px "IBM Plex Sans",sans-serif'; c.textAlign = 'center'; c.textBaseline = 'top'; c.fillStyle = '#1B2632'; PLUGS.forEach((k, i) => { const q = G.at(S, [plugX(i), -0.300, 0]); c.fillText(['lamp', 'filter', 'air', 'heater'][i], q.x, q.y + 3); }); c.restore(); }
+    if (nar) { const c = g.ctx; c.save(); c.font = '700 10px "IBM Plex Sans",sans-serif'; c.textAlign = 'center'; c.textBaseline = 'top'; c.fillStyle = '#1B2632'; PLUGS.forEach((k, i) => { const q = G.at(S, [plugX(i), -0.300, 0]); c.fillText(['lamp', 'filter', 'air', 'heat'][i], q.x, q.y + 3); }); c.restore(); }
     const eye = nar ? null : closeUp(g, S, sc, { x: 8, y: 64, w: 152, h: 158 }, 'the fish, close up'); G.labels(g, S, L, { avoid: eye ? [eye] : [] });
     const up = S.fish.filter(q => q.p[2] > surfaceZ(S) - 0.05).length, gasp = y[O2] < 3 && up > 0.6 * S.fish.length, lampOn = f.lampW > 0, share = f.o2make / Math.max(1e-9, f.o2use), out = PLUGS.filter(k => !p[k]);
     const dead = Math.round(p.fish - f.alive), one = out.length === 1 ? out[0] : '', was = S.off[one], tanM = MW_NH3 / MW_N, dT = was ? y[TW] - was.T : 0, day = fastOf(S) > 0.5 ? S.hist.filter(h => h.t > S.hours - 24).map(h => h.o2) : null;
@@ -1952,13 +1977,13 @@ const cmp = A.board(K, 0.300, 0.128, { at: [0.300, -0.245, 0], z: 0.016, monitor
       : day && day.length > 40 ? (Math.max(...day) - Math.min(...day) < 0.25 ? 'Day and night the O₂ stays near ' + y[O2].toFixed(1) + ' mg/L' : 'Every day the O₂ swings from ' + Math.min(...day).toFixed(1) + ' to ' + Math.max(...day).toFixed(1) + ' mg/L')
       : lampOn ? (share >= 1 ? 'Lamp on: the ' + (p.plants > 0 ? 'plants and algae make ' : 'algae make ') + f.o2make.toFixed(0) + ' mg of O₂ an hour, the whole tank uses ' + f.o2use.toFixed(0) : f.o2make < 0.5 ? 'No plants: nothing in this tank makes O₂. All ' + f.o2use.toFixed(0) + ' mg an hour must come from the air' : 'Lamp on, but the tank uses ' + f.o2use.toFixed(0) + ' mg of O₂ an hour and makes only ' + f.o2make.toFixed(0))
       : share < 0.05 ? 'Dark: every living part uses O₂ and none is made. O₂ is ' + y[O2].toFixed(1) + ' mg/L' : 'Daylight only: the tank uses ' + f.o2use.toFixed(0) + ' mg of O₂ an hour and makes ' + f.o2make.toFixed(0),
-      out.length > 1 && !S.cut ? 'unplugged: ' + out.map(k => PLUG_NAME[k].slice(4)).join(', ') + ' · for a fair test put back all but ' + PLUG_NAME[p.test] : out.length ? 'unplugged: ' + out.map(k => PLUG_NAME[k].slice(4)).join(', ') + (one && one !== p.test ? ' · you are testing ' + PLUG_NAME[p.test] + ', so put this one back' : S.gap ? ' · ' + Math.min(24, S.hours - S.gap.from).toFixed(0) + ' of 24 hours' : '') : p.media === 'mature' ? 'pull out the plug of ' + PLUG_NAME[p.test] + ' by its gold ring, then compare with the twin tank' : 'the pump runs as before · watch the ammonia');
+      out.length > 1 && !S.cut ? 'unplugged: ' + out.map(k => PLUG_NAME[k].slice(4)).join(', ') + ' · for a fair test put back all but ' + PLUG_NAME[p.test] : out.length ? 'unplugged: ' + out.map(k => PLUG_NAME[k].slice(4)).join(', ') + (one && one !== p.test ? ' · you are testing ' + PLUG_NAME[p.test] + ', so put this one back' : S.gap ? ' · ' + Math.min(24, S.hours - S.gap.from).toFixed(0) + ' of 24 hours' : '') : p.web ? 'every arrow is a flow from one part to another' : S.res && !S.cut ? 'the plug is back: watch the tank recover, or choose another plug to test' : p.media === 'mature' ? 'pull out the plug of ' + PLUG_NAME[p.test] + ' by its gold ring, then compare with the twin tank' : 'the pump runs as before · watch the ammonia');
   }
   /* a second camera that keeps the school in close view; returns the box it fills */
   function closeUp(g, S, sc, r, cap) {
     if (!sc || !S.fish.length) return null; const k = fishCentre(S);
     const ctx = g.ctx, c2 = S.cam2 || (S.cam2 = Camera({ theta: -1.5708, phi: 0.06, dist: 0.19, target: [0, 0, 0], fov: 0.74 })); c2.target = k; c2.theta = -1.45;
-    ctx.save(); ctx.beginPath(); ctx.roundRect(r.x, r.y, r.w, r.h, 12); ctx.clip(); window.GL3.draw(g, S, sc, { bg: BG, cam: c2, rect: r }); ctx.restore();
+    ctx.save(); ctx.beginPath(); ctx.roundRect(r.x, r.y, r.w, r.h, 12); ctx.clip(); const near = (sc.near || []).filter(o => o && o.visible); near.forEach(o => { o.visible = false; }); window.GL3.draw(g, S, sc, { bg: BG, cam: c2, rect: r }); near.forEach(o => { o.visible = true; }); ctx.restore();
     ctx.save(); ctx.strokeStyle = '#BFD4F2'; ctx.lineWidth = 2; ctx.beginPath(); ctx.roundRect(r.x, r.y, r.w, r.h, 12); ctx.stroke(); ctx.fillStyle = 'rgba(9,13,23,.86)'; ctx.fillRect(r.x + 1, r.y + r.h - 24, r.w - 2, 22); ctx.fillStyle = '#E7EDFB'; ctx.font = '600 12px "IBM Plex Sans",sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(cap, r.x + r.w / 2, r.y + r.h - 12.5); ctx.restore(); return r;
   }
   /* the seven flows that join the parts, from the fluxes the model is computing now */
@@ -2034,7 +2059,6 @@ const cmp = A.board(K, 0.300, 0.128, { at: [0.300, -0.245, 0], z: 0.016, monitor
     glide(S, g, sc, () => G.draw(g, S, sc, { bg: BG }));
     if (tf) { const w = S.bvAt, mv = l => { for (let i = 0; i < 3; i++) l[i] += tf.p[i] - w[i]; }; S.cam.target = S.cam.target.slice(); mv(S.cam.target); if (S.gl) { mv(S.gl.a.t); mv(S.gl.b.t); } if (S.cam.home && S.cam.home.target) { S.cam.home.target = S.cam.home.target.slice(); mv(S.cam.home.target); } S.bvAt = tf.p.slice(); }   // the camera swims with it
     const B = liveBox(S), R = crossings(S, B), Lb = [], f1 = v => fmtN(v), short = q => q;
-    if (S.bv === 'fish' && p.question !== 'food') R.out = R.out.filter(e => e.q !== 'faeces' && e.q !== 'heat');
     if (!S.dragOn) { R.inn.forEach(e => Lb.push({ q: e.q, at: [B[0][0] - R.len * 0.62, e.y, e.z], text: short(e.q) + ' in ' + f1(e.v) + ' ' + e.unit, side: 'l', colour: '#8DF0AE' })); R.out.forEach(e => Lb.push({ q: e.q, at: [B[1][0] + R.len * 0.62, e.y, e.z], text: short(e.q) + ' out ' + f1(e.v) + ' ' + e.unit, side: 'r', colour: '#FFC07A' })); }
     const hc = [B[1][0], B[0][1], B[1][2]], hq = G.at(S, hc); if (hq.ok) G.handle(g, S, hc, 'bound'); { const K1 = KEYFLOW[p.question], rk = q => { const i = K1.findIndex(k => q.q === k); return i < 0 ? 9 : i; }; if (nar) { Lb.sort((a, b) => rk(a) - rk(b)); Lb.length = Math.min(Lb.length, S.bv === 'fish' ? (p.question === 'food' ? 4 : 3) : 5); } if (S.bv === 'room') Lb.push({ at: ROOM_DIAL, r: 8, text: 'room ' + (S.roomUp >= 0 ? '+' : '−') + Math.abs(S.roomUp).toFixed(1) + ' °C', sub: nar ? null : 'warmer than without the tank', side: 't', colour: '#FFC07A' }); G.labels(g, S, Lb); }
     const Qs = { dawn: 'why do fish gasp at dawn?', ammonia: 'where does the ammonia go?', level: 'why does the water level drop?', food: 'what does one fish use?', warm: 'why is the room warmer?' }[p.question];
@@ -2052,7 +2076,7 @@ const cmp = A.board(K, 0.300, 0.128, { at: [0.300, -0.245, 0], z: 0.016, monitor
   function liveBox(S) { const i = BOUNDS.indexOf(S.p.bound), u = clamp((S.dragAcc || 0) / 55, -1, 1) * 0.5, j = clamp(i + Math.sign(u), 0, BOUNDS.length - 1), a = boundBox(S, BOUNDS[i]); if (!S.dragOn || !u || j === i) return a; const b = boundBox(S, BOUNDS[j]), k = Math.abs(u); return a.map((q, m) => q.map((v, n) => v + (b[m][n] - v) * k)); }
   /* what crosses, laid out up the two sides of the box */
   function crossings(S, B) {
-    const rows = ledger(S), len = clamp((B[1][0] - B[0][0]) * 0.34, 0.012, 0.14) * (S.p.bound === 'room' ? 2.6 : S.p.bound === 'fish' ? 1.1 : 1), y = B[0][1] + (B[1][1] - B[0][1]) * 0.12, mk = (l, get) => { const n = l.length; return l.map((r, i) => ({ q: r.q, unit: r.unit, v: get(r), y, z: B[1][2] - (B[1][2] - B[0][2]) * ((i + 0.5) / n * 0.92 + 0.04), k: clamp(0.3 + 0.25 * Math.log10(1 + get(r) * 4), 0.25, 1) })); };
+    const rows = ledger(S).filter(q => S.p.bound !== 'fish' || S.p.question === 'food' || (q.q !== 'faeces' && q.q !== 'heat')), len = clamp((B[1][0] - B[0][0]) * 0.34, 0.012, 0.14) * (S.p.bound === 'room' ? 2.6 : S.p.bound === 'fish' ? 1.1 : 1), y = B[0][1] + (B[1][1] - B[0][1]) * 0.12, mk = (l, get) => { const n = l.length; return l.map((r, i) => ({ q: r.q, unit: r.unit, v: get(r), y, z: B[1][2] - (B[1][2] - B[0][2]) * ((i + 0.5) / n * 0.92 + 0.04), k: clamp(0.3 + 0.25 * Math.log10(1 + get(r) * 4), 0.25, 1) })); };
     return { inn: mk(rows.filter(r => r.inn > 1e-4), r => r.inn), out: mk(rows.filter(r => r.out > 1e-4), r => r.out), len };
   }
   /* when the home view changes the camera travels to it, instead of jumping */
@@ -2121,7 +2145,8 @@ const cmp = A.board(K, 0.300, 0.128, { at: [0.300, -0.245, 0], z: 0.016, monitor
     }, { focus: [0, -0.05, 0.15], radius: 0.62, frame: TANK_FRAME, view: TANK_VIEW });
     phone(sc, nar, -0.47, 0.41, 0.50); G.draw(g, S, sc, { bg: BG });
     const by = {}; (S.tr || []).forEach(t => { (by[t.pool] = by[t.pool] || []).push(t.at); }); G.handle(g, S, kind === 'carbon' ? [D.x, -0.075, D.z] : [D.x, -0.06, 0.412 + (D.z - 0.385)], 'drop');
-    G.labels(g, S, Object.keys(by).map(k => { const l = by[k], c = [0, 1, 2].map(i => l.reduce((a, q) => a + q[i], 0) / l.length); let q = l[0], bd = 1e9; l.forEach(r => { const d = Math.hypot(r[0] - c[0], r[1] - c[1], r[2] - c[2]); if (d < bd) { bd = d; q = r; } }); return { at: q, r: 6, text: l.length + ' in ' + ({ food: 'the food', fish: 'fish', water: 'dissolved CO₂', plant: 'plants', algae: 'algae', det: 'debris', air: 'the room’s air', out: 'the waste bucket', light: 'light', chem: 'plant sugar', cdet: 'dead leaves', heat: 'warm water', room: 'the room, as heat' })[k], colour: cols[k] }; }).filter((q, i) => !nar || i < 3).concat((() => { const t = starOf(S); return t ? [{ at: t.at, r: 13, text: loopOf(t), colour: '#FFFFFF', side: 't' }] : []; })()).concat(nar ? [] : [{ at: kind === 'carbon' ? [D.x + 0.012, -0.075, D.z + 0.07] : [D.x, -0.06, 0.42], text: kind === 'carbon' ? 'tagged food' : 'flash of light', sub: 'pull down to release', side: 'r', r: 8 }])); void names;
+    const mb = [[0.155, -0.262, 0], [0.295, -0.262, 0.125]].map(q => G.at(S, q)), bx = { x: Math.min(mb[0].x, mb[1].x) - 4, y: Math.min(mb[0].y, mb[1].y) - 4, w: Math.abs(mb[1].x - mb[0].x) + 8, h: Math.abs(mb[1].y - mb[0].y) + 8 };
+    G.labels(g, S, Object.keys(by).map(k => { const l = by[k], c = [0, 1, 2].map(i => l.reduce((a, q) => a + q[i], 0) / l.length); let q = l[0], bd = 1e9; l.forEach(r => { const d = Math.hypot(r[0] - c[0], r[1] - c[1], r[2] - c[2]); if (d < bd) { bd = d; q = r; } }); return { at: q, r: 6, text: l.length + ' in ' + ({ food: 'the food', fish: 'fish', water: 'dissolved CO₂', plant: 'plants', algae: 'algae', det: 'debris', air: 'the room’s air', out: 'the waste bucket', light: 'light', chem: 'plant sugar', cdet: 'dead leaves', heat: 'warm water', room: 'the room, as heat' })[k], colour: cols[k] }; }).filter((q, i) => !nar || i < 3).concat((() => { const t = starOf(S); return t ? [{ at: t.at, r: 13, text: loopOf(t), colour: '#FFFFFF', side: 't' }] : []; })()).concat(nar ? [] : [{ at: kind === 'carbon' ? [D.x + 0.012, -0.075, D.z + 0.07] : [D.x, -0.06, 0.42], text: kind === 'carbon' ? 'tagged food' : 'flash of light', sub: 'pull down to release', side: 'r', r: 8 }]), { avoid: [bx] }); void names;
     { const t = starOf(S), q = t && G.at(S, t.at); if (q && q.ok) { const c = g.ctx; c.save(); c.strokeStyle = 'rgba(5,8,15,.6)'; c.lineWidth = 5; c.beginPath(); c.arc(q.x, q.y, 13, 0, TAU); c.stroke(); c.strokeStyle = '#FFFFFF'; c.lineWidth = 2.2; c.stroke(); c.restore(); } }
     const T1 = S.tr || [], hops = T1.reduce((a, t) => a + t.hops, 0), back = backAgain(S), gone = T1.filter(t => ['air', 'out', 'room'].includes(t.pool)).length;
     K0.header(g, kind === 'carbon' ? (back ? back + ' of ' + T1.length + ' carbon atoms ' + (back === 1 ? 'has' : 'have') + ' come back. The ringed one: ' + loopOf(starOf(S)) : (() => { const n = {}; T1.forEach(t => { n[t.pool] = (n[t.pool] || 0) + 1; }); const k = Object.keys(n).sort((a, b) => n[b] - n[a])[0]; return n[k] + ' of ' + T1.length + ' carbon atoms from the food are now in ' + ({ food: 'the floating flake', fish: 'the fish', water: 'the water, as CO₂', plant: 'the plants', algae: 'the algae', det: 'the debris on the gravel', air: 'the air', out: 'the waste water' })[k]; })()) : gone ? gone + ' of ' + T1.length + ' joules have already left as heat, and none comes back' : 'Lamp light turns into plant sugar or warmth within a second',
@@ -2182,7 +2207,7 @@ const cmp = A.board(K, 0.300, 0.128, { at: [0.300, -0.245, 0], z: 0.016, monitor
     if (e.id === 'bound') { if (e.phase === 'start') { S.dragAcc = 0; S.dragOn = true; return; } if (up) { S.dragOn = false; S.dragAcc = 0; return; } S.dragAcc = (S.dragAcc || 0) + e.dx - e.dy; const i = BOUNDS.indexOf(p.bound); if (S.dragAcc > 55 && i < BOUNDS.length - 1) { p.bound = BOUNDS[i + 1]; S.dragAcc = -20; } else if (S.dragAcc < -55 && i > 0) { p.bound = BOUNDS[i - 1]; S.dragAcc = 20; } return; }
     if (e.id === 'net' && S.net) { if (e.phase === 'start') { S.net.on = true; return; } if (up) { S.net.on = false; S.net.v = 0; return; } const q = onPlane(S, e.x, e.y, S.net.p[1]), x = clamp(q[0], X0 + 0.045, X1 - 0.045), z = clamp(q[1], 0.105, 0.385); S.net.v = clamp((x - S.net.p[0]) * 8, -1, 1); S.net.p[0] = x; S.net.p[2] = z; const t = S.fish.find(f => f.tag); if (t && Math.hypot(t.p[0] - x, t.p[2] - z) < 0.10) S.net.p[1] += (t.p[1] - S.net.p[1]) * 0.5; if (t && !p.removeTag && z < 0.34 && Math.abs(t.p[0] - x) < 0.046 && Math.abs(t.p[2] - z) < 0.040 && Math.abs(t.p[1] - S.net.p[1]) < 0.06) p.removeTag = true; return; }
     if (e.id === 'blind') { if (e.phase !== 'move') return; const G = window.GL3, a = G.at(S, [0.045, 0.203, -0.025]), b = G.at(S, [0.045, 0.203, 0.375]), u = clamp((e.y - a.y) / (b.y - a.y), 0, 1); p.window = Math.round(u * u * 40) * 10; return; }
-    if (e.id === 'drop' && S.drop) { if (e.phase === 'start') return; const z0 = p.tracer === 'carbon' ? 0 : 0.027; if (up) { S.drop.z = 0.385; S.drop.done = false; return; } if (S.drop.done) return; const q = onPlane(S, e.x, e.y, -0.07); S.drop.x = clamp(q[0], -0.24, 0.22); S.drop.z = clamp(q[1] - z0, p.tracer === 'carbon' ? 0.325 : 0.372, 0.40); if (S.drop.z <= (p.tracer === 'carbon' ? 0.33 : 0.374)) { initTracers(S); S.drop.done = true; S.drop.z = 0.385; } return; }
+    if (e.id === 'drop' && S.drop) { if (e.phase === 'start') return; const z0 = p.tracer === 'carbon' ? 0 : 0.027; if (up) { S.drop.z = 0.385; S.drop.done = false; return; } if (S.drop.done) return; const q = onPlane(S, e.x, e.y, -0.07); S.drop.x = clamp(q[0], -0.24, 0.22); S.drop.z = clamp(q[1] - z0, p.tracer === 'carbon' ? 0.325 : 0.372, 0.40); if (S.drop.z <= (p.tracer === 'carbon' ? 0.33 : 0.374)) { initTracers(S); S.res = null; S.drop.done = true; S.drop.z = 0.385; } return; }
     if (e.id === 'dive') { if (e.phase === 'end') { const i = LEVELS.indexOf(p.level); if (i < 5) p.level = LEVELS[i + 1]; } return; }
     if (e.id.startsWith('rail:')) { if (up) p.level = e.id.slice(5); return; }
     if (e.id === 'rail' && S.railAt) { const near = S.railAt.map(([q, c]) => [q, S.railNar ? Math.abs(c[0] - e.x) : Math.abs(c[1] - e.y)]).sort((a, b) => a[1] - b[1])[0][0]; if (up) { S.railY = null; p.level = near; return; } const A = S.railAt[0][1], B = S.railAt[5][1]; S.railY = S.railNar ? [clamp(e.x, A[0], B[0]), A[1]] : [A[0], clamp(e.y, A[1], B[1])]; }
@@ -2204,7 +2229,7 @@ const cmp = A.board(K, 0.300, 0.128, { at: [0.300, -0.245, 0], z: 0.016, monitor
       case 'sealed': return sphereO2Plot(S, g);
       case 'trace': return residencePlot(S, g);
       case 'zoom': return scalePlot(S, g);
-      default: return landPlot(S, g);
+      default: return S.cut ? landPlot(S, g) : gapPlot(S, g);
     }
   }
   function titleOne(S) {
@@ -2213,7 +2238,7 @@ const cmp = A.board(K, 0.300, 0.128, { at: [0.300, -0.245, 0], z: 0.016, monitor
       case 'sealed': return 'Carbon inside each vessel since sealing — % change';
       case 'trace': return S.p.tracer === 'carbon' ? 'Where the tagged carbon has been' : 'Where the tagged energy has been';
       case 'zoom': return 'How big each system is';
-      default: return ({ o2: 'Dissolved oxygen, mg/L', nitrogen: 'Ammonia, nitrite and nitrate, mg/L', ph: 'pH', heat: 'Water temperature, °C' })[S.p.graph] + ' — the tank over time';
+      default: return ({ o2: 'Dissolved oxygen, mg/L', nitrogen: S.p.setup !== 'unplug' ? 'Ammonia, nitrite and nitrate, mg/L' : S.p.media === 'mature' ? 'Ammonia in the water, mg/L' : 'Ammonia and nitrite, mg/L', ph: 'pH', heat: 'Water temperature, °C' })[S.p.graph] + ' — the tank over time';
     }
   }
   function titleTwo(S) {
@@ -2223,7 +2248,7 @@ const cmp = A.board(K, 0.300, 0.128, { at: [0.300, -0.245, 0], z: 0.016, monitor
       case 'sealed': return 'O₂ inside the two sealed spheres';
       case 'trace': return 'How long a tracer stays in each pool';
       case 'zoom': return 'O₂ use against size, from the planet to a mitochondrion';
-      default: return 'Lowest O₂ of the day against the number of fish — for every plant mass';
+      default: return !S.cut ? 'What changed most, against the twin tank' : 'Lowest O₂ of the day against the number of fish — for every plant mass';
     }
   }
 

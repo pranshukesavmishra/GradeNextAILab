@@ -159,6 +159,18 @@ describe("6A-1 The Living Tank — every prediction, worked as a student would",
     const fresh = begin({ setup: "unplug", media: "new", plants: 0 }); fresh.p.filter = false; expect(verdict(fresh, 30).why).toMatch(/brand new too/);
   });
 
+  it("asks again when the student changes the experiment, not when they only do it", () => {
+    const about = (o: Record<string, unknown>) => { const S = begin(o), A = def.predict[S.p.setup as string] as unknown as { about: (S: T1) => string }; return { S, q: () => A.about(S) }; };
+    const sh = about({ setup: "shoal" }), a = sh.q(); sh.S.p.removeTag = true; expect(sh.q()).toBe(a); sh.S.p.leader = true; expect(sh.q()).not.toBe(a);
+    const un = about({ setup: "unplug", test: "heater" }), b = un.q(); un.S.p.heater = false; expect(un.q()).toBe(b); un.S.p.roomT = 31; expect(un.q()).not.toBe(b);
+  });
+
+  it("gives the power cut its cause from the flows, not from a guess", { timeout: 60000 }, () => {
+    const night = { setup: "unplug", start: 20, roomT: 31, setT: 26, filter: false, pump: false, heater: false, lamp: false }, few = verdict(begin(Object.assign({}, night, { plants: 0, fish: 2 })), 20);
+    expect(few.v).toBe("safe"); expect(few.why).not.toMatch(/the plants [0-9]/); const S = begin(night); S.p.pump = true; expect(verdict(S, 20).why).toMatch(/stirred again by the air pump/);
+    const none = begin(Object.assign({}, night, { fish: 0 })); expect(say(def.predict.unplug.ask, none)).toMatch(/How much oxygen/);
+  });
+
   it("never changes the question under a student who has touched nothing", { timeout: 60000 }, () => {
     for (const setup of ["unplug", "zoom", "shoal", "boundary", "sealed", "trace"]) { const S = begin({ setup, clock: setup === "sealed" ? 72 : setup === "trace" ? 24 : 1 }), A = def.predict[setup] as unknown as { ask: string | ((S: T1) => string); about?: (S: T1) => string }, q = () => say(A.ask, S) + (A.about ? A.about(S) : ""), q0 = q(); for (let i = 0; i < 400; i++) { def.step(S, 0.05); if (i % 20 === 0) expect(q()).toBe(q0); } }
   });
