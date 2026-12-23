@@ -133,7 +133,8 @@
      .set(clock, raining, mm fallen, mm run off, hidden) */
   A3.soilPane = (K, burnt, o) => {
     const g = K.group(o), w = o.w || .66, h = o.h || .23; K.box([w + .03, .014, h + .03], 'brass', { in: g, at: [0, .004, 0] }); const s = K.screen(w, h, { in: g, at: [0, -.0042, 0], rot: [Math.PI / 2, 0, 0], px: 760, lit: false }); const R = (i, j) => hash(i, j, burnt ? 71 : 72);
-    g.set = (t, wet, fell, off, hid) => s.paint(hid ? '?' : (wet ? Math.floor(t * 14) : 'still') + '|' + fell.toFixed(1), (x, W, H) => {
+    g.set = (t, wet, fell, off, hid, shut) => s.paint(shut ? 'shut' : hid ? '?' : (wet ? Math.floor(t * 14) : 'still') + '|' + fell.toFixed(1), (x, W, H) => {
+      if (shut) { x.fillStyle = '#3A2B20'; x.fillRect(0, 0, W, H); for (let i = 0; i < 6; i++) { x.fillStyle = i % 2 ? '#6B4C33' : '#74543A'; x.fillRect(0, H * i / 6 + 2, W, H / 6 - 4); } x.fillStyle = '#FFF4D8'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = '700 ' + H * .13 + 'px ' + SANS; x.fillText('BURNT GROUND', W / 2, H * .40); x.font = '600 ' + H * .115 + 'px ' + SANS; x.fillText('opens after a fire', W / 2, H * .60); return; }
       t = wet ? Math.floor(t * 14) / 14 : 0;      // the picture depends on its key alone
       const S0 = H * .30, sky = x.createLinearGradient(0, 0, 0, S0); sky.addColorStop(0, '#8FA6BC'); sky.addColorStop(1, '#C4D2DC'); x.fillStyle = sky; x.fillRect(0, 0, W, S0); x.fillStyle = burnt ? '#4B3D34' : '#5B4230'; x.fillRect(0, S0, W, H);
       const inn = Math.max(0, fell - off), dep = hid ? 0 : Math.min(1, inn / 55) * (H - S0); x.fillStyle = 'rgba(70,140,196,.62)'; x.fillRect(0, S0, W, dep);
