@@ -1117,6 +1117,30 @@ describe("6A-4 One Event, Four Spheres — the models", () => {
     expect(windy).toBeGreaterThan(20 * calm);
   });
 
+  it("piles the sea higher at every step as the shallow shelf gets wider, from exactly the narrow shelf to exactly the wide one", () => {
+    const at = (shelf: number | string, sst = 28.5) => M.hurricaneRun({ sst, rmax: 40, speed: 5, shelf, marsh: 0 }).atCoast; let last = 0;
+    for (let L = 15; L <= 120; L += 5) { const e = at(L); expect(e, String(L)).toBeGreaterThan(last); last = e; }
+    expect(at(15)).toBe(at("narrow")); expect(at(120)).toBe(at("wide"));
+    expect(at(120, 27)).toBeGreaterThan(at(15, 31) + 2);   // a weaker storm on a shallow coast beats a stronger one on a steep coast
+  });
+
+  it("has no cliff in the wind as the sea warms", () => {
+    let last = 0; for (let t = 25; t <= 31; t += 0.25) { const V = M.hurricaneRun({ sst: t, rmax: 40, speed: 5, shelf: 15, marsh: 0 }).V; expect(V, String(t)).toBeGreaterThan(last); if (last) expect(V - last, String(t)).toBeLessThan(6.5); last = V; }
+  });
+
+  it("stops the fire at a firebreak cut in time, and lets it round one that is not", () => {
+    const base = Object.assign({}, M.BASE(), { setup: "wildfire" }), ha = (line: number | null) => M.burnedHa(M.fireOf({ p: Object.assign({}, base, { line }) }), 10);
+    const none = ha(null); for (let x = -3; x <= 3; x += 0.25) expect(ha(x), String(x)).toBeLessThanOrEqual(none);
+    expect(ha(-1.5)).toBeLessThan(0.2 * none); expect(ha(-2)).toBeGreaterThan(0.7 * none);        // half a kilometre too greedy, and the fire gets round
+    let last = 0; for (let x = -1.5; x <= 3; x += 0.5) { expect(ha(x), String(x)).toBeGreaterThan(last); last = ha(x); }
+  });
+
+  it("sinks the land further for every notch of the pump lever, and gives the crops more", () => {
+    const at = (pump: number | boolean) => { const r = M.droughtRun({ rain: 55, warm: 1, years: 4, pump }); return { sub: r[r.length - 1].sub, crop: Math.min(...r.map((q) => q.crop)) }; };
+    let a = at(0); expect(a.sub).toBe(0); for (let k = 1; k <= 20; k++) { const b = at(k / 20); expect(b.sub).toBeGreaterThan(a.sub); expect(b.crop).toBeGreaterThan(a.crop); a = b; }
+    expect(at(1)).toEqual(at(true)); expect(at(0)).toEqual(at(false));
+  });
+
   it("puts Fresno's yearly evaporation demand near the CIMIS figure, and sinks the land for good when a drought is pumped through", () => {
     let e0 = 0; for (let m = 0; m < 12; m++) e0 += M.et0Month(m, 0);
     expect(e0).toBeGreaterThan(1350);

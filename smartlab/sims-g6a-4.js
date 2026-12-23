@@ -95,9 +95,11 @@
     return r => { const x = Math.pow(Rmax / Math.max(r, 0.5), B); return { P: Pc + (PN - Pc) * Math.exp(-x), V: Math.sqrt(B * dP / RHOA * x * Math.exp(-x)) }; };
   }
   const SHELVES = { wide: { L: 120, edge: 60, p: 2 }, narrow: { L: 15, edge: 60, p: 1 } };
+  /* a shelf L km wide, 15 to 120: at the two ends it is exactly the narrow and the wide shelf above */
+  const shelfOf = s => typeof s === 'number' ? { L: s, edge: 60, p: 1 + clamp((s - 15) / 105, 0, 1) } : SHELVES[s];
   /* the storm tide along a line out from the coast, Rmax to the right of the track, as the eye comes in */
   function stormTide(o) {
-    const sh = SHELVES[o.shelf], L = sh.L * 1000, N = 80, dx = L / N, h0 = 2;
+    const sh = shelfOf(o.shelf), L = sh.L * 1000, N = 80, dx = L / N, h0 = 2;
     const f = 2 * OMEGA * Math.sin(29 * Math.PI / 180), Cb = 0.0025, W = hollandOf(o.Pc, o.Rmax, 1.3), U = o.U;
     const x = [], h = [], Q = new Float64Array(N);
     for (let i = 0; i < N; i++) { x.push((i + 0.5) * dx); h.push(h0 + (sh.edge - h0) * Math.pow((i + 0.5) / N, sh.p)); }
@@ -123,8 +125,10 @@
     }
     return { best, hist, prof, h };
   }
+  /* below 26 °C storms seldom grow strong: from 26 down to 25 °C the wind falls steadily to a weak storm's 32 m/s, with no cliff */
+  const windOf = sst => sst >= 26 ? mpi(sst) : Math.min(mpi(sst), 32 + (mpi(26) - 32) * clamp(sst - 25, 0, 1));
   function hurricaneRun(p) {
-    const V = p.sst >= 26 ? mpi(p.sst) : Math.min(32, mpi(p.sst)), Pc = pcOf(V);
+    const V = windOf(p.sst), Pc = pcOf(V);
     const tide = stormTide({ Pc, Rmax: p.rmax, U: p.speed, V, shelf: p.shelf });
     const atCoast = tide.best.eta, atTown = Math.max(0, atCoast - 0.07 * p.marsh);
     const rain = 2540 / (p.speed * 1.944) * Math.pow(1.07, p.sst - 28.5);    // Kraft: inches = 100 / forward speed (kt)
@@ -199,7 +203,7 @@
         const aet = Math.min(W + P, e0 * Math.min(1, (W + P) / (0.5 * BUCKET)));
         W = Math.min(BUCKET, W + P - aet);
         const need = Math.max(0, FRESNO.KC[m] * e0 - 0.7 * P), canal = 0.6 * need * rf * rf, wells = 0.4 * need;
-        const extra = p.pump ? need - canal - wells : 0, got = canal + wells + extra;
+        const extra = (need - canal - wells) * (p.pump === true ? 1 : +p.pump || 0), got = canal + wells + extra;
         head -= extra / 1000 / SY;
         if (!dr && head < 0) head = Math.min(0, head + 2 / 12 * 0.5);          // the aquifer refills slowly after
         if (head < low) { sub += (low - head) * SUB_RATIO; low = head; }
@@ -273,7 +277,7 @@
      (Rothermel's wind and slope factors; backing and flanking fire at the no-wind rate; crowning above
      Van Wagner's threshold) */
   function fireOf(S) {
-    const p = S.p, key = [p.temp, p.rh, p.wind, p.dry, p.windFrom, p.ignite].join('|');
+    const p = S.p, key = [p.temp, p.rh, p.wind, p.dry, p.windFrom, p.ignite, p.line].join('|');
     if (S._fire && S._fire.key === key) return S._fire;
     const n = WF.n, d = WF.size / n, N = n * n, x0 = -WF.size / 2;
     const zc = new Float32Array(N), kind = new Uint8Array(N);    // 0 forest, 1 grass, 2 town, 3 water
@@ -288,6 +292,9 @@
     const heap = [[0, sj * n + si]];
     const push = (t, k) => { heap.push([t, k]); let c = heap.length - 1; while (c > 0) { const pp = (c - 1) >> 1; if (heap[pp][0] <= heap[c][0]) break; [heap[pp], heap[c]] = [heap[c], heap[pp]]; c = pp; } };
     const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let c = 0; for (;;) { const l = 2 * c + 1, r = l + 1; let m = c; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === c) break; [heap[m], heap[c]] = [heap[c], heap[m]]; c = m; } } return top; };
+    // the firebreak: bulldozers cut it from the south edge northward, two cells wide so that no slanting step jumps it. Fire stops
+    // at a stretch that is already cut, and passes one that is not cut yet
+    const lineI = p.line == null ? -9 : clamp(Math.floor((p.line - x0) / d), 0, n - 2), cutAt = j => (j + 0.5) * d / DOZER;
     const NB = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1], [2, 1], [1, 2], [-1, 2], [-2, 1], [2, -1], [1, -2], [-1, -2], [-2, -1]];
     const done = new Uint8Array(N);
     while (heap.length) {
@@ -305,12 +312,14 @@
         const Ib = byram(r) * (kind[k2] === 1 ? 0.35 : 1);
         if (kind[k2] === 0 && Ib > thr) { r *= 3.34; crown[k2] = 1; }        // it climbs into the crowns
         const tt = t + L * 1000 / r / 60;                                     // hours
+        if ((ii === lineI || ii === lineI + 1) && tt >= cutAt(jj)) continue;
         if (tt < T[k2]) { T[k2] = tt; I[k2] = kind[k2] === 0 && crown[k2] ? byram(r / 3.34) * 3.34 : Ib; push(tt, k2); }
       }
     }
     S._fire = { key, T, I, crown, kind, zc, n, d };
     return S._fire;
   }
+  const DOZER = 2;                                                // km of line cut in an hour, in this lab
   const FIRE_H = 10, BURN_H = 0.7;
   const burnedHa = (Fi, t) => { let c = 0; for (let k = 0; k < Fi.T.length; k++) if (Fi.T[k] <= t) c++; return c * Fi.d * Fi.d * 100; };
   /* the wildfire's clock: ten hours of fire, a storm, ten years of regrowth */
