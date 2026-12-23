@@ -980,8 +980,15 @@ describe("6A-3 Earth's Four Spheres — every tab, worked as a student would", (
   });
 
   it("lets a real event run on through the spheres, against an Earth that goes on as now", () => {
-    const a = open({ setup: "links", event: "stop" }), b = open({ setup: "links", event: "double" }), P = lab.predict.links; run(a); run(b); expect(P.answer(a)).toBe("down"); expect(P.answer(b)).toBe("up"); expect(P.why(a)).toMatch(/from 30 to 24/); expect(lab.readouts(a).find((r) => r.label === "Year")!.value).toBe("2060");
+    const at = (stopY: number) => { const S = open({ setup: "links", event: "stop", stopY }); run(S); return S; }, P = lab.predict.links, a = at(2030); expect(P.why(a)).toMatch(/from 30 to 24/); expect(lab.readouts(a).find((r) => r.label === "Year")!.value).toBe("2060");
     expect(Number(lab.readouts(a).find((r) => r.label === "In your air")!.value)).toBeLessThan(Number(lab.readouts(a).find((r) => r.label === "In the other air")!.value));
+    const all = Array.from({ length: 37 }, (_, i) => P.answer(at(2024 + i))); expect([...new Set(all)]).toEqual(["down", "level", "up"]);
+  });
+
+  it("says what the paper shows at every degree across the edge and the quiet belt", () => {
+    const M = engine.InsightLab.models["g6a-four-spheres"] as unknown as { geoVerdict: (p: object) => { tS: number | null; tP: number | null; creep: boolean } };
+    for (let station = 96; station <= 118; station++) { const S = open({ station }), v = M.geoVerdict(S.p); run(S); const w = lab.predict.geo.why(S), r = lab.readouts(S).map((q) => q.value + q.hint).join(" ");
+      if (v.tS != null) expect(w, String(station)).not.toMatch(/Nothing came|none/i); else expect(w, String(station)).not.toMatch(/side-to-side wave came|Side-to-side came/i); if (v.creep) expect(w + r, String(station)).toMatch(/crept/); if (v.tP == null) expect(r).toContain("none came straight through"); }
   });
 
   it("keeps the guess of the ball's width once the water has started to rise", () => {
