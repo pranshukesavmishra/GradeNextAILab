@@ -487,7 +487,7 @@ function pyrPassedOn() { const L = PYR.springs.levels; return [1, 2, 3].map(i =>
       const hi = Math.max(...on.map(w => n[W.indexOf(w)])), who = on.filter(w => n[W.indexOf(w)] === hi).map(w => EATER[w]), out = SEA3.filter((w, i) => dark >= g3[i]).map(w => EATER[w]);
       v.head = !p.sun ? (dark < .5 ? 'The Sun goes out. Every lens hangs from light that is no longer there' : 'Day ' + f0(dark) + ' of dark: ' + (out.length ? 'no food left for the ' + out.map(q => q.split(' ').pop()).join(', ') : 'the food goes grey from the bottom up'))
         : v.done ? (p.lv === 'dinner' ? 'You ate ' + mealOf(p, 'you') + '. You are at level ' + n[0] : 'All three hang from sunlight. Highest: ' + who.join(' and ') + ', level ' + hi)
-        : v.knots ? 'Tied to the Sun: ' + v.knots + ' of ' + v.ropes + '. Pull out the next rope' : on.some(w => R.n[w]) ? 'Pull again, or tie the rope to the Sun?' : p.lv === 'dinner' ? 'Your dinner is on the plate. What did it eat?' : 'A whale, an otter and a salmon, at one scale. What did they eat?';
+        : v.knots ? 'Tied to the Sun: ' + v.knots + ' of ' + v.ropes + (v.knots < v.ropes ? '. Pull out the next rope' : '') : on.some(w => R.n[w]) ? 'Pull again, or tie the rope to the Sun?' : p.lv === 'dinner' ? 'Your dinner is on the plate. What did it eat?' : 'A whale, an otter and a salmon, at one scale. What did they eat?';
       v.sub = p.lv === 'dinner' ? 'each lens magnifies as much as it needs · one meal shown for each; real animals eat a mixture' : 'animals at one true scale; each lens magnifies as much as it needs · real animals eat a mixture'; return v;
     }
     if (p.setup === 'ten') {
