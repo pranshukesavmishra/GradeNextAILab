@@ -386,6 +386,14 @@ describe("7D-6 Biodiversity and Ecosystem Services — the models", () => {
     expect(M.ricPlan({ fields: 8, depth: 5, start: 26, end: 40, water: null, money: null }).planting).toBe("too late");
     expect(M.ricPlan({ fields: 20, depth: 50, start: 20, end: 30, water: 200000, money: null }).fields).toBeLessThan(2);
   });
+  it("no answer is there only to be wrong, and each plan wins on somebody's tests", () => {
+    const all = (setup: string, sets: Any[]) => sets.map((o) => M.PREDICT[setup].answer({ p: M.preset({ setup, ...o }) }));
+    expect(all("services", [{}, { workers: 100 }, { net: false }])).toEqual(["less", "fewer", "same"]);
+    expect(all("threats", [{ blocks: 1 }, { blocks: 3 }, { blocks: 8 }, { blocks: 8, strips: true }, { blocks: 8, cats: true }])).toEqual(["seven", "seven", "five", "seven", "four"]);
+    expect(all("evaluate", [{ choice: "none" }, { choice: "tunnel", every: 10 }, { choice: "bridge" }])).toEqual(["few", "half", "most"]);
+    const best = (rank: string[]) => ["bridge", "tunnel", "truck"].map((choice) => [choice, M.evlScore({ choice, every: 2, harm: "grows", seed: 25 }, rank).total]).sort((a: Any, b: Any) => b[1] - a[1])[0][0];
+    expect([best(["cost", "helps", "lasts", "soon"]), best(["helps", "lasts", "cost", "soon"]), best(["lasts", "cost", "helps", "soon"])]).toEqual(["truck", "bridge", "tunnel"]);
+  });
   it("every prediction has its answer among the options, at the ends of the controls", () => {
     const val = (f: Any, S: Any) => (typeof f === "function" ? f(S) : f), sets: Any[] = [];
     [true, false].forEach((bees) => [0, 5, 100, 200].forEach((workers) => [14, 28].forEach((bloomDays) => sets.push({ bees, workers, bloomDays }))));
