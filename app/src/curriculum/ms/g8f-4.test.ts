@@ -276,3 +276,50 @@ describe("8F-4 Natural Selection — the models", () => {
     expect(time(() => M.isles.deal(3))).toBeLessThan(8); expect(time(() => M.moth.start({ seed: 3 }))).toBeLessThan(8); expect(time(() => M.island.start({ rain: 24, seed: 1 }))).toBeLessThan(8);
   });
 });
+
+/* ---------------- the lab itself, played without a page ---------------- */
+type State = { p: P; t: number } & Record<string, unknown>;
+type Card = { ask: unknown; options: unknown; answer: unknown; done?: unknown; why: unknown };
+interface Lab { id: string; params: P; presets: { name: string; params: P }[]; predict: Record<string, Card>; readouts: (s: State) => { label: string; value: unknown }[]; setup: (s: State) => void; step: (s: State, dt: number) => void; onDrag: (s: State, e: P) => void; problems: { measure: (s: State) => number; working: string }[]; plain: (s: State) => string; equation: (s: State) => string; eqNote: (s: State) => string }
+const lab = engine.__REG.find((d) => d.id === "g8f-selection") as unknown as Lab;
+const start = (over: P) => { const S = { p: { ...lab.params, ...over }, t: 0 } as State; lab.setup(S); return S; };
+const run = (S: State, sec: number) => { for (let i = 0; i < sec / 0.05; i++) { lab.step(S, 0.05); S.t += 0.05; } };
+const tap = (S: State, id: string) => { lab.onDrag(S, { id, phase: "start", x: 0, y: 0, dx: 0, dy: 0 }); lab.onDrag(S, { id, phase: "end", x: 0, y: 0, dx: 0, dy: 0 }); };
+const of = (f: unknown, S: State): unknown => (typeof f === "function" ? (f as (s: State) => unknown)(S) : f);
+const answer = (S: State) => String(of(lab.predict[String(S.p.setup)].answer, S));
+
+describe("8F-4 Natural Selection — as a student plays it", () => {
+  it("every “Try this” runs with real numbers, and its prediction has an answer on offer", () => {
+    for (const q of lab.presets) {
+      const S = start(q.params), c = lab.predict[String(S.p.setup)], ask0 = String(of(c.ask, S)); run(S, 36);
+      if (S.p.setup === "populations") { S.p.yr = 1978; run(S, 6); } if (S.p.setup === "explain") { S.go5 = true; run(S, 6); }
+      const opts = of(c.options, S) as { v: string; label: string }[]; expect(opts.map((o) => o.v), q.name).toContain(answer(S)); expect(new Set(opts.map((o) => o.label)).size).toBe(opts.length);
+      expect(ask0 + String(of(c.why, S)), q.name).not.toMatch(/NaN|undefined|null/); if (S.p.who !== "you" || S.p.setup !== "differential") expect(Boolean(of(c.done, S)), q.name).toBe(true);
+      for (const r of lab.readouts(S)) expect(String(r.value), q.name).not.toMatch(/NaN|undefined|Infinity/);
+      for (const t of [lab.plain(S), lab.equation(S), lab.eqNote(S)]) expect(t.length).toBeGreaterThan(20);
+    }
+  }, 60000);
+  it("one open link is enough to hold the average", () => {
+    const go = (o: P) => { const S = start(o); run(S, 12); return answer(S); };
+    expect(go({})).toBe("deeper"); expect(go({ spread: 0 })).toBe("same"); expect(go({ matter: 0 })).toBe("same"); expect(go({ like: 0 })).toBe("same");
+  });
+  it("the drought leaves about 200 birds and deeper beaks; the rain of 1976 does not; the great rain turns it round", () => {
+    const go = (o: P) => { const S = start({ setup: "case", ...o }); run(S, 26); return answer(S); };
+    expect(go({ q2: "left" })).toBe("few"); expect(go({})).toBe("deeper"); expect(go({ rain: 134 })).toBe("same"); expect(go({ rain: 1360 })).toBe("shallower");
+  });
+  it("the hidden kind can still lose when it leaves few young", () => {
+    const S = start({ setup: "differential", who: "bird" }); run(S, 24); expect(answer(S)).toBe("pale"); const T = start({ setup: "differential", who: "bird", eggsP: 50 }); run(T, 24); expect(answer(T)).toBe("dark");
+    const N = start({ setup: "differential", who: "none" }); run(N, 24); expect(answer(N)).toBe("half");
+  });
+  it("one bird keeps its beak through the drought while the average of all climbs", () => {
+    const S = start({ setup: "populations", yr: 1978 }); run(S, 5); expect(answer(S)).toBe("same"); S.p.q4 = "all"; expect(answer(S)).toBe("more");
+  });
+  it("six days: each test costs one, a cause is proved only by evidence, and another island starts with its egg at home", () => {
+    const S = start({ setup: "explain" }), X = () => S.x5 as { days: number; ev: Record<number, P>; isles: { cause: string }[] }; expect(X().days).toBe(6); const proved = () => String(lab.readouts(S).find((r) => r.label === "Causes proved")?.value);
+    S.p.pin5 = X().isles[0].cause; run(S, 0.2); expect(proved()).toBe("0"); S.go5 = true; run(S, 5); expect(X().days).toBe(5); tap(S, "t5recatch"); tap(S, "t5sift"); tap(S, "t5newcomers"); tap(S, "t5newcomers"); expect(X().days).toBe(2); expect(proved()).toBe("1");
+    S.p.isle = 2; run(S, 3); expect(X().days).toBe(2); expect(X().ev[2].swap).toBeUndefined(); expect(S.p.pin5).toBe("none");
+  });
+  it("the problems’ answers are the numbers in their working", () => {
+    for (const q of lab.problems) { const v = q.measure(start({})); expect(q.working.replace(/[,\s]/g, ""), q.working).toContain(String(Math.round(v * 100) / 100)); }
+  });
+});
