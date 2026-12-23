@@ -568,61 +568,239 @@ describe("6D-3 The Weather Station — the lab as a student runs it", () => {
 });
 
 describe("6D-4 Air Masses and Fronts — the models", () => {
+  type Air = { T: number; Td: number; stirred: number; T15: number; vapour: number; cloud: number; fell: number; evap: number; Qair: number; Qsky: number; prof: number[][] };
+  type Run = { rec: (Air & { h: number; s: number; elev: number; surf: string })[]; len: number; hours: number; end: Air; snow: number; rain: number; shore: number; lakeEvap: number; lakeW: number; gap: number | null; water: { before: number; in: number; left: number; fell: number }; energy: { before: number; after: number; in: number } };
+  type Storm = { cloud: boolean; base: number | null; top: number | null; storm: boolean; mm: number; rate: number; hours: number };
+  type Town = { d: number; T: number; Td: number; P: number; u: number; along: number; wind: number; rain: number; passed: boolean };
+  type Sky = { kind: string; base: number | null; cover: number; rain: number; halo: boolean };
+  type Strip = { lifted: boolean; width: number; xc: number; xw: number; base: number; top: number; k: number; area: number };
+  type Rec = { P: number; T: number; Td: number; dir: number; wind: number; rain: number; passed: boolean };
   const M = engine.InsightLab.models["g6d-fronts"] as unknown as {
-    airStart: (p: P) => { T: number; Td: number; snow: number; lake: number };
-    airStep: (A: unknown, p: P, d: number) => { T: number; Td: number; snow: number; lake: number };
-    geostrophic: (dP: number, dn: number, lat: number) => number;
-    windAt: (p: P, x: number, y: number) => { u: number; v: number; ug: number; vg: number };
-    divAt: (p: P, x: number, y: number) => number;
-    margules: (p: P) => number; LCL: (T: number, Td: number) => number;
-    frontOf: (p: P) => { slope: number; lift: number; R: number; hours: number; unstable: boolean };
-    arrival: (p: P, k: number) => number;
+    LCL: (T: number, Td: number) => number; density: (T: number, P?: number) => number; moistLapse: (T: number, P: number) => number; overPeaks: (T: number, Td: number, z: number[]) => number[][];
+    PLACES: Record<string, unknown>; SOURCES: Record<string, Record<string, number[]>>; PATHS: Record<string, { from: string }>; restRun: (p: P) => (Air & { C: unknown })[]; heatOf: (C: unknown) => number; massAt: (p: P, days?: number) => Air; massWord: (T: number, Td: number) => string; massAnswer: (p: P) => string; massOptions: (p: P) => string[]; massDone: (d: number, p: P) => boolean;
+    pathRun: (p: P) => Run; pathAtHour: (p: P, h: number) => Air; lakeDay: (p: P) => { mmh: number; mm: number; cm: number }; lakeRule: (p: P) => boolean; pathAnswer: (p: P) => string; pathDone: (h: number, p: P) => boolean; prepare: (p: P, n?: number) => boolean;
+    windAt: (p: P, x: number, y: number) => { u: number; v: number; speed: number }; balance: (G: number[], f: number) => { u: number; v: number }; pushes: (p: P, x: number, y: number) => Record<string, number[]>; geostrophic: (dP: number, km: number, lat: number) => number; climbAt: (p: P, x: number, y: number) => number; cloudOver: (p: P, x: number, y: number) => number; ringFlow: (p: P, x: number, y: number, R: number) => { inward: number; up: number };
+    balloonsRound: (x: number, y: number, n?: number, R?: number) => number[][]; balloonsStep: (b: number[][], p: P, h: number) => number[][]; swirl: (p: P, w: string) => { inn: number; turn: number }; highsAnswer: (p: P) => string; askOf: (p: P) => string; keepApart: (p: P) => Record<string, number>; highsDone: (h: number) => boolean;
+    GATE: { H: number }; gateSpeed: (p: P) => number; gateReach: (p: P) => number; gateStop: () => number; gateNose: (p: P, h: number) => number; coldDepth: (p: P, x: number, h: number) => number; mixEdge: (p: P, h: number) => number; mixShare: (p: P, h: number) => number; gateEnergy: (p: P, h: number) => { down: number; across: number; along: number; whirls: number }; coldAnswer: (p: P) => string; gateDone: (p: P, h: number) => boolean;
+    frontDepth: (p: P, d: number) => number; frontX: (p: P, start: number, t: number) => number; stormOf: (p: P) => Storm; coldTown: (p: P, far: number, t: number) => Town; passHour: (p: P, far: number) => number | null; coldDone: (p: P, far: number, t: number) => boolean;
+    rampKm: (d: number) => number; rampBack: (z: number) => number; warmRate: (p: P) => number; skyAt: (p: P, d: number) => Sky; warmTown: (p: P, h?: number) => Sky & Town; warmEvents: (p: P) => Record<string, number>; warmAnswer: (p: P) => string; warmDone: (h: number, p: P) => boolean;
+    warmStrip: (p: P, t: number) => Strip; lensEdges: (s: Strip, z: number) => number[] | null; meetHour: (p: P) => number | null; meetX: (p: P) => number | null; occRain: (p: P, x: number, t: number) => number; occMm: (p: P, x: number, t: number) => number; occAnswer: (p: P) => string; occDone: (t: number) => boolean;
+    hiddenOf: (p: P) => { v: number; slant: number; start: number }; passes: (p: P, x: number, y?: number) => number | null; record: (p: P, x: number, t: number, y?: number) => Rec; firstWord: (p: P, x: number, y?: number) => { barometer: number; thermometer: number } | null; trackAnswer: (p: P) => string; arrivalD: (p: P) => number | null; speedFrom: (f: number[][]) => { v: number; D: number } | null; fairError: (x: number[]) => number | null; sirenScore: (p: P, h: number | null) => { verdict: string; minutes: number | null }; trackDone: (p: P, t: number, s: number | null) => boolean;
   };
-  const run = (o: P) => { const p = { speed: 10, ...o }, A = M.airStart(p); M.airStep(A, p, 10); return A; };
+  const finite = (o: unknown): boolean => (typeof o === "number" ? Number.isFinite(o) : o && typeof o === "object" ? Object.values(o).every(finite) : true);
+  const seasons = ["winter", "summer"], speeds = [15, 36, 70];
 
-  it("grows lake-effect snow from winter cP air over the Great Lakes, but not in summer", () => {
-    const w = run({ path: "lakes", season: "winter" }), s = run({ path: "lakes", season: "summer" });
-    expect(w.lake).toBeGreaterThanOrEqual(13);
-    expect(w.snow).toBeGreaterThan(10);
-    expect(s.snow).toBe(0);
+  it("repeats the textbook's damp air: Espy's cloud base, 1.27 against 1.18 kg/m³, and Pacific air wrung dry over three ranges", () => {
+    expect(M.LCL(18, 15)).toBe(375); expect(M.LCL(26, 20)).toBe(750); expect(M.LCL(10, 12)).toBe(0); expect(M.density(4)).toBeCloseTo(1.274, 2); expect(M.density(26)).toBeCloseTo(1.18, 2);
+    const book = [[5, 5], [-1, -1], [9, 1], [-4, -4], [6, -2], [-7, -7], [2, -6]], got = M.overPeaks(5, 5, [0, 1000, 0, 1500, 500, 2000, 1000]);              // Stull, ch. 12, solved example with fig. 12.9, read off a chart to 1 °C
+    book.forEach((b, i) => { expect(Math.abs(got[i][1] - b[0])).toBeLessThan(1); expect(Math.abs(got[i][2] - b[1])).toBeLessThan(1); });
+    for (let T = -30; T < 30; T += 5) { expect(M.moistLapse(T + 5, 1e5)).toBeLessThan(M.moistLapse(T, 1e5)); expect(M.moistLapse(T, 1e5)).toBeLessThan(0.00977); }
   });
 
-  it("turns Gulf air to fog going north in winter, and wrings Pacific air dry over the Rockies", () => {
-    const mt = run({ path: "mtnorth", season: "winter" });
-    expect(mt.T - mt.Td).toBeLessThan(0.5);
-    const mp = run({ path: "mprockies", season: "winter" });
-    expect(mp.Td).toBeLessThan(-8);
+  it("turns the mild block into the typical air of each place within a week or two: 2.5 °C, and 5 °C of dew point", () => {
+    for (const place of Object.keys(M.SOURCES)) for (const season of seasons) { const a = M.massAt({ place, season }, 14), [T, Td] = M.SOURCES[place][season]; expect(Math.abs(a.T - T)).toBeLessThan(2.5); expect(Math.abs(a.Td - Td)).toBeLessThan(5); }
+    const back = (place: string, season: string) => { const at = (d: number) => M.massAt({ place, season }, d).T, a = at(0), z = at(14); let d = 0; while (Math.abs(at(d) - a) < 0.632 * Math.abs(z - a)) d += 0.05; return d; };
+    expect(back("gulf", "summer")).toBeLessThan(2); expect(back("desert", "summer")).toBeLessThan(2); expect(back("gulf", "winter")).toBeLessThan(2);                              // Stull ch. 12: warming over a warmer surface has an e-folding time of about 1 to 2 days
+    expect(back("canada", "winter")).toBeGreaterThan(2); expect(back("canada", "winter")).toBeLessThan(5); expect(Math.abs(M.massAt({ place: "canada", season: "winter" }, 7).T + 15)).toBeLessThan(2.5);       // and cooling needs most of a week
   });
 
-  it("gives a 10.8 m/s geostrophic wind for 4 hPa per 300 km at 45° N", () => {
-    expect(M.geostrophic(4, 300, 45)).toBeCloseTo(10.77, 2);
+  it("warms from the ground up and stirs, but cools as a shallow layer that sits still; never stirs over the snow", () => {
+    const hot = M.massAt({ place: "desert", season: "summer" }, 1), cold = M.massAt({ place: "canada", season: "winter" }, 2), start = M.massAt({ place: "gulf", season: "winter" }, 0);
+    expect(hot.stirred).toBeGreaterThan(2500); expect(cold.stirred).toBe(0); expect(hot.prof[0][1]).toBeGreaterThan(hot.prof[5][1] + 8); expect(hot.prof[19][1] - start.prof[19][1]).toBeLessThan(hot.prof[0][1] - start.prof[0][1]);
+    expect(start.prof[0][1] - cold.prof[0][1]).toBeGreaterThan((start.prof[7][1] - cold.prof[7][1]) * 1.8);                    // the bottom cools far more than the air 1.5 km up
+    const damp = M.massAt({ place: "gulf", season: "winter" }, 1); expect(damp.prof[0][2] - start.prof[0][2]).toBeGreaterThan(1); expect(Math.abs(damp.prof[19][2] - start.prof[19][2])).toBeLessThan(0.1);
   });
 
-  it("spins air anticlockwise and inward round a northern low, the other way in the south, and lifts it there", () => {
-    const base = { lx: -600, ly: 0, hx: 700, hy: 0, low: 990, high: 1030, lat: 45, surface: "land" };
-    const n = M.windAt({ ...base, hemi: "north" }, -600, 300), s = M.windAt({ ...base, hemi: "south" }, -600, 300);
-    expect(n.u).toBeLessThan(0);                                         // north of a northern low the wind blows west
-    expect(s.u).toBeGreaterThan(0);
-    expect(n.v).toBeLessThan(0);                                         // and in toward the low
-    expect(M.divAt({ ...base, hemi: "north" }, -450, 0)).toBeLessThan(0);
-    expect(M.divAt({ ...base, hemi: "north" }, 700, 0)).toBeGreaterThan(0);
+  it("counts every gram and every joule of the resting block, at all places, seasons and days", () => {
+    for (const place of Object.keys(M.PLACES)) for (const season of seasons) { const R = M.restRun({ place, season }); for (let i = 0; i < R.length; i += 7) {
+      const a = R[i]; expect(finite(a.prof)).toBe(true); expect(Math.abs(R[0].vapour + a.evap - a.vapour - a.cloud - a.fell)).toBeLessThan(1e-6); expect(a.Td).toBeLessThanOrEqual(a.T); expect(a.T).toBeGreaterThan(-20); expect(a.T).toBeLessThan(37);      // kg/m²: a thousandth of a gram
+      expect(Math.abs(M.heatOf(a.C) - M.heatOf(R[0].C) - a.Qair - 2.5e6 * a.evap + a.Qsky)).toBeLessThan(10); for (const r of a.prof) expect(r[2]).toBeGreaterThan(0);
+    } }
+    const c = M.restRun({ place: "canada", season: "winter" }), e = c[c.length - 1]; expect(e.fell).toBeGreaterThan(0.4 * c[0].vapour); expect(e.vapour).toBeLessThan(0.4 * c[0].vapour);      // the snowfields' air is dry because its water froze out
   });
 
-  it("slopes a cold front 1:117 by Margules and lifts warm air faster than a warm front's 1:189", () => {
-    const cold = { setup: "cold", Tw: 18, Tdw: 15, Tc: 4, shear: 40, fspeed: 12, lapse: 7.5 }, warm = { setup: "warm", Tw: 16, Tdw: 13, Tc: 2, shear: 25, fspeed: 7, lapse: 4.5 };
-    expect(1 / M.margules(cold)).toBeCloseTo(117.2, 0);
-    expect(1 / M.margules(warm)).toBeCloseTo(188.6, 0);
-    const C = M.frontOf(cold), Wf = M.frontOf(warm);
-    expect(C.lift).toBeGreaterThan(2 * Wf.lift);
-    expect(C.R).toBeGreaterThan(Wf.R);
-    expect(Wf.hours).toBeGreaterThan(5 * C.hours);
-    expect(M.LCL(18, 15)).toBe(375);
+  it("names the block from its state: one answer, always among the four, no change at day 0, and no border within a hair", () => {
+    const want: Record<string, string> = { canadawinter: "coldDry", canadasummer: "mildDry", gulfwinter: "warmDamp", gulfsummer: "warmDamp", desertwinter: "mildDry", desertsummer: "hotDry", pacificwinter: "coolDamp", pacificsummer: "coolDamp", plainswinter: "coldDry", plainssummer: "warmDamp" };
+    for (const place of Object.keys(M.PLACES)) for (const season of seasons) for (let days = 0; days <= 14; days++) {
+      const p = { place, season, days }, a = M.massAnswer(p), o = M.massOptions(p); expect(o).toContain(a); expect(o.length).toBe(4); expect(new Set(o).size).toBe(4); expect(M.massDone(days, p)).toBe(true); if (!days) expect(a).toBe("same"); if (days >= 4) expect(a).toBe(want[place + season]);
+      const s = M.massAt(p); if (days) for (const [x, y] of [[0.2, 0], [-0.2, 0], [0, 0.2], [0, -0.2]]) expect(M.massWord(s.T + x, Math.min(s.T + x, s.Td + y))).toBe(a);
+    }
   });
 
-  it("times the front between stations: 300 km in 7.5 h is 40 km/h", () => {
-    const p = { x0: -200, trackSpeed: 40, spacing: 300 };
-    expect(M.arrival(p, 2) - M.arrival(p, 1)).toBeCloseTo(7.5, 6);
+  it("keeps the water and heat of a block on the road, on every path, in both seasons, at every speed", () => {
+    for (const path of Object.keys(M.PATHS)) for (const season of seasons) for (const speed of speeds) {
+      const p = { path, season, speed }, R = M.pathRun(p), w = R.water; expect(Math.abs(w.before + w.in - w.left - w.fell)).toBeLessThan(1e-6); expect(Math.abs(R.snow + R.rain - w.fell)).toBeLessThan(1e-9); expect(Math.abs(R.energy.after - R.energy.before - R.energy.in) / R.energy.after).toBeLessThan(1e-9);
+      expect(R.hours).toBeCloseTo(R.len / speed, 4); expect(M.pathDone(R.hours, p)).toBe(true); for (const a of R.rec) { expect(Number.isFinite(a.T + a.Td + a.vapour)).toBe(true); expect(a.Td).toBeLessThanOrEqual(a.T); expect(a.T).toBeGreaterThan(-25); expect(a.T).toBeLessThan(35); }
+      expect(["nothing", "rain", "snow"]).toContain(M.pathAnswer(p)); expect(finite(M.pathAtHour(p, R.hours * 0.37).T)).toBe(true);
+    }
   });
+
+  it("loads winter air with snow over the Great Lakes by the 13 °C rule, and gives rain, not snow, in summer", () => {
+    for (const speed of [15, 25, 36, 50, 70]) {
+      const p = { path: "lakes", season: "winter", speed }, R = M.pathRun(p); expect(R.gap).toBeGreaterThan(13); expect(M.lakeRule(p)).toBe(true); expect(M.pathAnswer(p)).toBe("snow"); expect(R.shore).toBeGreaterThan(1); expect(M.lakeDay(p).cm).toBeGreaterThan(5);     // NWS Milwaukee: at least 13 °C
+      expect(R.lakeW).toBeGreaterThan(100); expect(R.lakeW).toBeLessThan(700); expect(R.end.T).toBeLessThan(1); expect(R.end.T).toBeGreaterThan(-4); expect(M.pathAnswer({ ...p, season: "summer" })).toBe("rain");
+    }
+    const cm = speeds.map(speed => M.lakeDay({ path: "lakes", season: "winter", speed }).cm); expect(cm[0]).toBeLessThan(cm[1]); expect(cm[1]).toBeLessThan(cm[2]);
+    const over = M.pathRun({ path: "mprockies", season: "winter", speed: 36 }); expect(over.end.vapour).toBeLessThan(over.water.before * 0.5); expect(over.snow).toBeGreaterThan(5);
+  });
+
+  it("gives the same block whether its run is done at once or in slices", () => {
+    const p = { place: "gulf", path: "gulf", season: "winter", speed: 53 }; let n = 0; while (!M.prepare(p, 5) && n < 500) n++; expect(n).toBeGreaterThan(10); expect(n).toBeLessThan(200); expect(M.prepare(p, 1)).toBe(true); expect(finite(M.pathRun(p).end.T)).toBe(true);
+  });
+
+  const H = { low: 990, high: 1030, lat: 45, spin: true, lx: -650, ly: 0, hx: 750, hy: 50 };
+  it("balances three pushes: 7 m/s and about 30° across the lines for 1 hPa in 100 km at 45°; straight in on a still Earth; 10.8 m/s without drag for 4 hPa in 300 km", () => {
+    const G = [1 / 1200, 0], f = 2 * 7.2921e-5 * Math.sin(Math.PI / 4), w = M.balance(G, f), across = Math.atan2(w.u, -w.v) * 180 / Math.PI, s = M.balance(G, 0);
+    expect(Math.hypot(w.u, w.v)).toBeCloseTo(6.9, 0); expect(across).toBeGreaterThan(28); expect(across).toBeLessThan(35);                                 // Penn State METEO 3: about 30° over land
+    expect(s.u).toBeCloseTo(12.4, 0); expect(s.v === 0).toBe(true); expect(M.geostrophic(4, 300, 45)).toBeCloseTo(10.77, 2);
+    for (const lat of [-60, -20, 0, 5, 45, 60]) for (const spin of [true, false]) for (const [x, y] of [[-300, 200], [100, -500], [900, 900]]) { const q = M.pushes({ ...H, lat, spin }, x, y); for (const i of [0, 1]) expect(Math.abs(q.pressure[i] + q.turning[i] + q.drag[i])).toBeLessThan(2e-6); expect(Math.abs(q.turning[0] * q.wind[0] + q.turning[1] * q.wind[1])).toBeLessThan(1e-12); }
+  });
+
+  it("mirrors north and south exactly, answers every setting as the wind blows, and stays finite at every corner", () => {
+    for (const low of [960, 1008, 1011, 1013]) for (const high of [1013, 1015, 1018, 1045]) for (const lat of [0, 5, 10, 15, 30, 45, 60]) for (const spin of [true, false]) {
+      const p = { ...H, low, high, lat, spin }; let top = 0; for (let x = -1700; x <= 1700; x += 170) for (let y = -1150; y <= 1150; y += 230) { const w = M.windAt(p, x, y); expect(finite(w)).toBe(true); top = Math.max(top, w.speed); } expect(top).toBeLessThan(55);
+      const n = M.windAt({ ...p, ly: 0, hy: 0 }, 100, 300), s = M.windAt({ ...p, ly: 0, hy: 0, lat: -lat }, 100, -300); expect(n.u).toBeCloseTo(s.u, 9); expect(n.v).toBeCloseTo(-s.v, 9);
+      for (const sign of [1, -1]) for (const which of ["low", "high"]) {
+        const q = { ...p, lat: lat * sign, which, low: which === "low" ? low : 1013, high: which === "high" ? high : 1013 }, a = M.highsAnswer(q), w = M.swirl(q, which), out = which === "low" ? w.inn : -w.inn, lean = Math.abs(w.turn) / Math.max(1e-9, out);
+        if (a === "hardly") expect(Math.hypot(w.inn, w.turn)).toBeLessThan(1); else expect(Math.hypot(w.inn, w.turn)).toBeGreaterThanOrEqual(1); if ((which === "low" ? 1013 - low : high - 1013) >= 5) expect(a).not.toBe("hardly");
+        if (a === "straight") expect(lean).toBeLessThan(0.21); if (a === "against") { expect(w.turn).toBeGreaterThan(0); expect(lean).toBeGreaterThan(lat > 14 ? 0.35 : 0.22); } if (a === "with") { expect(w.turn).toBeLessThan(0); expect(lean).toBeGreaterThan(lat > 14 ? 0.35 : 0.22); }
+      }
+    }
+    const a = (o: P) => M.highsAnswer({ ...H, which: "low", ...o }); expect([a({}), a({ which: "high" }), a({ lat: -45 }), a({ lat: -45, which: "high" }), a({ spin: false }), a({ lat: 5 }), a({ low: 1012 })]).toEqual(["against", "with", "with", "against", "straight", "straight", "hardly"]);
+    expect(M.askOf({ ...H, low: 1013, which: "low" })).toBe("high"); expect(M.askOf({ ...H, which: "low" })).toBe("low"); const k = M.keepApart({ ...H, hx: -650, hy: 0 }); expect(Math.hypot(k.hx - k.lx, k.hy - k.ly)).toBeCloseTo(1000, 6);
+  });
+
+  it("sends up over the low what flows in along the ground, and lets it down over the high; cloud only where air climbs", () => {
+    for (const o of [{}, { lat: -30 }, { spin: false }, { lat: 5 }, { low: 960, high: 1045 }]) for (const R of [300, 600, 900]) {
+      const p = { ...H, ...o }, a = M.ringFlow(p, p.lx, p.ly, R), b = M.ringFlow(p, p.hx, p.hy, 300); expect(Math.abs(a.inward - a.up) / Math.abs(a.inward)).toBeLessThan(0.01); expect(a.up).toBeGreaterThan(0); expect(b.up).toBeLessThan(0);
+      expect(M.climbAt(p, p.lx, p.ly)).toBeGreaterThan(0.02); expect(M.climbAt(p, p.hx, p.hy)).toBeLessThan(0); expect(M.cloudOver(p, p.lx, p.ly)).toBe(1); expect(M.cloudOver(p, p.hx, p.hy)).toBe(0);
+    }
+    const run = (o: P) => { const b = M.balloonsStep(M.balloonsRound(-650, 0), { ...H, ...o }, 24); return { near: b.reduce((s, q) => s + Math.hypot(q[0] + 650, q[1]), 0) / 50, up: b.reduce((s, q) => s + q[2], 0) / 50, ok: finite(b) }; };
+    const turn = run({}), still = run({ spin: false }); expect(turn.ok).toBe(true); expect(still.near).toBeLessThan(turn.near); expect(turn.near).toBeLessThan(500); expect(still.up).toBeGreaterThan(turn.up); expect(M.highsDone(24)).toBe(true);
+    const flat = M.balloonsStep(M.balloonsRound(0, 0), { ...H, low: 1013, high: 1013 }, 24), was = M.balloonsRound(0, 0); flat.forEach((b, i) => expect(Math.hypot(b[0] - was[i][0], b[1] - was[i][1])).toBeLessThan(1e-9));
+  });
+
+  const cold = { A: 4, B: 26, Td: 20, push: 45 };
+  it("lets the colder air slide under at ½√(g′H) and stops it, on a turning Earth, after 7 hours: about 550 km out, leaning 1 in 130 at its nose", () => {
+    const g = 9.81 * 22 / 288.15; expect(M.gateSpeed(cold)).toBeCloseTo(0.5 * Math.sqrt(g * 6000), 6); expect((M.gateNose(cold, 0.02) - M.gateNose(cold, 0.01)) * 1000 / 36).toBeCloseTo(M.gateSpeed(cold), 1);          // Benjamin 1968, through Rotunno et al. 2011
+    expect(M.gateStop()).toBeCloseTo(7.2, 1); expect(M.gateReach(cold)).toBeCloseTo(551, 0); expect(M.gateNose(cold, 7.2)).toBeCloseTo(M.gateReach(cold), 6); const s = 10000 / M.frontDepth(cold, 10); expect(s).toBeGreaterThan(80); expect(s).toBeLessThan(200);              // Stull ch. 12: about 1:100, wide ranges
+    for (let d = 1; d < 40; d++) expect(M.gateSpeed({ A: -10, B: -10 + d + 1 })).toBeGreaterThan(M.gateSpeed({ A: -10, B: -10 + d }));
+  });
+
+  it("keeps the volume of each air and never makes energy; at rest a third of it is wind along the front, as Rossby's adjustment says", () => {
+    for (const [A, B] of [[-10, 30], [4, 26], [10, 11], [30, -10], [26, 25]]) for (const h of [0.05, 0.5, 2, 5, 7.1, 7.2, 20]) {
+      const p = { A, B }, a = M.gateNose(p, h), X = a * 1.1, n = 2000; let v = 0; for (let i = 0; i < n; i++) v += M.coldDepth(p, -X + (i + 0.5) / n * 2 * X, h) * 2 * X / n; expect(v / (X * M.GATE.H)).toBeCloseTo(1, 3);
+      const e = M.gateEnergy(p, h); expect(finite(e)).toBe(true); expect(e.whirls).toBeGreaterThan(0); expect(e.down).toBeGreaterThan(0); expect((e.across + e.along + e.whirls) / e.down).toBeCloseTo(1, 9); if (h > 7.19) { expect(e.along / e.down).toBeCloseTo(1 / 3, 2); expect(e.across / e.down).toBeLessThan(0.001); }          // Gill, Atmosphere–Ocean Dynamics, ch. 7: one third (textbook)
+      let last = Infinity; for (let i = 0; i <= 60; i++) { const d = M.coldDepth(p, (A < B ? 1 : -1) * (-X + i / 60 * 2 * X), h); expect(d).toBeLessThanOrEqual(last); expect(d).toBeGreaterThanOrEqual(0); expect(d).toBeLessThanOrEqual(M.GATE.H); last = d; }
+      expect(M.mixShare(p, h)).toBeLessThan(0.12); expect(M.mixEdge(p, h)).toBeLessThan(M.GATE.H * 0.26);
+    }
+  });
+
+  it("mirrors exactly when left and right are changed over, does nothing when they are equal, and answers from the weight alone", () => {
+    for (let A = -10; A <= 30; A += 2) for (let B = -10; B <= 30; B += 2) {
+      const p = { A, B, Td: 8, push: 45 }, q = { A: B, B: A, Td: 8, push: 45 }; for (const x of [-700, -333, -40, -3, 3, 40, 333, 700]) for (const h of [0, 1, 4, 9]) if (A !== B) expect(M.coldDepth(p, x, h)).toBe(M.coldDepth(q, -x, h)); else expect(M.coldDepth(p, x, h)).toBe(x < 0 ? 6000 : 0);
+      const a = M.coldTown(p, 200, 5), b = M.coldTown(q, 200, 5); expect([a.T, a.P, a.rain, a.wind]).toEqual([b.T, b.P, b.rain, b.wind]); if (A !== B) { expect(a.u).toBe(-b.u); expect(M.frontX(p, 100, 3)).toBe(-M.frontX(q, 100, 3)); } expect(finite(a)).toBe(true); expect(finite(M.stormOf(p).mm)).toBe(true);
+      expect(M.coldAnswer(p)).toBe(A === B ? "stay" : A < B ? "under" : "over"); expect(M.gateDone(p, 7.2)).toBe(true); if (A !== B) expect(M.gateNose(p, 7.2)).toBeGreaterThan(100); else { expect(a.rain).toBe(0); expect(a.T).toBe(A); expect(M.gateNose(p, 5)).toBe(0); }
+    }
+  });
+
+  it("grows a tower over the wedge when the lifted air is damp and none when it is dry; the rain does not depend on the speed, its hours do", () => {
+    const s = M.stormOf(cold); expect(s.base).toBe(750); expect(s.top).toBeGreaterThan(10000); expect(s.top).toBeLessThan(13000); expect(s.storm).toBe(true); expect(s.mm).toBeCloseTo(12, 0); expect(s.hours).toBeCloseTo(1, 6);
+    const dry = M.stormOf({ ...cold, Td: -5 }); expect(dry.cloud).toBe(false); expect(dry.mm).toBe(0); expect(dry.storm).toBe(false);
+    for (const push of [10, 45, 90]) { const q = M.stormOf({ ...cold, push }); expect(q.mm).toBeCloseTo(s.mm, 9); expect(q.hours).toBeCloseTo(45 / push, 9); let mm = 0; for (let t = 0; t < 60; t += 0.01) mm += M.coldTown({ ...cold, push }, 225, t).rain * 0.01; expect(mm).toBeCloseTo(q.mm, 1); }
+    for (let Td = -5; Td < 26; Td++) expect(M.stormOf({ ...cold, Td: Td + 1 }).mm).toBeGreaterThanOrEqual(M.stormOf({ ...cold, Td }).mm);
+    for (const B of [-10, 0, 15, 30]) for (const Td of [-5, 10, 30]) { const q = M.stormOf({ A: B - 3, B, Td, push: 45 }); expect(q.top === null || (q.top > (q.base ?? 0) && q.top < 16000)).toBe(true); expect(q.mm).toBeGreaterThanOrEqual(0); expect(q.mm).toBeLessThan(25); if (q.storm) expect(q.mm).toBeGreaterThan(1); }
+  });
+
+  it("drops the needle before the front and lifts it behind; the thermometer falls only at the front", () => {
+    for (const push of [10, 45, 90]) for (const A of [-10, 4, 25]) { const p = { ...cold, A, push }, far = 225, t0 = M.passHour(p, far) as number; for (let t = 0; t < t0 * 2; t += t0 / 20) { const a = M.coldTown(p, far, t), b = M.coldTown(p, far, t + t0 / 20); if (t + t0 / 20 <= t0) { expect(b.P).toBeLessThanOrEqual(a.P); expect(b.T).toBe(26); } else if (t >= t0) { expect(b.P).toBeGreaterThanOrEqual(a.P); expect(b.T).toBeLessThanOrEqual(a.T); } } expect(M.coldDone(p, far, (far + 45) / push + 0.001)).toBe(true); }          // FAA-H-8083-28, ch. 11
+  });
+
+  const warm = { far: 800, hour: 12, speed: 25, T: 16, Td: 13 };
+  it("lays the ramp 1 in 300 near the ground and brings streaks, veil with its ring, sheet and rain in that order, from the published distances", () => {
+    expect(20 / M.rampKm(20)).toBeCloseTo(295, 0); for (const z of [1, 2, 6, 8]) expect(M.rampKm(M.rampBack(z))).toBeCloseTo(z, 9);                       // 1:300: Stull ch. 12, Penn State METEO 3
+    expect(M.rampBack(9.03)).toBeGreaterThan(1127); expect(M.rampBack(8)).toBeLessThan(1609); expect(M.rampBack(6)).toBeGreaterThan(900); expect(M.rampBack(6)).toBeLessThan(1050);       // weather training manual, tpub.com weather2/4-38: streaks 700 to 1,000 miles ahead, the veil about 600
+    expect([1250, 1100, 800, 300, -50, 1400].map(d => M.skyAt(warm, d).kind)).toEqual(["cirrus", "cirrostratus", "altostratus", "nimbostratus", "stratocumulus", "none"]); expect(M.skyAt(warm, 1100).halo).toBe(true);
+    const e = M.warmEvents(warm); expect(e.streaks).toBeLessThan(e.veil); expect(e.veil).toBeLessThan(e.sheet); expect(e.sheet).toBeLessThan(e.rain); expect(e.rain).toBeLessThan(e.front); expect(e.rain).toBeCloseTo(12, 9); expect(e.front).toBeCloseTo(32, 9); expect(e.rainHours).toBeCloseTo(20, 9); expect(M.warmRate(warm)).toBeCloseTo(1.2, 1);
+  });
+
+  it("answers the picnic from the rain gauge: before the front whenever the air is damp, no rain but thin cloud when it is dry", () => {
+    for (const T of [8, 12, 16, 20, 25]) for (let Td = -10; Td <= T; Td += 1) for (const speed of [15, 25, 40]) for (const far of [0, 500, 800, 1500]) {
+      const p = { far, hour: 0, speed, T, Td }, a = M.warmAnswer(p), e = M.warmEvents(p); let mm = 0, cloud = false; for (let d = 1300; d > -100; d -= 10) { const s = M.skyAt(p, d); expect(finite([s.rain, s.cover, s.base ?? 0])).toBe(true); mm += s.rain * 10 / speed; if (s.kind !== "none" && d > 0) cloud = true; if (s.rain > 0) expect(s.kind === "nimbostratus" || s.kind === "stratocumulus").toBe(true); }
+      expect(cloud).toBe(true); if (a === "before") { expect(mm).toBeGreaterThan(0.5); expect(e.rain).toBeLessThan(e.front); expect(Math.abs(mm - e.mm) / mm).toBeLessThan(0.05); expect(e.rain).toBeLessThan(72); } else { expect(a).toBe("none"); expect(e.rain).toBeNull(); expect(M.warmRate(p)).toBeLessThan(0.1); } if (T - Td >= 15) expect(a).toBe("none"); if (T - Td <= 11 && Td >= 0) expect(a).toBe("before"); expect(M.warmDone(72, p)).toBe(true);
+    }
+    let P = Infinity; for (let h = 0; h <= 32; h++) { const s = M.warmTown(warm, h); expect(s.P).toBeLessThanOrEqual(P); P = s.P; expect(s.Td).toBeLessThanOrEqual(s.T); } expect(M.warmTown(warm, 40).T).toBe(16); expect(M.warmTown(warm, 0).T).toBe(4);              // FAA: the pressure falls until the front passes completely
+    for (let Td = -10; Td < 16; Td++) expect(M.warmRate({ ...warm, Td: Td + 1 })).toBeGreaterThanOrEqual(M.warmRate({ ...warm, Td }));
+  });
+
+  it("closes the gap at the right hour and place, keeps every square kilometre of warm air, and leaves a still front still", () => {
+    const o = { vc: 45, vw: 25, gap: 300 }; expect(M.meetHour(o)).toBe(15); expect(M.meetX(o)).toBe(675); expect(M.warmStrip(o, 15 - 1e-6).top).toBeCloseTo(M.warmStrip(o, 15).top, 4);
+    for (let vc = 0; vc <= 70; vc += 5) for (let vw = 0; vw <= 40; vw += 5) for (const gap of [100, 300, 700, 1000]) {
+      const p = { vc, vw, gap }; for (const t of [0, 7, 24, 48]) { const s = M.warmStrip(p, t); expect(finite(s)).toBe(true); expect(s.top).toBeGreaterThan(s.base + 1); expect(s.top).toBeLessThanOrEqual(11); let A = 0; const n = 200; for (let i = 0; i < n; i++) { const e = M.lensEdges(s, s.base + (i + 0.5) / n * (s.top - s.base)) as number[]; A += (e[1] - e[0]) * (s.top - s.base) / n; } expect(A / M.warmStrip(p, 0).area).toBeCloseTo(1, 6); }
+      const a = M.occAnswer(p), e = M.warmStrip(p, 48); expect(a).toBe(e.lifted ? "lifted" : e.width < gap ? "narrower" : "wide"); expect(M.occDone(48)).toBe(true); if (vc <= vw) { expect(a).toBe("wide"); expect(M.meetHour(p)).toBeNull(); } if (a === "narrower") expect(e.width).toBeGreaterThan(9.9);
+    }
+  });
+
+  it("rains for two days on one town when nothing moves, and for less when the fronts go by", () => {
+    const still = { vc: 0, vw: 0, gap: 300 }; expect(M.occMm(still, 500, 48)).toBeGreaterThan(40); expect(M.occMm(still, 500, 48)).toBeCloseTo(2 * M.occMm(still, 500, 24), 6); expect(M.occMm(still, 150, 48)).toBeLessThan(0.01);
+    const go = { vc: 45, vw: 25, gap: 300 }; expect(M.occMm(go, 700, 48)).toBeGreaterThan(5); expect(M.occMm(go, 700, 48)).toBeLessThan(M.occMm(still, 500, 48)); for (const x of [0, 700, 2000]) for (let t = 0; t <= 48; t += 3) { expect(M.occRain(go, x, t)).toBeGreaterThanOrEqual(0); expect(M.occRain(go, x, t)).toBeLessThan(15); }
+  });
+
+  it("hides three fronts inside 25 to 60 km/h that all reach D before hour 48, and lets good flags find them", () => {
+    for (const front of [1, 2, 3]) for (let visit = 0; visit < 60; visit++) {
+      const p = { front, visit, strength: 10 }, f = M.hiddenOf(p), D = M.arrivalD(p) as number; expect(f.v).toBeGreaterThanOrEqual(25); expect(f.v).toBeLessThanOrEqual(60); expect(f.start).toBeGreaterThan(0); expect(D).toBeLessThan(47.6); expect(M.hiddenOf(p)).toEqual(f);
+      const s = M.speedFrom([0, 300, 600].map(x => [x, M.passes(p, x) as number])) as { v: number; D: number }; expect(s.v).toBeCloseTo(f.v, 6); expect(s.D).toBeCloseTo(D, 6); expect(M.sirenScore(p, D - 1).verdict).toBe("ontime"); expect(M.sirenScore(p, D - 1).minutes).toBe(60); expect(M.sirenScore(p, D + 1).verdict).toBe("late"); expect(M.sirenScore(p, D - 5).verdict).toBe("early");
+      expect(M.passes(p, 300, 0)).toBeCloseTo(M.passes(p, 300 - 100 * Math.tan(f.slant * Math.PI / 180), 100) as number, 9);
+    }
+    expect(M.speedFrom([[300, 12.5], [600, 20]])).toMatchObject({ v: 40 }); expect(M.speedFrom([[0, 5]])).toBeNull(); expect(M.speedFrom([[0, 9], [300, 5]])).toBeNull(); expect(M.fairError([0, 80, 160])).toBeGreaterThan(2); expect(M.fairError([0, 300, 600])).toBeLessThan(0.6);
+  });
+
+  it("moves the needle hours before the thermometer at every strength, and nothing at strength 0", () => {
+    for (const front of [1, 2, 3]) for (const visit of [0, 7, 21]) for (const x of [0, 300, 900]) for (const strength of [0, 1, 2, 5, 10, 15]) {
+      const p = { front, visit, strength }, w = M.firstWord(p, x); if (!strength) { expect(w).toBeNull(); expect(M.trackAnswer(p)).toBe("nothing"); expect(M.arrivalD(p)).toBeNull(); expect(M.sirenScore(p, 20).verdict).toBe("false"); expect(M.sirenScore(p, null).verdict).toBe("right"); const r = M.record(p, x, 30); expect(r.P).toBe(1012); expect(r.rain).toBe(0); expect(r.dir).toBe(200); expect(M.trackDone(p, 48, null)).toBe(true); continue; }
+      const q = w as { barometer: number; thermometer: number }; expect(M.trackAnswer(p)).toBe("barometer"); expect(q.barometer).toBeLessThan(-3); expect(q.thermometer).toBeGreaterThanOrEqual(-1e-6); expect(q.thermometer).toBeLessThan(0.5);
+      for (let t = -12; t <= 48; t += 1.5) { const r = M.record(p, x, t); expect(finite(r)).toBe(true); expect(r.Td).toBeLessThan(r.T); expect(r.P).toBeGreaterThan(1003); expect(r.P).toBeLessThan(1021); }
+    }
+  });
+});
+
+describe("6D-4 Air Masses and Fronts — the lab as a student runs it", () => {
+  type St = P & { p: P; ta: number; fin: { a: string; w: string; p: P } | null; flags: (number | null)[]; sirenAt: number | null; siren: { h: number | null } | null };
+  const M = engine.InsightLab.models["g6d-fronts"] as unknown as { setup: (S: St) => void; step: (S: St, dt: number) => void; preset: (p: P) => P; spread: (p: P, m?: string) => Record<string, number>; armSiren: (S: St) => boolean; shown: (S: St) => boolean; arrivalD: (p: P) => number | null; passes: (p: P, x: number) => number | null; hiddenOf: (p: P) => { v: number }; readouts: (S: St) => { label: string; value: string }[]; gateReach: (p: P) => number;
+    PREDICT: Record<string, { ask: (S: St) => string; options: { v: string }[] | ((S: St) => { v: string }[]); about: (S: St) => string; answer: (S: St) => string; done: (S: St) => boolean; why: (S: St) => string }> };
+  const start = (o: P): St => { const S = { p: M.preset(o) } as St; M.setup(S); return S; }, opts = (S: St) => { const Q = M.PREDICT[String(S.p.setup)]; return (typeof Q.options === "function" ? Q.options(S) : Q.options).map((q) => q.v); };
+  const run = (o: P, secs = 30): St => { const S = start(o); for (let t = 0; t < secs && !S.fin; t += 0.05) M.step(S, 0.05); return S; };
+  const words = (S: St) => { const Q = M.PREDICT[String(S.p.setup)], all = [Q.ask(S), Q.why(S), ...M.readouts(S).map((r) => r.label + " " + r.value)].join(" "); expect(all).not.toMatch(/undefined|NaN|null|Infinity/); return all; };
+
+  it("gives every experiment an answer that is one of its options, within 30 seconds, at usual, extreme and nothing-happens settings", () => {
+    const cases: [P, string][] = [[{}, "coldDry"], [{ days: 0 }, "same"], [{ days: 14, place: "gulf", season: "summer" }, "warmDamp"], [{ place: "desert", season: "summer" }, "hotDry"], [{ place: "pacific" }, "coolDamp"], [{ season: "summer" }, "mildDry"],
+      [{ job: "send" }, "snow"], [{ job: "send", speed: 15 }, "snow"], [{ job: "send", speed: 70, season: "summer" }, "rain"], [{ job: "send", path: "arctic" }, "snow"], [{ job: "send", path: "mtnorth" }, "rain"], [{ job: "send", path: "arctic", season: "summer", speed: 70 }, "rain"], [{ job: "send", path: "mtnorth", season: "summer" }, "nothing"],
+      [{ setup: "highs" }, "against"], [{ setup: "highs", which: "high" }, "with"], [{ setup: "highs", lat: -60 }, "with"], [{ setup: "highs", lat: -60, which: "high" }, "against"], [{ setup: "highs", lat: 0 }, "straight"], [{ setup: "highs", spin: false }, "straight"], [{ setup: "highs", low: 1013, high: 1013 }, "hardly"], [{ setup: "highs", low: 1013 }, "with"],
+      [{ setup: "cold" }, "under"], [{ setup: "cold", A: 26, B: 4 }, "over"], [{ setup: "cold", A: 20, B: 20 }, "stay"], [{ setup: "cold", A: 19, B: 20 }, "under"], [{ setup: "cold", A: -10, B: 30, Td: 28 }, "under"],
+      [{ setup: "warm" }, "before"], [{ setup: "warm", T: 24, dew: 2 }, "none"], [{ setup: "warm", far: 1400, vf: 15 }, "before"], [{ setup: "warm", far: 550, vf: 40, T: 13, dew: 22 }, "before"],
+      [{ setup: "occluded" }, "lifted"], [{ setup: "occluded", vc: 30 }, "narrower"], [{ setup: "occluded", vc: 0, vw: 0 }, "wide"], [{ setup: "occluded", vc: 70, vw: 0, gap: 100 }, "lifted"], [{ setup: "occluded", vc: 0, vw: 40, gap: 1000 }, "wide"],
+      [{ setup: "track" }, "barometer"], [{ setup: "track", strength: 1 }, "barometer"], [{ setup: "track", strength: 0 }, "nothing"]];
+    for (const [o, want] of cases) { const S = start(o); expect(M.PREDICT[String(S.p.setup)].done(S)).toBe(false); expect(M.readouts(S).length).toBeGreaterThan(4); words(S); const E = run(o); expect([JSON.stringify(o), E.fin?.a]).toEqual([JSON.stringify(o), want]); expect(opts(E)).toContain(want); words(E); }
+  }, 60000);
+
+  it("keeps a verdict once it is given, and hides what would tell it until then", () => {
+    for (const setup of ["masses", "highs", "cold", "warm", "occluded", "track"]) { const S = run({ setup }), Q = M.PREDICT[setup], was = [Q.ask(S), Q.about(S), Q.answer(S), Q.why(S)]; Object.assign(S.p, { days: 1, low: 1013, A: 26, B: 4, T: 25, dew: -10, vc: 0, strength: 0 }); for (let t = 0; t < 3; t += 0.05) M.step(S, 0.05); expect([Q.ask(S), Q.about(S), Q.answer(S), Q.why(S)]).toEqual(was); }
+    const shut = (o: P, labels: string[]) => { const R = M.readouts(start(o)); for (const l of labels) expect([l, R.find((r) => r.label.startsWith(l))?.value]).toEqual([l, "?"]); };
+    shut({}, ["Air at the ground", "Its dew point"]); shut({ setup: "highs" }, ["Round the low", "Into it", "Air over its middle"]); shut({ setup: "cold" }, ["The colder air has slid", "1 m³ of the left air", "1 m³ of the right air", "Cloud begins at"]); shut({ setup: "warm" }, ["Rain begins", "Your picnic"]); shut({ setup: "occluded" }, ["They meet after"]); shut({ setup: "track" }, ["The front’s true speed", "It reached town D"]);
+  });
+
+  it("lets three flags and one division wake the town in time, on every night of all three fronts", () => {
+    for (const front of [1, 2, 3]) for (let visit = 0; visit < 10; visit++) {
+      const S = run({ setup: "track", front, visit }), q = { front, visit, strength: 10 }, at = [200, 500, 800].map((x) => Math.round((M.passes(q, x) as number) * 4) / 4), v = 600 / (at[2] - at[0]), due = at[2] + 300 / v; S.flags = at; S.sirenAt = Math.floor((due - 0.5) * 4) / 4; expect(Math.abs(v - M.hiddenOf(q).v)).toBeLessThan(2.5); expect(M.arrivalD(q) as number).toBeLessThan(48);
+      expect(M.armSiren(S)).toBe(true); expect(M.armSiren(S)).toBe(false); expect(M.shown(S)).toBe(false); for (let t = 0; t < 10; t += 0.05) M.step(S, 0.05); expect(M.shown(S)).toBe(true); const early = ((M.arrivalD(q) as number) - S.sirenAt) * 60; expect(early).toBeGreaterThan(-10); expect(early).toBeLessThan(120); expect(words(S)).toMatch(/km\/h|true speed/);
+    }
+  }, 60000);
+
+  it("keeps the three stations in order and at least 200 km apart, whichever is rolled", () => {
+    for (const m of ["sa", "sb", "sc"]) for (let x = -50; x <= 1100; x += 50) { const p = M.spread(Object.assign({ sa: 200, sb: 500, sc: 800 }, { [m]: x }), m); expect(p.sb - p.sa).toBeGreaterThanOrEqual(200); expect(p.sc - p.sb).toBeGreaterThanOrEqual(200); expect(p.sa).toBeGreaterThanOrEqual(0); expect(p.sc).toBeLessThanOrEqual(900); }
+  });
+
+  it("keeps the nose of the cold air short of the town until the student pulls it, for every pair of airs", () => { for (let A = -10; A <= 30; A += 5) for (let B = -10; B <= 30; B += 5) if (A !== B) expect(M.gateReach({ A, B })).toBeLessThan(760); });
 });
 
 describe("6D-5 Unequal Heating — the models", () => {
