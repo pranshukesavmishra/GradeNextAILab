@@ -1348,14 +1348,14 @@
       P.clip(() => { P.bar(1, Math.min(hi, G.coverYears), .30, 0, '#7CC7FF'); P.bar(2, G.holdsYears, .30, 0, '#FF8A7A');
         P.tag(1, Math.min(hi, G.coverYears), isFinite(G.coverYears) ? G.coverYears.toFixed(0) + ' to cover' : 'never covered', '#EAF1FB', 'center', -8); P.tag(2, G.holdsYears, G.holdsYears.toFixed(0) + ' to come apart', '#EAF1FB', 'center', -8); }); Kk.draw(P); return; }
     if (p.setup === 'order') { const Kk = K.plotKey(g, HUNTABLE.map(k => ({ c: GCOL[k], label: GN[k], box: 1 })), 'where each kind is found in this cliff, from the frozen data');
-      const P = g.Plot({ xmin: 0, xmax: NU, ymin: -.5, ymax: HUNTABLE.length - .5, pad: { t: Kk.t }, xlabel: 'rock unit, oldest at the left', ylabel: '', xticks: [0, 4, 8, 12, 16], yticks: [], xfmt: v => UNITS[clamp(Math.round(v), 0, NU - 1)].name.slice(0, 7) }).frame();
+      const P = g.Plot({ xmin: 0, xmax: NU, ymin: -.5, ymax: HUNTABLE.length - .5, pad: { t: Kk.t }, xlabel: 'rock unit, oldest at the left', ylabel: '', xticks: [0, 4, 8, 12, 16], yticks: [], xfmt: v => UNITS[clamp(Math.round(v), 0, NU - 1)].name }).frame();
       const i = clamp(Math.round(p.layer), 0, NU - 1);
       P.clip(() => { HUNTABLE.forEach((k, r) => { const s = M2.spanOf(k); if (!s) return; const to = Math.min(s.unitsTo, i);
           if (to >= s.unitsFrom) { P.ctx.fillStyle = GCOL[k]; P.ctx.fillRect(P.X(s.unitsFrom + .1), P.Y(r + .26), P.X(to + .9) - P.X(s.unitsFrom + .1), P.Y(r - .26) - P.Y(r + .26)); }
           P.tag(s.unitsFrom + .15, r, GN[k], '#0B111B', 'left', 0); });
         P.vline(i + .5, '#FFD36A', [4, 3]); }); Kk.draw(P); return; }
     if (p.setup === 'transitional') { const Kk = K.plotKey(g, [{ c: '#9FD8E8', label: 'how far the elbow bends', box: 1 }, { c: '#FFC65C', label: 'how far the wrist bends', box: 1 }], 'published ranges are estimates; the order is what the papers support');
-      const P = g.Plot({ xmin: .4, xmax: 3.6, ymin: 0, ymax: 100, pad: { t: Kk.t }, xlabel: '', ylabel: 'degrees', xticks: [1, 2, 3], xfmt: v => FINS[clamp(Math.round(v) - 1, 0, 2)].name.slice(0, 12), yfmt: v => v.toFixed(0) }).frame();
+      const P = g.Plot({ xmin: .4, xmax: 3.6, ymin: 0, ymax: 100, pad: { t: Kk.t }, xlabel: '', ylabel: 'degrees', xticks: [1, 2, 3], xfmt: v => FINS[clamp(Math.round(v) - 1, 0, 2)].name, yfmt: v => v.toFixed(0) }).frame();
       P.clip(() => FINS.forEach((f, k) => { const J = M2.JOINTS[f.key]; P.bar(k + 1 - .16, J.elbow[1], .14, 0, '#9FD8E8'); P.bar(k + 1 + .16, J.wrist[1], .14, 0, '#FFC65C');
         if (f.key === p.fin) { P.dot(k + 1 - .16, p.elbow, '#F25CB8', 5); P.dot(k + 1 + .16, p.wrist, '#F25CB8', 5); } })); Kk.draw(P); return; }
     if (p.setup === 'timescale') { const Kk = K.plotKey(g, [{ c: '#8FA7C8', label: 'where each kind is found', box: 1 }, { c: '#F25CB8', label: 'your flag', box: 1 }], 'in millions of years; the walk is one metre for each');
@@ -1381,7 +1381,7 @@
       const gs = Object.keys(u.byGroup).sort((a2, b2) => u.byGroup[b2] - u.byGroup[a2]).slice(0, 8);
       const Kk = K.plotKey(g, [{ c: '#55687F', label: 'finds the database lists here', box: 1 }, { c: '#FFD36A', label: 'what your dig brought out', box: 1 }], u.finds.toLocaleString('en') + ' finds in all, from ' + u.kinds.length + ' kinds');
       const hi = Math.max(4, ...gs.map(k => u.byGroup[k])) * 1.25;
-      const P = g.Plot({ xmin: .4, xmax: Math.max(2, gs.length) + .6, ymin: 0, ymax: hi, pad: { t: Kk.t }, xlabel: '', ylabel: 'finds', xticks: gs.map((_, j) => j + 1), xfmt: v => (GN[gs[clamp(Math.round(v) - 1, 0, gs.length - 1)]] || '').slice(0, 10), yfmt: v => v.toFixed(0) }).frame();
+      const P = g.Plot({ xmin: .4, xmax: Math.max(2, gs.length) + .6, ymin: 0, ymax: hi, pad: { t: Kk.t }, xlabel: '', ylabel: 'finds', xticks: gs.map((_, j) => j + 1), xfmt: v => GN[gs[clamp(Math.round(v) - 1, 0, gs.length - 1)]] || '', yfmt: v => v.toFixed(0) }).frame();
       P.clip(() => gs.forEach((k, j) => { P.bar(j + 1 - .16, u.byGroup[k], .14, 0, '#55687F'); P.bar(j + 1 + .16, R.byGroup[k] || 0, .14, 0, '#FFD36A'); })); Kk.draw(P); return; }
     if (p.setup === 'transitional') { const E = M2.expedition('dig:' + p.seed, { ageMa: p.age, rock: p.rock, exposure: p.expose, seasons: 8 }), q = E.chancePerSeason;
       const Kk = K.plotKey(g, [{ c: '#7CC7FF', label: 'chance of having found something by this season' }, { c: '#F6C64A', label: 'the real search' }], q > 0 ? Math.round(q * 100) + ' % a season on this ground (an estimate)' : 'nothing on this ground, however many seasons');
