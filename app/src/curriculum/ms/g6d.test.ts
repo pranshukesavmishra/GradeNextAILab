@@ -132,10 +132,25 @@ describe("6D-1 The Water Cycle Machine — the models", () => {
       expect(Math.abs(L.inn - L.ev - L.out - (L.V - M.LAKES[lake].V)) / M.LAKES[lake].V).toBeLessThan(1e-6);
       expect(L.V).toBeGreaterThan(0); expect(L.salt).toBeLessThanOrEqual(320);
     }
-    const mono = { lake: "mono", inflow: 100 }, L = M.lakeStep(M.lakeStart(mono), mono, 10600);
+    const mono = { lake: "mono", inflow: 100, fill: "new" }, L = M.lakeStep(M.lakeStart(mono), mono, 10600);
     expect(L.C).toBeCloseTo(100, 3); expect(L.salt).toBeGreaterThan(60); expect(L.salt).toBeLessThan(100);     // today about 80 g/L
+    expect(M.lakeStart({ lake: "mono", inflow: 100, fill: "today" }).salt).toBe(80);
     const half = { lake: "mono", inflow: 50 }, H = M.lakeStep(M.lakeStart(half), half, 40);
     expect(H.V / 3.2).toBeGreaterThan(0.3); expect(H.V / 3.2).toBeLessThan(0.55);      // Los Angeles took the streams in 1941: by 1982 half the lake was gone
+  });
+
+  it("answers its predictions from the state: equal, extreme and nothing-happens settings", () => {
+    type S = Record<string, unknown>; const def = engine.InsightLab as unknown as { models: Record<string, { PREDICT: Record<string, { answer: (s: S) => string; done: (s: S) => boolean }> }> };
+    const Q = def.models["g6d-water-cycle"].PREDICT, d = { ...rain, soilB: "clay", coverB: "bare", wetB: 30 };
+    expect(Q.rain.answer({ p: d })).toBe("B"); expect(Q.rain.answer({ p: { ...d, soilB: "loam" } })).toBe("same");
+    expect(Q.rain.answer({ p: { ...d, soil: "sand", soilB: "sandyLoam", rate: 5 } })).toBe("same");
+    expect(Q.transpire.answer({ p: { ...leaf, vas: "lower" } })).toBe("A"); expect(Q.transpire.answer({ p: leaf })).toBe("same"); expect(Q.transpire.answer({ p: { ...leaf, vas: "lower", lamp: false } })).toBe("same");
+    expect(Q.evaporate.answer({ p: base })).toBe("fresh"); expect(Q.evaporate.answer({ p: { ...base, lid: "open" } })).toBe("none"); expect(Q.evaporate.answer({ p: { ...base, lid: "glass" } })).toBe("none"); expect(Q.evaporate.answer({ p: { ...base, power: 0 } })).toBe("none");
+    const lake = (o: P) => ({ p: { lake: "erie", inflow: 100, fill: "today", ...o }, lk: M.lakeStart({ lake: "erie", ...o }), half: null, ta: 8 });
+    expect(Q.residence.answer(lake({}))).toBe("yr"); expect(Q.residence.answer(lake({ inflow: 200 }))).toBe("mo"); expect(Q.residence.answer(lake({ inflow: 0 }))).toBe("never"); expect(Q.residence.done(lake({ inflow: 0 }))).toBe(true); expect(Q.residence.answer(lake({ lake: "mono" }))).toBe("never"); expect(Q.residence.answer(lake({ lake: "tahoe" }))).toBe("life");
+    const world = (p: P, o: P, y: number) => { const w = M.worldStart(); M.worldStep(w, o, y); return { p, w }; };
+    expect(Q.drivers.answer(world({ test: "sun", sun: 0, grav: 1, plants: 100 }, { sun: 0, grav: 1, plants: 1 }, 0.25))).toBe("rain");
+    expect(Q.drivers.answer(world({ test: "grav", sun: 100, grav: 0, plants: 100 }, { sun: 1, grav: 0, plants: 1 }, 0.12))).toBe("up");
   });
 });
 
