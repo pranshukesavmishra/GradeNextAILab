@@ -551,7 +551,8 @@ describe("6C-5 The Thermal Design Studio — the models", () => {
   it("holds the order to the student's own bottles, and sorts criteria from constraints", () => {
     const S = state({ setup: "define", dv: "order" }), T = G.define.tray({ kind: "needle", places: [-15, -5, 2, 8, 25, 45], days: 14 }); S.log.ord.sort = Object.fromEntries(M.LINES.map((l: { k: string; c: string }) => [l.k, l.c]));
     expect(M.limitCheck(S).ok).toBe(false); (S.log.trays as unknown[]).push({ kind: "needle", days: 14, b: T.bottles });
-    M.checkOrder(S); expect(S.log.ord.ok).toBe(false); expect(S.log.ord.say).toMatch(/−5 °C froze/); S.log.ord.lo = 0; S.log.ord.hi = 30; M.checkOrder(S); expect(S.log.ord.say).toMatch(/Above 25 °C you have no good bottle/); S.log.ord.hi = 20; M.checkOrder(S); expect(S.log.ord.ok).toBe(true);
+    M.checkOrder(S); expect(S.log.ord.ok).toBe(false); expect(S.log.ord.say).toMatch(/−5 °C froze/); S.log.ord.lo = 0; S.log.ord.hi = 30; M.checkOrder(S); expect(S.log.ord.ok).toBe(true); S.log.ord.hi = 20; M.checkOrder(S); expect(S.log.ord.say).toMatch(/25 °C was good: the upper limit is too strict/); S.log.ord.hi = 48; M.checkOrder(S); expect(S.log.ord.say).toMatch(/45 °C spoiled/); S.log.ord.hi = 30;
+    const D = state({ setup: "define", dv: "order" }); (D.log.trays as unknown[]).push({ kind: "needle", days: 1, b: G.define.tray({ kind: "needle", places: [-15, -5, 2, 8, 25, 45], days: 1 }).bottles }); for (const [lo, hi] of [[-4, -3], [0, 1], [2, 3], [0, 50]]) { D.log.ord.lo = lo; D.log.ord.hi = hi; expect(M.limitCheck(D).ok).toBe(false); } D.log.ord.lo = 0; D.log.ord.hi = 45; expect(M.limitCheck(D).ok).toBe(true);
     S.log.ord.lo = 11; M.checkOrder(S); expect(S.log.ord.say).toMatch(/2 °C was good/); S.log.ord.lo = 0;
     S.log.ord.sort.kg = "crit"; M.checkOrder(S); expect(S.log.ord.say).toBe("One line in the wrong place");
   });
@@ -577,6 +578,8 @@ describe("6C-5 The Thermal Design Studio — the models", () => {
     const T = G.define.tray({ kind: "polio", places: [-15, -5, 2, 8, 25, 45], days: 28 }).bottles; expect(T[0].ice).toBe(true); expect(T[0].good).toBe(true);
     expect(M.noFit(M.LENT[0], "seams")).toMatch(/taped seams already/); expect(M.noFit(M.LENT[1], "packs")).toMatch(/No room/);
     expect(M.PREDICT.compare.ask(state({ setup: "compare", b1: "A", b2: "B" }))).toMatch(/loose seams, dark lid/);
+    expect(M.PREDICT.compare.why(state({ setup: "compare", b1: "B", b2: "B" }))).toMatch(/seams are loose, and walking pushes warm air/); expect(M.PREDICT.compare.why(state({ setup: "compare", b1: "A", b2: "A" }))).toMatch(/Two equal boxes/);
+    expect(M.PREDICT.build.why(state({ setup: "build", fit: 8 }))).not.toMatch(/same few packs/); expect(M.PREDICT.redesign.why(state({ setup: "redesign", fix: "white" }))).toMatch(/won nothing/);
   });
 
   it("hides the frost from a thermometer in the middle that writes every four hours, which is how the lab begins", () => {
