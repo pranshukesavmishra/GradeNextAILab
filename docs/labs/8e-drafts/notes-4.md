@@ -1,0 +1,8 @@
+# Lab 8E-4: corrections from the scientist (238 checks, 0 bad)
+Functions: see model-4.js. jd in UT days. hello/pulse/kmFrom/askHello/rods/rodsOn/auFromVenus; view/screw/clearDay/wobble/along/ballCm; scale/lamps/needM/poster/askSize; W/dropS/dropAt/dropEnd/race/jump/newtons/pullStill/sunIn/horizonKm/row/askRow; bridge/beadAt/beadTo/flagMiss/options/goodSun/steps. pathOf, clearDay on click only.
+1. Mars 9 Jan 2026 is 0.95 deg from the Sun (blocked). Use 3 Mar 2026: 349.8 M km, 51,500 widths, grows 3.4x by 19 Feb 2027.
+2. Screw shut: dial runs to "endless"; found width is 0 km.
+3. 24 cm basketball -> Sun 26.2 m, Neptune 85 km (24.3 cm gives 26.5/86; BALLS uses it).
+4. Jupiter 20 Nov 2026 0h UT 778.6 M km (5,445 widths).
+Care: Saturn 9.0 needs its spin in the why (10.4 without spin). Venus 20 Nov 2026 crescent 18% lit: horn to horn. Saturn: touch ends of equator. Floor graph uses sunKm. Neptune "a few steps", not 11 m. Ask set-up 1 one way only. Lamp 1 = fits in this place. Temperature outlier must say why Venus; judge by distance even when sorted by width; Mercury and Mars both 3.7 dead heat. Neptune year 164 table / 164.8 stars. Peppercorn 3 vs 5 mm. 3 m Sun -> Earth 27.5 mm. "about as slow as a crawling baby". Goldstone dish offline since 16 Sep 2025: do not say it is sending in 2026. No source for "nearly everyone plants Jupiter too soon". At 90 m still over land; south tower 670 m, north 1,950 m.
+Wonder: late Jan-late Apr 2027 Voyager 1 comes nearer. Outwalk light at every Sun size: 65x at 10 cm, 2.2x at 3 m. 84 cm Sun: farthest human (Artemis II, 252,756 miles) 25 cm from the pea; next star 24,000 km.

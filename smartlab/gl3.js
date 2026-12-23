@@ -111,15 +111,16 @@
      lamp — alpha follows the Fresnel term and the highlight instead of being one number */
   function clear(o) {
     const m = new T.MeshPhysicalMaterial(Object.assign({ roughness: 0.04, metalness: 0, transparent: true, depthWrite: false, side: T.DoubleSide, envMapIntensity: 1.25 }, o));
-    const rimK = o.userData && o.userData.rim != null ? o.userData.rim : 0.5;
+    const rim = { value: o.userData && o.userData.rim != null ? o.userData.rim : 0.5 };      // a uniform: every glass and liquid shares one program, whatever its rim
     m.onBeforeCompile = sh => {
-      sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', `
+      sh.uniforms.gl3Rim = rim;
+      sh.fragmentShader = 'uniform float gl3Rim;\n' + sh.fragmentShader.replace('#include <opaque_fragment>', `
         float gl3F = pow(1.0 - abs(dot(normalize(normal), normalize(vViewPosition))), 2.6);
         float gl3S = max(totalSpecular.r, max(totalSpecular.g, totalSpecular.b));
-        diffuseColor.a = clamp(diffuseColor.a + gl3F * ${rimK.toFixed(2)} + min(gl3S, 1.0) * 0.75, 0.0, 1.0);
+        diffuseColor.a = clamp(diffuseColor.a + gl3F * gl3Rim + min(gl3S, 1.0) * 0.75, 0.0, 1.0);
         #include <opaque_fragment>`);
     };
-    m.customProgramCacheKey = () => 'gl3clear' + rimK.toFixed(2);
+    m.customProgramCacheKey = () => 'gl3clear';
     return m;
   }
   const MATS = {
@@ -357,11 +358,16 @@
     K.meter = (title, o) => {
       o = Object.assign({ w: 0.10, h: 0.062, tilt: 0.38, body: '#E9E6DE' }, o); const g = K.group(o), { w, h } = o, d = h * 0.62;
       const b = K.group({ in: g, at: [0, 0, h * 0.5 + 0.004] }); b.rotation.x = -o.tilt;
-      K.box([w, d * 0.55, h], 'plastic', { in: b, m: { color: o.body, roughness: 0.5 }, bevel: h * 0.09 }); K.box([w * 0.9, 0.003, h * 0.66], 'plastic', { in: b, at: [0, -d * 0.275, h * 0.08], m: { color: '#171B22', roughness: 0.25 }, bevel: 0.0012 });
-      const s = K.screen(w * 0.82, h * 0.56, { in: b, at: [0, -d * 0.275 - 0.0019, h * 0.08], rot: [Math.PI / 2, 0, 0], px: 512 });
-      const st = K.screen(w * 0.8, h * 0.19, { in: b, at: [0, -d * 0.275 - 0.0004, -h * 0.36], rot: [Math.PI / 2, 0, 0], px: 512, lit: false, clear: true }); st.paint(title, (x, W, H) => { x.fillStyle = '#39424F'; x.font = '700 ' + H * 0.8 + 'px "IBM Plex Sans",sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(title, W / 2, H * 0.55, W * 0.96); });
+      // on a phone the name gets a taller plate (two lines if it is long), the number fills the display, and the small second line stays off
+      const nar = window.innerWidth < 640, tall = nar && title.trim() !== '', dh = tall ? 0.46 : 0.56, dz = tall ? 0.17 : 0.08, th = tall ? 0.34 : 0.22, tz = tall ? -0.305 : -0.372;
+      K.box([w, d * 0.55, h], 'plastic', { in: b, m: { color: o.body, roughness: 0.5 }, bevel: h * 0.09 }); K.box([w * 0.9, 0.003, h * (dh + 0.10)], 'plastic', { in: b, at: [0, -d * 0.275, h * dz], m: { color: '#171B22', roughness: 0.25 }, bevel: 0.0012 });
+      const s = K.screen(w * 0.82, h * dh, { in: b, at: [0, -d * 0.275 - 0.0019, h * dz], rot: [Math.PI / 2, 0, 0], px: 512 });
+      const st = K.screen(w * 0.92, h * th, { in: b, at: [0, -d * 0.275 - 0.0004, h * tz], rot: [Math.PI / 2, 0, 0], px: 640, lit: false, clear: true }); st.paint(title, (x, W, H) => {
+        x.fillStyle = '#2B3440'; x.textAlign = 'center'; x.textBaseline = 'middle'; const font = z => { x.font = '700 ' + z + 'px "IBM Plex Sans",sans-serif'; }, wide = t => x.measureText(t).width, ws = title.split(' '); let L = [title], z = H * (tall ? 0.62 : 0.84); font(z);
+        if (tall && ws.length > 1 && wide(title) > W * 1.15) { let best = 1e9; for (let i = 1; i < ws.length; i++) { const p = [ws.slice(0, i).join(' '), ws.slice(i).join(' ')], m = Math.max(wide(p[0]), wide(p[1])); if (m < best) { best = m; L = p; } } z = H * 0.50; font(z); }
+        while (Math.max(...L.map(wide)) > W * 0.98 && z > 8) { z *= 0.96; font(z); } L.forEach((t, i) => x.fillText(t, W / 2, H * (L.length > 1 ? 0.46 : 0.53) + (i - (L.length - 1) / 2) * z * 0.94)); });
       K.contact(w * 0.62, { in: g }); K.keep(b, w, d * 0.6, h);
-      g.show = (v, u, col, sub) => s.paint(v + '|' + u + '|' + col + '|' + sub, (x, W, H) => { const gr = x.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, '#07110F'); gr.addColorStop(1, '#0C1A17'); x.fillStyle = gr; x.fillRect(0, 0, W, H); x.fillStyle = col || '#7CF0B0'; x.shadowColor = col || '#7CF0B0'; x.shadowBlur = 14; x.textBaseline = 'alphabetic'; x.textAlign = 'right'; x.font = '600 ' + H * 0.58 + 'px "IBM Plex Mono",monospace'; x.fillText(v, W * 0.80, H * (sub ? 0.62 : 0.70), W * 0.72); x.font = '500 ' + H * 0.24 + 'px "IBM Plex Mono",monospace'; x.textAlign = 'left'; x.fillText(u || '', W * 0.825, H * (sub ? 0.62 : 0.70), W * 0.16); if (sub) { x.globalAlpha = 0.75; x.font = '500 ' + H * 0.17 + 'px "IBM Plex Mono",monospace'; x.fillText(sub, W * 0.06, H * 0.9, W * 0.88); } });
+      g.show = (v, u, col, sub) => { if (nar) sub = ''; return s.paint(v + '|' + u + '|' + col + '|' + sub, (x, W, H) => { const gr = x.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, '#07110F'); gr.addColorStop(1, '#0C1A17'); x.fillStyle = gr; x.fillRect(0, 0, W, H); x.fillStyle = col || '#7CF0B0'; x.shadowColor = col || '#7CF0B0'; x.shadowBlur = 14; x.textBaseline = 'alphabetic'; x.textAlign = 'right'; x.font = '600 ' + H * (tall ? 0.78 : nar ? 0.68 : 0.58) + 'px "IBM Plex Mono",monospace'; x.fillText(v, W * 0.80, H * (sub ? 0.62 : tall ? 0.78 : nar ? 0.74 : 0.70), W * 0.74); x.font = '500 ' + H * (nar ? 0.32 : 0.24) + 'px "IBM Plex Mono",monospace'; x.textAlign = 'left'; x.fillText(u || '', W * 0.825, H * (sub ? 0.62 : tall ? 0.78 : nar ? 0.74 : 0.70), W * 0.16); if (sub) { x.globalAlpha = 0.75; x.font = '500 ' + H * 0.17 + 'px "IBM Plex Mono",monospace'; x.fillText(sub, W * 0.06, H * 0.9, W * 0.88); } }); };
       return g;
     };
     /* liquid-in-glass thermometer, bulb at `at`; .read(T, lo, hi) */
@@ -492,15 +498,23 @@
       ctx.font = '600 ' + fs + 'px "IBM Plex Sans",sans-serif'; const w1 = ctx.measureText(a.l.text).width; let w2 = 0; if (a.l.sub) { ctx.font = '500 ' + (fs - 1.5) + 'px "IBM Plex Sans",sans-serif'; w2 = ctx.measureText(a.l.sub).width; }
       const w = Math.max(w1, w2) + 16, h = a.l.sub ? fs * 2.5 + 7 : fs + 10, cx = r.x + r.w / 2, cy = r.y + r.h / 2;
       const pref = typeof a.l.side === 'number' ? a.l.side : a.l.side ? { l: Math.PI, r: 0, t: -Math.PI / 2, b: Math.PI / 2 }[a.l.side] : Math.atan2(a.q.y - cy, a.q.x - cx);
-      let best = null;                                       // first clear of everything; if that is impossible, over a body but never over a label
-      for (const kept of [soft, []]) { if (best) break; for (const d of [22, 38, 58, 84, 115, 150]) { for (const da of [0, 0.5, -0.5, 1, -1, 1.6, -1.6, 2.3, -2.3, Math.PI]) {
+      /* first clear of everything; if that is impossible, over a body but never over a label. A label holds the place it
+         has for as long as that place is free, and goes to a better one only when that has been free for 2.5 seconds;
+         but it never waits on top of the apparatus when a clear place is free. */
+      const place = (kept, d, da) => {
         const th = pref + da, ex = a.q.x + Math.cos(th) * (d + (a.l.r || 0)), ey = a.q.y + Math.sin(th) * (d + (a.l.r || 0));
         const b = { x: ex - w / 2 + Math.cos(th) * w / 2, y: ey - h / 2 + Math.sin(th) * h / 2, w, h };
-        if (b.x < r.x + 6 || b.x + w > r.x + r.w - 6 || b.y < r.y + 6 || b.y + h > r.y + r.h - 6) continue;
+        if (b.x < r.x + 6 || b.x + w > r.x + r.w - 6 || b.y < r.y + 6 || b.y + h > r.y + r.h - 6) return null;
         const pad = { x: b.x - 4, y: b.y - 3, w: w + 8, h: h + 6 };
-        if (taken.some(t => hit(pad, t)) || kept.some(t => hit(pad, t)) || L.some(z => z !== a && hit(pad, z.dot))) continue;
-        { const tx = clamp(a.q.x, b.x + 6, b.x + w - 6), ty = clamp(a.q.y, b.y, b.y + h), inn = (t, x, y) => x > t.x && x < t.x + t.w && y > t.y && y < t.y + t.h; let cross = false; for (let i = 1; i < 12 && !cross; i++) { const x = a.q.x + (tx - a.q.x) * i / 12, y = a.q.y + (ty - a.q.y) * i / 12; cross = kept.some(t => inn(t, x, y) && !inn(t, a.q.x, a.q.y)) || out.some(o2 => inn(o2[1], x, y)); } if (cross) continue; }   // its pointer may not cross an instrument or a label
-        best = b; break; } if (best) break; } }
+        if (taken.some(t => hit(pad, t)) || kept.some(t => hit(pad, t)) || L.some(z => z !== a && hit(pad, z.dot))) return null;
+        { const tx = clamp(a.q.x, b.x + 6, b.x + w - 6), ty = clamp(a.q.y, b.y, b.y + h), inn = (t, x, y) => x > t.x && x < t.x + t.w && y > t.y && y < t.y + t.h; let cross = false; for (let i = 1; i < 12 && !cross; i++) { const x = a.q.x + (tx - a.q.x) * i / 12, y = a.q.y + (ty - a.q.y) * i / 12; cross = kept.some(t => inn(t, x, y) && !inn(t, a.q.x, a.q.y)) || out.some(o2 => inn(o2[1], x, y)); } if (cross) return null; }   // its pointer may not cross an instrument or a label
+        return b; };
+      if (!S._places || S.t < S._placesT || S._placesCam !== S.cam) S._places = {}; S._placesT = S.t; S._placesCam = S.cam;      // a new run remembers nothing of the last one
+      const mem = S._places, id = [(S.p && S.p.setup) || '', Math.round(r.w), list.indexOf(a.l), String(a.l.text).replace(/[\d.,]+/g, '#')].join('|'), now = performance.now(), had = mem[id] && now - mem[id].seen < 600 ? mem[id] : null;
+      let best = null, m = null;
+      search: for (const k of [0, 1]) for (const d of [22, 38, 58, 84, 115, 150]) for (const da of [0, 0.5, -0.5, 1, -1, 1.6, -1.6, 2.3, -2.3, Math.PI]) { best = place(k ? [] : soft, d, da); if (best) { m = { k, d, da }; break search; } }
+      if (best && had && had.k === m.k && (had.d !== m.d || had.da !== m.da)) { const b = place(had.k ? [] : soft, had.d, had.da), since = had.since || now; if (b && now - since < 2500) { best = b; m = { k: had.k, d: had.d, da: had.da, since }; } }
+      if (m) mem[id] = Object.assign(m, { seen: now });
       if (best) { taken.push(best); out.push([a, best]); }
       else if (g.missed) g.missed.push({ n: g.missed.length + 1, x: a.q.x, y: a.q.y, text: a.l.text, sub: a.l.sub });   // numbered here, named under the stage
     });
@@ -512,5 +526,12 @@
   /* a grab ring the student can see: draws it and registers the engine handle */
   function handle(g, S, p, id, o) { const q = at(S, p, o && o.cam); if (!q.ok) return; const ctx = g.ctx, r = (o && o.r) || 13; ctx.save(); ctx.strokeStyle = 'rgba(5,8,15,.55)'; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(q.x, q.y, r, 0, TAU); ctx.stroke(); ctx.strokeStyle = '#FFD36B'; ctx.lineWidth = 2.2; ctx.stroke(); ctx.fillStyle = 'rgba(255,211,107,.18)'; ctx.fill(); ctx.restore(); if (S._gl3) (S._gl3.rings = S._gl3.rings || {})[id] = { x: q.x - r, y: q.y - r, w: 2 * r, h: 2 * r }; g.handle(q.x, q.y, r, id); return q; }
 
-  window.GL3 = { scene, draw, labels, at, handle, mat: (n, o) => (init(), mat(n, o)), irColour, ok: () => init(), low: v => { LOW = !!v; }, get T() { init(); return T; } };
+  /* the finger e on a rail from a to b: 0 at a, 1 at b (past the ends: below 0, above 1). An even share of the screen line is
+     wrong in perspective: the ring then runs away from the finger. This walks to the place on the rail nearest to the finger */
+  function along(S, e, a, b, cam) {
+    const p = u => at(S, [0, 1, 2].map(k => a[k] + (b[k] - a[k]) * u), cam); let u = 0.5;
+    for (let n = 0; n < 16; n++) { const q = p(u), r = p(u + 1e-3), dx = (r.x - q.x) * 1e3, dy = (r.y - q.y) * 1e3, d2 = dx * dx + dy * dy; if (!q.ok || !r.ok || d2 < 1e-6) break; u += Math.max(-0.3, Math.min(0.3, ((e.x - q.x) * dx + (e.y - q.y) * dy) / d2)); }
+    return u;
+  }
+  window.GL3 = { scene, draw, labels, at, along, handle, mat: (n, o) => (init(), mat(n, o)), irColour, ok: () => init(), low: v => { LOW = !!v; }, get T() { init(); return T; } };
 })();

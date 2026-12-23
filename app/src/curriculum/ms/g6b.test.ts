@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { engine } from "./engine";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import vm from "node:vm";
+import { defs, engine } from "./engine";
+
+// labs 2 to 6 ask their questions through the unit's own helper, as on the page
+vm.runInContext(readFileSync(fileURLToPath(new URL("../../../../smartlab/a3-g6b.js", import.meta.url)), "utf8"), engine as unknown as vm.Context);
 
 describe("6B-1 The Microscope — the models", () => {
   type P = Record<string, unknown>;
@@ -117,9 +123,13 @@ describe("6B-1 The Microscope — the models", () => {
     expect(M.fvPH(1200)).toBeGreaterThan(6);
   });
 
-  it("sinks Volvox fastest of the colonies (Stokes: as R²), yet every colony swims faster than it would sink", () => {
-    Object.keys(M.COLONY).forEach((k) => expect(M.COLONY[k].swim).toBeGreaterThan(M.sinkSpeed(k)));
-    Object.keys(M.COLONY).filter((k) => k !== "volvox").forEach((k) => expect(M.sinkSpeed("volvox")).toBeGreaterThan(M.sinkSpeed(k)));
+  it("sinks Volvox as measured: about 190 µm/s for a colony 400 µm wide (Drescher 2009 in Pedley 2016, fig. 2: 150 to 220), smaller kinds as N^0.6 (Solari & Kessler 2006)", () => {
+    expect(M.COLONY.volvox.R).toBe(200);
+    expect(M.sinkSpeed("volvox")).toBeGreaterThan(150); expect(M.sinkSpeed("volvox")).toBeLessThan(220);
+    expect(M.COLONY.volvox.swim).toBeGreaterThan(120); expect(M.COLONY.volvox.swim).toBeLessThan(220);
+    expect(M.sinkSpeed("eudorina") / M.sinkSpeed("volvox")).toBeCloseTo(Math.pow(32 / 2016, 0.6), 6);
+    // the scaling, carried down to one cell, meets Stokes for a 10 µm cell 50 kg/m³ denser than water (2.7 µm/s) within a factor of 1.5
+    expect(2.7 / M.sinkSpeed("chlamy")).toBeLessThan(1.5); expect(2.7 / M.sinkSpeed("chlamy")).toBeGreaterThan(1 / 1.5);
     expect(M.COLONY.volvox.germ).toBeLessThan(0.01);
     expect(M.COLONY.gonium.germ).toBe(1);
   });
@@ -489,6 +499,33 @@ describe("6B-5 The Body During Exercise — the models", () => {
     expect(run({ setup: "break", fault: "asthma", power: 100 })[300].paco2).toBeGreaterThan(45);
   });
 
+  it("keeps the rider's water: sweat + breath + urine − drink is what the body is short of, within 2 %", () => {
+    for (const drink of [0, 0.4, 1.5]) {
+      const R = run({ setup: "balance", airT: 32, power: 120, drink, hours: 2 }, 10).slice(0, 720) as unknown as (Row & { sweat: number; urine: number })[];
+      const out = R.reduce((a, r) => a + (r.sweat / 2.43e6 + (0.01 / 3600) * (r.VE / 10)) * 10, 0) + R[719].urine / 1000, short = out - drink * 2;
+      expect(Math.abs(R[719].water - short) / Math.abs(short)).toBeLessThan(0.02);
+    }
+  });
+
+  it("dries sweat by the vapour difference: cold damp air still cools a rider, hot damp air does not", () => {
+    const at = (airT: number, rh: number) => run({ setup: "balance", airT, rh, power: 80, hours: 2 }, 10)[719];
+    expect(at(10, 95).temp).toBeLessThan(38); expect(at(20, 95).temp).toBeLessThan(38.5);
+    expect(run({ setup: "balance", airT: 40, rh: 95, power: 80, hours: 2 }, 10).some((r) => r.temp >= 39.99)).toBe(true);
+  });
+
+  it("stays believable at both ends of the ride: heart under its maximum, body under 42 °C, blood shared out adds up", () => {
+    for (const setup of ["exercise", "balance", "break"]) for (const power of [0, 300]) for (const airT of [10, 40]) for (const mass of [40, 100]) {
+      const R = run({ setup, power, airT, mass, fault: "anaemia" }, setup === "balance" ? 10 : 1), q = p({ mass });
+      for (const r of R) {
+        expect(r.HR).toBeLessThanOrEqual(208 - 0.7 * (q.age as number) + 1e-6); expect(r.HR).toBeGreaterThan(34);
+        expect(r.temp).toBeLessThan(42); expect(r.temp).toBeGreaterThan(36); expect(r.sat).toBeLessThanOrEqual(1);
+        const sum = Object.values(r.flow).reduce((a, b) => a + b, 0);
+        expect(Math.abs(sum - r.CO) / r.CO).toBeLessThan(0.02);
+        for (const f of Object.values(r.flow)) expect(f).toBeGreaterThan(0);
+      }
+    }
+  }, 30_000);
+
   it("two hours in the heat: water lost, the heart drifts up, drinking softens it", () => {
     const dry = run({ setup: "balance", airT: 32, power: 80, drink: 0, hours: 2 }, 10), wet = run({ setup: "balance", airT: 32, power: 80, drink: 0.8, hours: 2 }, 10);
     expect(dry[719].water).toBeGreaterThan(0.8); expect(dry[719].HR).toBeGreaterThan(dry[60].HR);
@@ -560,5 +597,149 @@ describe("6B-6 Stimulus, Signal, Response, Memory — the models", () => {
     expect(M.pCatch(fast)).toBeLessThan(0.5);
     expect(M.pCatch({ ...fast, hand: "down", distract: true })).toBeLessThan(M.pCatch(fast));
     expect(M.budget({ ...fast, skill: 1 }).total).toBeLessThan(M.budget(fast).total);
+  });
+});
+
+describe("6B-1, 6B-2, 6B-3, 6B-4, 6B-5, 6B-6 together — a worked problem never marks its own printed answer wrong", () => {
+  type S = { p: Record<string, unknown>; t: number; cam: null };
+  type Lab = { id: string; params: object; setup: (s: S) => void; step: (s: S, dt: number) => void;
+    problems: { params: object; predict: { label: string; tol?: number }; measure: (s: S) => number; working: string }[] };
+  for (const d of (defs as unknown as Lab[]).filter((x) => x.id.startsWith("g6b-")))
+    for (const pr of d.problems)
+      it(`${d.id}: ${pr.predict.label}`, () => {
+        // as the page checks it: from a clean start, on the problem's own settings
+        const s: S = { p: { ...d.params, ...pr.params }, t: 0, cam: null };
+        d.setup(s);
+        for (const [k, v] of Object.entries(pr.params)) if (!["pre", "auto", "say", "lamp"].includes(k)) expect(s.p[k], `${k} is kept`).toEqual(v);
+        for (let i = 0; i < 28; i++) { d.step(s, 0.05); s.t += 0.05; }
+        const truth = pr.measure(s), tol = pr.predict.tol ?? 0.05;
+        const said = [...pr.working.matchAll(/<b>([^<]*)<\/b>/g)].flatMap((m) => [...m[1].replace(/[,\u202f ](?=\d{3})/g, "").matchAll(/\d+(\.\d+)?/g)].map((q) => +q[0]));
+        expect(said.some((v) => Math.abs(v - truth) <= Math.max(1e-9, Math.abs(truth) * tol)), `${truth} against ${said}`).toBe(true);
+      }, 30_000);
+});
+
+describe("6B-1, 6B-2, 6B-3, 6B-4, 6B-5, 6B-6 together — every quiz question explains itself, and its right answer is not always first", () => {
+  type Lab = { id: string; quiz: { q: string; options: string[]; answer: number; why?: string }[] };
+  for (const d of (defs as unknown as Lab[]).filter((x) => x.id.startsWith("g6b-")))
+    it(d.id, () => {
+      for (const q of d.quiz) { expect(q.why, q.q).toBeTruthy(); expect(q.options[q.answer], q.q).toBeTruthy(); expect(new Set(q.options).size).toBe(q.options.length); }
+      expect(new Set(d.quiz.map((q) => q.answer)).size).toBeGreaterThan(2);
+    });
+});
+
+describe("6B-1 — slides, and what they do left alone", () => {
+  type R = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+  const lab = (defs as unknown as R[]).find((x) => x.id === "g6b-microscope")!;
+  const open = (o: R) => { const s: R = { p: { ...lab.params, ...o }, t: 0, cam: null }; lab.setup(s); return s; };
+  const run = (s: R, sec: number) => { for (let i = 0; i < sec * 20; i++) { lab.step(s, 0.05); s.t += 0.05; } return s; };
+  const pick = (s: R, o: R) => { Object.assign(s.p, o); lab.setup(s); return s; };
+
+  it("a slide picked from the list is mounted with its own lens, speed and an undivided colony", () => {
+    const s = pick(run(open({ setup: "living" }), 1), { lspec: "salt" });
+    expect([s.p.obj, s.p.lapse]).toEqual([10, 60]);
+    const b = pick(run(open({ setup: "scale" }), 1), { sspec: "bacteria" });
+    expect([b.p.obj, b.p.grat, b.p.sx]).toEqual([100, true, 0]);
+    const v = run(open({ setup: "multicellular" }), 1); v.p.divide = true; run(v, 1);
+    expect(pick(v, { colony: "gonium" }).p.divide).toBe(false);
+    const c = run(open({ setup: "theory" }), 1); pick(c, { tspec: "elodea" }); c.p.cut = 1; run(c, 1);
+    expect(pick(c, { tspec: "cheek" }).p.cut).toBeLessThan(0.8);
+  });
+
+  it("in damp air the salt drop takes in water only until it is as damp as the air, and loses no salt", () => {
+    const s = open({ setup: "living" }); pick(run(s, 1), { lspec: "salt" }); s.p.rh = 95; s.p.lapse = 600;
+    const all = () => s.salt.dissolved + s.salt.xs.reduce((u: number, c: R) => u + c.m, 0), a0 = all();
+    run(s, 240); const w1 = s.salt.water; run(s, 60);
+    expect(s.salt.water).toBeLessThan(6 * 88e-6); expect(s.salt.water).toBeGreaterThan(2 * 88e-6);
+    expect(s.salt.water / w1).toBeLessThan(1.02);
+    s.p.rh = 30; run(s, 240);
+    expect(s.salt.water).toBeLessThan(5e-6); expect(all() / a0).toBeCloseTo(1, 2);
+  });
+
+  it("yeast stops growing when its sugar is used up", () => {
+    const s = run(open({ setup: "living" }), 120), n = s.live.yeastN; run(s, 40);
+    expect(n).toBeGreaterThan(400); expect(s.live.yeastN).toBeLessThan(760);
+  }, 60_000);
+
+  it("a dividing Volvox falls at its measured speed, and climbs again when it swims", () => {
+    const s = run(open({ setup: "multicellular" }), 0.5); s.p.divide = true; run(s, 4);
+    expect(s.sunk).toBeGreaterThan(740); expect(s.sunk).toBeLessThan(780);
+    s.p.divide = false; run(s, 2); expect(s.sunk).toBeLessThan(500);
+  });
+
+  it("the pollen question can be finished: boiling answers its line and keeps the others", () => {
+    const s = pick(run(open({ setup: "living" }), 1), { lspec: "pollen" }); run(s, 1);
+    [0, 1, 2, 3, 4].forEach((i) => { s.ob.tst[i] = 1; }); run(s, 30);
+    pick(s, { boil: true }); run(s, 30); s.p.temp = 45; run(s, 1);
+    expect(s.ob.told).toBe(true);
+  });
+
+  it("which freed cells can start a colony is answered only by the cells the student has tapped", () => {
+    const s = run(open({ setup: "multicellular", split: true, pre: 1 }), 12), tap = (id: string) => { s._view = {}; lab.onDrag(s, { id, phase: "start" }); };
+    expect(s.ob.told).toBe(false);
+    const L = s.dyn.filter((d: R) => d.kind === "chlamy" || d.kind === "gonidium");
+    tap("cell-" + L.findIndex((d: R) => !d.soma)); run(s, 5); expect(s.ob.told).toBe(false);
+    tap("cell-" + L.findIndex((d: R) => d.soma)); run(s, 5); expect(s.ob.told).toBe(true);
+  });
+
+  it("no guided step shows its answer before it is revealed, and the lens step then shows both instruments", () => {
+    const at = (t: string) => open(lab.walkthrough.find((w: R) => w.title === t)!.params);
+    const lens = at("One lens against three"); expect(lens.p.check).toBe(false); run(lens, 0.5); expect(lens.p.check).toBe(true);
+    const row = (s: R) => lab.readouts(s).find((q: R) => q.label === "Can reproduce").value;
+    const who = at("Who does the dividing?"); expect(row(who)).toBe("?"); run(who, 0.2); expect(row(who)).toBe("16");
+    for (const w of lab.walkthrough) expect(w.title, w.title).not.toMatch(/ is not | are not /);
+  });
+
+  it("no slide shows its answer while its question is still open", () => {
+    const H = engine.InsightLab.models["g6b-microscope"] as unknown as R, pick2: Record<string, string> = { hooke: "hspec", theory: "tspec", living: "lspec", unicellular: "org", multicellular: "colony", scale: "sspec" };
+    const items = lab.controls.flatMap((g: R) => g.items) as R[]; let n = 0;
+    for (const [setup, key] of Object.entries(pick2)) for (const o of items.find((i) => i.key === key)!.options) {
+      const s = run(open({ setup }), 0.2); pick(s, { [key]: o.value }); run(s, 0.1);
+      const Q = H.asked(s); if (!Q) continue; n++;
+      expect(Q.done, `${setup} ${o.value} is open`).toBeFalsy();
+      const seen = [...H.headline(s), ...lab.readouts(s).flatMap((q: R) => [q.label, q.value + " " + (q.unit ?? ""), q.hint ?? ""]), o.label].join(" | ").toLowerCase(), right = String(Q.o[Q.a]).toLowerCase().replace(/^about /, "");
+      if (right.length > 3) expect(seen, `${setup} ${o.value}`).not.toContain(right);
+      expect(seen, `${setup} ${o.value}`).not.toMatch(/six kinds|no virus|no light microscope|whole organism|1 mm long|not alive|: alive/);
+      if (o.value === "chlamy" && setup === "multicellular") expect(seen).not.toContain("can reproduce | all");
+    }
+    expect(n).toBeGreaterThan(20);
+  });
+
+  it("a wrong count is told only too many or too few; the number comes on the second try", () => {
+    const s = run(open({ setup: "hooke" }), 0.2), done = () => !!s.ob.told;
+    s.p.guess = 40; s.p.check = true; run(s, 0.1); expect(done()).toBe(false);
+    s.p.guess = 60; run(s, 0.1); expect(s.p.check).toBe(false);
+    s.p.check = true; run(s, 0.1); expect(done()).toBe(true);
+  });
+});
+
+describe("6B-1, 6B-2, 6B-3, 6B-4, 6B-5, 6B-6 together — nothing on the screen answers the question beside it", () => {
+  type R = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+  const labs = (defs as unknown as R[]).filter((x) => x.id.startsWith("g6b-"));
+  const open = (d: R, params: R, sec: number) => { const s: R = { p: { ...d.params, ...params }, t: 0, cam: null }; d.setup(s); for (let i = 0; i < sec * 20; i++) { d.step(s, 0.05); s.t += 0.05; } return s; };
+  const said = (d: R, s: R) => { const H = (engine.InsightLab.models[d.id] as unknown as R).headline; return [...(H ? H(s) : []), ...d.readouts(s).flatMap((q: R) => [`${q.value} ${q.unit ?? ""}`, q.hint ?? ""])].join(" | "); };
+
+  for (const d of labs) it(`${d.id}: no worked problem opens on its own answer`, () => {
+    for (const pr of d.problems) {
+      if (/^(Cell width|Just-noticeable|Dull pain)/.test(pr.predict.label)) continue; // the same figure, for something else (a cell 2.6 µm thick; tries "of 20"; a road 1.45 m long)
+      const seen = said(d, open(d, pr.params, 0)).replace(/,(?=\d{3})/g, "");
+      for (const m of pr.working.matchAll(/<b>([^<]*)<\/b>/g)) for (const n of m[1].replace(/[,\u202f ](?=\d{3})/g, "").match(/\d+(\.\d+)?/g) ?? []) {
+        if (n.replace(".", "").length < 2) continue;
+        expect(new RegExp(`(^|[^\\d.])${n.replace(".", "\\.")}([^\\d.]|$)`).test(seen), `${pr.predict.label}: ${n} in ${seen}`).toBe(false);
+      }
+    }
+  }, 30_000);
+
+  it("g6b-inside-cell: no idea button opens with its question answered", () => {
+    const d = labs.find((x) => x.id === "g6b-inside-cell")!, M2 = engine.InsightLab.models[d.id] as unknown as R;
+    for (const pr of d.presets) {
+      const s = open(d, pr.params, 0.1), Q = M2.asked(s); expect(Q, pr.name).toBeTruthy(); expect(s._done, pr.name).toBeFalsy();
+      const right = String(Q.o[Q.a]).toLowerCase(); if (right.length > 6) expect((pr.name + " | " + said(d, s)).toLowerCase(), pr.name).not.toContain(right);
+    }
+  });
+
+  it("the starch test and the spot of light are done by the student, not by waiting", () => {
+    const d = labs.find((x) => x.id === "g6b-inside-cell")!;
+    const leaf = open(d, { setup: "chloro", cexp: "leaf", pre: 1 }, 20); expect(leaf._done).toBeFalsy(); leaf.iod = 0.01; for (let i = 0; i < 60; i++) d.step(leaf, 0.05); d.readouts(leaf); expect(leaf._done).toBe(true);
+    const spot = open(d, { setup: "chloro", cexp: "engelmann", light: "spot", pre: 1 }, 20); d.readouts(spot); expect(spot._done).toBeFalsy();
   });
 });

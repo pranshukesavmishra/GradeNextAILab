@@ -3580,7 +3580,7 @@
             row(3, 'charge Q₁ · Q₂', eng(R.Q1, 'C') + ' · ' + eng(R.Q2, 'C'));
             if (!narrow) { row(4, 'E in each half (the same)', eng(R.E1, 'V/m')); row(5, 'σ₁ ÷ σ₂', (R.sig1 / R.sig2).toFixed(3)); row(6, 'reason', 'same V across both halves', th.ok); }
           } else {
-            row(2, '1/C = 1/C₁ + 1/C₂', eng(R.C1, 'F') + ', ' + eng(R.C2, 'F'));
+            row(2, '1/C = 1/C₁ + 1/C₂', eng(R.C1, 'F') + ', ' + (isFinite(R.C2) ? eng(R.C2, 'F') : 'no layer left'));
             row(3, 'V₁ · V₂', R.V1.toFixed(2) + ' V · ' + R.V2.toFixed(2) + ' V');
             if (!narrow) { row(4, 'E₁ · E₂', eng(R.E1, 'V/m') + ' · ' + eng(R.E2, 'V/m')); row(5, 'E₁ ÷ E₂ = K₂ ÷ K₁', (R.E1 / R.E2).toFixed(3)); row(6, 'reason', 'same Q (and D) through both', th.ok); }
           }

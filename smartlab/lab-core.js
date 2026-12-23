@@ -137,7 +137,20 @@ window.InsightLab = (function () {
       const wide = Math.max(0, ...(cfg.yticks || plainTicks(cfg.ymin, cfg.ymax, 4, fy)).filter(v => v >= cfg.ymin - 1e-9 && v <= cfg.ymax + 1e-9).map(v => ctx.measureText(fy(v)).width)); ctx.restore();
       pad.l = Math.max(pad.l, Math.min(w * 0.3, Math.ceil(wide) + 23));
     }
-    const P = { ctx, w, h, cfg, pad, x0: pad.l, x1: w - pad.r, y0: h - pad.b, y1: pad.t };
+    /* names under the bars: when they would run into each other they break into lines, or stand on two rows by turns */
+    let names = null; const word = cfg.xticks && cfg.xfmt && cfg.xticks.filter(v => v >= cfg.xmin - 1e-9 && v <= cfg.xmax + 1e-9).map(v => [v, String(cfg.xfmt(v))]);
+    if (word && word.length > 1 && word.some(q => /[a-z]{3}/i.test(q[1]))) {
+      ctx.save(); ctx.font = '10px "IBM Plex Mono",monospace'; const wd = t => ctx.measureText(t).width, k = (w - pad.r - pad.l) / (cfg.xmax - cfg.xmin), gap = Math.min(...word.slice(1).map((q, i) => (q[0] - word[i][0]) * k)) - 7;
+      const wrap = (t, m) => t.split(' ').reduce((a, q) => { const n = a.length - 1; if (n >= 0 && wd(a[n] + ' ' + q) <= m) a[n] += ' ' + q; else a.push(q); return a; }, []);
+      if (word.some(q => wd(q[1]) > gap)) {
+        const whole = word.every(q => q[1].split(' ').every(t => wd(t) <= gap)), n = Math.max(...word.map(q => wrap(q[1], gap).length));
+        if (whole && n < 4 && !word.every(q => /^[\d.]/.test(q[1]))) { let m = gap; while (m > 12 && word.every(q => wrap(q[1], m - 4).length <= n && q[1].split(' ').every(t => wd(t) <= m - 4))) m -= 4; names = word.map(q => [q[0], wrap(q[1], m), 0]); names.rows = n; }
+        else { let n2 = 2; while (n2 < 4 && word.some((q, i) => i + n2 < word.length && (wd(q[1]) + wd(word[i + n2][1])) / 2 + 6 > n2 * (gap + 7))) n2++; names = word.map((q, i) => [q[0], [q[1]], i % n2]); names.rows = n2; }
+        pad.b = Math.max(pad.b, 6 + 12 * names.rows + (cfg.xlabel ? 12 : 0));
+      }
+      ctx.restore();
+    }
+    const P = { ctx, w, h, cfg, pad, names, x0: pad.l, x1: w - pad.r, y0: h - pad.b, y1: pad.t };
     P.X = v => P.x0 + (v - cfg.xmin) / (cfg.xmax - cfg.xmin) * (P.x1 - P.x0);
     P.Y = v => P.y0 + (v - cfg.ymin) / (cfg.ymax - cfg.ymin) * (P.y1 - P.y0);
     P.invX = px => cfg.xmin + (px - P.x0) / (P.x1 - P.x0) * (cfg.xmax - cfg.xmin);
@@ -162,7 +175,8 @@ window.InsightLab = (function () {
       ctx.fillStyle = theme['text-3'];
       ctx.font = '10px "IBM Plex Mono",monospace';
       ctx.textAlign = 'center'; ctx.textBaseline = 'top';
-      xt.forEach(v => { if (v >= cfg.xmin - 1e-9 && v <= cfg.xmax + 1e-9) ctx.fillText(fx(v), P.X(v), P.y0 + 6); });
+      if (names) names.forEach(([v, ls, row]) => ls.forEach((t, i) => { const hw = ctx.measureText(t).width / 2; ctx.fillText(t, clamp(P.X(v), hw + 2, w - hw - 2), P.y0 + 6 + 12 * (row + i)); }));
+      else xt.forEach(v => { if (v >= cfg.xmin - 1e-9 && v <= cfg.xmax + 1e-9) ctx.fillText(fx(v), P.X(v), P.y0 + 6); });
       ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
       yt.forEach(v => { if (v >= cfg.ymin - 1e-9 && v <= cfg.ymax + 1e-9) ctx.fillText(fy(v), P.x0 - 7, P.Y(v)); });
       ctx.fillStyle = theme['text-2'];
@@ -223,13 +237,14 @@ window.InsightLab = (function () {
     };
     /* a few words beside a point. Words that would be cut off by the edge go to the other side of the point, or
        slide in, or break into lines; a dark rim keeps them readable where they cross a curve */
-    P.tag = function (x, y, text, color, align, dy) {
+    P.tag = function (x, y, text, color, align, dy, off) {              // off: the radius of the dot it names
+      const gp = 5 + (off || 0);
       ctx.save();
       ctx.font = '500 10px "IBM Plex Mono",monospace';
       const px = P.X(x), inside = px > P.x0 + 1 && px <= P.x1, lo = P.clipped || inside ? P.x0 + 2 : 2, hi = P.clipped ? P.x1 - 2 : w - 2, al = align || 'left', wide = t => ctx.measureText(t).width;
       const lines = [''], room = Math.max(60, (inside ? P.x1 : hi) - lo - 6);
       String(text).split(' ').forEach(q => { const l = lines.length - 1, t = lines[l] ? lines[l] + ' ' + q : q; if (lines[l] && wide(t) > room) lines.push(q); else lines[l] = t; });
-      const tw = Math.max(...lines.map(wide)), left = a => a === 'right' ? px - 5 - tw : a === 'center' ? px - tw / 2 : px + 5, fits = a => left(a) >= lo && left(a) + tw <= hi;
+      const tw = Math.max(...lines.map(wide)), left = a => a === 'right' ? px - gp - tw : a === 'center' ? px - tw / 2 : px + gp, fits = a => left(a) >= lo && left(a) + tw <= hi;
       let x0 = left(al); if (px >= lo - 4 && px <= hi + 4 && !fits(al)) { const o = al === 'right' ? 'left' : 'right'; x0 = al !== 'center' && fits(o) ? left(o) : Math.max(lo, Math.min(hi - tw, x0)); }
       ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(5,8,15,.8)'; ctx.fillStyle = color;
       const c6 = /^#([0-9a-f]{6})/i.exec(ctx.fillStyle), v6 = c6 ? parseInt(c6[1], 16) : 0xFFFFFF, light = (v6 >> 16) * .3 + (v6 >> 8 & 255) * .59 + (v6 & 255) * .11 > 140;      // only light words need the rim
@@ -560,6 +575,9 @@ window.InsightLab = (function () {
     if (VIEW.level === 'ms') return gs.some(g => g <= 8);
     return true;
   }
+  /* a plain link straight to a lab (no ?grade, no ?level) is that lab's grade: a Grade 6 student is not met by a list that
+     begins with Class 11 physics. The list offers the way back to every grade */
+  function viewOf(def) { const g = gradesOf(def); VIEW.grade = g.every(x => x <= 8) ? g[0] : null; VIEW.level = VIEW.grade ? null : 'hs'; VIEW.auto = true; }
   // Never an empty rail: a filter that matches nothing falls back to every lab.
   function visibleSims() { const v = sims.filter(inView); return v.length ? v : sims; }
   /* The address is #<labId> or #<labId>/<setup>: a middle-school lab is a bench
@@ -646,7 +664,7 @@ window.InsightLab = (function () {
       list.forEach(s => {
         const b = el('button', 'navbtn');
         b.style.setProperty('--nav', 'var(--' + sub.color + ')');
-        b.innerHTML = '<strong>' + s.name + '</strong>' + (s.weight ? '<em>' + s.weight + '</em>' : '');
+        b.innerHTML = '<strong>' + s.name + '</strong>';      // `weight` is a planner's word ("unit anchor", "core model"): nothing to a student
         b.addEventListener('click', () => mount(s.id));
         b.dataset.sim = s.id;
         cg.appendChild(b);
@@ -721,6 +739,8 @@ window.InsightLab = (function () {
   }
 
   /* ---------------- runtime ---------------- */
+  /* Reset and "Predict again": setup runs with S.afresh true, so that a lab can put back what the hand left standing on the answer */
+  function again() { const S = R.S, d = R.def; S.t = 0; S.afresh = true; if (d.setup) d.setup(S); S.afresh = false; }
   const R = {
     def: null, S: null, playing: true, speed: 1, raf: 0, lastT: 0,
     stage: null, plots: [], nodes: {}, wtIndex: 0, wtShown: false, uiTimer: 0,
@@ -761,7 +781,16 @@ window.InsightLab = (function () {
 
   /* ---------------- rail: subject → chapter → experiment ---------------- */
   function buildRail() {
-    if (buildRailMS()) return;   // GradeNext: a middle-school view runs in teaching order
+    if (!buildRailMS()) buildRailSubjects();   // GradeNext: a middle-school view runs in teaching order
+    const rail = document.getElementById('rail'), sub = document.getElementById('brandSub'); if (sub) sub.textContent = viewLabel();
+    if (VIEW.auto) rail.insertBefore(miniBtn('← All grades', () => { VIEW.grade = VIEW.level = null; VIEW.auto = false; buildRail(); showInRail(); }, 'rail-all'), rail.firstChild);
+  }
+  // the open lab is marked in the list, and the list is scrolled to it
+  function showInRail() {
+    const rail = document.getElementById('rail'); let on = null; document.querySelectorAll('.navbtn').forEach(b => { const is = !!R.def && b.dataset.sim === R.def.id; b.setAttribute('aria-current', String(is)); if (is) on = b; });
+    if (on && rail.scrollHeight > rail.clientHeight + 4) { const a = on.getBoundingClientRect(), c = rail.getBoundingClientRect(); if (a.top < c.top + 8 || a.bottom > c.bottom - 8) rail.scrollTop += a.top - c.top - 60; }
+  }
+  function buildRailSubjects() {
     const rail = document.getElementById('rail');
     rail.innerHTML = '';
     const shown = visibleSims();
@@ -799,9 +828,17 @@ window.InsightLab = (function () {
   }
 
   /* ---------------- controls ---------------- */
+  /* which controls belong on the deck now. A control may hang on another one's value (its `when`), and that value may be
+     changed on the stage as well: whenever the answer changes the deck is laid out anew, but never under the student's finger */
+  const deckNow = () => (R.def.controls || []).map(g => g.when && !g.when(R.S) ? '' : g.items.map(it => !it.when || it.when(R.S) ? it.key : '').join()).join('|');
+  function meetDeck() {
+    const host = R.nodes.controls, f = document.activeElement; if (!host || R.deck == null || R.deckHeld || R.deck === deckNow() || f && f.className === 'ctl-num') return;
+    const c = f && f.closest ? f.closest('.ctl') : null, all = c ? [...c.querySelectorAll('button,input')].indexOf(f) : -1, key = c && c.dataset.key; buildControls(host);
+    if (all >= 0) { const n = [...document.querySelectorAll('.ctl')].find(q => q.dataset.key === key), t = n && n.querySelectorAll('button,input')[all]; if (t) t.focus({ preventScroll: true }); }
+  }
   function buildControls(host) {
     const def = R.def, S = R.S;
-    host.innerHTML = '';
+    host.innerHTML = ''; R.deck = deckNow(); if (!host._hold) { host._hold = 1; host.addEventListener('pointerdown', () => { R.deckHeld = true; }); ['pointerup', 'pointercancel'].forEach(n => window.addEventListener(n, () => { R.deckHeld = false; })); }
     // Dragging on the stage writes straight into S.p, so every widget keeps a
     // closure that pulls its own value back out. Without this the slider and
     // the figure disagree the moment the student drags something.
@@ -842,10 +879,22 @@ window.InsightLab = (function () {
     const row = tabs && tabs.querySelector('.seg'); if (row) requestAnimationFrame(() => { const on = row.querySelector('button[aria-pressed="true"]'); if (on && row.scrollWidth > row.clientWidth + 2) row.scrollLeft = Math.max(0, on.offsetLeft - row.offsetLeft - (row.clientWidth - on.offsetWidth) / 2); });
   }
 
+  /* a button on the stage that stands for a control of the deck: the same change, with all that the control itself does */
+  function setCtl(S, key, value) {
+    if (S !== R.S) { S.p[key] = value; return true; }        // a model on its own, in a test
+    const it = [].concat(...(R.def.controls || []).map(g => g.items)).find(i => i.key === key);
+    if (!it || it.off && it.off(S)) return false;
+    S.p[key] = value; if (it.onChange) it.onChange(S);
+    if ((it.restructure || it.type === 'select' && !(it.display || it.restructure === false)) && R.def.setup) R.def.setup(S);
+    if ((it.rebuild || key === 'setup') && R.nodes.controls) buildControls(R.nodes.controls);
+    syncUI(); return true;
+  }
   function buildControl(it, host) {
     const S = R.S, def = R.def;
     const wrap = el('div', 'ctl');
     wrap.dataset.key = it.key;
+    /* `off: S => 'why'` rests a control while it cannot act (a run is on): greyed, and its reason is written on it */
+    if (it.off) R.ctlSync.push(() => { const w = it.off(S), s = w ? String(w) : ''; if (wrap._off === s) return; wrap._off = s; wrap.classList.toggle('ctl-off', !!w); wrap.title = w && w !== true ? s : ''; wrap.querySelectorAll('button, input').forEach(n => { n.disabled = !!w; }); let y = wrap.querySelector('.ctl-why'); if (y) y.remove(); if (w && w !== true) wrap.appendChild(el('div', 'ctl-why', s)); });
     const apply = restructure => {
       if (it.onChange) it.onChange(S);
       if (it.restructure || restructure) { if (def.setup) def.setup(S); }
@@ -970,7 +1019,7 @@ window.InsightLab = (function () {
     if (host && def.equation) host.innerHTML = def.equation(S);
   }
   function syncUI() {
-    renderReadouts(); renderEquation(); refreshTitles();
+    renderReadouts(); renderEquation(); refreshTitles(); meetDeck();
     (R.ctlSync || []).forEach(fn => fn());
     meetTab();
     syncSetupHash();             // GradeNext: #<labId>/<setup> follows the set-up on screen
@@ -992,8 +1041,9 @@ window.InsightLab = (function () {
     const def = R.def; if (!setupOption(def)) return; const now = String(R.S.p.setup); if (R.met === now || !(R.nodes.wt || R.nodes.prob)) return; R.met = now;
     let cur = def.params.setup; const at = (def.walkthrough || []).findIndex(st => { if (st.params && st.params.setup != null) cur = st.params.setup; return String(cur) === now; });
     if (R.nodes.wt && !R.wtBegun && at >= 0 && at !== R.wtIndex) { R.wtIndex = at; renderWalkthrough(); }
+    const over = R.probDone && !R.probKeep; if (over) { R.probBegun = R.probDone = false; R.probAnswer = null; }      // an answered problem does not follow the student to another tab
     const pt = (def.problems || []).findIndex(pr => String(pr.params && pr.params.setup != null ? pr.params.setup : def.params.setup) === now);
-    if (R.nodes.prob && !R.probBegun && pt >= 0 && pt !== R.probIndex) { R.probIndex = pt; renderProblems(); }
+    if (R.nodes.prob && !R.probBegun && (over || R.probNone !== (pt < 0) || pt >= 0 && pt !== R.probIndex)) { R.probNone = pt < 0; if (pt >= 0) R.probIndex = pt; renderProblems(); }
   }
 
   /* ---------------- walkthrough ---------------- */
@@ -1016,10 +1066,15 @@ window.InsightLab = (function () {
       body.appendChild(el('div', 'wt-ask', (st.live ? '<b>Try it, then answer</b>' : '<b>Predict first</b>') + st.ask));
       if (R.wtShown) body.appendChild(el('div', 'wt-reveal', st.reveal));
       else {
-        if (R.wtHeld) body.appendChild(el('p', 'wt-held', 'The lab is waiting for your answer. It runs when you reveal ours, or when you press Play.'));
-        body.appendChild(miniBtn('Reveal answer', () => { R.wtBegun = true; R.wtShown = true; if (R.wtHeld) { R.wtHeld = false; showPlaying(true); } renderWalkthrough(); }, 'wide'));
+        if (R.wtHeld) body.appendChild(el('p', 'wt-held', 'The lab is waiting for your answer. ' + (st.wait || def.stepWait || 'It runs when you reveal ours, or when you press Play.')));
+        // the first step is open before it is begun: if its settings are not on the stage, it says so
+        if (!R.wtBegun && R.S && Object.keys(st.params || {}).some(k => R.S.p[k] !== st.params[k])) body.appendChild(miniBtn('Start at this step', () => goStep(i), 'wide primary'));
+        // an answer revealed before the step was begun takes the stage over first, unless the student has already been trying it out
+        body.appendChild(miniBtn('Reveal answer', () => { if (!R.wtBegun && (!st.live || R.ask && R.ask.state === 'ask')) goStep(i); R.wtBegun = true; R.wtShown = true; if (R.wtHeld) { R.wtHeld = false; showPlaying(true); } renderWalkthrough(); }, 'wide'));
       }
     }
+    /* where the deck stands under the stage, a step sends the student up to look, and a small pill brings them back */
+    if (R.wtBegun && R.nodes.stagePanel) body.appendChild(miniBtn('See it on the stage ↑', () => seeStage(i), 'wide wt-see'));
     host.appendChild(body);
     const nav = el('div', 'wt-nav');
     const prev = miniBtn('← Back', () => goStep(i - 1));
@@ -1029,6 +1084,15 @@ window.InsightLab = (function () {
       () => goStep(i === steps.length - 1 ? 0 : i + 1), 'primary'));
     nav.appendChild(el('span', 'wt-count', (i + 1) + ' / ' + steps.length));
     host.appendChild(nav);
+  }
+  function seeStage(i) {
+    const panel = R.nodes.stagePanel, host = R.nodes.wt, soft = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+    document.querySelectorAll('.wt-back').forEach(b => b.remove());
+    panel.scrollIntoView({ block: 'start', behavior: soft });
+    const back = miniBtn('Back to step ' + (i + 1) + ' ↓', () => { back.remove(); host.scrollIntoView({ block: 'center', behavior: soft }); }, 'primary wt-back');
+    document.body.appendChild(back);
+    // it goes away by itself once the step is on the screen again, or the lab is left
+    let away = false; const eye = new IntersectionObserver(e => { const on = e[e.length - 1].isIntersecting; if (!on) away = true; if (on && away || !host.isConnected) { back.remove(); eye.disconnect(); } }); eye.observe(host);
   }
   function goStep(i) {
     const def = R.def, S = R.S, steps = def.walkthrough || [];
@@ -1065,8 +1129,10 @@ window.InsightLab = (function () {
     const def = R.def, S = R.S, want = Object.assign({}, def.params, pr.params || {});
     if (Object.keys(want).every(k => S.p[k] === want[k])) return;
     Object.assign(S.p, want); S.t = 0; if (def.setup) def.setup(S);
-    hushAsk(); buildControls(R.nodes.controls); syncUI();
+    R.probKeep = true; hushAsk(); buildControls(R.nodes.controls); syncUI(); R.probKeep = false;
   }
+  /* three figures, and no zeros that claim more: 3.9 min, 12 cuts, 0.5 µm */
+  const plain3 = v => { const s = fmt(v, 3); return /×/.test(s) || !s.includes('.') ? Math.abs(v) >= 1000 && !/×/.test(s) ? Math.round(+(+v).toPrecision(3)).toLocaleString('en-US') : s : s.replace(/\.?0+$/, ''); };
   function renderProblems() {
     const host = R.nodes.prob, def = R.def;
     const ps = def.problems || [];
@@ -1074,6 +1140,9 @@ window.InsightLab = (function () {
     const i = clamp(R.probIndex, 0, ps.length - 1);
     const pr = ps[i];
     host.innerHTML = '';
+    if (R.probNone && !R.probBegun) {                        // never the problem of a tab whose question may still be waiting
+      host.appendChild(el('p', 'plain', 'This experiment has no worked problem of its own.')); host.appendChild(miniBtn('Go to the problems', () => goProblem(0), 'wide plain')); return;
+    }
     host.appendChild(el('p', 'plain held', 'A problem on this experiment opens here once you have seen what happens.')); drawIdea();
 
     const bar = el('div', 'wt-progress');
@@ -1092,10 +1161,10 @@ window.InsightLab = (function () {
         Math.abs(mine - truth) <= Math.abs(truth) * (pr.predict.tol == null ? 0.03 : pr.predict.tol);
       const cmp = el('div', 'prob-cmp');
       cmp.appendChild(el('div', 'prob-cell',
-        '<b>you said</b><u>' + (isFinite(mine) ? fmt(mine, 4) : '—') +
+        '<b>you said</b><u>' + (isFinite(mine) ? isHS(def) ? fmt(mine, 4) : String(mine).replace('-', '−') : '—') +
         ' ' + (pr.predict.unit || '') + '</u>'));
       cmp.appendChild(el('div', 'prob-cell' + (ok ? ' right' : ' wrong'),
-        '<b>the apparatus gives</b><u>' + fmt(truth, 4) + ' ' + (pr.predict.unit || '') + '</u>'));
+        '<b>the apparatus gives</b><u>' + (isHS(def) ? fmt(truth, 4) : plain3(truth)) + ' ' + (pr.predict.unit || '') + '</u>'));
       host.appendChild(cmp);
       host.appendChild(el('div', 'quiz-why',
         (ok ? '<b>That matches.</b> ' : '<b>Not what the apparatus does.</b> ') + pr.working));
@@ -1143,7 +1212,9 @@ window.InsightLab = (function () {
     R.probIndex = clamp(i, 0, ps.length - 1);
     R.probAnswer = null; R.probDone = false; if (apply !== false) R.probBegun = true;
     const pr = ps[R.probIndex];
-    if (apply !== false && pr && pr.params) {
+    /* Grades 3–8: turning to a problem leaves the stage and any open prediction alone. Its conditions come with "Set the apparatus"
+       or with the answer: on the stage at once, the readouts would tell it */
+    if (apply !== false && pr && pr.params && isHS(def)) {
       Object.assign(S.p, def.params, pr.params);
       if (def.setup) def.setup(S);
       hushAsk();
@@ -1153,6 +1224,15 @@ window.InsightLab = (function () {
   }
 
   /* ---------------- self-check quiz ---------------- */
+  /* the right answer must not have a place of its own: the options are mixed afresh each time a question is met. Numbers go up in
+     order instead, and an option that speaks of the others ("all of them") stays last. */
+  function mixed(opts) {
+    const txt = opts.map(o => String(o).replace(/<[^>]*>/g, '').trim()), num = txt.map(t => { const m = t.replace(/−/g, '-').replace(/(\d),(?=\d{3})/g, '$1').match(/^[^\d-]{0,8}(-?\d+(?:\.\d+)?)/); return m ? +m[1] : null; }), k = opts.map((_, i) => i);
+    const units = new Set(txt.map(t => t.replace(/[\d.,−-]+/, '#').slice(0, 14)));
+    if (num.every(v => v != null) && units.size === 1 && new Set(num).size === num.length) return k.sort((a, b) => num[a] - num[b]);
+    for (let i = k.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [k[i], k[j]] = [k[j], k[i]]; }
+    const last = i => /^(all|none|both|neither|any) (of|three|four|two)\b|^(none|all|both|neither)\b.{0,3}$|\bthe above\b/i.test(txt[i]) ? 1 : 0; return k.sort((a, b) => last(a) - last(b));
+  }
   function renderQuiz() {
     const host = R.nodes.quiz, def = R.def;
     const qs = def.quiz || [];
@@ -1162,8 +1242,9 @@ window.InsightLab = (function () {
     host.innerHTML = '';
     host.appendChild(el('div', 'quiz-q', q.q));
     const opts = el('div', 'quiz-opts');
-    q.options.forEach((o, k) => {
-      const b = el('button', 'quiz-opt', o);
+    if (R.quizPick == null || !R.quizMix || R.quizMix.length !== q.options.length) R.quizMix = mixed(q.options);
+    R.quizMix.forEach(k => {
+      const b = el('button', 'quiz-opt', q.options[k]);
       if (R.quizPick != null) {
         if (k === q.answer) b.dataset.state = 'right';
         else if (k === R.quizPick) b.dataset.state = 'wrong';
@@ -1197,29 +1278,31 @@ window.InsightLab = (function () {
         'Build a table the way you would in a real practical.'));
       return;
     }
-    const cols = R.log[0].cols;
-    const tbl = el('table', 'logtable');
-    const thead = el('thead');
-    const hr = el('tr');
-    hr.appendChild(el('th', null, '#'));
-    cols.forEach(c => hr.appendChild(el('th', null, c)));
-    thead.appendChild(hr); tbl.appendChild(thead);
-    const tb = el('tbody');
-    R.log.slice().reverse().forEach((row, i) => {
-      const tr = el('tr');
-      tr.appendChild(el('td', 'logn', String(R.log.length - i)));
-      row.vals.forEach(v => tr.appendChild(el('td', null, v)));
-      tb.appendChild(tr);
+    /* one table for each experiment, the newest first: tabs show different readouts, and a number never stands under another one's name */
+    const books = new Map(), scroll = el('div', 'logscroll');
+    R.log.slice().reverse().forEach(row => { const k = row.tab + '|' + row.cols.join('|'); if (!books.has(k)) books.set(k, []); books.get(k).push(row); });
+    books.forEach(rows => {
+      const tbl = el('table', 'logtable'), thead = el('thead'), hr = el('tr'), tb = el('tbody');
+      if (rows[0].tab) scroll.appendChild(el('div', 'logtab', rows[0].tab));
+      hr.appendChild(el('th', null, '#'));
+      rows[0].cols.forEach(c => hr.appendChild(el('th', null, c)));
+      thead.appendChild(hr); tbl.appendChild(thead);
+      rows.forEach(row => {
+        const tr = el('tr');
+        tr.appendChild(el('td', 'logn', String(row.n)));
+        row.vals.forEach(v => tr.appendChild(el('td', null, v)));
+        tb.appendChild(tr);
+      });
+      tbl.appendChild(tb); scroll.appendChild(tbl);
     });
-    tbl.appendChild(tb);
-    const scroll = el('div', 'logscroll');
-    scroll.appendChild(tbl);
     host.appendChild(scroll);
   }
   function recordRow() {
     const data = R.lastReadouts || [];
     if (!data.length) return;
+    const at = R.nodes.xtabs && setupOption(R.def, R.S.p.setup);
     R.log.push({
+      n: (R.log.length ? R.log[R.log.length - 1].n : 0) + 1, tab: at ? at.label : '',
       cols: data.map(d => d.label.replace(/\s*[=·].*$/, '')),
       vals: data.map(d => d.value + (d.unit ? ' ' + d.unit : ''))
     });
@@ -1245,7 +1328,7 @@ window.InsightLab = (function () {
     applyHashSetup(def, R.S);    // GradeNext: #<labId>/<setup> opens on that set-up
     R.playing = def.autoplay !== false;
     R.speed = 1;
-    R.wtIndex = 0; R.wtShown = false; R.wtHeld = R.wtOn = R.wtBegun = R.probBegun = false; R.met = null;
+    R.wtIndex = 0; R.wtShown = false; R.wtHeld = R.wtOn = R.wtBegun = R.probBegun = R.probNone = false; R.met = null;
     R.liveTitles = [];
     window.__S = R.S; window.__R = R; window.__FX = FX;   // the harness needs the live runtime, not just state
     R.quizIndex = 0; R.quizPick = null;
@@ -1254,8 +1337,8 @@ window.InsightLab = (function () {
 
     document.documentElement.setAttribute('data-subject', def.subject);
     readTheme();
-    document.querySelectorAll('.navbtn').forEach(b =>
-      b.setAttribute('aria-current', String(b.dataset.sim === def.id)));
+    if (VIEW.auto && !inView(def)) { viewOf(def); buildRail(); }
+    showInRail();
 
     const tags = document.getElementById('examTags');
     tags.innerHTML = '';
@@ -1294,6 +1377,7 @@ window.InsightLab = (function () {
 
     /* stage */
     const sp = el('div', 'panel stagepanel');
+    R.nodes.stagePanel = sp; document.querySelectorAll('.wt-back').forEach(b => b.remove());
     sp.dataset.d3 = def.is3D ? '1' : '0';
     const stageBox = el('div', 'stage');
     R.ask = null; R.nodes.ask = null;
@@ -1302,7 +1386,7 @@ window.InsightLab = (function () {
     R.nodes.key = el('div', 'stage-key'); R.nodes.key.hidden = true; sp.appendChild(R.nodes.key); R.keyText = '';
     if (def.stageHint) {
       /* on a phone only the hint's last part, the one about this experiment: it must not hide the bench */
-      const live = typeof def.stageHint === 'function', say = S => { const t = live ? def.stageHint(S) : def.stageHint, q = t.split(' · '); return window.innerWidth < 640 && q.length > 2 ? q[q.length - 1][0].toUpperCase() + q[q.length - 1].slice(1) : t; }, hint = el('div', 'stage-hint', say(R.S)); stageBox.appendChild(hint);
+      const live = typeof def.stageHint === 'function', say = S => { const t = live ? def.stageHint(S) || '' : def.stageHint, q = t.split(' · '); return window.innerWidth < 640 && q.length > 2 ? q[q.length - 1][0].toUpperCase() + q[q.length - 1].slice(1) : t; }, hint = el('div', 'stage-hint', say(R.S)); stageBox.appendChild(hint);
       if (live) R.liveTitles.push({ node: hint, fn: say });
       // it has done its job once the student takes hold of the stage
       stageBox.addEventListener('pointerdown', () => hint.classList.add('done'), { once: true });
@@ -1313,7 +1397,7 @@ window.InsightLab = (function () {
     R.nodes.playBtn = playBtn;
     tp.appendChild(playBtn);
     tp.appendChild(miniBtn('↺ Reset', () => {
-      R.S.t = 0; if (def.setup) def.setup(R.S); askNow(); syncUI();
+      again(); askNow(); syncUI();
     }));
     if (def.is3D) tp.appendChild(miniBtn('⌖ View', () => { if (R.S.cam) R.S.cam.reset(); }));
     tp.appendChild(miniBtn('⛶ Full', () => {
@@ -1517,6 +1601,7 @@ window.InsightLab = (function () {
     } else if ((type === 'pointerup' || type === 'pointercancel') && R.drag) {
       fire(R.drag.id, R.drag.px, R.drag.py, 0, 0, 'end');
       R.drag = null;
+      const q = R.nodes.ask; if (q && R.ask && R.ask.state === 'ask' && q.animate) q.animate([{ boxShadow: 'inset 0 0 0 2px var(--accent)' }, { boxShadow: 'inset 0 0 0 2px transparent' }], { duration: 1100, easing: 'ease-in' });      // the lab waits for a guess: say so to the hand that tried
     }
   }
 
@@ -1552,20 +1637,28 @@ window.InsightLab = (function () {
   }
   function drawAsk() {
     drawIdea();
-    const A = R.ask, host = R.nodes.ask, S = R.S; if (!host) return; host.innerHTML = ''; host.dataset.state = A.state; host.hidden = !A.P || A.state === 'skip'; if (host.hidden) return;
+    const A = R.ask, host = R.nodes.ask, S = R.S; if (!host) return; host.innerHTML = ''; host.dataset.state = A.state; delete host.dataset.ok; host.hidden = !A.P || A.state === 'skip'; if (host.hidden) return;
+    if (A.state === 'ask') host.style.minHeight = ''; else if (A.high) host.style.minHeight = A.high + 'px';      // the stage must not jump just as the student starts it
     const val = askVal, opts = val(A.P.options), name = v => (opts.find(o => o.v === v) || { label: String(v) }).label;
     if (A.state === 'ask') {
       host.appendChild(el('p', 'ask-q', '<b>Predict first.</b> ' + val(A.P.ask)));
       const row = el('div', 'ask-row');
-      opts.forEach(o => row.appendChild(miniBtn(o.label, () => { A.guess = o.v; A.said = o.label; A.state = 'run'; showPlaying(true); drawAsk(); }, 'ask-opt')));
-      row.appendChild(miniBtn('Just run it', () => setPlaying(true), 'ask-skip')); host.appendChild(row);
+      opts.forEach(o => row.appendChild(miniBtn(o.label, () => { A.high = innerWidth > 760 ? host.offsetHeight : 0; A.q = val(A.P.ask); A.guess = o.v; A.said = o.label; A.state = 'run'; showPlaying(true); drawAsk(); }, 'ask-opt')));
+      row.appendChild(miniBtn(askVal(R.def.skipWord) || 'Just run it', () => setPlaying(true), 'ask-skip')); host.appendChild(row);
     } else if (A.state === 'again') {
       const row = el('div', 'ask-row'); row.appendChild(el('p', 'ask-q', 'You changed the experiment.'));
-      row.appendChild(miniBtn('Predict again', () => { S.t = 0; if (R.def.setup) R.def.setup(S); askNow(); syncUI(); }, 'ask-opt')); row.appendChild(miniBtn('Just watch', () => { A.state = 'skip'; drawAsk(); }, 'ask-skip')); host.appendChild(row);
+      row.appendChild(miniBtn('Predict again', () => { again(); askNow(); syncUI(); }, 'ask-opt')); row.appendChild(miniBtn('Just watch', () => { A.state = 'skip'; drawAsk(); }, 'ask-skip')); host.appendChild(row);
     } else if (A.state === 'run') host.appendChild(el('p', 'ask-q', 'You predicted <b>' + A.said + '</b>. ' + (val(A.P.now) || 'Watch what happens.')));
     else {
       const right = val(A.P.answer), ok = right === A.guess; host.dataset.ok = ok ? '1' : '0';
       host.appendChild(el('p', 'ask-q', (ok ? '<b>✓ Your prediction held: ' + name(right) + '.</b> ' : '<b>You predicted ' + A.said + '. The lab shows: ' + name(right) + '.</b> ') + (val(A.P.why) || '')));
+    }
+    /* the room the choices leave keeps the question in view while the student watches for its answer */
+    /* the question stays with its answer: whole where it fits the room it had, else on one line that opens at a tap */
+    if (A.q && (A.state === 'run' || A.state === 'told')) {
+      const q = el('p', 'ask-q ask-was', A.q); host.insertBefore(q, host.firstChild);
+      if (!A.high || host.offsetHeight > A.high + 1) { const ends = q.textContent.match(/^(.*[.?!;:])\s+([^.?!]*[A-Za-z][^.?!]*\?)\s*$/), b = el('button', 'ask-q ask-was ask-line', A.q), open = on => { b.classList.toggle('ask-line', !on); b.setAttribute('aria-expanded', String(on)); b.innerHTML = A.q; if (!on && ends && b.scrollWidth > b.clientWidth + 1) b.textContent = '… ' + ends[2]; };
+        q.replaceWith(b); const cut = b.scrollWidth > b.clientWidth + 1; open(false); b.disabled = !cut; if (cut) { b.title = 'Show the whole question'; b.addEventListener('click', () => open(b.classList.contains('ask-line'))); } }
     }
   }
   function followAsk() {                                     // each frame: has the set-up changed, has the result shown?
@@ -1576,7 +1669,10 @@ window.InsightLab = (function () {
     if (askSig(A.P) !== A.sig) { A.sig = askSig(A.P); if (A.state !== 'ask') A.state = 'again'; drawAsk(); return; }
     if (A.state === 'again') return;
     if (A.state === 'ask') return;
-    const d = !!A.P.done(R.S); if (d !== (A.state === 'told')) { A.state = d ? 'told' : 'run'; drawAsk(); }
+    /* once told, a verdict stays told: looking elsewhere does not take it back. It is told afresh only if the lab now
+       shows another answer. While the run goes on, the line follows what `now` says. */
+    if (A.P.done(R.S)) { const v = askVal(A.P.answer); if (A.state !== 'told' || v !== A.ans) { A.state = 'told'; A.ans = v; drawAsk(); } }
+    else if (A.state === 'run') { const t = askVal(A.P.now) || ''; if (t !== A.nowSaid) { A.nowSaid = t; drawAsk(); } }
   }
   /* labels with no free place on a small stage are numbered there and named here, under it */
   function drawKey(list) {
@@ -1736,7 +1832,7 @@ window.InsightLab = (function () {
       e.preventDefault();
       setPlaying(!R.playing);
     } else if (e.key === 'r' || e.key === 'R') {
-      R.S.t = 0; if (R.def.setup) R.def.setup(R.S); askNow(); syncUI();
+      again(); askNow(); syncUI();
     } else if (e.key === 'ArrowRight' && R.nodes.wt) { goStep(R.wtIndex + 1); }
     else if (e.key === 'ArrowLeft' && R.nodes.wt) { goStep(R.wtIndex - 1); }
     else if (e.key === 'l' || e.key === 'L') { recordRow(); }
@@ -1745,11 +1841,11 @@ window.InsightLab = (function () {
   /* ---------------- boot ---------------- */
   function boot() {
     readTheme();
-    const sub = document.getElementById('brandSub');
-    if (sub) sub.textContent = viewLabel();
+    const at = idFromHash(); if (at && !VIEW.grade && !VIEW.level) viewOf(sims.find(s => s.id === at));
     if (VIEW.embed) document.documentElement.classList.add('is-embed');
     buildRail();
-    mount(idFromHash() || visibleSims()[0].id);
+    mount(at || visibleSims()[0].id);
+    const rb = document.getElementById('railBtn'); if (rb) rb.addEventListener('click', () => requestAnimationFrame(showInRail));      // on a phone the list opens at the open lab
     // A framing page switches labs (or set-ups) by changing only the hash; follow it.
     window.addEventListener('hashchange', followHash);
     document.addEventListener('keydown', keys);
@@ -1760,7 +1856,7 @@ window.InsightLab = (function () {
   }
 
   return {
-    register, extend, catalogue, boot, rk4, clamp, lerp, TAU, fmt, fixed, sup: supStr, E,
+    register, set: setCtl, extend, catalogue, boot, rk4, clamp, lerp, TAU, fmt, fixed, sup: supStr, E,
     Camera, Plot, niceTicks, alpha, mix, theme
   };
 })();

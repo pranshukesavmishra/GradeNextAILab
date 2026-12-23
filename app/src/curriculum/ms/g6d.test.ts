@@ -167,18 +167,24 @@ describe("6D-1 The Water Cycle Machine — the models", () => {
 });
 
 describe("6D-2 The Atmosphere Column — the models", () => {
+  type Col = { at: (z: number) => { T: number; P: number } };
+  type Jar = { rise: number; n: number; x: Record<string, number>; burning: boolean };
+  type Gas = { n: number; liq: number; T: number; V: number; P: number; t: number };
+  type Bal = { z: number; v: number; Tin: number; t: number; ground: boolean; vent: boolean };
   const M = engine.InsightLab.models["g6d-atmosphere"] as unknown as {
     airOf: (p: P) => { x: Record<string, number>; M: number; rho: number };
-    column: (p: P) => { at: (z: number) => { T: number; P: number } };
-    boundaries: (C: unknown) => { z: number; T: number }[];
-    baroOf: (p: P) => { P: number; h: number; len: number };
-    flaskOf: (p: P) => { mAir: number; mNow: number };
-    syrStart: (p: P) => { V: number; P: number };
-    candleState: (p: P, t: number) => { rise: number; x: Record<string, number> };
-    atmRho: (p: P, z: number) => number; atmP: (p: P, z: number) => number;
-    tempToFloat: (p: P, z: number) => number; RD: number;
+    air0: (p: P) => { x: Record<string, number> }; moleculesOf: (p: P, t: number) => Record<string, number>; co2Left: (p: P, t: number) => number;
+    jarOf: (p: P, t: number) => Jar; jarEnd: (p: P) => number; countsOf: (x: Record<string, number>, n: number) => Record<string, number>;
+    column: (p: P) => Col; boundaries: (C: unknown) => { z: number; T: number }[]; wxRadius: (C: Col, z: number) => number; uvOf: (p: P) => number; namesOf: (C: unknown) => string[]; layerAt: (C: unknown, z: number) => number;
+    baroOf: (p: P) => { P: number; h: number; len: number }; hgOf: (p: P) => { h: number; len: number; full: boolean }; TUBE: number;
+    flaskOf: (p: P, out: number) => { mAir: number; mNow: number }; canOf: (p: P, out: number) => { dP: number; push: number; crush: number };
+    SYR: { A: number }; syrStart: (p: P) => Gas; syrStep: (g: Gas, p: P, dt: number) => Gas; syrRho: (g: Gas) => number;
+    balStart: (p: P) => Bal; balStep: (B: Bal, p: P, dt: number) => Bal; liftOff: (p: P) => number | null;
+    atmRho: (p: P, z: number) => number; atmP: (p: P, z: number) => number; tempToFloat: (p: P, z: number) => number; RD: number;
+    PREDICT: Record<string, { answer: (s: P) => string; done: (s: P) => boolean }>;
   };
-  const std = { lat: "mid", dTs: 0, ozone: 100, sun: "average", P0: 1013.25 };
+  const std = { lat: "mid", dTs: 0, ozone: 100, sun: "average", P0: 1013.25 }, table = { alt: 0, wx: 0, fluid: "mercury", tilt: 0, flask: 1000 };
+  const jar = { absorber: "iron", co2: 420, T: 20 }, syr = { v0: 2000, Tb: 80, load: 0, pout: 1013.25, clamp: false, bath: "water" }, fly = { vol: 2800, mass: 600, Tg: 15, burner: 1000 };
 
   it("gives dry air 28.97 g/mol and 1.204 kg/m³ at 20 °C, and makes damp air lighter", () => {
     const dry = M.airOf({ co2: 420, hum: 0, T: 20, press: 1013.25 });
@@ -186,6 +192,25 @@ describe("6D-2 The Atmosphere Column — the models", () => {
     expect(dry.rho).toBeCloseTo(1.204, 3);
     expect(dry.x.O2).toBeCloseTo(0.2095, 4);
     expect(M.airOf({ co2: 420, hum: 100, T: 30, press: 1013.25 }).rho).toBeLessThan(dry.rho);
+  });
+
+  it("raises the water by the oxygen's share and no more, at any room temperature, and hardly at all for carbon dioxide", () => {
+    for (const T of [5, 20, 35]) { const p = { ...jar, T }, e = M.jarOf(p, 1e7); expect(e.rise * 100).toBeCloseTo(20.95, 1); expect(e.x.O2).toBeLessThan(1e-6); }
+    expect(M.jarEnd({ ...jar, T: 5 })).toBeGreaterThan(2.5 * M.jarEnd(jar));                  // cold wool rusts slowly
+    for (const co2 of [180, 420, 1000]) { const r = M.jarOf({ ...jar, absorber: "soda", co2 }, 1e7).rise * 1e6; expect(r).toBeGreaterThan(co2 * 0.97); expect(r).toBeLessThan(co2 * 1.03); }
+    for (const absorber of ["iron", "soda", "candle"]) for (const t of [0, 20, 200, 1e5]) { const J = M.jarOf({ ...jar, absorber }, t); expect(Object.values(J.x).reduce((a, b) => a + b, 0)).toBeCloseTo(1, 9); expect(J.rise).toBeGreaterThanOrEqual(0); }
+    for (const T of [5, 20, 35]) { const c = M.moleculesOf({ ...jar, T }, 0); expect([c.N2, c.O2, c.Ar, c.CO2]).toEqual([78, 21, 1, 0]); }      // the numbers in every book, however damp the jar
+    const c1 = M.moleculesOf(jar, 1e7); expect([c1.N2, c1.O2, c1.Ar]).toEqual([78, 0, 1]);        // the nitrogen is never touched
+    expect(M.co2Left(jar, 0)).toBeCloseTo(420, 6); expect(M.co2Left(jar, 1e7)).toBeCloseTo(420, 6);                                    // and rust makes no carbon dioxide
+  });
+
+  it("puts out the candle with about 16 % oxygen left, the water rising mostly as the air cools", () => {
+    const end = M.jarOf({ ...jar, absorber: "candle" }, 1e6);
+    expect(end.x.O2).toBeGreaterThan(0.15);
+    expect(end.x.O2).toBeLessThan(0.165);
+    expect(end.rise).toBeGreaterThan(0.10);
+    expect(end.rise).toBeLessThan(0.20);
+    expect(M.jarOf({ ...jar, absorber: "candle" }, 20).rise).toBeLessThan(0.02);              // little happens until the flame dies
   });
 
   it("reproduces the U.S. Standard Atmosphere 1976: 226.32 hPa at 11 km, 54.75 at 20, 8.680 at 32, 1.109 at 47", () => {
@@ -196,104 +221,349 @@ describe("6D-2 The Atmosphere Column — the models", () => {
     expect(C.at(32).P / 100).toBeCloseTo(8.680, 2);
     expect(C.at(47).P / 100).toBeCloseTo(1.109, 2);
     expect(M.boundaries(C).map((b) => +b.z.toFixed(2))).toEqual([11, 47, 84.85]);           // tropopause, stratopause, mesopause
+    for (const [z, T, P] of [[100, 195.1, 3.20e-4], [110, 240.0, 7.10e-5], [120, 360.0, 2.54e-5]]) {   // and up to the edge of space
+      expect(Math.abs(C.at(z).T - T)).toBeLessThan(1); expect(C.at(z).P / 100 / P).toBeGreaterThan(0.93); expect(C.at(z).P / 100 / P).toBeLessThan(1.07);
+    }
+    for (let z = 86; z < 119; z++) expect(C.at(z + 1).T).toBeGreaterThanOrEqual(C.at(z).T - 1e-9);          // no false turn on the way up
+    expect(M.wxRadius(C, 0)).toBeCloseTo(0.9, 6);
+    expect(M.wxRadius(C, 33)).toBeGreaterThan(4);                                             // a weather balloon swells to about 8 m across
+    expect(M.wxRadius(C, 33)).toBeLessThan(4.7);
   });
 
-  it("loses the stratosphere without ozone and lifts the tropopause to 17 km over the tropics", () => {
-    expect(M.boundaries(M.column({ ...std, ozone: 0 })).length).toBe(1);
+  it("loses the stratosphere without ozone, lets the sunburning rays through, and lifts the tropopause to 17 km over the tropics", () => {
+    const bare = M.column({ ...std, ozone: 0 }); expect(M.boundaries(bare).length).toBe(2);
+    expect([5, 40, 120].map((z) => M.namesOf(bare)[M.layerAt(bare, z)])).toEqual(["troposphere", "long, even middle (too little ozone to warm it)", "thermosphere"]);
+    for (const lat of ["tropics", "mid", "polar"]) for (const sun of ["quiet", "active"]) for (let ozone = 0; ozone <= 150; ozone += 5) expect(M.boundaries(M.column({ ...std, lat, sun, ozone })).length).toBe(ozone * (lat === "mid" ? 54 : lat === "polar" ? 57 : 81) / 100 > 3 ? 3 : 2);
+    const now = M.column(std); expect([5, 12, 48, 90].map((z) => M.namesOf(now)[M.layerAt(now, z)])).toEqual(["troposphere", "stratosphere", "mesosphere", "thermosphere"]);
     expect(M.boundaries(M.column({ ...std, lat: "tropics" }))[0].z).toBeCloseTo(17, 1);
+    expect(M.boundaries(M.column({ ...std, lat: "polar" }))[0].z).toBeCloseTo(8, 1);
+    expect(M.uvOf({ ozone: 100 })).toBe(1);
+    expect(M.uvOf({ ozone: 0 })).toBeCloseTo(4.95, 1);
+    expect(M.column({ ...std, sun: "active" }).at(119).T).toBeGreaterThan(M.column({ ...std, sun: "quiet" }).at(119).T + 25);
   });
 
-  it("holds up 760 mm of mercury and 10.11 m of water at sea level, a tilted tube longer but no higher", () => {
-    expect(M.baroOf({ alt: 0, wx: 0, fluid: "mercury", tilt: 0 }).h * 1000).toBeCloseTo(760.0, 1);
-    expect(M.baroOf({ alt: 0, wx: 0, fluid: "water", tilt: 0 }).h).toBeCloseTo(10.11, 2);
-    const t = M.baroOf({ alt: 0, wx: 0, fluid: "mercury", tilt: 60 });
-    expect(t.len / t.h).toBeCloseTo(2, 6);
-    expect(M.flaskOf({ alt: 0, wx: 0, fluid: "mercury", tilt: 0, flask: 1000, pump: 0 }).mAir).toBeCloseTo(1.225, 3);
+  it("holds up 760 mm of mercury at sea level and 236 on Everest; a tilted tube is longer but no higher, until it is full", () => {
+    expect(M.baroOf(table).h * 1000).toBeCloseTo(760.0, 1);
+    expect(M.baroOf({ ...table, alt: 8849 }).h * 1000).toBeCloseTo(235.8, 0);
+    expect(M.baroOf({ ...table, fluid: "water" }).h).toBeCloseTo(10.11, 2);
+    const t = M.hgOf({ ...table, tilt: 30 });
+    expect(t.full).toBe(false); expect(t.h * 1000).toBeCloseTo(760, 0); expect(t.len / t.h).toBeCloseTo(1 / Math.cos(Math.PI / 6), 6);
+    for (const wx of [-50, 0, 40]) for (const tilt of [0, 20, 45]) { const q = M.hgOf({ ...table, wx, tilt }); expect(q.len).toBeLessThanOrEqual(M.TUBE + 1e-9); if (tilt === 0) expect(q.full).toBe(false); }
+    expect(M.hgOf({ ...table, tilt: 45 }).full).toBe(true);
   });
 
-  it("obeys Boyle and Charles: 50 mL → 72.3 mL at 70.1 kPa, → 60.2 mL at 80 °C, 122.1 kPa if clamped", () => {
-    expect(M.syrStart({ v0: 50, Tb: 20, pout: 70.1, clamp: false }).V).toBeCloseTo(72.27, 1);
-    expect(M.syrStart({ v0: 50, Tb: 80, pout: 101.325, clamp: false }).V).toBeCloseTo(60.23, 1);
-    expect(M.syrStart({ v0: 50, Tb: 80, pout: 101.325, clamp: true }).P / 1000).toBeCloseTo(122.06, 1);
+  it("weighs 1.225 g of air in a litre at sea level, and crushes the can only when enough air is gone", () => {
+    expect(M.flaskOf(table, 0).mAir).toBeCloseTo(1.225, 3);
+    const f = M.flaskOf({ ...table, flask: 5000 }, 0.95); expect(f.mAir - f.mNow).toBeCloseTo(5.82, 2);
+    expect(M.canOf(table, 0).push).toBe(0); expect(M.canOf(table, 0.2).crush).toBe(0);
+    expect(M.canOf(table, 0.41).crush).toBeGreaterThan(0.3);
+    expect(M.canOf(table, 1).push).toBeCloseTo(101325 * 0.16 * 0.24, 0);
+    for (const wx of [-50, 40]) expect(M.canOf({ ...table, wx, alt: 8849 }, 1).crush).toBe(0);                             // on Everest too little air is left to do it
   });
 
-  it("puts out the candle with about 16 % oxygen left, the water rising mostly as the air cools", () => {
-    const end = M.candleState({ co2: 420, hum: 50, T: 20 }, 1e6);
-    expect(end.x.O2).toBeGreaterThan(0.15);
-    expect(end.x.O2).toBeLessThan(0.165);
-    expect(end.rise).toBeGreaterThan(0.10);
-    expect(end.rise).toBeLessThan(0.20);
+  it("keeps PV = nRT and the mass under the piston at both ends of every control", () => {
+    const run = (o: P) => { const p = { ...syr, ...o }; return M.syrStep(M.syrStart(p), p, 600); };
+    expect(run({}).V).toBeCloseTo(2000 * 353.15 / 293.15, 2);
+    expect(run({ clamp: true }).P / 1000).toBeCloseTo(122.06, 1);
+    expect(run({ Tb: 20, load: 60 }).V).toBeCloseTo(2000 * 101325 / (101325 + 60 * 9.80665 / M.SYR.A), 0);
+    for (const Tb of [0, 95]) for (const load of [0, 60]) for (const v0 of [1200, 2200]) for (const pout of [800, 1040]) for (const clamp of [false, true]) {
+      const g = run({ Tb, load, v0, pout, clamp });
+      expect(g.P * g.V * 1e-6 / (g.n * g.T)).toBeCloseTo(8.3145, 3);
+      expect(g.n).toBeCloseTo(101325 * v0 * 1e-6 / (8.314462 * 293.15), 8);                  // sealed in: no air is gained or lost
+      expect(M.syrRho(g) * g.V * 1e-6).toBeCloseTo(g.n * 0.0289647, 6);
+      expect(g.V * 1e-6 / M.SYR.A).toBeLessThan(0.185);                                       // the piston stays in its cylinder
+    }
   });
 
-  it("lifts 781 kg with 2,800 m³ at 100 °C on a 15 °C day, and needs a hotter envelope on a hot day", () => {
-    const p = { vol: 2800, mass: 600, Tg: 15 };
-    expect(2800 * (M.atmRho(p, 0) - M.atmP(p, 0) / (M.RD * 373.15))).toBeCloseTo(781, 0);
-    expect(M.tempToFloat(p, 0)).toBeCloseTo(76.1, 1);
-    expect(M.tempToFloat({ ...p, Tg: 35 }, 0)).toBeGreaterThan(M.tempToFloat({ ...p, Tg: 5 }, 0) + 25);
+  it("turns two litres of air into 2.8 mL of liquid in liquid nitrogen, and loses none of it", () => {
+    const p = { ...syr, bath: "ln2" }, g = M.syrStart(p), n = g.n; let last = g.V; M.syrStep(g, p, 5);
+    for (let t = 0; t < 40; t++) { M.syrStep(g, p, 5); expect(g.V).toBeLessThanOrEqual(last + 1e-9); expect(g.liq).toBeGreaterThanOrEqual(0); expect(g.liq).toBeLessThanOrEqual(g.n); expect(g.T).toBeGreaterThan(77.3); if (g.liq === 0) { expect(g.T).toBeGreaterThan(81.6); expect(g.P * g.V * 1e-6 / (g.n * g.T)).toBeCloseTo(8.3145, 3); } last = g.V; }
+    expect(g.n).toBe(n); expect(g.liq).toBe(n); expect(g.V).toBeCloseTo(2.77, 2); expect(M.syrRho(g)).toBeCloseTo(870, 0);       // 2.41 g at 870 g a litre
+    const q = { ...p, clamp: true }, h = M.syrStep(M.syrStart(q), q, 400); expect(h.liq).toBe(0); expect(h.P / 100).toBeCloseTo(267, 0);             // pinned, the push is too weak for it to turn liquid
+    for (const o of [{ load: 60 }, { v0: 1200 }, { v0: 2200, pout: 800 }]) { const w = { ...p, ...o }, z = M.syrStep(M.syrStart(w), w, 200); expect(z.liq).toBe(z.n); }
+  });
+
+  it("lifts 781 kg with 2,800 m³ at 100 °C on a 15 °C day, needs hotter air on a hot day, and never passes the fabric's limit", () => {
+    expect(2800 * (M.atmRho(fly, 0) - M.atmP(fly, 0) / (M.RD * 373.15))).toBeCloseTo(781, 0);
+    expect(M.tempToFloat(fly, 0)).toBeCloseTo(76.1, 1);
+    expect(M.tempToFloat({ ...fly, Tg: 35 }, 0)).toBeGreaterThan(M.tempToFloat({ ...fly, Tg: 5 }, 0) + 25);
+    expect(M.liftOff(fly)).toBeGreaterThan(120); expect(M.liftOff(fly)).toBeLessThan(260);
+    for (const o of [{ mass: 1200 }, { vol: 1200 }, { burner: 300 }]) expect(M.liftOff({ ...fly, ...o })).toBeNull();
+    for (const burner of [0, 1500]) for (const Tg of [-10, 40]) { const p = { ...fly, burner, Tg }, B = M.balStep(M.balStart(p), p, 1500); expect(B.Tin - 273.15).toBeLessThanOrEqual(120.001); expect(B.z).toBeGreaterThanOrEqual(0); if (!burner) expect(B.z).toBe(0); }
+  });
+
+  it("works each prediction out from the state: at the usual, the equal and the nothing-happens settings", () => {
+    const Q = M.PREDICT, C = (o: P): P => ({ p: o });
+    expect(Q.composition.answer(C(jar))).toBe("fifth");
+    expect(Q.composition.answer(C({ ...jar, absorber: "soda", co2: 1000 }))).toBe("no");
+    expect(Q.composition.answer(C({ ...jar, absorber: "candle" }))).toBe("more");
+    const T = { ...table, flask: 5000, pump: 95 }, D = (o: P, s: P): P => ({ p: { ...T, ...o }, at: 0, tl: 0, out: 0, ta: 9, kind: "weigh", ...s });
+    expect(Q.pressure.answer(D({}, { out: 0.95 }))).toBe("less"); expect(Q.pressure.answer(D({ pump: 0 }, {}))).toBe("same"); expect(Q.pressure.done(D({ pump: 0 }, {}))).toBe(true);
+    expect(Q.pressure.answer(D({ alt: 8849 }, { at: 8849, kind: "carry" }))).toBe("less"); expect(Q.pressure.done(D({ alt: 8849 }, { at: 4000, kind: "carry" }))).toBe(false); expect(Q.pressure.answer(D({}, { kind: "carry" }))).toBe("same");
+    expect(Q.pressure.answer(D({ tilt: 30 }, { tl: 30, kind: "tilt" }))).toBe("same"); expect(Q.pressure.answer(D({ tilt: 45 }, { tl: 45, kind: "tilt" }))).toBe("less");
+    expect(Q.ptrho.answer(C(syr))).toBe("more"); expect(Q.ptrho.answer(C({ ...syr, Tb: 20 }))).toBe("same"); expect(Q.ptrho.answer(C({ ...syr, load: 60 }))).toBe("less"); expect(Q.ptrho.answer(C({ ...syr, bath: "ln2" }))).toBe("none"); expect(Q.ptrho.answer(C({ ...syr, bath: "ln2", clamp: true }))).toBe("less");
+    expect(Q.ptrho.answer(C({ ...syr, clamp: true, Tb: 0 }))).toBe("less"); expect(Q.ptrho.answer(C({ ...syr, clamp: true, load: 60 }))).toBe("more");
+    const B = M.balStart(fly); expect(Q.rise.answer({ p: fly, B, lift: null, b0: 1000 })).toBe("warm"); expect(Q.rise.answer({ p: { ...fly, mass: 1200 }, B, lift: null, b0: 1000 })).toBe("never");
+    const weak = { ...fly, burner: 300 }; expect(Q.rise.done({ p: weak, B: M.balStep(M.balStart(weak), weak, 430), lift: null })).toBe(true);    // it can always finish
+    expect(Q.rise.answer({ p: { ...fly, burner: 200 }, B: { ...B, t: 200 }, lift: { t: 180, T: 76 }, b0: 1000 })).toBe("warm");                  // working the burner takes nothing back
+    for (const [ozone, want] of [[0, "mid"], [150, "mid"], [100, "turn"]] as const) { const L = { rode0: true, p: { ...std, ozone }, C: M.column({ ...std, ozone }), top: 119 }; expect(Q.layers.answer(L)).toBe(want); expect(Q.layers.done(L)).toBe(true); }
+    expect(Q.layers.answer({ p: { ...std, ozone: 0 }, C: M.column({ ...std, ozone: 0 }), top: 119 })).toBe("turn");                         // before today's air has been ridden through, the plain question
+    const can = (alt: number, crushed: unknown) => D({ alt }, { at: alt, out: 0.95, kind: "can", crushed }); expect(Q.pressure.answer(can(8849, null))).toBe("hold"); expect(Q.pressure.answer(can(3500, { dP: 40000 }))).toBe("crush");
+    const V = D({}, { out: 0.95 }); expect(Q.pressure.done(V)).toBe(true); Object.assign(V, { out: 0 }); (V.p as P).pump = 0; expect(Q.pressure.done(V)).toBe(true); expect(Q.pressure.answer(V)).toBe("less");      // a verdict, once given, stands
   });
 });
 
 describe("6D-3 The Weather Station — the models", () => {
+  type Bulb = { T: number; t: number; Qsun: number; Qair: number; Qir: number; E: number };
+  type Can = { t: number; mw: number; Tw: number; Ts: number; ice: number[]; dew: number; ran: number; came: number; cubes: number; Qair: number; Qdew: number; Qran: number; first: number | null; fogAt: { t: number; T: number } | null };
+  type Wet = { dry: number; wet: number; t: number; spun: number };
+  type Wx = { T: number; Td: number; rh: number; Psl: number; u: number; dir: number; cloud: number; rain: number; sun: number; el: number; az: number };
+  type Clue = { trend: number; turn: number; cooled: number; gap: number };
   const M = engine.InsightLab.models["g6d-weather-station"] as unknown as {
-    es: (T: number) => number; dewOf: (e: number) => number;
-    weather: (p: P, t: number) => { T: number; Td: number; Psl: number; u10: number; dir: number; R: number; S: number };
-    radErr: (p: P, w: P, u: number) => number;
-    wetBulb: (T: number, Td: number, P: number, A: number) => number;
-    fromBulbs: (T: number, Tw: number, P: number) => { rh: number; Td: number };
-    PSY: { whirled: number; still: number };
-    stationP: (P: number, z: number, T: number) => number; toSeaLevel: (P: number, z: number, T: number) => number;
-    catchEff: (p: P, u: number, snow: boolean) => number;
-    cupRPM: (u: number) => number; beaufort: (u: number) => number; windAt: (u: number, z: number, z0: number) => number;
-    stationStart: (p: P) => { tips: number; rain: number; caught: number };
-    stationStep: (St: unknown, p: P, h: number) => { tips: number; rain: number; caught: number };
-    TF: number;
+    es: (T: number) => number; dewOf: (e: number) => number; rhOf: (T: number, Td: number) => number; vapOf: (T: number, rh: number) => number; dewAt: (T: number, rh: number) => number;
+    BULB: { C: number }; bulbState: (p: P) => { T: number; over: number; tau: number; settle: number; sun: number; airW: number; ir: number };
+    bulbStart: (p: P) => Bulb; bulbStep: (b: Bulb, p: P, dt: number) => Bulb; flows: (p: P, T: number) => { sun: number; air: number; ir: number; net: number }; wireOver: (p: P) => number;
+    tempAnswer: (p: P) => string; tempDone: (b: Bulb, p: P) => boolean;
+    stationP: (P: number, z: number, T: number) => number; storm: (p: P, t: number) => { P: number; x: number; y: number; r: number; u: number; dir: number; cloud: number; rain: number };
+    swell: (P: number) => number; needle: (P: number) => number; wordOf: (P: number) => string; baroAnswer: (p: P) => string; baroMove: (p: P) => number;
+    TIN: { h: number; max: number; cube: number }; canStart: (p: P) => Can; canDrop: (C: Can) => Can; canStep: (C: Can, p: P, dt: number, stir?: number) => Can; canHeat: (C: Can) => number; canDew: (C: Can) => number; fogOf: (C: Can) => number; wetH: (C: Can) => number;
+    canAnswer: (p: P) => string; canDone: (C: Can, p: P) => boolean;
+    psyA: (u: number) => number; slingU: (n: number) => number; wetAim: (p: P, n: number) => number; wetTau: (p: P, n: number) => number; wetStart: (p: P) => Wet; wetStep: (W: Wet, p: P, n: number, dt: number) => Wet; dewFrom: (dry: number, wet: number) => number; wetAnswer: (p: P) => string; wetDone: (W: Wet, p: P) => boolean;
+    catchOf: (u: number, snow: boolean) => number; rimWind: (p: P) => number; catchB: (p: P) => number; caught: (p: P, f?: number) => { A: number; B: number; spill: number; rain: number; litres: number; missed: number }; rainAnswer: (p: P) => string;
+    dropSpeed: (D: number, snow: boolean) => number; dropPath: (p: P, x0: number, o?: P) => { pts: number[][]; into: boolean; t: number };
+    cupRate: (u: number) => number; beaufort: (u: number) => number; pointOf: (d: number) => string; goesTo: (p: P) => string; vaneStart: (a: number) => { a: number; w: number }; vaneStep: (V: { a: number; w: number }, dir: number, u: number, dt: number) => { a: number; w: number };
+    balloonPath: (p: P, spot: number, t: number) => number[]; hoopOf: (p: P, spot: number, r?: number) => { miss: number; hit: boolean; t: number | null; gone: number }; windAnswer: (p: P) => string;
+    weatherDay: (d: string, h: number) => Wx; answerOf: (d: string, h: number) => string; cluesOf: (d: string, h: number) => Clue; callFrom: (k: Clue) => string; OPEN: Record<string, number[]>;
   };
+  const lawn = { air: 25, sun: 900, wind: 1, bulb: "black", place: "sun" }, over = (o: P) => M.bulbState({ ...lawn, ...o }).over;
+  const finite = (o: unknown): boolean => (typeof o === "number" ? Number.isFinite(o) : o && typeof o === "object" ? Object.values(o).every(finite) : true);
 
-  it("reads 13.8 °C on a whirled wet bulb at 20 °C and 50 %, and a still one reads high", () => {
-    const Td = M.dewOf(0.5 * M.es(20));
-    expect(M.wetBulb(20, Td, 101325, M.PSY.whirled)).toBeCloseTo(13.8, 1);
-    expect(M.wetBulb(20, Td, 101325, M.PSY.still)).toBeGreaterThan(M.wetBulb(20, Td, 101325, M.PSY.whirled) + 0.8);
-    expect(M.fromBulbs(20, 14, 101325).rh).toBeCloseTo(51.2, 1);
+  it("gives the dew points and whirled wet bulbs of a 25 °C room, and 23 g of vapour in a full cubic metre", () => {
+    for (const [rh, Td, Tw] of [[20, 0.5, 12.6], [30, 6.2, 14.5], [50, 13.9, 17.9], [70, 19.1, 21.0], [90, 23.2, 23.7]]) {
+      expect(M.dewAt(25, rh)).toBeCloseTo(Td, 1); expect(M.wetAim({ room: 25, rh }, 3)).toBeCloseTo(Tw, 1); expect(M.rhOf(25, M.dewAt(25, rh))).toBeCloseTo(rh, 6);
+    }
+    expect(M.vapOf(25, 100)).toBeCloseTo(23.0, 1); expect(M.vapOf(25, 50)).toBeCloseTo(11.5, 1); expect(M.es(100)).toBeGreaterThan(101000);
   });
 
-  it("puts a sunlit thermometer 3.5 °C high, a screened one within a few tenths, and less in wind", () => {
-    const sun = { sensor: "glass", expose: "sun" }, scr = { sensor: "glass", expose: "screen" };
-    expect(M.radErr(sun, { S: 800 }, 1)).toBeCloseTo(3.52, 2);
-    expect(M.radErr(scr, { S: 800 }, 1)).toBeLessThan(0.3);
-    expect(M.radErr(sun, { S: 800 }, 6)).toBeLessThan(M.radErr(sun, { S: 800 }, 1));
-    expect(M.radErr({ sensor: "black", expose: "sun" }, { S: 800 }, 1)).toBeGreaterThan(10);
+  it("heats a bulb by sunlight and not by air: 8 °C over the air painted black, 2.4 clear, 2.0 white in 1 m/s; the thin wire keeps to the published 0.07 °C for 100 W/m²", () => {
+    expect(over({})).toBeCloseTo(7.9, 1); expect(over({ bulb: "clear" })).toBeCloseTo(2.4, 1); expect(over({ bulb: "white" })).toBeCloseTo(2.0, 1);
+    for (const wind of [1.1, 2, 5, 8]) for (const sun of [200, 600, 1000]) expect(M.wireOver({ ...lawn, wind, sun })).toBeLessThan(0.07 * sun / 100);                    // WMO-No. 8, I, ch. 2
+    expect(M.wireOver({ ...lawn, wind: 0.2, sun: 1000 })).toBeLessThan(1);
+    for (const bulb of ["clear", "white", "black"]) expect(M.bulbState({ ...lawn, bulb, sun: 1000, wind: 0.2 }).over).toBeLessThan(25);                                 // WMO: up to 25 °C "under extremely unfavourable conditions"
+    for (const air of [0, 25, 40]) expect(over({ air, sun: 1000, wind: 0.2, place: "screen", bulb: "clear" })).toBeLessThan(0.87);                                       // Harrison 2010: at most 0.87 °C in a calm
   });
 
-  it("reduces Denver's 840 hPa to 1,013 hPa at sea level", () => {
-    expect(M.toSeaLevel(840, 1609, 15)).toBeCloseTo(1013.1, 0);
-    expect(M.toSeaLevel(M.stationP(1020, 2000, 10), 2000, 10)).toBeCloseTo(1020, 6);
+  it("balances the watts at the steady reading and the joules on the way there, at every corner", () => {
+    for (const air of [0, 40]) for (const sun of [0, 1000]) for (const wind of [0.2, 8]) for (const bulb of ["clear", "white", "black"]) for (const place of ["sun", "shade", "screen"]) {
+      const p = { air, sun, wind, bulb, place }, s = M.bulbState(p); expect(finite(s)).toBe(true); expect(Math.abs(s.sun - s.airW - s.ir)).toBeLessThan(1e-9);
+      const b = M.bulbStep(M.bulbStart(p), p, 1200); expect(b.Qsun - b.Qair - b.Qir).toBeCloseTo((b.T - air) * M.BULB.C, 6); expect(b.T).toBeCloseTo(s.T, 1); expect(M.tempDone(b, p)).toBe(true);
+      if (sun === 0) expect(Math.abs(s.over)).toBeLessThan(0.001); expect(s.over).toBeGreaterThan(-0.001); expect(s.tau).toBeGreaterThan(20); expect(s.tau).toBeLessThan(place === "screen" ? 190 : 130);
+    }
+    const p = { ...lawn, wind: 1 }, s = M.bulbState(p), b = M.bulbStep(M.bulbStart(p), p, s.settle); expect((b.T - 25) / s.over).toBeGreaterThan(0.93); expect(s.settle).toBeGreaterThan(150); expect(s.settle).toBeLessThan(240);
   });
 
-  it("drops the pressure into the front, veers the wind and rains, then clears colder and drier", () => {
-    const p = { pattern: "front" }, before = M.weather(p, M.TF - 12), at = M.weather(p, M.TF - 0.5), after = M.weather(p, M.TF + 12);
-    expect(at.Psl).toBeLessThan(before.Psl);
-    expect(after.Psl).toBeGreaterThan(at.Psl + 8);
-    expect(at.R).toBeGreaterThan(5);
-    expect(after.dir).toBeGreaterThan(270);
-    expect(before.dir).toBeLessThan(240);
-    expect(after.Td).toBeLessThan(before.Td - 5);
+  it("reads higher in more sunlight, lower in more wind, black over clear over white; a fan does nothing in thick cloud", () => {
+    for (const place of ["sun", "shade", "screen"]) for (const bulb of ["clear", "white", "black"]) {
+      for (let sun = 0; sun < 1000; sun += 100) expect(over({ place, bulb, sun: sun + 100 })).toBeGreaterThan(over({ place, bulb, sun }));
+      for (let wind = 0.2; wind < 7.9; wind += 0.4) { expect(over({ place, bulb, wind: wind + 0.4 })).toBeLessThan(over({ place, bulb, wind })); expect(Math.abs(over({ place, bulb, sun: 0, wind }))).toBeLessThan(0.001); }
+    }
+    for (const wind of [0.2, 1, 8]) { expect(over({ wind })).toBeGreaterThan(over({ wind, bulb: "clear" })); expect(over({ wind, bulb: "clear" })).toBeGreaterThan(over({ wind, bulb: "white" })); }
   });
 
-  it("catches 40 % of snow at 3 m/s unshielded (WMO), a few per cent less rain, and counts 0.2 mm tips", () => {
-    expect(100 * M.catchEff({ rim: 10, site: "grass", shield: false }, 3, true)).toBeCloseTo(39.9, 1);
-    expect(M.catchEff({ rim: 10, site: "grass", shield: false }, 3, false)).toBeGreaterThan(0.95);
-    const p = { pattern: "front", sensor: "glass", expose: "screen", alt: 0, whirl: true, rim: 0.5, site: "grass", shield: false, t0: 0, mast: 10 };
-    const St = M.stationStart(p); M.stationStep(St, p, 96);
-    expect(St.tips).toBe(Math.floor(St.caught / 0.2));
-    expect(St.caught).toBeLessThan(St.rain);
+  it("answers the thermometer's prediction from the state: the shade and the screen always the same as the air, never below", () => {
+    const seen = new Set<string>();
+    for (let air = 0; air <= 40; air += 10) for (let sun = 0; sun <= 1000; sun += 100) for (const wind of [0.2, 0.5, 1, 2, 3, 5, 8]) for (const bulb of ["clear", "white", "black"]) for (const place of ["sun", "shade", "screen"]) {
+      const a = M.tempAnswer({ air, sun, wind, bulb, place }); seen.add(a); if (place !== "sun" || sun === 0) expect(a).toBe("same"); if (bulb !== "black" && !(sun === 1000 && wind === 0.2 && air === 40)) expect(a).not.toBe("lot");                                        // a clear bulb reaches 5.2 in that one corner
+    }
+    expect([...seen].sort()).toEqual(["bit", "lot", "same"]);
+    expect(M.tempAnswer(lawn)).toBe("lot"); expect(M.tempAnswer({ ...lawn, wind: 5 })).toBe("bit"); expect(M.tempAnswer({ ...lawn, bulb: "clear" })).toBe("bit"); expect(M.tempAnswer({ ...lawn, bulb: "white", wind: 0.2 })).toBe("bit");
   });
 
-  it("turns the cups at 254 rpm in 5 m/s, gives Beaufort 5 for 10 m/s, and slows the wind near rough ground", () => {
-    expect(M.cupRPM(5)).toBeCloseTo(254.5, 0);
-    expect(M.cupRPM(0.2)).toBe(0);
-    expect(M.beaufort(10)).toBe(5);
-    expect(M.windAt(10, 2, 0.03)).toBeCloseTo(7.23, 2);
-    expect(M.windAt(10, 2, 1.5)).toBeLessThan(M.windAt(10, 2, 0.03));
+  it("follows the U.S. Standard Atmosphere up the hill: 978 hPa at 300 m, 834 at Denver's 1,609 m; the box swells by less than a hair", () => {
+    expect(M.stationP(1013.25, 300, 15)).toBeCloseTo(977.7, 1); expect(M.stationP(1013.25, 1609, 15)).toBeCloseTo(834.3, 0); expect(M.stationP(1013.25, 11000, 15)).toBeCloseTo(226.3, 0);
+    expect(1013.25 - M.stationP(1013.25, 100, 15)).toBeCloseTo(12, 0);
+    for (let H = 0; H < 500; H += 50) expect(M.stationP(1015, H + 50, 15)).toBeLessThan(M.stationP(1015, H, 15));
+    expect(M.swell(985)).toBeCloseTo(0.06, 6); expect(M.swell(M.stationP(1015, 500, 15))).toBeLessThan(0.13); expect(M.needle(1000)).toBe(0); expect(M.needle(950)).toBeCloseTo(-135, 6);
+    for (const P of [M.stationP(1015, 500, 15), 960, 1035]) expect(Math.abs(M.needle(P))).toBeLessThan(135);                                                               // on the dial at every setting
+    expect([M.wordOf(M.stationP(1015, 300, 15)), M.wordOf(M.stationP(1015, 500, 15)), M.wordOf(1015)]).toEqual(["RAIN", "STORMY", "FAIR"]);
+  });
+
+  it("sends a smooth low past: down and all the way back, wind anticlockwise and turned inward, rain only under thick cloud", () => {
+    for (const Pc of [960, 985, 1010, 1015, 1020, 1035]) for (const d of [0, 100, 600, 1500]) for (const side of ["north", "south"]) {
+      const p = { Pc, d, side }; expect(M.storm(p, -24).P).toBeCloseTo(M.storm(p, 24).P, 9);
+      for (let t = -24; t < 24; t += 0.5) {
+        const a = M.storm(p, t), b = M.storm(p, t + 0.5); expect(finite(a)).toBe(true); expect(Math.abs(a.P - b.P)).toBeLessThan(2.2); expect(a.u).toBeLessThan(30); expect(a.cloud).toBeGreaterThanOrEqual(0); expect(a.cloud).toBeLessThanOrEqual(1);
+        if (a.rain > 0) expect(a.cloud).toBeGreaterThan(0.6); if (Pc >= 1015) expect(a.rain).toBe(0); if (t < 0 && Pc < 1015) expect(b.P).toBeLessThanOrEqual(a.P); if (t < 0 && Pc > 1015) expect(b.P).toBeGreaterThanOrEqual(a.P);
+        if (a.r > 1 && Pc !== 1015) { const to = (a.dir + 180) * Math.PI / 180, inn = (Math.sin(to) * a.x + Math.cos(to) * a.y) / a.r, turn = (-a.x * Math.cos(to) + a.y * Math.sin(to)) / a.r; expect(inn * (Pc < 1015 ? 1 : -1)).toBeCloseTo(Math.sin(25 * Math.PI / 180), 6); expect(turn * (Pc < 1015 ? 1 : -1)).toBeGreaterThan(0.9); }
+      }
+    }
+    const w = (t: number) => M.storm({ Pc: 985, d: 200, side: "north" }, t).dir; expect(w(-10)).toBeGreaterThan(135); expect(w(-10)).toBeLessThan(200); expect(w(10)).toBeGreaterThan(270);      // it passes to the north: the wind goes round from south to north-west
+    for (let d = 0; d < 1500; d += 100) expect(M.storm({ Pc: 985, d: d + 100 }, 0).P).toBeGreaterThan(M.storm({ Pc: 985, d }, 0).P);
+  });
+
+  it("answers both barometer jobs from the state, at the usual, far, flat and nothing-happens settings", () => {
+    const S = (Pc: number, d: number) => M.baroAnswer({ job: "storm", Pc, d }), H = (h: number) => M.baroAnswer({ job: "hill", H: h });
+    expect([S(985, 100), S(960, 0), S(1035, 0), S(1015, 0), S(985, 1500), S(960, 1500), S(1035, 1500), S(1012, 0)]).toEqual(["dip", "dip", "bump", "still", "still", "still", "still", "still"]);
+    expect([H(0), H(20), H(30), H(300), H(500)]).toEqual(["still", "still", "stay", "stay", "stay"]);
+    for (let Pc = 960; Pc <= 1035; Pc += 5) for (let d = 0; d <= 1500; d += 50) expect(["dip", "bump", "still"]).toContain(S(Pc, d));
+  });
+
+  const cool = (p: P, cubes: number, gap: number, secs: number, stir = 1) => { const C = M.canStart(p); let k = 0; for (let t = 0; t < secs; t++) { if (k < cubes && t >= k * gap) { M.canDrop(C); k++; } M.canStep(C, p, 1, stir); } return C; };
+  it("keeps every joule and every gram in the can, at all corners, stirred or not, and never freezes or overflows it", () => {
+    for (const room of [15, 25, 35]) for (const rh of [10, 50, 100]) for (const cubes of [0, 1, 16]) for (const stir of [0, 1]) {
+      const p = { room, rh }, C0 = M.canStart(p), h0 = M.canHeat(C0), C = cool(p, cubes, 5, 900, stir), ice = C.ice.reduce((a, b) => a + b, 0), k = C.cubes * M.TIN.cube;
+      expect(finite(C)).toBe(true); expect(Math.abs(M.canHeat(C) - (h0 - k * 334000 + C.Qair + C.Qdew - C.Qran))).toBeLessThan(5);                // of tens of thousands of joules
+      expect(C.mw + ice + C.dew + C.ran).toBeCloseTo(0.3 + k + C.came, 9); expect(C.Tw).toBeGreaterThanOrEqual(0); expect(C.Ts).toBeGreaterThanOrEqual(0); expect(C.Ts).toBeLessThanOrEqual(room + 1e-9); expect(M.wetH(C)).toBeLessThan(M.TIN.h - 0.01);
+      if (!cubes) { expect(C.Tw).toBeCloseTo(room, 6); expect(C.fogAt).toBeNull(); }
+    }
+    expect(cool({ room: 25, rh: 50 }, 4, 0, 60, 1).Tw).toBeLessThan(cool({ room: 25, rh: 50 }, 4, 0, 60, 0).Tw - 1);                         // stirring melts the ice faster
+  });
+
+  it("starts the dew at the dew point, shows fog a degree or two later, sooner with more ice and in damper air, and dries again", () => {
+    for (const rh of [40, 50, 70, 90]) { const p = { room: 25, rh }, C = cool(p, 12, 60, 720), Td = M.dewAt(25, rh); expect(Math.abs(C.first! - Td)).toBeLessThan(0.2); expect(C.fogAt!.T).toBeLessThan(Td); expect(C.fogAt!.T).toBeGreaterThan(Td - 3); }
+    const t = (rh: number, gap: number) => cool({ room: 25, rh }, 12, gap, 720).fogAt!.t; expect(t(50, 0)).toBeLessThan(t(50, 40)); expect(t(70, 40)).toBeLessThan(t(50, 40)); expect(t(50, 40)).toBeLessThan(t(35, 40));
+    const p = { room: 25, rh: 50 }, C = cool(p, 8, 5, 400); expect(M.fogOf(C)).toBeGreaterThan(0.9); const wet = M.canDew(C); C.mw = 0.38; C.ice = []; C.Tw = 25; M.canStep(C, p, 7200, 1); expect(M.canDew(C)).toBeLessThan(wet * 0.05);       // warm water poured in: the fog goes back into the air
+  });
+
+  it("answers the can's prediction as the can behaves, and can always finish", () => {
+    const A = (room: number, rh: number) => M.canAnswer({ room, rh }); expect([A(25, 10), A(25, 19), A(25, 50), A(25, 80), A(25, 85), A(25, 100), A(35, 10), A(15, 35)]).toEqual(["never", "never", "many", "many", "once", "once", "never", "never"]);
+    for (const room of [15, 20, 25, 30, 35]) for (const rh of [10, 14, 18, 22, 26, 30, 36, 42, 60, 84, 100]) {
+      const p = { room, rh }, a = M.canAnswer(p), C = cool(p, 16, 5, 900); expect(["once", "many", "never"]).toContain(a); expect(M.canDone(C, p)).toBe(true); if (a !== "never") expect(C.fogAt).not.toBeNull(); else expect(C.fogAt === null || C.fogAt.t > 300).toBe(true);
+    }
+  });
+
+  it("whirls the wet bulb down to the psychrometer's answer: 6.6 × 10⁻⁴ fast, 11 × 10⁻⁴ still; quicker when faster, never to 0 °C", () => {
+    expect(M.psyA(4)).toBeCloseTo(6.62e-4, 6); expect(M.psyA(0)).toBeCloseTo(11.12e-4, 6); expect(M.psyA(0)).toBeLessThan(12e-4);                 // Harrison & Wood 2012: 11.3 ± 0.4; WMO: up to 12
+    expect(M.slingU(4)).toBeCloseTo(8.8, 1);
+    const p = { room: 25, rh: 50 }; expect(M.wetAim(p, 0)).toBeGreaterThan(M.wetAim(p, 2) + 0.8); for (const n of [0, 0.5, 1, 2, 3]) expect(M.wetTau(p, n + 0.5)).toBeLessThan(M.wetTau(p, n));
+    for (const room of [15, 25, 35]) for (const rh of [10, 50, 90, 100]) { const q = { room, rh }, W = M.wetStart(q); let last = room; for (let t = 0; t < 60; t++) { M.wetStep(W, q, 2, 1); expect(W.wet).toBeLessThanOrEqual(last + 1e-9); last = W.wet; } expect(M.wetDone(W, q)).toBe(true); expect(W.wet).toBeGreaterThan(3); expect(W.wet - M.wetAim(q, 2)).toBeLessThan(0.5); expect(M.dewFrom(room, M.wetAim(q, 2))).toBeCloseTo(M.dewAt(room, rh), 1); }
+    expect([10, 50, 90, 98, 100].map((rh) => M.wetAnswer({ room: 25, rh }))).toEqual(["stop", "stop", "stop", "same", "same"]);
+  });
+
+  const rain = { fall: 20, w: 40, shape: "straight", h: 0.3, wind: 0, snow: false };
+  it("stands as deep in a wide vessel as in a narrow one, ten times as deep in the funnel's tube, and spills after 2 inches", () => {
+    for (const w of [5, 20, 60]) { const c = M.caught({ ...rain, w }); expect(c.B).toBeCloseTo(20, 9); expect(c.litres).toBeCloseTo(20 * Math.PI * w * w / 40000, 9); }
+    expect(M.caught({ ...rain, shape: "funnel" }).B).toBeCloseTo(200, 9);
+    const big = M.caught({ ...rain, fall: 305, shape: "funnel" }); expect(big.B).toBe(508); expect(big.B * 0.1 + big.spill * 0.9).toBeCloseTo(305, 6);                 // Holt, Missouri, 22 June 1947: 305 mm. Tube and can together give it all back
+    for (const f of [0, 0.3, 1]) for (const fall of [5, 300]) for (const w of [5, 60]) for (const h of [0.3, 2]) for (const wind of [0, 8]) for (const snow of [false, true]) for (const shape of ["straight", "funnel"]) { const c = M.caught({ fall, w, h, wind, snow, shape }, f); expect(finite(c)).toBe(true); expect(c.rain + c.missed).toBeCloseTo(fall * f, 9); expect(c.rain).toBeGreaterThanOrEqual(0); expect(c.missed).toBeGreaterThanOrEqual(0); expect(shape === "funnel" ? c.B * 0.1 + c.spill * 0.9 : c.B).toBeCloseTo(c.rain, 6); }
+  });
+
+  it("loses snow and rain as real gauges do: 53 % of snow caught at 3 m/s, 94 and 87 % of rain at 0.3 and 1 m", () => {
+    expect(100 * M.catchOf(3, true)).toBeCloseTo(52, 0); const hellmann = (u: number) => 100 + 1.13 * u * u - 19.45 * u, spice = (u: number) => 100 * (0.86 * Math.exp(-0.371 * u) + 0.229);       // Goodison et al. 1998, as given by Adam & Lettenmaier 2002; Kochendorfer et al. 2017
+    for (const u of [1, 2, 3, 4]) { expect(Math.abs(100 * M.catchOf(u, true) - hellmann(u))).toBeLessThan(8); expect(Math.abs(100 * M.catchOf(u, true) - spice(u))).toBeLessThan(8); }
+    const at = (z: number) => 2.22 * Math.log(z / 0.03) / Math.log(2 / 0.03); expect(100 * M.catchOf(at(0.305), false)).toBeCloseTo(93.7, 0); expect(Math.abs(100 * M.catchOf(at(1), false) - 87.3)).toBeLessThan(3.5);      // Muchan & Dixon 2019, wind 2.22 m/s at 2 m
+    for (const snow of [false, true]) { for (let wind = 0; wind < 8; wind++) expect(M.catchB({ ...rain, snow, wind: wind + 1 })).toBeLessThan(M.catchB({ ...rain, snow, wind })); for (let h = 0.3; h < 1.95; h += 0.1) expect(M.catchB({ ...rain, snow, wind: 5, h: h + 0.1 })).toBeLessThan(M.catchB({ ...rain, snow, wind: 5, h })); }
+    for (const h of [0.3, 1, 2]) for (const wind of [1, 4, 8]) expect(M.catchB({ ...rain, h, wind, snow: true })).toBeLessThan(M.catchB({ ...rain, h, wind }));
+    expect(M.catchB({ ...rain, h: 2, wind: 8, snow: true })).toBeGreaterThan(0.15);
+  });
+
+  it("answers the rain's prediction at the usual, windy, snowy and overflowing settings", () => {
+    const A = (o: P) => M.rainAnswer({ ...rain, ...o }); expect([A({}), A({ w: 5 }), A({ w: 60 }), A({ shape: "funnel" }), A({ fall: 300, shape: "funnel" }), A({ wind: 1 }), A({ snow: true, wind: 5, h: 2 }), A({ snow: true }), A({ wind: 8 }), A({ snow: true, wind: 8, h: 2, shape: "funnel", fall: 300 })]).toEqual(["same", "same", "same", "deeper", "deeper", "same", "less", "same", "less", "deeper"]);
+  });
+
+  it("carries drops down through the wind at their own speed, into the mouth in still air, and lets flakes blow past", () => {
+    expect(M.dropSpeed(1, false)).toBeCloseTo(4.0, 1); expect(M.dropSpeed(3, false)).toBeCloseTo(7.95, 1);
+    expect(M.dropPath(rain, 0.1).into).toBe(true); expect(M.dropPath(rain, 0.25).into).toBe(false); expect(M.dropPath(rain, 0.1).pts[0][0]).toBeCloseTo(0.1, 6);
+    const share = (p: P, D: number) => { let k = 0; for (let i = 0; i < 80; i++) k += M.dropPath(p, -0.6 + (i + 0.5) / 80, { D, n: 4 }).into ? 1 : 0; return k / 80 / 0.4; };
+    const snow = { ...rain, snow: true, wind: 4, h: 1 }; expect(Math.abs(share(snow, 1) - M.catchB(snow))).toBeLessThan(0.08); expect(share({ ...rain, wind: 4, h: 1 }, 3)).toBeGreaterThan(0.9);
+    for (const snowy of [false, true]) for (const wind of [0, 8]) for (const h of [0.3, 2]) for (const w of [5, 60]) for (const x0 of [-0.3, 0, 0.3]) { const d = M.dropPath({ ...rain, snow: snowy, wind, h, w }, x0); expect(finite(d.pts)).toBe(true); expect(d.t).toBeLessThan(10); expect(d.pts[d.pts.length - 1][1]).toBeLessThanOrEqual(h + 1e-9); }
+  });
+
+  it("points the vane into the wind, turns the cups in step with it, and names the winds by the Beaufort table", () => {
+    for (const [from, to] of [[0, 270], [350, 10], [90, 91]]) for (const u of [2, 5, 15]) { const V = M.vaneStep(M.vaneStart(from), to, u, 30 / u); expect(Math.abs(((V.a - to + 540) % 360) - 180)).toBeLessThan(2); }
+    const still = M.vaneStep(M.vaneStart(40), 270, 0, 60); expect(still.a).toBeCloseTo(40, 9);
+    expect(M.cupRate(0)).toBe(0); expect(M.cupRate(10) / M.cupRate(5)).toBeCloseTo(2, 9); expect(5 / (M.cupRate(5) * 2 * Math.PI * 0.612)).toBeCloseTo(2.6, 6);
+    expect([0, 0.2, 0.3, 1.6, 5, 10, 15].map(M.beaufort)).toEqual([0, 0, 1, 2, 3, 5, 7]);
+    expect([0, 45, 90, 270, 337.5, 359].map(M.pointOf)).toEqual(["north", "north-east", "east", "west", "north-north-west", "north"]);
+  });
+
+  it("takes the balloon through the hoop only from the wind's own side: 100 m in 20 s at 5 m/s, 12.5 s at 8", () => {
+    const w = { from: 270, u: 5 }; expect(M.hoopOf(w, 270)).toMatchObject({ hit: true, t: 20 }); expect(M.hoopOf({ ...w, u: 8 }, 270).t).toBeCloseTo(12.5, 9); expect(M.hoopOf(w, 90).hit).toBe(false); expect(M.hoopOf(w, 285).hit).toBe(false); expect(M.hoopOf(w, 285).miss).toBeCloseTo(25.9, 1);
+    for (let from = 0; from < 360; from += 22.5) for (const u of [0, 1, 15]) { const p = { from, u }, h = M.hoopOf(p, from), end = M.balloonPath(p, from, h.gone); expect(finite(end)).toBe(true); expect(Number.isFinite(h.gone)).toBe(true); expect(h.hit).toBe(u > 0); if (u) { const [x, y] = M.balloonPath(p, from, h.t!); expect(Math.hypot(x, y)).toBeLessThan(1e-6); } expect(M.windAnswer(p)).toBe(u ? "away" : "nowhere"); }
+    const [x] = M.balloonPath(w, 270, 40); expect(x).toBeCloseTo(100, 6); expect(M.goesTo(w)).toBe("east");
+  });
+
+  it("makes four days that hang together: dew point under temperature, rain only from thick cloud, everything smooth", () => {
+    for (const d of ["A", "B", "C", "D"]) for (let h = 6; h < 60; h += 0.1) {
+      const w = M.weatherDay(d, h), n = M.weatherDay(d, h + 0.1); expect(finite(w)).toBe(true); expect(w.Td).toBeLessThan(w.T); expect(w.rh).toBeLessThan(100); expect(w.cloud).toBeGreaterThanOrEqual(0); expect(w.cloud).toBeLessThanOrEqual(8); expect(w.rain).toBeGreaterThanOrEqual(0); expect(w.u).toBeGreaterThan(0.3); expect(w.sun).toBeLessThan(1000);
+      if (w.rain > 0.5) { expect(w.cloud).toBeGreaterThan(6); expect(w.T - w.Td).toBeLessThan(10); if (M.weatherDay(d, h - 1.5).rain > 5) expect(w.T - w.Td).toBeLessThan(3); } if (w.el < 0) expect(w.sun).toBe(0); expect(Math.abs(w.T - n.T)).toBeLessThan(1.2); expect(Math.abs(w.Psl - n.Psl)).toBeLessThan(0.5); expect(["fine", "coming", "pour", "cleared"]).toContain(M.answerOf(d, h));
+    }
+    const A = (h: number) => M.weatherDay("A", h); expect(A(37).T).toBeCloseTo(22.0, 1); expect(A(43).T).toBeCloseTo(10.0, 1); expect(A(39).Psl).toBeCloseTo(1002.2, 1); expect(A(52).Psl).toBeCloseTo(1020.7, 0); expect(A(42).el).toBeGreaterThan(5); expect(A(42).az).toBeGreaterThan(270);         // the clearing sky is lit from the west
+    for (const [d, f] of [["A", 39], ["D", 31], ["C", 41]] as const) { let lo = 0, P0 = 1e9, turn = 0, fast = 0, drop = 0, cold = 0; for (let h = f - 8; h < f + 8; h += 0.1) { const a = M.weatherDay(d, h), b = M.weatherDay(d, h + 0.5); if (a.Psl < P0) { P0 = a.Psl; lo = h; } if (b.dir - a.dir > turn) { turn = b.dir - a.dir; fast = h + 0.25; } if (a.T - b.T > drop) { drop = a.T - b.T; cold = h + 0.25; } } for (const x of [lo, fast, cold]) expect(Math.abs(x - f)).toBeLessThan(0.8); }       // the needle's lowest, the wind's turn and the cold: one hour
+  });
+
+  it("opens the shutters only when the sky is plain: an hour from every border, all four answers, and needle with wind together decide", () => {
+    const got: Record<string, Clue[]> = {};
+    for (const d of ["A", "B", "C", "D"]) for (const h of M.OPEN[d]) {
+      const a = M.answerOf(d, h); for (let k = -0.95; k <= 0.96; k += 0.05) expect(M.answerOf(d, h + k)).toBe(a);
+      const k = M.cluesOf(d, h), w = M.weatherDay(d, h); expect(M.callFrom(k)).toBe(a); (got[a] ||= []).push(k); expect(h - 12).toBeGreaterThanOrEqual(0);
+      if (a === "pour") expect(w.rain).toBeGreaterThan(5); if (a === "fine") { expect(w.cloud).toBeLessThan(3); for (let j = 0; j < 12; j++) expect(M.weatherDay(d, h + j).rain).toBe(0); } if (a === "coming") { expect(w.cloud).toBeGreaterThan(4); expect(w.rain).toBe(0); } if (a === "cleared") { expect(w.cloud).toBeLessThan(3); expect(k.cooled).toBeGreaterThan(1); }
+    }
+    expect(Object.keys(got).sort()).toEqual(["cleared", "coming", "fine", "pour"]); for (const a of Object.keys(got)) expect(got[a].length).toBeGreaterThan(3);
+    const near = (key: "trend" | "turn", a: string, b: string) => Math.min(...got[a].flatMap((x) => got[b].map((y) => Math.abs(x[key] - y[key])))); expect(near("trend", "fine", "pour")).toBeLessThan(0.6); expect(near("turn", "fine", "coming")).toBeLessThan(3); expect(near("turn", "pour", "cleared")).toBeLessThan(5);       // one clue alone is not enough
+  });
+});
+
+describe("6D-3 The Weather Station — the lab as a student runs it", () => {
+  type St = P & { p: P; ta: number; fin: { a: string; w: string; p: P } | null };
+  const M = engine.InsightLab.models["g6d-weather-station"] as unknown as { setup: (S: St) => void; step: (S: St, dt: number) => void; preset: (p: P) => P; VISITS: Record<string, number[]>; answerOf: (d: string, h: number) => string; weatherDay: (d: string, h: number) => { el: number };
+    PREDICT: Record<string, { ask: (S: St) => string; options: { v: string }[] | ((S: St) => { v: string }[]); about: (S: St) => string; answer: (S: St) => string; done: (S: St) => boolean; why: (S: St) => string }> };
+  const start = (o: P): St => { const S = { p: M.preset(o) } as St; M.setup(S); return S; };
+  const run = (o: P, secs = 60): St => { const S = start(o); for (let t = 0; t < secs && !S.fin; t += 0.05) M.step(S, 0.05); return S; };
+  const words = (S: St) => { const Q = M.PREDICT[String(S.p.setup)], all = [Q.ask(S), Q.why(S), ...(typeof Q.options === "function" ? Q.options(S) : Q.options).map((o) => JSON.stringify(o))].join(" "); expect(all).not.toMatch(/undefined|NaN|null|Infinity|\ba (east|8|11)/); return all; };
+
+  it("gives every experiment an answer that is one of its options, at usual, extreme and nothing-happens settings, whether or not the student predicts", () => {
+    const cases: [P, string][] = [
+      [{}, "lot"], [{ place: "shade" }, "same"], [{ place: "screen", wind: 0.2, sun: 1000 }, "same"], [{ sun: 0, wind: 8 }, "same"], [{ bulb: "white" }, "bit"], [{ air: 0, sun: 1000, wind: 0.2 }, "lot"],
+      [{ setup: "barometer" }, "dip"], [{ setup: "barometer", d: 1200 }, "still"], [{ setup: "barometer", Pc: 1015 }, "still"], [{ setup: "barometer", Pc: 1032 }, "bump"], [{ setup: "barometer", Pc: 960, d: 0 }, "dip"], [{ setup: "barometer", job: "hill" }, "stay"], [{ setup: "barometer", job: "hill", H: 10 }, "still"], [{ setup: "barometer", job: "hill", H: 500 }, "stay"],
+      [{ setup: "humidity" }, "many"], [{ setup: "humidity", rh: 90, cubes: 3 }, "once"], [{ setup: "humidity", rh: 100, cubes: 1 }, "once"], [{ setup: "humidity", rh: 10, cubes: 16 }, "never"], [{ setup: "humidity", tool: "whirl" }, "stop"], [{ setup: "humidity", tool: "whirl", rh: 100 }, "same"],
+      [{ setup: "precipitation" }, "same"], [{ setup: "precipitation", w: 5 }, "same"], [{ setup: "precipitation", shape: "funnel", h: 0.7 }, "deeper"], [{ setup: "precipitation", shape: "funnel", h: 0.7, fall: 305 }, "deeper"], [{ setup: "precipitation", snow: true, gust: 5, h: 1.5 }, "less"], [{ setup: "precipitation", snow: true }, "same"],
+      [{ setup: "wind" }, "away"], [{ setup: "wind", u: 0 }, "nowhere"], [{ setup: "wind", u: 1, from: 337.5 }, "away"], [{ setup: "wind", u: 15, from: 90 }, "away"], [{ setup: "station" }, "pour"], [{ setup: "station", day: "A", visit: 3 }, "coming"], [{ setup: "station", day: "A", visit: 6 }, "cleared"], [{ setup: "station", day: "B", visit: 4 }, "fine"]];
+    for (const [o, want] of cases) {
+      const S = run(o), Q = M.PREDICT[String(S.p.setup)]; expect([JSON.stringify(o), S.fin?.a]).toEqual([JSON.stringify(o), want]);
+      expect((typeof Q.options === "function" ? Q.options(S) : Q.options).map((q) => q.v)).toContain(want); words(S);
+    }
+  });
+
+  it("asks and answers at each visit of all four days, and never tells the answer in the question", () => { expect([...new Set(["A", "B", "C", "D"].flatMap((d) => M.VISITS[d].map((h) => M.answerOf(d, h))))].sort()).toEqual(["cleared", "coming", "fine", "pour"]);
+    for (const day of ["A", "B", "C", "D"]) for (let visit = 1; visit <= M.VISITS[day].length; visit++) { const S = run({ setup: "station", day, visit }), h = S.h0 as number; expect(h).toBe(M.VISITS[day][visit - 1]); expect(M.weatherDay(day, h).el).toBeGreaterThan(-1.5); expect(S.fin!.a).toBe(M.answerOf(day, h)); expect(words(S)).toMatch(/needle/); expect(M.PREDICT.station.ask(S)).not.toMatch(/rain on|pouring|cleared|front/i); }
+  });
+
+  it("offers a new question when the thermometer is carried on after its answer", () => { const S = run({}), Q = M.PREDICT.temperature, was = Q.about(S); S.p.place = "shade"; expect(Q.about(S)).not.toBe(was); expect(Q.answer(S)).toBe("lot"); });
+
+  it("keeps a verdict once it is given: more fan, more ice, another launch change neither the question nor the answer", () => {
+    for (const [o, then] of [[{}, { wind: 8 }], [{ setup: "barometer", job: "hill" }, { H: 0 }], [{ setup: "humidity" }, { cubes: 16 }], [{ setup: "wind" }, { spot: 270 }]] as [P, P][]) {
+      const S = run(o), Q = M.PREDICT[String(S.p.setup)], was = [Q.ask(S), Q.about(S), Q.answer(S), Q.why(S)]; Object.assign(S.p, then); for (let t = 0; t < 8; t += 0.05) M.step(S, 0.05); expect(Q.done(S)).toBe(true); expect([Q.ask(S), Q.about(S), Q.answer(S), Q.why(S)]).toEqual(was);
+    }
+  });
+
+  it("damps the air by no more than evaporating rain can: the dew point never climbs past the wet-bulb temperature the air had before the rain, and falls behind the front", () => {
+    const W = engine.InsightLab.models["g6d-weather-station"] as unknown as { weatherDay: (d: string, h: number) => { T: number; Td: number }; wetBulb: (T: number, Td: number, P: number, A: number) => number };
+    for (const [d, f, before] of [["A", 39, 2], ["C", 41, 1.5], ["D", 31, 2.4]] as const) { const a = W.weatherDay(d, f - before), top = W.wetBulb(a.T, a.Td, 101325, 6.62e-4); for (let h = f - before; h < f + 8; h += 0.1) expect(W.weatherDay(d, h).Td).toBeLessThan(top + 0.1); expect(W.weatherDay(d, f + 5).Td).toBeLessThan(a.Td - 5); }
+  });
+
+  it("times the cup wheel for ten seconds at its own pace, one turn for each metre a second, and tells the wind only when the student has given a count", () => {
+    const W = engine.InsightLab.models["g6d-weather-station"] as unknown as { onDrag: (S: St, e: P) => void; measured: (S: St) => boolean; sayCount: (S: St) => void }, press = (S: St) => W.onDrag(S, { id: "watch", phase: "start", x: 0, y: 0, dx: 0, dy: 0 });
+    for (const u of [0, 1, 5, 15]) {
+      const S = start({ setup: "wind", u }), go = (t0: number) => { for (let t = 0; t < t0 - 1e-9; t += 0.05) M.step(S, 0.05); }; go(3); expect(S.clock).toBe(0);
+      const a = S.spin as number; press(S); go(10.1); expect(S.clock).toBe(10); expect(S.turns as number).toBeCloseTo(u, 1); expect(((S.spin as number) - a) / 2 / Math.PI).toBeCloseTo(u * 1.01, 1);
+      expect(W.measured(S)).toBe(false); S.mine = u + 3; W.sayCount(S); expect(W.measured(S)).toBe(false);                 // a first wrong count is not told the number
+      press(S); expect([S.clock, S.mine]).toEqual([0, 0]); go(10.1); S.mine = u + 3; W.sayCount(S); expect(W.measured(S)).toBe(true);                    // after a second try it is
+      M.setup(S); expect([S.tries, S.known]).toEqual([0, false]); go(1); press(S); go(10.1); S.mine = u; W.sayCount(S); expect(W.measured(S)).toBe(true);
+    }
+  });
+
+  it("lets the headline follow what the student did last: through the hoop first, then timing, a wrong count, a right one, and a new launch", () => {
+    const W = engine.InsightLab.models["g6d-weather-station"] as unknown as { onDrag: (S: St, e: P) => void; sayCount: (S: St) => void; countSay: (S: St) => string | null };
+    const S = start({ setup: "wind", spot: 270 }), go = (t0: number) => { for (let t = 0; t < t0 - 1e-9; t += 0.05) M.step(S, 0.05); }, press = () => W.onDrag(S, { id: "watch", phase: "start", x: 0, y: 0, dx: 0, dy: 0 });
+    go(9); expect(S.won).toBe(true); expect(W.countSay(S)).toBeNull(); press(); go(1); expect(W.countSay(S)).toMatch(/^Count the turns/); go(9.2); expect(W.countSay(S)).toMatch(/How many turns/);
+    S.mine = 2; W.sayCount(S); expect(W.countSay(S)).toMatch(/^Not quite/); expect(W.countSay(S)).not.toMatch(/5/); press(); go(10.1); S.mine = 5; W.sayCount(S); expect(W.countSay(S)).toBe("You counted 5 turns in 10 s: the wind blows at 5 m/s");
+    S.p.spot = 90; go(0.2); go(0.2); expect(W.countSay(S)).toBeNull(); press(); go(0.2); expect(W.countSay(S)).toMatch(/^Count/);
+    S.p.spot = 180; go(0.3); go(10); S.mine = 2; W.sayCount(S); expect(S.last).toBe("count"); expect(W.countSay(S)).toMatch(/^You counted 2, and the wheel/);                  // launched again in the middle of a count: handing it in is still answered
+  });
+
+  it("scores a launch only when the balloon has flown, and wins only from the wind's side", () => {
+    const S = start({ setup: "wind", from: 0, spot: 180 }), go = (t0: number) => { for (let t = 0; t < t0; t += 0.05) M.step(S, 0.05); }; go(2); expect(S.shots).toEqual([]); go(10); expect((S.shots as unknown[]).length).toBe(1); expect(S.won).toBe(false); S.p.spot = 0; go(9); expect(S.won).toBe(true); expect((S.shots as unknown[]).length).toBe(2);
   });
 });
 

@@ -80,6 +80,9 @@ has happened, never a sentence the meters contradict.
   - Work the lab **as a student does**: click every tab, then change a control *after* answering the
     prediction. The guess must stay the student's own words, and the answer must fit the new setting.
   - Every prediction needs an option for "nothing happens / the same" wherever the controls allow it.
+  - No live reading inside `ask`: a value that drifts by 0.01 changes the question and throws the guess away.
+    `now` may be live (it is redrawn when its words change). A verdict once told stays; if a control can change the
+    answer, name that control in `about(S)`.
     Work the answer out from the state, never from the preset.
   - Set both sides **equal**, and set the driver **too weak**: the headline, arrow, bar and meters must agree.
   - A result once reached is never taken back: keep it, then say what follows it.
@@ -98,6 +101,7 @@ has happened, never a sentence the meters contradict.
   - Measure the thing you teach **before** another effect can spoil it: skin on two blocks at one
     temperature first, ice after.
   - Look at **every thermal view at 390 px**: nothing covered, and each colour agrees with its label.
+  - A held step says "It runs when you reveal ours, or when you press Play." If Play only wakes your lab, give your own words: `stepWait: 'Press Play, then use the gold ring.'` on the lab, or `wait: '…'` on one step.
   - A walkthrough step sets the stage itself, so its words must not tell the student to do what is done.
   - At 0 s, and at a 1 °C difference, every sentence on the stage must still be true.
 - **What the fourth round taught:**
@@ -122,8 +126,9 @@ make this extraordinary?* — do that, and check again.
 
 **6 · Independent critic.** The builder never grades its own work. Start a fresh agent with the
 prompt in §4, the lab id and the sheet paths — not your opinion of it. Every line must score
-**9 or 10**. Fix everything it lists, re-ship, send it back (same agent). Three rounds without a
-pass: the design is wrong — return to stage 1.
+**9 or 10**. Fix everything it lists, re-ship, send it back (same agent). After three rounds
+with a line still at 7 or below, or scores that no longer rise, the design is wrong: return to stage 1.
+Before the first look, play the lab with the list at the end of `TEAM_BRIEF.md`.
 
 **7 · Land.** Exact files in one commit (`Grade 7 Unit A, lab 2: … (GL3)`), pushed at once. Update
 the lab's lines in `docs/labs/<unit>.md`: critic scores, bugs found, what is left.
@@ -169,7 +174,7 @@ cd app && (npx tsc -b --noEmit & npx vitest run & wait) && npm run build && cd .
 | `./sheet.sh <id>` | every set-up in one picture, in about 25 s — the working loop |
 | `node glshot.mjs <id> --setup a,b --p '{"key":1}' --t 6 --orbit --w 390` | chosen set-ups, settings, moments, angles, phone width |
 | `node ship.mjs <id> [--no-live]` | problems, controls, every preset, phone; contact sheets |
-| `node studentchk.mjs [id]` | every tab opens its own controls; every prediction keeps the student's words ; every problem is marked the same from every tab (`ship` runs it) |
+| `node studentchk.mjs [id]` | every tab opens its own controls; every prediction keeps the student's words ; every problem is marked the same from every tab; every ring on the stage is pulled before and after a run, and nothing breaks (`ship` runs it) |
 | `node pageshot.mjs <id>/<setup> out.png 1440 900` | the whole page |
 | `node gl3-demo.mjs` | every kind of place GL3 can draw |
 
@@ -193,3 +198,30 @@ Lessons of 23 December (lead):
 - The guided steps and the worked problem follow the open tab until the student has begun one. A tab's first problem is
   therefore the first one a student sees there: it is kept shut while the tab's prediction waits, because its numbers
   often give the answer. Every tab should own at least one step and one problem.
+- On a fast clock a day-and-night scene can flash several times a second: hold one steady light instead.
+- Work done ahead for a graph runs in slices of a few milliseconds, never all in one step.
+
+What took the three labs of Unit 8A from 5s and 6s to 9s in four or five rounds:
+- **Play before the critic does.** A helper in the role of a teacher played each new lab and listed 33 to 40 faults; all but a few were
+  mended before the first score. The first scores were still 5 to 8, so this does not replace a critic.
+- **Keep the same critic for all rounds of a lab**, and give it every change made since it last looked, also those it did not ask for.
+- **Mend the cause, then look for its relatives.** Most faults of rounds 2 to 4 were made by the repairs before: a slope written on a level line,
+  two true options, a headline against its meters. One function now feeds label, readout, headline, question and answer.
+- **Turn each fault of science into a sweep**, not one example: 27,783 legs of a graph, every setting of the van, seven aims of a throw.
+  A sweep finds the corner that a critic would find next.
+- **Two things to compare get a strip each**: one scene, two or three cameras, one above the other. This ended "one car hides the other".
+- **Look at the middle and the end of every run**, at 1500, 1280 and 390 px, not only the start. The contact sheets show the start; the faults sit at the end.
+- **On a phone, write small captions on the picture** (canvas text at 11 px or more); words painted on an object 50 px wide are a blur.
+- **One heavy browser check at a time.** Three "not deterministic" failures were only a busy machine.
+
+## More that worked (23 December 2026)
+
+- **Open every "Try this" and every slide while the question is open**, and compare headline, readouts, labels and names with the
+  right option (a unit test can do it: lane 6B). Lane 8C found answers told in four of 35, lane 6B in four slides.
+- **When a label is reported missing or wrong, find out why before you move it.** Lane 8F spent three rounds rewording a label layer
+  that threw an error on every frame. Look for an error, a dead branch, an empty `if`, an anchor set in one of two branches.
+- **A readout must agree with the stage in the very first picture**, before the lab has run a step: start eased values at their target.
+- **The critic scores these seven lines and no others**: realism, composition, legibility, agency, science, teaching, wonder.
+- **Verdicts are at most three short sentences**: what happened, why, what to try next. No papers named on the stage, in labels or in
+  readouts; sources live in the notes and under "Go deeper". A readout is a number with a unit, or two or three words.
+- **A tab's title must not answer its own question.**

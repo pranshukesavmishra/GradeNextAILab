@@ -29,6 +29,24 @@ describe("6F-1 Earth's Energy Balance — the models", () => {
     expect(M.budgetEq(today) - Tn).toBeLessThan(34);
   });
 
+  it("keeps CO₂ at work on a cold planet: the vapour freezes out of the air, the CO₂ does not", () => {
+    for (const S0 of [500, 586, 1000, 1361, 2700]) for (const wv of [true, false]) for (const cloud of [0, 0.67, 1]) {
+      const T = [100, 280, 560, 2000].map((co2) => M.budgetEq({ ...today, S0, wv, cloud, co2 }));
+      for (let i = 1; i < T.length; i++) expect(T[i]).toBeGreaterThan(T[i - 1] + 0.3);
+      expect(T[0]).toBeGreaterThan(M.budgetEq({ ...today, S0, cloud, air: "none" }) + 1);
+    }
+  });
+
+  it("says of an eruption what its curve does: coldest after about two years, nearly gone within twenty", () => {
+    const K = M.kickRun({ kick: "volcano", aod: 0.15, tsi: 1, gtc: 1000, rate: 10, years: 100, orb: 1, slow: false, ecs: 3 });
+    expect(K.peakT).toBeGreaterThan(1);
+    expect(K.peakT).toBeLessThan(3);
+    const left = (t: number) => M.kickAt(K, t)[1] / K.peak;
+    expect(left(4)).toBeGreaterThan(0.5);
+    expect(left(10)).toBeLessThan(0.3);
+    expect(left(20)).toBeLessThan(0.06);
+  });
+
   it("warms 1.1–1.2 K for doubled CO₂ without feedbacks (3.71 ÷ 3.22) and within AR6's likely 2.5–4 K with them", () => {
     const base = { transport: true, ice: true, wv: true, clouds: true, sun: 100, co2: 280 };
     expect(M.ecsOf({ ...base, ice: false, wv: false, clouds: false })).toBeCloseTo(3.708 / 3.22, 2);
@@ -235,10 +253,10 @@ describe("6F-3 Living Systems Under Warming — the models", () => {
 
   it("moves every belt of life up 154 m for each degree, and empties the lowest peak first", () => {
     expect(M.zOf(6.4, 1) - M.zOf(6.4, 0)).toBeCloseTo(153.8, 0);
-    const R = M.mountain({ rate: 0.2, warm: 2, climb: 60 });
+    const R = M.mountain({ by: 2100, warm: 2, climb: 60 });
     expect(R[150].N[2]).toBe(0);
     expect(R[150].N[0]).toBeGreaterThan(20);
-    const still = M.mountain({ rate: 0, warm: 0, climb: 60 });
+    const still = M.mountain({ by: 2100, warm: 0, climb: 60 });
     expect(still[150].N[0]).toBeCloseTo(still[0].N[0], 6);
   });
 
@@ -264,10 +282,13 @@ describe("6F-3 Living Systems Under Warming — the models", () => {
   it("opens buds several days sooner per degree while day-length birds stay put", () => {
     const a = M.spring({ w: 0, tcue: 0 }), b = M.spring({ w: 2, tcue: 0 });
     expect((a.bud - b.bud) / 2).toBeGreaterThan(4);
-    expect((a.bud - b.bud) / 2).toBeLessThan(9);
+    expect((a.bud - b.bud) / 2).toBeLessThan(6.5);
+    expect((a.cat - b.cat) / 2).toBeLessThan(6);
     expect(b.need).toBeCloseTo(a.need, 6);
     expect(a.chicks).toBeGreaterThan(8);
-    expect(b.chicks).toBeLessThan(3);
+    expect(b.chicks).toBeLessThan(6);
+    expect(a.gap - b.gap).toBeGreaterThanOrEqual(-12);
+    expect(b.gap).toBeGreaterThanOrEqual(8);
     expect(M.spring({ w: 2, tcue: 0.8 }).chicks).toBeGreaterThan(8);
   });
 
@@ -322,6 +343,11 @@ describe("6F-4 The Mitigation Studio — the models", () => {
     const r = M.street({ white: 4, trees: 0, road: "asphalt" });
     expect(r.S.black - r.S.white).toBeGreaterThan(23);
     expect(r.S.black - r.S.white).toBeLessThan(31);
+    // Krayenhoff et al. 2021 (Environ. Res. Lett. 16, 053007), 146 studies: 0.2–0.6 °C for 0.10 of neighbourhood albedo, about 0.3 °C for 0.10 of canopy
+    const bare = M.street({ white: 0, trees: 0, road: "asphalt" }).air, per = (o: P, tenths: number) => (bare - M.street({ white: 0, trees: 0, road: "asphalt", ...o }).air) / tenths;
+    [per({ white: 8 }, (0.72 * 8 * 180) / 640), per({ road: "pale" }, (0.27 * 2300) / 640)].forEach((v) => { expect(v).toBeGreaterThan(0.2); expect(v).toBeLessThan(0.6); });
+    expect(per({ trees: 22 }, (22 * 38) / 640)).toBeGreaterThan(0.15);
+    expect(per({ trees: 22 }, (22 * 38) / 640)).toBeLessThan(0.5);
     const lim = { goal: 36, gshade: 0.2, budget: 80, wlim: 1500 };
     expect(M.judge(lim, { white: 8, trees: 21, road: "asphalt" }).pass).toBe(true);
     expect(M.judge(lim, { white: 0, trees: 0, road: "asphalt" }).pass).toBe(false);
@@ -337,10 +363,118 @@ describe("6F-4 The Mitigation Studio — the models", () => {
     expect(M.total(a, { co2: 1, cost: 1, dark: 1, land: 5 })).toBeLessThan(M.total(b, { co2: 1, cost: 1, dark: 1, land: 5 }));
   });
 
-  it("runs a test for every testable claim and for no value judgement; one testable claim is false", () => {
-    expect(M.CARDS.filter((c) => c.test).length).toBe(4);
+  it("runs a test for every testable claim and for no value judgement; two testable claims are false", () => {
+    expect(M.CARDS.filter((c) => c.test).length).toBe(5);
     M.CARDS.forEach((c) => expect(!!c.run).toBe(c.test));
-    expect(M.CARDS.filter((c) => c.run && /false/.test(c.run())).length).toBe(1);
+    expect(M.CARDS.filter((c) => c.run && /false/.test(c.run())).length).toBe(2);
+    const order = M.CARDS.map((c) => (c.test ? "t" : "v")).join("");
+    expect(order).not.toMatch(/^(tv)+$|^t+v+$|^v+t+$/); // the order of the cards gives nothing away
+  });
+
+  it("starts the century dry in 2025 behind a wall that already stands, and counts the beach by the sea", () => {
+    const t = M.town({ wall: 2.4, cut: false, years: 25 });
+    expect(t.rows[0].slr).toBeCloseTo(0, 6);
+    expect(t.rows[0].wall).toBeCloseTo(2.4, 6);
+    expect(M.readInd("sea", { start: 0, years: 30 }, 2025)).toBeCloseTo(0, 6);
+    expect(M.beachOf(0)).toBe(80);
+    expect(M.beachOf(0.3)).toBeCloseTo(50, 6);
+    expect(M.beachOf(2)).toBe(0);
+  });
+
+  it("never lets a plan that leaves the island dark win the table", () => {
+    expect(M.lit(M.island({ wind: 0, sun: 0, batt: 0, diesel: false }))).toBe(false);
+    ["diesel", "sunny", "windy", "mix", "pure"].forEach((k) => expect(typeof M.lit(M.island(M.PLANS[k]))).toBe("boolean"));
+  });
+});
+
+describe("6F-4 — the island's score board is honest", () => {
+  const M = engine.InsightLab.models["g6f-mitigation"] as unknown as Record<string, Fn>;
+  const base = engine.__REG.find((d) => d.id === "g6f-mitigation")!.params;
+  type Row = { me?: number; key: string; pts: number; ok: boolean; win: boolean };
+  const table = (p: P) => M.table({ ...base, setup: "compare", ...p }) as Row[] & { tie: boolean; none: boolean };
+
+  it("has no winner when nothing counts, and calls equal scores a tie", () => {
+    const none = table({ wco2: 0, wcost: 0, wland: 0 });
+    expect(none.none).toBe(true);
+    expect(none.some((q) => q.win)).toBe(false);
+    for (let a = 0; a <= 5; a++) for (let b = 0; b <= 5; b++) for (let c = 0; c <= 5; c++) {
+      if (!(a + b + c)) continue;
+      const t = table({ wco2: a, wcost: b, wland: c, wind: 1, sun: 0, batt: 0 }), top = t.filter((q) => q.win);
+      expect(top.length).toBeGreaterThan(0);
+      expect(t.tie).toBe(top.length > 1);
+      top.forEach((q) => expect(q.pts).toBe(t[0].pts));
+    }
+  });
+
+  it("never lists the student's plan twice, and lets a plan of the student's own win at equal weights", () => {
+    const twin = table({ wind: 3, sun: 20, batt: 12, diesel: true });
+    expect(twin.length).toBe(5);
+    expect(new Set(twin.map((q) => q.key)).size).toBe(5);
+    const own = table({ wind: 2, sun: 15, batt: 4, diesel: true, wco2: 1, wcost: 1, wland: 1 });
+    expect(own[0].me).toBe(1);
+    expect(own.tie).toBe(false);
+    expect(table({ wind: 1, sun: 0, batt: 0, wco2: 1, wcost: 1, wland: 1 })[0].me).toBeUndefined();
+  });
+
+  it("puts a plan that leaves the island dark last, without points", () => {
+    const t = table({ wind: 2, sun: 20, batt: 4, diesel: false });
+    expect(t[t.length - 1].me).toBe(1);
+    expect(t[t.length - 1].ok).toBe(false);
+  });
+});
+
+describe("6F-3 — the numbers on the page agree with each other", () => {
+  const M = engine.InsightLab.models["g6f-living-systems"] as unknown as Record<string, Fn> & { ASK: Record<string, { why: Fn }> };
+  const base = engine.__REG.find((d) => d.id === "g6f-living-systems")!.params;
+  const why = (setup: string, p: P) => M.ASK[setup].why({ p: { ...base, setup, ...p } }) as string;
+
+  it("counts the gap in the same whole days as the two dates: 3 June − 24 May = 10", () => {
+    const Q = M.spring({ w: 2, tcue: 0 });
+    expect([M.cal(Q.need), M.cal(Q.cat), Q.gap]).toEqual(["3 June", "24 May", 10]);
+  });
+
+  it("whitens staghorn from about 4 °C-weeks, not before, and boulder coral later", () => {
+    const min = (o: P) => Math.min(...(M.reef(o).rows as { alg: number }[]).map((r) => r.alg));
+    [1, 2, 4, 6, 10].forEach((weeks) => [0.6, 1.2, 1.5, 2.1, 3].forEach((peak) => ["staghorn", "brain"].forEach((kind) => {
+      const o = { w: 0, peak, weeks, kind, adapt: 0 }, d = M.reef(o).dmax as number, at = kind === "brain" ? 7.5 : 4;
+      if (d < at) expect(min(o)).toBeGreaterThan(0.35);
+      if (d > at + 3.5) expect(min(o)).toBeLessThan(0.35);
+    })));
+  });
+
+  it("lets white coral live below 8 °C-weeks, and gives both crops a best temperature", () => {
+    for (const weeks of [1, 2, 3, 4]) { const R = M.reef({ w: 1, peak: 1, weeks, kind: "staghorn", adapt: 0 }); if (R.dmax < 8) expect(R.live).toBeGreaterThan(0.95); }
+    const best = (crop: string) => [10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30].reduce((a, T) => (M.grow({ crop, T, co2: 420, water: 1 }).yield > M.grow({ crop, T: a, co2: 420, water: 1 }).yield ? T : a), 10);
+    expect(best("wheat")).toBe(16);
+    expect(best("maize")).toBe(22);
+  });
+
+  it("never makes faster warming safer: the hardest moment of the run is what counts", () => {
+    const low = (who: string, link: string, rate: number) => { const R = M.chase({ who, rate, link, carry: false }).rows as { tot: number }[]; return Math.min(...R.slice(0, 101).map((r) => r.tot / R[0].tot)); };
+    ["butterfly", "beetle", "oak", "tern"].forEach((who) => ["none", "stones", "corridor"].forEach((link) => [0.05, 0.2, 0.4, 0.6].reduce((a, b) => { expect(low(who, link, b)).toBeLessThan(low(who, link, a) + 0.03); return b; })));
+    expect(why("ranges", { who: "tern", rrate: 0.6 })).toMatch(/only if there is a way/);
+  }, 30000);
+
+  it("blames the forest only when it climbed, and weighs no grain that never ripened", () => {
+    expect(why("habitat", { rock: 3, climb: 0 })).not.toMatch(/forest/);
+    expect(M.grow({ crop: "maize", T: 12, co2: 420, water: 1 }).yield).toBe(0);
+  });
+
+  it("names what limits the pikas: heat by default, the forest when boulders hold cold air", () => {
+    const a = M.mountain({ warm: 2, by: 2100, climb: 60, rock: 0 }), b = M.mountain({ warm: 2, by: 2100, climb: 60, rock: 2 });
+    a.forEach((r: { line: number; tree: number }) => expect(r.line).toBeGreaterThanOrEqual(r.tree));
+    b.forEach((r: { line: number; tree: number }) => expect(r.tree).toBeGreaterThan(r.line));
+    expect(why("habitat", {})).toMatch(/cool ground/);
+    expect(why("habitat", { rock: 2 })).toMatch(/forest/);
+  });
+
+  it("explains what happened at the ends of the sliders, not the default story", () => {
+    expect(why("growth", { crop: "maize", TA: 10, TB: 10 })).toMatch(/Neither.*too cold/);
+    expect(why("growth", { TA: 40, TB: 40 })).toMatch(/Neither.*too hot/);
+    expect(why("ranges", { rrate: 0.05 })).toMatch(/moves only/);
+    expect(why("lizard", { lshade: 0 })).toMatch(/With no shade/);
+    expect(why("timing", { tcue: 1 })).toMatch(/so do the eggs/);
+    expect(why("coral", { cw: 0, peak: 0 })).toMatch(/never got/);
   });
 });
 
@@ -363,9 +497,7 @@ describe("6F-1, 6F-3, 6F-4 — every prediction answered from its settings, at b
     expect(one("budget", { air: "none" })).toBe("same");
     [-1, 0, 1.476].forEach((lp) => expect(one("tyndall", { lp })).toBe("CO2"));
     expect(one("tyndall", { win: "glass" })).toBe("none");
-    expect(one("jars")).toBe("same");
-    expect(one("jars", { gasB: "air", lidB: false })).toBe("a");
-    expect(one("jars", { lidA: false })).toBe("b");
+    ["sun", "lamp"].forEach((src2) => expect(one("jars", { src2 })).toBe("lid"));
     expect(one("jars", { src2: "off" })).toBe("same");
   });
 
@@ -373,17 +505,15 @@ describe("6F-1, 6F-3, 6F-4 — every prediction answered from its settings, at b
     expect(one("feedback")).toBe("more");
     for (let seed = 1; seed <= 9; seed++) expect(["no", "some"]).toContain(one("causes", { seed }));
     expect(one("causes", { wobble: false })).toBe("no");
-    [0.01, 0.15, 0.6].forEach((aod) => expect(one("timescales", { kick: "volcano", aod })).toBe("none"));
-    [10, 1000, 5000].forEach((gtc) => expect(one("timescales", { kick: "pulse", gtc })).toBe("most"));
+    [0.01, 0.15, 0.6].forEach((aod) => expect(one("timescales", { kick: "volcano", aod })).toBe("pulse"));
+    [10, 1000, 5000].forEach((gtc) => expect(one("timescales", { kick: "pulse", gtc })).toBe("pulse"));
     expect(["sun", "orbit"].map((kick) => one("timescales", { kick }))).toEqual(["years", "thou"]);
     expect(one("timescales", { kick: "steady", years: 500 })).toBe("cent");
   });
 
   it("6F-3: no warming changes nothing; more warming empties more peaks; the river falls, the chicks starve or not by their cue", () => {
-    expect(three("habitat", { warm: 0 })).toBe("same");
-    expect(three("habitat", { warm: 0.5 })).toBe("up");
-    expect(three("habitat", { warm: 2 })).toBe("low");
-    expect(three("habitat", { warm: 5, rate: 0.6 })).toBe("all");
+    [2030, 2100, 2150].forEach((by) => [0, 60, 100].forEach((climb) => [0, 3].forEach((rock) => three("habitat", { by, climb, rock }))));
+    expect(three("habitat")).toBe("3");
     [0.6, 1, 1.4].forEach((rainK) => expect(three("resources", { rainK })).toBe("less"));
     expect(three("timing", { tcue: 0 })).toBe("less");
     expect(three("timing", { tcue: 1 })).toBe("same");
@@ -395,19 +525,22 @@ describe("6F-1, 6F-3, 6F-4 — every prediction answered from its settings, at b
     expect(three("growth", { TA: 19, TB: 19, CB: 700 })).toBe("b");
     expect(three("growth", { crop: "maize", TA: 24, TB: 24, CB: 700 })).toBe("same");
     [10, 40].forEach((TB) => three("growth", { TB }));
-    expect(three("ranges")).toBe("lag");
-    expect(three("ranges", { link: "corridor" })).toBe("ok");
-    expect(three("ranges", { who: "oak", rrate: 0.4 })).toMatch(/lag|gone/);
-    [0, 0.2, 0.8].forEach((lshade) => expect(three("lizard", { lshade })).toBe("less"));
+    expect(three("ranges")).toBe("stones");
+    expect(three("ranges", { rrate: 0.05 })).toBe("none");
+    expect(three("ranges", { who: "beetle" })).toBe("corridor");
+    [0.2, 0.4, 0.6].forEach((rrate) => expect(three("ranges", { who: "oak", rrate })).toBe("no"));
+    [0, 0.2, 0.4].forEach((lshade) => expect(three("lizard", { lshade })).toBe("less"));
+    expect(three("lizard", { lshade: 0.8 })).toBe("same");
+    expect(three("coral")).toBe("3");
     expect(three("coral", { cw: 0, peak: 0 })).toBe("keep");
-    expect(three("coral", { cw: 1, peak: 1, weeks: 6 })).toBe("die");
-    expect(three("coral", { cw: 2, peak: 3, weeks: 16, kind: "brain" })).toBe("die");
+    expect(three("coral", { cw: 2, peak: 0 })).toBe("die");
+    expect(three("coral", { cw: 2, peak: 3 })).toBe("0");
+    expect(three("coral", { kind: "brain" })).toBe("6");
   });
 
   it("6F-4: the sea always answers last; it keeps its pace after a cut and speeds up without one; the street needs a mix", () => {
     [2026, 2070].forEach((start) => [5, 70].forEach((years) => expect(four("monitor", { start, years })).toBe("sea")));
-    [5, 25, 70].forEach((cyears) => expect(four("mitadapt", { cyears })).toBe("same"));
-    expect(four("mitadapt", { cut: false })).toBe("fast");
+    [5, 25, 70].forEach((cyears) => expect(four("mitadapt", { cyears })).toBe("both"));
     expect(four("define")).toBe("mix");
     expect(four("define", { goal: 32 })).toBe("never");
     expect(four("define", { goal: 38, gshade: 0 })).toBe("one");
@@ -423,6 +556,6 @@ describe("6F-1, 6F-3, 6F-4 — every prediction answered from its settings, at b
       R.days.forEach((d: { q: number; swe: number; Tw: number }) => { expect(d.q).toBeGreaterThanOrEqual(0); expect(d.swe).toBeGreaterThanOrEqual(0); expect(d.Tw).toBeGreaterThanOrEqual(0); expect(d.Tw).toBeLessThan(35); });
     }
     for (const w of [0, 4]) for (const tcue of [0, 1]) for (const adapt of [0, -20]) { const Q = M.spring({ w, tcue, adapt }); expect(Q.chicks).toBeGreaterThanOrEqual(0); expect(Q.chicks).toBeLessThanOrEqual(9); }
-    for (const warm of [0, 5]) M.mountain({ warm, rate: 0.6, climb: 100 }).forEach((r: { N: number[] }) => r.N.forEach((n) => expect(n).toBeGreaterThanOrEqual(0)));
+    for (const warm of [0, 5]) M.mountain({ warm, by: 2050, climb: 100 }).forEach((r: { N: number[] }) => r.N.forEach((n) => expect(n).toBeGreaterThanOrEqual(0)));
   });
 });
