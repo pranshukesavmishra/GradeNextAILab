@@ -451,10 +451,19 @@ describe("8E-4 The Scale of the Solar System — the models", () => {
     const c = go(30, day(2026, 3, 3)); expect(c.over).toBe(true); near(c.roll, 98, 1);
   });
   it("lets the rover go over the edge while the screen still shows ground ahead, if nobody presses STOP", () => {
-    const S = run(lab({ setup: "rover" }), 60, (q) => q.rv.over); expect(S.rv.over).toBe(true); near(S.rv.seen0 - VR * S.rv.t, S.rv.late, 0.3); expect(run(S, 9).done).toBe(true);
+    const S = run(lab({ setup: "rover" }), 60, (q) => q.rv.over); expect(S.rv.over).toBe(true); near(S.rv.seen0 - VR * S.rv.overT, S.rv.late, 0.01); expect(S.done).toBe(false); expect(run(S, 20).done).toBe(true); expect(def.predict.rover.done(S)).toBe(false);
   });
   it("says what really happened when the rover is lost, and lets the screen show the fall one light time later", () => {
-    const q = def.predict.rover, a = run(lab({ setup: "rover", go: true, edge: 20 }), 60, (x) => x.done), b = run(lab({ setup: "rover" }), 60, (x) => x.done); expect(a.done && b.done).toBe(true); expect(val(q.why, a)).toContain("You pressed at 20 m, and it needed 28 m"); expect(val(q.why, b)).toContain("Nobody pressed STOP"); near(b.rv.t - b.rv.overT, b.rv.h.down, 1);
+    const q = def.predict.rover, a = run(lab({ setup: "rover", go: true, edge: 20 }), 60, (x) => x.done), b = run(lab({ setup: "rover" }), 60, (x) => x.done); expect(a.done && b.done).toBe(true); expect(val(q.why, a)).toContain("You pressed at 20 m, and it needed 28 m"); expect(q.done(a)).toBe(true); expect(q.done(b)).toBe(false); expect(b.rv.t - b.rv.overT).toBeGreaterThan(b.rv.h.down);
+  });
+  it("keeps what the student has measured when the telescope turns, and the night team waits to be asked", () => {
+    const S = lab({ setup: "data" }); run(S, 1); const touch = () => { S.p.gap = (S.v.seen / S.eye.f) * 100; run(S, 1.5); }; touch(); S.p.planet = "jupiter"; run(S, 0.2); touch(); expect(S.meas.venus.by).toBe("you"); expect(S.meas.jupiter.by).toBe("you"); run(S, 20); expect(Object.keys(S.meas).length).toBe(3); S.p.team = true; run(S, 9); expect(def.predict.data.done(S)).toBe(true);
+  });
+  it("sets the clock so that every hello lands within fifteen seconds of SEND, and sends nothing before", () => {
+    for (const to of ["mercury", "venus", "mars", "jupiter", "saturn", "uranus", "neptune", "voyager", "moon"]) { const S = lab({ setup: "au" }); S.p.to = to; def.setup(S); run(S, 5); expect(S.tm).toBe(0); S.gone = true; let t = 0; while (!def.predict.au.done(S) && t < 60) { def.step(S, 0.05); t += 0.05; } expect(t, to).toBeLessThan(17); expect(val(def.predict.au.options, S).map((o: Any) => o.v)).toContain(val(def.predict.au.answer, S)); }
+  });
+  it("gives a walker at least two and a half seconds between the first four planets, whatever the Sun", () => {
+    for (const sun of [10, 84, 200]) { const S = lab({ setup: "build", go: true, sun, fast: sun === 10 ? 20 : 90 }), f = M.bridge(sun / 100).flags; let t = 0, last = 0; for (const n of ["mercury", "venus", "earth", "mars"]) { while (S.x < f[n]) { def.step(S, 0.05); t += 0.05; } expect(t - last, n + sun).toBeGreaterThan(2.5); last = t; } }
   });
   it("jumps 40 cm on the Earth, 106 cm on Mars and 17 cm on Jupiter at the same take-off speed of 2.8 m/s", () => {
     const h = (n: string) => (2 * 9.8 * 0.4) / 2 / M.W[n].pull; near(h("mars"), 1.06, 0.01); near(h("jupiter"), 0.17, 0.005); near(Math.sqrt(2 * 9.8 * 0.4), 2.8, 0.001);
