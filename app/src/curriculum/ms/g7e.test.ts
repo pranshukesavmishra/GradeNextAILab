@@ -122,7 +122,7 @@ describe("7E-1 The Rock Cycle Machine — the models", () => {
 });
 
 describe("7E-2 The Stream Table — the models", () => {
-  type Crack = { opened: number; split: boolean; day: number | null; turns: number; mass: number; pieces: number[]; ice: number[]; T: number[] };
+  type Crack = { opened: number; split: boolean; day: number | null; turns: number; pushes: number; mass: number; pieces: number[]; ice: number[]; T: number[] };
   type Hill = { room: number; spring: number; gone: number; carried: number; skin: number };
   type Table = { pots: { gravel: number; sand: number; mud: number; total: number }[]; z: number[]; t: number };
   type Strip = { mid: number; foot: number; trough: number; gap: number; made: number; lost: number; cells: { cm: number; dark: number; clay: number; broken: number }[] };
@@ -131,7 +131,7 @@ describe("7E-2 The Stream Table — the models", () => {
     che: { run: (p: P, h: P, y?: number) => Hill };
     age: { startWater: (d: number) => number; startWind: (d: number) => number; movers: (s: number, h: P) => string[]; start: (p: P) => { lanes: Record<string, { x: number; arrived: number | null; how: string }[]> }; step: (a: unknown, h: P, dt: number) => unknown };
     dep: { run: (p: P, k: P, m: number) => Table; books: (d: Table) => Record<string, { fed: number; stored: number; out: number; moving: number }>; where: (d: Table) => { newLand: number; pond: number }; section: (d: Table, a: number, b: number, c: number, e: number, n: number) => { z0: number; z1: number; gravel: number; sand: number; mud: number }[][] };
-    soi: { run: (p: P, k: P, y: number) => { wild: Strip; yours: Strip }; yearsToMake: (cm: number, under: number) => number };
+    soi: { run: (p: P, k: P, y: number) => { wild: Strip; yours: Strip }; yearsToMake: (cm: number, under: number) => number; comeBack: (q: unknown, cm: number, cover: number) => number };
     LAYS: Record<string, number[][]>; cutsSay: (a: number[][]) => string; cutsOf: (p: P) => unknown[];
     PREDICT: Record<string, { answer: (S: { p: P }) => string }>; BASE: P;
   };
@@ -150,7 +150,8 @@ describe("7E-2 The Stream Table — the models", () => {
     expect(M.phy.pushes(91)).toBe(false); expect(M.phy.pushes(93)).toBe(true);
     for (const o of [{ fill: 80 }, { fill: 0 }]) expect(M.phy.run({ ...full, ...o }, mild).opened).toBeLessThan(0.02);
     expect(M.phy.run(full, { day: 10, night: 2 }).opened).toBeLessThan(0.02);
-    expect(M.phy.run({ ...full, agent: "root" }, { day: 15, night: 5 }, 5 * 365).split).toBe(true);
+    expect(M.phy.run({ ...full, agent: "root" }, { day: 15, night: 5 }, 15 * 365).split).toBe(true); expect(M.phy.run({ ...full, agent: "root" }, { day: 15, night: 5 }, 5 * 365).split).toBe(false);
+    const cold = M.phy.run(full, { day: 12, night: -18 }), just = M.phy.run(full, { day: 5, night: -3 }); expect(cold.turns).toBe(just.turns); expect(just.pushes).toBeGreaterThan(5 * cold.pushes); expect(just.opened).toBeGreaterThan(5 * cold.opened);
     expect(say("physical", {})).toBe("B"); expect(say("physical", { dayB: -5, nightB: -20 })).toBe("none"); expect(say("physical", { dayA: 6, nightA: -4 })).toBe("same"); expect(say("physical", { fillA: 0, fillB: 0 })).toBe("none");
   });
 
@@ -172,9 +173,9 @@ describe("7E-2 The Stream Table — the models", () => {
   });
 
   it("builds a delta out of nothing but running water: every gram accounted for, gravel near, mud far", () => {
-    const D = M.dep.run({ nx: 96, ny: 48, channel: [[0, 0.5], [0.55, 0.5]], tilt: 1, sea: 5, mix: { gravel: 1, sand: 1, mud: 1 } }, { flow: 1.5, feed: 60 }, 60), b = M.dep.books(D);
+    const D = M.dep.run({ nx: 96, ny: 48, channel: [[0, 0.5], [0.55, 0.5]], tilt: 2, sea: 5, mix: { gravel: 1, sand: 1, mud: 1 } }, { flow: 1.5, feed: 60 }, 60), b = M.dep.books(D);
     Object.values(b).forEach((q) => expect(Math.abs(q.fed - q.stored - q.out - q.moving) / q.fed).toBeLessThan(0.002));
-    const share = (k: number) => D.pots[k].mud / Math.max(1e-6, D.pots[k].total); expect(share(2)).toBeGreaterThan(share(0)); expect(M.dep.where(D).newLand).toBeGreaterThan(300);
+    const share = (k: number) => D.pots[k].mud / Math.max(1e-6, D.pots[k].total); expect(share(2)).toBeGreaterThan(share(0)); const grit = (k: number) => D.pots[k].gravel / Math.max(1e-6, D.pots[k].total); expect(grit(0)).toBeGreaterThan(grit(1)); expect(grit(0)).toBeGreaterThan(grit(2)); expect(M.dep.where(D).newLand).toBeGreaterThan(300);
     const dry = M.dep.run({ nx: 96, ny: 48, tilt: 1, sea: 5 }, { flow: 0, feed: 60 }, 20); expect(dry.pots.every((q) => q.total < 0.01)).toBe(true);
     M.dep.section(D, 0, 0.5, 1, 0.5, 40).forEach((c) => c.forEach((l) => { expect(l.z1).toBeGreaterThanOrEqual(l.z0); expect(l.gravel + l.sand + l.mud).toBeCloseTo(1, 6); }));
   }, 60000);
@@ -183,6 +184,7 @@ describe("7E-2 The Stream Table — the models", () => {
     expect(M.soi.yearsToMake(2.5, 0)).toBeGreaterThan(140); expect(M.soi.yearsToMake(2.5, 0)).toBeLessThan(200); expect(M.soi.yearsToMake(2.5, 40)).toBeCloseTo(470, -1);   // Heimsath 1997
     for (const o of [{}, { slope: 25 }, { slope: 0 }, { rock: "basalt" }, { rain: 0 }]) for (const cover of [0, 95]) { const Q = M.soi.run({ slope: 8, rock: "granite", rain: 1000, soil: 40, cover, ...o }, {}, 300); [Q.wild, Q.yours].forEach((s) => { expect(Math.abs(s.gap)).toBeLessThan(1); s.cells.forEach((c) => { expect(c.cm).toBeGreaterThanOrEqual(0); expect(c.dark + c.clay + c.broken).toBeCloseTo(c.cm, 4); }); }); }
     const Q = M.soi.run({ slope: 8, rock: "granite", rain: 1000, soil: 40, cover: 0 }, {}, 300); expect(Q.wild.mid).toBeGreaterThan(38); expect(Q.yours.mid).toBeLessThan(10);
+    const L = M.soi.run({ slope: 8, rock: "granite", rain: 1000, soil: 40, cover: 0 }, { cover: 0 }, 8), back = M.soi.comeBack(L, 2.5, 95); expect(back).toBeGreaterThan(500); expect(back).toBeLessThan(660);   // plants on: made again, less what still creeps away
     expect(say("soil", {})).toBe("cent"); expect(say("soil", { begin: "bare" })).toBe("below"); expect(say("soil", { begin: "bare", wet: 0 })).toBe("none");
   });
 });
