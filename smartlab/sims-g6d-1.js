@@ -1077,12 +1077,12 @@
     ],
 
     quiz: [
-      { q: 'If all Earth’s water filled a 1 litre bottle, fresh lakes and rivers would be about', options: ['one drop', 'one spoonful', 'one cupful', 'half the bottle'], answer: 0, why: 'About one and a third drops. The sea takes 965 mL, and most fresh water is ice or underground.' },
-      { q: 'A cloud is made of', options: ['tiny drops of liquid water or bits of ice', 'water vapour', 'smoke', 'dust only'], answer: 0, why: 'Vapour is a gas you cannot see. You see a cloud because vapour has turned back into drops.' },
+      { q: 'If all Earth’s water filled a 1 litre bottle, fresh lakes and rivers would be about', options: ['one spoonful', 'one drop', 'one cupful', 'half the bottle'], answer: 1, why: 'About one and a third drops. The sea takes 965 mL, and most fresh water is ice or underground.' },
+      { q: 'A cloud is made of', options: ['water vapour', 'smoke', 'dust only', 'tiny drops of liquid water or bits of ice'], answer: 3, why: 'Vapour is a gas you cannot see. You see a cloud because vapour has turned back into drops.' },
       { q: 'Rain falls at 30 mm an hour on soil that can take in 10 mm an hour. What happens to the rest?', options: ['it makes puddles and runs off', 'the soil takes it in faster', 'it turns to vapour at once', 'it goes back up'], answer: 0, why: 'A soil takes water in only so fast. The rest stands in the hollows, and when they are full it runs off.' },
-      { q: 'How does most water leave a plant?', options: ['as vapour, through tiny pores in the leaves', 'as drops from the roots', 'through the flowers', 'it does not leave'], answer: 0, why: 'Block the pores with jelly and the bubble slows. This is transpiration.' },
-      { q: 'What powers the water cycle?', options: ['sunlight and gravity', 'wind and tides', 'the Moon', 'plants and animals'], answer: 0, why: 'Sunlight lifts water into the air. Gravity brings it down as rain and runs it back to the sea.' },
-      { q: 'A lake’s river takes away one tenth of its water each year. A bigger lake with the same river would lose dye', options: ['more slowly', 'faster', 'at the same speed', 'all at once'], answer: 0, why: 'Time = water held ÷ water leaving. More water and the same river means a longer stay.' }
+      { q: 'How does most water leave a plant?', options: ['as drops from the roots', 'through the flowers', 'as vapour, through tiny pores in the leaves', 'it does not leave'], answer: 2, why: 'Block the pores with jelly and the bubble slows. This is transpiration.' },
+      { q: 'What powers the water cycle?', options: ['wind and tides', 'sunlight and gravity', 'the Moon', 'plants and animals'], answer: 1, why: 'Sunlight lifts water into the air. Gravity brings it down as rain and runs it back to the sea.' },
+      { q: 'A lake’s river takes away one tenth of its water each year. A bigger lake with the same river would lose dye', options: ['faster', 'at the same speed', 'more slowly', 'all at once'], answer: 2, why: 'Time = water held ÷ water leaving. More water and the same river means a longer stay.' }
     ],
 
     notes: '<p><b>Stores.</b> The sea holds 96.5 % of Earth’s water. Of the 2.5 % that is fresh, 69 % is ice and 30 % is underground. Lakes, rivers, soil and air share what little is left.</p>' +
