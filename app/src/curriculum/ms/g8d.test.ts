@@ -545,3 +545,84 @@ describe("8D-4 The Sound Lab — the models", () => {
 
   it("plays aloud only what a small speaker can make", () => { expect([M.playable(100), M.playable(257), M.playable(4000), M.playable(12000)]).toEqual([false, true, true, false]); });
 });
+
+type Copies = { an: Float64Array[]; di: Float64Array[]; dA: number[]; dD: number[] };
+type Road = { power: number; mast?: number };
+type Try = { wave: string; code: string; checks: boolean; mast: number | null; power: number; off?: number };
+
+describe("8D-5 Analog and Digital Signals — the models", () => {
+  const M = engine.InsightLab.models["g8d-signals"] as unknown as {
+    tailQ: (x: number) => number; answerEncode: (r: number, s: number) => string; toneGap: (r: number, s: number) => number; seems: (r: number) => number;
+    testPic: (k: string) => Float64Array; makeCopies: (p: Float64Array, o: object) => Copies; answerCopies: (c: Copies) => string; balls: (d: number, n: number, u: number) => { analog: number; digital: number };
+    picTiles: (s: string) => boolean[]; layChecks: (p: boolean[]) => boolean[]; counts: (g: boolean[]) => { oddRows: number[]; oddCols: number[] }; stormHits: (n: number, seed: number, checks: boolean) => number[]; turnTiles: (g: boolean[], h: number[]) => boolean[]; receive: (g: boolean[], checks: boolean) => { verdict: string; tile: number | null }; answerNoise: (n: number, c: boolean) => string; tileNo: (k: number) => number;
+    brokenBlocks: (km: number, w: number) => number; snowAt: (km: number, w: number) => number; reach: (d: string, o: Road) => { clear: number; usable: number }; answerRoad: (d: string, o: Road) => string; testSheet: (d: string, o: Road) => { meets: boolean; fails: string[] }; mastsFor: (km: number) => number;
+    path8: (m: number | null) => { ok: boolean }; snapMast: (x: number) => number; onRim: (x: number) => boolean; send: (o: Try) => { result: string; why: string; time: number; energy: number; meets: boolean }; answerDevice: (o: Try) => string;
+  };
+
+  it("uses a bell curve that matches the printed tables: 0.1587, 0.0228 and 0.00135 beyond 1, 2 and 3", () => {
+    expect(M.tailQ(1)).toBeCloseTo(0.158655, 5); expect(M.tailQ(2)).toBeCloseTo(0.02275, 5); expect(M.tailQ(3)).toBeCloseTo(0.00135, 5);
+  });
+
+  it("rebuilds the tone well, roughly, or as another tone, just as the gap says", () => {
+    expect([M.answerEncode(2000, 4), M.answerEncode(20000, 64), M.answerEncode(500, 256), M.answerEncode(20000, 256), M.answerEncode(2000, 256)]).toEqual(["rough", "same", "other", "same", "rough"]);
+    for (const s of [4, 16, 64, 256]) for (const r of [900, 2000, 4000, 8000, 20000]) expect(M.answerEncode(r, s)).toBe(M.toneGap(r, s) > 0.04 ? "rough" : "same");
+    for (let r = 300; r < 880; r += 10) expect(M.seems(r)).toBeLessThan(440);
+    expect(M.seems(500)).toBeCloseTo(60, 9);
+  });
+
+  it("lets differences grow in the analog copy (10 after 4 copies, about 20 after 16) and not in the digital one", () => {
+    const C = M.makeCopies(M.testPic("tiger"), { copies: 30, dust: 0.05, tones: 16 });
+    expect(Math.abs(C.dA[3] - 10)).toBeLessThan(0.5); expect(Math.abs(C.dA[15] - 20)).toBeLessThan(1.5);
+    expect(C.dD[29]).toBeCloseTo(C.dD[0], 9); expect(C.dD[29]).toBeLessThan(3);
+  });
+
+  it("reaches all four answers in the gallery", () => {
+    const p = M.testPic("tiger"), a = (dust: number, copies: number, tones: number) => M.answerCopies(M.makeCopies(p, { dust, copies, tones }));
+    expect([a(0.05, 30, 16), a(0.01, 30, 16), a(0.3, 30, 16), a(0.05, 1, 2)]).toEqual(["di", "both", "no", "an"]);
+    const now = M.balls(0.05, 9, 0), then = M.balls(0.05, 9, 1);
+    expect(then.digital).toBe(0); expect(now.digital).not.toBe(0); expect(then.analog).toBe(now.analog);
+  });
+
+  it("mends one turned tile, warns of two, and misses four at the corners, in every storm", () => {
+    for (const pic of ["heart", "arrow"]) {
+      const G = M.layChecks(M.picTiles(pic)), c = M.counts(G);
+      expect(c.oddRows.length + c.oddCols.length).toBe(0);
+      for (let seed = 0; seed < 40; seed++) {
+        const one = M.stormHits(1, seed, true), r = M.receive(M.turnTiles(G, one), true);
+        expect(r.verdict).toBe("one"); expect(r.tile).toBe(one[0]);
+        expect(M.receive(M.turnTiles(G, M.stormHits(2, seed, true)), true).verdict).toBe("odd");
+        expect(M.receive(M.turnTiles(G, M.stormHits(4, seed, true)), true).verdict).toBe("even");
+      }
+    }
+    expect([M.answerNoise(0, true), M.answerNoise(1, true), M.answerNoise(2, true), M.answerNoise(4, true), M.answerNoise(1, false), M.answerNoise(0, false)]).toEqual(["fine", "fix", "warn", "blind", "blind", "fine"]);
+    expect(M.tileNo(3 * 6 + 1)).toBe(20);
+  });
+
+  it("takes every distance on the road from one noise model: analog 12 and 45 km, digital 30 and gone by 33", () => {
+    const a = M.reach("analog", { power: 1 }), d = M.reach("digital", { power: 1 });
+    expect(a.clear).toBeCloseTo(12, 0); expect(a.usable).toBeCloseTo(45, 0); expect(Math.abs(d.clear - 30)).toBeLessThan(0.5);
+    expect(M.brokenBlocks(33, 1)).toBeGreaterThan(0.95);
+    expect(M.brokenBlocks(60, 4)).toBeCloseTo(M.brokenBlocks(30, 1), 9); expect(M.snowAt(24, 4)).toBeCloseTo(M.snowAt(12, 1), 9);
+  });
+
+  it("answers for every radio, power and mast", () => {
+    for (const power of [1, 4]) { expect(M.answerRoad("analog", { power })).toBe("fade"); for (let mast = 5; mast <= 50; mast++) expect(M.answerRoad("relay", { power, mast })).toBe(power === 4 || (mast >= 20 && mast <= 30) ? "fine" : "cliff"); }
+    expect(M.answerRoad("digital", { power: 1 })).toBe("cliff"); expect(M.answerRoad("digital", { power: 4 })).toBe("fine");
+    expect(M.testSheet("relay", { power: 1, mast: 25 }).meets).toBe(true); expect(M.testSheet("digital", { power: 4 }).meets).toBe(false);
+    expect(M.mastsFor(100)).toBe(3);
+  });
+
+  it("gets the photo out of the crater only over a mast on the rim", () => {
+    const o: Try = { wave: "radio", code: "digital", checks: true, mast: 3000, power: 1 };
+    expect(M.path8(null).ok).toBe(false); expect(M.path8(1500).ok).toBe(false); expect(M.path8(0).ok).toBe(false);
+    for (let x = 2800; x <= 3200; x += 10) if (M.onRim(x)) expect(M.path8(M.snapMast(x)).ok).toBe(true);
+    expect(M.send({ ...o, mast: null })).toMatchObject({ result: "none", why: "rock" });
+    expect(M.send({ ...o, wave: "speaker" })).toMatchObject({ result: "none", why: "air" });
+    expect(M.send({ ...o, wave: "infrared", off: 2 })).toMatchObject({ result: "none", why: "aim" });
+    expect(M.send({ ...o, code: "analog" }).result).toBe("bad");
+    expect(M.send({ ...o, power: 0.5, checks: false }).result).toBe("bad"); expect(M.send({ ...o, power: 0.5 }).result).toBe("all");
+    for (const power of [1, 2, 4]) for (const checks of [true, false]) expect(M.answerDevice({ ...o, power, checks })).toBe("all");
+    const r = M.send(o); expect(r.time).toBeCloseTo(53.3, 1); expect(r.energy).toBeCloseTo(53.3, 1); expect(r.meets).toBe(true);
+    expect(M.send({ ...o, checks: false }).time).toBeCloseTo(40, 9);
+  });
+});

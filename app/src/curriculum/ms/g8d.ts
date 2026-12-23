@@ -46,4 +46,15 @@ export const LABS_8D: MsLab[] = [
       { value: "echo", label: "See with an echo", teaches: ["D4.5"] },
     ],
   },
+  {
+    id: "g8d-signals", grade: 8, unit: "D", topics: ["D5"], subject: "physics",
+    name: "Analog and Digital Signals",
+    setups: [
+      { value: "encode", label: "A wave as numbers", teaches: ["D5.1"] },
+      { value: "reliable", label: "A copy of a copy", teaches: ["D5.2"] },
+      { value: "noise", label: "A message that mends itself", teaches: ["D5.3"] },
+      { value: "compare", label: "Which radio to buy?", teaches: ["D5.4"] },
+      { value: "device", label: "A photo from the Moon", teaches: ["D5.5"] },
+    ],
+  },
 ];
