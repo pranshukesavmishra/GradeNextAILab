@@ -441,7 +441,8 @@ function pyrPassedOn() { const L = PYR.springs.levels; return [1, 2, 3].map(i =>
   function setup(S) {
     const p = S.p, H = HOME[p.setup]; S.ta = 0; S.ts = 0; S.carry = null; S.pull = null;
     const cf = p.setup + (p.setup === 'ten' ? p.view : ''); if (!S.cam || S.camFor !== cf) { S.cam = Camera({ theta: -Math.PI / 2, phi: H[0], dist: H[1], target: [0, 0, .5], fov: .50 }); S.cam.minDist = H[1] * .15; S.cam.maxDist = H[1] * 3; S.camFor = cf; }
-    if (!S.cords || S.cordsFor !== p.cords) { S.cords = {}; S.cordsFor = p.cords; if (p.cords === 'all') webLinks({}).forEach(l => { S.cords[l.join('>')] = 1; }); }
+    if (!S.cords || S.cordsFor !== p.cords || !S.keepB) {      // a fresh start: only the cords the lab itself shows
+       S.cords = {}; S.cordsFor = p.cords; if (p.cords === 'all') webLinks({}).forEach(l => { S.cords[l.join('>')] = 1; }); }
     if (p.setup === 'roles') S.R = { L: rolesNew(domeP(p, 'L')), R: rolesNew(domeP(p, 'R')) }; if (p.setup === 'web') { S.W = webNew(webP(p)); S.W0 = webNew(WHOLE); S.rows = [webRead(S.W, webP(p))]; const o = S.B && S.keepB ? S.B.out : {}; S.B = { out: {} }; LIFT.forEach(k => { S.B.out[k] = !p[k] && (!p.wait || !!o[k]); }); S.keepB = false; } if (p.setup === 'levels') { S.L = levelsNew(levelsP(p)); S.LA = EAT.map(w => levelsNew(lvP(p, w))); S.LV = ropesNew(p); } if (p.setup === 'ten') { S.X = tenNew(tenP(p)); S.sorted = sortGrains(p); S.N = { total: p.pour, add: 0, day: 0, bare: false, endT: null }; S.C = { act: 1, u: 0, note: null }; } if (p.setup === 'pyramid') { S.Y = pyramidNew(pyrP(p)); S.ended = false; const k = [p.pv, p.place, p.days].join(); if (S.triesFor !== k || !S.keep) { S.tries = []; S.triesFor = k; } S.keep = false; }
     S.v = view(S);
   }

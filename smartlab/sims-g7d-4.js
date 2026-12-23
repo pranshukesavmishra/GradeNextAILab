@@ -487,7 +487,7 @@ function popAnswer(p) { const c = popCrash(popSquare(p)), a = POP.hares[popSquar
   /* ---------------- the clock ---------------- */
   const HOME = { compete: [.46, 4.6], symbiosis: [.16, 4.2], pattern: [.40, 5], shift: [.24, 4.6], populations: [.66, 5.4] };
   function setup(S) {
-    const p = S.p, H = HOME[p.setup]; S.ta = 0; S.ts = 0; S.carry = null; S.slip = null; if (!S.cam || S.camFor !== p.setup) { S.cam = Camera({ theta: -Math.PI / 2, phi: H[0], dist: H[1], target: [0, 0, .3], fov: .50 }); S.cam.minDist = H[1] * .15; S.cam.maxDist = H[1] * 3; S.camFor = p.setup; S.hung = {}; }
+    const p = S.p, H = HOME[p.setup]; S.ta = 0; S.ts = 0; S.carry = null; S.slip = null; if (!(S.t > 0)) S.hung = {}; if (!S.cam || S.camFor !== p.setup) { S.cam = Camera({ theta: -Math.PI / 2, phi: H[0], dist: H[1], target: [0, 0, .3], fov: .50 }); S.cam.minDist = H[1] * .15; S.cam.maxDist = H[1] * 3; S.camFor = p.setup; S.hung = {}; }
     if (p.setup === 'compete') { S.M = cmpNew(cmpP(p)); const c = cmpRead(S.M, cmpP(p)); S.rows = [[0, c.littles, c.bigs]]; } if (p.setup === 'symbiosis') { S.M = symNew(symP(p)); S.rows = [[0, S.M.left, S.M.right]]; } if (p.setup === 'pattern') S.M = patNew(patP(p)); if (p.setup === 'shift') { S.M = shiNew(shiP(p)); S.Z = shiNew({}); S.rows = [shiRead(S.M, shiP(p))]; } if (p.setup === 'populations') S.M = popNew(popP(p));
     S.v = view(S);
   }
