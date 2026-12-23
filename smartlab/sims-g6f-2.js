@@ -62,7 +62,7 @@
   /* ---------------- 1 · the ice core ---------------- */
   const co2Ice = ka => interp(CORE800, ka + LAG), tIce = ka => interp(CORE800, ka, 2);
   function iceRead(o) {                                // core, depth, n (pieces crushed), leak (% modern air through cracks)
-    const C = CORES[o.core], z = Math.min(o.depth, C.max), n = Math.max(1, o.n || 1), lk = (o.leak || 0) / 100, dome = o.core === 'domec', open = z < (dome ? 98 : 72);
+    const C = CORES[o.core], z = Math.min(o.core === 'lawdome' && o.dl != null ? o.dl : o.depth, C.max), n = Math.max(1, o.n || 1), lk = (o.leak || 0) / 100, dome = o.core === 'domec', open = z < (dome ? 98 : 72);
     // snow stays open to the wind until it is squeezed shut about 100 m down, so the air is younger than its ice: thousands of years at dry Dome C
     let iceKa, ka, co2, T; if (dome) { iceKa = interp(EDC, z); T = tIce(iceKa); ka = open ? 0 : Math.max(0, iceKa - 2.4 - 1.9 * clamp(-T / 8, 0, 1)); co2 = 0; for (let i = -2; i <= 2; i++) co2 += co2Ice(Math.max(0, ka + i * .15)) / 5; } else { iceKa = ldAge(z) / 1000; ka = open ? 0 : Math.max(.017, iceKa - .06); co2 = interp(LDCO2, 1995 - ka * 1000); T = 0; }
     if (open) co2 = 424.6;
@@ -233,7 +233,7 @@
   const preset = o => Object.assign({}, BASE, o, { pre: 1 });
   const wOpt = p => ({ a: p.aa, len: p.len, bad: p.bad, w_air: p.w_air, w_ocean: p.w_ocean, w_sea: p.w_sea, w_ice: p.w_ice, w_glacier: p.w_glacier, w_blossom: p.w_blossom });
   /* whole years and whole stations, however the slider was moved */
-  const WHOLE = ['depth', 'n', 'trees', 'ry', 'cy', 'nst', 'ty', 'sy', 'ky', 'a', 'b', 'aa', 'len'], whole = S => { if (S.p.core === 'lawdome') S.p.depth = S.p.dl; WHOLE.forEach(k => { if (typeof S.p[k] === 'number') S.p[k] = Math.round(S.p[k]); }); return S.p; };
+  const WHOLE = ['depth', 'n', 'trees', 'ry', 'cy', 'nst', 'ty', 'sy', 'ky', 'a', 'b', 'aa', 'len'], whole = S => { WHOLE.forEach(k => { if (typeof S.p[k] === 'number') S.p[k] = Math.round(S.p[k]); }); return S.p; };
   /* what a set-up opens on when the student walks in by its tab: a state its question can start from */
   const ENTER = { icecore: { depth: 300, dl: 120 }, rings: { ry: 1822 }, thermo: { where: 'rich', ty: 2024, run: false }, sealevel: { avg: 'one', sy: 2024 }, melt: {}, keeling: { st: 'barrow' }, cause: { sun: 0, z: 5 }, graphs: { a: 1998, b: 2008, claim: 'pause', series: 'temp', vote: 'none' }, agree: { aa: 1980, len: 44, bad: 'none' } };
   function setup(S) {
@@ -586,7 +586,7 @@
   const ASK = {
     icecore: { scene: S => (S.p.core === 'domec' ? 'Dome C, Antarctica: ice 3.2 km deep' : 'Law Dome, Antarctica: 2,000 years of snow') + ', cut open to show the drill', look: 'every bubble is a sample of the air of its day · pull the gold ring to lower the drill',
       q: S => 'This ice holds air sealed up over the last ' + (S.p.core === 'domec' ? '800,000' : '2,000') + ' years. Before factories, did the air ever hold more CO₂ than today?', o: [['more', 'Yes, at times'], ['same', 'About the same'], ['less', 'No, always less']], answer: S => { const r = oldAir(S.p) / 424.6; return r > 1.03 ? 'more' : r > .97 ? 'same' : 'less'; },
-      task: S => 'stop the drill at three depths, at least ' + T7(S) + ' m apart, and read the CO₂ meter', see: (S, m) => { const d = S.p.depth, R = iceRead(S.p); if (!R.open && window.A3.ask.still(S, m, d) && (m.v || (m.v = [])).every(x => Math.abs(x - d) >= T7(S))) m.v.push(d); const n = (m.v || []).length; return n >= 3 || n + ' of 3 depths read. At ' + thou(d) + ' m: ' + R.co2.toFixed(0) + ' ppm'; },
+      task: S => 'stop the drill at three depths, at least ' + T7(S) + ' m apart, and read the CO₂ meter', see: (S, m) => { const R = iceRead(S.p), d = Math.round(R.z); if (!R.open && window.A3.ask.still(S, m, d) && (m.v || (m.v = [])).every(x => Math.abs(x - d) >= T7(S))) m.v.push(d); const n = (m.v || []).length; return n >= 3 || n + ' of 3 depths read. At ' + thou(d) + ' m: ' + R.co2.toFixed(0) + ' ppm'; },
       why: S => 'The old air peaked near ' + oldAir(S.p).toFixed(0) + ' ppm. Today it holds 425.' },
     rings: { scene: S => S.p.archive === 'tree' ? 'A slice of pine: one ring for every summer since 1780' : 'A slab of coral on a light box: one pair of bands for every year', look: 'slide the microscope along the slab',
       q: S => S.p.archive === 'coral' ? 'This coral grew one band a year. Did its newest ten bands grow in warmer water than the bands of the 1980s?' : 'In 1816 a volcano’s haze dimmed the Sun. How wide a ring did ' + (S.p.trees > 1 ? 'these pines' : 'this pine') + ' ' + SITES[S.p.site].name + ' grow that summer?',

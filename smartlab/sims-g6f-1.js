@@ -450,7 +450,7 @@
   ];
   const is = v => S => S.p.setup === v;
   const BASE = {
-    setup: 'budget', pre: 0, guess: 'none', pace: 1,
+    setup: 'budget', pre: 0, pace: 1,
     S0: 1361, cloud: 67, ice: 6, land: 'today', co2: 280, air: 'today', wv: true, mix: 70,
     gas: 'CO2', lp: 0, len: 1.2, src: 100, win: 'salt', land2: 'amount',
     src2: 'lamp', dist: 0.3, watts: 150, gasA: 'air', lidA: true, wallA: 'glass', gasB: 'co2', lidB: true, wallB: 'glass', irView: false,
@@ -458,8 +458,8 @@
     fossil: true, cement: true, farming: true, clearing: true, haze: true, other: true, sunF: true, volcano: true, wobble: true, ecs: 3, aer: 1.1, gamma: 0.73, seed: 1,
     kick: 'volcano', aod: 0.15, tsi: 1.0, gtc: 1000, rate: 10, years: 100, orb: 1, slow: false, ecsK: 3
   };
-  const SETUP_DEFAULTS = { budget: { pace: 1 }, tyndall: {}, jars: { pace: 30 }, feedback: { pace: 5 }, causes: { pace: 6 }, timescales: {} };
-  function preset(o) { return Object.assign({}, BASE, { guess: 'seen' }, SETUP_DEFAULTS[o.setup || BASE.setup] || {}, o, { pre: 1 }); }
+  const SETUP_DEFAULTS = { budget: { pace: 1 }, tyndall: {}, jars: { pace: 60 }, feedback: { pace: 5 }, causes: { pace: 6 }, timescales: {} };
+  function preset(o) { return Object.assign({}, BASE, SETUP_DEFAULTS[o.setup || BASE.setup] || {}, o, { pre: 1 }); }
   const budgetOpts = p => ({ S0: p.S0, cloud: p.cloud / 100, ice: p.ice / 100, land: p.land, co2: p.co2, air: p.air, wv: !!p.wv, mix: p.mix });
   const tubeOpts = p => ({ gas: p.gas, p: Math.pow(10, p.lp) / 29.92, len: p.len, src: p.src, win: p.win });
   const jarOpts = p => ({ src: p.src2, dist: p.dist, watts: p.watts });
@@ -468,10 +468,12 @@
   const causeOpts = p => ({ fossil: !!p.fossil, cement: !!p.cement, farming: !!p.farming, clearing: !!p.clearing, haze: !!p.haze, other: !!p.other, sun: !!p.sunF, volcano: !!p.volcano, wobble: !!p.wobble, seed: Math.round(p.seed), ecs: p.ecs, gamma: p.gamma, aer: p.aer });
   const kickOpts = p => ({ kick: p.kick, aod: p.aod, tsi: p.tsi, gtc: p.gtc, rate: p.rate, years: Math.round(p.years), orb: p.orb, slow: !!p.slow, ecs: p.ecsK });
   const T_CAUSE0 = 1850, T_CAUSE1 = 2023;
+  /* what a set-up opens on when the student walks in by its tab: a state its question can start from */
+  const ENTER = { budget: { co2: 280, air: 'today' }, tyndall: { gas: 'N2', win: 'salt' }, jars: { pace: 60 }, feedback: { sun: 100, iceFb: true, fco2: 280, start: 'today' }, causes: {}, timescales: { kick: 'volcano' } };
   function setup(S) {
     const p = S.p, first = S._lastSetup === undefined;
     if (first ? p.setup !== BASE.setup : (!p.pre && S._lastSetup !== p.setup)) Object.assign(p, SETUP_DEFAULTS[p.setup] || {});
-    if (p._su && p._su !== p.setup && !p.pre) p.guess = 'none'; p._su = p.setup; p.pre = 0; S._lastSetup = p.setup;
+    if (p._su && p._su !== p.setup && !p.pre) Object.assign(p, ENTER[p.setup]); p._su = p.setup; p.pre = 0; S._lastSetup = p.setup;
     S.t = 0; S.ts = 0; S.hist = []; S._lastRec = -1; S.anim = 0;
     if (p.setup === 'budget') { S.B = { T: BUD.T0, t: 0 }; S.Teq = budgetEq(budgetOpts(p)); record(S, true); }
     if (p.setup === 'tyndall') { S.tube = thermopile(tubeOpts(p)); S.needle = 0; }
@@ -495,7 +497,7 @@
   }
   function step(S, dt) {
     const p = S.p, pace = +p.pace || 1;
-    S.t += dt; S.anim += dt; S.ta = S.anim; if (p.guess === 'none') return;                // the clock waits for a prediction
+    S.t += dt; S.anim += dt; S.ta = S.anim;
     if (p.setup === 'budget') { if (S.B.t < 60) { budgetStep(S.B, budgetOpts(p), Math.min(dt * pace, 0.5)); record(S); } }
     else if (p.setup === 'tyndall') { const want = S.tube.deflect; S.needle += (want - S.needle) * (1 - Math.exp(-dt / 0.6)); S.ts += dt; }
     else if (p.setup === 'jars') { if (S.JA.t < 3600) { const h = Math.min(dt * pace, 60); jarStep(S.JA, jarOpts(p), sideA(p), h); jarStep(S.JB, jarOpts(p), sideB(p), h); record(S); } }
@@ -509,7 +511,7 @@
      ============================================================ */
   const cdeg = K => (K - 273.15).toFixed(1) + ' °C', PI = Math.PI, UP = [PI / 2, 0, 0], BG = '#141A24', lerp = (a, b, t) => a + (b - a) * t;
   const smooth = (a, b, x) => { const u = clamp((x - a) / (b - a), 0, 1); return u * u * (3 - 2 * u); }, h01 = (i, j) => { const s = Math.sin(i * 12.9898 + j * 78.233) * 43758.5453; return s - Math.floor(s); };
-  const sg = (v, d) => (v >= 0 ? '+' : '−') + Math.abs(v).toFixed(d);
+  const sg = (v, d) => (Math.abs(v) < .5 * Math.pow(10, -d) ? '' : v > 0 ? '+' : '−') + Math.abs(v).toFixed(d);
   const hdr = g => ({ avoid: [{ x: 0, y: 0, w: g.w, h: kit().HDR }, { x: 0, y: kit().HDR, w: Math.min(g.w, 470), h: 40 }] });
   function causeAt(S) {                                        // the year's own numbers, interpolated
     const R = S.run, y = S.year, i = clamp(Math.floor(y - 1750), 0, R.rows.length - 1), j = Math.min(R.rows.length - 1, i + 1), u = y - Math.floor(y);
@@ -576,7 +578,7 @@
 
   /* ---------- two jars ---------- */
   function drawJars(S, g) {
-    const p = S.p, K0 = kit(), G = window.GL3, X = [-.155, .155], R = .065, H = .24, zl = p.dist, ir = p.irView && p.guess !== 'none' ? { lo: 18, hi: 62, room: 20 } : null;
+    const p = S.p, K0 = kit(), G = window.GL3, X = [-.155, .155], R = .065, H = .24, zl = p.dist, ir = p.irView && !window.A3.ask.held(S) ? { lo: 18, hi: 62, room: 20 } : null;
     const sc = G.scene(S, 'jars', K => {
       const A = window.A3; K.lab({ w: 1.5, d: .8, room: .8 }); K.box([.60, .24, .012], 'wood', { at: [0, 0, .006], m: { color: '#8A6A4A' } });
       const J = X.map(x => { const q = K.group({ at: [x, 0, .012] }), j = K.jar(R, H, { in: q, t: .003 }); const cd = K.cyl(R * .82, .003, 'matt', { in: q, at: [0, 0, .010], m: { color: '#0E0F12' } }), lid = K.group({ in: q }); K.cyl(R + .008, .010, 'glass', { in: lid, at: [0, 0, H + .001], order: 6, m: { opacity: .22, color: '#CFE8EA' } }); K.cyl(.010, .016, 'glass', { in: lid, at: [0, 0, H + .010], order: 6, m: { opacity: .4 } }); const th = K.thermometer(.17, { in: q, at: [R * .45, .01, .045], dir: [.10, 0, 1] }); const gas = K.cyl(R * .94, H * .94, 'liquid', { in: q, at: [0, 0, .008], bevel: 0, order: 2, m: { opacity: .05, side: K.T.FrontSide } }), pf = K.puffs(18, { in: q, at: [0, 0, .02], spread: R * .5, rise: H * 1.5, size: .035, alpha: .30, life: 2.6, color: '#FF9A5A' }), salt = K.lathe([[R + .0035, .02], [R + .0035, H * .97]], 'ice', { in: q, order: 5, m: { opacity: .16, color: '#FFE9E4' } }); const mol = K.swarm(90, .0024, 'glow', { in: q, seg: 8, cast: false }); return { q, j, cd, lid, th, gas, pf, salt, mol }; });
@@ -585,7 +587,7 @@
       return s => { const q = s.p, side = [sideA(q), sideB(q)], JJ = [s.JA, s.JB]; J.forEach((o, i) => { const d = side[i], T = JJ[i]; o.lid.visible = d.lid; o.salt.visible = d.wall === 'salt'; o.th.read(T.a - 273.15, 0, 90); o.cd.userData.temp = T.b - 273.15; o.j.userData.temp = T.w - 273.15; o.gas.material.color.set(d.gas === 'co2' ? '#C9A24A' : d.gas === 'humid' ? '#6FB6E6' : '#DCE8F2'); o.gas.material.opacity = d.gas === 'air' ? .03 : .10; o.pf.emit = clamp((T.a - 293) / 12, 0, 1) * (d.lid ? .5 : 1); o.pf.children.forEach(c => { c.material.rotation = 0; }); o.pf.step(s.anim); if (d.lid) o.pf.scale.set(1, 1, .58); else o.pf.scale.set(1, 1, 1); for (let k = 0; k < 90; k++) { const a = h01(k, i + 1) * TAU + s.anim * .3 * (k % 2 ? 1 : -1), r = Math.sqrt(h01(k, i + 3)) * R * .85; o.mol.at(k, Math.cos(a) * r, Math.sin(a) * r, .02 + ((h01(k, i + 5) + s.anim * .04) % 1) * H * .88); o.mol.tint(k, d.gas === 'co2' ? (k % 3 ? '#FFCF6A' : '#FFFFFF') : d.gas === 'humid' && k % 4 === 0 ? '#6FC4FF' : '#C9D6E2'); } o.mol.done(d.gas === 'co2' ? 90 : 60); mt[i].show((T.a - 273.15).toFixed(1), '°C', i ? '#FFD66B' : '#7CF0B0'); }); const on = q.src2 === 'lamp'; lp.visible = q.src2 !== 'sun'; lp.lift(q.dist + .03); lp.power(on ? clamp(q.watts / 200, .15, 1) : 0); bm.visible = on; bm.position.z = q.dist + .03; bm.scale.z = q.dist / .45; bm.material.opacity = .05 + .10 * q.watts / 250; sk.intensity = q.src2 === 'sun' ? 1.6 : on ? .25 * q.watts / 150 : .02; };
     }, { focus: [0, 0, .15], radius: .62, frame: [[-.33, -.23, 0], [.33, .16, .52]], view: { theta: -PI / 2, phi: .22 } });
     G.draw(g, S, sc, { ir, bg: ir ? '#0B0524' : BG }); if (p.src2 === 'lamp') { S._pole = [[0, .02, .30], [0, .02, .80], .3, .8]; G.handle(g, S, [0, .02, zl + .03], 'lamp'); } const d = x => (x.gas === 'co2' ? 'CO₂' : x.gas === 'humid' ? 'humid air' : 'air') + (x.lid ? ', lid on' : ', open top');
-    G.labels(g, S, [{ key: 2, at: [X[0] - R, 0, .17], text: 'A: ' + d(sideA(p)), sub: p.wallA === 'salt' ? 'walls of rock salt' : null, side: 'l', colour: '#A9F0C8' }, { key: 1, at: [X[1] + R, 0, .17], text: 'B: ' + d(sideB(p)), sub: p.wallB === 'salt' ? 'walls of rock salt' : null, side: 'r', colour: '#FFE08A' }, { at: [X[1] + .05, -.02, .026], text: 'black card', sub: (S.JB.b - 273.15).toFixed(0) + ' °C', side: 'r' }], hdr(g)); head(g, S);
+    G.labels(g, S, [{ key: 2, at: [X[0] - R, 0, .17], text: 'A: ' + d(sideA(p)), sub: p.wallA === 'salt' ? 'walls of rock salt' : null, side: 'l', colour: '#A9F0C8' }, { key: 1, at: [X[1] + R, 0, .17], text: 'B: ' + d(sideB(p)), sub: p.wallB === 'salt' ? 'walls of rock salt' : null, side: 'r', colour: '#9CC2FF' }, { at: [X[1] + .05, -.02, .026], text: 'black card', sub: (S.JB.b - 273.15).toFixed(0) + ' °C', side: 'r' }], hdr(g)); head(g, S);
   }
 
   /* ---------- the planet in bands ---------- */
@@ -642,13 +644,42 @@
   }
 
   const DRAW = { budget: drawBudget, tyndall: drawTyndall, jars: drawJars, feedback: drawFeedback, causes: drawCauses, timescales: drawTimescales };
+  /* predict, test, find: the engine asks above the stage; the answer is worked out from the settings, never written in */
+  const memoA = {}, once1 = (k, f) => memoA[k] == null ? (memoA[k] = f()) : memoA[k];
+  const outNow = (p, co2) => { const f = fluxes(Object.assign(budgetOpts(p), { co2 }), budgetEq(Object.assign(budgetOpts(p), { co2: 280 }))); return f.olr; };
+  const stops = (p, gas) => { const o = Object.assign(tubeOpts(p), { gas }); return thermopile(o).deflect; };      // what the needle of the pile can show
+  const jar20 = p => once1('j' + JSON.stringify([jarOpts(p), sideA(p), sideB(p)]), () => { const A = jarStart(), B = jarStart(); for (let i = 0; i < 60; i++) { jarStep(A, jarOpts(p), sideA(p), 20); jarStep(B, jarOpts(p), sideB(p), 20); } return [A.a - 273.15 - JAR.room, B.a - 273.15 - JAR.room]; });
+  const DIM = 90, dimmed = (p, ice) => once1('d' + JSON.stringify([fbOpts(p), ice]), () => { const o = Object.assign(fbOpts(p), { sun: DIM, ice }), b = ebmBase(o.transport), T = Float64Array.from(ebmBase(true).T); for (let y = 0; y < 40; y++) ebmStep(T, o, b, 1); return meanOf(T) - b.mean; });
+  const HUMAN = ['fossil', 'cement', 'farming', 'clearing', 'haze', 'other'], lastTen = p => once1('c' + JSON.stringify([p.sunF, p.volcano, p.wobble, p.seed, p.ecs, p.gamma]), () => { const o = causeOpts(p); HUMAN.forEach(k => { o[k] = false; }); const R = causesRun(o), m = (a, b) => { let s = 0; for (let y = a; y <= b; y++) s += R.T[y - 1750]; return s / (b - a + 1); }; return m(2014, 2023) - m(1950, 1960); });
+  const kickOf = p => once1('k' + JSON.stringify(kickOpts(p)), () => kickRun(kickOpts(p))), fades = p => p.kick === 'volcano' || p.kick === 'pulse' || p.kick === 'steady' && p.years <= 100, left100 = p => Math.abs(kickAt(kickOf(p), 100)[1] / kickOf(p).peak);
+  const jarSay = (g, lid) => (g === 'air' ? 'air' : GASES[g] ? GASES[g].name : g === 'co2' ? 'CO₂' : g) + (lid ? '' : ' and no lid');
   const ASK = {
-    budget: { q: 'The climate system is in balance. Double the CO₂ from 280 to 560 ppm. What happens first?', o: ['Less heat gets out', 'More sunlight comes in', 'Nothing'], right: 0, task: 'pull the CO₂ ring up past 560 ppm and compare the two heat meters', see: S => S.p.co2 >= 540 || Math.round(S.p.co2) + ' ppm' },
-    tyndall: { q: 'Air is nitrogen and oxygen, with a little CO₂. Which one stops radiant heat?', o: ['Nitrogen', 'Oxygen', 'CO₂'], right: 2, task: 'put nitrogen, oxygen and CO₂ in the tube, one after another', begin: S => { S.p.gas = 'N2'; }, see: (S, m) => { if (['N2', 'O2', 'CO2'].includes(S.p.gas)) window.A3.ask.seen(m, S.p.gas); const n = (m.v || []).length; return n >= 3 || n + ' of 3 gases tried'; } },
-    jars: { q: 'Two closed jars, air in A and CO₂ in B, under one lamp. After 20 minutes…', o: ['B is far hotter', 'They are nearly the same', 'A is hotter'], right: 1, task: 'let the lamp shine for 20 minutes and read both meters', see: S => S.JA.t >= 1200 || (S.JA.t / 60).toFixed(0) + ' of 20 minutes' },
-    feedback: { q: 'If the Sun dims a little, ice spreads. What does the new ice do to the cooling?', o: ['Makes it stronger', 'Makes it weaker', 'Nothing'], right: 0, task: 'pull the Sun down to 88 % and watch the ice line', see: (S, m) => { if (S.p.sun <= 90) m.a = m.a || S.year; return m.a != null && S.p.sun <= 90 && S.year > 40 || 'Sun at ' + S.p.sun.toFixed(0) + ' %'; } },
-    causes: { q: 'Could the Sun and volcanoes alone have caused the warming since 1950?', o: ['Yes', 'No'], right: 1, task: 'switch off the human causes, then run the years to 2023', see: S => { const n = ['fossil', 'cement', 'farming', 'clearing', 'haze', 'other'].filter(k => !S.p[k]).length; return n >= 5 && S.year >= 2015 || n + ' of 6 human causes off · ' + Math.floor(S.year); } },
-    timescales: { q: 'A great eruption cools the world. How long until the cooling is almost gone?', o: ['A few years', 'About a century', 'Ten thousand years'], right: 0, task: 'move the ring from one month to a hundred years', see: S => S.logt >= 2 || ago(S.tk) }
+    budget: { scene: 'The Earth in space: sunlight comes in, heat goes out', look: 'the ring sets the CO₂ in the air',
+      q: 'At 280 ppm of CO₂ the planet is in balance: as much energy leaves as arrives. Double the CO₂ to 560 ppm. What happens at first to the heat leaving for space?', o: [['less', 'Less gets out'], ['same', 'No change'], ['more', 'More gets out']], answer: S => { const d = outNow(S.p, 560) - outNow(S.p, 280); return d < -.2 ? 'less' : d > .2 ? 'more' : 'same'; }, about: S => [S.p.air, S.p.wv].join(),
+      task: 'pull the CO₂ ring to 560 ppm, then watch the two heat meters for ten years', see: S => { const p = S.p, f = fluxes(budgetOpts(p), S.B.T); return p.co2 >= 540 && S.B.t >= 10 || Math.round(p.co2) + ' ppm, year ' + S.B.t.toFixed(0) + ': ' + (Math.abs(f.N) < .1 ? 'as much leaves as arrives' : Math.abs(f.N).toFixed(1) + ' W/m² ' + (f.N > 0 ? 'more arrives than leaves' : 'more leaves than arrives')); },
+      why: S => { const a = budgetEq(Object.assign(budgetOpts(S.p), { co2: 280 })), b = budgetEq(Object.assign(budgetOpts(S.p), { co2: 560 })); return Math.abs(b - a) < .05 ? 'With no heat-trapping air, nothing holds the heat back.' : 'The surface then warmed by ' + (b - a).toFixed(1) + ' °C, until as much left as arrived again. ' + (S.p.wv ? 'Melting ice, left out here, would add to that.' : 'Melting ice and extra water vapour, left out here, would add to that.'); } },
+    tyndall: { scene: 'John Tyndall’s bench of 1861: heat rays cross a brass tube of gas', look: 'a cube of hot water on one side, a heat meter on the other',
+      q: 'The air is nitrogen and oxygen, with a tiny share of CO₂. Fill the tube with each in turn. Which will stop some of the heat rays?', o: [['N2', 'Nitrogen'], ['O2', 'Oxygen'], ['CO2', 'CO₂'], ['none', 'None of them']], answer: S => { const v = ['N2', 'O2', 'CO2'].map(k => [k, stops(S.p, k)]).sort((a, b) => b[1] - a[1])[0]; return v[1] > .05 ? v[0] : 'none'; }, about: S => S.p.win,
+      task: 'put nitrogen, oxygen and CO₂ in the tube, one after another', see: (S, m) => { const k = S.p.gas; if (['N2', 'O2', 'CO2'].includes(k) && window.A3.ask.still(S, m, k)) window.A3.ask.seen(m, k); const n = (m.v || []).length; return n >= 3 || n + ' of 3 gases tried. ' + GASES[k].name.replace(/^./, c => c.toUpperCase()) + ' stops ' + (S.tube.frac * 100).toFixed(1) + ' % of the heat'; },
+      why: S => stops(S.p, 'CO2') > .05 ? 'Nitrogen and oxygen, 99 % of the air, let the heat straight through. Even a little CO₂ stops some.' : 'Something else in the way stops the heat before the gas can: look at the windows of the tube.' },
+    jars: { scene: S => 'Two jars ' + ({ sun: 'in full sunlight', lamp: 'under one lamp', off: 'with the lamp off' })[S.p.src2] + ', a thermometer in each', look: 'a favourite classroom demonstration: does it show what people say it shows?',
+      q: S => { const a = sideA(S.p), b = sideB(S.p); return 'Jar A holds ' + jarSay(a.gas, a.lid) + '. Jar B holds ' + jarSay(b.gas, b.lid) + (a.wall === b.wall ? '.' : ', and its walls let heat rays out.') + ' After 20 minutes, which has warmed more?'; }, o: [['a', 'Jar A, by a lot'], ['b', 'Jar B, by a lot'], ['same', 'Nearly the same']], answer: S => { const [a, b] = jar20(S.p), hi = Math.max(a, b); return hi < .3 || Math.abs(a - b) < .3 * hi ? 'same' : a > b ? 'a' : 'b'; }, about: S => [S.p.src2, S.p.wallA].join(),
+      task: 'watch both thermometers for 20 minutes', see: S => S.JA.t >= 1200 || 'Minute ' + (S.JA.t / 60).toFixed(0) + ': A ' + sg(S.JA.a - 273.15 - JAR.room, 1) + ' °C, B ' + sg(S.JB.a - 273.15 - JAR.room, 1) + ' °C',
+      why: S => { const [a, b] = jar20(S.p); return 'A warmed ' + a.toFixed(1) + ' °C and B ' + b.toFixed(1) + ' °C. ' + (Math.max(a, b) < .3 ? 'With no light, neither warms.' : S.p.lidA !== S.p.lidB ? 'A lid stops the warm air from rising away. That matters far more than the gas.' : 'Both jars warm because the glass keeps the warm air in. Take a lid off and see which matters more.'); } },
+    feedback: { scene: 'A planet with ice at its poles, and a Sun you can dim', look: 'white: ice · the dark ground and sea soak up more sunlight than ice does',
+      q: 'Dim the Sun by 10 % and the planet cools, so ice spreads. What does the new ice do to the cooling?', o: [['more', 'Makes it stronger'], ['less', 'Makes it weaker'], ['none', 'Nothing']], answer: S => { const a = -dimmed(S.p, true), b = -dimmed(S.p, false); return a > b * 1.05 ? 'more' : a < b * .95 ? 'less' : 'none'; }, about: S => [S.p.wvFb, S.p.cloudFb, S.p.transport, S.p.fco2].join(),
+      task: 'dim the Sun to ' + DIM + ' % for 40 years. Then switch the ice feedback off and watch again', see: (S, m) => { const p = S.p, ok = Math.abs(p.sun - DIM) <= 1, d = meanOf(S.Tlat) - S.base.mean; if (ok && S.year >= 40) m[p.iceFb ? 'a' : 'b'] = d; const v = x => sg(x, 0) + ' °C'; return m.a != null && m.b != null || (!ok ? 'Sun at ' + p.sun.toFixed(0) + ' %. Dim it to ' + DIM + ' %' : m.a != null && p.iceFb ? 'With ice spreading: ' + v(m.a) + '. Now switch the ice feedback off' : (p.iceFb ? 'Ice free to spread' : 'Ice held in place') + ', year ' + S.year.toFixed(0) + ' of 40: ' + v(d)); },
+      why: S => 'In 40 years it cooled ' + Math.abs(dimmed(S.p, true)).toFixed(0) + ' °C with the ice free to spread, and ' + Math.abs(dimmed(S.p, false)).toFixed(0) + ' °C with it held. White ice throws sunlight back, so more ice means more cooling. That is a feedback.' },
+    causes: { scene: 'The world since 1850, and everything that pushed on its temperature', look: 'each cause has a switch · the three meters: CO₂, the model, the thermometers',
+      q: 'Suppose people had burned nothing and cleared nothing. Would the Sun and volcanoes alone have warmed the world since 1950?', o: [['yes', 'Yes, just as much'], ['some', 'Yes, but far less'], ['no', 'No, hardly at all']], answer: S => { const v = lastTen(S.p); return v > .7 ? 'yes' : v > .25 ? 'some' : 'no'; }, about: S => [S.p.sunF, S.p.volcano, S.p.wobble, S.p.seed, S.p.ecs, S.p.gamma].join(),
+      task: 'switch off all six human causes, then let the years run to 2023', see: S => { const n = HUMAN.filter(k => !S.p[k]).length; return n === 6 && S.year >= 2022.5 || (n < 6 ? n + ' of 6 human causes switched off' : Math.floor(S.year) + ': model ' + sg(causeAt(S).T, 2) + ' °C, measured ' + sg(lerpT(HADCRUT, S.year), 2) + ' °C'); },
+      why: S => 'Without people the model changes by ' + sg(lastTen(S.p), 1) + ' °C since the 1950s. The thermometers rose by about ' + (lerpT(HADCRUT, 2018) - lerpT(HADCRUT, 1955)).toFixed(1) + ' °C. Switch the causes back on one by one: which closes the gap?' },
+    timescales: { scene: S => KICK_NAME[S.p.kick] + ', followed for ' + (S.p.kick === 'orbit' ? '100,000' : '10,000') + ' years', look: 'each step along the ruler is ten times longer than the last',
+      q: S => fades(S.p) ? ({ volcano: 'A great eruption throws up a veil that cools the world', pulse: 'People release ' + Math.round(S.p.gtc).toLocaleString('en-US') + ' billion tonnes of carbon as CO₂ all at once, and the world warms', steady: 'People release CO₂ for ' + Math.round(S.p.years) + ' years, then stop' })[S.p.kick] + '. A hundred years ' + (S.p.kick === 'steady' ? 'after they began' : 'later') + ', how much of the biggest change is left?' : ({ sun: 'The Sun brightens and dims a little every 11 years', orbit: 'The tilt of the Earth’s orbit slowly changes the sunlight', steady: 'People release CO₂ for ' + Math.round(S.p.years) + ' years, then stop' })[S.p.kick] + '. When is the effect on temperature biggest?',
+      o: S => fades(S.p) ? [['none', 'Almost none'], ['half', 'About half'], ['most', 'Most of it']] : [['years', 'After some years'], ['cent', 'After centuries'], ['thou', 'After thousands of years']],
+      answer: S => { if (fades(S.p)) { const f = left100(S.p); return f < .15 ? 'none' : f < .65 ? 'half' : 'most'; } const t = kickOf(S.p).peakT; return t < 60 ? 'years' : t < 1500 ? 'cent' : 'thou'; }, about: S => [S.p.slow, S.p.ecsK, S.p.aod].join(),
+      task: S => 'let the ring run along the ruler ' + (fades(S.p) ? 'past 100 years' : 'until the change is biggest'), see: S => S.tk >= (fades(S.p) ? 100 : Math.min(9000, kickOf(S.p).peakT * 1.02)) || 'After ' + ago(S.tk) + ': ' + sg(kickAt(S.kick, S.tk)[1], 2) + ' °C',
+      why: S => { const R = kickOf(S.p), pk = 'It was biggest after ' + ago(R.peakT) + ': ' + sg(R.peak, 2) + ' °C. '; return pk + (fades(S.p) ? 'After 100 years ' + Math.round(left100(S.p) * 100) + ' % of that is left. ' : '') + ({ volcano: 'The droplets fall out of the air in about two years.', pulse: 'CO₂ stays in the air for centuries, so the warmth stays too.', steady: 'The warmth outlasts the burning by centuries.', sun: 'The Sun’s swing is small and soon turns back.', orbit: 'So slow a change gives even the deep ocean time to follow.' })[S.p.kick]; } }
   };
   function drawStage(S, g) { window.A3.ask.stage(S, g, ASK, () => DRAW[S.p.setup](S, g)); }
   const interpT = (K, y) => lerpT(K, y);
@@ -664,7 +695,7 @@
       const o = budgetOpts(p), f = fluxes(o, S.B.T);
       return ['Sunlight in ' + f.asr.toFixed(0) + ', heat out ' + f.olr.toFixed(0) + ' W/m² — the surface at ' + cdeg(S.B.T),
         'year ' + S.B.t.toFixed(1) + ' · settles at ' + cdeg(S.Teq) + ' · ' + (o.air === 'none' ? 'no heat-trapping gases' : Math.round(p.co2) + ' ppm CO₂') + ' · clouds ' + p.cloud.toFixed(0) + ' % · ice ' + p.ice.toFixed(0) + ' %',
-        Math.abs(f.N) < 0.05 ? 'balanced: as much energy leaves as arrives' : f.N > 0 ? 'more arrives than leaves: the planet warms until it glows enough' : 'more leaves than arrives: the planet cools'];
+        Math.abs(f.N) < 0.5 ? 'balanced: as much energy leaves as arrives' : f.N > 0 ? 'more arrives than leaves: the planet warms until it glows enough' : 'more leaves than arrives: the planet cools'];
     }
     if (p.setup === 'tyndall') {
       const T = S.tube, g = GASES[p.gas];
@@ -691,7 +722,7 @@
         ACTS.filter(k => !causeOpts(p)[k]).length ? 'switched off: ' + ACTS.filter(k => !causeOpts(p)[k]).map(k => ACT_NAME[k]).join(', ') : 'every human and natural cause on'];
     }
     const R = S.kick, now = kickAt(R, S.tk);
-    return [KICK_NAME[p.kick] + ': ' + (now[1] >= 0 ? '+' : '') + now[1].toFixed(2) + ' °C after ' + ago(S.tk),
+    return [KICK_NAME[p.kick] + ': ' + sg(now[1], 2) + ' °C after ' + ago(S.tk),
       'biggest ' + (R.peak >= 0 ? '+' : '') + R.peak.toFixed(2) + ' °C at ' + ago(R.peakT) + ' · climate sensitivity ' + p.ecsK.toFixed(1) + ' °C',
       p.kick === 'pulse' || p.kick === 'steady' ? 'the ocean takes centuries to warm through; the CO₂ stays far longer' : p.kick === 'volcano' ? 'a veil that falls out within two years: the cooling goes with it' : p.kick === 'sun' ? 'eleven years up and down: the ocean averages most of it away' : 'tens of thousands of years: slow enough for the deep ocean to keep up'];
   }
@@ -939,7 +970,15 @@
   /* ============================================================
      REGISTRATION
      ============================================================ */
-  const held = S => S.p.guess === 'none', hush = (S, list) => held(S) ? list.map(q => ({ label: q.label, value: '?' })) : list, lock = groups => groups.map((q, i) => i ? Object.assign({}, q, { when: S => !held(S) && (!q.when || q.when(S)) }) : q);
+  const PLAIN = {
+    budget: 'The Earth is in balance when as much energy leaves as arrives. Heat-trapping gases slow the heat on its way out. More comes in than goes out, so the surface warms until the two match again.',
+    tyndall: 'Some gases let heat rays straight through, and some catch them. Nitrogen and oxygen let them through. CO₂, water vapour and methane catch some, and pass part of the heat back down.',
+    jars: 'A closed jar gets warm mostly because its warm air cannot rise away. The Earth has no lid. It stays warm because gases in the air catch heat rays. The word “greenhouse” is only a nickname.',
+    feedback: 'A feedback is a change that feeds itself. Cooling makes ice, white ice sends sunlight back, and that makes more cooling. It works the other way too: less ice, more warming.',
+    causes: 'Many things push on the climate at once. A model lets you switch each one off and see what would have happened. The match with the measurements tells you which ones mattered.',
+    timescales: 'Some pushes are short: volcanic haze falls out in two years. Some are long: CO₂ stays in the air for centuries. The longer a push lasts, the deeper its warmth gets into the ocean.'
+  };
+  const held = S => window.A3.ask.held(S), hush = (S, list) => window.A3.ask.hush(S, list), idea = S => ['ask', 'run'].includes(window.A3.ask.state(S)) ? 'First predict and test. The idea appears here with your result.' : PLAIN[S.p.setup];      // the numbers appear with the prediction, the explanation with the result
   const R_ = true, PACE = (opts) => ({ key: 'pace', type: 'select', label: 'Time-lapse', restructure: false, options: opts });
   L.register({
     id: 'g6f-energy-balance',
@@ -952,12 +991,13 @@
     is3D: true,
     autoplay: true,
     bloom: false,
-    stageHint: 'Drag the gold rings · drag to look around',
+    stageHint: S => 'Drag to look around · pull the gold ring: ' + ({ budget: 'the CO₂', tyndall: 'the gas, or the tube’s length', jars: 'the lamp', feedback: 'the Sun', causes: 'the year', timescales: 'the time' })[S.p.setup],
     lede: 'Why is the Earth the temperature it is, and what can change it? Balance the planet’s books: <b>sunlight in</b>, sunlight reflected by each part of the climate system, <b>heat radiated to space</b>. ' +
       'Put gases in <b>Tyndall’s tube</b> of 1859 and find which ones stop heat. Test the classroom <b>jar demonstration</b> against Wood’s experiment of 1909. ' +
       'Melt ice and add water vapour on a planet in latitude bands to see <b>feedbacks</b> — and tip it into a snowball. Then run the world from 1850 with every recorded cause, human and natural, and switch them off one at a time. Last, follow an eruption, the Sun’s cycle and a pulse of CO₂ for ten thousand years.',
 
-    params: Object.assign({}, BASE),
+    predict: window.A3 ? window.A3.ask.predict(ASK) : {}, plain: idea,
+    params: Object.assign({}, BASE, ENTER.budget),
     presets: [
       { name: 'Today’s planet before industry', params: preset({}) },
       { name: 'No heat-trapping gases: an icy −18 °C', params: preset({ air: 'none' }) },
@@ -989,10 +1029,9 @@
       { name: 'The tilt cycle, with ice sheets and CO₂', params: preset({ setup: 'timescales', kick: 'orbit', orb: 1.5, slow: true }) }
     ],
 
-    controls: lock([
+    controls: [
       { group: 'Set-up', items: [
-        { key: 'setup', type: 'select', label: 'Experiment', restructure: true, rebuild: true, options: SETUPS },
-        { key: 'guess', type: 'select', rebuild: true, label: 'Your prediction (or tap it on the stage)', options: [{ value: 'none', label: 'Not made yet' }, { value: 'a', label: 'First answer' }, { value: 'b', label: 'Second answer' }, { value: 'c', label: 'Third answer' }, { value: 'seen', label: 'Skip: show me' }] } ] },
+        { key: 'setup', type: 'select', label: 'Experiment', restructure: true, rebuild: true, options: SETUPS } ] },
       { group: 'The Sun and the planet', when: is('budget'), items: [
         { key: 'S0', label: 'Sunlight at the Earth’s distance <i>S</i>₀', min: 500, max: 2700, step: 1, unit: 'W/m²', restructure: R_ },
         { key: 'cloud', label: 'Cloud cover', min: 0, max: 100, step: 1, unit: '%', restructure: R_ },
@@ -1062,7 +1101,7 @@
         { key: 'orb', label: 'Change in sunlight absorbed', min: 0.2, max: 3, step: 0.1, unit: 'W/m²', restructure: R_, when: S => S.p.kick === 'orbit' },
         { key: 'slow', type: 'toggle', label: 'Ice sheets and CO₂ join in', restructure: R_, when: S => S.p.kick === 'orbit' },
         { key: 'ecsK', label: 'Climate sensitivity', min: 1.5, max: 6, step: 0.1, unit: '°C', restructure: R_ } ] }
-    ]),
+    ],
 
     setup, step, drawStage, onPointer, onDrag,
     plots: [
@@ -1071,7 +1110,7 @@
       { title: S => ({ budget: 'In and out against temperature: they cross at the balance', tyndall: S.p.land2 === 'gwp' ? 'How long each gas stays, and how much it warms' : 'Every gas, from a trace to a full tube', jars: 'What decides the jar’s warming', feedback: 'Turn the Sun down, then up: two climates for one Sun', causes: 'What caused the warming of 2010–2019', timescales: 'How long, and how big: changes in the record' })[S.p.setup],
         draw: (S, g) => window.A3.ask.plot(S, g, () => plot2(S, g)) }
     ],
-    readouts: S => hush(S, readouts(S)), equation: S => held(S) ? 'predict first: the numbers appear with your answer' : equation(S), eqNote: S => held(S) ? 'Tap one of the answers on the stage. There is no penalty for a wrong prediction: testing it is the experiment.' : EQ_NOTE(S),
+    readouts: S => hush(S, readouts(S)), equation: S => held(S) ? 'predict first' : equation(S), eqNote: S => held(S) ? '' : EQ_NOTE(S),
 
     problems: [
       { source: 'CAST pattern · a model of energy balance', params: preset({ air: 'none' }),
@@ -1140,5 +1179,5 @@
 
   L.models = L.models || {};
   L.models['g6f-energy-balance'] = { albedoOf, epsOf, fluxes, budgetEq, budgetStep, heatCap, EG0: () => EG0, BUD, GASES, tube, thermopile, gwpOf, spectrum, gasEps, jarStart, jarStep, jarRun, jarRates, lampI, JAR,
-    EBM, EBX, ebmStep, ebmBase, ebmEq, meanOf, iceEdge, hysteresis, ecsOf, historyOf, causesRun, twoLayer, meanYears, irf, aodAt, tsiAt, solarERF, fCO2, fCH4, fN2O, F2X, HADCRUT, VOLCANOES, kickRun, kickAt, kickForcing, EVENTS, PARTS };
+    EBM, EBX, ebmStep, ebmBase, ebmEq, meanOf, iceEdge, hysteresis, ecsOf, historyOf, causesRun, twoLayer, meanYears, irf, aodAt, tsiAt, solarERF, fCO2, fCH4, fN2O, F2X, HADCRUT, VOLCANOES, kickRun, kickAt, kickForcing, EVENTS, PARTS, ASK };
 })(window.InsightLab);

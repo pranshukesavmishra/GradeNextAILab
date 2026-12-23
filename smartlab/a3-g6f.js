@@ -177,12 +177,12 @@
     follow: (S, A) => { const bar = A3.ask.bar(S); if (!S._ans || S._ans.bar !== bar) S._ans = { bar, m: {} }; const N = S._ans; if (!N.done) { const r = A.see(S, N.m); if (r === true) { N.done = 1; if (A.reward) A.reward(S); } else N.got = r || ''; } return !!N.done; },
     seen: (m, v) => { const L = m.v || (m.v = []); if (!L.includes(v)) L.push(v); return L.length; },
     /* a value counts once it has been held still for a moment, not while a ring is being dragged past it */
-    still: (S, m, v) => { if (m.lv !== v) { m.lv = v; m.lt = S.ta; } return S.ta - m.lt > .6; },
+    still: (S, m, v) => { if (m.lv !== v || S.ta < m.lt) { m.lv = v; m.lt = S.ta; } return S.ta - m.lt > .6; },
     stage: (S, g, ASK, drawIt) => {
       const K0 = window.KITMS, G = window.GL3, h0 = K0.header, s0 = G.scene, l0 = G.labels, st = A3.ask.state(S), hold = st === 'ask', test = st === 'run', nar = g.w < 560, A = ASK[S.p.setup]; VEIL = hold;
       if (hold) K0.header = g1 => h0(g1, val(A.scene, S), val(A.look, S) || ''); if (test) K0.header = g1 => h0(g1, (S._ans && S._ans.got) || val(A.scene, S), val(A.look, S) || '');
       G.scene = (S1, key, build, o) => s0(S1, key, K => { veilKit(K); return build(K, S1); }, o);
-      G.labels = (g1, S1, list, o) => { let L = list.filter(Boolean); if (hold) L = L.filter(l => !l.tells).map(l => Object.assign({}, l, { sub: null })); if (nar) L = L.sort((a, b) => (b.key || 0) - (a.key || 0)).slice(0, 3).map(l => Object.assign({}, l, { sub: null })); return l0(g1, S1, L, o); };
+      G.labels = (g1, S1, list, o) => { let L = list.filter(Boolean); if (hold) L = L.filter(l => !l.tells).map(l => Object.assign({}, l, { sub: null })); if (nar) L = L.sort((a, b) => (b.key || 0) - (a.key || 0)).slice(0, 4).map(l => Object.assign({}, l, { sub: null })); return l0(g1, S1, L, o); };
       try { drawIt(); } finally { K0.header = h0; G.scene = s0; G.labels = l0; }
     },
     /* the page around the stage says nothing either */
