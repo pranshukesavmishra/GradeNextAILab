@@ -395,9 +395,9 @@
   function whyStep(S) { if (!S.fill || !S.cells || S.ta - S.fillT < 0.16) return; const l = S.laid || (S.laid = [0]), k = S.cells.findIndex((c, i) => l.indexOf(i) < 0); if (k < 0) { S.fill = false; return; } S.laid = l.concat([k]); S.fillT = S.ta; }
   const whyLeft = S => { const n = whole(S) * whole(S); return n > 1 && !whyRun(S).two.hit && (S.laid || [0]).length < n; };      // empty places still to be filled
   function drawWhy(S, g) {
-    const p = S.p, G = gl(), K0 = kit(), A = art(), R = whyRun(S), v2 = Math.max(p.v2, p.v1), D = clamp(R.two.d, 0.5, 5), Tm = Math.max(R.two.tStop, R.one.tStop, 0.2), W = Math.max(1.3, D + 0.42), Hb = W * 0.31, sx = (W * 0.86) / Tm, sz = Hb * 0.84 / v2, x0 = 0.02, zB = 0.25 + 0.115 * W, yB = 0.44;
+    const p = S.p, G = gl(), K0 = kit(), A = art(), R = whyRun(S), v2 = Math.max(p.v2, p.v1), D = clamp(R.two.d, 0.5, 5), Tm = Math.max(R.two.tStop, R.one.tStop, 0.2), W = Math.max(1.3, D + 0.42), Hb = W * 0.31, sx = (W * 0.86) / Tm, sz = Hb * 0.84 / v2, x0 = 0.02, zB = 0.25 + (g.w < 520 ? 0.17 : 0.115) * W, yB = 0.44;
     const nF = Math.min(60, R.two.strobe.length + R.one.strobe.length);
-    const sc = G.scene(S, ['why', p.v1, v2, p.F].join(), K => {
+    const sc = G.scene(S, ['why', p.v1, v2, p.F, g.w < 520].join(), K => {
       K.lab({ w: Math.max(3.2, W + 1.8), d: 1.6, top: 'laminate', room: 0.85, at: [W / 2 - 0.2, 0.05, 0] });
       const len = 5.1, tr = [Y1, Y2].map(y => A.track(K, len, { at: [0, y, 0.055], every: 20, w: 0.125 }));
       [Y1, Y2].forEach(y => { K.box([0.72, 0.120, 0.014], 'aluminium', { at: [-0.362, y, 0.047] }); A.gate(K, { at: [0, y, 0.105], rot: [0, 0, Math.PI / 2], w: 0.170, up: 0.03, down: 0.090 }); });
@@ -643,7 +643,7 @@
         const key = P.x1.toFixed(3) + '|' + P.x2.toFixed(3); lamp.intensity = q.pair === 'plain' ? 0 : 0.04 * Math.min(1, 0.03 / Math.max(0.01, P.x2 - P.x1)); if (key !== last) { last = key; let n = 0; const F = fieldLines(P.x1, P.x2, q.pair), gap = P.x2 - P.x1; F.forEach(L0 => AZ.forEach(az => { const cy = -Math.cos(az), cz = Math.sin(az); for (let k = 0; k < L0.length - 1 && n < N; k++) { const a = L0[k], b = L0[k + 1], za = MZ + z0 + a[1] * cz; if (za < z0 + 0.004) continue; d.set(b[0] - a[0], (b[1] - a[1]) * cy, (b[1] - a[1]) * cz); const l = d.length(); if (l < 1e-7) continue; qn.setFromUnitVectors(zz, d.multiplyScalar(1 / l)); const w = 0.00045 + 0.0008 * Math.exp(-a[1] / 0.025); seg.at(n++, a[0], a[1] * cy, za, [w, w, l * 1.05], qn); } })); seg.done(n); }
       };
     }, { focus: [0, 0, 0.05], radius: 0.7, env: 0.55, key: 2.3, frame: [[-0.33, -0.07, 0.035], [0.33, 0.13, 0.235]], frameN: [[-0.215, -0.07, 0.030], [0.235, 0.13, 0.30]], view: { theta: -1.53, phi: 0.40 } });
-    const P0 = pairPhase(S), R0 = pairRun(S); if (sc) { const k = P0.ph === 'go' || P0.ph === 'end' ? sm((S.ta - PUSHT - HOLDT) / 1.6) : 0, wd = c => c && R0.moves && p.pair === 'repel' ? 0.185 * k : 0, hw = nw ? 0.215 : 0.265, B = [[-hw - wd(p.open !== 'right'), -0.24, 0.0], [hw + wd(p.open !== 'left'), 0.02, nw ? 0.225 : 0.205]]; sc.o.frame = B; sc.o.frameN = B; sc.o.refit = true; }      // close on the magnets while they are pushed together; the camera draws back to keep the cart that leaves
+    const P0 = pairPhase(S), R0 = pairRun(S); if (sc) { const k = P0.ph === 'go' || P0.ph === 'end' ? sm((S.ta - PUSHT - HOLDT) / 1.6) : 0, wd = c => c && R0.moves && p.pair === 'repel' ? 0.185 * k : 0, hw = nw ? 0.215 : 0.265, B = [[-hw - wd(p.open !== 'right'), -0.24, 0.0], [hw + wd(p.open !== 'left'), 0.02, g.w < 520 ? 0.29 : 0.205]]; sc.o.frame = B; sc.o.frameN = B; sc.o.refit = true; }      // close on the magnets while they are pushed together; the camera draws back to keep the cart that leaves
     G.draw(g, S, sc, { bg: '#16202E' });
     const P = pairPhase(S), R = pairRun(S), L = [], nar = g.w < 640, gap = P.x2 - P.x1, z0 = 0.05, who = { left: 'left', right: 'right', both: 'both' }[p.open], v1 = R.v1, v2 = R.v2;
     if (P.ph === 'push' || P.ph === 'hold' || P.ph === 'end') { S.pushAt = [P.x1 - LC - 0.012, 0, z0 + 0.034]; G.handle(g, S, S.pushAt, 'push'); }
@@ -916,7 +916,7 @@
   L.register({
     id: 'g8b-launcher', grade: 8, unit: '8B', topics: ['B1', 'B2'], subject: 'physics', chapter: 'Energy in Moving Systems',
     name: 'The Energy Launcher — Motion and Stored Energy', exams: ['NGSS MS-PS3-1', 'NGSS MS-PS3-2', 'CAST'], weight: 'Core model', is3D: true, autoplay: true,
-    stageHint: S => is('mass', 'speed', 'curve', 'gravity', 'elastic', 'arrangement', 'tradeoff')(S) ? cap(HINT[S.p.setup]) : 'Drag to look around · scroll to zoom · ' + HINT[S.p.setup],
+    stageHint: S => is('mass', 'speed', 'curve', 'crash', 'gravity', 'elastic', 'arrangement', 'tradeoff')(S) ? cap(HINT[S.p.setup]) : 'Drag to look around · scroll to zoom · ' + HINT[S.p.setup],
     predict: PREDICT, plain: S => PLAIN[S.p.setup],
     lede: 'You cannot see energy, so make it do something you can measure. Throw brass balls into <b>foam</b> and read the tunnels, stop two cars at one <b>foam wall</b>, drop a probe on the <b>Moon</b>, launch a capsule up a <b>glass tower</b>, and find a <b>hill that is not there</b>. Every bench asks one question: how much energy was it, and where was it kept?',
     params: preset({}),
