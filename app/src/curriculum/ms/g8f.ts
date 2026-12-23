@@ -19,6 +19,9 @@ export const LABS_8F: MsLab[] = [
     setups: [
       { value: "formation", label: "How a fossil forms", teaches: ["F2.1"] },
       { value: "order", label: "Dig a cliff, layer by layer", teaches: ["F2.2"] },
+      { value: "transitional", label: "Three fins and a wrist", teaches: ["F2.3"] },
+      { value: "timescale", label: "A walk through deep time", teaches: ["F2.4"] },
+      { value: "analyze", label: "The museum's drawers", teaches: ["F2.5"] },
     ],
   },
 ];

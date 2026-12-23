@@ -252,4 +252,57 @@
   A3.hammer = (K, o) => { const g = K.group(o), L = o.len || .33; K.tube([[0, 0, 0], [0, .002, L * .5], [0, 0, L]], L * .028, 'wood', { in: g, steps: 20, m: { color: '#8A6A42' } });
     const h = K.group({ in: g, at: [0, 0, L] }); K.box([L * .085, L * .075, L * .075], 'steel', { in: h, bevel: L * .008 }); K.box([L * .26, L * .05, L * .05], 'steel', { in: h, at: [-L * .12, 0, 0], bevel: L * .006 });
     K.extrude([[0, -.025], [.17, -.012], [.21, 0], [.17, .012], [0, .025]].map(p => [p[0] * L, p[1] * L]), L * .04, 'steel', { in: h, at: [L * .04, 0, -L * .02], rot: [Math.PI / 2, 0, 0] }); return g; };
+
+  /* ---------------- a fin, or a leg ----------------
+     Built from the bones a published description lists: one upper bone, two below it, then either the
+     rays of a fin or a wrist and digits. The whole limb runs along +x and bends in the x–z plane, so a
+     side view shows it propping or sagging. Lengths are shares of L; the lab says they are estimates.
+     o: { in, at, L, wrist, digits, rays, raysAfter, tone } · .pose(shoulderDeg, elbowDeg, wristDeg) */
+  A3.finLimb = (K, o) => {
+    const T = K.T, g = K.group(o), L = o.L || .25, mat = A3.boneMat(K, o.m), r0 = L * .055;
+    const up = K.group({ in: g }), Lh = L * .34;
+    A3.bone(K, [0, 0, 0], [Lh, 0, 0], { in: up, r: r0, h: 2.0, f: 1.7, k: .5, mat, side: [0, 0, 1] });
+    K.sphere(r0 * 1.5, 'matt', { in: up, at: [0, 0, 0], mat });                                    // the shoulder head
+    const fore = K.group({ in: up, at: [Lh, 0, 0] }), Lf = L * .28, sp = r0 * 1.25;
+    [-1, 1].forEach(q => A3.bone(K, [0, q * sp, 0], [Lf, q * sp * .72, 0], { in: fore, r: r0 * .62, h: 1.8, f: 1.6, k: .35, mat, side: [0, 0, 1] }));
+    const hand = K.group({ in: fore, at: [Lf, 0, 0] });
+    if (o.wrist) { const n = o.digits ? 4 : 3;                                                     // the wrist bones: small blocks in two rows
+      for (let i = 0; i < n; i++) for (let j = 0; j < 2; j++) A3.pebble(K, [L * (.035 + i * .036), (j - .5) * sp * 1.5, 0], [L * .020, L * .016, L * .013], { in: hand, mat, seed: 3 + i * 2 + j });
+    } else { for (let i = 0; i < 2; i++) A3.pebble(K, [L * (.03 + i * .04), (i - .5) * sp, 0], [L * .022, L * .018, L * .014], { in: hand, mat, seed: 7 + i }); }
+    if (o.digits) { const n = o.digits, w = sp * 2.4;                                              // digits: three small bones each, fanned
+      for (let i = 0; i < n; i++) { const a = (i / (n - 1) - .5) * .95, y0 = (i / (n - 1) - .5) * w, x0 = L * .20;
+        for (let j = 0; j < 3; j++) { const x1 = x0 + L * .055 * (1 - j * .18), y1 = y0 + Math.sin(a) * L * .055 * (1 - j * .18);
+          A3.bone(K, [x0, y0, 0], [x1, y1, 0], { in: hand, r: r0 * .30, h: 1.6, f: 1.5, k: .3, mat, side: [0, 0, 1] }); x0 = x1; y0 = y1; } } }
+    if (o.rays) { const n = 22, w = sp * 3.0, ray = K.swarm(n, new T.CylinderGeometry(L * .0055, L * .0032, 1, 5).rotateZ(-Math.PI / 2), 'matt', { in: hand, m: { color: '#E6D9BE', roughness: .7 } });
+      const q = new T.Quaternion(), zz = new T.Vector3(0, 0, 1), vv = new T.Vector3();
+      for (let i = 0; i < n; i++) { const u = i / (n - 1) - .5, len = L * .40 * (1 - .45 * u * u * 4); vv.set(0, 0, 1); q.setFromAxisAngle(vv, u * .80);
+        ray.at(i, L * (o.wrist ? .20 : .07) + Math.cos(u * .80) * len * .5, u * w + Math.sin(u * .80) * len * .5, 0, [len, 1, 1], q); } ray.done(n); }
+    g.pose = (sh, el, wr) => { up.rotation.y = -(sh || 0) * Math.PI / 180; fore.rotation.y = -(el || 0) * Math.PI / 180; hand.rotation.y = -(wr || 0) * Math.PI / 180; };
+    g.pose(0, 0, 0); g.tip = hand; return g;
+  };
+
+  /* ---------------- a museum drawer ----------------
+     A shallow tray in a cabinet, pulled out by its handle, holding a grid of tokens. A token face up is a
+     kind present in this slice of time; face down is a kind that no drawer above holds.
+     o: { in, at, w, d, cap } · .open(u 0…1) · .tokens([[col, down], …]) */
+  A3.drawer = (K, o) => {
+    const T = K.T, g = K.group(o), w = o.w || .34, d = o.d || .12, cap = o.cap || 90;
+    const box = K.group({ in: g });
+    K.box([w, d, .004], 'wood', { in: box, at: [0, 0, -.004], m: { color: '#4A3A2A', roughness: .85 }, bevel: .001 });
+    [[-1, 0], [1, 0], [0, -1], [0, 1]].forEach(([a, b]) => K.box([a ? .005 : w, b ? .005 : d, .018], 'wood', { in: box, at: [a * w / 2, b * d / 2, .007], m: { color: '#5E4A34', roughness: .8 }, bevel: .001 }));
+    K.box([w * .22, .008, .010], 'brass', { in: box, at: [0, -d / 2 - .006, .009], bevel: .002 });        // the handle
+    const face = K.screen(w * .70, .022, { in: box, at: [0, -d / 2 - .0035, .018], px: 768, lit: false, clear: true });
+    const tok = K.swarm(cap, new T.CylinderGeometry(.0068, .0068, .0026, 14).rotateX(Math.PI / 2), 'matt', { in: box, m: { color: '#FFFFFF', roughness: .75 } });
+    g.label = (key, line, sub) => face.paint(key, (x, W, H) => { x.fillStyle = '#E8DCC4'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = '700 ' + H * .50 + 'px ' + SANS; x.fillText(line, W / 2, H * .32); if (sub) { x.font = '600 ' + H * .38 + 'px ' + SANS; x.fillStyle = '#B6A88C'; x.fillText(sub, W / 2, H * .76); } });
+    g.open = u => { box.position.y = -u * d * .92; };
+    g.tokens = L => { const n = Math.min(cap, L.length), cols = Math.max(1, Math.floor(w / .018)), rows = Math.max(1, Math.ceil(n / cols));
+      for (let i = 0; i < n; i++) { const c = i % cols, r = Math.floor(i / cols);
+        tok.at(i, (c - (cols - 1) / 2) * .018, ((rows - 1) / 2 - r) * .018 * .78, .0036); tok.tint(i, L[i][1] ? '#4C3330' : (L[i][0] || '#D8C89E')); } tok.done(n); };
+    g.tokens([]); return g;
+  };
+
+  /* ---------------- a surveyor's flag ---------------- */
+  A3.flagPin = (K, o) => { const g = K.group(o), h = o.h || .09, c = o.colour || '#F25CB8';
+    K.cyl(h * .022, h, 'steel', { in: g, at: [0, 0, h / 2], m: { color: '#C8D2E0' } });
+    K.box([h * .40, .0012, h * .26], 'matt', { in: g, at: [h * .20, 0, h * .86], m: { color: c, roughness: .6, side: K.T.DoubleSide } }); return g; };
 })();
