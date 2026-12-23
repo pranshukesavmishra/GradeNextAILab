@@ -267,9 +267,12 @@ describe("6C-4 The Specific Heat Investigation — the models", () => {
   type Beach = { rows: { h: number; sand: number[]; sea: number; air: number }[]; balance: { in: number; out: number; stored: number } };
   const M = engine.InsightLab.models["g6c-specific-heat"] as unknown as {
     MATS: Record<string, { c: number; liquid?: boolean }>; FIVE: string[]; HEATER: { C: number };
-    NATOM: Record<string, number>; ATOMS: Record<string, { n: number; u: number }>;
+    ATOMS: Record<string, { n: number; u: number }>;
     cupRun: (o: P) => Cup; riseOf: (R: Cup) => number; rowAt: (r: Cup["rows"], t: number) => Cup["rows"][0];
     known: (p: P) => { k: string; slope: number }[]; verdict: (p: P) => string; BASE: () => P;
+    judge: (S: unknown) => { ok: boolean | null; text: string }; rulerState: (S: unknown) => string; nearest: (p: P) => string;
+    fit: (L: { t: number; T: number }[]) => { slope: number; a: number }; slack: (b: number) => number; canReads: (S: unknown) => { t: number; T: number }[]; CANS: Record<string, string>;
+    runOf: (S: unknown, k?: string) => Cup; CTH: { lo: number; hi: number }; mHi: (p: P) => number;
     beachDay: (o: P) => Beach; swing: (v: number[]) => number;
   };
   const run = (mat: string, m: number, E: number, more: P = {}) => M.cupRun({ mat, m, P: 50, tOn: E / 50, tEnd: E / 50 + 60, ...more });
@@ -324,9 +327,9 @@ describe("6C-4 The Specific Heat Investigation — the models", () => {
     [0.4, 0.6, 0.8].forEach((aM) => { const k = M.known({ aM }).map((q) => q.slope); for (let i = 1; i < 5; i++) expect(k[i] / k[i - 1]).toBeGreaterThan(1.1); });
   });
 
-  it("counts atoms rightly: the same tiny mass of each, and 25 J/K for every mole of atoms in water and the metals", () => {
+  it("shows the same tiny mass of each on the cards, and 25 J/K for every mole of atoms in the metals", () => {
     Object.values(M.ATOMS).forEach((a) => expect(Math.abs((a.n * a.u) / 2540 - 1)).toBeLessThan(0.02));
-    ["water", "alu", "iron", "copper"].forEach((k) => expect(M.MATS[k].c / 1000 / (M.NATOM[k] * 1e22) * 6.022e23).toBeCloseTo(24.7, 0));
+    ["alu", "iron", "copper"].forEach((k) => expect((M.MATS[k].c * M.ATOMS[k].u) / 1000).toBeCloseTo(24.7, 0));
   });
 
   it("settles into a day at the beach: sand 48 °C at 1 pm, the 5 m sea changing by 0.6 °C, the day's heat gone by 27 cm", () => {
@@ -346,6 +349,47 @@ describe("6C-4 The Specific Heat Investigation — the models", () => {
     })));
     const sea = (mix: number) => M.swing(M.beachDay({ S: 900, mix }).rows.map((r) => r.sea));
     expect(sea(0.5)).toBeGreaterThan(5 * sea(5));
+  });
+
+  type Lab = { params: P; setup: (S: unknown) => void; predict: Record<string, Record<string, unknown>>; controls: { items: { key: string; min?: number; max?: number }[] }[] };
+  const def = (engine.__REG as unknown as (Lab & { id: string })[]).find((d) => d.id === "g6c-specific-heat") as Lab;
+  const state = (p: P) => { const S = { p: { ...def.params, ...p }, t: 0 } as { p: P; ts: number; pins: P[] }; try { def.setup(S); } catch { /* the camera needs a page */ } return S; };
+  const ask = (p: P) => { const S = state(p), q = def.predict[p.setup as string], v = (f: unknown) => (typeof f === "function" ? f(S) : f); return { answer: v(q.answer) as string, options: (v(q.options) as { v: string }[]).map((o) => o.v), text: [v(q.ask), v(q.why)].join(" ") }; };
+
+  it("names what is in a can only when the line follows its readings: at the limits of a fitting line the name is still right", () => {
+    ["X", "Y", "Z"].forEach((can) => [0.4, 0.5, 0.6, 0.7, 0.8].forEach((aM) => {
+      const S = state({ setup: "analyze", can, aM }), L = M.canReads(S).filter((q) => q.t >= 30), f = M.fit(L), mid = f.a + (f.slope * 2.25);
+      [-1, 0, 1].forEach((side) => { const b = f.slope + side * 0.98 * M.slack(f.slope), r0 = mid - b * 2.25; Object.assign(S.p, { r0, r1: r0 + 4 * b }); expect(M.rulerState(S)).toBe("fits"); expect(M.nearest(S.p)).toBe(M.CANS[can]); });
+    }));
+    expect(M.rulerState(state({ setup: "analyze", can: "Y", r0: 21.5, r1: 30 }))).toBe("shallow");      // the critic's line, which used to be called water
+    expect(M.rulerState(state({ setup: "analyze", can: "Y", r0: 25, r1: 36.5 }))).toBe("high");
+  });
+
+  it("accepts an explanation only when claim, evidence and reasoning belong together, and weighs it for this beach", () => {
+    const hand = (p: P, pins: P[] = []) => { const S = state({ setup: "explain", hand: true, ...p }); S.pins = pins; return M.judge(S); }, good = [{ h: 13, d: 0, T: 48, sea: 22 }, { h: 13, d: 30, T: 28, sea: 22 }];
+    expect(hand({ claim: "depth", evid: "pins", why: "less" }, good).ok).toBe(true);
+    expect(hand({ claim: "depth", evid: "pins", why: "less" }).ok).toBe(false);
+    expect(hand({ claim: "needs", evid: "pins", why: "kind" }, good).ok).toBe(false);                     // depth evidence says nothing about energy for each degree
+    const deep = hand({ claim: "needs", evid: "cups", why: "kind" }); expect(deep.ok).toBe(true); expect(deep.text).toMatch(/bigger reason/);
+    expect(hand({ claim: "needs", evid: "cups", why: "kind", mix: 0.5 }).text).not.toMatch(/bigger reason/);
+    ["takes", "conduct"].forEach((claim) => ["pins", "cups", "light"].forEach((evid) => ["less", "kind", "more"].forEach((why) => expect(hand({ claim, evid, why }, good).ok).toBe(false))));
+    let right = 0; ["depth", "needs", "takes", "conduct"].forEach((claim) => ["pins", "cups", "light"].forEach((evid) => ["less", "kind", "more"].forEach((why) => { if (hand({ claim, evid, why }, good).ok) right++; }))); expect(right).toBe(2);
+  });
+
+  it("keeps every red column on its printed scale, with the strongest heater in the least liquid", () => {
+    const top = (p: P, k?: string) => Math.max(...M.runOf(state(p), k).rows.map((r) => r.Tp));
+    expect(top({ setup: "collect", cMat: "oil", cM: 0.2, cP: 100, cOn: 4 })).toBeLessThan(M.CTH.hi);
+    expect(top({ setup: "plan", bMat: "oil", bM: 0.2, bP: 80, bT: 35 }, "B")).toBeLessThan(90);
+    ["water", "oil"].forEach((liq) => expect(top({ setup: "mass", liq, mA: 0.2, Em: 14 })).toBeLessThan(M.mHi({ liq })));
+  });
+
+  it("answers every prediction from the state, with one of its options, at equal, extreme and nothing-happens settings", () => {
+    expect(ask({ setup: "mass", mA: 0.4, mB: 0.4 }).answer).toBe("same"); expect(ask({ setup: "mass", mA: 0.6, mB: 0.3 }).answer).toBe("more"); expect(ask({ setup: "mass" }).answer).toBe("less");
+    expect(ask({ setup: "explain" }).answer).toBe("none"); expect(ask({ setup: "explain", mix: 0.5 }).answer).toBe("half");
+    const all: P[] = [{ setup: "material", m: 0.6, E: 2 }, { setup: "plan", bMat: "water", bM: 0.3, bP: 50 }, { setup: "analyze", can: "Z" }];
+    for (const cM of [0.2, 0.6]) for (const cP of [40, 100]) for (const cOn of [1, 4]) for (const cMat of ["water", "oil"]) all.push({ setup: "collect", cM, cP, cOn, cMat });
+    for (const S of [300, 1100]) for (const mix of [0.5, 10]) for (const sand of ["dry", "wet"]) all.push({ setup: "explain", S, mix, sand });
+    all.forEach((p) => { const r = ask(p); expect(r.options).toContain(r.answer); expect(r.text).not.toMatch(/undefined|NaN/); });
   });
 });
 

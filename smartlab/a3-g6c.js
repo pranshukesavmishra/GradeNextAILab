@@ -21,7 +21,7 @@
   /* o = { at: [x, y], tip, z0, len, lo, hi, big (numbered step), small (tick step), w }: the bulb hangs at height tip, the
      printed plate starts at z0. .read(T) moves the red; .z(T) is the height of a temperature; .face is the y of the tube */
   A3.thermo = (K, o) => {
-    const g = K.group({ at: [o.at[0], o.at[1], 0] }), w = o.w || 0.040, L = o.len, tx = w * 0.17, r = o.r || 0.0036, pad = 0.007, span = L - 2 * pad;
+    const g = K.group({ at: [o.at[0], o.at[1], 0] }), w = o.w || 0.040, L = o.len, tx = w * 0.17, r = o.r || 0.0040, pad = 0.007, span = L - 2 * pad;
     const zOf = g.z = T => o.z0 + pad + clamp((T - o.lo) / (o.hi - o.lo), -0.02, 1.02) * span;
     K.box([w, 0.005, L], 'plastic', { in: g, at: [0, 0.0072, o.z0 + L / 2], m: { color: '#F4F3EE', roughness: 0.4 }, bevel: 0.0022 });
     [0.0035, L - 0.0035].forEach(z => K.cyl(0.0014, 0.0014, 'steel', { in: g, at: [-w * 0.36, 0.0042, o.z0 + z], dir: [0, -1, 0], seg: 16 }));
@@ -31,10 +31,10 @@
       for (let T = Math.ceil(o.lo / o.small) * o.small; T <= o.hi + 1e-9; T += o.small) { const b = Math.abs(T / o.big - Math.round(T / o.big)) < 1e-6; x.lineWidth = b ? 5 : 2.6; const l = b ? W * 0.145 : W * 0.08; [-1, 1].forEach(q => { x.beginPath(); x.moveTo(cx + q * W * 0.10, Y(T)); x.lineTo(cx + q * (W * 0.10 + l), Y(T)); x.stroke(); }); if (b) { x.font = '700 ' + fs + 'px ' + F; x.fillText(String(Math.round(T)), cx - W * 0.10 - l - W * 0.02, Y(T) + fs * 0.05, cx - W * 0.10 - l - W * 0.05); } }
     });
     const top = o.z0 + L - 0.002;
-    K.lathe([[0, o.tip - 0.0045], [r * 0.9, o.tip - 0.002], [r * 1.15, o.tip + 0.003], [r * 0.95, o.tip + 0.008], [r, o.tip + 0.012], [r, top - r], [r * 0.6, top], [0, top]], 'glass', { in: g, at: [tx, 0, 0], order: 6, m: { opacity: 0.13 }, seg: 24 });
+    K.lathe([[0, o.tip - 0.0045], [r * 0.9, o.tip - 0.002], [r * 1.15, o.tip + 0.003], [r * 0.95, o.tip + 0.008], [r, o.tip + 0.012], [r, top - r], [r * 0.6, top], [0, top]], 'glass', { in: g, at: [tx, 0, 0], order: 6, m: { opacity: 0.20, color: '#EAF6FA', userData: { rim: 0.95 } }, seg: 28 });
     const red = { color: '#D81E2C', emissive: '#C01020', emissiveIntensity: 0.55, roughness: 0.3 };
     K.sphere(r * 0.86, 'gloss', { in: g, at: [tx, 0, o.tip + 0.001], m: red, seg: 20 });
-    const c = K.cyl(r * 0.56, 1, 'gloss', { in: g, at: [tx, 0, o.tip], bevel: 0, m: red, seg: 20 });
+    const c = K.cyl(r * 0.40, 1, 'gloss', { in: g, at: [tx, 0, o.tip], bevel: 0, m: red, seg: 20 });
     [o.z0 + 0.012, o.z0 + L - 0.012].forEach(z => K.tube([[tx - r * 1.5, 0.0045, z], [tx - r * 1.2, -r * 1.05, z], [tx + r * 1.2, -r * 1.05, z], [tx + r * 1.5, 0.0045, z]], 0.0006, 'steel', { in: g, steps: 24, seg: 6 }));
     g.tx = tx; g.read = T => { c.scale.z = Math.max(0.001, zOf(T) - o.tip); return g; };
     return g;
@@ -71,7 +71,7 @@
   /* a sloping control box. o = { at, w, title, max, step (numbered), small, unit, slide: true }: .show(text, unit, sub) lights the display,
      .set(v) moves the slide's knob, .knob(v) is its place on the bench for a handle */
   A3.console = (K, o) => {
-    const g = K.group(o), w = o.w, d = 0.066, tilt = 0.42, b = K.group({ in: g, at: [0, 0, 0.023] }); b.rotation.x = tilt;
+    const g = K.group(o), w = o.w, d = 0.074, tilt = 0.42, b = K.group({ in: g, at: [0, 0, 0.023] }); b.rotation.x = tilt;
     K.box([w, d, 0.024], 'plastic', { in: b, m: { color: '#E7E4DC', roughness: 0.5 }, bevel: 0.0045 }); K.box([w * 0.98, d * 0.9, 0.018], 'plastic', { in: g, at: [0, 0.004, 0.009], m: { color: '#4A5561' }, bevel: 0.003 });
     [-1, 1].forEach(q => K.cyl(0.004, 0.003, 'rubber', { in: g, at: [q * w * 0.44, -d * 0.36, 0] }));
     const sw = o.slide === false ? w * 0.92 : w * 0.40, sx = o.slide === false ? 0 : -w * 0.27;
@@ -81,14 +81,14 @@
     let kn = null;
     if (o.slide !== false) {
       const p = K.screen(w * 0.53, d * 0.9, { in: b, at: [(px0 + px1) / 2, 0, 0.0125], px: 1024, lit: false, clear: true });
-      p.paint('t', (x, W, H) => { const u = v => ((X(v) - (px0 + px1) / 2) / (w * 0.53) + 0.5) * W; x.fillStyle = x.strokeStyle = INK; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = '600 ' + H * 0.17 + 'px ' + F; x.textAlign = 'left'; x.fillText(o.title, u(0) - W * 0.01, H * 0.13, W * 0.8); x.textAlign = 'center';
-        for (let v = 0; v <= o.max + 1e-9; v += o.small || o.step) { const big = Math.abs(v / o.step - Math.round(v / o.step)) < 1e-6; x.lineWidth = big ? 5 : 3; x.beginPath(); x.moveTo(u(v), H * 0.60); x.lineTo(u(v), H * (big ? 0.71 : 0.67)); x.stroke(); if (big) { x.font = '700 ' + H * 0.19 + 'px ' + F; x.fillText(String(v), u(v), H * 0.84); } } });
-      K.box([px1 - px0 + 0.010, 0.0034, 0.0012], 'rubber', { in: b, at: [(px0 + px1) / 2, d * 0.065, 0.0126], bevel: 0.0005 });
-      kn = K.group({ in: b, at: [0, d * 0.065, 0.013] }); K.box([0.011, 0.020, 0.009], 'plastic', { in: kn, at: [0, 0, 0.0055], m: { color: '#C8412F' }, bevel: 0.002 }); K.box([0.0012, 0.016, 0.0008], 'plastic', { in: kn, at: [0, 0, 0.0101], m: { color: '#FFFFFF' }, bevel: 0 });
+      p.paint('t', (x, W, H) => { const u = v => ((X(v) - (px0 + px1) / 2) / (w * 0.53) + 0.5) * W; x.fillStyle = x.strokeStyle = INK; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = '600 ' + H * 0.17 + 'px ' + F; x.fillText(o.title, W / 2, H * 0.90, W * 0.9);
+        for (let v = 0; v <= o.max + 1e-9; v += o.small || o.step) { const big = Math.abs(v / o.step - Math.round(v / o.step)) < 1e-6; x.lineWidth = big ? 5 : 3; x.beginPath(); x.moveTo(u(v), H * 0.46); x.lineTo(u(v), H * (big ? 0.56 : 0.52)); x.stroke(); if (big) { x.font = '700 ' + H * 0.19 + 'px ' + F; x.fillText(String(v), u(v), H * 0.67); } } });
+      K.box([px1 - px0 + 0.010, 0.0034, 0.0012], 'rubber', { in: b, at: [(px0 + px1) / 2, d * 0.20, 0.0126], bevel: 0.0005 });
+      kn = K.group({ in: b, at: [0, d * 0.20, 0.013] }); K.box([0.011, 0.020, 0.009], 'plastic', { in: kn, at: [0, 0, 0.0055], m: { color: '#C8412F' }, bevel: 0.002 }); K.box([0.0012, 0.016, 0.0008], 'plastic', { in: kn, at: [0, 0, 0.0101], m: { color: '#FFFFFF' }, bevel: 0 });
     }
     K.keep(b, w, d, 0.03);
     g.set = v => { if (kn) kn.position.x = X(v); return g; };
-    g.knob = v => { const y = d * 0.065, z = 0.022, c = Math.cos(tilt), q = Math.sin(tilt); return [o.at[0] + X(v), o.at[1] + y * c - z * q, (o.at[2] || 0) + 0.023 + y * q + z * c]; };
+    g.knob = v => { const y = d * 0.20, z = 0.022, c = Math.cos(tilt), q = Math.sin(tilt); return [o.at[0] + X(v), o.at[1] + y * c - z * q, (o.at[2] || 0) + 0.023 + y * q + z * c]; };
     g.show = (v, u, sub, col) => s.paint([v, u, sub, col].join('|'), (x, W, H) => { x.fillStyle = '#081411'; x.fillRect(0, 0, W, H); x.fillStyle = col || '#7CF0B0'; x.shadowColor = x.fillStyle; x.shadowBlur = 12; x.textBaseline = 'alphabetic'; x.textAlign = 'right'; x.font = '600 ' + H * 0.56 + 'px "IBM Plex Mono",monospace'; x.fillText(v, W * 0.74, H * 0.58, W * 0.70); x.textAlign = 'left'; x.font = '500 ' + H * 0.28 + 'px "IBM Plex Mono",monospace'; x.fillText(u, W * 0.77, H * 0.58, W * 0.21); x.shadowBlur = 0; x.globalAlpha = 0.9; x.textAlign = 'center'; x.font = '500 ' + H * 0.19 + 'px "IBM Plex Sans",sans-serif'; x.fillText(sub || '', W / 2, H * 0.88, W * 0.94); x.globalAlpha = 1; });
     return g;
   };
