@@ -57,6 +57,17 @@ describe("7F-1 Hazards and Their Reach — the models", () => {
     for (const [wetB, want] of [[0, "none"], [100, "B"]] as [number, string][]) expect(M.PREDICT.geologic.answer(run({ setup: "geologic", geo: "hills", wetB }, 0.1))).toBe(want);
   });
 
+  it("California: each town's own nearest fault, and a post never rises before its hazard arrives", () => {
+    const X = M as unknown as { caOf: (t: string) => { x: number; y: number; quake: number[]; M: number; F: { name: string; under?: number; buried?: number } }; arriveAt: (t: string, k: string) => number };
+    /* km from the state copy of the USGS 2023 fault model (C6 in docs/labs/7f.md), measured by a second program */
+    const KM: Record<string, [string, number]> = { eureka: ["Little Salmon", 7.1], redding: ["Hat Creek", 84.1], santarosa: ["Rodgers Creek", 1.9], sacramento: ["Great Valley", 44.3], sanfrancisco: ["San Andreas", 12.3], placerville: ["Genoa", 84.5], fresno: ["Great Valley", 64.8], mammoth: ["Hilton Creek", 7.4], losangeles: ["Upper Elysian Park", 1.9], sanbernardino: ["San Jacinto", 3.0], sandiego: ["Rose Canyon", 0.7] };
+    for (const [t, [name, km]] of Object.entries(KM)) { const c = X.caOf(t); expect(c.F.name).toContain(name); expect(Math.abs(c.quake[0] - km)).toBeLessThan(1 + 0.04 * km); }
+    expect(X.caOf("crescent").F.under).toBe(1);
+    for (const t of Object.keys(M.CA.towns)) for (const k of ["quake", "flood", "fire", "tsunami", "volcano"]) { const a = X.arriveAt(t, k); expect(a).toBeGreaterThanOrEqual(0.05); expect(a).toBeLessThanOrEqual(0.88); }
+    const order = ["crescent", "eureka", "sanfrancisco", "losangeles", "sandiego"].map((t) => X.arriveAt(t, "tsunami")); for (let i = 1; i < order.length; i++) expect(order[i]).toBeGreaterThan(order[i - 1]);
+    expect(X.arriveAt("placerville", "quake")).toBeGreaterThan(X.arriveAt("sacramento", "quake"));
+  });
+
   it("flood: NRCS runoff, Manning's river, water kept, and the peak hours after the rain", () => {
     near(H.runoffMm(60, 60), 3.5, 0.03); near(H.runoffMm(60, 90), 35.8, 0.01);          // S11, S12
     near(H.bankfullQ(), 120 * (120 / 46) ** (2 / 3) * Math.sqrt(0.0006) / 0.035, 1e-6);
