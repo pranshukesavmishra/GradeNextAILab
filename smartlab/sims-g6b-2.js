@@ -1198,7 +1198,7 @@
         { key: 'lr', label: 'Grow the cell: its width', min: 0, max: 3.3, step: 0.05, when: S => S.p.sz === 'cell', fmt: v => fmtUm(2 * Math.pow(10, v)) },
         { key: 'demand', type: 'select', label: 'A cell that works like', restructure: false, when: S => S.p.sz === 'cell', options: Object.keys(DEMAND).map(k => ({ value: k, label: DEMAND[k].name })) },
         { key: 'shape', type: 'select', label: 'Shape', restructure: false, when: S => S.p.sz === 'cell', options: [{ value: 'sphere', label: 'round' }, { value: 'flat', label: 'flat, like a pancake' }, { value: 'thread', label: 'long and thin' }] } ] },
-      { group: 'Time', when: S => S.p.setup !== 'nucleus' && !(S.p.setup === 'chloro' && S.p.cexp !== 'bubbles'), items: [
+      { group: 'Time', when: S => S.p.setup !== 'nucleus' && !(S.p.setup === 'size' && S.p.sz !== 'cubes') && !(S.p.setup === 'chloro' && S.p.cexp !== 'bubbles'), items: [
         { key: 'lapse', type: 'select', label: 'Time-lapse', restructure: false, options: [{ value: 1, label: 'real time' }, { value: 10, label: '×10' }, { value: 60, label: '×60 (a minute a second)' }, { value: 300, label: '×300 (5 minutes a second)' }] },
         { key: 'seed', label: 'Another sample', min: 1, max: 9, step: 1, restructure: R_, display: true, when: S => S.p.setup === 'wall' || S.p.setup === 'mito' } ] }
     ],
