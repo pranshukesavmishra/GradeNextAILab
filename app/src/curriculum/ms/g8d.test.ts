@@ -245,11 +245,11 @@ describe("8D-2 Light Meets Matter — the models", () => {
   });
 
   it("sends a mirror's light one way, at twice the tilt, and a card's light every way", () => {
-    expect(M.meter(60, "mirror", 30).units).toBeGreaterThan(35);
+    expect(M.meter(60, "mirror", 30).units).toBeCloseTo(90, 6); // the window is as wide as the beam: the meter in the beam reads what the mirror sends
     expect(M.meter(90, "mirror", 30).units).toBe(0);
     for (const a of [-50, 0, 60, 100].map((x) => x + 15)) expect(M.meter(a, "card", 30).units).toBeGreaterThan(0.01);
     let u = 0; const n = 500;
-    for (let i = 0; i < n; i++) { const th = ((i + 0.5) / n) * (Math.PI / 2), m = M.meter(150 + (th * 180) / Math.PI, "card", 150); u += ((m.units / (Math.PI * (0.02 / 0.4) ** 2)) * 2 * Math.PI * Math.sin(th) * Math.PI) / 2 / n; }
+    for (let i = 0; i < n; i++) { const th = ((i + 0.5) / n) * (Math.PI / 2), m = M.meter(150 + (th * 180) / Math.PI, "card", 150); u += ((m.units / (Math.PI * (0.03 / 0.4) ** 2)) * 2 * Math.PI * Math.sin(th) * Math.PI) / 2 / n; }
     expect(u).toBeCloseTo(85, 1);
     expect(M.roomLight("card", 30).front).toBeGreaterThan(10 * M.roomLight("mirror", 30).front);
   });
@@ -327,7 +327,7 @@ describe("8D-2 Light Meets Matter — the models", () => {
     for (let a = 0; a <= 65; a += 5) {
       expect(at("laser", "water", a).hit).toBe(true);
       expect(at("spear", "empty", a).hit).toBe(true);
-      expect(at("spear", "water", a).result).toBe(a < 15 ? "hit" : "over");
+      expect(at("spear", "water", a).result).toBe(a < 38 ? "hit" : "over"); // the drawn fish is 30 cm long: a spear that touches it is a hit
       expect(at("spear", "syrup", a).miss).toBeGreaterThanOrEqual(at("spear", "water", a).miss);
       if (a) expect(at("spear", "water", a, M.aimLower("water", a)).miss).toBeLessThan(1e-9);
     }
