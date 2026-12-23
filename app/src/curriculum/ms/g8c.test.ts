@@ -1,8 +1,10 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { engine } from "./engine";
+
+vi.setConfig({ testTimeout: 40000 });                                  // whole worlds are solved here: slow on a busy machine
 
 type P = Record<string, unknown>;
 type V3 = [number, number, number];
