@@ -24,4 +24,16 @@ export const LABS_8E: MsLab[] = [
       { value: "model", label: "Build the seasons", teaches: ["E2.5"] },
     ],
   },
+  {
+    id: "g8e-orbits", grade: 8, unit: "E", topics: ["E3"], subject: "earth",
+    name: "Orbits, from a Cannon to the Galaxy",
+    setups: [
+      { value: "falling", label: "Newton’s cannon", teaches: ["E3.2"] },
+      { value: "station", label: "Fall with the Space Station", teaches: ["E3.2"] },
+      { value: "holding", label: "Switch gravity off", teaches: ["E3.1"] },
+      { value: "sunmass", label: "Who pulls whom?", teaches: ["E3.3"] },
+      { value: "small", label: "Throw a comet", teaches: ["E3.4"] },
+      { value: "galaxy", label: "Find yourself in the Milky Way", teaches: ["E3.5"] },
+    ],
+  },
 ];

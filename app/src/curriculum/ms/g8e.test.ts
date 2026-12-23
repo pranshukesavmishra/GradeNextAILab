@@ -367,3 +367,57 @@ describe("8E-2 Seasons — the models", () => {
     }
   });
 });
+
+describe("8E-3 Orbits, from a Cannon to the Galaxy — the models", () => {
+  const R = engine.InsightLab.models["g8e-orbits"] as Any, M = R.M();
+  const def = ((engine as Any).__REG || (globalThis as Any).__REG || []).find((d: Any) => d.id === "g8e-orbits") as Any;
+  const near = (v: number, w: number, tol: number) => expect(Math.abs(v - w)).toBeLessThanOrEqual(tol);
+  const lab = (o: Any) => { const S: Any = { p: R.preset(o), t: 0, cam: null }; def.setup(S); return S; };
+  const run = (S: Any, s: number, until?: (S: Any) => boolean) => { for (let i = 0; i < s * 20 && !(until && until(S)); i++) { def.step(S, 0.05); S.t += 0.05; } return S; };
+  const val = (f: Any, S: Any) => (typeof f === "function" ? f(S) : f);
+  const ask = (S: Any) => { const q = def.predict[S.p.setup]; return { options: val(q.options, S).map((o: Any) => o.v), answer: val(q.answer, S), done: () => q.done(S) }; };
+
+  it("lands Newton's level shots where the closed orbit says, step by step and in one formula", () => {
+    for (const v of [1, 2, 4, 6, 7.5]) { const k = M.shot(200, v, 0), s = M.shotInit({ h: 200, v, aim: 0 }); for (let i = 0; i < 4000 && s.state === "flying"; i++) M.shotStep(s, 5); expect(k.kind).toBe("falls"); near(s.km, k.landKm, k.landKm * 0.001 + 1); }
+    expect(M.shot(200, 7.79, 0).kind).toBe("round"); near(M.shot(200, 7.79, 0).lapMin, 88.4, 0.4); expect(M.shot(200, 7.72, 0).kind).toBe("falls"); expect(M.shot(200, 11.1, 0).kind).toBe("leaves");
+  });
+  it("keeps the energy of a shot over three laps", () => {
+    const s = M.shotInit({ h: 200, v: 9, aim: 0 }), E = () => (s.kms * s.kms) / 2 - M.C.GM.earth / (M.C.R.earth + s.up), e0 = E(); for (let i = 0; i < 9000; i++) M.shotStep(s, 5); near(E() / e0, 1, 1e-6);
+  });
+  it("gives the Space Station NASA's 7.66 km/s and about 92 minutes, and 8.7 N on each kilogram", () => {
+    near(M.circle(400), 7.66, 0.02); near(M.lapMin(400), 92.5, 0.6); near(M.grav(400), 8.69, 0.02); near(M.grav(0), 9.8, 0.03); near(M.grav(400) / M.grav(0), 0.89, 0.005);
+  });
+  it("shows on the tower nine tenths of the ground weight, and 0 as soon as the tower is gone, at any sideways speed", () => {
+    const up = run(lab({ setup: "station" }), 3), read = (S: Any) => def.readouts(S)[0].value; expect(Number(read(up))).toBeGreaterThan(600); expect(Number(read(up))).toBeLessThan(615);
+    for (const cv of [0, 3, 7.67, 11.5]) { const S = run(lab({ setup: "station", tower: false, cv }), 4); expect(read(S)).toBe("0"); expect(M.grav(S.cab.up)).toBeGreaterThan(cv > 11 ? 3 : 8); }
+  });
+  it("lets the apple fall on the tower in 0.6 s and leaves it where it is once the cabin falls", () => {
+    const S = run(lab({ setup: "station" }), 2); S.ap.let = true; run(S, 2); near(S.ap.down, Math.sqrt((2 * (1.62 - 0.045)) / M.grav(400)), 0.06); const F = run(lab({ setup: "station", tower: false }), 3); F.ap.let = true; run(F, 4); near(F.ap.z, 1.62, 0.05);
+  });
+  it("stops the falling cabin where the air begins and brings the Station round", () => {
+    const S = run(lab({ setup: "station", tower: false, cv: 0 }), 60, (q) => !!q.cabEnd); expect(S.cabEnd).toBe("air"); near(S.cab.up, 100, 6); const T = run(lab({ setup: "station", tower: false, cv: 7.67 }), 60, (q) => q.cab.laps >= 1); expect(T.cab.laps).toBe(1); near(T.cab.t / 60, 92.5, 2);
+  });
+  it("sends the Moon straight on at 1.02 km/s when the pull is cut: 0.88 million km in 10 days", () => {
+    const h = M.holdInit({ sys: "moon" }); near(h.kms, 1.02, 0.01); M.holdCut(h, 0); const x = h.x, y = h.y; M.holdStep(h, 10 * 86400); near(Math.hypot(h.x - x, h.y - y), 885000, 3000); near(h.kms, 1.02, 0.01);
+  });
+  it("makes the two pulls equal at every mass, and gives the Sun 12.5 m/s for the real Jupiter", () => {
+    near(M.pair(1).sunKms * 1000, 12.5, 0.1); near(M.pair(1).newtons / 1e23, 4.2, 0.05); for (const k of [1, 10, 50, 300, 1047]) { const q = M.pair(k); near((q.sunKms * 1047.35) / (q.jupKms * k), 1, 0.002); } near(M.pair(1047).sunKms, M.pair(1047).jupKms, 0.01); near(M.setsToTip(), 745, 2);
+  });
+  it("brings Halley's twin back after 75 years, 0.57 AU from the Sun when nearest", () => {
+    const s = M.smallInit({ round: "sun", ice: true, r: 35, v: 0.9, ang: 0 }); near(s.orbit.near, 0.57, 0.02); near(s.orbit.lap, 75, 1); expect(M.smallAsk({ round: "sun", ice: true, r: 35, v: 0.9 })).toBe("ahead"); expect(M.smallAsk({ round: "sun", ice: false, r: 35, v: 0.9 })).toBe("none");
+  });
+  it("points the tail away from the Sun on the way in and on the way out", () => {
+    const S = run(lab({ setup: "small", go: true }), 60, (q) => q.sm.tail.on > 0.6 && q.sm.out && q.sm.r > 1); const s = S.sm, t = s.tail; expect(s.out).toBe(true); expect((t.x * s.x + t.y * s.y) / s.r).toBeGreaterThan(0.95); expect(t.x * s.vx + t.y * s.vy).toBeGreaterThan(0);
+  });
+  it("takes the Sun round the Milky Way in about 220 million years, and hardly notices the black hole", () => {
+    near(M.galLap(26700), 218, 8); near(M.galKms(26700), 230, 4); near(M.galKms(26700, 0) / M.galKms(26700, 1), 1, 0.0002);
+  });
+  it("starts nothing before the student acts: no shot, no cut, no throw", () => {
+    const a = run(lab({ setup: "falling" }), 6), b = run(lab({ setup: "holding" }), 6), c = run(lab({ setup: "small" }), 6), d = run(lab({ setup: "galaxy" }), 6); expect(a.ball).toBe(null); expect(b.free).toBe(false); expect(c.sm.t).toBe(0); expect(d.gt).toBe(0);
+  });
+  it("offers the right answer among the choices at every setting, and reaches it in under 30 s", () => {
+    const Q: Any[] = []; for (const v of [2, 4, 7.5, 7.79, 8.5, 10, 11.6]) for (const aim of [0, 45]) Q.push({ setup: "falling", go: true, v, aim }); Q.push({ setup: "falling", go: true, h: 35786, v: 3.07 }); for (const tower of [true, false]) Q.push({ setup: "station", tower }); for (const pull of [0, 50, 60, 100, 200]) for (const sys of ["moon", "earth"]) Q.push({ setup: "holding", go: true, pull, sys });
+    for (const k of [0, 1, 10, 50, 300, 1047]) Q.push({ setup: "sunmass", k }); Q.push({ setup: "sunmass", act: "real" }); for (const vs of [0, 0.9, 5.03, 8]) for (const made of ["ice", "rock"]) Q.push({ setup: "small", go: true, vs, made }); for (const vj of [0, 17.3, 30]) Q.push({ setup: "small", go: true, round: "jupiter", vj }); for (const o of [{}, { z: 40000 }, { R: 800 }, { z: 2500000, R: 0 }, { spin: true, bh: false }, { spin: true, grav: false }]) Q.push(Object.assign({ setup: "galaxy" }, o));
+    const bad: string[] = []; for (const o of Q) { const S = lab(o), a = ask(S); if (!a.options.includes(a.answer)) bad.push(JSON.stringify(o) + " answer " + a.answer); run(S, 30, () => a.done()); if (!a.done()) bad.push(JSON.stringify(o) + " not done in 30 s"); const b = ask(S); if (b.answer !== a.answer) bad.push(JSON.stringify(o) + " answer changed " + a.answer + " to " + b.answer); } expect(bad).toEqual([]);
+  });
+});

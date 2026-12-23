@@ -91,4 +91,13 @@
         P[j] = x; P[j + 1] = y; P[j + 2] = z; const b = br * on; C[j] = c[0] * b; C[j + 1] = c[1] * b; C[j + 2] = c[2] * b; } for (const n of ['position', 'color', 'size']) ge.attributes[n].needsUpdate = true; return g; };
     return g;
   };
+
+  /* the Milky Way as a wheel of stars, moved on the graphics card. sw: the model's swarm; k: scene units for one light-year; q: { arm, sun } rates. .run(t, cut): million years; cut < 0 while there is gravity */
+  A.galaxy = (K, sw, k, q) => {
+    const T = K.T, n = sw.n, ge = new T.BufferGeometry(), a = new Float32Array(n * 4), b = new Float32Array(n * 3), c = new Float32Array(n * 3), h = new Float32Array(n), r = rng(31); for (let i = 0; i < n; i++) { a.set([sw.R[i], sw.ph[i], sw.z[i], sw.w[i]], i * 4); b.set([sw.bar[i], sw.amp[i], sw.arm[i]], i * 3); const u = sw.u[i]; if (u) c.set(u, i * 3); h[i] = r(); }
+    ge.setAttribute('position', new T.BufferAttribute(new Float32Array(n * 3), 3)); ge.setAttribute('q', new T.BufferAttribute(a, 4)); ge.setAttribute('s', new T.BufferAttribute(b, 3)); ge.setAttribute('v', new T.BufferAttribute(c, 3)); ge.setAttribute('h', new T.BufferAttribute(h, 1));
+    const u = { t: { value: 0 }, cut: { value: -1 }, k: { value: k }, wa: { value: q.arm }, px: { value: Math.min(2, window.devicePixelRatio || 1) }, gain: { value: 1 } }, m = new T.Points(ge, new T.ShaderMaterial({ transparent: true, depthWrite: false, blending: T.AdditiveBlending, toneMapped: false, uniforms: u,
+      vertexShader: 'attribute vec4 q; attribute vec3 s, v; attribute float h; uniform float t, cut, k, wa, px, gain; varying vec3 vC; void main(){ float on = (cut < 0.0 || t < cut) ? 1.0 : 0.0, T0 = mix(cut, t, on), d = mix(t - cut, 0.0, on), p = q.y - q.w * T0, c = cos(p), n = sin(p), w = q.w * d; vec3 P = vec3(q.x * (c + w * n), q.x * (n - w * c), q.z) + v * d * s.x; float g = s.y > 0.0 ? 1.0 + s.y * cos(4.0 * (p + wa * T0 - s.z)) : 1.0; float arm = s.y > 0.0 ? smoothstep(0.9, 1.7, g) : 0.0; vec3 C = s.x > 0.5 ? vec3(1.0, 0.74, 0.44) : mix(vec3(0.95, 0.78, 0.60), vec3(0.58, 0.76, 1.0), arm); if (s.x < 0.5 && arm > 0.6 && h < 0.07) C = vec3(1.0, 0.38, 0.52); float big = h > 0.985 ? 2.2 : 1.0; vec4 mv = modelViewMatrix * vec4(P * k, 1.0); gl_Position = projectionMatrix * mv; float sz = (0.0105 * big) * projectionMatrix[1][1] * 420.0 * px / -mv.z; gl_PointSize = clamp(sz, 1.3 * px, 7.0 * px); vC = C * gain * (s.x > 0.5 ? 0.062 : 0.17 * pow(g, 1.9)) * (0.5 + h) * big; }',
+      fragmentShader: 'varying vec3 vC; void main(){ float d = length(gl_PointCoord - 0.5) * 2.0; gl_FragColor = vec4(vC * exp(-d * d * 2.4), 1.0); }' })); m.frustumCulled = false; K.root.add(m); m.run = (t, cut) => { u.t.value = t; u.cut.value = cut; return m; }; m.u = u; return m;
+  };
 })();
