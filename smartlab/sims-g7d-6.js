@@ -331,7 +331,7 @@ function ricAnswer(p) {
     const N = nar(g), L = [], hv = [O.hive[0], O.hive[1] + .05, .18], bx = [O.box[0], O.box[1], .70], rt = [O.cut[0] - .25, O.cut[1], .34], wk = [-.35, -.62, .05]; G.handle(g, S, hv, 'bees', { r: N ? 12 : 16 }); G.handle(g, S, bx, 'owls', { r: N ? 12 : 16 }); G.handle(g, S, rt, 'roots', { r: N ? 12 : 16 }); G.handle(g, S, wk, 'workers', { r: N ? 12 : 14 });
     const tp = b => N ? '' : b ? 'tap to lift them out' : 'tap to put them back'; L.push({ at: hv, text: p.bees ? 'bees, rented' : 'no bees', sub: tp(p.bees), side: 't', r: 9 }, { at: bx, text: p.owls ? 'barn owls' : 'no owls', sub: tp(p.owls), side: 't', r: 9 }, { at: rt, text: p.roots ? 'trees and roots' : 'no roots', sub: tp(p.roots), side: 't', r: 9 }, { at: wk, text: fmt(p.workers) + ' workers', sub: N ? '' : 'with brushes: pull up for more', side: 'r', r: 9, colour: '#FFE08A' });
     if (!N) L.push({ at: [O.cut[0] + .28, O.cut[1] - .2, .06], text: 'creek bank: ' + fmt(v.bankLost, 2) + ' m lost', side: 'b' }, { at: [.1, .95, .26], text: v.t < 1.2 ? 'bloom, ' + fmt(Math.max(0, p.bloomDays - v.t * 30)) + ' days to go' : v.t < 7 ? 'nuts forming: ' + fmt(v.share * 100) + ' % of a full crop' : 'crop: ' + fmt(v.share * 100) + ' % of full', side: 't' });
-    G.labels(g, S, L); kit().header(g, v.head, v.sub);
+    G.labels(g, S, L); kit().header(g, A().headline(g, v.head), v.sub);
   }
   const BILLSAY = { hives: 'hives rented', brushing: 'brushing by hand', traps: 'gopher trapping', sandbags: 'sandbags' };
 
@@ -359,7 +359,7 @@ function ricAnswer(p) {
     const N = nar(g), L = [], h1 = [C.X[1], C.y - C.s / 2 - .06, .02], h2 = [C.X[1] + .62, C.y - C.s / 2 - .06, .02], h3 = [C.X[1] - .62, C.y - C.s / 2 - .06, .02]; G.handle(g, S, h1, 'blocks', { r: N ? 12 : 15 }); G.handle(g, S, h2, 'strips', { r: N ? 11 : 13 }); G.handle(g, S, h3, 'cats', { r: N ? 11 : 13 });
     L.push({ at: h1, text: nB + (nB === 1 ? ' piece' : ' pieces'), sub: N ? '' : 'drag left or right to cut', side: 'b', r: 8, colour: '#FFE08A' }, { at: h2, text: p.strips ? 'strips' : 'no strips', sub: N ? '' : 'tap to change', side: 'b', r: 8 }, { at: h3, text: p.cats ? 'cats out' : 'cats in', sub: N ? '' : 'tap to change', side: 'b', r: 8 });
     ['A', 'B'].forEach((k, i) => { const q = v.plans[i]; L.push({ at: [C.X[i], C.y + C.s / 2 - .02, .03], text: 'Plan ' + k + ': ' + q.kinds + ' of 8 kinds', sub: N ? '' : i ? 'in one piece: ' + q.perPatch.toFixed(1) + ' kinds, on average' : 'one big piece', side: 't', colour: i ? '#FFB3A4' : '#A9CFFF' }); });
-    G.labels(g, S, L); kit().header(g, v.head, v.sub);
+    G.labels(g, S, L); kit().header(g, A().headline(g, v.head), v.sub);
   }
 
   /* ---------------- 3 · fifty-five foxes ---------------- */
@@ -385,7 +385,7 @@ function ricAnswer(p) {
     G.draw(g, S, sc, { bg: '#A9CBE4' });
     const N = nar(g), L = []; U.tools.forEach((k, i) => { const c = toolAt(p, k), at = [c[0], c[1], c[2] + .05]; G.handle(g, S, at, 't' + k, { r: N ? 12 : 16 }); L.push({ at, text: N ? TOOLS6[k] : TOOLN[k] + (p[k] >= 2000 ? ', ' + p[k] : ''), side: p[k] >= 2000 ? 't' : 'b', r: 9, colour: p[k] >= 2000 ? '#FFE08A' : '#C9D4EA' }); void i; });
     if (!N) L.push({ at: [.6, .1, .42], text: fmt(v.foxes) + ' foxes', sub: 'every one is drawn, larger than life', side: 't', colour: '#FFC08A' }, { at: [-1.3, .3, .30], text: v.eagles + (v.eagles === 1 ? ' golden eagle' : ' golden eagles'), sub: v.eaglesMoved ? v.eaglesMoved + ' moved so far' : 'hunting foxes', side: 'l' }, { at: [1.5, -.35, .16], text: fmt(v.pigs) + ' wild pigs', sub: 'one drawn for 20', side: 'r' }); if (v.inPens && !N) L.push({ at: [-1.72, -1.1, .10], text: v.inPens + ' foxes in pens', side: 'l' });
-    G.labels(g, S, L); kit().header(g, v.head, v.sub);
+    G.labels(g, S, L); kit().header(g, A().headline(g, v.head), v.sub);
   }
 
   /* ---------------- 4 · ten lanes ---------------- */
@@ -413,7 +413,7 @@ function ricAnswer(p) {
     G.draw(g, S, sc, { bg: '#1E2238' });
     const N = nar(g), L = [], O = V.opt, ats = { bridge: [O.bridge[0], V.y0 - .16, .32], tunnel: [O.tunnel[0], V.y0 - .10, .16], truck: [O.truck[0], O.truck[1], .26] }, d = [V.dial[0], V.dial[1], .30]; ['bridge', 'tunnel', 'truck'].forEach(k => { G.handle(g, S, ats[k], 'o' + k, { r: N ? 12 : 16 }); L.push({ at: ats[k], text: k === p.choice ? k : (N ? k + '?' : 'a ' + k + '?'), sub: N ? '' : COSTSAY[k], side: k === 'truck' ? 'l' : 't', r: 9, colour: k === p.choice ? '#FFE08A' : '#C9D4EA' }); }); G.handle(g, S, d, 'every', { r: N ? 12 : 14 });
     L.push({ at: d, text: p.choice === 'none' || !p.every ? 'no newcomer ever' : EVERY(p.every), sub: N ? '' : p.choice === 'truck' ? 'pull to change' : '“what if”: nobody knows yet', side: 'l', r: 9, colour: '#FFE08A' }, { at: [-.5, -1.02, hzE], text: v.gone ? 'no lions left' : v.lions + ' lions', sub: N ? '' : 'every one is drawn', side: 'b', colour: v.gone ? '#FF9E8E' : '#FFD8A8' }); if (v.many && v.reveal >= 1) L.push({ at: [1.35, -1.72, .16], text: 'lions left in ' + v.many.alive + ' of 20 runs', side: 't', colour: '#BFF08A' });
-    G.labels(g, S, L); kit().header(g, v.head, v.sub);
+    G.labels(g, S, L); kit().header(g, A().headline(g, v.head), v.sub);
   }
   const hzE = .25, COSTSAY = { bridge: '$114 million', tunnel: 'about $40 million, a guess', truck: 'about $8,000 a lion' }, EVERY = e => e < 1 ? fmt(1 / e) + ' newcomers a year' : e === 1 ? '1 newcomer a year' : '1 newcomer every ' + e + ' years';
 
@@ -443,7 +443,7 @@ function ricAnswer(p) {
     const N = nar(g), L = [], bx = w => F.bar[0] + 3 * w / 43, h1 = [F.gate[0], F.gate[1], .05 + p.depth * .0092], h2 = [bx(p.start), F.bar[1], .06], h3 = [bx(p.end), F.bar[1], .06], q = fieldAt(Math.max(0, p.fields - 1)), h4 = [q[0], q[1], .06]; G.handle(g, S, h1, 'depth', { r: N ? 12 : 15 }); G.handle(g, S, h2, 'start', { r: N ? 12 : 14 }); G.handle(g, S, h3, 'end', { r: N ? 12 : 14 }); G.handle(g, S, h4, 'fields', { r: N ? 12 : 15 });
     L.push({ at: h1, text: fmt(p.depth) + ' cm deep', sub: N ? '' : 'pull the boards', side: 't', r: 9, colour: '#FFE08A' }, { at: h2, text: 'fill: ' + WEEK(p.start), side: 't', r: 8 }, { at: h3, text: 'drain: ' + WEEK(p.end), side: 't', r: 8 }, { at: h4, text: v.plan.fields + (v.plan.fields === 1 ? ' field' : ' fields'), sub: N ? '' : v.plan.held ? 'held back by: ' + v.plan.held : 'drag to flood more', side: 't', r: 9, colour: v.plan.held ? '#FF9E8E' : '#FFE08A' });
     if (!N) L.push({ at: [1.72, -.62, .22], text: 'planting: ' + v.plan.planting, side: 'b', colour: v.plan.planting === 'too late' ? '#FF9E8E' : '#BFF08A' });
-    G.labels(g, S, L); kit().header(g, v.head, v.sub);
+    G.labels(g, S, L); kit().header(g, A().headline(g, v.head), v.sub);
   }
   const MONTHS = ['August', 'September', 'October', 'November', 'December', 'January', 'February', 'March', 'April', 'May'], WEEK = w => { const d = [31, 30, 31, 30, 31, 31, 28, 31, 30, 31]; let n = Math.round(w * 7), m = 0; while (m < 9 && n >= d[m]) { n -= d[m]; m++; } return (n < 10 ? 'early ' : n < 20 ? 'mid-' : 'late ') + MONTHS[m]; };
   const DRAW = { services: drawServices, threats: drawThreats, solutions: drawSolutions, evaluate: drawEvaluate, real: drawReal };
@@ -516,7 +516,7 @@ function ricAnswer(p) {
     const p = S.p;
     if (p.setup === 'services') {
       const r = svcRead(S.M, svcP(p)), done = S.M.t >= 12 - 1e-6, v = Object.assign(r, { done });
-      v.head = r.t < .01 ? 'An almond orchard in bloom, ' + f0(SVC.trees) + ' trees, each one drawn' + (p.bees ? '' : '. Not a bee in the air') : season(r.t) + ': ' + (r.petalsOpen ? (p.bees ? 'the bees are at work' : p.workers ? f0(p.workers) + ' workers have brushed ' + f0(r.brushed) + ' flowers' : 'the flowers wait for pollen') : r.t < 7 ? 'the trees carry ' + f0(r.share * 100) + ' % of a full crop' : done ? 'the crop was ' + f0(r.share * 100) + ' % of full, and the bill is $' + f0(r.total) : 'crop ' + f0(r.share * 100) + ' % of full, ' + r.gophers + ' gophers, ' + f1(r.bankLost * 100) + ' cm of creek bank gone');
+      v.head = r.t < .01 ? 'An almond orchard in bloom, ' + f0(SVC.trees) + ' trees, each one drawn' + (p.bees ? '' : '. Not a bee in the air') : season(r.t) + ': ' + (r.petalsOpen ? (p.bees ? 'the bees are at work' : p.workers ? f0(p.workers) + ' workers have brushed ' + f0(r.brushed) + ' flowers' : 'the flowers wait for pollen') : r.t < 7 ? 'the trees carry ' + f0(r.share * 100) + ' % of a full crop' : done ? 'the crop was ' + f0(r.share * 100) + ' % of full, and the bill is $' + f0(r.total) : 'crop ' + f0(r.share * 100) + ' % of full, ' + r.gophers + ' gophers, ' + f1(r.bankLost * 100) + ' cm of bank gone');
       v.sub = 'bees, owls and people drawn too big · Central Valley, California · the crop without bees, the gophers and the bank are estimates'; return v;
     }
     if (p.setup === 'threats') {
@@ -526,16 +526,16 @@ function ricAnswer(p) {
     }
     if (p.setup === 'solutions') {
       const r = solRead(S.M, solP(p)), v = Object.assign(r, { done: S.M.t >= 2015 - 1e-6 }), y = String(Math.floor(r.t + 1e-6));
-      v.head = r.t < 2000.02 ? 'Santa Cruz Island, 2000: 55 grown foxes are left, 12 golden eagles hunt them' : y + ': ' + f0(r.foxes) + (r.foxes === 1 ? ' fox' : ' foxes') + ' in the hills' + (r.inPens ? ', ' + r.inPens + ' in pens' : '') + ', ' + r.eagles + (r.eagles === 1 ? ' golden eagle, ' : ' golden eagles, ') + (r.pigs ? f0(r.pigs) + ' wild pigs' : 'no pigs');
+      v.head = r.t < 2000.02 ? 'Santa Cruz Island, 2000: 55 grown foxes are left. 12 golden eagles hunt them' : y + ': ' + f0(r.foxes) + (r.foxes === 1 ? ' wild fox' : ' wild foxes') + (r.inPens ? ', ' + r.inPens + ' in pens' : '') + ', ' + r.eagles + (r.eagles === 1 ? ' golden eagle, ' : ' golden eagles, ') + (r.pigs ? f0(r.pigs) + ' pigs' : 'no pigs');
       v.sub = 'foxes and eagles drawn far too big · Santa Cruz Island, California · a model fitted to six real counts · release only, and pigs first, are “what ifs”'; return v;
     }
     if (p.setup === 'evaluate') {
       const q = evlP(p), r = evlRead(S.M, q), done = S.M.t >= 50, e = evlEvery(q), ready = EVL.options[evlStart(q)].ready, wk = e > 0 && r.t > ready ? ((r.t % Math.max(e, 1)) / Math.min(1.6, Math.max(e, 1))) : 0, v = Object.assign(r, { done, many: S.many, reveal: S.rev, walk: done ? 0 : wk });
-      v.head = r.t < .02 ? 'A family of 15 mountain lions, and ten lanes of cars between them and all others' : !done ? 'Year ' + f0(r.t) + ': ' + (r.gone ? 'the last lion here is gone' : r.lions + ' lions' + (r.cubs ? ', ' + r.cubs + ' of them cubs' : '') + (r.came ? '. ' + r.came + (r.came === 1 ? ' newcomer' : ' newcomers') + ' so far' : '')) : S.rev < 1 ? 'That was one run. Chance plays a part, so the same plan is run 20 times' : 'Twenty runs of the same plan: lions are left in ' + S.many.alive + ' of them';
+      v.head = r.t < .02 ? '15 mountain lions, cut off by ten lanes of cars. All other lions live beyond the road' : !done ? 'Year ' + f0(r.t) + ': ' + (r.gone ? 'the last lion here is gone' : r.lions + ' lions' + (r.cubs ? ', ' + r.cubs + ' of them cubs' : '') + (r.came ? '. ' + r.came + (r.came === 1 ? ' newcomer' : ' newcomers') + ' so far' : '')) : S.rev < 1 ? 'One run is not enough: the same plan is now run 20 times' : 'Twenty runs of the same plan: lions are left in ' + S.many.alive + ' of them';
       v.sub = 'cars and lions drawn too big · Santa Monica Mountains, Los Angeles · the wildlife bridge opened on 2 December 2026: how often lions will use it is not known yet'; return v;
     }
     const q = ricP(p), r = ricRead(S.M, q), v = Object.assign(r, { done: S.M.t >= 43 - 1e-6 }), tot = r.now.shore + r.now.duck + r.now.crane;
-    v.head = r.t < .02 ? 'Twenty rice fields in August. The rice still stands' : WEEK(r.t)[0].toUpperCase() + WEEK(r.t).slice(1) + ': ' + (r.wet ? f0(r.now.shore) + ' sandpipers, ' + f0(r.now.duck) + ' ducks, ' + f0(r.now.crane) + ' cranes on ' + r.plan.fields + ' wet fields' : v.done ? 'the season is over. Planting was ' + r.plan.planting : r.t < q.start ? (r.t < 5 ? 'the rice still stands' : r.t < 13 ? 'the rice is being cut' : 'the fields lie in stubble') : 'the fields are drained'); void tot;
+    v.head = r.t < .02 ? 'Twenty rice fields in August. The rice still stands' : WEEK(r.t)[0].toUpperCase() + WEEK(r.t).slice(1) + ': ' + (r.wet ? f0(r.now.shore) + ' sandpipers, ' + f0(r.now.duck) + ' ducks, ' + f0(r.now.crane) + ' cranes. ' + r.plan.fields + ' fields are wet' : v.done ? 'the season is over. Planting was ' + r.plan.planting : r.t < q.start ? (r.t < 5 ? 'the rice still stands' : r.t < 13 ? 'the rice is being cut' : 'the fields lie in stubble') : 'the fields are drained'); void tot;
     v.sub = 'one bird drawn for 40, and too big · Sacramento Valley, California · depths from measured flocks; duck numbers and season curves are estimates'; return v;
   }
   function onDrag(S, e) {
@@ -634,7 +634,7 @@ function ricAnswer(p) {
       { source: 'NGSS MS-ETS1-2 · CAST pattern: volume', params: preset({ setup: 'real' }), q: 'A small field of 10,000 m² is flooded 4 cm deep (0.04 m). How many cubic metres of water is that?', predict: { label: 'Water', unit: 'm³', tol: .01 }, measure: () => ricFill(4, 1), working: '10,000 × 0.04 = <b>400 m³</b>. A pump that gives 400 m³ a day needs one day for each such field.' }
     ],
     walkthrough: [
-      { title: 'Can the wind do it?', ask: 'All the bees are gone this spring, but the wind still blows. Will the trees carry a full crop?', reveal: '<b>No, only about a tenth of it.</b> Almond pollen is sticky and heavy. Now pull the ring up to 20 workers with brushes, and look at the bill.', params: preset({}) },
+      { title: 'Take away one helper', ask: 'The bees are gone this spring. The owls and the roots on the creek bank stay as they were. Why take away only one helper at a time?', reveal: '<b>So you know what did it.</b> Any change in the crop must come from the missing bees. Make your prediction above and run the year. Then pull the ring up to 20 workers with brushes, and look at the bill.', params: preset({}) },
       { title: 'The day after building', ask: 'Eight small pieces of canyon are left. In the first year every kind of bird is still there. Does that mean no harm was done?', reveal: '<b>No. The loss comes slowly.</b> Watch kinds vanish from the small pieces, the cactus wren first. Now tap “strips” and run it again.', params: preset({ setup: 'threats' }) },
       { title: 'What goes first?', ask: 'Wild pigs dig up the island, so you remove them first. The golden eagles stay. Will that help the foxes?', reveal: '<b>No, it makes things worse.</b> The eagles ate piglets too. Without pigs each eagle takes about three times as many foxes. Drag “move golden eagles” onto the line of years.', params: preset({ setup: 'solutions', pigs: 2000 }) },
       { title: 'How few are enough?', ask: 'One new lion comes every two years. Is that enough to keep about 15 lions going for 50 years?', reveal: '<b>In nearly every run, yes.</b> It is not the number but the fresh variety that counts. Now find out how rare newcomers can be before it fails.', params: preset({ setup: 'evaluate', choice: 'truck' }) },

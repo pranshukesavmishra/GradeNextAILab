@@ -281,7 +281,7 @@ function popAnswer(p) { const c = popCrash(popSquare(p)), a = POP.hares[popSquar
     const N = nar(g), L = [], at = [H.x, H.y(p.height), H.z(p.height) + .06]; G.handle(g, S, at, 'patch', { r: N ? 12 : 15 }); const sb = [B.at[0] + .46, B.at[1] - .30, B.at[2] + .02], so = [B.at[0] - .50, B.at[1] + .18, B.at[2] + .52]; G.handle(g, S, sb, 'scrape', { r: N ? 11 : 13 }); G.handle(g, S, so, 'roof', { r: N ? 11 : 13 });
     L.push({ at, text: fmt(p.height, 1) + ' m up the shore', sub: N ? '' : 'white square: the patch, enlarged in front', side: 'l', r: 9 }, { at: sb, text: p.scraped ? 'big ones scraped off' : 'big ones left on', sub: N ? '' : p.scraped ? 'tap to leave them' : 'tap to scrape them off', side: 'r', r: 7 }, { at: so, text: p.shade ? 'roof on' : 'no roof', sub: N ? '' : p.shade ? 'tap to take it off' : 'tap to shade the patch', side: 'l', r: 7 });
     if (!N) L.push({ at: [-1.35, H.y(2.75), H.z(2.75) + .03], text: 'here only little ones', side: 't' }, { at: [-1.35, H.y(1.1), H.z(1.1) + .03], text: 'here mostly big ones', side: 'l' });
-    G.labels(g, S, L); kit().header(g, v.head, v.sub);
+    G.labels(g, S, L); kit().header(g, A().headline(g, v.head), v.sub);
   }
 
   /* ---------------- 2 · three guests on a pine ---------------- */
@@ -326,7 +326,7 @@ function popAnswer(p) { const c = popCrash(popSquare(p)), a = POP.hares[popSquar
     L.push({ at: [P.X[0], -.32, 1.05], text: N ? 'guest off' : 'left twin', sub: N ? '' : v.t < .02 ? 'about to lose its ' + GUEST[gi].name : GUEST[gi].name + ' lifted off', side: 'l', colour: '#FFDC9A' }, { at: [P.X[1], -.32, 1.05], text: N ? 'guest kept' : 'right twin', sub: N ? '' : 'keeps its ' + GUEST[gi].name, side: 'r', colour: '#A9D8FF' });
     if (v.done) L.push({ at: [P.sp[gi], P.sy, -.12], text: (N ? 'guest ' : 'the guest ') + say[v.guestSign], sub: 'the tree: ' + say[v.treeSign], side: 't', r: 12, colour: v.treeSign === '-' ? '#FF9E8E' : v.treeSign === '+' ? '#9BE87A' : '#E7EDFB' });
     else if (!N && p.guest === 'fungus') L.push({ at: [P.X[1] + .30, -.53, -.30], text: 'white threads on the roots', side: 'r' });
-    G.labels(g, S, L); kit().header(g, v.head, v.sub);
+    G.labels(g, S, L); kit().header(g, A().headline(g, v.head), v.sub);
   }
 
   /* ---------------- 3 · one deal, two worlds ---------------- */
@@ -363,7 +363,7 @@ function popAnswer(p) { const c = popCrash(popSquare(p)), a = POP.hares[popSquar
     const wait = TAG.filter(t => !(S.hung && S.hung[t.k])); wait.forEach((tg, i) => { const c = S.carry && S.carry.k === tg.k ? [S.carry.x, S.carry.y] : null, w = tagPlace(S, tg.k), x = c ? c[0] : w.x, y = c ? c[1] : w.y, r = N ? 12 : 14, x2 = g.ctx; x2.save(); x2.font = '700 ' + (N ? 11 : 13) + 'px "IBM Plex Sans",sans-serif'; const tw = x2.measureText(tg.name).width + 18; x2.fillStyle = '#F6E7C4'; x2.strokeStyle = '#5B4024'; x2.lineWidth = 1.5; x2.beginPath(); x2.roundRect(x - tw / 2, y + r + 3, tw, 20, 4); x2.fill(); x2.stroke(); x2.fillStyle = '#2B2118'; x2.textAlign = 'center'; x2.textBaseline = 'middle'; x2.fillText(tg.name, x, y + r + 13.5); x2.restore(); if (!c) G.handle(g, S, w.at, 'tag' + tg.k, { r }); void i; });
     L.push({ at: [W.X[0] - .62, .98, .30], text: N ? 'trees eaten: ' + v.sides[0].hit : 'thorn trees, Mexico', sub: N ? '' : v.sides[0].hit + ' of 45 eaten by insects', side: 't', colour: p.side === 'tree' ? '#FFFFFF' : '#C9D4EA' }, { at: [W.X[1] + .62, .98, .16], text: N ? 'corals bitten: ' + v.sides[1].hit : 'corals, off Tahiti', sub: N ? '' : v.sides[1].hit + ' of 45 attacked by sea stars', side: 't', colour: p.side === 'coral' ? '#FFFFFF' : '#C9D4EA' });
     if (S.slip) L.push({ at: S.slip.at, text: S.slip.text, side: 't', colour: '#FF9E8E' });
-    G.labels(g, S, L); kit().header(g, v.head, v.sub);
+    G.labels(g, S, L); kit().header(g, A().headline(g, v.head), v.sub);
   }
   const TAGSAY = [{ host: 'the thorn tree', guard: 'ants', enemy: 'leaf-eating beetle', pay: 'hollow thorns and nectar' }, { host: 'the coral', guard: 'small crabs', enemy: 'thorny sea star', pay: 'shelter and slime to eat' }];
   const tagPlace = (S, k) => { const i = TAG.findIndex(t => t.k === k), n = S.nar, at = [(n ? 0 : .42) + (i - 1.5) * (n ? .76 : .50), TWO.tagY, -.02], q = G3().at(S, at); return { at, x: q.x, y: q.y }; };
@@ -400,7 +400,7 @@ function popAnswer(p) { const c = popCrash(popSquare(p)), a = POP.hares[popSquar
     L.push({ at: hc, text: p.cut === 'none' ? (N ? 'nothing cut' : 'nothing is cut') : (p.cut === 'tree' ? 'cut the tree' : 'cut the cactus') + (N ? ', ' : ' in year ') + fmt(p.cutYear), sub: N ? '' : 'drag to choose the year', side: 't', r: 8, colour: '#FFE08A' });
     if (v.cactusUp && v.cactus > .3) L.push({ at: [c[0], c[1], H * .9], text: 'saguaro ' + fmt(v.cactus, 1) + ' m', sub: N ? '' : v.t > 1 ? fmt(v.t) + ' years old' : '', side: 'r' }); else L.push({ at: [c[0] + .1, c[1] - .02, .02], text: v.cactusUp ? fmt(v.seedlings) + (v.seedlings === 1 ? ' seedling' : ' seedlings') : v.why === 'bare' ? 'all seedlings dead' : 'cactus taken away', sub: N || !v.cactusUp ? '' : fmt(v.cactus * 100, v.cactus < .1 ? 1 : 0) + ' cm tall, drawn larger', side: 'r', colour: v.cactusUp ? '#E7EDFB' : '#FF9E8E' });
     L.push({ at: [E.main[0] - .28, E.main[1], .62], text: v.treeUp ? 'dead branches: ' + v.deadBranches + ' of 40' : p.cut === 'tree' && v.t >= p.cutYear ? 'the tree is cut' : 'the tree is dead', side: 'l' }); L.push({ at: [E.lone[0], E.lone[1], .80], text: N ? 'no cactus: ' + v.loneDead : 'a tree with no cactus', sub: N ? '' : 'dead branches: ' + v.loneDead + ' of 40', side: 't' });
-    G.labels(g, S, L); kit().header(g, v.head, v.sub);
+    G.labels(g, S, L); kit().header(g, A().headline(g, v.head), v.sub);
   }
 
   /* ---------------- 5 · four squares of the Yukon ---------------- */
@@ -427,7 +427,7 @@ function popAnswer(p) { const c = popCrash(popSquare(p)), a = POP.hares[popSquar
     const N = nar(g), L = [], c = Y.C[v.square], top = [c[0], c[1], .06]; G.handle(g, S, top, 'square', { r: N ? 13 : 16 });
     ['none', 'fence', 'food', 'both'].forEach(k => { const q = Y.C[k], lf = q[0] < 0; L.push({ at: [q[0] + (lf ? -.60 : .60), q[1] + .36, .05], text: N ? fmt(v[k]) + (k === v.square ? ' hares' : '') : fmt(v[k]) + (v[k] === 1 ? ' hare' : ' hares'), sub: N ? '' : SQN[k], side: lf ? 'l' : 'r', colour: k === v.square ? '#FFFFFF' : '#C9D4EA' }); });
     L.push({ at: [0, 1.52, hz5(0, 1.52)], text: v.lynx + ' lynx', sub: N ? '' : 'in the whole valley, 100 squares', side: 't', colour: '#FFC78A' });
-    G.labels(g, S, L); kit().header(g, v.head, v.sub);
+    G.labels(g, S, L); kit().header(g, A().headline(g, v.head), v.sub);
   }
   const hz5 = (x, y) => { const a = A(); return .02 * (a.fbm(x * 3, y * 3, 3) - .5) + .75 * a.smooth(1.5, 3.4, y) * (.45 + a.fbm(x * .9 + 3, y * .9, 4)) + .15; };
   const DRAW = { compete: drawCompete, symbiosis: drawSymbiosis, pattern: drawPattern, shift: drawShift, populations: drawPopulations };
@@ -505,12 +505,12 @@ function popAnswer(p) { const c = popCrash(popSquare(p)), a = POP.hares[popSquar
     const p = S.p;
     if (p.setup === 'compete') {
       const c = cmpRead(S.M, cmpP(p)), t = S.M.t, done = t >= 12 - 1e-6, tide = 1.5 + 1.62 * Math.sin(S.ta * .85 - .6), v = { t, done, c, tide, under: tide > p.height + .05 }, d = c.died;
-      v.head = t < .01 ? 'One patch of tidal rock, 100 places: 40 little barnacles' + (p.scraped ? ', and the big ones scraped off' : ' and 60 big ones') : (done ? 'After a year' : 'Month ' + f1(t)) + ': ' + c.littles + ' of 40 little ones alive' + (d.over + d.lifted + d.crushed ? '. Grown over ' + d.over + ', lifted off ' + d.lifted + ', crushed ' + d.crushed : d.other ? ', ' + d.other + ' died of other causes' : '');
+      v.head = t < .01 ? 'One patch of tidal rock with 40 little barnacles' + (p.scraped ? '. The big ones are scraped off' : ' and 60 big ones') : (done ? 'After a year' : 'Month ' + f1(t)) + ': ' + c.littles + ' of 40 little ones alive' + (d.over + d.lifted + d.crushed ? '. Grown over ' + d.over + ', lifted off ' + d.lifted + ', crushed ' + d.crushed : d.other ? ', ' + d.other + ' died of other causes' : '');
       v.sub = 'barnacles drawn about 25 times too large · after J. Connell’s rock in Scotland · glued down for life, they can never move · ' + (v.under ? 'tide in: they feed' : 'tide out: shut tight'); return v;
     }
     if (p.setup === 'symbiosis') {
       const r = symRead(S.M, symP(p)), done = S.M.t >= 10 - 1e-6, d = r.tapeLeft - r.tapeRight, nm = GUEST.find(q => q.k === p.guest).name, v = Object.assign(r, { done, off: clamp(S.M.t / .5, 0, 1), tone: [symGrowth(symP(p), false), symGrowth(symP(p), true)].map(q => clamp(1 - (1 - q) * clamp(S.M.t / 5, 0, 1), .4, 1)) });
-      v.head = S.M.t < .01 ? 'Twin pines, each ' + f1(r.tapeLeft) + ' cm round, each with ' + nm : (done ? 'Ten years on' : 'Year ' + f0(S.M.t)) + ': the tree without ' + nm + ' is ' + f0(r.tapeLeft) + ' cm round, its twin ' + f0(r.tapeRight) + ' cm' + (done ? Math.abs(d) < 1 ? '. No difference' : '. ' + f0(Math.abs(d)) + ' cm ' + (d > 0 ? 'more' : 'less') : '');
+      v.head = S.M.t < .01 ? 'Twin pines, each ' + f1(r.tapeLeft) + ' cm round, each with ' + nm : (done ? 'Ten years on' : 'Year ' + f0(S.M.t)) + ': without ' + nm + ' ' + f0(r.tapeLeft) + ' cm round, with it ' + f0(r.tapeRight) + ' cm' + (done ? Math.abs(d) < 1 ? '. No difference' : '. ' + f0(Math.abs(d)) + ' cm ' + (d > 0 ? 'more' : 'less') : '');
       v.sub = 'guests drawn large · young pines of the Sierra Nevada, California · poor, dry soil · growth from measured pines, averaged'; return v;
     }
     if (p.setup === 'pattern') {
@@ -520,7 +520,7 @@ function popAnswer(p) { const c = popCrash(popSquare(p)), a = POP.hares[popSquar
     }
     if (p.setup === 'shift') {
       const r = shiRead(S.M, shiP(p)), z = shiRead(S.Z, loneP(p)), v = Object.assign(r, { done: r.t >= 100, loneDead: z.deadBranches }), y = 'Year ' + f0(r.t) + ': ';
-      v.head = r.t < .02 ? '100 seedlings of a giant cactus come up ' + (p.where === 'open' ? 'in the open sand' : 'in the shade of a tree') + '. Each is smaller than a pea' : y + (!r.cactusUp ? (r.why === 'bare' ? 'every seedling has died of sun and frost' + (p.where === 'open' ? ' in the open' : ' without the tree') : 'the cactus was taken away') + (r.treeUp ? ', ' + r.deadBranches + ' of 40 branches of the tree are dead' : '') : r.cactus < 1 ? 'the cactus is ' + (r.cactus < .1 ? f1(r.cactus * 100) : f0(r.cactus * 100)) + ' cm tall' + (r.treeUp ? ', in the shade of the tree' : '') : 'the cactus is ' + f1(r.cactus) + ' m tall' + (r.treeUp ? ', and ' + r.deadBranches + ' of the tree’s 40 branches are dead' : p.cut === 'tree' ? ' and stands alone' : ', and the tree is dead'));
+      v.head = r.t < .02 ? '100 seedlings of a giant cactus come up ' + (p.where === 'open' ? 'in the open sand' : 'in the shade of a tree') + '. Each is smaller than a pea' : y + (!r.cactusUp ? (r.why === 'bare' ? 'every seedling has died of sun and frost' + (p.where === 'open' ? ' in the open' : '') : 'the cactus was taken away') + (r.treeUp ? '. ' + r.deadBranches + ' of the tree’s 40 branches are dead' : '') : r.cactus < 1 ? 'the cactus is ' + (r.cactus < .1 ? f1(r.cactus * 100) : f0(r.cactus * 100)) + ' cm tall' + (r.treeUp ? ', in the shade of the tree' : '') : 'cactus ' + f1(r.cactus) + ' m tall' + (r.treeUp ? ', ' + r.deadBranches + ' of the tree’s 40 branches dead' : p.cut === 'tree' ? ' and stands alone' : ', and the tree is dead'));
       v.sub = 'saguaro and paloverde, Arizona · person for size · heights measured in Saguaro National Park' + (r.t >= 100 ? ' · the rate of branch loss is an estimate' : ''); return v;
     }
     const r = popRead(S.M, popP(p)), y = Math.floor(r.year + 1e-6), u = r.year - y, v = Object.assign(r, { t: S.M.t, done: S.M.t >= POP.to - 1e-6 }); v.season = u < .12 || u > .92 ? 'spring' : u < .42 ? 'summer' : u < .58 ? 'autumn' : 'winter';
@@ -622,7 +622,7 @@ function popAnswer(p) { const c = popCrash(popSquare(p)), a = POP.hares[popSquar
       { source: 'NGSS MS-LS2-2 · CAST pattern: ratios', params: preset({ setup: 'populations', fence: false }), q: 'In the square left alone there were 133 hares in 1989 and 7 in 1993. How many times fewer is that?', predict: { label: 'Times fewer', unit: '×', tol: .03 }, measure: () => POP.hares.none[2] / POP.hares.none[6], working: '133 ÷ 7 = <b>19</b> times fewer in only four years.' }
     ],
     walkthrough: [
-      { title: 'Low on the rock', ask: 'Low on this rock you find only big barnacles. Is it too wet there for the little ones? The big ones have been scraped off one low patch.', reveal: '<b>No, it is not too wet.</b> The little ones live well down here once the big ones are gone. Now tap “scrape” to leave the big ones on, and run it again.', params: preset({}) },
+      { title: 'A patch with one thing changed', ask: 'Low on this rock you find only big barnacles. A scientist scrapes them off one patch, again and again. What is that patch for?', reveal: '<b>It changes one thing only.</b> Rock, water and sun stay the same, so any difference must come from the big ones. Make your prediction above and run the year. Then tap “scrape” to leave the big ones on, and compare.', params: preset({}) },
       { title: 'And who keeps the big ones out?', ask: 'High up there are hardly any big ones. Here a roof keeps the sun off a high patch. What will happen to the little ones?', reveal: '<b>They are crowded out up here too.</b> The hot sun was what kept the big ones away. Take the roof off to check.', params: preset({ height: 2.7, scraped: false, shade: true }) },
       { title: 'Friend, thief, or neither?', ask: 'The white threads on the roots look like a disease. If you take them away, will the pine grow better?', reveal: '<b>No, it almost stops growing.</b> The threads bring water and minerals, and the tree feeds them sugar. Now try the other two guests and compare the signs.', params: preset({ setup: 'symbiosis', guest: 'fungus' }) },
       { title: 'A forest and a reef', ask: 'Ants guard the thorn tree against insects that eat its leaves. Which animal does the same job for the coral?', reveal: '<b>The small crabs.</b> Now drag the four tags. All of them fit both places: a host, its guard, an enemy, and the pay. The pay is a home and food.', params: preset({ setup: 'pattern' }) },

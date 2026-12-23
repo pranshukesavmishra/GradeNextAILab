@@ -430,12 +430,12 @@ function pyrPassedOn() { const L = PYR.springs.levels; return [1, 2, 3].map(i =>
     const p = S.p;
     if (p.setup === 'roles') {
       const m = S.R.m, day = S.R.t, done = day >= 30, k = ROLES.kinds[p.kind], n = NAMES[p.kind], v = { mass: m, day, done, name: n, eats: k.eats > 0, foodName: FOODN[p.kind] || '' }, g = m - 50, word = p.kind === 'dead' ? 'decomposers' : k.role;
-      v.head = day < .01 ? 'A ' + n.replace(/^clump/, 'clump') + ', 50 g, in a clear dome on the sea floor' : done ? 'After 30 days: 50 g → ' + m.toFixed(0) + ' g. ' + (p.kind === 'dead' ? (p.bacteria ? 'Decomposers have been at work' : 'Without decomposers it has hardly changed') : g > 2.5 ? (k.role === 'producer' ? 'It made its own food from light: a producer' : 'It ate and grew: a consumer') : g < -2.5 ? (k.role === 'producer' ? 'Without enough light a producer shrinks' : 'Light does not feed it: a consumer must eat') : 'It held its mass') : 'Day ' + f0(day) + ': ' + m.toFixed(1) + ' g' + (Math.abs(g) < .3 ? '' : g > 0 ? ', and gaining' : ', and losing'); void word;
+      v.head = day < .01 ? 'A ' + n.replace(/^clump/, 'clump') + ', 50 g. A clear dome covers it on the sea floor' : done ? 'After 30 days: 50 g → ' + m.toFixed(0) + ' g. ' + (p.kind === 'dead' ? (p.bacteria ? 'Decomposers have been at work' : 'Without decomposers it has hardly changed') : g > 2.5 ? (k.role === 'producer' ? 'It made its own food from light: a producer' : 'It ate and grew: a consumer') : g < -2.5 ? (k.role === 'producer' ? 'Without enough light a producer shrinks' : 'Light does not feed it: a consumer must eat') : 'It held its mass') : 'Day ' + f0(day) + ': ' + m.toFixed(1) + ' g' + (Math.abs(g) < .3 ? '' : g > 0 ? ', and gaining' : ', and losing'); void word;
       v.sub = 'floor of a kelp forest, Monterey Bay, California · mass with its own water · small rates are estimates'; return v;
     }
     if (p.setup === 'web') {
       const r = webRead(S.W, webP(p)), t = S.W.t, done = t >= p.years - 1e-9, v = Object.assign({}, r, { done, day: t, out: r.outShare, alive: { kelp: r.kelp > .5, urchins: p.urchins && r.urchins > .5, stars: p.stars, otters: p.otters, snails: true, crabs: true }, count: { kelp: f0(r.kelp) + ' plants', urchins: f0(r.urchins) + ' counted', stars: p.stars ? f0(r.stars) + ' in view' : '', otters: p.otters ? f0(r.otters) + ' in view' : '' } });
-      const c = r.kelp / r.kelp0; v.head = t < .01 ? 'A forest of ' + f0(r.kelp) + ' kelp plants, with ' + f0(r.urchins) + ' urchins in the cracks of the rock' : (done ? 'After ' + p.years + (p.years === 1 ? ' year: ' : ' years: ') : 'Year ' + t.toFixed(1) + ': ') + f0(r.kelp) + ' kelp plants, ' + f0(r.urchins) + ' urchins' + (c < .1 ? '. The forest is gone' : c < .93 && r.outShare > .3 ? '. Urchins are out of their cracks, eating' : done && c > 1.07 ? '. The forest is thicker' : '');
+      const c = r.kelp / r.kelp0; v.head = t < .01 ? 'A forest of ' + f0(r.kelp) + ' kelp plants. ' + f0(r.urchins) + ' urchins sit in cracks of the rock' : (done ? 'After ' + p.years + (p.years === 1 ? ' year: ' : ' years: ') : 'Year ' + t.toFixed(1) + ': ') + f0(r.kelp) + ' kelp plants, ' + f0(r.urchins) + ' urchins' + (c < .1 ? '. The forest is gone' : c < .93 && r.outShare > .3 ? '. Urchins are out of their cracks, eating' : done && c > 1.07 ? '. The forest is thicker' : '');
       v.sub = 'one otter drawn stands for 90 · kelp and urchins on 20 square metres of reef · a model bay in Monterey, not a map'; return v;
     }
     if (p.setup === 'levels') {
@@ -448,12 +448,12 @@ function pyrPassedOn() { const L = PYR.springs.levels; return [1, 2, 3].map(i =>
     if (p.setup === 'ten') {
       if (p.view === 'nest') { const d = S.X.nestDay, c = nestEaten(d); return { day: d, cats: c, done: d >= p.nestDays - 1e-6, head: d < .02 ? 'Five chicks have hatched. The caterpillar tray is empty' : 'Day ' + f0(d) + ': the chicks have eaten ' + f0(c) + ' caterpillars', sub: 'one caterpillar drawn for each one eaten · 390 to 570 a day is an estimate for one brood · chicks and nest drawn large' }; }
       const { q, go } = S.sorted, sort = S.ts, count = [0, 0, 0]; if (p.leaf > 0) go.forEach((b, i) => { if (clamp((sort - i / 100 * .86) / .14, 0, 1) >= 1) count[b.tray]++; }); const done = S.ts >= 1, w = p.animal === 'chickadee' ? 'chickadee' : 'caterpillar', v = { grains: q, go, sort, count, eaten: tenRates(tenP(p)).eaten, body: S.X.body, fromBody: q.fromBody || (p.leaf ? 0 : 20), done, unit: q.unit };
-      v.head = !p.leaf ? (done ? 'It ate nothing and burned ' + f0(100 - S.X.body) + ' units of its own body to stay alive' : 'No food today. The ' + w + ' must still stay alive') : S.ts < .005 ? 'The food holds 100 grains of energy. Where will they go?' : done ? 'Of 100: ' + q.droppings + ' left in droppings, ' + q.warmth + ' left as warmth, ' + q.growth + ' became ' + w + (q.fromBody ? ', and it lost some of its own body' : '') : 'So far: droppings ' + count[0] + ', warmth ' + count[1] + ', new body ' + count[2];
+      v.head = !p.leaf ? (done ? 'It ate nothing and burned ' + f0(100 - S.X.body) + ' units of its own body to stay alive' : 'No food today. The ' + w + ' must still stay alive') : S.ts < .005 ? 'The food holds 100 grains of energy. Where will they go?' : done ? 'Of 100: ' + q.droppings + ' in droppings, ' + q.warmth + ' as warmth, ' + q.growth + ' became ' + w + (q.fromBody ? '. It lost some of its own body' : '') : 'So far: droppings ' + count[0] + ', warmth ' + count[1] + ', new body ' + count[2];
       v.sub = '100 grains stand for all the energy in one day’s food (' + f0(v.eaten) + ' units) · one grain is ' + (q.unit ? q.unit.toFixed(2).replace(/\.?0+$/, '') : '0') + (q.unit === 1 ? ' unit' : ' units'); return v;
     }
     const t = S.Y.t, P1 = pyrP(p), L = pyrLevels(P1, t), en = p.show === 'energy', U = unitOf_(p), T = pyrTotals(P1, t), done = t >= p.days - 1e-6, v = { t, done, totals: T, unit: U, slabs: L.map(l => { const q = en ? l.energy : l.grams; return { id: l.id, name: l.name, level: l.level, amount: q, n: q / U, said: (q >= 20 ? f0(q) : q.toFixed(1)) + (en ? ' Cal' : ' g') }; }) };
-    const d = T.algae - T.animals, pr = p.place === 'springs' ? 'plants' : 'algae'; v.head = (t < .5 ? 'Today' : (t >= 364.5 ? 'After a year' : 'After ' + f0(t) + ' days')) + ': ' + (en && t < .5 ? 'no energy counted yet' : pr + ' ' + f0(T.algae) + (en ? ' Calories' : ' g') + ', all the animals ' + f0(T.animals) + (en ? ' Calories' : ' g') + (en ? '' : Math.abs(d) <= .1 * Math.max(T.algae, T.animals) ? '. The two are level' : d < 0 ? '. The pile stands upside down' : '. The pile stands like a pyramid'));
-    v.sub = (p.place === 'springs' ? 'Silver Springs, Florida' : 'the English Channel') + ', under one square metre · one cube is ' + U + (en ? ' food Calories' : U === 1 ? ' gram' : ' grams') + ' · ' + (en ? 'energy taken in or grown since you started the clock' : 'what is there today, plus all that has grown since'); return v;
+    const d = T.algae - T.animals, pr = p.place === 'springs' ? 'plants' : 'algae'; v.head = (t < .5 ? 'Today' : (t >= 364.5 ? 'After a year' : 'After ' + f0(t) + ' days')) + ': ' + (en && t < .5 ? 'no energy counted yet' : pr + ' ' + f0(T.algae) + (en ? '' : ' g') + ', all the animals ' + f0(T.animals) + (en ? ' Calories' : ' g') + (en ? '' : Math.abs(d) <= .1 * Math.max(T.algae, T.animals) ? '. The two are level' : d < 0 ? '. The pile stands upside down' : '. The pile stands like a pyramid'));
+    v.sub = 'one cube is ' + U + (en ? ' food Calories' : U === 1 ? ' gram' : ' grams') + ' · under one square metre of ' + (p.place === 'springs' ? 'Silver Springs, Florida' : 'the English Channel') + ' · ' + (en ? 'energy taken in or grown since you started the clock' : 'what is there today, plus all that has grown since'); return v;
   }
   const unitOf_ = p => p.show === 'energy' ? (p.place === 'springs' ? 100 : 5) : p.place === 'springs' ? 20 : 1;
 
@@ -524,7 +524,7 @@ function pyrPassedOn() { const L = PYR.springs.levels; return [1, 2, 3].map(i =>
     const N = nar(g), L = []; WHO.forEach((w, i) => { if (w.k === p.kind) return; G.handle(g, S, [D.sx(i), D.sy, D.sz + .07], 'k_' + w.k, { r: N ? 11 : 14 }); L.push({ at: [D.sx(i), D.sy - .1, D.sz], text: w.name, sub: S.log && S.log[w.k] ? S.log[w.k] : '', side: 'b' }); });
     G.handle(g, S, [D.x, D.y, D.lamp(p.light)], 'light', { r: N ? 11 : 14 }); L.push({ at: [D.x, D.y, D.lamp(p.light)], text: p.light > 0 ? 'lamp at ' + fmt(p.light * 100) + ' %' : 'lamp off', side: 'l', r: 8 });
     L.push({ at: [D.x + .20, D.y - .2, D.z + .22], text: v.name, sub: p.food && v.eats ? 'eating ' + v.foodName : p.kind === 'dead' ? (p.bacteria ? 'bacteria at work' : 'no bacteria') : p.food ? 'food lies untouched' : 'no food given', side: 'r', key: 1 }); if (p.kind === 'dead') L.push({ at: [D.x + .98, D.y - .15, .74], text: p.bacteria ? 'bacteria on the kelp' : 'no bacteria', sub: 'magnified 5,000 times', side: 't' });
-    G.labels(g, S, L); kit().header(g, v.head, v.sub);
+    G.labels(g, S, L); kit().header(g, A().headline(g, v.head), v.sub);
   }
 
   /* ---------------- 2 · the web ---------------- */
@@ -559,7 +559,7 @@ function pyrPassedOn() { const L = PYR.springs.levels; return [1, 2, 3].map(i =>
     }, { radius: 2.2, focus: [0, .1, .3], light: [-.25, -.4, 1.3], key: 2.6, env: .5, frame: [[-1.72, -.85, .02], [1.72, .5, 1.50]], frameN: [[-1.5, -.85, .02], [1.5, .5, 1.52]], view: { theta: -Math.PI / 2, phi: .16 } });
     G.draw(g, S, sc, { bg: '#2C8FA3' });
     const N = nar(g), L = []; Object.keys(NODES).forEach(k => { const n = NODES[k], here = v.alive[k], lift = LIFT.includes(k); if (N && (k === 'snails' || k === 'crabs')) return; const at = here || !lift ? n.at : [n.at[0], n.at[1], n.at[2] + (k === 'otters' ? .02 : .10)]; G.handle(g, S, at, 'w_' + k, { r: N ? 11 : 14 }); L.push({ at, text: here ? n.name : n.name + (lift ? ': taken out' : ': gone'), sub: N ? '' : here ? (v.count[k] || '') : lift ? 'tap to put it back' : '', side: k === 'otters' ? 't' : k === 'kelp' ? 'l' : 'b', r: 8, colour: here ? null : '#FFB3A4' }); });
-    G.labels(g, S, L); kit().header(g, v.head, v.sub);
+    G.labels(g, S, L); kit().header(g, A().headline(g, v.head), v.sub);
   }
 
   /* ---------------- 3 · four ladders of meals ---------------- */
@@ -592,7 +592,7 @@ function pyrPassedOn() { const L = PYR.springs.levels; return [1, 2, 3].map(i =>
     G.draw(g, S, sc, { bg: '#2C8FA3' });
     const N = nar(g), L = [], z = LAD.top + .06 - v.lamp * LAD.dz * 4; G.handle(g, S, [N ? 1.62 : LAD.rail, -.10, z], 'lamp', { r: N ? 12 : 15 }); if (!N) L.push({ at: [LAD.rail, -.10, z], text: 'diver’s lamp', sub: 'pull it down', side: 't', r: 8 });
     EAT.forEach((w, i) => { const n = v.levels[i], zt = v.settle > .97 ? LAD.base + (n - 1) * LAD.dz : LAD.top; L.push({ at: [LAD.x(i) + .1, -.05, zt + .20], text: EATER[w] + (v.settle > .97 ? ': level ' + n : ''), side: 't', colour: v.settle > .97 ? '#FFE08A' : null }); });
-    G.labels(g, S, L); kit().header(g, v.head, v.sub);
+    G.labels(g, S, L); kit().header(g, A().headline(g, v.head), v.sub);
   }
 
   /* ---------------- 4 · where 100 units go ---------------- */
@@ -621,7 +621,7 @@ function pyrPassedOn() { const L = PYR.springs.levels; return [1, 2, 3].map(i =>
     }, { radius: .7, focus: [0, 0, .1], frame: [[-.45, -.15, 0], [.52, .14, .36]], frameN: [[-.42, -.15, 0], [.50, .14, .36]], view: { theta: -Math.PI / 2, phi: .22 } });
     G.draw(g, S, sc, { bg: '#C8D0D4' });
     const N = nar(g), L = [], h = [TENX.leaf, .05, .215]; G.handle(g, S, h, 'leaf', { r: N ? 12 : 14 }); L.push({ at: h, text: bird ? 'caterpillars: ' + fmt(p.leaf) : 'leaf: ' + fmt(p.leaf), sub: N ? '' : 'units a day · pull up or down', side: 't', r: 8 }); L.push({ at: [-.105, .02, .22], text: bird ? 'grown chickadee' : 'caterpillar', side: 'l' }); if (v.fromBody > 0 && !N) L.push({ at: [TENX.warm, .05, .15], text: 'red grains: its own body', sub: 'burned to stay alive', side: 't', colour: '#FFB3A4' });
-    G.labels(g, S, L); kit().header(g, v.head, v.sub);
+    G.labels(g, S, L); kit().header(g, A().headline(g, v.head), v.sub);
   }
   const NEST = { x0: -.62, x1: .62, y: -.40, z: -.24 };
   function drawNest(S, g) {
@@ -639,7 +639,7 @@ function pyrPassedOn() { const L = PYR.springs.levels; return [1, 2, 3].map(i =>
     }, { radius: 1.1, focus: [0, 0, .1], light: [-.4, -.7, 1], frame: [[-.72, -.45, -.25], [1.06, .12, .38]], frameN: [[-.62, -.45, -.25], [1.10, .12, .40]], view: { theta: -Math.PI / 2, phi: .22 } });
     G.draw(g, S, sc, { bg: '#8FB0A0' });
     const N = nar(g), L = [], x = NEST.x0 + (NEST.x1 - NEST.x0) * v.day / 16; G.handle(g, S, [x, NEST.y, NEST.z + .012], 'day', { r: N ? 12 : 14 }); L.push({ at: [-.33, -.05, .10], text: 'five chicks, day ' + fmt(v.day), side: 't' }); L.push({ at: [.42, -.10, -.20 + .30 * Math.pow(v.cats / 7700, 1 / 3)], text: 'every caterpillar they have eaten', sub: N ? '' : 'one drawn for each', side: 't', r: 6 });
-    G.labels(g, S, L); kit().header(g, v.head, v.sub);
+    G.labels(g, S, L); kit().header(g, A().headline(g, v.head), v.sub);
   }
 
   /* ---------------- 5 · the pyramid in the sea ---------------- */
@@ -664,7 +664,7 @@ function pyrPassedOn() { const L = PYR.springs.levels; return [1, 2, 3].map(i =>
     }, { radius: 1.5, focus: [0, 0, .5], light: [-.4, -.7, 1.1], frame: [[-1.02, -.70, -.06], [1.02, .42, 1.46]], frameN: [[-1.0, -.70, -.06], [1.0, .42, 1.46]], view: { theta: -Math.PI / 2, phi: .15 } });
     G.draw(g, S, sc, { bg: '#A9C8DA' });
     const N = nar(g), L = [], x = PV.x0 + (PV.x1 - PV.x0) * v.t / 365; G.handle(g, S, [x, PV.ry, PV.rz + .015], 'clock', { r: N ? 12 : 15 }); v.slabs.forEach(b => { L.push({ at: [clamp((b.x || 0) + (b.id === 'zoo' ? -.05 : .05), -.8, .8), -.20, PV.lift[b.level - 1] + .13], text: b.name + ': ' + b.said, side: b.id === 'bottom' || b.level % 2 === 0 && b.id !== 'zoo' ? 'r' : 'l', key: 1 }); });
-    G.labels(g, S, L); kit().header(g, v.head, v.sub);
+    G.labels(g, S, L); kit().header(g, A().headline(g, v.head), v.sub);
   }
   const DRAW = { roles: drawRoles, web: drawWeb, levels: drawLevels, ten: drawTen, pyramid: drawPyramid };
   /* ============================================================
@@ -750,7 +750,7 @@ function pyrPassedOn() { const L = PYR.springs.levels; return [1, 2, 3].map(i =>
       { source: 'NGSS MS-LS2-3 · CAST pattern: growth over time', params: preset({ setup: 'pyramid' }), q: 'There are 4 g of algae today. They grow half a gram more each day, and are eaten almost as fast. How many grams grow in 100 days?', predict: { label: 'Grown', unit: 'g', tol: .01 }, measure: () => .5 * 100, working: '0.5 g × 100 days = <b>50 g</b>, more than 12 times what is there today. That is how a little can feed a lot.' }
     ],
     walkthrough: [
-      { title: 'A flower in full light?', ask: 'This looks like a flower. It has full light and clean sea water, and nothing to eat. Will it gain mass?', reveal: '<b>No, it slowly shrinks.</b> It is a sea anemone, an animal. Light does not feed it: a consumer must eat.', params: preset({}) },
+      { title: 'Weigh it before and after', ask: 'This clump looks like a flower. The dome lets light in and keeps food out. Why weigh the same clump before and after?', reveal: '<b>Mass shows whether it built new body.</b> Make your prediction above, then run the 30 days and read the balance.', params: preset({}) },
       { title: 'Seaweed without light', ask: 'This red seaweed has clean water and no lamp. It is a producer. Will it still gain mass?', reveal: '<b>No, it shrinks.</b> A producer needs light to build its food. Now pull the lamp closer, to 100 %, and run it again.', params: preset({ kind: 'seaweed', light: 0 }) },
       { title: 'Dead kelp in clean water', ask: 'Dead kelp lies in clean water with no bacteria. How much will be left after 30 days?', reveal: '<b>Almost all of it.</b> Things do not rot by themselves. Now switch on “Bacteria in the water” and look into the magnifier.', params: preset({ kind: 'dead', bacteria: false }) },
       { title: 'A second path', ask: 'The stars are gone, but otters still live in this bay. Will the forest fall?', reveal: '<b>About half of it stands: the half where the otters dive.</b> Now take the otters out as well and compare.', params: preset({ setup: 'web', otters: true }) },

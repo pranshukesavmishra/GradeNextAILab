@@ -577,7 +577,7 @@ function reinVerdict(R) {
     if (p.setup === 'capacity') { const v = { day: S.ts, done: S.ts >= CAPD }; ['A', 'B'].forEach(k => { const T = S.T[k], d = T.days, a = d.length > 1 ? d[d.length - 2].kind[0].sample : S.sm[k], b = d[d.length - 1].kind[0].sample, l = parLast(T).kind[0]; v[k] = { n: S.sm[k], food: S.sm['f' + k], scoops: p['food' + k], start: p['start' + k], dir: b > a * 1.04 ? 1 : b < a * .96 ? -1 : 0, births: l.births * T.take, died: l.deaths * T.take, out: l.removed * T.take, lost: (l.deaths + l.removed) * T.take, tube: S.sm[k] / T.take }; }); return v; }
     if (p.setup === 'competition') {
       const g1 = compKinds(p)[0], m = S.sm, day = S.ts, done = S.ts >= COMPD, a = Math.round(m[1][0]), b = Math.round(m[1][1]), d = f0(day), v = { day, done, tube: m.map(q => ({ s: q[0], l: q[1], food: q[2], yeast: q[3] })) };
-      v.head = day < .02 ? 'Each kind in a tube of its own, and both in the middle. All three get the same food' : done ? 'Day ' + d + ', together: ' + a + ' ' + g1 + ', ' + b + ' large' : b < 1 && p.n2 ? 'Day ' + d + ': the large kind is gone from the middle tube, though it does well alone' : a < 1 && p.n1 ? 'Day ' + d + ': the ' + g1 + ' kind is gone from the middle tube' : 'Day ' + d + ': together there are ' + a + ' ' + g1 + ' and ' + b + ' large in a sample';
+      v.head = day < .02 ? 'Each kind in a tube of its own, and both in the middle. All three get the same food' : done ? 'Day ' + d + ', together: ' + a + ' ' + g1 + ', ' + b + ' large' : b < 1 && p.n2 ? 'Day ' + d + ': the large kind is gone from the middle tube. Alone it does well' : a < 1 && p.n1 ? 'Day ' + d + ': the ' + g1 + ' kind is gone from the middle tube' : 'Day ' + d + ': together there are ' + a + ' ' + g1 + ' and ' + b + ' large in a sample';
       v.sub = 'food each day: ' + foodSaid(p) + ' · a sample is half a millilitre (0.5 mL) · animals drawn larger than their water'; return v;
     }
     if (p.setup === 'data') {
@@ -654,7 +654,7 @@ function reinVerdict(R) {
     }, { radius: 2.4, focus: [0, -.8, 0], frame: [[-1.62, -2.62, 0], [1.62, .34, .10]], view: { theta: -Math.PI / 2, phi: 1.02 } });
     G.draw(g, S, sc, { bg: '#8DB2D8' }); const L = [], c = g.ctx; SX.forEach((x, i) => { G.handle(g, S, [x, SY, .26], 'sack' + i, { r: 21 }); });
     ['A', 'B'].forEach((k, i) => { const q = G.at(S, [i ? .84 : -.84, .14, .02]); c.save(); c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = '700 12.5px "IBM Plex Sans",sans-serif'; c.fillStyle = 'rgba(9,13,23,.86)'; c.beginPath(); c.roundRect(q.x - 52, q.y - 12, 104, 20, 6); c.fill(); c.fillStyle = '#F3F6FF'; c.fillText(i ? 'right half' : 'left half', q.x, q.y - 1.5); c.font = '700 11.5px "IBM Plex Sans",sans-serif'; SACK.forEach((f, j) => { const y = q.y + 19 + j * 19; c.fillStyle = f.col; c.beginPath(); c.roundRect(q.x - 52, y - 8.5, 104, 17, 4); c.fill(); c.fillStyle = j === 1 ? '#FFFFFF' : '#1D232C'; c.fillText(fmt(v.load[k][f.k]) + ' ' + f.name, q.x, y + .5); }); c.restore(); });
-    SX.forEach((x, i) => L.push({ at: [x, SY - .26, .19], text: SACK[i].name, side: 'b' })); G.labels(g, S, L); kit().header(g, lakeHead(v), real226(p) ? 'sacks a week, as in 1973 · Lake 226, Ontario' : 'sacks a week · our own test, a model of Lake 226');
+    SX.forEach((x, i) => L.push({ at: [x, SY - .26, .19], text: SACK[i].name, side: 'b' })); G.labels(g, S, L); kit().header(g, A().headline(g, lakeHead(v)), real226(p) ? 'sacks a week, as in 1973 · Lake 226, Ontario' : 'sacks a week · our own test, a model of Lake 226');
   }
   const turnZ = (K, z) => new K.T.Quaternion().setFromAxisAngle(new K.T.Vector3(0, 0, 1), z);
   function drawLimits(S, g) {
@@ -705,7 +705,7 @@ function reinVerdict(R) {
     if (N) POND.PX.forEach((x, i) => L.push({ at: [x, POND.PY - .15, POND.PZ - .06], text: SACK[i].name, side: 'b' }));
     G.labels(g, S, L);
     const h = lakeHead(v);
-    kit().header(g, h, (real226(p) ? 'the real sacks of 1973, Lake 226, Ontario' : 'our own test, in a model of Lake 226, Ontario') + ' · depth drawn 9 times too deep · trees and boats drawn large · disk at ' + fmt(p.disk, 1) + ' m');
+    kit().header(g, A().headline(g, h), (real226(p) ? 'the real sacks of 1973, Lake 226, Ontario' : 'our own test, in a model of Lake 226, Ontario') + ' · depth drawn 9 times too deep · trees and boats drawn large · disk at ' + fmt(p.disk, 1) + ' m');
   }
 
   /* ---------------- 2 · two tubes, two drops ---------------- */
@@ -734,7 +734,7 @@ function reinVerdict(R) {
     G.labels(g, S, L);
     const near = Math.abs(v.A.n - v.B.n) <= .12 * Math.max(v.A.n, v.B.n, 1), d = fmt(v.day);
     const h = v.day < 1 ? 'Two tubes of pond water. In each sample: ' + fmt(v.A.n) + ' animals in A, ' + fmt(v.B.n) + ' in B' : v.done ? (near ? 'Both tubes have settled at about ' + fmt((v.A.n + v.B.n) / 2) + ' in a sample' : 'Day ' + d + ': A has settled at ' + fmt(v.A.n) + ', B at ' + fmt(v.B.n)) : 'Day ' + d + ': A ' + (v.A.dir > 0 ? 'climbs to ' : v.A.dir < 0 ? 'falls to ' : 'holds at ') + fmt(v.A.n) + ', B ' + (v.B.dir > 0 ? 'climbs to ' : v.B.dir < 0 ? 'falls to ' : 'holds at ') + fmt(v.B.n);
-    kit().header(g, h, (N ? 'animals drawn 5 times too big · sample: 0.5 mL · ' : 'a sample is half a millilitre (0.5 mL) · animals drawn about 5 times larger than their water · ') + p.vol + ' mL tubes');
+    kit().header(g, A().headline(g, h), (N ? 'animals drawn 5 times too big · sample: 0.5 mL · ' : 'a sample is half a millilitre (0.5 mL) · animals drawn about 5 times larger than their water · ') + p.vol + ' mL tubes');
   }
 
   /* ---------------- 3 · Tomales Point ---------------- */
@@ -772,7 +772,7 @@ function reinVerdict(R) {
     L.push({ at: fa, text: p.y0 + (v.now >= p.y0 ? ': ' + val(p.y0) : ''), side: 'l', r: 8, colour: '#A9CFFF' }); L.push({ at: ta, text: p.y1 + (v.done ? ': ' + val(p.y1) : ''), side: 'r', r: 8, colour: '#FFB3A4' });
     if (p.rain) L.push({ at: [1.40, -1.24, N ? .56 : .40], text: N ? (v.known ? 'rain ' + fmt(v.inches) + ' in' : 'no rain record') : 'rain this year', sub: N ? '' : v.rainSaid, side: N ? 't' : 'l', r: N ? 0 : 30 }); if (p.line) L.push({ at: [colX(1990), .62, .10], text: N ? '1 elk here = 25' : 'the herd, lined up by year', sub: N ? '' : 'here one elk stands for 25', side: N ? 't' : 'l' });
     G.labels(g, S, L);
-    kit().header(g, v.head, N ? 'every elk is drawn, 5 times too big · Tomales Point, California' : v.sub);
+    kit().header(g, A().headline(g, v.head), N ? 'every elk is drawn, 5 times too big · Tomales Point, California' : v.sub);
   }
 
   /* ---------------- 4 · St Matthew Island ---------------- */
@@ -807,7 +807,7 @@ function reinVerdict(R) {
     L.push({ at: [ISL.px, ISL.py, .02 + .62 * clamp(v.n / 7200, 0, 1)], text: fmt(v.n) + ' reindeer', sub: N ? '' : 'every one is drawn', side: 'l', r: 14, colour: '#FFB3A4' });
     L.push({ at: [ISL.px, ISL.py - .02, .02 + .62 * p.rule / 7200], text: p.rule ? 'hunt down to ' + fmt(p.rule) : 'no hunting', sub: N ? '' : p.rule ? 'every autumn; calves then add to the summer count' : 'pull the ring up to set a rule', side: 'l', r: 8, colour: '#A9CFFF' });
     if (v.bones > 600 && !N) L.push({ at: [.55, -.35, .08], text: 'bones of the starved', side: 't' });
-    G.labels(g, S, L); kit().header(g, v.head, N ? 'reindeer drawn larger than life · a model fitted to real counts' : v.sub);
+    G.labels(g, S, L); kit().header(g, A().headline(g, v.head), N ? 'reindeer drawn larger than life · a model fitted to real counts' : v.sub);
   }
 
   /* ---------------- 5 · two kinds, one food ---------------- */
@@ -826,7 +826,7 @@ function reinVerdict(R) {
     L.push({ at: [C.X[0], C.y - C.d / 2, z], text: 'start with ' + p.n1, sub: N ? '' : 'of the ' + pn + ' kind, here and in the middle', side: 't', r: 6 }, { at: [C.X[2], C.y - C.d / 2, z], text: 'start with ' + p.n2, sub: N ? '' : 'of the large kind, here and in the middle', side: 't', r: 6 });
     if (N) [pn + ' alone', 'both', 'large alone'].forEach((t, i) => L.push({ at: [C.X[i], C.FY, .004], text: t, side: 'b' }));
     const alone = Math.round(v.tube[1].l); if (alone === 1 && v.day > 1 && S.lastL) L.push({ at: S.lastL, text: 'the last large one', side: 't', colour: '#A9D8FF' }); else if (!alone && p.n2 && v.day > 1) L.push({ at: [C.X[1], C.y - C.d / 2, C.z0 + C.h], text: 'no large ones left', side: 't', colour: '#FF9E8E' });
-    G.labels(g, S, L); kit().header(g, v.head, N ? 'animals drawn too big · food: ' + foodSaid(p) : v.sub);
+    G.labels(g, S, L); kit().header(g, A().headline(g, v.head), N ? 'animals drawn too big · food: ' + foodSaid(p) : v.sub);
   }
   const DRAW = { limits: drawLimits, capacity: drawCapacity, data: drawData, scarcity: drawScarcity, competition: drawCompetition };
   /* ============================================================

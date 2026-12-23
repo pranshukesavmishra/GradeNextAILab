@@ -376,7 +376,7 @@ function togAnswer(p, months) { const r = togAfter(p, months == null ? 16 : mont
     G.draw(g, S, sc, { bg: '#C8D8E0' });
     const N = nar(g), L = [], ck = p.cork ? [B.x, B.y, .535] : [B.x + .30, B.y - .20, .065]; G.handle(g, S, ck, 'cork', { r: N ? 12 : 14 }); G.handle(g, S, [B.bx, .35, B.blind(p.light)], 'blind', { r: N ? 11 : 13 });
     L.push({ at: ck, text: p.cork ? 'cork in' : 'cork out', sub: N ? '' : p.cork ? 'tap to pull it out' : 'tap to push it in', side: 'l', r: 8 }, { at: [B.bx, .35, B.blind(p.light)], text: 'sunlight ' + fmt(p.light * 100) + ' %', side: 'r', r: 8 }); L.push({ at: S._atomAt || [B.x, B.y - .2, .30], text: 'marked atom: ' + ATOMSAY[v.atom], side: 'r', colour: '#FFE08A', key: 1 });
-    G.labels(g, S, L); kit().header(g, v.head, v.sub);
+    G.labels(g, S, L); kit().header(g, A().headline(g, v.head), v.sub);
   }
   const ATOMSAY = { air: 'in the air', plant: 'in a leaf', dead: 'in a dead leaf', fungus: 'in a fungus', room: 'out in the room' };
 
@@ -410,7 +410,7 @@ function togAnswer(p, months) { const r = togAfter(p, months == null ? 16 : mont
     G.draw(g, S, sc, { bg: '#5E7A56' });
     const N = nar(g), L = [], hx = F.x[p.hood]; G.handle(g, S, [hx, F.y, F.top + .40], 'hood', { r: N ? 12 : 15 }); L.push({ at: [hx, F.y, F.top + .40], text: 'glass hood', sub: N ? '' : 'drag it over another bag', side: p.hood === 2 ? 'l' : 'r', r: 8 });
     F.x.forEach((x, b) => { const z = v.bags[b]; if (!N) L.push({ at: [x - .12, F.y - .16, F.top + .06], text: F.subs[b], sub: z.lost > .05 ? z.lost.toFixed(1) + ' g gone' : '', side: 't' }); }); if (v.life > .3) L.push({ at: [.44, -.55, F.top - .26], text: N ? 'fungus' : 'white threads of fungus', sub: 'drawn thicker than life', side: 'r' });
-    G.labels(g, S, L); kit().header(g, v.head, v.sub);
+    G.labels(g, S, L); kit().header(g, A().headline(g, v.head), v.sub);
   }
 
   /* ---------------- 3 · where did the ground go ---------------- */
@@ -418,7 +418,7 @@ function togAnswer(p, months) { const r = togAfter(p, months == null ? 16 : mont
   function drawCarbon(S, g) {
     const G = G3(), a = A(), v = S.v, p = S.p, D = DEL;
     const sc = G.scene(S, 'delta', K => {
-      const T = K.T, r = a.rng(5), hw = D.d / 2; K.sky({ elevation: 42, azimuth: 220, clouds: .45, r: 60 }); K.plane(60, 60, 'matt', { at: [0, 0, D.base * D.m - .01], cast: false, m: { color: '#7E9A5A' } });
+      const T = K.T, r = a.rng(5), hw = D.d / 2; K.sky({ elevation: 42, azimuth: 220, clouds: .45, r: 60 }); a.ground(K, D.base * D.m - .01, '#5E7A40', '#A49C5C');
       const shape = zf => { const l = D.x0, R = D.x1; return [[-D.w / 2, -.55], [l - .52, -.55], [l - .30, .13], [l - .16, .13], [l, zf], [R, zf], [R + .16, .13], [R + .30, .13], [R + .52, -.55], [D.w / 2, -.55]]; };
       const strip = K.group(), mkFace = (n) => { const g1 = new T.BufferGeometry(); g1.setAttribute('position', new T.Float32BufferAttribute(new Float32Array(n * 18), 3)); return g1; }; void mkFace; void strip;
       /* the ground as a grid whose middle part sinks: top, and a painted cut face in front */
@@ -447,7 +447,7 @@ function togAnswer(p, months) { const r = togAfter(p, months == null ? 16 : mont
     G.draw(g, S, sc, { bg: '#A9C8DA' });
     const N = nar(g), L = [], gz = .30 + clamp(p.wl + 1, 0, 1.3) * .10, zf = v.ground * D.m; G.handle(g, S, [D.gate, -.62, gz], 'gate', { r: N ? 12 : 14 }); L.push({ at: [D.gate, -.62, gz], text: p.wl < 0 ? 'drained ' + fmt(-p.wl * 100) + ' cm deep' : p.wl > 0 ? 'flooded ' + fmt(p.wl * 100) + ' cm deep' : 'water at the surface', sub: N ? '' : 'pull the gate up to let water in', side: 'r', r: 8 });
     L.push({ at: [D.mark, -.46, zf], text: Math.abs(v.ground) < .02 ? 'the ground has not moved' : 'ground ' + fmt(Math.abs(v.ground), 1) + ' m ' + (v.ground < 0 ? 'lower' : 'higher'), side: 'r', key: 1, colour: '#FFE08A' }); if (!N) L.push({ at: [D.x0 - .66, 0, .12], text: 'river', sub: 'its level never changes here', side: 't' }, { at: [-.75, -.75, zf - .25], text: 'peat: dead marsh plants', sub: 'thousands of years deep', side: 'b' });
-    G.labels(g, S, L); kit().header(g, v.head, v.sub);
+    G.labels(g, S, L); kit().header(g, A().headline(g, v.head), v.sub);
   }
 
   /* ---------------- 4 · can a tree eat a fish ---------------- */
@@ -455,7 +455,7 @@ function togAnswer(p, months) { const r = togAfter(p, months == null ? 16 : mont
   function drawNitrogen(S, g) {
     const G = G3(), a = A(), v = S.v, p = S.p, D = STR, ald = p.tree === 'alder';
     const sc = G.scene(S, 'nit' + p.tree, K => {
-      const T = K.T, r = a.rng(7); K.sky({ elevation: 34, azimuth: 205, clouds: .55, haze: .5, r: 60 }); K.sc.scene.fog = new T.Fog('#C4D6DC', 5.5, 13);
+      const T = K.T, r = a.rng(7); K.sky({ elevation: 34, azimuth: 205, clouds: .55, haze: .5, r: 60 }); K.sc.scene.fog = new T.Fog('#C4D6DC', 5.5, 13); a.ground(K, -.34, '#3F5A30', '#6E7A44');
       const mid = x => -.50 + .10 * Math.sin(x * 1.9 + .5), wd = .19, Z = (x, y) => { const d = Math.abs(y - mid(x)); return -.10 + a.smooth(wd - .05, wd + .07, d) * (.135 + .02 * a.fbm(x * 8, y * 8, 3)) + (y > mid(x) ? .34 * Math.pow(a.smooth(.2, 2.2, y - mid(x)), 1.3) * (.7 + .6 * a.fbm(x * 1.4, y * 1.4, 3)) : 0); };
       a.land(K, 4.2, 3.0, Z, (x, y, z, s) => { const m = a.fbm(x * 26, y * 26, 3), n = a.fbm(x * 5, y * 5, 4); return z < .022 ? a.mixc([.36, .34, .30], [.62, .58, .50], m) : a.mixc(a.mixc(a.hex('#4E6A34'), a.hex('#7C8A46'), n), a.hex('#4A3A26'), a.smooth(.55, .75, m) * .5).map(q => q * (.8 + .4 * m)); }, { nx: 200, at: [0, .42, 0], skirt: -.30 }); const wat = a.murk(K, [{ p: [[-2.1, -.86, -.012], [2.1, -.86, -.012], [2.1, -.12, -.012], [-2.1, -.12, -.012]], d: [.1, .1, .1, .1], n: [0, 0, 1] }]); wat.set(.10);
       const nT = 330, tr = a.many(K, nT, a.spruce(K)), tp = a.scatter(nT, 4.0, 2.2, (x, y) => y - mid(x) > .30 && (Math.abs(x - D.tx) > .26 || y > 1.0), 5, [0, .80]), al = a.many(K, 60, a.broadleaf(K)), ap = a.scatter(60, 4.0, .9, (x, y) => y - mid(x) > .24 && y - mid(x) < .8 && Math.abs(x - D.tx) > .30, 9, [0, .10]); tp.forEach((q, i) => { const h = (.42 + .26 * r()) * (q[1] - mid(q[0]) < .9 ? 1.15 : .85); tr.at(i, q[0], q[1], Z(q[0], q[1]) - .01, [h * .95, h * .95, h * 1.15]); tr.tint(i, ['#DDEBC8', '#FFFFFF', '#C8DCC0'][i % 3]); }); tr.done(tp.length); ap.forEach((q, i) => { al.at(i, q[0], q[1], Z(q[0], q[1]) - .01, .20 + .10 * r()); al.tint(i, ['#E8F4C8', '#FFFFFF', '#D8E8B0'][i % 3]); }); al.done(ap.length);
@@ -484,7 +484,7 @@ function togAnswer(p, months) { const r = togAfter(p, months == null ? 16 : mont
     const N = nar(g), L = [], gz = .30 + p.salmon * .22, y0 = D.ty(p.dist), gy = -.50 + .10 * Math.sin(D.gate * 1.9 + .5); G.handle(g, S, [D.gate, gy, gz], 'gate', { r: N ? 12 : 14 }); G.handle(g, S, [D.tx, y0, .17], 'tree', { r: N ? 12 : 14 });
     L.push({ at: [D.gate, gy, gz], text: p.salmon > 0 ? fmt(p.salmon * 100) + ' of 100 salmon get through' : 'wall shut: no salmon', side: 't', r: 8 }, { at: [D.tx, y0, .17], text: (ald ? 'red alder' : 'Sitka spruce') + ', ' + fmt(p.dist) + ' m from the water', sub: N ? '' : fmt(v.across / 10, 1) + ' cm thick · drag it nearer or farther', side: 'r', r: 10, key: 1 }, { at: [.02, D.by - .16, -.18], text: 'of 100 nitrogen atoms in its leaves, ' + v.atoms.sea + ' came from the sea', side: 'b', colour: '#FFB3A4' });
     if (!N) L.push({ at: [D.sx, D.sy, -.17], text: 'a slice of this tree', sub: 'inside the blue line: before you began', side: 'b' }, { at: [D.lx, D.ly, -.18], text: ald ? 'its roots, magnified' : 'the air, magnified', sub: ald ? (v.done ? 'bacteria in the knobs split the pairs' : 'there are knobs on them') : v.done ? 'nitrogen in tight pairs: no leaf can use it' : 'most of it is nitrogen, in pairs', side: 'b' });
-    G.labels(g, S, L); kit().header(g, v.head, v.sub);
+    G.labels(g, S, L); kit().header(g, A().headline(g, v.head), v.sub);
   }
 
   /* ---------------- 5 · eight people, one sealed world ---------------- */
@@ -494,7 +494,7 @@ function togAnswer(p, months) { const r = togAfter(p, months == null ? 16 : mont
     const sc = G.scene(S, 'bio' + p.painted, K => {
       const T = K.T, r = a.rng(8), D = B.d; const sky = K.sky({ elevation: 16, azimuth: 235, clouds: .25, haze: .7, r: 60 }); void sky; const Zg = (x, y) => { const f = a.smooth(1.0, 2.6, Math.hypot(x * .62, y)); return -.02 + f * (.10 * a.fbm(x * 1.5, y * 1.5, 3) + (y > 1.4 ? .75 * a.smooth(1.6, 5.4, y) * Math.pow(a.fbm(x * .7 + 4, y * .6, 4), 1.5) * 1.6 : 0)); };
       a.land(K, 14, 11, (x, y) => y < -D - .02 && y > -2.3 && Math.abs(x) < 2.3 ? -.42 * a.smooth(-D - .02, -D - .06, y) * 0 + Zg(x, y) : Zg(x, y), (x, y, z) => { const m = a.fbm(x * 6, y * 6, 4), n = a.fbm(x * 20, y * 20, 3); return a.mixc(a.hex('#C99A66'), a.hex('#A8744A'), m).map(q => q * (.82 + .36 * n)); }, { nx: 170, at: [0, 4.88, 0] }); K.box([4.3, .62, .05], 'plaster', { at: [-.10, -.95, -.385], m: { color: '#C4B49C' } });
-      const cac = a.many(K, 40, a.tuft(K, { n: 7, w: .12 }), { two: 1 }); for (let i = 0; i < 40; i++) { const x = (r() - .5) * 8, y = 1.2 + r() * 3; cac.at(i, x, y, Zg(x, y) - .01, .06 + .08 * r()); cac.tint(i, '#7E8A50'); } cac.done();
+      a.ground(K, -.425, '#C99A66', '#A8744A'); const cac = a.many(K, 40, a.tuft(K, { n: 7, w: .12 }), { two: 1 }); for (let i = 0; i < 40; i++) { const x = (r() - .5) * 8, y = 1.2 + r() * 3; cac.at(i, x, y, Zg(x, y) - .01, .06 + .08 * r()); cac.tint(i, '#7E8A50'); } cac.done();
       /* base: concrete tray, soil, a small sea */
       const cc = p.painted ? '#5F8FB0' : '#B9B4A8'; K.box([B.x1 - B.x0 + .10, .05, .62], 'plaster', { at: [(B.x0 + B.x1) / 2, D + .03, -.02], m: { color: cc } }); K.box([B.x1 - B.x0 + .10, D * 2 + .10, .05], 'plaster', { at: [(B.x0 + B.x1) / 2, 0, -.36], m: { color: cc } }); [B.x0 - .025, B.x1 + .025].forEach(x => K.box([.05, D * 2 + .06, .40], 'plaster', { at: [x, 0, -.16], m: { color: cc } }));
       const soil = K.box([1.62, D * 2, 1], 'soil', { at: [-.78, 0, -.2], bevel: 0 }), soil2 = K.box([.66, D * 2, 1], 'soil', { at: [.88, 0, -.2], bevel: 0 }), sand = K.box([.50, D * 2, .10], 'matt', { at: [.29, 0, -.29], bevel: 0, m: { color: '#D8C898' } }), sea = a.murk(K, [{ p: [[.04, -D, -.05], [.54, -D, -.05], [.54, D, -.05], [.04, D, -.05]], d: [0, 0, 0, 0], n: [0, 0, 1] }, { p: [[.04, -D - .001, -.24], [.54, -D - .001, -.24], [.54, -D - .001, -.05], [.04, -D - .001, -.05]], d: [.6, .6, 0, 0], n: [0, -1, 0] }]); void sand; sea.set(.05);
@@ -519,7 +519,7 @@ function togAnswer(p, months) { const r = togAfter(p, months == null ? 16 : mont
     }, { radius: 2.4, focus: [0, 0, .2], light: [-.6, -.5, .8], key: 1.6, env: .42, frame: [[-2.10, -1.12, -.38], [1.86, .4, 1.20]], frameN: [[-1.72, -1.12, -.38], [1.66, .4, 1.25]], view: { theta: -Math.PI / 2, phi: .22 } });
     G.draw(g, S, sc, { bg: '#D8B898' });
     const N = nar(g), L = [], cz = -.335 + .10 + .20 * p.compost; G.handle(g, S, [-.40, -B.d - .01, cz], 'compost', { r: N ? 12 : 14 }); L.push({ at: [-.40, -B.d - .01, cz], text: 'compost: ' + fmt(p.compost * 100) + ' % of the real load', sub: N ? '' : 'pull up for richer soil', side: 'r', r: 8 }); G.handle(g, S, [-1.10, -.1, 1.18], 'cloud', { r: N ? 11 : 13 }); L.push({ at: [-1.10, -.1, 1.18], text: p.cloud > 0 ? 'cloud takes ' + fmt(p.cloud * 100) + ' % of the light' : 'clear sky', side: 'r', r: 8 });
-    if (!N) L.push({ at: [.70, B.d, .10], text: p.painted ? 'painted concrete' : 'bare concrete', sub: 'white atoms: taken up by it', side: 't' }, { at: [1.62, -.1, .40], text: 'eight people', sub: 'one airlock, shut', side: 'r' }); G.labels(g, S, L); kit().header(g, v.head, v.sub);
+    if (!N) L.push({ at: [.70, B.d, .10], text: p.painted ? 'painted concrete' : 'bare concrete', sub: 'white atoms: taken up by it', side: 't' }, { at: [1.62, -.1, .40], text: 'eight people', sub: 'one airlock, shut', side: 'r' }); G.labels(g, S, L); kit().header(g, A().headline(g, v.head), v.sub);
   }
   const DRAW = { cycling: drawCycling, decomposers: drawDecomposers, carbon: drawCarbon, nitrogen: drawNitrogen, together: drawTogether };
   /* ============================================================
@@ -572,7 +572,7 @@ function togAnswer(p, months) { const r = togAfter(p, months == null ? 16 : mont
     const p = S.p;
     if (p.setup === 'cycling') {
       const r = cycRead(S.C), done = S.ts >= 10 - 1e-6, short = r.plant < 9, v = Object.assign(r, { t: S.ts, done, tone: clamp(r.plant / Math.max(10, S.rows.reduce((m, q) => Math.max(m, q.plant), 0)) * 1.15, .15, 1) });
-      v.head = S.ts < .01 ? 'A plant of 10 g, ' + (p.living ? 'living' : 'baked') + ' soil and ' + f0(p.water) + ' mL of water. The balance reads ' + f1(r.balance) + ' g' : (done ? 'Ten years on' : 'Year ' + S.ts.toFixed(1)) + ': the plant weighs ' + f0(r.plant) + ' g, the balance reads ' + f1(r.balance) + ' g' + (Math.abs(r.change) < .05 ? ', as on day one' : r.change < 0 ? ', ' + f0(-r.change) + ' g less' : ', ' + f1(r.change) + ' g more'); void short;
+      v.head = S.ts < .01 ? 'A plant of 10 g, ' + (p.living ? 'living' : 'baked') + ' soil and ' + f0(p.water) + ' mL of water. The balance reads ' + f1(r.balance) + ' g' : (done ? 'Ten years on' : 'Year ' + S.ts.toFixed(1)) + ': plant ' + f0(r.plant) + ' g, balance ' + f1(r.balance) + ' g' + (Math.abs(r.change) < .05 ? ', as on day one' : r.change < 0 ? ', ' + f0(-r.change) + ' g less' : ', ' + f1(r.change) + ' g more'); void short;
       v.sub = 'small balls: 200 marked carbon atoms, never more, never fewer · after David Latimer’s bottle garden, England · most of the plant’s mass is water'; return v;
     }
     if (p.setup === 'decomposers') {
@@ -587,11 +587,11 @@ function togAnswer(p, months) { const r = togAfter(p, months == null ? 16 : mont
     }
     if (p.setup === 'nitrogen') {
       const r = nitRead(S.N, nitP(p)), done = S.ts >= p.nyears - 1e-6, k = r.growth / r.growthBefore, v = Object.assign(r, { t: S.ts, done, fish: nitFish(nitP(p)) }), n = p.tree === 'alder' ? 'alder' : 'spruce';
-      v.head = S.ts < .01 ? 'A stream, a forest, and a ' + n + ' with 30 rings behind it' : (done ? 'After ' + f0(p.nyears) + ' years' : 'Year ' + f0(S.ts)) + ': the ' + n + ' adds ' + (Math.abs(k - 1) < .05 ? 'as much wood each year as before' : f0(k * 100) + ' % of the wood it used to add each year') + '. ' + r.atoms.sea + ' in 100 of its nitrogen atoms came from the sea';
+      v.head = S.ts < .01 ? 'A stream, a forest, and a ' + n + ' with 30 rings behind it' : (done ? 'After ' + f0(p.nyears) + ' years' : 'Year ' + f0(S.ts)) + ': the ' + n + ' grows ' + (Math.abs(k - 1) < .05 ? 'as fast as before' : 'at ' + f0(k * 100) + ' % of its old rate') + '. ' + r.atoms.sea + ' in 100 of its nitrogen atoms came from the sea';
       v.sub = 'fish, bears and trees drawn large · southeast Alaska · the wall is a “what if”: scientists compared streams with and without salmon'; return v;
     }
     const r = togRead(S.B, togP(p)), stop = S.B.stop, done = S.ts >= 16 || !!stop, hot = !p.cooling, min = hot ? S.hot * (togHotAfter(togP(p)) || 60) : 0, heat = hot && S.hot > 0, v = Object.assign(r, { t: S.ts, done, stop, temp: hot ? togHeatAt(min, togP(p)) : r.temp, lightNow: clamp(togLight(S.ts, togP(p)) / 1.3, .1, 1), warmNow: hot ? .05 : clamp(togLight(S.ts, togP(p)) / 1.3, .1, 1), green: clamp(r.atoms.plants / Math.max(1, S.rows[0].atoms.plants), .2, 1.3) });
-    v.head = hot ? (stop === 'heat' ? 'After ' + f0(S.B.minutes) + ' minutes it is 45 °C inside: too hot for the plants. The energy could not get out' : S.hot > 0 ? 'The coolers are off. After ' + f0(min) + ' minutes it is ' + f0(v.temp) + ' °C inside' : 'The airlock shuts, and the coolers are off') : S.ts < .05 ? 'The airlock shuts. Air, water and soil must last eight people two years' : stop === 'oxygen' ? 'Month ' + f0(S.ts) + ': oxygen is down to ' + f1(r.oxygen) + ' %. The crew can no longer work safely, and fresh oxygen must be let in' : 'Month ' + f0(S.ts) + ': oxygen ' + f1(r.oxygen) + ' %' + (r.co2Bad ? ', and the carbon dioxide has reached an unsafe level' : ', matter inside unchanged'); void heat;
+    v.head = hot ? (stop === 'heat' ? 'After ' + f0(S.B.minutes) + ' minutes it is 45 °C inside: too hot for the plants. The energy could not get out' : S.hot > 0 ? 'The coolers are off. After ' + f0(min) + ' minutes it is ' + f0(v.temp) + ' °C inside' : 'The airlock shuts, and the coolers are off') : S.ts < .05 ? 'The airlock shuts. Air, water and soil must last eight people two years' : stop === 'oxygen' ? 'Month ' + f0(S.ts) + ': oxygen is down to ' + f1(r.oxygen) + ' %. The crew can no longer work safely, and fresh oxygen must be let in' : 'Month ' + f0(S.ts) + ': oxygen ' + f1(r.oxygen) + ' %' + (r.co2Bad ? ', carbon dioxide at an unsafe level' : ', matter inside unchanged'); void heat;
     v.sub = '200 balls stand for all the carbon inside · Biosphere 2, Arizona, sealed on 26 September 1991 · a simple model of its air'; return v;
   }
   function onDrag(S, e) {

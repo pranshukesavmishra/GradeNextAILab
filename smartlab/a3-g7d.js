@@ -366,4 +366,10 @@
   A3.car = K => { const T = K.T, key = 'car'; if (CACHE[key]) return CACHE[key]; const L = [{ geo: new T.BoxGeometry(1, .42, .18).translate(0, 0, .19), c: '#FFFFFF' }, { geo: new T.BoxGeometry(.52, .37, .16).translate(-.04, 0, .35), c: '#5A6470' }]; [-.30, .30].forEach(x => [1, -1].forEach(q => L.push({ geo: new T.CylinderGeometry(.095, .095, .07, 9).translate(x, .19 * q, .095), c: '#1A1A1E' }))); [1, -1].forEach(q => L.push({ geo: new T.BoxGeometry(.03, .09, .06).translate(.50, .13 * q, .21), c: '#FFF6D0' }, { geo: new T.BoxGeometry(.03, .09, .06).translate(-.50, .13 * q, .21), c: '#FF3A24' })); return A3.join(T, key, L); };
   /* a gopher's mound of fresh soil */
   A3.mound = K => { const T = K.T, key = 'mound'; if (CACHE[key]) return CACHE[key]; const g = A3.cushion(K, 1).clone(); g.scale(1, 1, .55); const q = g.attributes.color; for (let i = 0; i < q.count; i++) { const w = q.getX(i); q.setXYZ(i, .30 * w, .17 * w, .085 * w); } return (CACHE[key] = g); };
+  /* a line of text whose numbers never part from their units at the end of a line */
+  A3.keepUnits = s => String(s || '').replace(/(\d) (?=(?:%|°C|g|mg|kg|t|mL|L|cm|mm|m|km|in|of|years?|days?|weeks?|months?|minutes?)(?![A-Za-z]))/g, '$1\u00a0');
+  /* the headline of a stage. A phone has room for one line above the note on scale, so there the last sentences go first */
+  A3.headline = (g, s) => { s = String(s || ''); while (g.w < 640 && s.length > 66 && /\. (?=[A-Z0-9])/.test(s)) s = s.replace(/\. (?=[A-Z0-9])(?!.*\. [A-Z0-9]).*$/, ''); return A3.keepUnits(s); };
+  /* the open ground a cut-away block stands on, out to the horizon: z its level, c1 and c2 its two colours */
+  A3.ground = (K, z, c1, c2) => { const p = A3.hex(c1), q = A3.hex(c2); return A3.land(K, 26, 20, (x, y) => z + .05 * A3.fbm(x * .8 + 3, y * .8, 3) * A3.smooth(2.4, 5, Math.hypot(x, y)), (x, y) => { const m = A3.fbm(x * 1.7, y * 1.7, 4), n = A3.fbm(x * 9, y * 9, 3); return A3.mixc(p, q, m).map(k => k * (.72 + .5 * n)); }, { nx: 200, at: [0, 0, 0] }); };
 })();
