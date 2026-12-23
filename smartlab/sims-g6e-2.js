@@ -594,11 +594,14 @@
     plan: 'shut', air: 1, sea: 1, sun: 100, iceAlb: true, hand: 0 };
   /* What the student's hand moves in each experiment. A new run (Reset, Predict again, another setting) puts it back to where
      the experiment began: BASE, or the value its ready-made settings gave (kept in p.home). Everything else stays as it was set.
-     A value that was given since the last picture (a preset, a link) is a new start and stays; one that the run has already shown is where the hand left it. */
+     A value that was given since the last picture (a preset, a link) is a new start and stays; one that the run has already shown is where the hand left it.
+     A slider moved after a result (the clock S.t runs on) changes only itself: the month stays August while the soil gets deeper. */
   const HANDS = { cells: ['day'], heat: ['air', 'sea'], density: ['gate'] };
   const preset = o => Object.assign({}, BASE, o, { home: Object.values(HANDS).flat().filter((k, i, a) => a.indexOf(k) === i && o && k in o).map(k => k + '=' + o[k]).join(';') });
+  /* the right answer of a quiz question is written first above; here it moves to another place, a different one each time */
+  const MIX = Q => Q.map((q, i) => { const k = [2, 0, 3, 1, 3, 1][i % 6] % q.options.length, o = q.options.filter((_, j) => j !== q.answer); o.splice(k, 0, q.options[q.answer]); return Object.assign({}, q, { options: o, answer: k }); });
   const noteHands = S => { const W = S.handWas = S.handWas || {}; Object.values(HANDS).flat().forEach(k => { W[k] = S.p[k]; }); };
-  const goHome = S => { const p = S.p, W = S.handWas, H = {}; String(p.home || '').split(';').forEach(q => { const e = q.split('='); if (e[1] != null) H[e[0]] = +e[1]; }); (HANDS[p.setup] || []).forEach(k => { if (W && p[k] === W[k]) p[k] = k in H ? H[k] : BASE[k]; }); noteHands(S); };
+  const goHome = S => { const p = S.p, W = S.t > 0 && S.homeFor === p.setup ? null : S.handWas, H = {}; S.homeFor = p.setup; String(p.home || '').split(';').forEach(q => { const e = q.split('='); if (e[1] != null) H[e[0]] = +e[1]; }); (HANDS[p.setup] || []).forEach(k => { if (W && p[k] === W[k]) p[k] = k in H ? H[k] : BASE[k]; }); noteHands(S); };
   /* a slider or a switch tells the lab that something has changed, unless it says that it need not */
   /* choices that bring other controls with them: the deck is built again, and the button keeps the focus */
   const DECK = ['top', 'two', 'size'], keepFocus = () => { const k = document.activeElement && document.activeElement.closest && document.activeElement.closest('.ctl'); if (!k) return; const key = k.dataset.key; requestAnimationFrame(() => { const b = document.querySelector('.ctl[data-key="' + key + '"] button[aria-pressed="true"], .ctl[data-key="' + key + '"] input'); if (b) b.focus({ preventScroll: true }); }); };
@@ -1126,14 +1129,14 @@
       { title: 'Which tap matters more?', ask: 'Only the air tap has been shut. Will 65° north cool more than if only the sea tap were shut?', reveal: 'Yes. At these latitudes the air carries about four loads for each one the sea carries. Try it: open the air tap and shut the sea tap instead.', params: preset({ setup: 'heat', air: 0 }) }
     ],
 
-    quiz: [
+    quiz: MIX([
       { q: 'A tank is heated under its middle. Along the floor, the water moves', options: ['toward the heat', 'away from the heat', 'not at all', 'round and round on the spot'], answer: 0, why: 'Warm water rises over the heat, and heavier cold water slides in along the floor to replace it.' },
       { q: 'Why does air sink near 30° north and south?', options: ['the spin of the Earth stops it going further, and it cools', 'the Sun pushes it down', 'mountains block it', 'the sea pulls it down'], answer: 0, why: 'Air leaving the equator is turned aside until it can go no further. It cools, gets heavier and sinks. That dry air makes deserts.' },
       { q: 'A ball is thrown across a turning disc. Seen from above, its path through the air is', options: ['a straight line', 'a curve to the left', 'a circle', 'a zigzag'], answer: 0, why: 'Nothing pushes it sideways. Its trail on the floor is curved because the floor turns.' },
       { q: 'What turns ocean currents into great loops?', options: ['wind, land in the way, and the turning Earth', 'the Moon alone', 'fish', 'rivers flowing in'], answer: 0, why: 'Belts of wind push the water east and west; coasts and the turning of the Earth bend it round.' },
       { q: 'Which water is heaviest, litre for litre?', options: ['cold and salty', 'cold and fresh', 'warm and salty', 'warm and fresh'], answer: 0, why: 'Cold makes water heavier and so does salt.' },
       { q: 'If wind and sea carried no heat, the equator would be', options: ['much hotter than today', 'much colder than today', 'just the same', 'frozen'], answer: 0, why: 'It takes in more sunshine than it sends to space. Wind and sea carry the extra away.' }
-    ],
+    ]),
 
     notes: '<p><b>Convection.</b> Where a fluid is heated it swells, gets lighter and rises. Cooler, heavier fluid slides in below. The loop is called a convection cell, and its sideways part, in air, is wind.</p>' +
       '<p><b>Winds of the planet.</b> Air rises near the equator and sinks near 30°. The Earth’s spin breaks one big loop into three in each half, and turns the wind along the ground: trade winds from the east, then westerlies, then easterlies near the poles.</p>' +

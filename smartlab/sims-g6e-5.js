@@ -419,11 +419,14 @@
     m1: 'T', m2: 't', f1: 'T', f2: 't', perPot: 4, pots: 0, bed: 200, trait: 'height', pseed: 3 };
   /* What the student's hand moves in each experiment. A new run (Reset, Predict again, another setting) puts it back to where
      the experiment began: BASE, or the value its ready-made settings gave (kept in p.home). Everything else stays as it was set.
-     A value that was given since the last picture (a preset, a link) is a new start and stays; one that the run has already shown is where the hand left it. */
+     A value that was given since the last picture (a preset, a link) is a new start and stays; one that the run has already shown is where the hand left it.
+     A slider moved after a result (the clock S.t runs on) changes only itself: the month stays August while the soil gets deeper. */
   const HANDS = { genes: ['day'], sexual: ['count'], resemble: ['up'], asexual: ['lift', 'time'], compare: ['fday'], punnett: ['pots'] };
   const preset = o => Object.assign({}, BASE, o, { home: Object.values(HANDS).flat().filter((k, i, a) => a.indexOf(k) === i && o && k in o).map(k => k + '=' + o[k]).join(';') });
+  /* the right answer of a quiz question is written first above; here it moves to another place, a different one each time */
+  const MIX = Q => Q.map((q, i) => { const k = [2, 0, 3, 1, 3, 1][i % 6] % q.options.length, o = q.options.filter((_, j) => j !== q.answer); o.splice(k, 0, q.options[q.answer]); return Object.assign({}, q, { options: o, answer: k }); });
   const noteHands = S => { const W = S.handWas = S.handWas || {}; Object.values(HANDS).flat().forEach(k => { W[k] = S.p[k]; }); };
-  const goHome = S => { const p = S.p, W = S.handWas, H = {}; String(p.home || '').split(';').forEach(q => { const e = q.split('='); if (e[1] != null) H[e[0]] = +e[1]; }); (HANDS[p.setup] || []).forEach(k => { if (W && p[k] === W[k]) p[k] = k in H ? H[k] : BASE[k]; }); noteHands(S); };
+  const goHome = S => { const p = S.p, W = S.t > 0 && S.homeFor === p.setup ? null : S.handWas, H = {}; S.homeFor = p.setup; String(p.home || '').split(';').forEach(q => { const e = q.split('='); if (e[1] != null) H[e[0]] = +e[1]; }); (HANDS[p.setup] || []).forEach(k => { if (W && p[k] === W[k]) p[k] = k in H ? H[k] : BASE[k]; }); noteHands(S); };
   /* a slider or a switch tells the lab that something has changed, unless it says that it need not */
   const LIVE = G => G.map(g => Object.assign({}, g, { items: g.items.map(it => (!it.type || it.type === 'toggle') && it.restructure === undefined && !it.display ? Object.assign({}, it, { restructure: true }) : it) }));
   const is = (...a) => S => a.indexOf(S.p.setup) >= 0;
@@ -895,14 +898,14 @@
       { title: 'Hang a wrong tag', live: true, ask: 'Give the brown pup two brown genes, and give the father two black ones. What does the lab say?', reveal: 'The line to that pup turns red: it needs a brown gene from its father, and he has none to give. Give him one black and one brown gene, and it can be true.', params: preset({ setup: 'diagrams' }) }
     ],
 
-    quiz: [
+    quiz: MIX([
       { q: 'A pea has one gene for tall and one for short. It grows tall. Where is the short gene?', options: ['still there, hidden, and it can be passed on', 'it was used up', 'it turned into a tall one', 'it was never there'], answer: 0, why: 'One tall gene is enough to make the plant tall. The short one is still in every cell.' },
       { q: 'Why do brothers and sisters differ from each other?', options: ['each gets a different half from each parent', 'they are born at different times', 'one gets all the mother’s genes', 'genes change with age'], answer: 0, why: 'Every pollen grain and every egg is a new deal.' },
       { q: 'A strawberry plant sends out a runner, and a new plant grows from it. What are its genes like?', options: ['the same as those of the old plant', 'half the same', 'a mixture of two plants', 'completely new'], answer: 0, why: 'It has one parent and is a copy.' },
       { q: 'What is the danger of a field where all plants are copies?', options: ['one disease can take them all', 'they give less in good years', 'copies cannot make leaves', 'they need two parents'], answer: 0, why: 'What can get into one can get into all.' },
       { q: 'Two black dogs have a brown pup. What do you know for sure?', options: ['both parents carry a hidden brown gene', 'only the mother carries one', 'only the father carries one', 'the pup has other parents'], answer: 0, why: 'Brown shows only with two brown genes, and the pup got one from each side.' },
       { q: 'A Punnett square gives 3 tall to 1 short. You sow four seeds. What will come up?', options: ['often 3 tall, but it can be any number', 'always 3 tall and 1 short', 'always 4 tall', '2 tall and 2 short'], answer: 0, why: 'The square gives the long run. Exactly three of four happens in only about 42 pots of 100.' }
-    ],
+    ]),
 
     notes: '<p><b>Genes.</b> A gene is a stretch of a long strand called DNA. It is an instruction for making something. A plant or an animal has two copies of most genes, one from each parent.</p>' +
       '<p><b>Two parents.</b> Each parent’s cells deal their pairs into halves, a new deal every time. A pollen grain and an egg join to make a full set. That is why young differ from their parents and from each other.</p>' +

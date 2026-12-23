@@ -290,7 +290,8 @@ describe("6E-1 Climate from Weather — the runs and their predictions", () => {
     expect(a("build", {})).toBe("none"); expect(["half", "most"]).toContain(a("build", { place: "singapore" })); expect(a("build", { tol: 5 })).not.toBe("none"); expect(a("build", { nr: 1 })).toBe("few");
     expect(a("graphs", {})).toBe("B"); expect(a("graphs", { seA: 1, seB: -1 })).toBe("A"); expect(a("graphs", { seA: 0, seB: 0 })).toBe("same"); expect(a("graphs", { depth: 5 })).toBe("same");
     expect(a("maps", {})).toBe("up"); expect(a("maps", { h: 0 })).toBe("same"); expect(a("maps", { wind: "E" })).toBe("up"); expect(a("maps", { mx: 0.04 })).toBe("same"); expect(a("maps", { task: "flat" })).toBe("down");
-    expect(a("maps", { task: "rain", mx: 0.25 })).toBe("e"); expect(a("maps", { task: "rain", wind: "E" })).toBe("w"); expect(a("maps", { task: "rain", wspeed: 0 })).toBe("even"); expect(a("maps", { task: "temp" })).toBe("top"); expect(a("maps", { task: "temp", h: 0 })).toBe("north");
+    expect(a("maps", { task: "rain", mx: 0.25 })).toBe("e"); expect(a("maps", { task: "rain", wind: "E" })).toBe("w"); expect(a("maps", { task: "rain", wspeed: 0 })).toBe("even"); expect(a("maps", { task: "temp" })).toBe("top"); expect(a("maps", { task: "temp", h: 0 })).toBe("north"); for (const h of [0.3, 0.5, 1, 4]) expect(a("maps", { task: "temp", h }), "h " + h).toBe("top");
+    for (const mx of [0.1, 0.25, 0.75]) expect(a("maps", { task: "rain", wspeed: 0, mx })).toBe("even");
     expect(a("zones", {})).toBe("dw"); expect(a("zones", { aT: -11, aP: 150, bT: 24, bP: 150 })).toBe("wd"); expect(a("zones", { bT: 24, bP: 150 })).toBe("dd"); expect(a("zones", { aT: 25, aP: 3000 })).toBe("ww");
     expect(a("zones", { task: "flags", flag: "denver", wet: 1.4 })).toBe("y"); expect(a("zones", { task: "flags", flag: "denver" })).toBe("n"); expect(a("zones", { task: "flags", flag: "all", dT: 4 })).toBe("1"); expect(a("zones", { task: "flags", flag: "all" })).toBe("0");
   });
@@ -347,6 +348,18 @@ describe("6E-1 Climate from Weather — the runs and their predictions", () => {
     }
     expect([...bad]).toEqual([]);
   }, 90000);
+
+  it("keeps the month when a slider is moved after a result, and starts again in January on Predict again", () => {
+    const M2 = engine.InsightLab.models["g6e-climate"] as unknown as { setup: (s: S) => void; step: (s: S, dt: number) => void; preset: (o: object) => Record<string, unknown> };
+    const s = { p: M2.preset({ setup: "graphs" }), t: 0 } as unknown as S & { t: number }; M2.setup(s); s.p.month = 7.6; for (let i = 0; i < 60; i++) { M2.step(s, 0.05); s.t += 0.05; }
+    s.p.depth = 20; M2.setup(s); expect(s.p.month).toBe(7.6); M2.step(s, 0.05); s.t = 0; M2.setup(s); expect(s.p.month).toBe(0); expect(s.p.depth).toBe(20);
+  });
+
+  it("does not always put the right quiz answer in the same place", () => {
+    for (const id of ["g6e-climate", "g6e-circulation", "g6e-generation", "g6e-nurture", "g6e-heredity"]) {
+      const q = (defs.find((d) => d.id === id) as unknown as { quiz: { options: string[]; answer: number }[] }).quiz; expect(new Set(q.map((x) => x.answer)).size, id).toBeGreaterThan(2); for (const x of q) expect(x.options[x.answer], id).toBeDefined();
+    }
+  });
 
   it("never asks two ready-made experiments of a lab in the same words", () => {
     for (const id of ["g6e-climate", "g6e-circulation", "g6e-generation", "g6e-nurture", "g6e-heredity"]) {

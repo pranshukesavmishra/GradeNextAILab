@@ -564,11 +564,14 @@
     seedKind: 'maple', wing: 1, wind: 0.7, tree: 15, shade: 8 };
   /* What the student's hand moves in each experiment. A new run (Reset, Predict again, another setting) puts it back to where
      the experiment began: BASE, or the value its ready-made settings gave (kept in p.home). Everything else stays as it was set.
-     A value that was given since the last picture (a preset, a link) is a new start and stays; one that the run has already shown is where the hand left it. */
+     A value that was given since the last picture (a preset, a link) is a new start and stays; one that the run has already shown is where the hand left it.
+     A slider moved after a result (the clock S.t runs on) changes only itself: the month stays August while the soil gets deeper. */
   const HANDS = { care: ['when'] };
   const preset = o => Object.assign({}, BASE, o, { home: Object.values(HANDS).flat().filter((k, i, a) => a.indexOf(k) === i && o && k in o).map(k => k + '=' + o[k]).join(';') });
+  /* the right answer of a quiz question is written first above; here it moves to another place, a different one each time */
+  const MIX = Q => Q.map((q, i) => { const k = [2, 0, 3, 1, 3, 1][i % 6] % q.options.length, o = q.options.filter((_, j) => j !== q.answer); o.splice(k, 0, q.options[q.answer]); return Object.assign({}, q, { options: o, answer: k }); });
   const noteHands = S => { const W = S.handWas = S.handWas || {}; Object.values(HANDS).flat().forEach(k => { W[k] = S.p[k]; }); };
-  const goHome = S => { const p = S.p, W = S.handWas, H = {}; String(p.home || '').split(';').forEach(q => { const e = q.split('='); if (e[1] != null) H[e[0]] = +e[1]; }); (HANDS[p.setup] || []).forEach(k => { if (W && p[k] === W[k]) p[k] = k in H ? H[k] : BASE[k]; }); noteHands(S); };
+  const goHome = S => { const p = S.p, W = S.t > 0 && S.homeFor === p.setup ? null : S.handWas, H = {}; S.homeFor = p.setup; String(p.home || '').split(';').forEach(q => { const e = q.split('='); if (e[1] != null) H[e[0]] = +e[1]; }); (HANDS[p.setup] || []).forEach(k => { if (W && p[k] === W[k]) p[k] = k in H ? H[k] : BASE[k]; }); noteHands(S); };
   /* a slider or a switch tells the lab that something has changed, unless it says that it need not */
   /* choices that bring other controls with them: the deck is built again, and the button keeps the focus */
   const DECK = ['plant', 'seedKind'], keepFocus = () => { const k = document.activeElement && document.activeElement.closest && document.activeElement.closest('.ctl'); if (!k) return; const key = k.dataset.key; requestAnimationFrame(() => { const b = document.querySelector('.ctl[data-key="' + key + '"] button[aria-pressed="true"], .ctl[data-key="' + key + '"] input'); if (b) b.focus({ preventScroll: true }); }); };
@@ -1028,13 +1031,13 @@
       { title: 'Why travel?', ask: 'Most seeds land near the trunk. Is that the best place to grow up?', reveal: 'No. Under the crown it is too dark for a young maple. The few seeds that were carried past the shade become the next trees. A wing is a ticket out.', params: preset({ setup: 'seeds' }) }
     ],
 
-    quiz: [
+    quiz: MIX([
       { q: 'Why does a male widowbird grow a tail half a metre long?', options: ['females choose males with long tails', 'it helps him fly faster', 'it keeps him warm', 'it frightens kites'], answer: 0, why: 'It makes flying harder and draws the kite’s eye. But it is seen from far off, and females choose it.' },
       { q: 'A pair of birds lays 14 eggs instead of 9. What usually happens?', options: ['fewer young live to the next spring', 'exactly five more birds live', 'the parents bring twice the food', 'all the chicks starve in a day'], answer: 0, why: 'The same food is shared among more mouths. The chicks leave thin, and thin birds seldom live through the winter.' },
       { q: 'Which part of a flower must pollen reach to make a seed?', options: ['the sticky tip (stigma)', 'a petal', 'the stalk', 'the pollen maker (anther)'], answer: 0, why: 'There the grain sprouts and grows a tube down to an ovule, a seed-to-be.' },
       { q: 'A net keeps insects out but lets wind in. Which plant will still make plenty of seeds?', options: ['a grass', 'a foxglove', 'a sunflower', 'an apple tree'], answer: 0, why: 'Grass pollen travels on the wind. The others need a carrier.' },
       { q: 'What does the wing of a maple seed do?', options: ['slows its fall, so wind carries it further', 'makes it fall faster', 'feeds the seed', 'keeps birds away'], answer: 0, why: 'It spins and falls about 1 m a second, so the wind has time to carry it out of the parent’s shade.' }
-    ],
+    ]),
 
     notes: '<p><b>Courtship.</b> Many animals show off to be chosen: by a tail, a song, a dance, a gift. What wins a mate can also draw danger.</p>' +
       '<p><b>Care.</b> Birds build nests, keep eggs warm and feed their young. Parents can only bring so much, so there is a best number of eggs.</p>' +

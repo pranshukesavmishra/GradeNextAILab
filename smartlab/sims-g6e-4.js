@@ -367,11 +367,14 @@
     place: 'back', pack: 15, hutch: 20, weeks: 0, kind: 'himalayan', view: 'fur' };
   /* What the student's hand moves in each experiment. A new run (Reset, Predict again, another setting) puts it back to where
      the experiment began: BASE, or the value its ready-made settings gave (kept in p.home). Everything else stays as it was set.
-     A value that was given since the last picture (a preset, a link) is a new start and stays; one that the run has already shown is where the hand left it. */
+     A value that was given since the last picture (a preset, a link) is a new start and stays; one that the run has already shown is where the hand left it.
+     A slider moved after a result (the clock S.t runs on) changes only itself: the month stays August while the soil gets deeper. */
   const HANDS = { environment: ['day'], test: ['day'], genes: ['day'], compare: ['year'], coat: ['weeks'] };
   const preset = o => Object.assign({}, BASE, o, { home: Object.values(HANDS).flat().filter((k, i, a) => a.indexOf(k) === i && o && k in o).map(k => k + '=' + o[k]).join(';') });
+  /* the right answer of a quiz question is written first above; here it moves to another place, a different one each time */
+  const MIX = Q => Q.map((q, i) => { const k = [2, 0, 3, 1, 3, 1][i % 6] % q.options.length, o = q.options.filter((_, j) => j !== q.answer); o.splice(k, 0, q.options[q.answer]); return Object.assign({}, q, { options: o, answer: k }); });
   const noteHands = S => { const W = S.handWas = S.handWas || {}; Object.values(HANDS).flat().forEach(k => { W[k] = S.p[k]; }); };
-  const goHome = S => { const p = S.p, W = S.handWas, H = {}; String(p.home || '').split(';').forEach(q => { const e = q.split('='); if (e[1] != null) H[e[0]] = +e[1]; }); (HANDS[p.setup] || []).forEach(k => { if (W && p[k] === W[k]) p[k] = k in H ? H[k] : BASE[k]; }); noteHands(S); };
+  const goHome = S => { const p = S.p, W = S.t > 0 && S.homeFor === p.setup ? null : S.handWas, H = {}; S.homeFor = p.setup; String(p.home || '').split(';').forEach(q => { const e = q.split('='); if (e[1] != null) H[e[0]] = +e[1]; }); (HANDS[p.setup] || []).forEach(k => { if (W && p[k] === W[k]) p[k] = k in H ? H[k] : BASE[k]; }); noteHands(S); };
   /* a slider or a switch tells the lab that something has changed, unless it says that it need not */
   /* choices that bring other controls with them: the deck is built again, and the button keeps the focus */
   const DECK = ['pair', 'place'], keepFocus = () => { const k = document.activeElement && document.activeElement.closest && document.activeElement.closest('.ctl'); if (!k) return; const key = k.dataset.key; requestAnimationFrame(() => { const b = document.querySelector('.ctl[data-key="' + key + '"] button[aria-pressed="true"], .ctl[data-key="' + key + '"] input'); if (b) b.focus({ preventScroll: true }); }); };
@@ -815,14 +818,14 @@
       { title: 'Where is a rabbit cool?', ask: 'The colours show the warmth of the skin. Which parts are coolest? What do those parts look like on the rabbit?', reveal: 'Ears, nose, paws and tail are the coolest, and they are the black parts. In this rabbit the dark-colour maker works only where the skin is cool.', params: preset({ setup: 'coat', place: 'none', view: 'warmth' }) }
     ],
 
-    quiz: [
+    quiz: MIX([
       { q: 'A bean grew in a dark cupboard for ten days. What will it look like?', options: ['long, thin and pale', 'short, thick and dark green', 'just like one in the light', 'it never comes up'], answer: 0, why: 'It spends its store on stretching toward light it cannot find.' },
       { q: 'You want to know if plant food helps. Which two pots make a fair test?', options: ['same soil, water and light; one gets food', 'one gets food and more light', 'one gets food and stands warmer', 'one plant in each, in different rooms'], answer: 0, why: 'Only one thing may differ, or you cannot tell which one did it.' },
       { q: 'A short kind of pea gets perfect care. What will happen?', options: ['it gets healthy but stays short', 'it grows as tall as the tall kind', 'its genes turn into tall ones', 'care makes no difference at all'], answer: 0, why: 'Care changes leaves and pods. The genes set how long the spaces between the joints can be.' },
       { q: 'Pieces of one plant grow tall at the coast and short on a mountain. What caused the difference?', options: ['the place', 'their genes', 'both had different genes', 'nothing, it was chance'], answer: 0, why: 'Pieces of one plant have the same genes. Only the place was different.' },
       { q: 'Two plants grow side by side in the same garden. One is always twice as tall. What is the best explanation?', options: ['they have different genes', 'one gets a different climate', 'the garden is unfair', 'one is always older'], answer: 0, why: 'Their surroundings are the same, so the difference lies in the plants.' },
       { q: 'A white rabbit has black ears. Why are only the ears black?', options: ['the dark-colour gene works only where the skin is cool', 'the ears have other genes', 'the ears are dirty', 'the sun burned them'], answer: 0, why: 'All its cells carry the same genes. The surroundings of a cell decide whether this one can do its work.' }
-    ],
+    ]),
 
     notes: '<p><b>Surroundings change growth.</b> Light, water, warmth and food decide how well a plant grows. Too little harms, and so does too much.</p>' +
       '<p><b>A fair test</b> changes one thing and keeps the rest the same, with several plants of each, because no two plants are exactly alike.</p>' +
