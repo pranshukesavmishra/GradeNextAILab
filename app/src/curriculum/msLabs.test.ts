@@ -1,4 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { MS_LABS, msTeaching } from "./msLabs";
 import { CURRICULA } from "./index";
 import { defs, setupsOf } from "./ms/engine";
@@ -96,4 +99,17 @@ describe("Grades 6–8 labs cover the curriculum they claim", () => {
       }
     });
   }
+});
+
+describe("the units' own 3D apparatus", () => {
+  it("lives under the unit's own name, so no unit can overwrite another's", () => {
+    const dir = fileURLToPath(new URL("../../../smartlab", import.meta.url));
+    const files = readdirSync(dir).filter((f) => /^(a3|sims)-g\d[a-z](-\d+)?\.js$/.test(f));
+    expect(files.length).toBeGreaterThan(20);
+    for (const f of files) {
+      const unit = /-g(\d[a-z])/.exec(f)![1].toUpperCase();
+      const names = [...readFileSync(join(dir, f), "utf8").matchAll(/\b(?:window|globalThis|W)\.(A3\w*)/g)].map((m) => m[1]);
+      expect(names.filter((n) => n !== `A3_${unit}`), f).toEqual([]);
+    }
+  });
 });

@@ -106,7 +106,7 @@ window.InsightLab = (function () {
       const cy = vx * c.u[0] + vy * c.u[1] + vz * c.u[2];
       return { ok: true, x: c._w / 2 + cx / cz * c._k, y: c._h / 2 - cy / cz * c._k, z: cz, s: c._k / cz };
     };
-    c.reset = function () { c.theta = c.home.theta; c.phi = c.home.phi; c.dist = c.home.dist; };
+    c.reset = function () { c.theta = c.home.theta; c.phi = c.home.phi; c.dist = c.home.dist; c._fit = null; };          // a GL3 stage then fits its frame again, centre and all
     return c;
   }
 
@@ -124,8 +124,19 @@ window.InsightLab = (function () {
     return out;
   }
 
+  /* ticks whose printed numbers all differ: a half step printed as a whole number would read 0 1 1 2 2 3 */
+  function plainTicks(min, max, count, f) {
+    for (let c = count; c > 1; c--) { const t = niceTicks(min, max, c), l = t.map(v => f(v)); if (l.every((x, i) => i === 0 || x !== l[i - 1])) return t; }
+    return niceTicks(min, max, count);
+  }
+
   function Plot(ctx, w, h, cfg) {
     const pad = Object.assign({ l: 50, r: 16, t: 14, b: 30 }, cfg.pad);
+    if (cfg.ylabel) {                                        // long numbers up the side push the plot over, never under the axis name
+      const fy = cfg.yfmt || (v => fmt(v, 3)); ctx.save(); ctx.font = '10px "IBM Plex Mono",monospace';
+      const wide = Math.max(0, ...(cfg.yticks || plainTicks(cfg.ymin, cfg.ymax, 4, fy)).filter(v => v >= cfg.ymin - 1e-9 && v <= cfg.ymax + 1e-9).map(v => ctx.measureText(fy(v)).width)); ctx.restore();
+      pad.l = Math.max(pad.l, Math.min(w * 0.3, Math.ceil(wide) + 23));
+    }
     const P = { ctx, w, h, cfg, pad, x0: pad.l, x1: w - pad.r, y0: h - pad.b, y1: pad.t };
     P.X = v => P.x0 + (v - cfg.xmin) / (cfg.xmax - cfg.xmin) * (P.x1 - P.x0);
     P.Y = v => P.y0 + (v - cfg.ymin) / (cfg.ymax - cfg.ymin) * (P.y1 - P.y0);
@@ -135,8 +146,9 @@ window.InsightLab = (function () {
 
     P.frame = function () {
       ctx.clearRect(0, 0, w, h);
-      const xt = cfg.xticks || niceTicks(cfg.xmin, cfg.xmax, 6);
-      const yt = cfg.yticks || niceTicks(cfg.ymin, cfg.ymax, 4);
+      const fx = cfg.xfmt || (v => fmt(v, 3)), fy = cfg.yfmt || (v => fmt(v, 3));
+      const xt = cfg.xticks || plainTicks(cfg.xmin, cfg.xmax, 6, fx);
+      const yt = cfg.yticks || plainTicks(cfg.ymin, cfg.ymax, 4, fy);
       ctx.lineWidth = 1;
       ctx.strokeStyle = alpha(theme['line-soft'], 0.85);
       ctx.beginPath();
@@ -150,24 +162,22 @@ window.InsightLab = (function () {
       ctx.fillStyle = theme['text-3'];
       ctx.font = '10px "IBM Plex Mono",monospace';
       ctx.textAlign = 'center'; ctx.textBaseline = 'top';
-      const fx = cfg.xfmt || (v => fmt(v, 3));
       xt.forEach(v => { if (v >= cfg.xmin - 1e-9 && v <= cfg.xmax + 1e-9) ctx.fillText(fx(v), P.X(v), P.y0 + 6); });
       ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
-      const fy = cfg.yfmt || (v => fmt(v, 3));
       yt.forEach(v => { if (v >= cfg.ymin - 1e-9 && v <= cfg.ymax + 1e-9) ctx.fillText(fy(v), P.x0 - 7, P.Y(v)); });
       ctx.fillStyle = theme['text-2'];
-      if (cfg.xlabel) { ctx.textAlign = 'right'; ctx.textBaseline = 'bottom'; ctx.fillText(cfg.xlabel, P.x1, h - 2); }
+      if (cfg.xlabel) { ctx.textAlign = 'right'; ctx.textBaseline = 'bottom'; ctx.fillText(cfg.xlabel, P.x1, h - 2, P.x1 - 4); }
       if (cfg.ylabel) {
         const wide = Math.max(0, ...yt.map(v => ctx.measureText(fy(v)).width));   // keep clear of long numbers
         ctx.save(); ctx.translate(Math.max(1, Math.min(11, P.x0 - 7 - wide - 13)), P.y1 + 2); ctx.rotate(-Math.PI / 2);
-        ctx.textAlign = 'right'; ctx.textBaseline = 'top'; ctx.fillText(cfg.ylabel, 0, 0); ctx.restore();
+        ctx.textAlign = 'right'; ctx.textBaseline = 'top'; ctx.fillText(cfg.ylabel, 0, 0, h - P.y1 - 6); ctx.restore();
       }
       return P;
     };
     P.clip = function (fn) {
       ctx.save(); ctx.beginPath();
-      ctx.rect(P.x0, P.y1, P.x1 - P.x0, P.y0 - P.y1); ctx.clip();
-      fn(); ctx.restore();
+      ctx.rect(P.x0, P.y1, P.x1 - P.x0, P.y0 - P.y1); ctx.clip(); P.clipped = true;
+      fn(); P.clipped = false; ctx.restore();
     };
     P.line = function (pts, color, width, dash) {
       if (!pts || pts.length < 2) return;
@@ -211,11 +221,19 @@ window.InsightLab = (function () {
       if (dash) ctx.setLineDash(dash);
       ctx.beginPath(); ctx.moveTo(P.x0, P.Y(v)); ctx.lineTo(P.x1, P.Y(v)); ctx.stroke(); ctx.restore();
     };
+    /* a few words beside a point. Words that would be cut off by the edge go to the other side of the point, or
+       slide in, or break into lines; a dark rim keeps them readable where they cross a curve */
     P.tag = function (x, y, text, color, align, dy) {
       ctx.save();
       ctx.font = '500 10px "IBM Plex Mono",monospace';
-      ctx.fillStyle = color; ctx.textAlign = align || 'left'; ctx.textBaseline = 'middle';
-      ctx.fillText(text, P.X(x) + (align === 'right' ? -5 : 5), P.Y(y) + (dy || 0));
+      const px = P.X(x), inside = px > P.x0 + 1 && px <= P.x1, lo = P.clipped || inside ? P.x0 + 2 : 2, hi = P.clipped ? P.x1 - 2 : w - 2, al = align || 'left', wide = t => ctx.measureText(t).width;
+      const lines = [''], room = Math.max(60, (inside ? P.x1 : hi) - lo - 6);
+      String(text).split(' ').forEach(q => { const l = lines.length - 1, t = lines[l] ? lines[l] + ' ' + q : q; if (lines[l] && wide(t) > room) lines.push(q); else lines[l] = t; });
+      const tw = Math.max(...lines.map(wide)), left = a => a === 'right' ? px - 5 - tw : a === 'center' ? px - tw / 2 : px + 5, fits = a => left(a) >= lo && left(a) + tw <= hi;
+      let x0 = left(al); if (px >= lo - 4 && px <= hi + 4 && !fits(al)) { const o = al === 'right' ? 'left' : 'right'; x0 = al !== 'center' && fits(o) ? left(o) : Math.max(lo, Math.min(hi - tw, x0)); }
+      ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(5,8,15,.8)'; ctx.fillStyle = color;
+      const c6 = /^#([0-9a-f]{6})/i.exec(ctx.fillStyle), v6 = c6 ? parseInt(c6[1], 16) : 0xFFFFFF, light = (v6 >> 16) * .3 + (v6 >> 8 & 255) * .59 + (v6 & 255) * .11 > 140;      // only light words need the rim
+      lines.forEach((t, i) => { const tx = al === 'right' ? x0 + tw - wide(t) : al === 'center' ? x0 + (tw - wide(t)) / 2 : x0, ty = P.Y(y) + (dy || 0) + i * 12; if (light) ctx.strokeText(t, tx, ty); ctx.fillText(t, tx, ty); });
       ctx.restore();
     };
     return P;
@@ -954,6 +972,7 @@ window.InsightLab = (function () {
   function syncUI() {
     renderReadouts(); renderEquation(); refreshTitles();
     (R.ctlSync || []).forEach(fn => fn());
+    meetTab();
     syncSetupHash();             // GradeNext: #<labId>/<setup> follows the set-up on screen
   }
 
@@ -967,11 +986,22 @@ window.InsightLab = (function () {
     });
   }
 
+  /* another experiment is open: until the student has begun the guided steps, or a problem, that panel turns to
+     the first one that belongs to it. Once begun it is the student's place, and stays. */
+  function meetTab() {
+    const def = R.def; if (!setupOption(def)) return; const now = String(R.S.p.setup); if (R.met === now || !(R.nodes.wt || R.nodes.prob)) return; R.met = now;
+    let cur = def.params.setup; const at = (def.walkthrough || []).findIndex(st => { if (st.params && st.params.setup != null) cur = st.params.setup; return String(cur) === now; });
+    if (R.nodes.wt && !R.wtBegun && at >= 0 && at !== R.wtIndex) { R.wtIndex = at; renderWalkthrough(); }
+    const pt = (def.problems || []).findIndex(pr => String(pr.params && pr.params.setup != null ? pr.params.setup : def.params.setup) === now);
+    if (R.nodes.prob && !R.probBegun && pt >= 0 && pt !== R.probIndex) { R.probIndex = pt; renderProblems(); }
+  }
+
   /* ---------------- walkthrough ---------------- */
   function renderWalkthrough() {
     const host = R.nodes.wt, def = R.def;
     const steps = def.walkthrough || [];
     if (!host || !steps.length) return;
+    drawIdea();
     const i = clamp(R.wtIndex, 0, steps.length - 1);
     const st = steps[i];
     host.innerHTML = '';
@@ -981,12 +1011,13 @@ window.InsightLab = (function () {
     const body = el('div', 'wt-step');
     body.appendChild(el('h4', null, st.title));
     body.appendChild(el('p', null, st.body));
-    if (st.ask) {
-      body.appendChild(el('div', 'wt-ask', '<b>Predict first</b>' + st.ask));
+    if (!R.wtBegun && i > 0) body.appendChild(miniBtn('Start at this step', () => goStep(i), 'wide primary'));      // shown, not begun: its conditions are not on the stage yet
+    else if (st.ask) {
+      body.appendChild(el('div', 'wt-ask', (st.live ? '<b>Try it, then answer</b>' : '<b>Predict first</b>') + st.ask));
       if (R.wtShown) body.appendChild(el('div', 'wt-reveal', st.reveal));
       else {
         if (R.wtHeld) body.appendChild(el('p', 'wt-held', 'The lab is waiting for your answer. It runs when you reveal ours, or when you press Play.'));
-        body.appendChild(miniBtn('Reveal answer', () => { R.wtShown = true; if (R.wtHeld) { R.wtHeld = false; showPlaying(true); } renderWalkthrough(); }, 'wide'));
+        body.appendChild(miniBtn('Reveal answer', () => { R.wtBegun = true; R.wtShown = true; if (R.wtHeld) { R.wtHeld = false; showPlaying(true); } renderWalkthrough(); }, 'wide'));
       }
     }
     host.appendChild(body);
@@ -1001,7 +1032,7 @@ window.InsightLab = (function () {
   }
   function goStep(i) {
     const def = R.def, S = R.S, steps = def.walkthrough || [];
-    R.wtIndex = clamp(i, 0, steps.length - 1);
+    R.wtIndex = clamp(i, 0, steps.length - 1); R.wtBegun = true;
     R.wtShown = false; R.wtHeld = false;
     const st = steps[R.wtIndex];
     if (st && st.params) {
@@ -1009,6 +1040,7 @@ window.InsightLab = (function () {
       if (def.setup) def.setup(S);
       hushAsk();
       /* a step that asks first must not show its answer first: the lab holds still until the student reveals or plays */
+      R.wtOn = !!st.ask; R.wtKey = setupOption(def) ? String(S.p.setup) : '';
       if (st.ask && !st.live && def.step) { R.S.t = 0; showPlaying(false); R.wtHeld = true; }
       buildControls(R.nodes.controls);
     }
@@ -1042,6 +1074,7 @@ window.InsightLab = (function () {
     const i = clamp(R.probIndex, 0, ps.length - 1);
     const pr = ps[i];
     host.innerHTML = '';
+    host.appendChild(el('p', 'plain held', 'A problem on this experiment opens here once you have seen what happens.')); drawIdea();
 
     const bar = el('div', 'wt-progress');
     ps.forEach((_, k) => { const sp = el('span'); if (k <= i) sp.className = 'done'; bar.appendChild(sp); });
@@ -1075,15 +1108,16 @@ window.InsightLab = (function () {
       row.appendChild(inp);
       const commit = () => {
         if (inp.value === '') return;
-        R.probTruth = probTruth(pr); R.probAnswer = +inp.value; R.probDone = true; loadProblem(pr); renderProblems();
+        R.probBegun = true; R.probTruth = probTruth(pr); R.probAnswer = +inp.value; R.probDone = true; loadProblem(pr); renderProblems();
       };
+      inp.addEventListener('input', () => { R.probBegun = true; });
       inp.addEventListener('keydown', e => { if (e.key === 'Enter') commit(); });
       const btn = miniBtn('Commit', commit, 'primary');
       row.appendChild(btn);
       host.appendChild(row);
       const load = el('div', 'prob-input');
       load.appendChild(miniBtn('Set the apparatus to these conditions', () => {
-        if (pr.params) loadProblem(pr);
+        R.probBegun = true; if (pr.params) loadProblem(pr);
         renderProblems();
       }, 'wide'));
       host.appendChild(load);
@@ -1107,7 +1141,7 @@ window.InsightLab = (function () {
   function goProblem(i, apply) {
     const def = R.def, S = R.S, ps = def.problems || [];
     R.probIndex = clamp(i, 0, ps.length - 1);
-    R.probAnswer = null; R.probDone = false;
+    R.probAnswer = null; R.probDone = false; if (apply !== false) R.probBegun = true;
     const pr = ps[R.probIndex];
     if (apply !== false && pr && pr.params) {
       Object.assign(S.p, def.params, pr.params);
@@ -1211,7 +1245,7 @@ window.InsightLab = (function () {
     applyHashSetup(def, R.S);    // GradeNext: #<labId>/<setup> opens on that set-up
     R.playing = def.autoplay !== false;
     R.speed = 1;
-    R.wtIndex = 0; R.wtShown = false; R.wtHeld = false;
+    R.wtIndex = 0; R.wtShown = false; R.wtHeld = R.wtOn = R.wtBegun = R.probBegun = false; R.met = null;
     R.liveTitles = [];
     window.__S = R.S; window.__R = R; window.__FX = FX;   // the harness needs the live runtime, not just state
     R.quizIndex = 0; R.quizPick = null;
@@ -1329,7 +1363,7 @@ window.InsightLab = (function () {
       const eq = el('div', 'eq');
       if (def.plain) {
         /* the idea answers the question, so it waits until the student has seen the result */
-        const say = S => ideaWaits() ? 'You will find the idea here once you have seen what happens.' : typeof def.plain === 'function' ? def.plain(S) : def.plain, pl = el('p', 'plain', say(R.S)); ep.body.appendChild(pl); R.nodes.idea = { pl, say, body: ep.body };
+        const say = S => stepWaits() ? 'You will find the idea here once you have revealed the answer to the guided step.' : ideaWaits() ? 'You will find the idea here once you have seen what happens.' : typeof def.plain === 'function' ? def.plain(S) : def.plain, pl = el('p', 'plain', say(R.S)); ep.body.appendChild(pl); R.nodes.idea = { pl, say, body: ep.body };
         R.liveTitles.push({ node: pl, fn: say, html: true });
         const d = document.createElement('details'); d.className = 'deeper'; d.appendChild(el('summary', null, 'Go deeper: the equation')); d.appendChild(eqw); ep.body.appendChild(d);
       }
@@ -1499,6 +1533,7 @@ window.InsightLab = (function () {
     if (R.nodes.playBtn) R.nodes.playBtn.innerHTML = on ? '❚❚ Pause' : '▶ Play';
   }
   function askNow() {
+    const was = R.wtHeld; leaveStep(); if (was) showPlaying(R.def.autoplay !== false);
     const def = R.def, host = R.nodes.ask, held = R.ask && R.ask.state === 'ask'; if (!host) return;
     const key = setupOption(def) ? String(R.S.p.setup) : '', P = def.predict[key] || (def.predict.ask ? def.predict : null);
     R.ask = P && !window.__NO_ASK ? { key, P, state: 'ask', guess: null, sig: askSig(P) } : { key, P: null, state: 'off' };
@@ -1506,11 +1541,17 @@ window.InsightLab = (function () {
     drawAsk();
   }
   function showPlaying(on) { R.playing = on; if (on && R.wtHeld) { R.wtHeld = false; renderWalkthrough(); } if (R.nodes.playBtn) R.nodes.playBtn.innerHTML = on ? '❚❚ Pause' : '▶ Play'; }
-  function hushAsk() { if (!R.ask) return; R.ask = { key: setupOption(R.def) ? String(R.S.p.setup) : '', P: null, state: 'off' }; showPlaying(true); drawAsk(); }   // a guided step or a problem asks its own question
-  const ideaWaits = () => !!(R.ask && R.ask.P && (R.ask.state === 'ask' || R.ask.state === 'run'));
-  function drawAsk() {
+  function hushAsk() { leaveStep(); if (!R.ask) return; R.ask = { key: setupOption(R.def) ? String(R.S.p.setup) : '', P: null, state: 'off' }; showPlaying(true); drawAsk(); }   // a guided step or a problem asks its own question
+  const stepWaits = () => !!(R.wtOn && !R.wtShown);            // a guided step has asked, and its answer is still hidden
+  const ideaWaits = () => stepWaits() || !!(R.ask && R.ask.P && (R.ask.state === 'ask' || R.ask.state === 'run'));
+  function leaveStep() { const held = R.wtHeld; R.wtOn = R.wtHeld = false; if (held) renderWalkthrough(); }      // the student has gone on to something else
+  function drawIdea() {
     const I = R.nodes.idea; if (I) { I.body.dataset.wait = ideaWaits() ? '1' : '0'; const h = I.say(R.S); if (I.pl.innerHTML !== h) I.pl.innerHTML = h; }
     if (R.nodes.notes) R.nodes.notes.dataset.wait = ideaWaits() ? '1' : '0';
+    if (R.nodes.prob) R.nodes.prob.dataset.wait = !R.probBegun && ideaWaits() ? '1' : '0';      // its numbers could give the prediction away
+  }
+  function drawAsk() {
+    drawIdea();
     const A = R.ask, host = R.nodes.ask, S = R.S; if (!host) return; host.innerHTML = ''; host.dataset.state = A.state; host.hidden = !A.P || A.state === 'skip'; if (host.hidden) return;
     const val = askVal, opts = val(A.P.options), name = v => (opts.find(o => o.v === v) || { label: String(v) }).label;
     if (A.state === 'ask') {
@@ -1520,7 +1561,7 @@ window.InsightLab = (function () {
       row.appendChild(miniBtn('Just run it', () => setPlaying(true), 'ask-skip')); host.appendChild(row);
     } else if (A.state === 'again') {
       const row = el('div', 'ask-row'); row.appendChild(el('p', 'ask-q', 'You changed the experiment.'));
-      row.appendChild(miniBtn('Predict again', () => { if (R.def.setup) R.def.setup(S); S.t = 0; askNow(); syncUI(); }, 'ask-opt')); row.appendChild(miniBtn('Just watch', () => { A.state = 'skip'; drawAsk(); }, 'ask-skip')); host.appendChild(row);
+      row.appendChild(miniBtn('Predict again', () => { S.t = 0; if (R.def.setup) R.def.setup(S); askNow(); syncUI(); }, 'ask-opt')); row.appendChild(miniBtn('Just watch', () => { A.state = 'skip'; drawAsk(); }, 'ask-skip')); host.appendChild(row);
     } else if (A.state === 'run') host.appendChild(el('p', 'ask-q', 'You predicted <b>' + A.said + '</b>. ' + (val(A.P.now) || 'Watch what happens.')));
     else {
       const right = val(A.P.answer), ok = right === A.guess; host.dataset.ok = ok ? '1' : '0';
@@ -1528,6 +1569,7 @@ window.InsightLab = (function () {
     }
   }
   function followAsk() {                                     // each frame: has the set-up changed, has the result shown?
+    if (R.wtOn && setupOption(R.def) && String(R.S.p.setup) !== R.wtKey) askNow();
     const A = R.ask; if (!A) return;
     if (setupOption(R.def) && String(R.S.p.setup) !== A.key) { askNow(); return; }
     if (!A.P || A.state === 'skip') return;

@@ -510,8 +510,8 @@
               const sat = h.chambers === 2 ? 95 : 98 * (1 - h.mix) + 79 * h.mix;
               const on = h.id === S.p.type;
               P.bar(i, sat, 0.3, 50, g.alpha(on ? '#FF5E6C' : '#8A5560', on ? .95 : .5));
-              P.tag(i, sat, sat.toFixed(0) + '%', on ? g.theme.text : g.theme['text-3'], 'left', -9);
-              P.tag(i, 53, h.chambers + '-ch', g.theme['text-3'], 'left', 0);
+              P.tag(i, sat, sat.toFixed(0) + '%', on ? g.theme.text : g.theme['text-3'], 'center', -9);
+              P.tag(i, 53, h.chambers + '-ch', '#C9D4EA', 'center', 0);
             });
             P.hline(98, g.alpha(g.theme.ok, .8), [4, 3]);
           });
@@ -909,7 +909,7 @@
               g.ctx.fillStyle = g.alpha('#FBBF24', on ? .9 : .4);
               g.ctx.fillRect(x0 + 1, P.Y(forLife + larval), x1 - x0 - 2, P.Y(forLife) - P.Y(forLife + larval));
               g.ctx.restore();
-              P.tag(i, forLife + larval, String(forLife + larval), on ? g.theme.text : g.theme['text-3'], 'left', -9);
+              P.tag(i, forLife + larval, String(forLife + larval), on ? g.theme.text : g.theme['text-3'], 'center', -9);
             });
           });
         },

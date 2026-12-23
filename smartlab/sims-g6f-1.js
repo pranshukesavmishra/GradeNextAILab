@@ -22,12 +22,14 @@
      timescales — an eruption, the Sun's cycle, a pulse of CO₂, an orbit: how
                   long each change lasts and how fast it warms (F3.5).
    Registration and every model load without a page (the tests run them in a
-   bare VM); only the drawing uses window.EARTH, TERRAIN, MEAS, R3, G6F, KITMS.
+   bare VM); only the drawing uses window.GL3, A3, EARTH and KITMS.
    ============================================================ */
 (function (L) {
   'use strict';
+  /* the prediction helper lives with the drawing (a3-g6f.js); without a page the lab runs on with nothing asked and nothing veiled */
+  const NOASK = { bar: () => null, state: () => 'off', held: () => false, late: () => false, done: () => false, still: () => false, seen: () => 0, predict: () => ({}), hush: (S, list) => list, plot: (S, g, draw) => draw() }, asks = () => (window.A3_6F && window.A3_6F.ask) || NOASK;
   const { clamp, TAU, Camera } = L;
-  const kit = () => window.KITMS, ART = () => window.G6F;
+  const kit = () => window.KITMS;
   const SIG = 5.670374e-8, YR = 3.15576e7;
   const lerpT = (T, y) => { if (y <= T[0][0]) return T[0][1]; for (let i = 1; i < T.length; i++) if (y <= T[i][0]) { const [a, va] = T[i - 1], [b, vb] = T[i]; return va + (vb - va) * (y - a) / (b - a); } return T[T.length - 1][1]; };
   function rng(seed) { let s = (seed >>> 0) || 1; return () => { s ^= s << 13; s ^= s >>> 17; s ^= s << 5; return ((s >>> 0) % 1000003) / 1000003; }; }
@@ -450,7 +452,7 @@
   ];
   const is = v => S => S.p.setup === v;
   const BASE = {
-    setup: 'budget', pace: 1,
+    setup: 'budget', pre: 0, pace: 1,
     S0: 1361, cloud: 67, ice: 6, land: 'today', co2: 280, air: 'today', wv: true, mix: 70,
     gas: 'CO2', lp: 0, len: 1.2, src: 100, win: 'salt', land2: 'amount',
     src2: 'lamp', dist: 0.3, watts: 150, gasA: 'air', lidA: true, wallA: 'glass', gasB: 'co2', lidB: true, wallB: 'glass', irView: false,
@@ -458,7 +460,7 @@
     fossil: true, cement: true, farming: true, clearing: true, haze: true, other: true, sunF: true, volcano: true, wobble: true, ecs: 3, aer: 1.1, gamma: 0.73, seed: 1,
     kick: 'volcano', aod: 0.15, tsi: 1.0, gtc: 1000, rate: 10, years: 100, orb: 1, slow: false, ecsK: 3
   };
-  const SETUP_DEFAULTS = { budget: { pace: 1 }, tyndall: {}, jars: { pace: 30 }, feedback: { pace: 5 }, causes: { pace: 6 }, timescales: {} };
+  const SETUP_DEFAULTS = { budget: { pace: 1 }, tyndall: {}, jars: { pace: 60 }, feedback: { pace: 5 }, causes: { pace: 6 }, timescales: {} };
   function preset(o) { return Object.assign({}, BASE, SETUP_DEFAULTS[o.setup || BASE.setup] || {}, o, { pre: 1 }); }
   const budgetOpts = p => ({ S0: p.S0, cloud: p.cloud / 100, ice: p.ice / 100, land: p.land, co2: p.co2, air: p.air, wv: !!p.wv, mix: p.mix });
   const tubeOpts = p => ({ gas: p.gas, p: Math.pow(10, p.lp) / 29.92, len: p.len, src: p.src, win: p.win });
@@ -467,18 +469,13 @@
   const fbOpts = p => ({ transport: !!p.transport, ice: !!p.iceFb, wv: !!p.wvFb, clouds: !!p.cloudFb, sun: p.sun, co2: p.fco2 });
   const causeOpts = p => ({ fossil: !!p.fossil, cement: !!p.cement, farming: !!p.farming, clearing: !!p.clearing, haze: !!p.haze, other: !!p.other, sun: !!p.sunF, volcano: !!p.volcano, wobble: !!p.wobble, seed: Math.round(p.seed), ecs: p.ecs, gamma: p.gamma, aer: p.aer });
   const kickOpts = p => ({ kick: p.kick, aod: p.aod, tsi: p.tsi, gtc: p.gtc, rate: p.rate, years: Math.round(p.years), orb: p.orb, slow: !!p.slow, ecs: p.ecsK });
-  const HOMES = {
-    tyndall: { theta: -1.32, phi: 0.30, dist: 2.0, target: [0.62, 0.05, 0.16], fov: 0.72 },
-    jars: { theta: -1.40, phi: 0.26, dist: 1.25, target: [0.0, 0.0, 0.17], fov: 0.72 },
-    causes: { theta: -1.95, phi: 0.42, dist: 46, target: [0, 0, 1.0], fov: 0.72 },
-    globe: { theta: -1.45, phi: 0.30, dist: 4, target: [0, 0, 0], fov: 0.6 }
-  };
-  const camFor = s => (s === 'tyndall' || s === 'jars' || s === 'causes') ? s : 'globe';
   const T_CAUSE0 = 1850, T_CAUSE1 = 2023;
+  /* what a set-up opens on when the student walks in by its tab: a state its question can start from */
+  const ENTER = { budget: { co2: 280, air: 'today' }, tyndall: { gas: 'N2', win: 'salt' }, jars: { pace: 60 }, feedback: { sun: 100, iceFb: true, fco2: 280, start: 'today' }, causes: {}, timescales: { kick: 'volcano' } };
   function setup(S) {
     const p = S.p, first = S._lastSetup === undefined;
     if (first ? p.setup !== BASE.setup : (!p.pre && S._lastSetup !== p.setup)) Object.assign(p, SETUP_DEFAULTS[p.setup] || {});
-    p.pre = 0; S._lastSetup = p.setup;
+    if (p._su && p._su !== p.setup && !p.pre) Object.assign(p, ENTER[p.setup]); p._su = p.setup; p.pre = 0; S._lastSetup = p.setup;
     S.t = 0; S.ts = 0; S.hist = []; S._lastRec = -1; S.anim = 0;
     if (p.setup === 'budget') { S.B = { T: BUD.T0, t: 0 }; S.Teq = budgetEq(budgetOpts(p)); record(S, true); }
     if (p.setup === 'tyndall') { S.tube = thermopile(tubeOpts(p)); S.needle = 0; }
@@ -491,8 +488,8 @@
     }
     if (p.setup === 'causes') { S.run = causesRun(causeOpts(p)); S.year = T_CAUSE0; }
     if (p.setup === 'timescales') { S.kick = kickRun(kickOpts(p)); S.logt = -1.5; S.tk = 0; }
-    const ck = camFor(p.setup);
-    if (!S.cam || S.camFor !== ck) { const h = HOMES[ck]; S.cam = Camera({ theta: h.theta, phi: h.phi, dist: h.dist, target: h.target.slice(), fov: h.fov }); S.cam.minDist = ck === 'causes' ? 20 : 0.5; S.cam.maxDist = ck === 'causes' ? 90 : 6; S.camFor = ck; }
+    if (!S.cam && L.Camera) S.cam = L.Camera({ theta: -1.57, phi: .3, dist: 3, target: [0, 0, 0], fov: .62 });
+    if (S.cam && S.camFor !== p.setup) { S.camFor = p.setup; S.cam._fit = null; S.cam.minDist = .1; S.cam.maxDist = 16; }
   }
   function record(S, force) {
     const p = S.p;
@@ -502,7 +499,7 @@
   }
   function step(S, dt) {
     const p = S.p, pace = +p.pace || 1;
-    S.t += dt; S.anim += dt;
+    S.t += dt; S.anim += dt; S.ta = S.anim;
     if (p.setup === 'budget') { if (S.B.t < 60) { budgetStep(S.B, budgetOpts(p), Math.min(dt * pace, 0.5)); record(S); } }
     else if (p.setup === 'tyndall') { const want = S.tube.deflect; S.needle += (want - S.needle) * (1 - Math.exp(-dt / 0.6)); S.ts += dt; }
     else if (p.setup === 'jars') { if (S.JA.t < 3600) { const h = Math.min(dt * pace, 60); jarStep(S.JA, jarOpts(p), sideA(p), h); jarStep(S.JB, jarOpts(p), sideB(p), h); record(S); } }
@@ -512,463 +509,182 @@
   }
 
   /* ============================================================
-     THE STAGE
+     THE STAGE — six places in GL3 (docs/GL3_GUIDE.md)
      ============================================================ */
-  const mono = (s, w) => (w || 500) + ' ' + s + 'px "IBM Plex Mono",monospace';
-  const sans = (s, w) => (w || 600) + ' ' + s + 'px "IBM Plex Sans","Source Sans 3",sans-serif';
-  const fmtW = v => (Math.abs(v) < 9.95 ? v.toFixed(1) : v.toFixed(0)) + ' W/m²';
-  const cdeg = K => (K - 273.15).toFixed(1) + ' °C';
-  /* a name on a leader line, kept on the stage and off the header */
-  function tag(ctx, x, y, dx, dy, text, col, W, H) {
-    if (y + dy < 64 || y + dy > H - 24) dy = clamp(y + dy, 64, H - 24) - y;
-    ctx.save(); ctx.font = mono(10, 600);
-    let tw = ctx.measureText(text).width, ex = x + dx, left = dx < 0;
-    if (left && ex - 4 - tw < 4) left = false; else if (!left && ex + 4 + tw > W - 4) left = true;
-    const room = left ? ex - 8 : W - ex - 8; if (tw > room) { text = kit().fitText(ctx, text, Math.max(50, room)); tw = ctx.measureText(text).width; }
-    ctx.strokeStyle = 'rgba(210,222,240,.55)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(ex, y + dy); ctx.stroke();
-    ctx.textAlign = left ? 'right' : 'left'; ctx.textBaseline = 'middle'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(5,8,15,.85)';
-    ctx.strokeText(text, ex + (left ? -4 : 4), y + dy); ctx.fillStyle = col || '#DCE6F6'; ctx.fillText(text, ex + (left ? -4 : 4), y + dy);
-    ctx.restore();
-  }
-  function loading(g, x, y) {
-    const ctx = g.ctx; ctx.save(); ctx.font = mono(11, 600); ctx.fillStyle = '#AFC0D8'; ctx.textAlign = 'center';
-    ctx.fillText(window.EARTH && EARTH.failed() ? 'the Earth image could not be loaded' : 'loading the Earth…', x, y); ctx.restore();
-  }
-  /* the real Earth, turned by the student's drag, lit from the left of the screen */
-  function globe(S, g, cx, cy, R, o) {
-    if (!window.EARTH) return null;
-    if (!EARTH.ready()) { EARTH.load(); loading(g, cx, cy); return null; }
-    const cam = S.cam, ctx = g.ctx;
-    cam.setViewport(g.w, g.h); cam.target = [0, 0, 0]; cam.dist = cam._k / R; cam.update();
-    const sunDir = [-cam.r[0] * 0.85 - cam.f[0] * 0.45 + cam.u[0] * 0.15, -cam.r[1] * 0.85 - cam.f[1] * 0.45 + cam.u[1] * 0.15, -cam.r[2] * 0.85 - cam.f[2] * 0.45 + cam.u[2] * 0.15];
-    ctx.save(); ctx.translate(cx - g.w / 2, cy - g.h / 2);
-    EARTH.draw(ctx, cam, [0, 0, 0], 1, { spin: (o.spin || 0) + S.anim * 0.04, sun: sunDir, ambient: 0.08, overlay: o.overlay, budget: g.w < 640 ? 50000 : 110000 });
-    ctx.restore();
-    const spin = (o.spin || 0) + S.anim * 0.04;
-    /* a point on (or above) the globe, by latitude and longitude, on the stage */
-    const at = (lat, lon, r) => { const la = lat * Math.PI / 180, lo = lon * Math.PI / 180 + spin, rr = r || 1, q = cam.project([rr * Math.cos(la) * Math.cos(lo), rr * Math.cos(la) * Math.sin(lo), rr * Math.sin(la)]); return { x: q.x + cx - g.w / 2, y: q.y + cy - g.h / 2, front: (cam.eye[0] * Math.cos(la) * Math.cos(lo) + cam.eye[1] * Math.cos(la) * Math.sin(lo) + cam.eye[2] * Math.sin(la)) > 1 }; };
-    return { at, cx, cy, R };
-  }
-
-  /* ---------------- budget ---------------- */
-  function budgetLayout(g) {
-    const W = g.w, H = g.h;
-    if (W < 640) return { narrow: true, sec: { x: 8, y: 92, w: W - 16, h: H - 92 - 70 } };
-    const R = Math.min(H * 0.2, W * 0.13);
-    return { narrow: false, gx: W * 0.25, gy: H * 0.43, R, sx: W * 0.045, sy: H * 0.30, sec: { x: W * 0.47, y: 66, w: W * 0.53 - 12, h: H - 66 - 30 } };
-  }
-  function drawBudget(S, g) {
-    const ctx = g.ctx, p = S.p, A = ART(), W = g.w, H = g.h, Ly = budgetLayout(g), o = budgetOpts(p), f = fluxes(o, S.B.T);
-    A.space(ctx, 0, 0, W, H, 3);
-    const iceLat = Math.asin(clamp(1 - o.ice, 0, 1)) * 180 / Math.PI;
-    if (!Ly.narrow) {
-      // the Sun, bigger and closer when its light is stronger
-      const sr = clamp(10 + (p.S0 - 1361) / 60, 6, 26);
-      A.sun(ctx, Ly.sx, Ly.sy, sr, { spots: 0.3 });
-      g.handle(Ly.sx, Ly.sy, sr + 8, 'sun');
-      const G = globe(S, g, Ly.gx, Ly.gy, Ly.R, { spin: 1.3, overlay: A.weather({ cloud: o.cloud, iceN: iceLat, iceS: iceLat, shift: S.anim * 2 }) });
-      const wq = v => Math.max(0.6, v * 0.08 * Ly.R / 165);
-      if (G) {
-        A.shell(ctx, G.cx, G.cy, G.R, { trap: f.E.e, th: 0.04 + 0.03 * f.E.e });
-        A.swBeam(ctx, Ly.sx + sr + 6, Ly.sy, G.cx - G.R * 0.92, G.cy - G.R * 0.25, wq(f.Q), '#FFD66B');
-        A.swBeam(ctx, G.cx - G.R * 0.8, G.cy - G.R * 0.62, G.cx - G.R * 1.35, G.cy - G.R * 1.25, wq(f.reflected), '#F2F4F8');
-        for (let i = 0; i < 3; i++) { const a = -0.55 + i * 0.7, r0 = G.R * 1.06, r1 = G.R * 1.55; A.lwBeam(ctx, G.cx + Math.cos(a) * r0, G.cy + Math.sin(a) * r0, G.cx + Math.cos(a) * r1, G.cy + Math.sin(a) * r1, wq(f.olr / 3), '#FF8A5C', { phase: S.anim * 6, lam: 12 }); }
-        A.fluxTag(ctx, (Ly.sx + G.cx) / 2 - 24, (Ly.sy + G.cy) / 2 + 22, 'in ' + fmtW(f.Q), '#FFD66B', 'center');
-        A.fluxTag(ctx, G.cx - G.R * 1.3, G.cy - G.R * 1.38, 'reflected ' + fmtW(f.reflected), '#E8ECF4', 'center');
-        A.fluxTag(ctx, G.cx + G.R * 1.18, G.cy + G.R * 0.95, 'heat out ' + fmtW(f.olr), '#FFA07A', 'left');
-        const sx = G.cx + G.R * 1.0, sy = G.cy - G.R * 1.2;
-        A.satellite(ctx, sx, sy, Ly.R * 0.15, -0.35, { scan: S.anim * 2 });
-        tag(ctx, sx + 6, sy - Ly.R * 0.12, 14, -14, 'CERES measures ' + fmtW(f.olr + f.reflected) + ' leaving', '#AFC0D8', W * 0.47, H);
-        // the ice line: a handle on the globe's rim, at the latitude where the ice begins
-        const hy = G.cy - G.R * Math.sin(iceLat * Math.PI / 180), hx = G.cx + G.R * Math.cos(iceLat * Math.PI / 180) * 0.15;
-        g.handle(hx, hy, 12, 'ice');
-        tag(ctx, hx, hy, -G.R * 0.55, -14, 'ice and snow: ' + p.ice.toFixed(0) + ' % of the surface', '#E8F4FF', W * 0.47, H);
-      }
-    }
-    // the climate system in section, each part as wide as its share of the surface
-    const s = Ly.sec, an = A.section(ctx, s.x, s.y, s.w, s.h, { cloud: o.cloud, ice: o.ice, land: o.land, trap: f.E.e, t: S.anim });
-    ctx.save(); ctx.strokeStyle = 'rgba(120,150,200,.4)'; ctx.lineWidth = 1; ctx.strokeRect(s.x + 0.5, s.y + 0.5, s.w - 1, s.h - 1); ctx.restore();
-    const ks = Math.min(s.w / 560, s.h / 420) * 0.11, bw = v => Math.max(0.8, v * ks);
-    const x0 = s.x + s.w * 0.12, ground = an.ys, ph = S.anim * 6;
-    A.swBeam(ctx, x0, an.toa - 4, x0 + s.w * 0.08, an.cloudY + 4, bw(f.Q), '#FFD66B', { noHead: true });
-    A.swBeam(ctx, x0 + s.w * 0.08, an.cloudY + 4, x0 + s.w * 0.12, ground - 4, bw(f.asr), '#FFD66B');
-    A.swBeam(ctx, x0 + s.w * 0.07, an.cloudY - 2, x0, an.toa - 2, bw(f.reflCloud), '#F2F4F8');
-    A.swBeam(ctx, x0 + s.w * 0.17, ground - 6, x0 + s.w * 0.22, an.toa + 6, bw(f.reflClear), '#DCE8F4', { alpha: 0.7 });
-    const xs = s.x + s.w * 0.52, xb = s.x + s.w * 0.66, xo = s.x + s.w * 0.80;
-    A.lwBeam(ctx, xs, ground - 4, xs, an.trop + 10, bw(f.sT4), '#FF7A4A', { phase: ph });
-    A.lwBeam(ctx, xb, an.trop + 14, xb, ground - 6, bw(f.G), '#FF9E6A', { phase: ph });
-    A.lwBeam(ctx, xo, an.trop + 4, xo, s.y + 6, bw(f.olr), '#FF8A5C', { phase: ph });
-    const sm = s.w < 420, tg = (x, y, t, c, al) => A.fluxTag(ctx, x, y, t, c, al);
-    tg(x0 + 8, an.toa + 14, (sm ? '' : 'sunlight ') + f.Q.toFixed(0), '#FFD66B');
-    tg(x0 - 4, an.toa - 12, (sm ? '' : 'reflected ') + f.reflected.toFixed(0), '#E8ECF4');
-    tg(x0 + s.w * 0.14, ground - 20, (sm ? '' : 'absorbed ') + f.asr.toFixed(0), '#FFD66B');
-    tg(xs + 9, an.trop + 34, (sm ? '' : 'surface glows ') + f.sT4.toFixed(0), '#FFB08A');
-    tg(xb + 9, ground - 40, (sm ? 'back ' : 'air glows back ') + f.G.toFixed(0), '#FFC0A0');
-    tg(xo - 8, s.y + 22, (sm ? 'out ' : 'heat to space ') + f.olr.toFixed(0), '#FFA07A', 'right');
-    // a thermometer standing on the land, reading the surface
-    A.thermometer(ctx, s.x + s.w - 20, an.trop + 8, Math.max(60, ground - an.trop - 34), S.B.T - 273.15, -40, 40, { step: 20 });
-    // each part of the climate system named inside itself, with what it reflects
-    ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'top';
-    const inside = (k, y, l1, l2, col) => { const a = an.xs[k][0], b = an.xs[k][1]; if (b - a < 34) return; ctx.font = mono(9.5, 700); ctx.fillStyle = col; ctx.fillText(kit().fitText(ctx, l1, b - a - 6), (a + b) / 2, y); ctx.font = mono(9, 500); ctx.fillStyle = 'rgba(220,230,245,.85)'; ctx.fillText(kit().fitText(ctx, l2, b - a - 6), (a + b) / 2, y + 12); };
-    const yi = ground + 16;
-    inside('sheet', yi, 'cryosphere', 'ice 0.65', '#E8F4FF');
-    inside('seaice', yi, 'sea ice', '0.65', '#E8F4FF');
-    inside('ocean', yi, 'hydrosphere: ocean', 'reflects 0.06', '#8FD4FA');
-    inside('green', yi, 'biosphere', (p.land === 'crops' ? 'farms' : 'forest') + ' ' + BUD.LAND[p.land === 'crops' ? 'crops' : 'forest'].toFixed(2), '#9FE0B8');
-    inside('desert', yi, 'desert', '0.35', '#F0D49A');
-    ctx.font = mono(9.5, 700); ctx.fillStyle = '#C8B8A8'; ctx.fillText('geosphere: rock and ocean floor', s.x + s.w / 2, s.y + s.h - 16);
-    ctx.fillStyle = '#AFC4FF'; ctx.fillText('atmosphere · ' + (o.air === 'none' ? 'no heat-trapping gas' : Math.round(p.co2) + ' ppm CO₂'), s.x + s.w * 0.36, (an.toa + an.trop) / 2 - 2);
-    if (an.clouds.length) { ctx.fillStyle = '#F2F4F8'; ctx.fillText('clouds ' + p.cloud.toFixed(0) + ' %', an.clouds[0][0], an.cloudY + s.h * 0.06); }
-    ctx.restore();
-  }
-
-  /* ---------------- the bench (tyndall, jars) ---------------- */
-  function benchFrame(S, g) {
-    const cam = S.cam; cam.setViewport(g.w, g.h); cam.update();
-    return R3.Frame(g.ctx, cam, { floorZ: 0, ambient: 0.3 });
-  }
-  function labels3D(S, g, list) {
-    if (!g.labels) return;
-    const cam = S.cam;
-    list.forEach(([at, text, dx, dy, col]) => { const q = cam.project(at); if (!q.ok || q.x < 0 || q.x > g.w) return; tag(g.ctx, q.x, q.y, dx, dy, text, col, g.w, g.h); });
-  }
-  const tubeDrawn = len => 0.30 + 0.38 * len;        // the tube is drawn shorter than it is: 0.3–2.4 m inside 0.4–1.2 m
-  function drawTyndall(S, g) {
-    const p = S.p, A = ART(), F = benchFrame(S, g), T = S.tube, ir = !!p.irView, ctx = g.ctx;
-    const L = tubeDrawn(p.len), z = 0.17, x0 = 0.09, x1 = x0 + L;
-    MEAS.bench(F, -0.25, x1 + 0.45, -0.32, 0.36, { cabinet: '#A9B2BC' });
-    MEAS.tileWall(F, -0.25, x1 + 0.45, 0.36, 0, 0.8);
-    A.leslieCube(F, [-0.01, 0, z], 0.12, p.src, { ir, t: S.anim });
-    A.tyndallTube(F, [x0, 0, z], [x1, 0, z], 0.035, { win: p.win, ir });
-    A.thermopile(F, [x1 + 0.09, 0, z], { ir });
-    A.galvanometer(F, [x1 + 0.2, -0.16, 0], S.needle / 90, { title: 'galvanometer', unit: 'degrees', labels: ['0', '', '45', '', '90'] });
-    A.hose(F, [x1 + 0.12, 0, z - 0.02], [x1 + 0.17, -0.13, 0.12], { col: '#B8862C', sag: 0.03 });
-    const gc = GASES[p.gas], cyl = [x0 + L * 0.5, 0.22, 0];
-    A.gasCylinder(F, cyl, gc.col, { label: gc.f, gauge: clamp(Math.pow(10, p.lp) / 29.92 / 2, 0, 1), unit: 'atm' });
-    A.hose(F, [cyl[0], cyl[1] - 0.02, 0.5], [x0 + L * 0.12, 0, z + 0.07], { col: '#C84A2C', sag: 0.04 });
-    F.render();
-    /* a cutaway along the tube's side: the radiation crossing it, fading as the gas takes its share */
-    { const a = S.cam.project([x0 + 0.03, -0.02, z + 0.012]), b = S.cam.project([x1 - 0.03, -0.02, z + 0.012]);
-      if (a.ok && b.ok) {
-        const Lp = Math.hypot(b.x - a.x, b.y - a.y), ang = Math.atan2(b.y - a.y, b.x - a.x), hw = Math.max(4, 0.022 * a.s), keep = 1 - T.frac, reach = T.reach;
-        ctx.save(); ctx.translate(a.x, a.y); ctx.rotate(ang);
-        ctx.fillStyle = 'rgba(12,8,6,.92)'; ctx.strokeStyle = '#E8C870'; ctx.lineWidth = 1.2; ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(0, -hw, Lp, 2 * hw, hw); else ctx.rect(0, -hw, Lp, 2 * hw); ctx.fill(); ctx.stroke();
-        ctx.beginPath(); ctx.rect(0, -hw, Lp, 2 * hw); ctx.clip();
-        for (let j = -1; j <= 1; j++) for (let x = 0; x < Lp; x += 2) {
-          const left = reach * Math.pow(keep, x / Lp), yv = j * hw * 0.5 + hw * 0.32 * Math.sin(x / 6 - S.anim * 8 + j * 2);
-          ctx.fillStyle = 'rgba(255,' + (90 + 90 * left | 0) + ',60,' + (0.95 * clamp(left, 0, 1) * clamp((p.src - 20) / 80, 0.25, 1)).toFixed(2) + ')'; ctx.fillRect(x, yv - 1, 2, 2);
-        }
-        ctx.restore();
-        if (g.w >= 640) tag(ctx, a.x + (b.x - a.x) * 0.55, a.y + (b.y - a.y) * 0.55 + hw, 10, 34, 'cutaway: ' + (T.frac * 100).toFixed(1) + ' % absorbed by the time it reaches the end', '#FFB08A', g.w, g.h);
-      } }
-    const len = p.len;
-    labels3D(S, g, [
-      [[-0.01, 0, z + 0.07], 'Leslie cube, ' + p.src.toFixed(0) + ' °C', -30, -40, '#FFB08A'],
-      [[x0 + L * 0.3, 0, z + 0.035], 'brass tube, ' + len.toFixed(1) + ' m (shortened)', -20, -46, '#E8D08A'],
-      [[x0, 0, z - 0.03], p.win === 'salt' ? 'rock-salt window' : 'glass window', -26, 34, '#E8ECF4'],
-      [[x1 + 0.09, 0, z + 0.03], 'thermopile', 24, -40, '#DCE6F6'],
-      [[cyl[0], cyl[1], 0.36], gc.name + ', ' + Math.pow(10, p.lp).toFixed(Math.pow(10, p.lp) < 3 ? 1 : 0) + ' in of mercury', 20, -30, gc.col],
-      [[x1 + 0.2, -0.2, 0.12], 'deflection ' + S.needle.toFixed(1) + '°', 30, 26, '#FFD66B']
-    ]);
-    // drag the thermopile end to lengthen the tube; drag the cylinder's gauge to let in more gas
-    const qe = S.cam.project([x1 + 0.09, 0, z]), qg = S.cam.project([cyl[0], cyl[1], 0.52]);
-    if (qe.ok) { g.handle(qe.x, qe.y, 14, 'len'); S._ax = { x: S.cam.project([x1 + 0.09 + 0.1, 0, z]).x - qe.x, y: S.cam.project([x1 + 0.09 + 0.1, 0, z]).y - qe.y }; }
-    if (qg.ok) g.handle(qg.x, qg.y, 14, 'gas');
-  }
-  function drawJars(S, g) {
-    const p = S.p, A = ART(), F = benchFrame(S, g), ir = !!p.irView, ctx = g.ctx;
-    const r = 0.065, H = 0.24, xA = -0.17, xB = 0.17, lampZ = 0.01 + p.dist;
-    MEAS.bench(F, -0.6, 0.6, -0.34, 0.34, { cabinet: '#A9B2BC' });
-    MEAS.tileWall(F, -0.6, 0.6, 0.34, 0, 0.9);
-    [[xA, S.JA, sideA(p)], [xB, S.JB, sideB(p)]].forEach(([x, J, sd]) => A.jar(F, [x, 0, 0.0], r, H, { lid: sd.lid, wall: sd.wall, gas: sd.gas, ir, airT: J.a - 273.15, cardT: J.b - 273.15 }));
-    if (p.src2 === 'lamp') A.lamp(F, [0, 0, lampZ], [0, 0, 0.02], { on: true, spread: 0.26 });
-    else if (p.src2 === 'off') A.lamp(F, [0, 0, lampZ], null, { on: false });
-    A.probe(F, [xA, -0.24, 0], [xA, 0, H * 0.55], S.JA.a - 273.15, { title: 'A' });
-    A.probe(F, [xB, -0.24, 0], [xB, 0, H * 0.55], S.JB.a - 273.15, { title: 'B', colour: '#FFD66B' });
-    if (p.gasA === 'co2' || p.gasB === 'co2') A.gasCylinder(F, [0.42, 0.18, 0], GASES.CO2.col, { label: 'CO₂', r: 0.04, h: 0.36 });
-    F.render();
-    if (p.src2 === 'sun') {      // full sunlight from above: a bright sky, as Wood had on his roof
-      const g2 = ctx.createLinearGradient(0, 0, 0, g.h * 0.5); g2.addColorStop(0, 'rgba(255,244,210,.28)'); g2.addColorStop(1, 'rgba(255,244,210,0)'); ctx.fillStyle = g2; ctx.fillRect(0, 0, g.w, g.h * 0.5);
-    }
-    const d = sd => (sd.gas === 'co2' ? 'CO₂' : sd.gas === 'humid' ? 'humid air' : 'air') + ', ' + (sd.lid ? 'lid on' : 'open') + (sd.wall === 'salt' ? ', rock-salt' : '');
-    labels3D(S, g, [
-      [[xA - r, 0, H * 0.8], 'jar A: ' + d(sideA(p)), -26, -30, '#7CF0B0'],
-      [[xB + r, 0, H * 0.8], 'jar B: ' + d(sideB(p)), 26, -30, '#FFD66B'],
-      [[xA, 0, 0.01], 'black card ' + (S.JA.b - 273.15).toFixed(1) + ' °C', -60, 54, '#AFC0D8'],
-      [[xB, 0, 0.01], 'black card ' + (S.JB.b - 273.15).toFixed(1) + ' °C', 60, 54, '#AFC0D8'],
-      p.src2 === 'lamp' ? [[0, 0, lampZ + 0.05], p.watts + ' W lamp, ' + (p.dist * 100).toFixed(0) + ' cm above the cards', 30, -24, '#FFE6A0'] : [[0, 0, H + 0.1], p.src2 === 'sun' ? 'full sunlight, 1000 W/m²' : 'lamp off', 30, -24, '#FFE6A0']
-    ]);
-    const q = S.cam.project([0, 0, lampZ + 0.03]);
-    if (q.ok && p.src2 === 'lamp') { g.handle(q.x, q.y, 16, 'lamp'); const q2 = S.cam.project([0, 0, lampZ + 0.13]); S._ax = { x: q2.x - q.x, y: q2.y - q.y }; }
-  }
-
-  /* ---------------- feedback ---------------- */
-  function drawFeedback(S, g) {
-    const ctx = g.ctx, p = S.p, A = ART(), W = g.w, H = g.h, narrow = W < 640, T = S.Tlat, base = S.base;
-    A.space(ctx, 0, 0, W, H, 5);
-    const R = narrow ? Math.min(W * 0.3, (H - 160) * 0.3) : Math.min(H * 0.27, W * 0.18), cx = narrow ? W * 0.55 : W * 0.40, cy = narrow ? 58 + 40 + R + 12 : H * 0.54;
-    const edge = iceEdge(T);
-    const TC = [[-40, [150, 190, 255]], [-10, [215, 232, 255]], [10, [240, 236, 214]], [30, [255, 176, 112]]], tcol = v => { for (let i = 1; i < TC.length; i++) if (v <= TC[i][0]) { const u = clamp((v - TC[i - 1][0]) / (TC[i][0] - TC[i - 1][0]), 0, 1); return TC[i - 1][1].map((c, k) => c + (TC[i][1][k] - c) * u); } return TC[TC.length - 1][1]; };
-    const tint = p.tint ? (lat) => { const x = Math.abs(Math.sin(lat * Math.PI / 180)), i = clamp(Math.floor(x * EBM.N), 0, EBM.N - 1), c = tcol(T[i]); return [c[0], c[1], c[2], 0.30]; } : null;
-    const sr = clamp(14 * Math.sqrt(p.sun / 100), 8, 22), sx = narrow ? W * 0.12 : W * 0.08, sy = cy - R * 0.5;
-    A.sun(ctx, sx, sy, sr, { spots: 0.2 });
-    g.handle(sx, sy, sr + 8, 'fsun');
-    const G = globe(S, g, cx, cy, R, { spin: 0.6, overlay: A.weather({ cloud: 0.5, iceN: edge, iceS: edge, tint, shift: S.anim * 2 }) });
-    if (G) {
-      A.shell(ctx, G.cx, G.cy, G.R, { trap: 0.4 + 0.1 * Math.log(p.fco2 / 280) });
-      // heat carried poleward: arrows along the meridians, as wide as the flux at 35°
-      if (p.transport) {
-        const i35 = Math.round(Math.sin(35 * Math.PI / 180) * EBM.N), x = i35 / EBM.N, flux = -EBM.D * (1 - x * x) * (T[i35] - T[i35 - 1]) * EBM.N, wdt = clamp(flux * 0.22, 0.8, 5), PW = TAU * 6.371e6 * 6.371e6 * flux * 1e-15;
-        const vl = (Math.atan2(S.cam.eye[1], S.cam.eye[0]) - 0.6 - S.anim * 0.04) * 180 / Math.PI;
-        [-38, 0, 38].forEach(dl => [1, -1].forEach(sg => { const lon = vl + dl;
-          const pts = []; for (let la = 12; la <= 62; la += 5) { const q = G.at(sg * la, lon, 1.03); if (!q.front) return; pts.push(q); }
-          if (pts.length < 4) return;
-          ctx.save(); ctx.strokeStyle = 'rgba(255,170,110,.85)'; ctx.lineWidth = wdt; ctx.lineCap = 'round'; ctx.beginPath(); pts.slice(0, -1).forEach((q, k) => k ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y)); ctx.stroke(); ctx.restore();
-          const a = pts[pts.length - 2], b = pts[pts.length - 1]; A.arrowHead(ctx, b.x, b.y, Math.atan2(b.y - a.y, b.x - a.x), wdt + 4, '#FFB080');
-        }));
-        if (!narrow) { const q = G.at(38, vl + 30, 1.05); if (q.front) tag(ctx, q.x, q.y, 70, 30, 'heat carried poleward at 35°: ' + PW.toFixed(1) + ' PW', '#FFB080', W, H); }
-      }
-      // the ice line, on the side that faces us
-      const vl2 = (Math.atan2(S.cam.eye[1], S.cam.eye[0]) - 0.6 - S.anim * 0.04) * 180 / Math.PI, qe = G.at(edge, vl2 + 25, 1.0);
-      if (edge > 1 && edge < 89.5) tag(ctx, qe.x, qe.y, narrow ? -20 : -110, -26, 'ice edge ' + edge.toFixed(0) + '° (' + (iceEdge(base.T)).toFixed(0) + '° at the start)', '#E8F4FF', W, H);
-      else if (edge <= 1) tag(ctx, G.cx, G.cy, G.R * 0.8, -G.R * 0.6, 'a snowball: ice to the equator', '#E8F4FF', W, H);
-      else tag(ctx, G.cx, G.cy - G.R, 30, -10, 'no ice left at all', '#FFB08A', W, H);
-      if (!narrow) { const q = G.at(0, vl2 - 25, 1.0); tag(ctx, q.x, q.y, -60, 26, 'equator ' + T[0].toFixed(1) + ' °C', '#FFD66B', W, H); const qp = G.at(84, vl2, 1.0); tag(ctx, qp.x, qp.y, 130, 22, 'pole ' + T[EBM.N - 1].toFixed(1) + ' °C', '#AFC4FF', W, H); }
-    }
-  }
-
-  /* ---------------- causes: the land since 1850 ---------------- */
-  let LAND = null;
-  function landBlock() {
-    if (LAND || !window.TERRAIN) return LAND;
-    LAND = TERRAIN.block({ n: 44, size: 44, zBase: -3, height: (x, y) => {
-      const vol = 7.5 * Math.exp(-((x + 13) * (x + 13) + (y - 12) * (y - 12)) / 30), hills = 0.6 * Math.sin(x * 0.35) * Math.cos(y * 0.3) + 0.5;
-      const sea = x > 11 ? -(x - 11) * 0.45 : 0;
-      return Math.max(-4, vol + (x > 11 ? sea : hills * clamp((11 - x) / 6, 0, 1)) + 0.4);
-    } });
-    return LAND;
-  }
-  const noise2 = (i, j) => { const s = Math.sin(i * 12.9898 + j * 78.233) * 43758.5453; return s - Math.floor(s); };
+  const cdeg = K => (K - 273.15).toFixed(1) + ' °C', PI = Math.PI, UP = [PI / 2, 0, 0], BG = '#141A24', lerp = (a, b, t) => a + (b - a) * t;
+  const smooth = (a, b, x) => { const u = clamp((x - a) / (b - a), 0, 1); return u * u * (3 - 2 * u); }, h01 = (i, j) => { const s = Math.sin(i * 12.9898 + j * 78.233) * 43758.5453; return s - Math.floor(s); };
+  const sg = (v, d) => (Math.abs(v) < .5 * Math.pow(10, -d) ? '' : v > 0 ? '+' : '−') + Math.abs(v).toFixed(d);
+  const hdr = g => ({ avoid: [{ x: 0, y: 0, w: g.w, h: kit().HDR }, { x: 0, y: kit().HDR, w: Math.min(g.w, 470), h: 40 }] });
   function causeAt(S) {                                        // the year's own numbers, interpolated
     const R = S.run, y = S.year, i = clamp(Math.floor(y - 1750), 0, R.rows.length - 1), j = Math.min(R.rows.length - 1, i + 1), u = y - Math.floor(y);
-    const li = (a) => a[i] + (a[j] - a[i]) * u;
+    const li = a => a[i] + (a[j] - a[i]) * u;
     return { i, row: R.rows[i], T: li(R.T), y };
   }
+  const head = (g, S) => { const h = headerOf(S), m = t => String(t || '').replace(/(^|[^\w–])-(\d)/g, '$1−$2').replace(/co2/g, 'CO₂'); kit().header(g, m(h[0]), m(h[2]) + (S.p.setup === 'jars' ? ' · ' + (S.JA.t / 60).toFixed(0) + ' min' : S.p.setup === 'budget' ? ' · settles at ' + cdeg(S.Teq).replace('-', '−') : '')); };
+  /* a wave train: radiant heat or light crossing space, as wide as the power it carries. .wave(from, to, power 0…1, t) */
+  function waves(K, colour, n) {
+    const T = K.T, L = []; for (let i = 0; i < n; i++) { const t = K.swarm(46, .5, 'glow', { seg: 6, cast: false, m: { color: colour, transparent: true, opacity: .9 }, order: 6 }); L.push(t); } void T;
+    return { set: (k, a, b, w, t, amp) => { const s = L[k], d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], l = Math.hypot(...d) || 1; if (w <= .002) { s.done(0); return; } const n = 46; for (let i = 0; i < n; i++) { const u = (i / n + t * .22) % 1, q = Math.sin(u * l * 26) * (amp == null ? .022 : amp), nx = -d[2] / l, nz = d[0] / l; s.at(i, a[0] + d[0] * u + nx * q, a[1] + d[1] * u, a[2] + d[2] * u + nz * q, w * (.35 + .65 * Math.sin(PI * Math.min(1, u * 1.04)))); } s.done(n); } };
+  }
+
+  /* ---------- the climate system on a block of the Earth ---------- */
+  const BW = 4.6, BD = 2.6;
+  function drawBudget(S, g) {
+    const p = S.p, K0 = kit(), G = window.GL3, o = budgetOpts(p), f = fluxes(o, S.B.T), F = window.A3_6F.f6;
+    const sc = G.scene(S, 'climate' + p.land, K => {
+      const A = window.A3_6F; K.space(); const iceV = { v: -1 }, hf = (u, v) => { const x = (u - .5) * BW, y = (v - .5) * BD, sea = smooth(-.35, -.05, x + .10 * Math.sin(y * 4)); return lerp(-.26, .05 + .035 * F.fbm(u * 10, v * 7), sea) + sea * .62 * Math.exp(-(Math.pow(x - .55, 2) * 3 + Math.pow(y - .75, 2) * 4)) * (.6 + .8 * F.fbm(u * 6, v * 6)) + .05 * smooth(1.35, 1.7, x) * Math.abs(Math.sin(x * 9 + 2 * Math.sin(y * 5))); };
+      const dry = p.land === 'desert' ? -9 : p.land === 'forest' ? 9 : p.land === 'crops' ? 9 : 1.25; const ter = K.terrain(BW, BD, 190, 110, hf, () => '#777777', { skirt: -.42 }); A.strata(ter, ['#4A3626', '#8A6F50', '#A98C66', '#77675A', '#B39B78', '#6E6259'], { k: 11 });
+      const SW = 2.12, wt = K.water(SW, BD - .02, { at: [-BW / 2 + SW / 2 + .01, 0, 0], ripple: .009, m: { opacity: .84, color: '#1F6C94' } }); K.box([SW - .10, .004, .27], 'liquid', { at: [-BW / 2 + SW / 2 - .04, -BD / 2 + .003, -.135], bevel: 0, order: 2, m: { opacity: .5, color: '#2D7FA8', side: K.T.FrontSide } });
+      const fl = K.swarm(60, new K.T.CylinderGeometry(1, 1, 1, 7).rotateX(PI / 2), 'matt', { m: { color: '#F4F9FC' } }), FL = Array.from({ length: 60 }, (_, i) => [-BW / 2 + .10 + h01(i, 1) * 1.6, -BD / 2 + .15 + h01(i, 2) * (BD - .3), .05 + .10 * h01(i, 3), h01(i, 4) * 3]).sort((a, b) => (b[1] - a[1]) + (a[0] - b[0]) * .3);
+      const T = []; for (let i = 0; i < 900 && T.length < 260; i++) { const u = h01(i, 11), v = h01(i, 12), x = (u - .5) * BW, z = hf(u, v); if (z > .05 && z < .34 && x > .02 && x < dry && (p.land !== 'crops' || i % 9 === 0)) T.push([x, (v - .5) * BD, z - .005, .10 + .07 * h01(i, 13)]); } A.conifers(K, T); if (p.land === 'today' || p.land === 'crops') { const rw = K.swarm(300, new K.T.SphereGeometry(1, 6, 5), 'leaf', { m: { color: '#C2A646' } }); let a = 0; for (let j = 0; j < 12; j++) for (let i = 0; i < 25; i++) { const x = (p.land === 'crops' ? .25 : .75) + i * .034 * (p.land === 'crops' ? 1.5 : .6), y = -1.15 + j * .045 * (p.land === 'crops' ? 2.4 : 1), z = hf(x / BW + .5, y / BD + .5); rw.at(a++, x, y, z + .008, .013); } rw.done(a); }
+      const M = K.tex.puff(), CL = Array.from({ length: 240 }, (_, i) => { const s = new K.T.Sprite(new K.T.SpriteMaterial({ map: M, color: i % 5 ? '#FFFFFF' : '#C9D6E2', transparent: true, depthWrite: false, opacity: .85 })), c = i % 10; s.position.set(-1.85 + c * .42 + (h01(i, 5) - .5) * .42, -.7 + h01(c, 6) * 1.5 + (h01(i, 7) - .5) * .4, .98 + h01(i, 8) * .13); s.scale.set(.42 + h01(i, 9) * .30, .26 + h01(i, 10) * .14, 1); s.renderOrder = 4; K.root.add(s); s.c = c; return s; });
+      const air = K.box([BW, BD, .95], 'glass', { at: [0, 0, .62], bevel: .05, order: 7, m: { color: '#7FC4FF', opacity: .045, side: K.T.FrontSide } }), sun = K.sphere(.26, 'glow', { at: [-2.55, .5, 2.02], m: { color: '#FFF3C4' }, cast: false }); K.glow('#FFD27A', 1.9, { at: [-2.55, .5, 2.02], alpha: .95 });
+      const wy = waves(K, '#FFD84A', 4), wr = waves(K, '#FF5A36', 4), wb = waves(K, '#FFF6D0', 3), pg = A.poleGauge(K, { at: [BW / 2 + .30, -BD / 2 + .06, -.36], h: 1.75, w: .24, lo: 100, hi: 2000, n: 1, fmt: () => '' }); const tk = K.screen(.12, 1.75, { at: [BW / 2 + .25, -BD / 2 + .033, -.36 + .875], rot: UP, px: 128, lit: false, clear: true }); tk.paint('t', (x, W, H) => { x.fillStyle = '#1D232C'; x.font = '700 40px ' + F.SANS; x.textAlign = 'right'; x.textBaseline = 'middle'; [500, 1000, 1500].forEach(v => x.fillText(String(v), W * .86, H * (1 - (v - 100) / 1900))); });
+      const mt = [['SUNLIGHT KEPT', -1.45], ['HEAT SENT OUT', -.42], ['SURFACE', .62]].map(([t, x]) => K.meter(t, { at: [x, -BD / 2 - .32, -.44], w: .80, h: .46 }));
+      return s => {
+        const q = s.p, oo = budgetOpts(q), r = fluxes(oo, s.B.T), t = s.anim, A2 = r.A, cs = oo.cloud * A2.cld * r.Q, gs = (1 - oo.cloud) * BUD.t2 * A2.as * r.Q, W = v => clamp(Math.sqrt(Math.max(0, v)) * .0042, 0, .085), ice = oo.ice;
+        if (Math.abs(iceV.v - ice) > .004) { iceV.v = ice; ter.set(hf, (u, v, z, sl) => { const x = (u - .5) * BW, y = (v - .5) * BD, n = F.fbm(u * 60, v * 34), snow = z > .62 - ice * 1.9 + (n - .45) * .16 - (y > .4 ? .06 : 0) || ice > .35 && n < ice * 1.05; if (z < -.02) return '#8A7D5E'; if (snow) return n > .5 ? '#FFFFFF' : '#E6EEF5'; if (z < .028) return '#DCCB9E'; if (p.land === 'desert' || (p.land === 'today' && x > 1.25)) return n > .5 ? '#D9B27A' : '#C79B62'; if (sl > .32) return '#80786E'; if (p.land === 'crops' || (p.land === 'today' && x > .7 && y < -.3)) return n > .5 ? '#B8A24E' : '#9C8F48'; return n > .5 ? '#5F8A40' : '#507A36'; }); let k = 0; const nf = Math.round(60 * clamp(ice * 3.2, 0, 1)); FL.slice(0, nf).forEach(a => { fl.at(k++, a[0], a[1], .012, [a[2] * (1 + ice), a[2] * .8 * (1 + ice), .035]); }); fl.done(k); }
+        CL.forEach(c => { c.visible = c.c < oo.cloud * 10 + .001 && oo.cloud > .005; c.material.opacity = .55 + .35 * oo.cloud; }); air.visible = oo.air !== 'none'; air.material.opacity = .03 + .05 * clamp(Math.log(q.co2 / 100) / 3, 0, 1); wt.step(t);
+        const hold = K.veiled(), a = hold ? 0 : 1; wy.set(0, [-2.32, .40, 1.86], [-.62, -.05, .06], W(r.asr) * 1.0, t); wy.set(1, [-2.28, .38, 1.92], [.52, -.35, .10], W(r.asr) * .9, t + .3); wb.set(0, [-1.0, .1, 1.10], [-1.45, -.5, 2.0], a * W(cs), t); wb.set(1, [.35, .35, .52], [.75, .1, 2.0], a * W(gs + BUD.ray * (1 - oo.cloud) * r.Q), t); wy.set(2, [0, 0, 0], [0, 0, 1], 0, t); wy.set(3, [0, 0, 0], [0, 0, 1], 0, t); wb.set(2, [0, 0, 0], [0, 0, 1], 0, t);
+        wr.set(0, [1.05, -.5, .10], [1.25, -.55, 2.0], a * W(r.window), t); wr.set(1, [1.62, -.3, 1.05], [1.92, -.35, 2.0], a * W(r.airOut), t); wr.set(2, [1.55, -.6, 1.0], [1.45, -.75, .08], a * W(r.G), t); wr.set(3, [.0, -.8, .08], [.05, -.85, .95], a * W(r.sT4 - r.window), t);
+        pg.set(oo.air === 'none' ? 100 : q.co2); mt[0].show(r.asr.toFixed(0), 'W/m²', '#FFE08A'); mt[1].show(r.olr.toFixed(0), 'W/m²', '#FF9A7A'); mt[2].show((s.B.T - 273.15).toFixed(1), '°C', s.B.T < 273.15 ? '#8FD0FF' : '#7CF0B0');
+      };
+    }, { focus: [0, 0, .4], radius: 3.4, env: .34, key: 3.0, light: [-.75, .15, .9], frame: [[-2.45, -1.62, -.44], [2.72, .3, 2.12]], view: { theta: -PI / 2 + .02, phi: .20 } });
+    G.draw(g, S, sc, { bg: '#05070E' }); const hx = BW / 2 + .30 + .053, hy = -BD / 2 + .03, zz = -.36 + 1.75 * (p.co2 - 100) / 1900; S._pole = [[hx, hy, -.36], [hx, hy, 1.39], 100, 2000]; if (o.air !== 'none') G.handle(g, S, [hx, hy, zz], 'co2');
+    const A2 = f.A, al = x => 'sends back ' + Math.round(x * 100) + ' %'; G.labels(g, S, [{ key: 3, at: [hx, hy, zz], r: 12, text: o.air === 'none' ? 'no greenhouse gases' : Math.round(p.co2) + ' ppm CO₂', side: 'l', colour: '#FFE2A0' }, { key: 2, at: [-.95, .1, 1.12], text: 'clouds', sub: al(A2.cld) + ' of sunlight', side: 'l' }, { at: [-1.55, -1.1, .02], text: 'ocean', sub: al(BUD.aOcean), side: 'l' }, { at: [.55, .72, .60], text: 'ice and snow', sub: al(BUD.aIce), side: 't' }, { tells: 1, key: 1, at: [1.47, -.72, .45], text: 'heat sent back down', sub: f.G.toFixed(0) + ' W/m² kept: the greenhouse effect', side: 'l', colour: '#FFB8A0' }, { tells: 1, at: [1.85, -.35, 1.7], text: 'heat to space', sub: f.olr.toFixed(0) + ' W/m²', side: 'l', colour: '#FFB8A0' }, { at: [-1.95, .25, 1.5], text: 'sunlight', sub: f.Q.toFixed(0) + ' W/m² arrive', side: 'l', colour: '#FFE79A' }], hdr(g));
+    head(g, S);
+  }
+
+  /* ---------- Tyndall's tube ---------- */
+  const TL = len => .22 + .36 * len, TZ = .19;
+  function drawTyndall(S, g) {
+    const p = S.p, K0 = kit(), G = window.GL3, L = TL(p.len), x0 = -.40, x1 = x0 + L, T = S.tube, gc = GASES[p.gas];
+    const sc = G.scene(S, 'tyndall' + p.len + p.win, K => {
+      const A = window.A3_6F, F = A.f6; K.lab({ w: 1.9, d: .85, top: 'wood', room: .75 }); void A;
+      // Leslie's cube over a burner
+      const cx = x0 - .10; K.box([.10, .10, .10], 'copper', { at: [cx, 0, TZ], bevel: .004 }); K.box([.002, .088, .088], 'matt', { at: [cx + .0505, 0, TZ], m: { color: '#0D0E11' }, bevel: 0 }); K.cyl(.012, .02, 'copper', { at: [cx, 0, TZ + .05] }); const st = K.puffs(9, { at: [cx, 0, TZ + .075], spread: .008, rise: .10, size: .022, alpha: .2 }); [[-.055, -.055], [.055, -.055], [0, .06]].forEach(q => K.rod([cx + q[0], q[1], 0], [cx + q[0] * .8, q[1] * .8, TZ - .05], .004, 'iron')); K.cyl(.062, .005, 'iron', { at: [cx, 0, TZ - .055] }); const bn = K.group({ at: [cx, 0, 0] }); bn.scale.setScalar(.80); const bu = K.burner({ in: bn });
+      // the brass tube, its near side cut away
+      const tb = K.group(), R = .040; K.lathe([[R - .003, 0], [R, 0], [R, L], [R - .003, L]], 'brass', { in: tb, at: [x0, 0, TZ], dir: [1, 0, 0], m: { side: K.T.DoubleSide } }); K.cut(tb, [0, -1, .35], .012); [0, 1].forEach(e => { const x = e ? x1 : x0; K.lathe([[R - .001, -.005], [R + .012, -.005], [R + .012, .005], [R - .001, .005]], 'brass', { at: [x, 0, TZ], dir: [1, 0, 0] }); for (let i = 0; i < 6; i++) K.cyl(.0026, .013, 'steel', { at: [x - .0065, Math.cos(i / 6 * TAU) * .046, TZ + Math.sin(i / 6 * TAU) * .046], dir: [1, 0, 0], seg: 10 }); if (p.win !== 'none') K.cyl(R - .001, .006, p.win === 'salt' ? 'ice' : 'glass', { at: [x - .003, 0, TZ], dir: [1, 0, 0], bevel: 0, order: 5, m: p.win === 'salt' ? { opacity: .30, color: '#FFF4F0' } : { opacity: .22, color: '#B8E0D0' } }); }); [x0 + L * .15, x0 + L * .85].forEach(x => { K.box([.02, .07, .012], 'wood', { at: [x, 0, .006] }); K.box([.016, .024, TZ - R], 'wood', { at: [x, 0, (TZ - R) / 2], m: { color: '#6E4A30' } }); });
+      const fill = K.cyl(R - .004, L - .01, 'liquid', { at: [x0 + .005, 0, TZ], dir: [1, 0, 0], bevel: 0, order: 3, m: { opacity: .10 } }), mol = K.swarm(420, .0028, 'glow', { seg: 8, cast: false, m: { color: '#FFFFFF' } }), Pm = Array.from({ length: 420 }, (_, i) => { const a = h01(i, 1) * TAU, r = Math.sqrt(h01(i, 2)) * (R - .008); return [x0 + .01 + h01(i, 3) * (L - .02), Math.cos(a) * r, TZ + Math.sin(a) * r, h01(i, 4) * 6]; });
+      const w = waves(K, '#FF5A2A', 3);
+      // thermopile and galvanometer
+      const tx = x1 + .075; K.lathe([[.030, 0], [.014, .038], [.013, .038], [.029, 0]], 'brass', { at: [x1 + .022, 0, TZ], dir: [1, 0, 0], m: { side: K.T.DoubleSide } }); K.lathe([[0, 0], [.020, 0], [.020, .045], [.014, .052], [0, .052]], 'brass', { at: [x1 + .060, 0, TZ], dir: [1, 0, 0] }); K.cyl(.0045, TZ - .02, 'chrome', { at: [tx, 0, .01] }); K.cyl(.028, .012, 'castIron', { at: [tx, 0, 0] });
+      const gx = x1 + .20, gv = K.group({ at: [gx, -.10, 0], rot: [0, 0, -.22] }); K.cyl(.088, .016, 'wood', { in: gv }); [0, 1, 2].forEach(i => { const a = i / 3 * TAU + .4; K.cyl(.008, .012, 'brass', { in: gv, at: [Math.cos(a) * .076, Math.sin(a) * .076, .016] }); }); const dial = K.screen(.13, .13, { in: gv, at: [0, 0, .0175], px: 1024, lit: false, clear: true }); dial.paint('d', (x, W, H) => { x.fillStyle = '#FBF8EC'; x.beginPath(); x.arc(W / 2, H / 2, W * .49, 0, TAU); x.fill(); x.translate(W / 2, H / 2); x.fillStyle = '#20262E'; for (let d = -90; d <= 90; d += 2) { x.save(); x.rotate(d * PI / 180); x.fillRect(-2, -W * .47, 4, d % 10 ? 18 : 40); if (d % 30 === 0) { x.font = '700 58px ' + F.SANS; x.textAlign = 'center'; x.textBaseline = 'top'; x.fillText(String(Math.abs(d)), 0, -W * .47 + 48); } x.restore(); } }); K.lathe([[.066, 0], [.068, 0], [.066, .055], [.052, .082], [.022, .094], [0, .097], [0, .095], [.021, .092], [.050, .080], [.064, .055]], 'glass', { in: gv, at: [0, 0, .016], order: 6, m: { opacity: .05 } }); const nd = K.group({ in: gv, at: [0, 0, .030] }); K.box([.0032, .108, .0016], 'steel', { in: nd, bevel: 0, m: { color: '#2A3A9E' } }); K.box([.0040, .050, .0018], 'gloss', { in: nd, at: [0, .029, 0], bevel: 0, m: { color: '#C22A22' } }); K.cyl(.004, .016, 'brass', { in: gv, at: [0, 0, .016] }); K.cable([[tx + .045, 0, TZ], [tx + .09, -.01, TZ - .06], [gx - .03, .02, .03], [gx - .02, -.04, .02]], '#9A3B2E', { r: .0018 }); const mt = K.meter('HEAT STOPPED', { at: [x1 - .06, -.27, 0], w: .15, h: .09 });
+      // the gas cylinder, its valve and its hose
+      const gy = K.group({ at: [x0 + L * .42, .24, 0] }); const bod = K.lathe([[0, 0], [.048, 0], [.052, .008], [.052, .30], [.042, .345], [.018, .362], [.018, .375], [0, .375]], 'gloss', { in: gy, m: { color: '#888' } }); K.cyl(.012, .03, 'brass', { in: gy, at: [0, 0, .372] }); K.cyl(.024, .009, 'castIron', { in: gy, at: [0, 0, .405], seg: 8 }); const pl = K.screen(.082, .085, { in: gy, at: [0, -.0535, .20], rot: UP, px: 256, lit: false }); K.cyl(.022, .012, 'brass', { in: gy, at: [0, -.032, .385], dir: [0, -1, 0] }); K.cable([[x0 + L * .42 + .012, .24, .385], [x0 + L * .42 + .05, .20, .36], [x0 + L * .30, .09, .27], [x0 + L * .22, .01, TZ + R + .012]], '#C84A2C', { r: .005 }); K.cyl(.008, .018, 'brass', { at: [x0 + L * .22, 0, TZ + R - .003] });
+      return s => { const q = s.p, t = s.tube, gg = GASES[q.gas], amt = clamp((q.lp + 1) / 2.476, 0, 1); bu.flame(clamp((q.src - 20) / 200, .1, 1), .9, s.anim); st.emit = clamp((q.src - 60) / 60, 0, 1); st.step(s.anim); bod.material.color.set(gg.col); fill.material.color.set(gg.col); fill.material.opacity = .05 + .16 * amt; pl.paint(gg.f, (x, W, H) => { x.fillStyle = '#F6F3E8'; x.fillRect(0, 0, W, H); x.fillStyle = '#1D232C'; x.font = '700 ' + (gg.f.length > 4 ? 62 : 96) + 'px ' + F.SANS; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(gg.f, W / 2, H / 2); }); const n = Math.round(40 + 380 * amt), hit = K.veiled() ? 0 : t.frac; for (let i = 0; i < n; i++) { const m = Pm[i], a = s.anim; const stop = hit > .001 && h01(i, 9) < Math.min(1, hit * 3); mol.at(i, x0 + .01 + ((m[0] - x0 + .012 * Math.sin(a * .7 + m[3])) % (L - .02)), m[1] + .002 * Math.sin(a * (stop ? 21 : 2) + i), m[2] + .002 * Math.cos(a * (stop ? 24 : 2.2) + i), stop ? 1.5 : 1); mol.tint(i, stop ? '#FF8A4A' : gg.col); } mol.done(n); const pw = clamp((q.src - 20) / 100, .1, 1.2), W2 = k => .0105 * Math.sqrt(k * pw); [-1, 0, 1].forEach((j, k) => { const y = j * .012, z = TZ + (j ? -.010 : .014); w.set(k, [x0 - .045, y, z], [x1 + .05, y * .6, TZ], K.veiled() ? W2(.8) : W2(Math.max(.02, t.reach * (1 - t.frac))), s.anim * 1.4 + j * .1, .007); }); nd.rotation.z = -s.needle * PI / 180 * (K.veiled() ? 0 : 1); mt.show((t.frac * 100).toFixed(1), '%', '#FFB27A'); };
+    }, { focus: [0, 0, .12], radius: .85, frame: [[x0 - .15, -.28, .02], [x1 + .28, .20, .40]], view: { theta: -PI / 2 + .10, phi: .30 } });
+    G.draw(g, S, sc, { bg: BG }); const cxg = x0 + L * .42, gp = [cxg, .19, .10 + .26 * clamp((p.lp + 1) / 2.476, 0, 1)]; S._len = [[x0 + TL(.3), 0, TZ + .055], [x0 + TL(2.4), 0, TZ + .055]]; S._gas = [[cxg, .19, .10], [cxg, .19, .36]]; G.handle(g, S, [x1, 0, TZ + .055], 'len'); G.handle(g, S, gp, 'gas');
+    G.labels(g, S, [{ key: 2, at: gp, r: 12, text: gc.name, sub: Math.pow(10, p.lp).toFixed(Math.pow(10, p.lp) < 3 ? 1 : 0) + ' inches of mercury', side: 'r', colour: '#FFE2A0' }, { at: [x0 - .10, -.05, TZ + .03], text: 'cube of hot water', sub: p.src.toFixed(0) + ' °C', side: 'l' }, { key: 1, at: [x0 + L * .55, -.03, TZ - .02], text: 'tube, ' + p.len.toFixed(1) + ' m', sub: p.win === 'none' ? 'open ends' : 'windows of ' + (p.win === 'salt' ? 'rock salt' : 'glass'), side: 'b' }, { at: [x1 + .20, -.14, .06], text: 'galvanometer', sub: 'swings ' + S.needle.toFixed(0) + '°', side: 'r' }], hdr(g)); void T; head(g, S);
+  }
+
+  /* ---------- two jars ---------- */
+  function drawJars(S, g) {
+    const p = S.p, K0 = kit(), G = window.GL3, X = [-.155, .155], R = .065, H = .24, zl = p.dist, ir = p.irView && !asks().held(S) ? { lo: 18, hi: 62, room: 20 } : null;
+    const sc = G.scene(S, 'jars', K => {
+      const A = window.A3_6F; K.lab({ w: 1.5, d: .8, room: .8 }); K.box([.60, .24, .012], 'wood', { at: [0, 0, .006], m: { color: '#8A6A4A' } });
+      const J = X.map(x => { const q = K.group({ at: [x, 0, .012] }), j = K.jar(R, H, { in: q, t: .003 }); const cd = K.cyl(R * .82, .003, 'matt', { in: q, at: [0, 0, .010], m: { color: '#0E0F12' } }), lid = K.group({ in: q }); K.cyl(R + .008, .010, 'glass', { in: lid, at: [0, 0, H + .001], order: 6, m: { opacity: .22, color: '#CFE8EA' } }); K.cyl(.010, .016, 'glass', { in: lid, at: [0, 0, H + .010], order: 6, m: { opacity: .4 } }); const th = K.thermometer(.17, { in: q, at: [R * .45, .01, .045], dir: [.10, 0, 1] }); const gas = K.cyl(R * .94, H * .94, 'liquid', { in: q, at: [0, 0, .008], bevel: 0, order: 2, m: { opacity: .05, side: K.T.FrontSide } }), pf = K.puffs(18, { in: q, at: [0, 0, .02], spread: R * .5, rise: H * 1.5, size: .035, alpha: .30, life: 2.6, color: '#FF9A5A' }), salt = K.lathe([[R + .0035, .02], [R + .0035, H * .97]], 'ice', { in: q, order: 5, m: { opacity: .16, color: '#FFE9E4' } }); const mol = K.swarm(90, .0024, 'glow', { in: q, seg: 8, cast: false }); return { q, j, cd, lid, th, gas, pf, salt, mol }; });
+      const lp = A.heatLamp(K, { at: [0, .02, 0] }), bm = K.lathe([[.045, 0], [.24, -.45]], new K.T.MeshBasicMaterial({ color: '#FFDFA0', transparent: true, opacity: .10, side: K.T.DoubleSide, depthWrite: false, blending: K.T.AdditiveBlending, toneMapped: false }), { at: [0, .03, 0], cast: false, order: 7 }), sk = K.lamp('#FFE8B8', 1.2, { at: [0, -.1, .7] });
+      const mt = X.map((x, i) => K.meter(i ? 'JAR B: AIR' : 'JAR A: AIR', { at: [x * 1.25, -.215, 0], rot: [0, 0, i ? -.10 : .10], w: .155, h: .092 })); X.forEach((x, i) => K.cable([[x + R * .55, .01, .23], [x + R * 1.5, .03, .27], [x + R * 1.9, -.05, .12], [x * 1.25, -.17, .02]], '#22262D', { r: .0016 }));
+      return s => { const q = s.p, side = [sideA(q), sideB(q)], JJ = [s.JA, s.JB]; J.forEach((o, i) => { const d = side[i], T = JJ[i]; o.lid.visible = d.lid; o.salt.visible = d.wall === 'salt'; o.th.read(T.a - 273.15, 0, 90); o.cd.userData.temp = T.b - 273.15; o.j.userData.temp = T.w - 273.15; o.gas.material.color.set(d.gas === 'co2' ? '#C9A24A' : d.gas === 'humid' ? '#6FB6E6' : '#DCE8F2'); o.gas.material.opacity = d.gas === 'air' ? .03 : .10; o.pf.emit = clamp((T.a - 293) / 12, 0, 1) * (d.lid ? .5 : 1); o.pf.children.forEach(c => { c.material.rotation = 0; }); o.pf.step(s.anim); if (d.lid) o.pf.scale.set(1, 1, .58); else o.pf.scale.set(1, 1, 1); for (let k = 0; k < 90; k++) { const a = h01(k, i + 1) * TAU + s.anim * .3 * (k % 2 ? 1 : -1), r = Math.sqrt(h01(k, i + 3)) * R * .85; o.mol.at(k, Math.cos(a) * r, Math.sin(a) * r, .02 + ((h01(k, i + 5) + s.anim * .04) % 1) * H * .88); o.mol.tint(k, d.gas === 'co2' ? (k % 3 ? '#FFCF6A' : '#FFFFFF') : d.gas === 'humid' && k % 4 === 0 ? '#6FC4FF' : '#C9D6E2'); } o.mol.done(d.gas === 'co2' ? 90 : 60); mt[i].show((T.a - 273.15).toFixed(1), '°C', i ? '#FFD66B' : '#7CF0B0'); }); const on = q.src2 === 'lamp'; lp.visible = q.src2 !== 'sun'; lp.lift(q.dist + .03); lp.power(on ? clamp(q.watts / 200, .15, 1) : 0); bm.visible = on; bm.position.z = q.dist + .03; bm.scale.z = q.dist / .45; bm.material.opacity = .05 + .10 * q.watts / 250; sk.intensity = q.src2 === 'sun' ? 1.6 : on ? .25 * q.watts / 150 : .02; };
+    }, { focus: [0, 0, .15], radius: .62, frame: [[-.33, -.31, -.02], [.33, .16, .52]], view: { theta: -PI / 2, phi: .22 } });
+    G.draw(g, S, sc, { ir, bg: ir ? '#0B0524' : BG }); if (p.src2 === 'lamp') { S._pole = [[0, .02, .30], [0, .02, .80], .3, .8]; G.handle(g, S, [0, .02, zl + .03], 'lamp'); } const d = x => (x.gas === 'co2' ? 'CO₂' : x.gas === 'humid' ? 'humid air' : 'air') + (x.lid ? ', lid on' : ', open top');
+    G.labels(g, S, [{ key: 2, at: [X[0] - R, 0, .17], text: 'A: ' + d(sideA(p)), sub: p.wallA === 'salt' ? 'walls of rock salt' : null, side: 'l', colour: '#A9F0C8' }, { key: 1, at: [X[1] + R, 0, .17], text: 'B: ' + d(sideB(p)), sub: p.wallB === 'salt' ? 'walls of rock salt' : null, side: 'r', colour: '#9CC2FF' }, { at: [X[1] + .05, -.02, .026], text: 'black card', sub: (S.JB.b - 273.15).toFixed(0) + ' °C', side: 'r' }], hdr(g)); head(g, S);
+  }
+
+  /* ---------- the planet in bands ---------- */
+  const TCOL = [[-60, 40, 50, 120], [-30, 70, 110, 190], [-10, 150, 190, 225], [5, 120, 180, 120], [18, 235, 200, 90], [30, 225, 90, 45], [45, 130, 20, 30]], tcol = v => { v = clamp(v, -60, 45); for (let i = 1; i < TCOL.length; i++) if (v <= TCOL[i][0]) { const u = (v - TCOL[i - 1][0]) / (TCOL[i][0] - TCOL[i - 1][0]); return [1, 2, 3].map(k => lerp(TCOL[i - 1][k], TCOL[i][k], u)); } return TCOL[6].slice(1); };
+  function drawFeedback(S, g) {
+    const p = S.p, K0 = kit(), G = window.GL3, E = window.EARTH, T = S.Tlat, e = iceEdge(T), m = meanOf(T); if (E && !E.ready()) E.load();
+    const sc = G.scene(S, 'bands', K => {
+      const A = window.A3_6F, TH = K.T, F = A.f6; K.space(); const R = 1, tilt = K.group(); tilt.rotation.set(.42, 0, 0); const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 512; const cx = cv.getContext('2d'), tx = new TH.CanvasTexture(cv); tx.colorSpace = TH.SRGBColorSpace; tx.anisotropy = 8; K.sc.trash.push(tx); const ball = K.mesh(new TH.SphereGeometry(R, 110, 72).rotateX(PI / 2), 'matt', { in: tilt, m: { map: tx, color: '#FFFFFF', roughness: .8, emissive: '#FFFFFF', emissiveMap: tx, emissiveIntensity: .08 } }); const at = K.mesh(new TH.SphereGeometry(R * 1.045, 64, 44), new TH.MeshBasicMaterial({ color: '#7FC4FF', transparent: true, opacity: .10, blending: TH.AdditiveBlending, depthWrite: false, side: TH.BackSide, toneMapped: false }), { cast: false });
+      const M = K.tex.puff(), CL = Array.from({ length: 210 }, (_, i) => { const s = new TH.Sprite(new TH.SpriteMaterial({ map: M, color: '#FFFFFF', transparent: true, depthWrite: true, opacity: .55, alphaTest: .02 })); const band = [6, 6, 48, -45, 55, -52][i % 6], la = (band + (h01(i, 1) - .5) * 16) * PI / 180, lo = h01(Math.floor(i / 7), 2) * TAU + (h01(i, 3) - .5) * .5; s.la = la; s.lo = lo; s.scale.setScalar(.10 + .09 * h01(i, 4)); tilt.add(s); return s; });
+      const sun = K.sphere(.34, 'glow', { at: [-2.75, -.2, .95], m: { color: '#FFF3C8' }, cast: false }), sgw = K.glow('#FFC75A', 2.4, { at: [-2.75, -.2, .95], alpha: .95 }), w = waves(K, '#FFD84A', 3), wr = waves(K, '#FFFDF0', 2), wh = waves(K, '#FF5A36', 4), pg = A.poleGauge(K, { at: [1.95, -.9, -1.05], h: 2.0, w: .26, lo: 80, hi: 130, n: 5, fmt: v => v + ' %' }), mt = [K.meter('AVERAGE', { at: [-1.35, -1.25, -1.15], w: .74, h: .43 }), K.meter('ICE STARTS AT', { at: [-.48, -1.32, -1.18], w: .74, h: .43 })], ar = [1, -1].map(() => K.arrow('#FF8A4A', .026)); let last = '';
+      return s => { const q = s.p, Tl = s.Tlat, land = E && E.ready(), key = Array.from(Tl).map(v => Math.round(v * 2)).join() + q.tint + land; if (key !== last) { last = key; const im = cx.createImageData(1024, 512), D = im.data; for (let j = 0; j < 512; j++) { const la = 90 - (j + .5) / 512 * 180, x = Math.abs(Math.sin(la * PI / 180)), fi = clamp(x * EBM.N - .5, 0, EBM.N - 1.001), k = fi | 0, tv = Tl[k] + (Tl[k + 1] - Tl[k]) * (fi - k), tc = tcol(tv); for (let i = 0; i < 1024; i++) { const lo = (i + .5) / 1024 * 360 - 180, o = (j * 1024 + i) * 4, n = F.fbm(i * .035, j * .05); let c; if (tv + (n - .47) * 9 < EBM.Tice) c = n > .47 ? [250, 252, 255] : [224, 235, 244]; else { c = land ? E.colourAt(la, lo) : [40, 90, 130]; if (!c || !c.length) c = [40, 90, 130]; if (q.tint) c = c.map((v, z) => v * .42 + tc[z] * .62); } D[o] = c[0]; D[o + 1] = c[1]; D[o + 2] = c[2]; D[o + 3] = 255; } } cx.putImageData(im, 0, 0); tx.needsUpdate = true; } ball.rotation.z = s.anim * .10 - 1.4;
+        const dm = meanOf(Tl) - s.base.mean, cn = Math.round(210 * (q.cloudFb ? clamp(.75 - .02 * dm, .3, 1) : .75)); CL.forEach((c, i) => { const lo = c.lo + s.anim * .10, r = R * 1.022; c.position.set(Math.cos(c.la) * Math.cos(lo) * r, Math.cos(c.la) * Math.sin(lo) * r, Math.sin(c.la) * r); const wp = c.getWorldPosition(new K.T.Vector3()); c.visible = i < cn && wp.x * -.80 + wp.y * -.45 + wp.z * .36 > .12; }); at.material.opacity = (q.wvFb ? clamp(.10 * Math.exp(.10 * dm), .02, .4) : .10); const S2 = q.sun / 100; sun.scale.setScalar(.75 + .5 * (S2 - .8) * 2); sgw.material.opacity = clamp(.4 + (S2 - .8) * 1.6, .3, 1); const W = .030 * S2; w.set(0, [-2.42, -.25, .85], [-.80, -.55, .30], W, s.anim, .03); w.set(1, [-2.42, -.25, .95], [-.55, -.50, .72], W, s.anim + .3, .03); w.set(2, [-2.42, -.25, .75], [-.85, -.55, -.10], W, s.anim + .6, .03); const ie = iceEdge(Tl), ic = 1 - Math.sin(ie * PI / 180); wr.set(0, [-.35, -.55, .86], [-1.0, -1.2, 1.75], .006 + .045 * Math.sqrt(ic), s.anim, .03); wr.set(1, [0, 0, 0], [0, 0, 1], 0, 0); [[.80, -.62, .35, 1.65, -1.0, .85], [.95, -.45, -.10, 1.75, -.75, -.25], [.62, -.70, .62, 1.25, -1.15, 1.30]].forEach((a, i) => wh.set(i, a.slice(0, 3), a.slice(3), .020 * Math.pow((meanOf(Tl) + 273) / 287, 4), s.anim + i * .3, .03)); wh.set(3, [0, 0, 0], [0, 0, 1], 0, 0);
+        [1, -1].forEach((h, i) => { const pt = (la, r) => { const a = la * PI / 180, y0 = -Math.cos(a) * r, z0 = Math.sin(a) * r, c = Math.cos(.42), sn = Math.sin(.42); return [.18 * h, y0 * c - z0 * sn, y0 * sn + z0 * c]; }; if (q.transport) ar[i].set(pt(14 * h, 1.10), pt(46 * h, 1.10)); else ar[i].set([0, 0, 0], [0, 0, 0]); }); pg.set(q.sun); mt[0].show(meanOf(Tl).toFixed(1).replace('-', '−'), '°C', meanOf(Tl) < 0 ? '#8FD0FF' : '#7CF0B0'); mt[1].show(ie < 1 ? '0' : ie > 89.5 ? 'none' : ie.toFixed(0), ie > 89.5 ? '' : '°', '#E8F4FF'); };
+    }, { focus: [0, 0, 0], radius: 2.4, env: .16, key: 2.9, light: [-1, -.55, .42], frame: [[-2.25, -1.32, -1.18], [2.15, .3, 1.16]], view: { theta: -PI / 2, phi: .10 } });
+    G.draw(g, S, sc, { bg: '#04060C' }); const hx = 1.95 + .057, zz = -1.05 + 2 * (p.sun - 80) / 50; S._pole = [[hx, -.93, -1.05], [hx, -.93, .95], 80, 130]; G.handle(g, S, [hx, -.93, zz], 'fsun'); const la = clamp(e, 8, 82) * PI / 180, pt = [.55 * Math.cos(la), -(Math.cos(la) * .83) * Math.cos(.42) - Math.sin(la) * Math.sin(.42), Math.sin(la) * Math.cos(.42) - Math.cos(la) * .83 * Math.sin(.42)];
+    G.labels(g, S, [{ key: 2, at: [hx, -.93, zz], r: 12, text: 'Sun at ' + p.sun.toFixed(0) + ' %', side: 'l', colour: '#FFE2A0' }, { key: 1, tells: 1, at: pt, text: e < 1 ? 'frozen to the equator' : e > 89.5 ? 'no ice left' : 'ice from ' + e.toFixed(0) + '° to the pole', sub: 'ice sends back 45 %, open ground 30 %', side: 't' }, p.transport ? { at: [.18, -1.02, .02], text: 'winds and currents carry heat to the poles', side: 'b', colour: '#FFC9A0' } : null], hdr(g)); void m; head(g, S);
+  }
+
+  /* ---------- the world since 1850 ---------- */
   function drawCauses(S, g) {
-    const ctx = g.ctx, p = S.p, A = ART(), W = g.w, H = g.h, cam = S.cam, TR = window.TERRAIN, narrow = W < 640;
-    const C = causeAt(S), y = S.year, row = C.row, aer = Math.abs(row.F.aerosol);
-    // the sky: hazier as the aerosols thicken
-    const sky = ctx.createLinearGradient(0, 0, 0, H * 0.7);
-    sky.addColorStop(0, '#2E5A9A'); sky.addColorStop(1, RX.mix('#A8C8E8', '#C8BCA8', clamp(aer / 1.3, 0, 1) * 0.6));
-    ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
-    const tsi = tsiAt(y), sx = W * (narrow ? 0.5 : 0.56), syy = narrow ? 112 : 96;
-    A.sun(ctx, sx, syy, narrow ? 12 : 18, { spots: p.sunF ? clamp((tsi + 0.35) / 1.3, 0, 1) : 0.2 });
-    if (!TR) return;
-    cam.setViewport(W, narrow ? H * 0.8 : H); cam.update();
-    const B = landBlock(), clearFrac = p.clearing ? clamp((y - 1750) / (2023 - 1750), 0, 1) * 0.65 : 0;
-    const items = [], t = S.anim;
-    const fossilK = p.fossil ? (lerpT(FOSSIL, y) - lerpT(CEMENT, y)) / 9.6 : 0, cementK = p.cement ? lerpT(CEMENT, y) / 0.45 : 0;
-    const zAt = (x, yy) => B.zAt(x, yy);
-    if (fossilK > 0.004) items.push({ at: [6, 6, zAt(6, 6)], draw: (c, q) => A.powerStation(c, q, 1.6 * q.s * clamp(0.6 + fossilK * 0.4, 0.6, 1), { on: true, t, k: fossilK }) });
-    if (cementK > 0.01 || !p.cement) items.push({ at: [3, -9, zAt(3, -9)], draw: (c, q) => A.cementWorks(c, q, 1.3 * q.s, { on: cementK > 0.01, glow: cementK > 0.01, t }) });
-    if (p.farming) items.push({ at: [-4, -2, zAt(-4, -2)], draw: (c, q) => A.cattle(c, q, 0.9 * q.s, Math.round(3 + 9 * clamp((y - 1850) / 170, 0, 1)), 5) });
-    // the forest, cleared from the lowlands first
-    for (let i = 0; i < 70; i++) {
-      const fx = -18 + (i % 10) * 2.6 + noise2(i, 1) * 1.6, fy = -18 + Math.floor(i / 10) * 2.4 + noise2(i, 2) * 1.6;
-      if (fx > 9 || (Math.hypot(fx + 13, fy - 12) < 6)) continue;
-      const cleared = noise2(i, 3) < clearFrac;
-      items.push({ at: [fx, fy, zAt(fx, fy)], draw: (c, q) => { if (cleared) { c.fillStyle = '#5A3E26'; c.fillRect(q.x - 1.5, q.y - 2, 3, 2); } else TR.tree(c, q.x, q.y, 1.6 * q.s, { kind: i % 3 ? 'broad' : 'conifer', seed: i }); } });
-    }
-    // the town by the coast, growing
-    const nH = Math.round(4 + 18 * clamp((y - 1850) / 173, 0, 1));
-    for (let k = 0; k < nH; k++) { const hx = 7 + (k % 4) * 1.1, hy = -2 - Math.floor(k / 4) * 1.4; items.push({ at: [hx, hy, zAt(hx, hy)], draw: () => TR.house(ctx, cam, [hx, hy, zAt(hx, hy)], 0.7, { rot: 0.2, roof: k % 3 ? '#A5452F' : '#5D6B7C' }) }); }
-    // a volcano's veil, when one has just gone off
-    let volk = 0, volName = ''; VOLCANOES.forEach(([y0, P, nm]) => { const dt = y - y0; if (dt > -0.05 && dt < 2.5 && p.volcano) { const k = P / 0.15 * Math.exp(-Math.max(0, dt) / 0.6); if (k > volk) { volk = k; volName = nm; } } });
-    items.push({ at: [-13, 12, zAt(-13, 12) + 0.2], draw: (c, q) => A.eruption(c, q, 1.6 * q.s, clamp(volk, 0, 1.2), t) });
-    TR.draw(ctx, cam, B, {
-      cover: (i, j, x, yy, z) => {
-        if (z < 0.05 && x > 10.5) return [214, 200, 160];
-        if (Math.hypot(x + 13, yy - 12) < 5.5) return z > 5 ? [96, 84, 78] : [118, 104, 88];
-        if (p.farming && x > -9 && x < -1 && yy > -14 && yy < -6) return [96, 150, 140];          // paddies, flooded
-        if (x < 9 && noise2(i, j) < clearFrac * 1.2 && yy < 8) return [176, 160, 92];
-        return [70 + 20 * noise2(i, j), 122 + 16 * noise2(j, i), 64];
-      },
-      water: (i, j, x) => x > 10.5 ? 0.0 : null, waterCol: dep => [40 + 30 / (1 + dep), 110, 160], deepAt: 3,
-      items, sea: 0,
-      layers: [{ col: [120, 92, 64], pat: 'soil', top: (x, yy, zs) => zs }, { col: [100, 96, 104], pat: 'rock', top: (x, yy, zs) => zs - 1.2 }]
-    });
-    // haze over everything, as thick as the aerosol veil
-    if (aer > 0.05) { const hz = ctx.createLinearGradient(0, H * 0.1, 0, H * 0.75); hz.addColorStop(0, 'rgba(200,190,170,0)'); hz.addColorStop(1, 'rgba(200,190,170,' + clamp(aer * 0.22, 0, 0.3).toFixed(2) + ')'); ctx.fillStyle = hz; ctx.fillRect(0, 0, W, H); }
-    labels3D(S, g, [
-      fossilK > 0.004 ? [[6, 6, zAt(6, 6) + 2.5], 'power station: ' + (lerpT(FOSSIL, y) - lerpT(CEMENT, y)).toFixed(2) + ' GtC a year (all fossil fuel)', 30, -40, '#FFB08A'] : null,
-      [[3, -9, zAt(3, -9) + 1.2], p.cement ? 'cement kiln: ' + (lerpT(CEMENT, y) * 1000).toFixed(0) + ' MtC a year' : 'cement: off', -40, -40, '#E8DCC8'],
-      p.farming ? [[-5, -10, zAt(-5, -10)], 'paddies and cattle: methane ' + (lerpT(CH4_E, y) * (1 - lerpT(CH4_FOSSIL, y))).toFixed(0) + ' Mt a year', -40, 34, '#9FE0B8'] : null,
-      p.clearing ? [[-14, -14, zAt(-14, -14)], 'forest cleared: ' + lerpT(LANDUSE, y).toFixed(2) + ' GtC a year', 30, -50, '#E8D08A'] : null,
-      volk > 0.05 ? [[-13, 12, 9], volName + ' erupts', 30, -20, '#E8E2D8'] : null
-    ].filter(Boolean));
-    // the year's thermometer and the timeline
-    const tx = narrow ? W - 44 : W - 70, ty = narrow ? 100 : 80, th = narrow ? 150 : Math.min(240, H - 170);
-    A.thermometer(ctx, tx, ty, th, C.T, -0.5, 1.5, { step: 0.5 });
-    ctx.save(); ctx.font = mono(narrow ? 9 : 10, 700); ctx.fillStyle = '#FFE0D0'; ctx.textAlign = 'center'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(5,8,15,.8)';
-    const tt = (C.T >= 0 ? '+' : '') + C.T.toFixed(2) + ' °C'; ctx.strokeText(tt, tx, ty + th + 14); ctx.fillText(tt, tx, ty + th + 14); ctx.restore();
-    const lx = 20, lw = W - 40 - (narrow ? 60 : 110), ly = H - (narrow ? 80 : 52);
-    ctx.save(); ctx.fillStyle = 'rgba(5,8,15,.65)'; ctx.fillRect(lx - 8, ly - 14, lw + 16, 26);
-    ctx.strokeStyle = 'rgba(200,215,240,.6)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(lx, ly); ctx.lineTo(lx + lw, ly); ctx.stroke();
-    ctx.font = mono(9, 500); ctx.fillStyle = '#AFC0D8'; ctx.textAlign = 'center';
-    for (let yr = 1850; yr <= 2020; yr += narrow ? 50 : 25) { const xx = lx + (yr - 1850) / 173 * lw; ctx.fillRect(xx - 0.5, ly - 4, 1, 8); ctx.fillText(String(yr), xx, ly + 10); }
-    VOLCANOES.forEach(([y0]) => { if (y0 < 1850) return; const xx = lx + (y0 - 1850) / 173 * lw; ctx.fillStyle = '#C8C0B8'; ctx.beginPath(); ctx.moveTo(xx, ly - 3); ctx.lineTo(xx - 3, ly - 9); ctx.lineTo(xx + 3, ly - 9); ctx.closePath(); ctx.fill(); });
-    ctx.restore();
-    const hx = lx + (y - 1850) / 173 * lw; g.handle(hx, ly, 11, 'year'); S._yr = { lx, lw };
+    const p = S.p, K0 = kit(), G = window.GL3, F = window.A3_6F.f6;
+    const sc = G.scene(S, 'causes', K => {
+      const A = window.A3_6F, sky = K.sky({ elevation: 40, azimuth: 212, clouds: .2, haze: .5 }), WD = 4.8, D = 2.9, vx = 1.62, vy = .78, hf = (u, v) => { const x = (u - .5) * WD, y = (v - .5) * D, d = Math.hypot(x - vx, y - vy); return .05 + .04 * F.fbm(u * 9, v * 6) + 1.05 * Math.exp(-Math.pow(d / .55, 1.15) * 1.5) * (1 - .30 * Math.exp(-d * d / .010)) + .22 * smooth(.3, 1.4, y) * F.fbm(u * 4, v * 3) * smooth(1.1, .2, x); };
+      const st = { k: '' }, ter = K.terrain(WD, D, 200, 120, hf, () => '#6A8A44', { skirt: -.30 }); A.strata(ter, null, { k: 12 });
+      const [cx, cy] = [-1.75, .30]; A.chimney(K, { at: [cx, cy, .05], h: 1.0 }); K.lathe([[.17, 0], [.125, .20], [.115, .30], [.128, .40], [.122, .40], [.108, .30], [.118, .2], [.163, 0]], 'plaster', { at: [cx + .46, cy + .55, .05], m: { color: '#D3CFC6', map: null, side: K.T.DoubleSide } }); const kl = K.group({ at: [-.86, .42, .06] }); K.rod([-.28, 0, .16], [.26, 0, .09], .045, 'castIron', { in: kl, m: { color: '#8A7A6A' } }); [-.15, .12].forEach(x => K.box([.05, .10, .10], 'stone', { in: kl, at: [x, 0, .05] })); K.cyl(.075, .30, 'plaster', { in: kl, at: [.36, .02, 0], m: { color: '#C9C4BA', map: null } }); K.cyl(.020, .48, 'plaster', { in: kl, at: [-.34, .03, 0], m: { color: '#C9C4BA', map: null } });
+      const smoke = [K.puffs(34, { at: [cx, cy, 1.05], spread: .06, rise: .65, size: .16, alpha: .7, life: 4, color: '#8E8880' }), K.puffs(20, { at: [cx + .46, cy + .55, .46], spread: .06, rise: .4, size: .16, alpha: .6, life: 3.4, color: '#FFFFFF' }), K.puffs(22, { at: [-1.20, .45, .56], spread: .03, rise: .45, size: .11, alpha: .6, life: 3.4, color: '#C9C1B4' }), K.puffs(46, { at: [vx, vy, 1.0], spread: .12, rise: 1.0, size: .30, alpha: .9, life: 4, color: '#6B645C' })], haze = K.puffs(40, { at: [-.6, .2, .95], spread: 1.7, rise: .10, size: .7, alpha: .16, life: 16, color: '#C9B79A' });
+      // a town that grows, cattle and paddies, a forest with a cleared edge
+      const H = Array.from({ length: 12 }, (_, i) => { const x = -1.35 + (i % 6) * .27 + .04 * h01(i, 1), y = -.42 - Math.floor(i / 6) * .28, h = A.house(K, { at: [x, y, hf(x / WD + .5, y / D + .5) - .004], w: .17, d: .13, h: .09 + .05 * (i % 3 === 2), colour: ['#EADFCB', '#D9CDBB', '#DDE2E2'][i % 3], roof: ['#96503A', '#5E6670', '#7E5A3E'][i % 3] }); return h; }); const cars = K.swarm(10, new K.T.RoundedBoxGeometry(.055, .026, .020, 2, .006), 'gloss', { m: { color: '#FFFFFF' } }); K.box([1.8, .05, .004], 'matt', { at: [-.70, -.255, .085], m: { color: '#4A4E55' }, bevel: 0 });
+      const cow = K.swarm(26, new K.T.CapsuleGeometry(.018, .034, 4, 8), 'matt', { m: { color: '#FFFFFF' } }), hd = K.swarm(26, .011, 'matt', { m: { color: '#5A3E2A' }, seg: 8 }), lg = K.swarm(104, new K.T.CylinderGeometry(.0035, .0035, .026, 5).rotateX(PI / 2), 'matt', { m: { color: '#3A2A20' } }), CW = Array.from({ length: 26 }, (_, i) => [.30 + h01(i, 1) * .75, -1.15 + h01(i, 2) * .55, h01(i, 3) * TAU]); const TR = []; for (let i = 0; i < 1500 && TR.length < 330; i++) { const x = -.35 + h01(i, 21) * 1.75, y = -.35 + h01(i, 22) * 1.7, d = Math.hypot(x - vx, y - vy), z = hf(x / WD + .5, y / D + .5); if (d > .42 && z < .55) TR.push([x, y, z - .005, .11 + .06 * h01(i, 23), x - y * .5]); } TR.sort((a, b) => b[4] - a[4]); const cone = new K.T.ConeGeometry(.34, 1, 7, 2).rotateX(PI / 2).translate(0, 0, .5), tr = K.swarm(TR.length, cone, 'matt', { m: { color: '#FFFFFF' } }), sm = K.swarm(TR.length, new K.T.CylinderGeometry(.2, .24, 1, 7).rotateX(PI / 2), 'wood'); TR.forEach((t, i) => tr.tint(i, ['#2F5E33', '#3B6E3B', '#274F2B'][i % 3]));
+      const sun = K.group({ at: [-2.25, 1.3, 2.1] }); K.sphere(.13, 'glow', { in: sun, m: { color: '#FFF1BC' }, cast: false }); const sgl = K.glow('#FFD27A', 1.0, { in: sun, alpha: .9 }); const lava = K.lamp('#FF6A2A', 0, { at: [vx, vy, 1.1] });
+      const tb = K.box([4.5, .55, .07], 'wood', { at: [0, -1.86, -.36], m: { color: '#A98058' } }); void tb; const rl = A.yearRail(K, { at: [0, -2.12, -.32], rot: [.6, 0, 0], len: 3.9, w: .19, y0: 1850, y1: 2023, step: 20 }), mt = [['CO₂', -1.5], ['MODEL', 0], ['MEASURED', 1.5]].map(([t, x]) => K.meter(t, { at: [x, -1.80, -.325], w: .84, h: .46 }));
+      return s => { const q = s.p, C = causeAt(s), y = s.year, u = clamp((y - 1850) / 173, 0, 1), ef = q.fossil ? clamp(interpT(FOSSIL, y) / 10, 0, 1) : 0, ec = q.cement ? clamp(interpT(CEMENT, y) / .45, 0, 1) : 0; smoke[0].emit = Math.pow(ef, .6) * 1.2; smoke[1].emit = Math.pow(ef, .7); smoke[2].emit = Math.pow(ec, .6) * 1.2; haze.emit = q.haze ? clamp(Math.abs(interpT(AEROSOL, y)) / 1.1, 0, 1.2) : 0; let er = 0; if (q.volcano) VOLCANOES.forEach(v => { const d = y - v[0]; if (d >= 0 && d < 2.2) er = Math.max(er, Math.min(1, v[1] / .12) * (1 - d / 2.2)); }); smoke[3].emit = er * 1.3 + .03; lava.intensity = er * 3; smoke.forEach(k => k.step(s.anim)); haze.step(s.anim); sun.scale.setScalar(q.sunF ? 1 + .06 * Math.sin((y - 1755.2) / 11 * TAU) : .55); sgl.material.opacity = q.sunF ? .9 : .3; sky.clouds(clamp(.2 + er * .5, 0, 1), s.anim * .01);
+        const nh = Math.round(3 + 9 * u); H.forEach((h, i) => { h.visible = i < nh; }); const nc = Math.round(10 * smooth(1905, 2000, y) * (q.fossil ? 1 : 0)); for (let i = 0; i < nc; i++) { const r = ((i * .618 + s.anim * .03 * (i % 2 ? 1 : -1)) % 1 + 1) % 1; cars.at(i, -1.58 + r * 1.75, -.255 + (i % 2 ? .012 : -.012), .098); cars.tint(i, ['#B8322C', '#E9E6DC', '#2F5E9E', '#3A3E44'][i % 4]); } cars.done(nc); const nw = q.farming ? Math.round(4 + 22 * u) : 0, qd = new K.T.Quaternion(), e2 = new K.T.Euler(); for (let i = 0; i < nw; i++) { const c = CW[i], z = hf(c[0] / WD + .5, c[1] / D + .5), a = c[2] + .2 * Math.sin(s.anim * .2 + i); e2.set(0, 0, a - PI / 2); qd.setFromEuler(e2); cow.at(i, c[0], c[1], z + .036, 1, qd); cow.tint(i, ['#F1ECE2', '#6A4730', '#2A2522'][i % 3]); hd.at(i, c[0] + Math.cos(a) * .042, c[1] + Math.sin(a) * .042, z + .034); [[.015, .010], [.015, -.010], [-.015, .010], [-.015, -.010]].forEach((l, k) => lg.at(i * 4 + k, c[0] + Math.cos(a) * l[0] - Math.sin(a) * l[1], c[1] + Math.sin(a) * l[0] + Math.cos(a) * l[1], z + .013)); } cow.done(nw); hd.done(nw); lg.done(nw * 4); const keep = Math.round(TR.length * (q.clearing ? 1 - .48 * u : 1)); TR.forEach((t, i) => { tr.at(i, t[0], t[1], t[2], i < keep ? t[3] : 0); sm.at(i, t[0], t[1], t[2] + .006, i < keep ? 0 : [.020, .020, .014]); }); tr.done(); sm.done();
+        const k2 = Math.round(u * 12) + '|' + q.clearing + q.farming; if (k2 !== st.k) { st.k = k2; ter.set(hf, (a, b, z, sl) => { const x = (a - .5) * WD, yy = (b - .5) * D, n = F.fbm(a * 52, b * 34), d = Math.hypot(x - vx, yy - vy); if (d < .5) return z > .85 ? '#4A3A34' : n > .5 ? '#6E6258' : '#5A5048'; if (q.farming && x > .15 && x < 1.25 && yy < -.5) return (Math.floor(yy * 16) % 2 ? '#9DB35A' : '#8AA64C'); if (q.clearing && x > -.4 && x < 1.4 && yy > -.4 && (x - yy * .5) < lerp(-1, .55, u) + .2 * (n - .5)) return n > .5 ? '#A98F5E' : '#94794C'; return n > .5 ? '#6F9048' : '#5F823E'; }); }
+        rl.mark(y); mt[0].show(C.row.C.toFixed(0), 'ppm', '#FFB27A'); mt[1].show(sg(C.T, 2), '°C', '#FFE08A'); mt[2].show(sg(lerpT(HADCRUT, y), 2), '°C', '#CFE3FF'); };
+    }, { focus: [0, 0, .3], radius: 3.2, env: .5, frame: [[-2.3, -2.12, -.42], [2.3, .7, 1.75]], view: { theta: -PI / 2 + .02, phi: .36 } });
+    G.draw(g, S, sc, { bg: '#86A9C6' }); const y = S.year; S._rail = [[-1.95, -2.20, -.18], [1.95, -2.20, -.18], 1850, 2023]; G.handle(g, S, [((y - 1850) / 173 - .5) * 3.9, -2.20, -.18], 'year'); let v = null; if (p.volcano) VOLCANOES.forEach(q => { if (y >= q[0] && y < q[0] + 2.2) v = q[2]; });
+    G.labels(g, S, [{ at: [-1.75, .3, .98], text: p.fossil ? 'burning coal, oil and gas' : 'fossil fuel: off', side: 't' }, { at: [-.50, .44, .32], text: p.cement ? 'cement' : 'cement: off', side: 't' }, { at: [.75, -.9, .14], text: p.farming ? 'cattle and rice: methane' : 'farming: off', side: 'b' }, { at: [.45, .7, .32], text: p.clearing ? 'forest cleared' : 'clearing: off', side: 't' }, { key: 2, at: [1.62, .78, 1.02], text: v ? v + ' erupts' : p.volcano ? 'volcano, quiet' : 'volcanoes: off', side: 'r', colour: v ? '#FFB09C' : '#E7EDFB' }, { key: 3, at: [((y - 1850) / 173 - .5) * 3.9, -2.20, -.18], r: 12, text: String(Math.floor(y)), side: 'b', colour: '#FFE2A0' }], hdr(g)); head(g, S);
   }
 
-  /* ---------------- timescales ---------------- */
+  /* ---------- one push, followed for ten thousand years ---------- */
   function drawTimescales(S, g) {
-    const ctx = g.ctx, p = S.p, A = ART(), W = g.w, H = g.h, narrow = W < 640, R = S.kick, now = kickAt(R, S.tk);
-    const top = 62, oc = A.oceanSection(ctx, 0, top, W, H - top - (narrow ? 92 : 62), { T: now[1], TD: now[2], t: S.anim, flux: 0.73 * (now[1] - now[2]) });
-    const skyMid = (top + oc.ys) / 2, cx = narrow ? W * 0.32 : W * 0.3;
-    // the push, drawn where it happens
-    if (p.kick === 'volcano') {
-      const k = clamp(Math.max(0, -now[3]) / 3, 0, 1.2);
-      A.volcano(ctx, cx, oc.ys + 2, 200, 70, k);
-      A.eruption(ctx, { x: cx, y: oc.ys - 66 }, 40, k, S.anim);
-      const veil = clamp(-now[3] / 4, 0, 0.6); if (veil > 0.01) { ctx.fillStyle = 'rgba(220,214,200,' + veil.toFixed(2) + ')'; ctx.fillRect(0, top + 6, W, 18); tag(ctx, W * 0.45, top + 15, 10, 22, 'sulfate veil: optical depth ' + (-now[3] / 20).toFixed(3), '#E8E2D8', W, H); }
-    } else if (p.kick === 'sun') {
-      const ph = Math.sin(TAU * S.tk / 11); A.sun(ctx, cx, skyMid, 26, { spots: 0.5 + 0.5 * ph, glow: ph * 0.3 });
-      tag(ctx, cx + 26, skyMid, 50, -10, 'sunspot cycle: ' + (ph >= 0 ? 'toward maximum' : 'toward minimum'), '#FFD66B', W, H);
-    } else if (p.kick === 'pulse' || p.kick === 'steady') {
-      const on = p.kick === 'pulse' ? S.tk < 1 : S.tk < p.years;
-      A.powerStation(ctx, { x: cx, y: oc.ys - 2 }, 34, { on, t: S.anim, k: 1 });
-      const left = p.kick === 'pulse' ? irf(S.tk) : null;
-      const gx = W * (narrow ? 0.8 : 0.6), gy = top + 14, gh = oc.ys - top - 28;
-      if (left != null) {
-        ctx.save(); ctx.fillStyle = 'rgba(5,8,15,.6)'; ctx.fillRect(gx - 10, gy - 4, 34, gh + 8); ctx.fillStyle = '#FFD66B'; ctx.fillRect(gx, gy + gh * (1 - left), 14, gh * left); ctx.strokeStyle = '#DCE6F6'; ctx.strokeRect(gx, gy, 14, gh); ctx.restore();
-        tag(ctx, gx, gy + gh * (1 - left), -20, 10, Math.round(left * 100) + ' % of the CO₂ still in the air', '#FFD66B', W, H);
-      }
-    } else {
-      // the orbit: an ellipse, and the Earth's tilt nodding over 41,000 years
-      const ox = cx, oy = skyMid, a = narrow ? 60 : 90, b = a * 0.35, tilt = 23.4 + 1.2 * Math.sin(TAU * S.tk / 41000);
-      ctx.save(); ctx.strokeStyle = 'rgba(200,215,240,.5)'; ctx.beginPath(); ctx.ellipse(ox, oy, a, b, 0, 0, TAU); ctx.stroke(); ctx.restore();
-      A.sun(ctx, ox + a * 0.12, oy, 10, {});
-      const ex = ox + a * Math.cos(S.anim * 0.6), ey = oy + b * Math.sin(S.anim * 0.6);
-      RX.ball(ctx, ex, ey, 7, '#3A7AC8', {}); ctx.save(); ctx.strokeStyle = '#E8F0FF'; ctx.translate(ex, ey); ctx.rotate(tilt * Math.PI / 180); ctx.beginPath(); ctx.moveTo(0, -12); ctx.lineTo(0, 12); ctx.stroke(); ctx.restore();
-      tag(ctx, ex, ey, 40, -16, 'tilt ' + tilt.toFixed(1) + '°', '#AFC4FF', W, H);
-    }
-    tag(ctx, W * 0.12, (oc.ys + oc.yMix) / 2, 24, 0, 'upper ocean, 70 m: ' + (now[1] >= 0 ? '+' : '') + now[1].toFixed(2) + ' °C', '#FFE0C8', W, H);
-    tag(ctx, W * 0.12, oc.yMix + 40, 24, 10, 'deep ocean, 3,000 m: ' + (now[2] >= 0 ? '+' : '') + now[2].toFixed(3) + ' °C', '#C8DCFF', W, H);
-    // the clock: time since the push, on a scale of powers of ten
-    const lx = 20, lw = W - 40, ly = H - (narrow ? 78 : 48), t0 = -1.5, t1 = p.kick === 'orbit' ? 5 : 4;
-    ctx.save(); ctx.fillStyle = 'rgba(5,8,15,.85)'; ctx.fillRect(0, ly - 14, W, 32);
-    ctx.strokeStyle = 'rgba(200,215,240,.6)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(lx, ly); ctx.lineTo(lx + lw, ly); ctx.stroke();
-    ctx.font = mono(9, 500); ctx.fillStyle = '#AFC0D8'; ctx.textAlign = 'center';
-    const lab = { '-1': 'a month', 0: 'a year', 1: '10 years', 2: 'a century', 3: '1,000 y', 4: '10,000 y', 5: '100,000 y' };
-    for (let e = -1; e <= t1; e++) { const xx = lx + (e - t0) / (t1 - t0) * lw; ctx.fillRect(xx - 0.5, ly - 4, 1, 8); if (!narrow || e % 2 === 0) ctx.fillText(lab[e], xx, ly + 12); }
-    const hx = lx + (S.logt - t0) / (t1 - t0) * lw; ctx.fillStyle = '#FFD66B'; ctx.beginPath(); ctx.arc(hx, ly, 5, 0, TAU); ctx.fill();
-    ctx.restore();
+    const p = S.p, K0 = kit(), G = window.GL3, R = S.kick, now = kickAt(R, S.tk), F = window.A3_6F.f6, ends = p.kick === 'orbit' ? 5 : 4;
+    const sc = G.scene(S, 'deep' + p.kick + (p.kick === 'orbit'), K => {
+      const A = window.A3_6F, k0 = p.kick; const sky = K.sky({ elevation: 40, azimuth: 214, clouds: .2, haze: .5 }); const W = 3.7, D = 1.7, top = K.water(W, D, { at: [0, 0, 0], ripple: .014, m: { opacity: .9, color: '#2B7FA8' } }), up = K.box([W, D, .30], 'matt', { at: [0, 0, -.165], bevel: 0, m: { color: '#3A8FBF', roughness: .25 } }), dp = K.box([W, D, 1.05], 'matt', { at: [0, 0, -.84], bevel: 0, m: { color: '#123A5E', roughness: .3 } }), bed = K.terrain(W, D, 90, 40, (u, v) => .05 * F.fbm(u * 8, v * 4), () => '#5A4C3C', { at: [0, 0, -1.40], skirt: -.18 }); A.strata(bed, null, { k: 14 });
+      const lg = K.screen(.42, 1.36, { at: [W / 2 - .24, -D / 2 - .004, -.685], rot: UP, px: 220, lit: false, clear: true }); lg.paint('d', (x, w, h) => { x.fillStyle = 'rgba(255,255,255,.95)'; x.font = '700 56px ' + F.SANS; x.textAlign = 'right'; x.textBaseline = 'middle'; [[0, 'sea level'], [.22, '100 m'], [1, '3,700 m']].forEach(([f, t]) => { const y = 24 + f * (h - 48); x.fillRect(w - 26, y - 2, 26, 4); x.fillText(t, w - 34, y); }); }); const isl = K.terrain(1.5, 1.2, 100, 80, (u, v) => { const d = Math.hypot(u - .5, v - .5) * 2; return k0 === 'volcano' ? .85 * Math.exp(-Math.pow(d * 1.6, 1.2) * 1.5) * (1 - .3 * Math.exp(-d * d / .006)) + .05 * F.fbm(u * 9, v * 9) * smooth(1, .5, d) - .10 : .14 * smooth(.92, .62, d + .15 * (F.fbm(u * 4, v * 4) - .4)) + .05 * F.fbm(u * 8, v * 8) * smooth(1, .5, d) - .07; }, (u, v, z, s) => { const n = F.fbm(u * 30, v * 24); return z < .025 ? '#D8C596' : k0 === 'volcano' && z > .30 ? (n > .5 ? '#5E5048' : '#483C37') : n > .5 ? '#6F9048' : '#5B7E3C'; }, { at: [-.85, .15, 0] }); void isl;
+      let sm = null, sun = null; if (k0 === 'volcano') sm = K.puffs(56, { at: [-.85, .15, .62], spread: .10, rise: 1.0, size: .30, alpha: .95, life: 4, color: '#6B645C' }); if (k0 === 'pulse' || k0 === 'steady') { A.chimney(K, { at: [-1.0, .2, .06], h: .85 }); A.chimney(K, { at: [-.55, .42, .06], h: .70 }); sm = K.puffs(50, { at: [-1.0, .2, .92], spread: .07, rise: .8, size: .18, alpha: .8, life: 4, color: '#7E7870' }); } const veil = K.puffs(60, { at: [0, .1, 1.35], spread: 1.9, rise: .10, size: .8, alpha: .30, life: 18, color: k0 === 'volcano' ? '#E9E2D2' : '#FF9A6A' }); sun = K.group({ at: [1.35, .6, 1.42] }); K.sphere(.17, 'glow', { in: sun, m: { color: '#FFF1BC' }, cast: false }); const gl = K.glow('#FFD27A', 1.2, { in: sun, alpha: .9 });
+      const ar = Array.from({ length: 5 }, () => K.arrow('#FF7A4A', .024)), th = [A.poleGauge(K, { at: [-W / 2 - .30, -D / 2 + .05, -.34], h: 1.35, w: .20, lo: -1, hi: 1, n: 1, fmt: () => '' })]; void th; th[0].visible = false; const mt = [K.meter('SEA SURFACE AND AIR', { at: [-1.25, -D / 2 - .30, -.50], w: .84, h: .46 }), K.meter('DEEP OCEAN', { at: [-1.25, -D / 2 - .30, -1.10], w: .84, h: .46 })]; [-.52, -1.12].forEach(z => K.box([.92, .30, .035], 'steel', { at: [-1.25, -D / 2 - .16, z] }));
+      const rl = A.markRail(K, { at: [0, -D / 2 - .42, -1.56], rot: [.6, 0, 0], len: 3.4, w: .18, lo: -1.5, hi: k0 === 'orbit' ? 5 : 4, ticks: [['1 month', -1.08], ['1 year', 0], ['10', 1], ['100', 2], ['1,000', 3], ['10,000 y', 4]].concat(k0 === 'orbit' ? [['100,000', 5]] : []).map(([t, v]) => ({ t, v })) }), cold = new K.T.Color('#2B5FD0'), hot = new K.T.Color('#E0452A'), mu = new K.T.Color('#3A8FBF'), md = new K.T.Color('#123A5E'), c = new K.T.Color();
+      return s => { const n = kickAt(s.kick, s.tk), pk = Math.max(.05, Math.abs(s.kick.peak)), a = K.veiled() ? 0 : n[1] / pk, b = K.veiled() ? 0 : n[2] / pk; top.step(s.anim); up.material.color.copy(c.copy(mu).lerp(a > 0 ? hot : cold, clamp(Math.abs(a) * .85, 0, .85))); dp.material.color.copy(c.copy(md).lerp(b > 0 ? hot : cold, clamp(Math.abs(b) * .85, 0, .85))); top.material.color.copy(up.material.color); const f = n[3], fk = Math.min(1, Math.abs(f) / Math.max(.05, k0 === 'sun' ? .1 : 3)); if (sm) { sm.emit = k0 === 'volcano' ? clamp(1.3 * Math.exp(-s.tk * 1.6), 0, 1.3) : k0 === 'steady' ? (s.tk < s.p.years ? 1 : 0) : s.tk < .5 ? 1.2 : 0; sm.step(s.anim); } veil.emit = k0 === 'sun' || k0 === 'orbit' ? 0 : fk * 1.3; veil.step(s.anim); sun.scale.setScalar(k0 === 'sun' ? 1 + .22 * Math.sin(TAU * s.tk / 11) : k0 === 'orbit' ? 1 + .16 * Math.sin(TAU * s.tk / 41000) : 1); gl.material.opacity = k0 === 'volcano' ? .9 - .55 * Math.min(1, fk) : .9; sky.clouds(.15, s.anim * .01); const fl = K.veiled() ? 0 : (n[1] - n[2]) / pk; ar.forEach((q, i) => { const x = -.55 + i * .52, l = clamp(Math.abs(fl) * .5, 0, .5), z = -.42; fl > .02 ? q.set([x, -D / 2 - .02, z + .12], [x, -D / 2 - .02, z - l]) : fl < -.02 ? q.set([x, -D / 2 - .02, z - l], [x, -D / 2 - .02, z + .12]) : q.set([0, 0, 0], [0, 0, 0]); }); rl.mark(clamp(s.logt, -1.5, k0 === 'orbit' ? 5 : 4)); mt[0].show(sg(n[1], 2), '°C', n[1] >= 0 ? '#FFB27A' : '#8FD0FF'); mt[1].show(sg(n[2], 2), '°C', n[2] >= 0 ? '#FFB27A' : '#8FD0FF'); };
+    }, { focus: [0, 0, -.2], radius: 2.7, env: .5, frame: [[-1.95, -1.27, -1.84], [1.95, .6, 1.45]], view: { theta: -PI / 2 + .02, phi: .20 } });
+    G.draw(g, S, sc, { bg: '#86A9C6' }); const ry = -.85 - .50, rz = -1.42, x = v => ((v + 1.5) / (ends + 1.5) - .5) * 3.4; S._rail = [[-1.7, ry, rz], [1.7, ry, rz], -1.5, ends]; G.handle(g, S, [x(clamp(S.logt, -1.5, ends)), ry, rz], 'logt');
+    G.labels(g, S, [{ key: 3, at: [x(clamp(S.logt, -1.5, ends)), ry, rz], r: 12, text: ago(S.tk) + ' later', side: 't', colour: '#FFE2A0' }, { key: 1, at: [.95, -.86, -.17], text: 'upper ocean: the top 100 m', side: 'r' }, { at: [.75, -.86, -.95], text: 'deep ocean', sub: 'thirty times as much water', side: 'r' }, { key: 2, at: [-.85, .1, .72], text: ({ volcano: (S.tk > 3 ? 'the volcano, quiet again' : 'an eruption veils the sky'), sun: 'the Sun swings every 11 years', pulse: Math.round(p.gtc).toLocaleString('en-US') + ' billion tonnes of carbon at once', steady: p.rate + ' billion tonnes a year for ' + Math.round(p.years) + ' years', orbit: 'the Earth’s tilt sways in 41,000 years' })[p.kick], side: 't' }], hdr(g)); void now; head(g, S);
   }
 
-  function drawStage(S, g) {
-    const p = S.p, K = kit();
-    if (!K || !ART()) return;
-    if (p.setup === 'budget') drawBudget(S, g);
-    else if (p.setup === 'tyndall') drawTyndall(S, g);
-    else if (p.setup === 'jars') drawJars(S, g);
-    else if (p.setup === 'feedback') drawFeedback(S, g);
-    else if (p.setup === 'causes') drawCauses(S, g);
-    else drawTimescales(S, g);
-    cards(S, g);
-    const Hh = headerOf(S); K.header(g, Hh[0], Hh[1], Hh[2]);
-  }
-
-  /* ============================================================
-     CARDS AND THE HEADER
-     ============================================================ */
-  function drawRows(ctx, x, y, w, rows, cols) {
-    rows.forEach((row, i) => row.forEach((cell, j) => {
-      const c = typeof cell === 'object' ? cell : { t: String(cell) };
-      ctx.fillStyle = c.col || (j === 0 ? '#DCE6F6' : '#AFC0D8'); ctx.font = c.bold ? mono(10.5, 700) : mono(10, 500); ctx.textAlign = 'left'; ctx.textBaseline = 'top';
-      const cx = x + cols[j] * w, cw = ((cols[j + 1] == null ? 1 : cols[j + 1]) - cols[j]) * w - 4;
-      ctx.fillText(kit().fitText(ctx, c.t, cw), cx, y + i * 15);
-    }));
-  }
-  function box(S, g, title, rows, cols, at) {
-    const K = kit(), ctx = g.ctx, wideW = Math.min(330, g.w * 0.3), h = 30 + rows.length * 15 + 4;
-    const r = K.cardSlot(g, S, title, wideW, Object.assign({ x: 10, y: g.h - 30 - h - 6 }, at && at(h)));
-    if (!r) return;
-    K.card(ctx, r.x, r.y, r.w, h);
-    ctx.save(); ctx.font = sans(11.5, 700); ctx.fillStyle = '#EAF1FF'; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
-    ctx.fillText(K.fitText(ctx, title, r.w - 20), r.x + 10, r.y + 8);
-    drawRows(ctx, r.x + 10, r.y + 28, r.w - 20, rows, cols);
-    ctx.restore();
-  }
-  const ROWC = [0, 0.5];
-  function cards(S, g) {
-    const p = S.p;
-    if (p.setup === 'budget') {
-      const o = budgetOpts(p), f = fluxes(o, S.B.T), A = f.A;
-      box(S, g, 'The planet’s books, W/m²', [
-        [{ t: 'by clouds', bold: true }, { t: (o.cloud * A.cld * f.Q).toFixed(0), col: '#F2F4F8' }],
-        [{ t: 'by clear air', bold: true }, (BUD.ray * (1 - o.cloud) * f.Q).toFixed(0)],
-        [{ t: 'by the ground', bold: true }, ((1 - o.cloud) * BUD.t2 * A.as * f.Q).toFixed(0) + ' (its albedo ' + A.as.toFixed(3) + ')'],
-        [{ t: 'absorbed', bold: true }, { t: f.asr.toFixed(0) + ' (planet’s albedo ' + A.ap.toFixed(3) + ')', col: '#FFD66B' }],
-        [{ t: 'surface glows', bold: true }, f.sT4.toFixed(0) + ' at ' + cdeg(S.B.T)],
-        [{ t: 'heat to space', bold: true }, f.olr.toFixed(0) + ': ' + f.window.toFixed(0) + ' from the ground, ' + f.airOut.toFixed(0) + ' from the air'],
-        [{ t: 'kept back', bold: true }, { t: f.G.toFixed(0) + ': the greenhouse effect', col: '#FF9E6A' }],
-        [{ t: 'imbalance', bold: true }, { t: (f.N >= 0 ? '+' : '') + f.N.toFixed(2) + ': ' + (Math.abs(f.N) < 0.05 ? 'balanced' : f.N > 0 ? 'warming' : 'cooling'), col: Math.abs(f.N) < 0.05 ? '#9FE0B8' : f.N > 0 ? '#FF8A80' : '#8FB4FF' }]
-      ], [0, 0.34], h => ({ x: 10, y: g.h - 34 - h }));
-    } else if (p.setup === 'tyndall') {
-      const T = S.tube;
-      box(S, g, 'What the thermopile reads', [
-        [{ t: 'gas', bold: true }, { t: GASES[p.gas].name + ', ' + Math.pow(10, p.lp).toFixed(1) + ' in Hg', col: GASES[p.gas].col }],
-        [{ t: 'through the windows', bold: true }, Math.round(T.reach * 100) + ' % of the cube’s radiation'],
-        [{ t: 'stopped by the gas', bold: true }, { t: (T.frac * 100).toFixed(1) + ' %', col: '#FFD66B' }],
-        [{ t: 'thermopile', bold: true }, (T.mV).toFixed(3) + ' mV'],
-        [{ t: 'warming power', bold: true }, GASES[p.gas].gwp == null ? 'short-lived: follows temperature' : GASES[p.gas].gwp ? 'GWP-100 = ' + GASES[p.gas].gwp.toLocaleString('en-US') + ' (CO₂ = 1)' : 'none']
-      ], [0, 0.46]);
-    } else if (p.setup === 'jars') {
-      const rA = S.JA.a - 273.15 - JAR.room, rB = S.JB.a - 273.15 - JAR.room;
-      box(S, g, 'After ' + (S.JA.t / 60).toFixed(0) + ' minutes', [
-        [{ t: '', bold: true }, { t: 'jar A', bold: true, col: '#7CF0B0' }, { t: 'jar B', bold: true, col: '#FFD66B' }],
-        ['gas', sideA(p).gas, sideB(p).gas],
-        ['lid', sideA(p).lid ? 'on' : 'off', sideB(p).lid ? 'on' : 'off'],
-        ['air rose', '+' + rA.toFixed(1) + ' °C', '+' + rB.toFixed(1) + ' °C'],
-        ['difference', '', { t: (rB - rA >= 0 ? '+' : '') + (rB - rA).toFixed(1) + ' °C (B − A)', col: '#FFD66B' }]
-      ], [0, 0.34, 0.67]);
-    } else if (p.setup === 'feedback') {
-      const fb = fbLedger(S);
-      box(S, g, 'Each part, per kelvin of warming', [
-        [{ t: 'heat radiated', bold: true }, '−3.22 W/m² (always)'],
-        [{ t: 'water vapour', bold: true }, { t: p.wvFb ? '+1.30 W/m² kept' : 'switched off', col: p.wvFb ? '#8FD4FA' : '#6A7690' }],
-        [{ t: 'clouds', bold: true }, { t: p.cloudFb ? '+0.42 W/m² kept' : 'switched off', col: p.cloudFb ? '#F2F4F8' : '#6A7690' }],
-        [{ t: 'ice melting', bold: true }, { t: p.iceFb ? 'the ice line moves' : 'ice fixed in place', col: p.iceFb ? '#E8F4FF' : '#6A7690' }],
-        [{ t: '2 × CO₂ gives', bold: true }, { t: '+' + fb.toFixed(2) + ' °C', col: '#FFD66B' }]
-      ], [0, 0.42]);
-      const T = S.Tlat, m = meanOf(T), e = iceEdge(T), dm = m - S.base.mean, i35 = Math.round(Math.sin(35 * Math.PI / 180) * EBM.N), x35 = i35 / EBM.N;
-      const PW = p.transport ? TAU * 6.371e6 * 6.371e6 * EBM.D * (1 - x35 * x35) * (T[i35 - 1] - T[i35]) * EBM.N * 1e-15 : 0;
-      box(S, g, 'The subsystems, now', [
-        [{ t: 'cryosphere', bold: true }, { t: 'ice on ' + (100 * (1 - Math.sin(e * Math.PI / 180))).toFixed(1) + ' % of the planet', col: '#E8F4FF' }],
-        [{ t: 'atmosphere', bold: true }, { t: (p.wvFb ? (dm >= 0 ? '+' : '') + (100 * (Math.exp(0.067 * dm) - 1)).toFixed(0) + ' % water vapour' : 'water vapour held fixed'), col: '#8FD4FA' }],
-        [{ t: 'transport', bold: true }, { t: p.transport ? PW.toFixed(1) + ' PW carried past 35°' : 'no heat carried poleward', col: '#FFB080' }],
-        [{ t: 'surface', bold: true }, { t: 'absorbs ' + (100 * (1 - (p.iceFb ? iceAlbedoMean(T) : iceAlbedoMean(S.base.T)))).toFixed(1) + ' % of sunlight', col: '#FFD66B' }]
-      ], [0, 0.34], h => ({ x: g.w - Math.min(330, g.w * 0.3) - 10, y: 66 }));
-    } else if (p.setup === 'causes') {
-      const C = causeAt(S), F = C.row.F, hum = F.co2Fossil + F.co2Cement + F.co2Land + F.ch4 + F.n2o + F.other + F.aerosol + F.albedo, nat = F.solar - 20 * (aodAt(S.year) - 0.0);
-      box(S, g, Math.floor(S.year) + ': the push on the climate', [
-        [{ t: 'CO₂', bold: true }, C.row.C.toFixed(0) + ' ppm → ' + (F.co2Fossil + F.co2Cement + F.co2Land).toFixed(2) + ' W/m²'],
-        [{ t: 'methane, N₂O', bold: true }, C.row.M.toFixed(0) + ' ppb, ' + C.row.N.toFixed(0) + ' ppb → ' + (F.ch4 + F.n2o).toFixed(2)],
-        [{ t: 'haze', bold: true }, { t: F.aerosol.toFixed(2) + ' W/m² (cools)', col: '#8FB4FF' }],
-        [{ t: 'all human', bold: true }, { t: (hum >= 0 ? '+' : '') + hum.toFixed(2) + ' W/m²', col: '#FF8A80' }],
-        [{ t: 'Sun and volcanoes', bold: true }, { t: (nat >= 0 ? '+' : '') + nat.toFixed(2) + ' W/m²', col: '#FFD66B' }]
-      ], [0, 0.36], h => ({ x: 10, y: 66 }));
-    } else if (p.setup === 'timescales') {
-      const R = S.kick;
-      box(S, g, 'This push, followed', [
-        [{ t: 'biggest change', bold: true }, { t: (R.peak >= 0 ? '+' : '') + R.peak.toFixed(2) + ' °C', col: '#FFD66B' }],
-        [{ t: 'reached after', bold: true }, ago(R.peakT)],
-        [{ t: 'fastest', bold: true }, R.maxRate.toFixed(2) + ' °C a century'],
-        [{ t: 'left after 1,000 y', bold: true }, (kickAt(R, 1000)[1] >= 0 ? '+' : '') + kickAt(R, 1000)[1].toFixed(2) + ' °C']
-      ], [0, 0.42], h => ({ x: g.w - Math.min(330, g.w * 0.3) - 10, y: 66 }));
-    }
-  }
+  const DRAW = { budget: drawBudget, tyndall: drawTyndall, jars: drawJars, feedback: drawFeedback, causes: drawCauses, timescales: drawTimescales };
+  /* predict, test, find: the engine asks above the stage; the answer is worked out from the settings, never written in */
+  const memoA = {}, once1 = (k, f) => memoA[k] == null ? (memoA[k] = f()) : memoA[k];
+  const outNow = (p, co2) => { const f = fluxes(Object.assign(budgetOpts(p), { co2 }), budgetEq(Object.assign(budgetOpts(p), { co2: 280 }))); return f.olr; };
+  const stops = (p, gas) => { const o = Object.assign(tubeOpts(p), { gas }); return thermopile(o).deflect; };      // what the needle of the pile can show
+  const jar20 = p => once1('j' + JSON.stringify([jarOpts(p), sideA(p), sideB(p)]), () => { const A = jarStart(), B = jarStart(); for (let i = 0; i < 60; i++) { jarStep(A, jarOpts(p), sideA(p), 20); jarStep(B, jarOpts(p), sideB(p), 20); } return [A.a - 273.15 - JAR.room, B.a - 273.15 - JAR.room]; });
+  const DIM = 90, dimmed = (p, ice) => once1('d' + JSON.stringify([fbOpts(p), ice]), () => { const o = Object.assign(fbOpts(p), { sun: DIM, ice }), b = ebmBase(o.transport), T = Float64Array.from(ebmBase(true).T); for (let y = 0; y < 40; y++) ebmStep(T, o, b, 1); return meanOf(T) - b.mean; });
+  const HUMAN = ['fossil', 'cement', 'farming', 'clearing', 'haze', 'other'], lastTen = p => once1('c' + JSON.stringify([p.sunF, p.volcano, p.wobble, p.seed, p.ecs, p.gamma]), () => { const o = causeOpts(p); HUMAN.forEach(k => { o[k] = false; }); const R = causesRun(o), m = (a, b) => { let s = 0; for (let y = a; y <= b; y++) s += R.T[y - 1750]; return s / (b - a + 1); }; return m(2014, 2023) - m(1950, 1960); });
+  const kickOf = p => once1('k' + JSON.stringify(kickOpts(p)), () => kickRun(kickOpts(p))), fades = p => p.kick === 'volcano' || p.kick === 'pulse' || p.kick === 'steady' && p.years <= 100, left100 = p => Math.abs(kickAt(kickOf(p), 100)[1] / kickOf(p).peak);
+  const jarSay = (g, lid) => (g === 'air' ? 'air' : GASES[g] ? GASES[g].name : g === 'co2' ? 'CO₂' : g) + (lid ? '' : ' and no lid');
+  const ASK = {
+    budget: { scene: 'The Earth in space: sunlight comes in, heat goes out', look: 'the ring sets the CO₂ in the air',
+      q: 'At 280 ppm of CO₂ the planet is in balance: as much energy leaves as arrives. Double the CO₂ to 560 ppm. What happens at first to the heat leaving for space?', o: [['less', 'Less gets out'], ['same', 'No change'], ['more', 'More gets out']], answer: S => { const d = outNow(S.p, 560) - outNow(S.p, 280); return d < -.2 ? 'less' : d > .2 ? 'more' : 'same'; }, about: S => [S.p.air, S.p.wv].join(),
+      task: 'pull the CO₂ ring to 560 ppm, then watch the two heat meters for ten years', see: S => { const p = S.p, f = fluxes(budgetOpts(p), S.B.T); return p.co2 >= 540 && S.B.t >= 10 || Math.round(p.co2) + ' ppm, year ' + S.B.t.toFixed(0) + ': ' + (Math.abs(f.N) < .1 ? 'as much leaves as arrives' : Math.abs(f.N).toFixed(1) + ' W/m² ' + (f.N > 0 ? 'more arrives than leaves' : 'more leaves than arrives')); },
+      why: S => { const a = budgetEq(Object.assign(budgetOpts(S.p), { co2: 280 })), b = budgetEq(Object.assign(budgetOpts(S.p), { co2: 560 })); return Math.abs(b - a) < .05 ? 'With no heat-trapping air, nothing holds the heat back.' : 'The surface then warmed by ' + (b - a).toFixed(1) + ' °C, until as much left as arrived again. ' + (S.p.wv ? 'Melting ice, left out here, would add to that.' : 'Melting ice and extra water vapour, left out here, would add to that.'); } },
+    tyndall: { scene: 'John Tyndall’s bench of 1861: heat rays cross a brass tube of gas', look: 'a cube of hot water on one side, a heat meter on the other',
+      q: 'The air is nitrogen and oxygen, with a tiny share of CO₂. Fill the tube with each in turn. Which will stop some of the heat rays?', o: [['N2', 'Nitrogen'], ['O2', 'Oxygen'], ['CO2', 'CO₂'], ['none', 'None of them']], answer: S => { const v = ['N2', 'O2', 'CO2'].map(k => [k, stops(S.p, k)]).sort((a, b) => b[1] - a[1])[0]; return v[1] > .05 ? v[0] : 'none'; }, about: S => S.p.win,
+      task: 'put nitrogen, oxygen and CO₂ in the tube, one after another', see: (S, m) => { const k = S.p.gas; if (['N2', 'O2', 'CO2'].includes(k) && asks().still(S, m, k)) asks().seen(m, k); const n = (m.v || []).length; return n >= 3 || n + ' of 3 gases tried. ' + GASES[k].name.replace(/^./, c => c.toUpperCase()) + ' stops ' + (S.tube.frac * 100).toFixed(1) + ' % of the heat'; },
+      why: S => stops(S.p, 'CO2') > .05 ? 'Nitrogen and oxygen, 99 % of the air, let the heat straight through. Even a little CO₂ stops some.' : 'Something else in the way stops the heat before the gas can: look at the windows of the tube.' },
+    jars: { scene: S => 'Two jars ' + ({ sun: 'in full sunlight', lamp: 'under one lamp', off: 'with the lamp off' })[S.p.src2] + ', a thermometer in each', look: 'a favourite classroom demonstration: does it show what people say it shows?',
+      q: S => { const a = sideA(S.p), b = sideB(S.p); return 'Jar A holds ' + jarSay(a.gas, a.lid) + '. Jar B holds ' + jarSay(b.gas, b.lid) + (a.wall === b.wall ? '.' : ', and its walls let heat rays out.') + ' After 20 minutes, which has warmed more?'; }, o: [['a', 'Jar A, by a lot'], ['b', 'Jar B, by a lot'], ['same', 'Nearly the same']], answer: S => { const [a, b] = jar20(S.p), hi = Math.max(a, b); return hi < .3 || Math.abs(a - b) < .3 * hi ? 'same' : a > b ? 'a' : 'b'; }, about: S => [S.p.src2, S.p.wallA].join(),
+      task: 'watch both thermometers for 20 minutes', see: S => S.JA.t >= 1200 || 'Minute ' + (S.JA.t / 60).toFixed(0) + ': A ' + sg(S.JA.a - 273.15 - JAR.room, 1) + ' °C, B ' + sg(S.JB.a - 273.15 - JAR.room, 1) + ' °C',
+      why: S => { const [a, b] = jar20(S.p); return 'A warmed ' + a.toFixed(1) + ' °C and B ' + b.toFixed(1) + ' °C. ' + (Math.max(a, b) < .3 ? 'With no light, neither warms.' : S.p.lidA !== S.p.lidB ? 'A lid stops the warm air from rising away. That matters far more than the gas.' : 'Both jars warm because the glass keeps the warm air in. Take a lid off and see which matters more.'); } },
+    feedback: { scene: 'A planet with ice at its poles, and a Sun you can dim', look: 'white: ice · the arrows carry warmth to the poles',
+      q: 'Dim the Sun by 10 % and the planet cools, so ice spreads. What does the new ice do to the cooling?', o: [['more', 'Makes it stronger'], ['less', 'Makes it weaker'], ['none', 'Nothing']], answer: S => { const a = -dimmed(S.p, true), b = -dimmed(S.p, false); return a > b * 1.05 ? 'more' : a < b * .95 ? 'less' : 'none'; }, about: S => [S.p.wvFb, S.p.cloudFb, S.p.transport, S.p.fco2].join(),
+      task: 'dim the Sun to ' + DIM + ' % for 40 years. Then switch the ice feedback off and watch again', see: (S, m) => { const p = S.p, ok = Math.abs(p.sun - DIM) <= 1, d = meanOf(S.Tlat) - S.base.mean; if (ok && S.year >= 40) m[p.iceFb ? 'a' : 'b'] = d; const v = x => sg(x, 0) + ' °C'; return m.a != null && m.b != null || (!ok ? 'Sun at ' + p.sun.toFixed(0) + ' %. Dim it to ' + DIM + ' %' : m.a != null && p.iceFb ? 'With ice spreading: ' + v(m.a) + '. Now switch the ice feedback off' : (p.iceFb ? 'Ice free to spread' : 'Ice held in place') + ', year ' + S.year.toFixed(0) + ' of 40: ' + v(d)); },
+      why: S => 'In 40 years it cooled ' + Math.abs(dimmed(S.p, true)).toFixed(0) + ' °C with the ice free to spread, and ' + Math.abs(dimmed(S.p, false)).toFixed(0) + ' °C with it held. White ice throws sunlight back, so more ice means more cooling. That is a feedback.' },
+    causes: { scene: 'The world since 1850, and everything that pushed on its temperature', look: 'each cause has a switch · the three meters: CO₂, the model, the thermometers',
+      q: 'Suppose people had burned nothing and cleared nothing. Would the Sun and volcanoes alone have warmed the world since 1950?', o: [['yes', 'Yes, just as much'], ['some', 'Yes, but far less'], ['no', 'No, hardly at all']], answer: S => { const v = lastTen(S.p); return v > .7 ? 'yes' : v > .25 ? 'some' : 'no'; }, about: S => [S.p.sunF, S.p.volcano, S.p.wobble, S.p.seed, S.p.ecs, S.p.gamma].join(),
+      task: 'switch off all six human causes, then let the years run to 2023', see: S => { const n = HUMAN.filter(k => !S.p[k]).length; return n === 6 && S.year >= 2022.5 || (n < 6 ? n + ' of 6 human causes switched off' : Math.floor(S.year) + ': model ' + sg(causeAt(S).T, 2) + ' °C, measured ' + sg(lerpT(HADCRUT, S.year), 2) + ' °C'); },
+      why: S => 'Without people the model changes by ' + sg(lastTen(S.p), 1) + ' °C since the 1950s. The thermometers rose by about ' + (lerpT(HADCRUT, 2018) - lerpT(HADCRUT, 1955)).toFixed(1) + ' °C. Switch the causes back on one by one: which closes the gap?' },
+    timescales: { scene: S => KICK_NAME[S.p.kick] + ', followed for ' + (S.p.kick === 'orbit' ? '100,000' : '10,000') + ' years', look: 'each step along the ruler is ten times longer than the last',
+      q: S => fades(S.p) ? ({ volcano: 'A great eruption throws up a veil that cools the world', pulse: 'People release ' + Math.round(S.p.gtc).toLocaleString('en-US') + ' billion tonnes of carbon as CO₂ all at once, and the world warms', steady: 'People release CO₂ for ' + Math.round(S.p.years) + ' years, then stop' })[S.p.kick] + '. A hundred years ' + (S.p.kick === 'steady' ? 'after they began' : 'later') + ', how much of the biggest change is left?' : ({ sun: 'The Sun brightens and dims a little every 11 years', orbit: 'The tilt of the Earth’s orbit slowly changes the sunlight', steady: 'People release CO₂ for ' + Math.round(S.p.years) + ' years, then stop' })[S.p.kick] + '. When is the effect on temperature biggest?',
+      o: S => fades(S.p) ? [['none', 'Almost none'], ['half', 'About half'], ['most', 'Most of it']] : [['years', 'After some years'], ['cent', 'After centuries'], ['thou', 'After thousands of years']],
+      answer: S => { if (fades(S.p)) { const f = left100(S.p); return f < .15 ? 'none' : f < .65 ? 'half' : 'most'; } const t = kickOf(S.p).peakT; return t < 60 ? 'years' : t < 1500 ? 'cent' : 'thou'; }, about: S => [S.p.slow, S.p.ecsK, S.p.aod].join(),
+      task: S => 'let the ring run along the ruler ' + (fades(S.p) ? 'past 100 years' : 'until the change is biggest'), see: S => S.tk >= (fades(S.p) ? 100 : Math.min(9000, kickOf(S.p).peakT * 1.02)) || 'After ' + ago(S.tk) + ': ' + sg(kickAt(S.kick, S.tk)[1], 2) + ' °C',
+      why: S => { const R = kickOf(S.p), pk = 'It was biggest after ' + ago(R.peakT) + ': ' + sg(R.peak, 2) + ' °C. '; return pk + (fades(S.p) ? 'After 100 years ' + Math.round(left100(S.p) * 100) + ' % of that is left. ' : '') + ({ volcano: 'The droplets fall out of the air in about two years.', pulse: 'CO₂ stays in the air for centuries, so the warmth stays too.', steady: 'The warmth outlasts the burning by centuries.', sun: 'The Sun’s swing is small and soon turns back.', orbit: 'So slow a change gives even the deep ocean time to follow.' })[S.p.kick]; } }
+  };
+  function drawStage(S, g) { asks().stage(S, g, ASK, () => DRAW[S.p.setup](S, g)); }
+  const interpT = (K, y) => lerpT(K, y);
   function respTime(o, T) { const lam = -(fluxes(o, T + 0.5).N - fluxes(o, T - 0.5).N); return heatCap(o.mix) / Math.max(0.05, lam) / YR; }
   const ago = t => t < 1 ? Math.round(t * 12) + ' months' : t < 100 ? t.toFixed(t < 10 ? 1 : 0) + ' years' : Math.round(t).toLocaleString('en-US') + ' years';
   function iceAlbedoMean(T) { let s = 0; for (let i = 0; i < EBM.N; i++) s += iceA(T[i], EBX[i]); return s / EBM.N; }
@@ -981,7 +697,7 @@
       const o = budgetOpts(p), f = fluxes(o, S.B.T);
       return ['Sunlight in ' + f.asr.toFixed(0) + ', heat out ' + f.olr.toFixed(0) + ' W/m² — the surface at ' + cdeg(S.B.T),
         'year ' + S.B.t.toFixed(1) + ' · settles at ' + cdeg(S.Teq) + ' · ' + (o.air === 'none' ? 'no heat-trapping gases' : Math.round(p.co2) + ' ppm CO₂') + ' · clouds ' + p.cloud.toFixed(0) + ' % · ice ' + p.ice.toFixed(0) + ' %',
-        Math.abs(f.N) < 0.05 ? 'balanced: as much energy leaves as arrives' : f.N > 0 ? 'more arrives than leaves: the planet warms until it glows enough' : 'more leaves than arrives: the planet cools'];
+        Math.abs(f.N) < 0.5 ? 'balanced: as much energy leaves as arrives' : f.N > 0 ? 'more arrives than leaves: the planet warms until it glows enough' : 'more leaves than arrives: the planet cools'];
     }
     if (p.setup === 'tyndall') {
       const T = S.tube, g = GASES[p.gas];
@@ -999,16 +715,16 @@
       const m = meanOf(S.Tlat), e = iceEdge(S.Tlat);
       return ['A planet in bands, year ' + S.year.toFixed(0) + ': ' + m.toFixed(1) + ' °C on average, ' + (e < 1 ? 'frozen to the equator' : e > 89.5 ? 'no ice' : 'ice from ' + e.toFixed(0) + '°'),
         Math.round(p.fco2) + ' ppm CO₂ · Sun at ' + p.sun.toFixed(0) + ' % · ' + ['iceFb', 'wvFb', 'cloudFb', 'transport'].filter(k => p[k]).length + ' of 4 parts working',
-        (m - S.base.mean >= 0 ? '+' : '') + (m - S.base.mean).toFixed(2) + ' °C from the start · ' + (p.iceFb ? 'melting ice darkens the planet, which warms more' : 'the ice is held in place: no ice feedback')];
+        sg(m - S.base.mean, 1) + ' °C from the start · ' + (!p.iceFb ? 'the ice is held in place: no ice feedback' : m - S.base.mean > .2 ? 'less ice: a darker planet soaks up more sunlight and warms more' : m - S.base.mean < -.2 ? 'more ice: a whiter planet throws sunlight back and cools more' : 'steady: change the Sun or the CO₂')];
     }
     if (p.setup === 'causes') {
       const C = causeAt(S), ob = lerpT(HADCRUT, S.year);
-      return [Math.floor(S.year) + ': the model ' + (C.T >= 0 ? '+' : '') + C.T.toFixed(2) + ' °C, measured ' + (ob >= 0 ? '+' : '') + ob.toFixed(2) + ' °C (decade mean)',
+      return [Math.floor(S.year) + ': the model ' + sg(C.T, 2) + ' °C, measured ' + sg(ob, 2) + ' °C (decade mean)',
         'CO₂ ' + C.row.C.toFixed(0) + ' ppm · methane ' + C.row.M.toFixed(0) + ' ppb · climate sensitivity ' + p.ecs.toFixed(1) + ' °C per doubling',
         ACTS.filter(k => !causeOpts(p)[k]).length ? 'switched off: ' + ACTS.filter(k => !causeOpts(p)[k]).map(k => ACT_NAME[k]).join(', ') : 'every human and natural cause on'];
     }
     const R = S.kick, now = kickAt(R, S.tk);
-    return [KICK_NAME[p.kick] + ': ' + (now[1] >= 0 ? '+' : '') + now[1].toFixed(2) + ' °C after ' + ago(S.tk),
+    return [KICK_NAME[p.kick] + ': ' + sg(now[1], 2) + ' °C after ' + ago(S.tk),
       'biggest ' + (R.peak >= 0 ? '+' : '') + R.peak.toFixed(2) + ' °C at ' + ago(R.peakT) + ' · climate sensitivity ' + p.ecsK.toFixed(1) + ' °C',
       p.kick === 'pulse' || p.kick === 'steady' ? 'the ocean takes centuries to warm through; the CO₂ stays far longer' : p.kick === 'volcano' ? 'a veil that falls out within two years: the cooling goes with it' : p.kick === 'sun' ? 'eleven years up and down: the ocean averages most of it away' : 'tens of thousands of years: slow enough for the deep ocean to keep up'];
   }
@@ -1062,7 +778,7 @@
       P.clip(() => {
         P.hline(0, 'rgba(201,212,234,.35)');
         const pts = rows.filter(r => r.y >= 1850).map(r => [r.y, R.T[r.y - 1750]]);
-        P.line(pts, 'rgba(255,138,128,.25)', 1.5); P.line(pts.filter(q => q[0] <= S.year), '#FF8A80', 2.4);
+        if (!asks().late(S)) P.line(pts, 'rgba(255,138,128,.25)', 1.5); P.line(pts.filter(q => q[0] <= S.year), '#FF8A80', 2.4);
         HADCRUT.forEach(([y, v]) => P.dot(y, v, 4, '#FFD66B', '#0B0F18'));
         P.vline(S.year, 'rgba(255,255,255,.4)', [3, 3]);
       });
@@ -1072,7 +788,7 @@
     const Kk = K.plotKey(g, items), t1 = p.kick === 'orbit' ? 5 : 4, pts = R.pts.filter(q => q[0] >= 0.03), ys = pts.flatMap(q => [q[1], q[2]]), lo = Math.min(0, ...ys), hi = Math.max(0.05, ...ys);
     const lab = v => ({ '-1': '0.1', 0: '1', 1: '10', 2: '100', 3: '1k', 4: '10k', 5: '100k' })[Math.round(v)] || '';
     const P = g.Plot({ xmin: -1.5, xmax: t1, ymin: lo - (hi - lo) * 0.08, ymax: hi + (hi - lo) * 0.12, pad: { t: Kk.t }, xlabel: 'years after the push', ylabel: '°C', xticks: [-1, 0, 1, 2, 3, 4, 5].filter(v => v <= t1), xfmt: lab, yfmt: v => v.toFixed(Math.abs(hi - lo) < 0.2 ? 2 : 1) }).frame();
-    P.clip(() => { P.hline(0, 'rgba(201,212,234,.35)'); const lg = q => [Math.log10(q[0]), q[1]]; P.line(pts.map(q => [Math.log10(q[0]), q[2]]), '#8FB4FF', 2); P.line(pts.map(lg), 'rgba(255,138,92,.3)', 1.4); P.line(pts.filter(q => q[0] <= S.tk).map(lg), '#FF8A5C', 2.5); P.vline(S.logt, 'rgba(255,255,255,.4)', [3, 3]); });
+    P.clip(() => { P.hline(0, 'rgba(201,212,234,.35)'); const lg = q => [Math.log10(q[0]), q[1]]; P.line(pts.filter(q => q[0] <= S.tk).map(q => [Math.log10(q[0]), q[2]]), '#8FB4FF', 2); if (!asks().late(S)) P.line(pts.map(lg), 'rgba(255,138,92,.3)', 1.4); P.line(pts.filter(q => q[0] <= S.tk).map(lg), '#FF8A5C', 2.5); P.vline(S.logt, 'rgba(255,255,255,.4)', [3, 3]); });
     Kk.draw(P);
   }
   const JARBAR = {};
@@ -1150,24 +866,24 @@
     if (p.setup === 'budget') {
       const o = budgetOpts(p), f = fluxes(o, S.B.T);
       return [
-        { label: 'Sunlight arriving S₀/4', value: f.Q.toFixed(1), unit: 'W/m²', hint: 'S₀ spread over the whole sphere' },
-        { label: 'Reflected α·S₀/4', value: f.reflected.toFixed(1), unit: 'W/m²', hint: 'albedo ' + f.A.ap.toFixed(3) },
-        { label: 'Absorbed', value: f.asr.toFixed(1), unit: 'W/m²', flag: 'accent' },
-        { label: 'Heat to space (1 − ε/2)σT⁴', value: f.olr.toFixed(1), unit: 'W/m²', hint: 'ε = ' + f.E.e.toFixed(3) },
-        { label: 'Imbalance in − out', value: (f.N >= 0 ? '+' : '') + f.N.toFixed(2), unit: 'W/m²', flag: Math.abs(f.N) < 0.05 ? 'ok' : 'warn' },
+        { label: 'Sunlight arriving', value: f.Q.toFixed(1), unit: 'W/m²', hint: 'spread over the whole Earth, day and night' },
+        { label: 'Sent straight back', value: f.reflected.toFixed(1), unit: 'W/m²', hint: (f.A.ap * 100).toFixed(0) + ' % of the sunlight' },
+        { label: 'Sunlight kept', value: f.asr.toFixed(1), unit: 'W/m²', flag: 'accent' },
+        { label: 'Heat to space', value: f.olr.toFixed(1), unit: 'W/m²', hint: 'infrared light' },
+        { label: 'In minus out', value: (f.N >= 0 ? '+' : '') + f.N.toFixed(2), unit: 'W/m²', flag: Math.abs(f.N) < 0.05 ? 'ok' : 'warn' },
         { label: 'Surface temperature', value: (S.B.T - 273.15).toFixed(2), unit: '°C', flag: 'accent', hint: 'settles at ' + cdeg(S.Teq) },
-        { label: 'Temperature seen from space', value: (f.Te - 273.15).toFixed(1), unit: '°C', hint: '(OLR/σ)^¼' },
-        { label: 'Greenhouse effect σT⁴ − OLR', value: f.G.toFixed(0), unit: 'W/m²' },
-        { label: 'Response time C/λ', value: respTime(o, S.B.T).toFixed(1), unit: 'years', hint: 'the ocean’s ' + p.mix + ' m must warm too' },
-        { label: 'Clouds: sunlight / heat', value: f.cloudSW.toFixed(0) + ' / +' + f.cloudLW.toFixed(0), unit: 'W/m²', hint: 'net ' + (f.cloudSW + f.cloudLW).toFixed(0) }
+        { label: 'Temperature seen from space', value: (f.Te - 273.15).toFixed(1), unit: '°C', hint: 'colder, from high in the air' },
+        { label: 'Heat held back', value: f.G.toFixed(0), unit: 'W/m²' },
+        { label: 'Time to respond', value: respTime(o, S.B.T).toFixed(1), unit: 'years', hint: 'the ocean’s ' + p.mix + ' m must warm too' },
+        { label: 'Clouds: cool / warm by', value: f.cloudSW.toFixed(0) + ' / +' + f.cloudLW.toFixed(0), unit: 'W/m²', hint: 'net ' + (f.cloudSW + f.cloudLW).toFixed(0) }
       ];
     }
     if (p.setup === 'tyndall') {
       const T = S.tube, g2 = GASES[p.gas];
       return [
         { label: 'Gas', value: g2.f, hint: g2.name },
-        { label: 'Amount u = p·L', value: (T.u * 1000).toFixed(1), unit: 'atm·mm' },
-        { label: 'Radiation through the windows', value: (T.reach * 100).toFixed(1), unit: '%', hint: p.win === 'glass' ? 'glass stops beyond 2.7 µm' : 'rock salt passes to 16 µm' },
+        { label: 'Gas the heat must cross', value: (T.u * 1000).toFixed(1), unit: 'atm·mm' },
+        { label: 'Heat the windows let in', value: (T.reach * 100).toFixed(1), unit: '%', hint: p.win === 'glass' ? 'glass stops beyond 2.7 µm' : 'rock salt passes to 16 µm' },
         { label: 'Stopped by the gas', value: (T.frac * 100).toFixed(2), unit: '%', flag: 'accent' },
         { label: 'Galvanometer', value: S.needle.toFixed(1), unit: '°' },
         { label: 'Thermopile', value: T.mV.toFixed(3), unit: 'mV' },
@@ -1178,12 +894,12 @@
       const rA = S.JA.a - 273.15 - JAR.room, rB = S.JB.a - 273.15 - JAR.room;
       return [
         { label: 'Time', value: (S.JA.t / 60).toFixed(1), unit: 'min', hint: 'time-lapse ×' + p.pace },
-        { label: 'Light on the cards', value: (p.src2 === 'sun' ? 1000 : p.src2 === 'lamp' ? lampI(p.dist, p.watts) : 0).toFixed(0), unit: 'W/m²', hint: p.src2 === 'lamp' ? '∝ 1/d²' : '' },
+        { label: 'Light on the cards', value: (p.src2 === 'sun' ? 1000 : p.src2 === 'lamp' ? lampI(p.dist, p.watts) : 0).toFixed(0), unit: 'W/m²', hint: p.src2 === 'lamp' ? 'twice as far, a quarter as bright' : '' },
         { label: 'Jar A air', value: (S.JA.a - 273.15).toFixed(2), unit: '°C', hint: '+' + rA.toFixed(2) },
         { label: 'Jar B air', value: (S.JB.a - 273.15).toFixed(2), unit: '°C', hint: '+' + rB.toFixed(2) },
-        { label: 'B − A', value: (rB - rA >= 0 ? '+' : '') + (rB - rA).toFixed(2), unit: '°C', flag: 'accent' },
+        { label: 'B − A', value: sg(rB - rA, 2), unit: '°C', flag: 'accent' },
         { label: 'Card A / card B', value: (S.JA.b - 273.15).toFixed(1) + ' / ' + (S.JB.b - 273.15).toFixed(1), unit: '°C' },
-        { label: 'Heat-trapping of B’s gas ε', value: gasEps(p.gasB, S.JB.b, JAR.path).toFixed(3), hint: 'over the 22 cm of the jar' }
+        { label: 'Heat rays B’s gas stops', unit: '%', value: (gasEps(p.gasB, S.JB.b, JAR.path) * 100).toFixed(1), hint: 'over the 22 cm of the jar' }
       ];
     }
     if (p.setup === 'feedback') {
@@ -1193,8 +909,8 @@
         { label: 'Global mean', value: m.toFixed(2), unit: '°C', flag: 'accent', hint: (m - S.base.mean >= 0 ? '+' : '') + (m - S.base.mean).toFixed(2) + ' from the start' },
         { label: 'Ice edge', value: iceEdge(T).toFixed(1), unit: '°', hint: 'where it is −10 °C' },
         { label: 'Equator / pole', value: T[0].toFixed(1) + ' / ' + T[EBM.N - 1].toFixed(1), unit: '°C' },
-        { label: 'CO₂ push 5.35 ln(C/280)', value: (5.35 * Math.log(p.fco2 / 280)).toFixed(2), unit: 'W/m²' },
-        { label: 'Warming for 2 × CO₂', value: fbLedger(S).toFixed(2), unit: '°C', hint: 'with these parts working' }
+        { label: 'Extra heat held by CO₂', value: (5.35 * Math.log(p.fco2 / 280)).toFixed(2), unit: 'W/m²' },
+        { label: 'Warming for 2 × CO₂', later: true, value: fbLedger(S).toFixed(2), unit: '°C', hint: 'with these parts working' }
       ];
     }
     if (p.setup === 'causes') {
@@ -1204,9 +920,9 @@
         { label: 'CO₂', value: C.row.C.toFixed(1), unit: 'ppm' },
         { label: 'Methane / N₂O', value: C.row.M.toFixed(0) + ' / ' + C.row.N.toFixed(0), unit: 'ppb' },
         { label: 'Human push', value: (F.co2Fossil + F.co2Cement + F.co2Land + F.ch4 + F.n2o + F.other + F.aerosol + F.albedo).toFixed(2), unit: 'W/m²', flag: 'accent' },
-        { label: 'Model warming', value: (C.T >= 0 ? '+' : '') + C.T.toFixed(2), unit: '°C', flag: 'accent' },
+        { label: 'Model warming', value: sg(C.T, 2), unit: '°C', flag: 'accent' },
         { label: 'Measured (decade)', value: lerpT(HADCRUT, S.year).toFixed(2), unit: '°C', hint: 'HadCRUT5' },
-        { label: 'Model 2011–2020', value: meanYears(S.run.rows, S.run.T, 2011, 2020).toFixed(2), unit: '°C', hint: 'measured 1.09' }
+        { label: 'Model 2011–2020', later: true, value: meanYears(S.run.rows, S.run.T, 2011, 2020).toFixed(2), unit: '°C', hint: 'measured 1.09' }
       ];
     }
     const R = S.kick, now = kickAt(R, S.tk);
@@ -1215,8 +931,8 @@
       { label: 'Push now', value: now[3].toFixed(2), unit: 'W/m²' },
       { label: 'Upper ocean & air', value: now[1].toFixed(3), unit: '°C', flag: 'accent' },
       { label: 'Deep ocean', value: now[2].toFixed(3), unit: '°C' },
-      { label: 'Biggest change', value: R.peak.toFixed(3), unit: '°C', hint: 'after ' + ago(R.peakT) },
-      { label: 'Fastest rate', value: R.maxRate.toFixed(2), unit: '°C/century' }
+      { label: 'Biggest change', later: true, value: R.peak.toFixed(3), unit: '°C', hint: 'after ' + ago(R.peakT) },
+      { label: 'Fastest rate', later: true, value: R.maxRate.toFixed(2), unit: '°C/century' }
     ];
   }
   function equation(S) {
@@ -1240,21 +956,31 @@
   /* ============================================================
      DRAGGING
      ============================================================ */
-  function onPointer(S, x, y, down, type) { if (type === 'pointerdown' && kit() && kit().chipHit(S, x, y)) return true; return false; }
+  function onPointer(S, x, y, down, type) { if (type === 'pointerdown' && window.A3_6F && asks().hit(S, x, y)) return true; return false; }
+  function along(S, e, A, B, a, b) { const G = window.GL3, P = G.at(S, A), Q = G.at(S, B), dx = Q.x - P.x, dy = Q.y - P.y; return clamp(a + (b - a) * ((e.x - P.x) * dx + (e.y - P.y) * dy) / (dx * dx + dy * dy || 1), Math.min(a, b), Math.max(a, b)); }
   function onDrag(S, e) {
-    const p = S.p;
-    if (e.id === 'sun') { p.S0 = clamp(Math.round(p.S0 + e.dx * 4), 500, 2700); this.setup(S); }
-    else if (e.id === 'ice') { const lat = Math.asin(clamp(1 - p.ice / 100, 0, 1)) * 180 / Math.PI, nl = clamp(lat - e.dy * 0.35, 0, 90); p.ice = clamp(Math.round((1 - Math.sin(nl * Math.PI / 180)) * 1000) / 10, 0, 100); this.setup(S); }
-    else if (e.id === 'len' && S._ax) { const L2 = S._ax.x * S._ax.x + S._ax.y * S._ax.y || 1, along = (e.dx * S._ax.x + e.dy * S._ax.y) / L2 * 0.1; p.len = clamp(Math.round((p.len + along / 0.38) * 20) / 20, 0.3, 2.4); this.setup(S); }
-    else if (e.id === 'gas') { p.lp = clamp(Math.round((p.lp - e.dy * 0.01) * 100) / 100, -1, 1.48); this.setup(S); }
-    else if (e.id === 'lamp' && S._ax) { const L2 = S._ax.x * S._ax.x + S._ax.y * S._ax.y || 1, along = (e.dx * S._ax.x + e.dy * S._ax.y) / L2 * 0.1; p.dist = clamp(Math.round((p.dist + along) * 100) / 100, 0.3, 0.8); this.setup(S); }
-    else if (e.id === 'fsun') { p.sun = clamp(Math.round(p.sun + e.dx * 0.1), 80, 130); this.setup(S); }
-    else if (e.id === 'year' && S._yr) { S.year = clamp(1850 + (e.x - S._yr.lx) / S._yr.lw * 173, 1850, 2023); }
+    const p = S.p, q = S._pole, r = S._rail;
+    if (e.id === 'co2') { p.co2 = Math.round(along(S, e, ...q) / 10) * 10; S.Teq = budgetEq(budgetOpts(p)); }
+    else if (e.id === 'len') { p.len = Math.round(along(S, e, ...S._len, .3, 2.4) * 20) / 20; S.tube = thermopile(tubeOpts(p)); }
+    else if (e.id === 'gas') { p.lp = Math.round(along(S, e, ...S._gas, -1, 1.476) * 100) / 100; S.tube = thermopile(tubeOpts(p)); }
+    else if (e.id === 'lamp') p.dist = Math.round(along(S, e, ...q) * 100) / 100;
+    else if (e.id === 'fsun') p.sun = Math.round(along(S, e, ...q));
+    else if (e.id === 'year') S.year = along(S, e, ...r);
+    else if (e.id === 'logt') { S.logt = along(S, e, ...r); S.tk = Math.pow(10, S.logt); }
   }
 
   /* ============================================================
      REGISTRATION
      ============================================================ */
+  const PLAIN = {
+    budget: 'The Earth is in balance when as much energy leaves as arrives. Heat-trapping gases slow the heat on its way out. More comes in than goes out, so the surface warms until the two match again.',
+    tyndall: 'Some gases let heat rays straight through, and some catch them. Nitrogen and oxygen let them through. CO₂, water vapour and methane catch some, and pass part of the heat back down.',
+    jars: 'A closed jar gets warm mostly because its warm air cannot rise away. The Earth has no lid. It stays warm because gases in the air catch heat rays. The word “greenhouse” is only a nickname.',
+    feedback: 'A feedback is a change that feeds itself. Cooling makes ice, white ice sends sunlight back, and that makes more cooling. It works the other way too: less ice, more warming.',
+    causes: 'Many things push on the climate at once. A model lets you switch each one off and see what would have happened. The match with the measurements tells you which ones mattered.',
+    timescales: 'Some pushes are short: volcanic haze falls out in two years. Some are long: CO₂ stays in the air for centuries. The longer a push lasts, the deeper its warmth gets into the ocean.'
+  };
+  const held = S => asks().held(S), hush = (S, list) => asks().hush(S, list), idea = S => ['ask', 'run'].includes(asks().state(S)) ? 'First predict and test. The idea appears here with your result.' : PLAIN[S.p.setup];      // the numbers appear with the prediction, the explanation with the result
   const R_ = true, PACE = (opts) => ({ key: 'pace', type: 'select', label: 'Time-lapse', restructure: false, options: opts });
   L.register({
     id: 'g6f-energy-balance',
@@ -1266,13 +992,14 @@
     weight: 'Unit anchor',
     is3D: true,
     autoplay: true,
-    bloom: 0.1,
-    stageHint: 'Every number is computed · drag the scene to turn it · drag the Sun, the ice line, the lamp, the tube’s end, the gas gauge or the year',
+    bloom: false,
+    stageHint: S => 'Drag to look around · pull the gold ring: ' + ({ budget: 'the CO₂', tyndall: 'the gas, or the tube’s length', jars: 'the lamp', feedback: 'the Sun', causes: 'the year', timescales: 'the time' })[S.p.setup],
     lede: 'Why is the Earth the temperature it is, and what can change it? Balance the planet’s books: <b>sunlight in</b>, sunlight reflected by each part of the climate system, <b>heat radiated to space</b>. ' +
       'Put gases in <b>Tyndall’s tube</b> of 1859 and find which ones stop heat. Test the classroom <b>jar demonstration</b> against Wood’s experiment of 1909. ' +
       'Melt ice and add water vapour on a planet in latitude bands to see <b>feedbacks</b> — and tip it into a snowball. Then run the world from 1850 with every recorded cause, human and natural, and switch them off one at a time. Last, follow an eruption, the Sun’s cycle and a pulse of CO₂ for ten thousand years.',
 
-    params: preset({}),
+    predict: asks().predict(ASK), plain: idea,
+    params: Object.assign({}, BASE, ENTER.budget),
     presets: [
       { name: 'Today’s planet before industry', params: preset({}) },
       { name: 'No heat-trapping gases: an icy −18 °C', params: preset({ air: 'none' }) },
@@ -1308,7 +1035,7 @@
       { group: 'Set-up', items: [
         { key: 'setup', type: 'select', label: 'Experiment', restructure: true, rebuild: true, options: SETUPS } ] },
       { group: 'The Sun and the planet', when: is('budget'), items: [
-        { key: 'S0', label: 'Sunlight at the Earth’s distance <i>S</i>₀', min: 500, max: 2700, step: 1, unit: 'W/m²', restructure: R_ },
+        { key: 'S0', label: 'Sunlight at the Earth’s distance', min: 500, max: 2700, step: 1, unit: 'W/m²', restructure: R_ },
         { key: 'cloud', label: 'Cloud cover', min: 0, max: 100, step: 1, unit: '%', restructure: R_ },
         { key: 'ice', label: 'Ice and snow cover', min: 0, max: 100, step: 0.5, unit: '%', restructure: R_ },
         { key: 'land', type: 'select', label: 'The land is', restructure: R_, options: [{ value: 'today', label: 'as today' }, { value: 'forest', label: 'all forest' }, { value: 'crops', label: 'all farmland' }, { value: 'desert', label: 'all desert' }] } ] },
@@ -1381,13 +1108,11 @@
     setup, step, drawStage, onPointer, onDrag,
     plots: [
       { title: S => ({ budget: 'The surface warming to its balance', tyndall: 'The cube’s radiation, and what the gas takes', jars: 'The two jars, minute by minute', feedback: 'Temperature from the equator to the pole', causes: 'The model against the thermometers', timescales: 'After the push, on a clock of powers of ten' })[S.p.setup],
-        draw: plot1 },
+        draw: (S, g) => asks().plot(S, g, () => plot1(S, g)) },
       { title: S => ({ budget: 'In and out against temperature: they cross at the balance', tyndall: S.p.land2 === 'gwp' ? 'How long each gas stays, and how much it warms' : 'Every gas, from a trace to a full tube', jars: 'What decides the jar’s warming', feedback: 'Turn the Sun down, then up: two climates for one Sun', causes: 'What caused the warming of 2010–2019', timescales: 'How long, and how big: changes in the record' })[S.p.setup],
-        draw: plot2 }
+        draw: (S, g) => asks().plot(S, g, () => plot2(S, g), true) }
     ],
-    readouts,
-    equation,
-    eqNote: EQ_NOTE,
+    readouts: S => hush(S, readouts(S)), equation: S => held(S) ? 'predict first' : equation(S), eqNote: S => held(S) ? '' : EQ_NOTE(S),
 
     problems: [
       { source: 'CAST pattern · a model of energy balance', params: preset({ air: 'none' }),
@@ -1428,14 +1153,14 @@
     ],
 
     walkthrough: [
-      { title: 'Balance the books', ask: 'The planet absorbs 242 W/m² of sunlight. If more sunlight arrived, what would have to happen for it to balance again?', reveal: 'It warms until it radiates the extra away. The red curve on the second plot rises with temperature (σT⁴); where it meets the yellow line is the balance. Drag the Sun closer and watch the crossing move.', params: preset({ S0: 1500, pace: 2 }) },
-      { title: 'Take the gases away', ask: 'With no heat-trapping gases, would the Earth be warmer or colder — and by how much?', reveal: 'Colder: about −18 °C, frozen. The gases do not add energy; they slow its escape, so the surface must be warmer to send 240 W/m² out.', params: preset({ air: 'none' }) },
-      { title: 'Which gases?', ask: 'Air is 78 % nitrogen and 21 % oxygen. Do they stop radiant heat?', reveal: 'No — Tyndall found them as clear as a vacuum. Molecules of two identical atoms have no bands in the infrared. The trace gases with three or more atoms do the work.', params: preset({ setup: 'tyndall', gas: 'N2', lp: 1.476 }) },
-      { title: 'What the jar shows', ask: 'Two closed jars, one of air and one of CO₂, under a lamp. The CO₂ jar ends 1–2 °C warmer. Does that prove the greenhouse effect?', reveal: 'Not on its own. Take the lid off the air jar: it warms far less. Most of a jar’s warming is stopped convection. And Wood (1909) found a box of rock salt, which lets heat radiation out, warmed almost as much as one of glass.', params: preset({ setup: 'jars', gasB: 'air', lidB: false }) },
-      { title: 'A feedback', ask: 'Ice reflects sunlight. If the planet warms and ice melts, what happens next?', reveal: 'The darker ocean and land absorb more sunlight, and the planet warms more — a feedback. Water vapour does the same. Turn them off and doubled CO₂ warms only 1.15 °C; on, nearly 3.', params: preset({ setup: 'feedback', fco2: 560 }) },
-      { title: 'A tipping point', ask: 'Dim the Sun to 88 % and the planet freezes over. Turn it back up to 92 %. Does it thaw?', reveal: 'No. The white planet reflects so much that it stays frozen until the Sun is back to about 95 %. Between 89 and 95 % there are two climates for the same Sun — a frozen one and a mild one — and the history decides which. Compare the two presets at 92 %.', params: preset({ setup: 'feedback', start: 'snowball', sun: 92, pace: 10 }) },
-      { title: 'Is it the Sun?', ask: 'Switch off every human cause. Does the Sun explain the warming since 1950?', reveal: 'No. The Sun’s output has been flat or slightly falling since the 1980s; with only the Sun and volcanoes the model stays near zero while the thermometers rise over a degree.', params: preset({ setup: 'causes', fossil: false, cement: false, farming: false, clearing: false, haze: false, other: false }) },
-      { title: 'How long it lasts', ask: 'A volcano cools the world about as much as a century of emissions warms it. Which matters more for the future?', reveal: 'The emissions. A volcano’s veil falls out in two years and its cooling with it. CO₂ stays: a fifth of it for thousands of years.', params: preset({ setup: 'timescales', kick: 'pulse', gtc: 1000 }) }
+      { title: 'Balance the books', ask: 'The planet is in balance. If more sunlight arrived, what would have to happen for it to balance again?', reveal: '<b>It warms until it sends the extra away.</b> Watch: a warmer surface gives off more heat. On the second graph the balance is where the two curves cross.', params: preset({ S0: 1500, pace: 2 }) },
+      { title: 'Take the gases away', ask: 'With no heat-trapping gases, would the Earth be warmer or colder, and by how much?', reveal: '<b>Colder: about −18 °C, frozen.</b> The gases do not add energy. They slow its escape, so the surface must be warmer to send as much out.', params: preset({ air: 'none' }) },
+      { title: 'Which gases?', ask: 'The air is 78 % nitrogen and 21 % oxygen. Do they stop heat rays?', reveal: '<b>No.</b> Tyndall found them as clear as an empty tube. Now put CO₂ in. Gases with three or more atoms in each molecule do the work.', params: preset({ setup: 'tyndall', gas: 'N2', lp: 1.476 }) },
+      { title: 'What the jar shows', ask: 'Two closed jars, one of air and one of CO₂, under a lamp. After an hour the CO₂ jar is about 1 °C warmer. Does that prove how the greenhouse effect works?', reveal: '<b>Not on its own.</b> Now take the lid off one jar: that matters far more than the gas. Most of a jar’s warming comes from stopping warm air from rising away.', params: preset({ setup: 'jars' }) },
+      { title: 'A feedback', ask: 'Ice sends sunlight back. If the planet warms and ice melts, what happens next?', reveal: '<b>The darker sea and land soak up more sunlight, and the planet warms more: a feedback.</b> Water vapour does the same. Now switch all three off: doubled CO₂ then warms it by only 1.15 °C, not nearly 3.', params: preset({ setup: 'feedback', fco2: 560 }) },
+      { title: 'A tipping point', ask: 'This planet froze over when the Sun was dimmed. The Sun is now back up to 92 %. Will the planet thaw?', reveal: '<b>No.</b> The white planet sends so much light back that it stays frozen until the Sun is at about 95 %. Now start it from “today” at the same 92 %: a mild climate. The history decides.', params: preset({ setup: 'feedback', start: 'snowball', sun: 92, pace: 10 }) },
+      { title: 'Is it the Sun?', ask: 'Every human cause is switched off. Will the Sun and volcanoes alone explain the warming since 1950?', reveal: '<b>No.</b> The model stays near zero while the thermometers rise by about a degree. The Sun’s output has been flat or slightly falling since the 1980s.', params: preset({ setup: 'causes', fossil: false, cement: false, farming: false, clearing: false, haze: false, other: false }) },
+      { title: 'How long it lasts', ask: 'People release a thousand billion tonnes of carbon at once. After a thousand years, will the warming be gone?', reveal: '<b>No. More than half of it is still there.</b> Now choose the volcano: its veil falls out in two years and the cooling goes with it. CO₂ stays: a fifth of it for thousands of years.', params: preset({ setup: 'timescales', kick: 'pulse', gtc: 1000 }) }
     ],
 
     quiz: [
@@ -1456,5 +1181,5 @@
 
   L.models = L.models || {};
   L.models['g6f-energy-balance'] = { albedoOf, epsOf, fluxes, budgetEq, budgetStep, heatCap, EG0: () => EG0, BUD, GASES, tube, thermopile, gwpOf, spectrum, gasEps, jarStart, jarStep, jarRun, jarRates, lampI, JAR,
-    EBM, EBX, ebmStep, ebmBase, ebmEq, meanOf, iceEdge, hysteresis, ecsOf, historyOf, causesRun, twoLayer, meanYears, irf, aodAt, tsiAt, solarERF, fCO2, fCH4, fN2O, F2X, HADCRUT, VOLCANOES, kickRun, kickAt, kickForcing, EVENTS, PARTS };
+    EBM, EBX, ebmStep, ebmBase, ebmEq, meanOf, iceEdge, hysteresis, ecsOf, historyOf, causesRun, twoLayer, meanYears, irf, aodAt, tsiAt, solarERF, fCO2, fCH4, fN2O, F2X, HADCRUT, VOLCANOES, kickRun, kickAt, kickForcing, EVENTS, PARTS, ASK };
 })(window.InsightLab);
