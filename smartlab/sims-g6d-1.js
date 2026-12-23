@@ -380,7 +380,7 @@
   };
   const preset = o => Object.assign({}, BASE, o);
   const fresh = S => S.w.t < 0.004;                             // a day and a half: nothing has had time to follow
-  const optsNow = S => fresh(S) ? { sun: 1, grav: 1, plants: 1 } : worldOpts(S.p);
+  const flowsNow = S => fresh(S) ? worldRates(W0, { sun: 1, grav: 1, plants: 1 }) : worldRates(S.w, worldOpts(S.p));     // the flows on show: today's, held still, until then
   const worldOpts = p => ({ sun: p.sun / 100, grav: p.grav, plants: p.plants / 100 });
   /* the row of glassware: what is poured out at each stop, in order */
   const STOPS = {
@@ -659,7 +659,7 @@
   function boardRect(S, w, h, at) { const G = window.GL3, P = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => G.at(S, [at[0] + a * w / 2, at[1], at[2] + b * h / 2])), x = P.map(q => q.x), y = P.map(q => q.y); return { x: Math.min(...x), y: Math.min(...y), w: Math.max(...x) - Math.min(...x), h: Math.max(...y) - Math.min(...y) }; }
   const PER = 10;                                               // one bead stands for 10,000 km³ of water a year
   function drawDrivers(S, g) {
-    const p = S.p, K0 = kit(), G = window.GL3, A = window.A3, R = worldRates(S.w, optsNow(S)), sunAt = v => { const a = Math.asin(clamp(v / 100 * 0.70, 0, 0.99)); return [-1.62, -0.2, -0.06 + 0.98 * Math.sin(a) / 0.99 + (v <= 0 ? -0.2 : 0)]; };
+    const p = S.p, K0 = kit(), G = window.GL3, A = window.A3, R = flowsNow(S), sunAt = v => { const a = Math.asin(clamp(v / 100 * 0.70, 0, 0.99)); return [-1.62, -0.2, -0.06 + 0.98 * Math.sin(a) / 0.99 + (v <= 0 ? -0.2 : 0)]; };
     const sc = G.scene(S, 'cycle', K => {
       const T = K.T, sky = K.sky({ elevation: 42, azimuth: 215, clouds: 0, haze: 0.5 }), back = A.backdrop(K), Ld = cycleLand(K), sea = A.sea(K, LW * SEA, LD, { at: [-LW / 2 + LW * SEA / 2, 0, 0], depth: { s: q => Math.max(0, -Ld.h(q * SEA, 0)), w: q => Math.max(0, -Ld.h(0, 1 - q)) }, chop: 0.22, tile: 3.2 });
       const pts = []; for (let u = 0.93; u > 0.345; u -= 0.02) pts.push([(u - 0.5) * LW, (RY(u) - 0.5) * LD]); const riv = A.river(K, Ld, pts, { w0: 0.022, w1: 0.075 });
@@ -676,9 +676,10 @@
       const sp = K.group({ at: SPR }); K.box([0.26, 0.20, 0.022], 'castIron', { in: sp, at: [0, 0.05, 0.011], bevel: 0.006 }); K.cyl(0.011, 0.80, 'steel', { in: sp, at: [0, 0.11, 0.02] }); K.rod([0, 0.11, 0.80], [0, 0, 0.80], 0.009, 'steel', { in: sp }); const helix = []; for (let i = 0; i <= 160; i++) { const a = i / 160; helix.push([Math.cos(a * TAU * 10) * 0.026, Math.sin(a * TAU * 10) * 0.026, -a]); } const coil = K.tube(helix, 0.0055, 'chrome', { in: sp, at: [0, 0, 0.79], steps: 500, seg: 6 }), kg = K.group({ in: sp }); K.lathe([[0, 0], [0.060, 0], [0.064, 0.006], [0.064, 0.085], [0.056, 0.095], [0.016, 0.105], [0.012, 0.13], [0, 0.13]], 'iron', { in: kg, at: [0, 0, -0.13] }); const plaq = A.plate(K, 0.10, 0.05, (x, W, H) => { x.fillStyle = '#F2F5F7'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = '700 ' + H * 0.8 + 'px "IBM Plex Sans",sans-serif'; x.fillText('1 kg', W / 2, H * 0.55); }, { in: kg, at: [0, -0.0655, -0.085], rot: [Math.PI / 2, 0, 0], px: 256 }); K.box([0.115, 0.008, 0.52], 'plastic', { in: sp, at: [-0.140, 0.10, 0.42], m: { color: '#EEF1F2' }, bevel: 0.002 }); A.plate(K, 0.115, 0.52, (x, W, H) => { x.fillStyle = '#1B232D'; x.textBaseline = 'middle'; x.font = '700 ' + W * 0.44 + 'px "IBM Plex Sans",sans-serif'; [0, 0.5, 1, 1.5].forEach(v => { const y = (0.68 - (0.79 - 0.13 - stretch(v))) / 0.52 * H; x.fillRect(W * 0.74, y - 3, W * 0.26, 6); x.textAlign = 'right'; x.fillText(String(v), W * 0.68, y); }); }, { in: sp, at: [-0.140, 0.0955, 0.42], rot: [Math.PI / 2, 0, 0], px: 256 });
       let ph = 0, pr = 0, last = 0;
       return s => {
-        const o = worldOpts(s.p), W = s.w, q = worldRates(W, optsNow(s)), el = s.p.sun <= 0 ? -13 : Math.asin(clamp(o.sun * 0.70, 0, 0.99)) * 180 / Math.PI, a = sunAt(s.p.sun), dt = Math.max(0, s.rot - last); last = s.rot; ph += dt * 0.20; pr += dt * 0.12 * Math.sqrt(o.grav); if (dt < 0) ph = pr = 0;
+        const o = worldOpts(s.p), W = s.w, q = flowsNow(s), el = s.p.sun <= 0 ? -13 : Math.asin(clamp(o.sun * 0.70, 0, 0.99)) * 180 / Math.PI, a = sunAt(s.p.sun), dt = Math.max(0, s.rot - last); last = s.rot; ph += dt * 0.20; pr += dt * 0.12 * Math.sqrt(o.grav); if (dt < 0) ph = pr = 0;
         sky.sun(el, 212); halo.position.set(a[0], a[1], a[2]); disc.position.set(a[0], a[1], a[2]); halo.visible = disc.visible = s.p.sun > 0; halo.material.opacity = 0.35 + 0.6 * clamp(o.sun, 0, 1); const lite = 0.16 + 0.84 * clamp((el + 6) / 26, 0, 1); back.set(clamp((el + 7) / 30, 0, 1)); K.sc.scene.environmentIntensity = Math.max(0.24, K.sc.scene.environmentIntensity);
-        const wet = clamp(q.P / 486, 0, 1.2), full = clamp((W.air / W0.air - 1) / 0.9, 0, 1), am = Math.max(clamp(wet, 0, 1), full); [c1, c2].forEach((c, i) => { c.u.amt = am * (i ? 0.62 : 1); c.visible = am > 0.02; c.sunTo(sky.dir); c.u.lit.setRGB(lite, lite, lite * 1.0); c.u.shd.setRGB(0.55 * lite, 0.61 * lite, 0.70 * lite); c.drift(s.rot * 0.012, 0, 0); });
+        const wet = clamp(q.P / 486, 0, 1.2), full = clamp((W.air / W0.air - 1) / 0.9, 0, 1), am = clamp(W.air / W0.air, 0, 1);     // the clouds are as large as the water held in the air
+        const thick = 1 + 0.25 * full; [c1, c2].forEach((c, i) => { c.u.amt = am * thick * (i ? 0.62 : 1); c.visible = am > 0.02; c.sunTo(sky.dir); c.u.lit.setRGB(lite, lite, lite * 1.0); c.u.shd.setRGB(0.55 * lite, 0.61 * lite, 0.70 * lite); c.drift(s.rot * 0.012, 0, 0); });
         r1.step(s.rot, wet * 0.9, 0.55 * Math.sqrt(Math.max(0.05, o.grav)), 0.05, Ld.z); r2.step(s.rot, wet * 0.8, 0.55 * Math.sqrt(Math.max(0.05, o.grav)), 0.05);
         up.forEach((b, i) => b.run(ph + i * 0.31, q.Eo / PER / 3 / 30)); et.run(ph, q.ET / PER / 20); wind.run(ph * 0.8, q.P > 1 ? 40 / PER * (q.P / 486) / 12 : 0); rb.run(pr, (q.river + q.iceOut) / PER / 12); gw.run(pr * 0.4, q.base > 0.5 ? 2 / 10 : 0);
         coil.scale.z = stretch(o.grav); kg.position.z = 0.79 - stretch(o.grav);
@@ -828,7 +829,7 @@
       P.clip(() => { if (S.ta <= 0.15) { P.tag(50, ym * 0.5, 'answer, then run the race', '#A9B6D3', 'left', 0); return; } Object.keys(cur).forEach(v => P.line(cur[v], cl[v], v === p.vas || v === 'none' ? 3 : 1.4, v === p.vas || v === 'none' ? null : [4, 3])); P.dot(p.rh, sp(0), 5.5, '#7CF0B0', '#FFFFFF'); P.dot(S.pt[1].rh, sp(1), 5.5, cl[p.vas], '#FFFFFF'); P.tag(S.pt[1].rh, sp(1), 'B', '#FFC9A8', 'left', 10); P.tag(p.rh, sp(0), 'A', '#7CF0B0', 'left', -10); }); Kk.draw(P); return;
     }
     // drivers: where the world settles for each strength of sunlight, at this gravity
-    const run = SETTLE(p), W = S.w, R = worldRates(W, optsNow(S)), Kk = K.plotKey(g, [{ c: '#8FC8FF', label: 'rain and snow, once settled' }, { c: '#FFFFFF', dot: true, label: 'falling now' }, { c: '#FFD27A', dot: true, label: 'rising now' }]);
+    const run = SETTLE(p), W = S.w, R = flowsNow(S), Kk = K.plotKey(g, [{ c: '#8FC8FF', label: 'rain and snow, once settled' }, { c: '#FFFFFF', dot: true, label: 'falling now' }, { c: '#FFD27A', dot: true, label: 'rising now' }]);
     const P = g.Plot({ xmin: 0, xmax: 140, ymin: 0, ymax: 700, pad: { t: Kk.t }, xlabel: 'sunlight, % of today', ylabel: 'thousand km³ a year', xfmt: v => v.toFixed(0), yfmt: v => v.toFixed(0) }).frame();
     P.clip(() => { P.line(run, '#8FC8FF', 2.6); P.vline(100, 'rgba(201,212,234,.35)', [3, 3]); P.tag(100, 660, 'today', '#C9D4EA', 'right', 0); P.dot(p.sun, R.P, 6, '#FFFFFF', '#0B0F18'); P.dot(p.sun, R.Eo + R.ET, 4.5, '#FFD27A', '#0B0F18'); }); Kk.draw(P);
   }
@@ -855,7 +856,7 @@
       const L = S.pt[0].L; r.push({ label: 'Pores under a leaf', value: String(PLANTS[p.plant].low), unit: 'in each mm²', hint: PLANTS[p.plant].up + ' on top' }, { label: 'Leaf temperature, A', value: L.Tl.toFixed(1), unit: '°C', hint: 'air ' + p.airT + ' °C' }, { label: 'B: drinks compared with A', value: S.ta > 0.15 ? (100 * v(1) / v(0)).toFixed(0) : '–', unit: S.ta > 0.15 ? '%' : '' }, { label: 'A big tree at A’s rate', value: S.ta > 0.15 ? (L.E * 70 * 18.015e-3 * 3600 * 12).toFixed(0) : '–', unit: 'litres a day', hint: '70 m² of its leaves in the light, 12 hours' }); if (p.bag) r.push({ label: 'Humidity in the bag', value: S.pt[1].rh.toFixed(0), unit: '%', flag: S.pt[1].rh > 95 ? 'warn' : null, hint: S.pt[1].cond > 0.001 ? 'mist on the bag: ' + S.pt[1].cond.toFixed(2) + ' mL' : null }); return r;
     }
     if (p.setup === 'drivers') {
-      const W = S.w, R = worldRates(W, optsNow(S)), u = 'thousand km³';
+      const W = S.w, R = flowsNow(S), u = 'thousand km³';
       return [{ label: 'Rising each year', value: (R.Eo + R.ET).toFixed(0), unit: u, flag: 'accent', hint: 'today 486' }, { label: 'Falling each year', value: R.P.toFixed(0), unit: u, hint: 'today 486' }, { label: 'Rivers, each year', value: R.river.toFixed(1), unit: u, hint: 'today 37.5' }, { label: 'Water in the air', value: W.air.toFixed(1), unit: 'thousand km³', hint: 'today 12.9' }, { label: 'A drop’s stay in the air', value: R.P > 1 ? (W.air / R.P * 365.25).toFixed(1) : 'for ever', unit: R.P > 1 ? 'days' : '' }, { label: 'Water in the soil', value: (100 * W.soil / W0.soil).toFixed(0), unit: '% of today' }, { label: 'Sunlight used to lift it', value: R.energy.toFixed(0), unit: 'W on each m²', hint: 'about 160 reaches the ground' }];
     }
     const L = S.lk, F = lakeFlow(L, p), stay = L.V / Math.max(1e-9, F.out + F.evap);
@@ -875,7 +876,7 @@
     if (p.setup === 'evaporate') { const C = S.ch, Sg = C.salt / Math.max(1, C.dishM) * 1000; return '<i>E</i> = <i>h</i><sub>m</sub><i>A</i>(<i>a</i><sub>w</sub>ρ<sub>sat</sub>(<i>T</i><sub>w</sub>) − ρ<sub>air</sub>) = ' + hmOf(p.fan).toFixed(4) + ' m/s × ' + (C.Aw * 1e4).toFixed(0) + ' cm² × (' + aw(Sg).toFixed(3) + ' × ' + rhoSat(C.Tw).toFixed(1) + ' − ' + C.rv.toFixed(1) + ') g/m³ = <b>' + (C.E * 3600).toFixed(1) + ' g/h</b>'; }
     if (p.setup === 'rain') return [0, 1].map(b => { const q = trayP(p, b), s = soilOf(q), T = S.tr[b], n = b ? 'B' : 'A'; return s.Ks <= 0 ? n + ': <i>f</i> = <b>0</b>' : n + ': <i>f</i> = <i>K</i><sub>s</sub>(1 + ψΔθ/<i>F</i>) = ' + s.Ks.toFixed(1) + ' × (1 + ' + s.psi.toFixed(0) + ' × ' + s.dth.toFixed(3) + ' / ' + Math.max(0.01, T.F).toFixed(1) + ') = <b>' + (T.cap > 1e6 ? 'no limit yet' : (T.cap || 0).toFixed(1) + ' mm/h') + '</b>'; }).join(' · ');
     if (p.setup === 'transpire') { const Q = S.pt[0], L = Q.L; return 'A: <i>v</i> = <i>E</i>·<i>A</i><sub>leaf</sub> ÷ π<i>r</i>² = ' + (L.E * 1000).toFixed(2) + ' mmol/m²/s × 18 g/mol × ' + p.area + ' cm² ÷ (π × ' + p.bore.toFixed(2) + '² mm²) = <b>' + (L.E * p.area / 1e4 * 18.015e-6 / (Math.PI * Math.pow(p.bore / 1000, 2)) * 60000).toFixed(1) + ' mm/min</b>'; }
-    if (p.setup === 'drivers') { const W = S.w, R = worldRates(W, optsNow(S)); return 'τ<sub>air</sub> = <i>V</i><sub>air</sub> ÷ <i>P</i> = ' + W.air.toFixed(1) + ' ÷ ' + R.P.toFixed(0) + ' thousand km³/yr = <b>' + (R.P > 0.5 ? (W.air / R.P * 365.25).toFixed(1) + ' days' : 'without end') + '</b> · <i>L</i>·<i>E</i> ÷ area = <b>' + R.energy.toFixed(0) + ' W/m²</b>'; }
+    if (p.setup === 'drivers') { const W = S.w, R = flowsNow(S); return 'τ<sub>air</sub> = <i>V</i><sub>air</sub> ÷ <i>P</i> = ' + W.air.toFixed(1) + ' ÷ ' + R.P.toFixed(0) + ' thousand km³/yr = <b>' + (R.P > 0.5 ? (W.air / R.P * 365.25).toFixed(1) + ' days' : 'without end') + '</b> · <i>L</i>·<i>E</i> ÷ area = <b>' + R.energy.toFixed(0) + ' W/m²</b>'; }
     const L = S.lk, F = lakeFlow(L, p); return F.out > 1e-9 ? '<i>C</i> = <i>C</i><sub>0</sub> e<sup>−<i>t</i>/τ</sup>, τ = <i>V</i>/<i>Q</i><sub>out</sub> = ' + fmtN(F.Lk.V, 1) + ' ÷ ' + sig(F.out, 3) + ' km³/yr = <b>' + sig(F.Lk.V / F.out, 3) + ' years</b>; now <b>' + L.C.toFixed(1) + ' %</b>' : 'no outflow: d<i>S</i>/d<i>t</i> = <i>Q</i><sub>in</sub> × ' + RIVER_SALT + ' g/L = <b>' + sig(F.inflow * RIVER_SALT, 2) + ' million tonnes of salt a year</b>';
   }
   const EQ_NOTE = S => ({
@@ -1097,5 +1098,5 @@
     SOILS, COVER, TRAY, trayP, soilOf, trayStart, trayStep, trayRun, trayWater, trayEnd, ponding, frontOf, dropD0, dropV,
     PLANTS, lightOf, leafOf, potStart, potStep, shootP, raceRun, bubbleSpeed,
     W0, FL0, TAU_AIR, worldStart, worldRates, worldStep, worldWater, SETTLE,
-    LAKES, RIVER_SALT, lakeFlow, lakeOf, lakeStart, lakeStep, PREDICT };
+    LAKES, RIVER_SALT, lakeFlow, lakeOf, lakeStart, lakeStep, flowsNow, PREDICT };
 })(window.InsightLab);

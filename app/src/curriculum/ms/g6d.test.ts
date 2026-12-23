@@ -123,6 +123,18 @@ describe("6D-1 The Water Cycle Machine — the models", () => {
     expect(q.P).toBe(0); expect(q.river).toBe(0); expect(fl.air).toBeLessThan(2.01 * 12.9); expect(q.Eo).toBeLessThan(2);   // the air fills, and then nothing can rise
   });
 
+  it("never shows a flow rising when its driver is switched off, from the first hour on", () => {
+    const F = (M as unknown as { flowsNow: (s: unknown) => Record<string, number> }).flowsNow;
+    for (const p of [{ sun: 0, grav: 1, plants: 100 }, { sun: 100, grav: 0, plants: 100 }]) {
+      const o = { sun: p.sun / 100, grav: p.grav, plants: 1 }, w = M.worldStart(); let up = 486, down = 486;
+      for (let h = 0; h < 60 * 24; h += 6) {
+        const R = F({ p, w }); if (p.sun === 0) { expect(R.Eo + R.ET).toBeLessThanOrEqual(up + 1e-9); up = R.Eo + R.ET; } else { expect(R.P).toBeLessThanOrEqual(down + 1e-9); down = R.P; expect(w.air).toBeGreaterThanOrEqual(12.9 - 1e-9); }
+        M.worldStep(w, o, 6 / 8766);
+      }
+      expect(p.sun === 0 ? up : down).toBe(0);
+    }
+  });
+
   it("flushes dye by the river out only, at the published rates; Mono Lake keeps it and grows salty", () => {
     expect(M.lakeOf({ lake: "erie", inflow: 100 }).tauDye).toBeCloseTo(2.6, 6);
     expect(M.lakeOf({ lake: "superior", inflow: 100 }).tauDye).toBeCloseTo(191, 6);
