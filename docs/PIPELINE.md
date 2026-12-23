@@ -100,6 +100,15 @@ has happened, never a sentence the meters contradict.
   - Look at **every thermal view at 390 px**: nothing covered, and each colour agrees with its label.
   - A walkthrough step sets the stage itself, so its words must not tell the student to do what is done.
   - At 0 s, and at a 1 °C difference, every sentence on the stage must still be true.
+- **What the fourth round taught:**
+  - A guided step with `ask` now holds the lab still until the student reveals or plays (engine). Give a step
+    `live: true` only when the student must do something on a running lab to answer it.
+  - If the question states a reading, the paused instruments must show that reading.
+  - In the thermal view nothing glows unless it touches something hot: `userData.temp` on a group reaches the
+    cable and the handle too, so put it on the wet or touching part only.
+  - A lead between a moving part and a fixed one: rebuild it from its two ends (`drape` in 6C-3), never move it whole.
+  - Look at the start at every corner of the sliders (100 and 300 g with 50 and 200 g), wide and at 390 px.
+  - Open each tab by its **tab button** as well as by `glshot`: state left from the tab before shows only there.
 
 **5 · Self-check.** `node ship.mjs <id>` → SHIP-CLEAN; look at **every tile** of every sheet; the
 orbit shots; then the type-check, tests and app build (§5). Then ask once, seriously: *what would

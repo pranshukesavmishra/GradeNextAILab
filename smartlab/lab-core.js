@@ -984,7 +984,10 @@ window.InsightLab = (function () {
     if (st.ask) {
       body.appendChild(el('div', 'wt-ask', '<b>Predict first</b>' + st.ask));
       if (R.wtShown) body.appendChild(el('div', 'wt-reveal', st.reveal));
-      else body.appendChild(miniBtn('Reveal answer', () => { R.wtShown = true; renderWalkthrough(); }, 'wide'));
+      else {
+        if (R.wtHeld) body.appendChild(el('p', 'wt-held', 'The lab is waiting for your answer. It runs when you reveal ours, or when you press Play.'));
+        body.appendChild(miniBtn('Reveal answer', () => { R.wtShown = true; if (R.wtHeld) { R.wtHeld = false; showPlaying(true); } renderWalkthrough(); }, 'wide'));
+      }
     }
     host.appendChild(body);
     const nav = el('div', 'wt-nav');
@@ -999,12 +1002,14 @@ window.InsightLab = (function () {
   function goStep(i) {
     const def = R.def, S = R.S, steps = def.walkthrough || [];
     R.wtIndex = clamp(i, 0, steps.length - 1);
-    R.wtShown = false;
+    R.wtShown = false; R.wtHeld = false;
     const st = steps[R.wtIndex];
     if (st && st.params) {
       Object.assign(S.p, st.params);
       if (def.setup) def.setup(S);
       hushAsk();
+      /* a step that asks first must not show its answer first: the lab holds still until the student reveals or plays */
+      if (st.ask && !st.live && def.step) { R.S.t = 0; showPlaying(false); R.wtHeld = true; }
       buildControls(R.nodes.controls);
     }
     renderWalkthrough(); syncUI();
@@ -1206,7 +1211,7 @@ window.InsightLab = (function () {
     applyHashSetup(def, R.S);    // GradeNext: #<labId>/<setup> opens on that set-up
     R.playing = def.autoplay !== false;
     R.speed = 1;
-    R.wtIndex = 0; R.wtShown = false;
+    R.wtIndex = 0; R.wtShown = false; R.wtHeld = false;
     R.liveTitles = [];
     window.__S = R.S; window.__R = R; window.__FX = FX;   // the harness needs the live runtime, not just state
     R.quizIndex = 0; R.quizPick = null;
@@ -1238,7 +1243,7 @@ window.InsightLab = (function () {
     if (def.weight) et.appendChild(el('span', 'tag', def.weight));
     const ms = !isHS(def); document.documentElement.setAttribute('data-level', ms ? 'ms' : 'hs');
     const lede = el('div', 'expo-lede', def.lede);
-    R.nodes.xtabs = null; R.nodes.idea = null;
+    R.nodes.xtabs = null; R.nodes.idea = null; R.nodes.notes = null;
     if (ms) {                      // the name, one line of why, and the experiment: the stage starts near the top of the screen
       expo.appendChild(el('h1', null, def.name)); expo.appendChild(lede);
       const more = el('button', 'lede-more', 'More about this lab'); more.setAttribute('aria-expanded', 'false');
@@ -1423,7 +1428,7 @@ window.InsightLab = (function () {
     /* notes */
     if (def.notes) {
       const np = panel('Why this is asked');
-      np.body.appendChild(el('div', 'notes', def.notes));
+      np.body.appendChild(el('div', 'notes', def.notes)); np.body.appendChild(el('p', 'plain held', 'You will find this here once you have seen what happens.')); R.nodes.notes = np.body; np.body.dataset.wait = '0';
       right.appendChild(np);
     }
 
@@ -1489,7 +1494,8 @@ window.InsightLab = (function () {
   const askVal = f => typeof f === 'function' ? f(R.S) : f;
   const askSig = P => P ? [askVal(P.ask), askVal(P.options).map(o => o.v + o.label).join('|'), P.about ? askVal(P.about) : ''].join('#') : '';
   function setPlaying(on) {
-    R.playing = on; if (on && R.ask && R.ask.state === 'ask') { R.ask.state = 'skip'; drawAsk(); }
+    R.playing = on; if (on && R.wtHeld) { R.wtHeld = false; renderWalkthrough(); }
+    if (on && R.ask && R.ask.state === 'ask') { R.ask.state = 'skip'; drawAsk(); }
     if (R.nodes.playBtn) R.nodes.playBtn.innerHTML = on ? '❚❚ Pause' : '▶ Play';
   }
   function askNow() {
@@ -1499,11 +1505,12 @@ window.InsightLab = (function () {
     if (R.ask.P) showPlaying(false); else if (held) showPlaying(def.autoplay !== false);   // a pause the student chose stays
     drawAsk();
   }
-  function showPlaying(on) { R.playing = on; if (R.nodes.playBtn) R.nodes.playBtn.innerHTML = on ? '❚❚ Pause' : '▶ Play'; }
+  function showPlaying(on) { R.playing = on; if (on && R.wtHeld) { R.wtHeld = false; renderWalkthrough(); } if (R.nodes.playBtn) R.nodes.playBtn.innerHTML = on ? '❚❚ Pause' : '▶ Play'; }
   function hushAsk() { if (!R.ask) return; R.ask = { key: setupOption(R.def) ? String(R.S.p.setup) : '', P: null, state: 'off' }; showPlaying(true); drawAsk(); }   // a guided step or a problem asks its own question
   const ideaWaits = () => !!(R.ask && R.ask.P && (R.ask.state === 'ask' || R.ask.state === 'run'));
   function drawAsk() {
     const I = R.nodes.idea; if (I) { I.body.dataset.wait = ideaWaits() ? '1' : '0'; const h = I.say(R.S); if (I.pl.innerHTML !== h) I.pl.innerHTML = h; }
+    if (R.nodes.notes) R.nodes.notes.dataset.wait = ideaWaits() ? '1' : '0';
     const A = R.ask, host = R.nodes.ask, S = R.S; if (!host) return; host.innerHTML = ''; host.dataset.state = A.state; host.hidden = !A.P || A.state === 'skip'; if (host.hidden) return;
     const val = askVal, opts = val(A.P.options), name = v => (opts.find(o => o.v === v) || { label: String(v) }).label;
     if (A.state === 'ask') {

@@ -5,9 +5,10 @@
               answer is one of the options offered; then move every control: never someone else's words.
      PROBLEM  commit every problem from every tab, with a slider pushed to its end: the apparatus must give
               the same answer as on the problem's own conditions, never a dash and never an error.
+     WALK     press Next through the guided steps: a step that asks first holds still until answered.
    node studentchk.mjs [labId] [--shard 0/3]      exits 0 only when clean */
 import { launch, preview, ready } from './harness.mjs';
-const only = process.argv[2] && !process.argv[2].startsWith('-') ? process.argv[2] : null, sh = process.argv.indexOf('--shard'), [sk, sn] = sh > 0 ? process.argv[sh + 1].split('/').map(Number) : [0, 1], url = preview(), b = await launch(true); let bad = 0, sums = 0, preds = 0;
+const only = process.argv[2] && !process.argv[2].startsWith('-') ? process.argv[2] : null, sh = process.argv.indexOf('--shard'), [sk, sn] = sh > 0 ? process.argv[sh + 1].split('/').map(Number) : [0, 1], url = preview(), b = await launch(true); let walked = 0, bad = 0, sums = 0, preds = 0;
 const page = await b.newPage({ viewport: { width: 1300, height: 900 } }), errs = []; page.on('pageerror', e => errs.push(e.message));
 await page.goto(url); await page.waitForFunction(() => window.__R && window.__R.def); await ready(page, true);
 const ids = await page.evaluate(o => (window.__REG || []).filter(d => (!o || d.id === o) && ((d.controls || []).some(g => g.items.some(i => i.key === 'setup')) || (d.problems || []).length)).map(d => d.id), only).then(a => a.filter((x, i) => i % sn === sk));
@@ -60,10 +61,18 @@ for (const id of ids) {
         nav(1); if (!(k % 3)) await frame();
       }
     }
-    return { out: [...new Set(out)], asked, sums };
+    /* the guided steps: one that asks first waits, and runs when the student reveals the answer or presses Play */
+    const wt = R.nodes.wt, W = def.walkthrough || []; let steps = 0;
+    if (wt && W.length && def.step) for (let k = 0; k < W.length; k++) {
+      wt.querySelectorAll('.wt-nav button')[1].click(); const st = W[(k + 1) % W.length]; if (!st.ask || !st.params) continue; steps++;
+      await frame(); await frame(); if (!st.live && (R.playing || R.S.t > 0)) out.push('WALK     "' + st.title + '" runs before the student has answered');
+      const b = [...wt.querySelectorAll('button')].find(q => q.textContent === 'Reveal answer'); if (!b) { out.push('WALK     "' + st.title + '" has no way to see the answer'); continue; }
+      if (k % 2) b.click(); else R.nodes.playBtn.click(); if (!R.playing) out.push('WALK     "' + st.title + '" does not run when asked to'); if (wt.querySelector('.wt-held')) out.push('WALK     "' + st.title + '" still says it is waiting');
+    }
+    return { out: [...new Set(out)], asked, sums, steps };
   });
-  preds += r.asked; sums += r.sums; r.out.forEach(x => { bad++; console.log(x.slice(0, 9) + id + ' · ' + x.slice(9)); });
+  preds += r.asked; sums += r.sums; walked += r.steps; r.out.forEach(x => { bad++; console.log(x.slice(0, 9) + id + ' · ' + x.slice(9)); });
 }
 errs.forEach(e => { bad++; console.log('ERROR    ' + e); });
-console.log(bad ? `\n${bad} problem(s) in ${ids.length} labs` : `STUDENT OK — ${ids.length} labs, every tab, ${preds} predictions made and kept, ${sums} problem answers marked`);
+console.log(bad ? `\n${bad} problem(s) in ${ids.length} labs` : `STUDENT OK — ${ids.length} labs, every tab, ${preds} predictions made and kept, ${sums} problem answers marked, ${walked} guided steps waited`);
 await b.close(); process.exit(bad ? 1 : 0);
