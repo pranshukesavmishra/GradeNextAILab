@@ -46,7 +46,7 @@ describe("6C-1 The Energy Chain Bench — the models", () => {
   it("drives the nail twice as far from twice the height or with twice the weight, and four times as far from twice the stretch", () => {
     const d = (o: P) => N.pileRun({ m: 1, h: 0.2, ...o }).d;
     expect(d({ h: 0.4 }) / d({})).toBeCloseTo(2, 6); expect(d({ m: 2 }) / d({})).toBeCloseTo(2.08, 2);
-    expect(d({ way: "band", x: 0.2 }) / d({ way: "band", x: 0.1 })).toBeCloseTo(4, 6);
+    const b = d({ way: "band", x: 0.2 }) / d({ way: "band", x: 0.1 }); expect(b).toBeGreaterThan(3.9); expect(b).toBeLessThan(4);      // the 100 g striker's own fall is counted: 4 % at 5 cm, 2 % at 10 cm
     [0.1, 0.6].forEach((h) => [0.5, 2].forEach((m) => { const r = N.pileRun({ m, h }); expect(r.d).toBeGreaterThan(0); expect(r.d).toBeLessThan(0.075); }));
   });
 
