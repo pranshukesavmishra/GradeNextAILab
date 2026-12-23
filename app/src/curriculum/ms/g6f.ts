@@ -14,4 +14,19 @@ export const LABS_6F: MsLab[] = [
       { value: "timescales", label: "Fast changes and slow ones", teaches: ["F3.5"] },
     ],
   },
+  {
+    id: "g6f-climate-record", grade: 6, unit: "F", topics: ["F2", "F4"], subject: "earth",
+    name: "Reading the Climate Record — How We Know",
+    setups: [
+      { value: "icecore", label: "Ice cores: air from the past", teaches: ["F2.1", "F4.1"] },
+      { value: "rings", label: "Tree rings and coral bands", teaches: ["F2.2"] },
+      { value: "thermo", label: "Thermometers around the world", teaches: ["F2.3", "F2.4"] },
+      { value: "sealevel", label: "The tide gauge", teaches: ["F2.4"] },
+      { value: "melt", label: "Which ice raises the sea?", teaches: ["F2.4"] },
+      { value: "keeling", label: "The Keeling curve", teaches: ["F2.5"] },
+      { value: "cause", label: "What caused it? The balloon test", teaches: ["F4.1", "F4.3"] },
+      { value: "graphs", label: "Reading a graph critically", teaches: ["F4.2", "F4.5"] },
+      { value: "agree", label: "Six instruments, one question", teaches: ["F2.6", "F4.4"] },
+    ],
+  },
 ];
