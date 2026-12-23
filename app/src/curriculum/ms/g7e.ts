@@ -35,4 +35,15 @@ export const LABS_7E: MsLab[] = [
       { value: "scale", label: "Six holes in Michigan", teaches: ["E3.5"] },
     ],
   },
+  {
+    id: "g7e-boundaries", grade: 7, unit: "E", topics: ["E5"], subject: "earth",
+    name: "Plate Boundaries",
+    setups: [
+      { value: "divergent", label: "Pull a continent in two", teaches: ["E5.1"] },
+      { value: "convergent", label: "Push two plates together", teaches: ["E5.2"] },
+      { value: "transform", label: "Wind up a fault", teaches: ["E5.3"] },
+      { value: "hazards", label: "Cut the glass Earth", teaches: ["E5.4"] },
+      { value: "map", label: "One push, all round the edge", teaches: ["E5.5"] },
+    ],
+  },
 ];

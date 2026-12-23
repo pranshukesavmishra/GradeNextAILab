@@ -237,3 +237,45 @@ describe("7E-3 Fast and Slow Earth — the models", () => {
     C.column.forEach((c, i) => { if (i) expect(c.from).toBeCloseTo(C.column[i - 1].to, 6); }); expect(M.scl.drill(0, 0, 1000).ledge).toBeNull(); expect(say("scale", {})).toBe("deep");
   });
 });
+
+describe("7E-5 Plate Boundaries — the models", () => {
+  type Slab = { valley: number; crust: number; e: number; melt: number; parted: boolean; tally: { made: number; lost: number } };
+  type Meet = { under: string | null; byItself: boolean; trench: number; peak: number; root: number; crust: number; arcOn: boolean; lift: number };
+  type Fault = { bend: number; creek: number; quakes: { slip: number; seconds: number }[] };
+  type Cut = { n: number; shape: string; deepest: number; deepShare: number; overall: number | null; quakes: unknown[] };
+  const M = engine.InsightLab.models["g7e-boundaries"] as unknown as {
+    div: { run: (p: P) => Slab; meltsAt: (t: number) => number }; con: { run: (p: P) => Meet; RATIO: number; plate: (k: string, a?: number) => { excess: number; heavy: boolean } };
+    tra: { run: (p: P) => Fault; post: (s: Fault, x: number) => number }; map: { stretches: (p: P) => { kind: string; across: number; along: number }[]; REAL: { name: string; kind: string; mm: number }[] };
+    haz: { CUTS: Record<string, P>; slice: (h: unknown, c: P) => Cut }; PREDICT: Record<string, { answer: (S: { p: P }) => string }>; BASE: P;
+  };
+  const say = (setup: string, o: P) => M.PREDICT[setup].answer({ p: { ...M.BASE, setup, ...o } });
+
+  it("sinks a continent as it is pulled thin, melts deep rock only when the load is off, and parts it", () => {
+    const a = M.div.run({ pull: 60, speed: 20 }), b = M.div.run({ pull: 500, speed: 20 }); expect(a.valley).toBeGreaterThan(0.6); expect(a.valley).toBeLessThan(1.3); expect(a.crust).toBeCloseTo(23.3, 1); expect(a.melt).toBeLessThan(0.05);   // McKenzie 1978
+    expect(b.parted).toBe(true); expect(b.tally.made).toBeCloseTo(140, 0); expect(b.e).toBeLessThan(-2); expect(M.div.meltsAt(1350)).toBeGreaterThan(65); expect(M.div.meltsAt(1350)).toBeLessThan(90);                                     // Katz 2003
+    expect(say("divergent", {})).toBe("down"); expect(say("divergent", { pull: 0 })).toBe("level"); expect(say("divergent", { pull: 500 })).toBe("sea");
+  }, 30000);
+
+  it("sends down the plate that is heavier for its size, and roots a mountain range six times deeper than it stands", () => {
+    expect(M.con.plate("land").heavy).toBe(false); expect(M.con.plate("ocean", 100).heavy).toBe(true); expect(M.con.plate("ocean", 5).heavy).toBe(false);
+    const s = M.con.run({ left: "ocean", right: "land", age: 100, push: 800, speed: 50 }), dry = M.con.run({ left: "ocean", right: "land", age: 100, push: 800, speed: 50, water: false }), m = M.con.run({ left: "land", right: "land", push: 900, speed: 50 });
+    expect(s.under).toBe("left"); expect(s.trench).toBeGreaterThan(7); expect(s.trench).toBeLessThan(11); expect(s.arcOn).toBe(true); expect(dry.arcOn).toBe(false); expect(m.under).toBeNull(); expect(m.crust).toBeCloseTo(70, 0); expect(m.root / m.lift).toBeCloseTo(6, 0);
+    expect(say("convergent", {})).toBe("left"); expect(say("convergent", { left: "land" })).toBe("neither"); expect(say("convergent", { left: "land", right: "ocean" })).toBe("right"); expect(say("convergent", { right: "ocean", age: 20, age2: 120 })).toBe("right");
+  });
+
+  it("bends the land across a stuck fault and unbends it in the quake", () => {
+    const Q = M.tra.run({ years: 150, speed: 35, grip: 6, lock: 15, seed: 1 }); expect(Q.bend).toBeCloseTo(5.25, 6); expect(M.tra.post(Q, 1)).toBeCloseTo(0.11, 2); expect(M.tra.post(Q, 20)).toBeCloseTo(1.55, 2); expect(M.tra.post(Q, 100)).toBeCloseTo(2.38, 2);   // Savage & Burford 1973
+    const R = M.tra.run({ years: 400, speed: 35, grip: 6, lock: 15, seed: 1 }); expect(R.quakes.length).toBeGreaterThan(0); expect(R.creek + R.bend).toBeCloseTo(14, 6);
+    expect(say("transform", {})).toBe("bent"); expect(say("transform", { grip: 0 })).toBe("cut"); expect(say("transform", { rate: 0 })).toBe("straight"); expect(say("transform", { wind: 300 })).toBe("both");
+  });
+
+  it("gives one stiff plate three kinds of edge from one push, and slides California past", () => {
+    const k = new Set(M.map.stretches({ dir: 315, speed: 50 }).map((q) => q.kind)); expect(k.size).toBe(3); M.map.stretches({ dir: 315, speed: 50 }).forEach((q) => expect(Math.hypot(q.across, q.along)).toBeCloseTo(50, 6));
+    const at = (n: string) => M.map.REAL.find((r) => r.name === n)!; expect(at("central California").kind).toBe("past"); expect(at("Gulf of California").kind).toBe("apart"); expect(at("eastern Aleutians").kind).toBe("together"); expect(at("central California").mm).toBeGreaterThan(44); expect(at("central California").mm).toBeLessThan(54);
+    expect(say("map", {})).toBe("three"); expect(say("map", { mspeed: 0 })).toBe("none"); expect(say("map", { where: "real" })).toBe("past");
+  });
+
+  it("knows the shape of every ready cut before the list of quakes has been fetched", () => {
+    expect(say("hazards", {})).toBe("sheet"); expect(say("hazards", { cutat: "atlantic" })).toBe("thin"); expect(say("hazards", { cutat: "middle" })).toBe("none"); expect(say("hazards", { cutat: "along" })).toBe("all");
+  });
+});
