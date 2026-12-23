@@ -563,6 +563,13 @@ describe("8C — the labs as a student plays them", () => {
     tap("tagA"); expect(S.p.tagA).toBe("+"); tap("tagA"); expect(S.p.tagA).toBe("-"); tap("tagA"); expect(S.p.tagA).toBe("0"); tap("tagA"); expect(S.p.tagA).toBe("+"); tap("covers"); expect(S.p.covers).toBe("on"); tap("tagB"); tap("tagC"); tap("covers"); expect(S.p.covers).toBe("on");                              // a guess is not a test
     for (const k of ["A", "B", "C"]) for (const w of [40, -40]) { S.p.ball = k; S.p.wand = w; S.p.wd = 9; run(lab, S, 14); S.p.wd = 25; run(lab, S, 3); } tap("covers"); expect(S.p.covers).toBe("off");
   });
+  it("8C-1: every ball, tested with both signs from 6 to 9 cm and flipped where it hangs, gives true evidence", () => {
+    const lab = labOf("g8c-electric-force"), q0 = { ...lab.params, setup: "attract" }, order: Record<string, number> = { A: -4, B: 0, C: 4 };
+    for (const k of ["A", "B", "C"]) for (const d of [6, 7, 8, 9]) for (const first of [40, -40]) {
+      const S = start(lab, { ...q0, ball: k, wand: first, wd: d }), id = "flip"; run(lab, S, 14); lab.onDrag(S, { id, phase: "start", x: 0, y: 0, dx: 0, dy: 0 }); lab.onDrag(S, { id, phase: "end", x: 0, y: 0, dx: 0, dy: 0 }); expect(S.p.wand).toBe(-first); run(lab, S, 10); S.p.wd = d; run(lab, S, 14);
+      const seen = (S.seen4 as Record<string, Record<string, number>>)[k], c = order[k], name = [k, c, d, first].join(" "); expect(seen["1"], name).toBe(c > 0 ? -1 : 1); expect(seen["-1"], name).toBe(c < 0 ? -1 : 1);
+    }
+  }, 60000);
   it("8C-1: the leap onto the wand is slowed, and still ends stuck", () => {
     const lab = labOf("g8c-electric-force"), S = start(lab, { ...lab.params, setup: "attract", wd: 4 }); let slow = 0; for (let i = 0; i < 300; i++) { lab.step(S, 1 / 30); if (S.slow4) slow++; } expect((S.hg as Hang).stuck).toBe(true); expect(slow).toBeGreaterThan(8); expect(slow).toBeLessThan(90);
   });
