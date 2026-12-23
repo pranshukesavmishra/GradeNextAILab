@@ -317,3 +317,47 @@ describe("7E-5 Plate Boundaries — the models", () => {
     expect(say("hazards", {})).toBe("sheet"); expect(say("hazards", { cutat: "atlantic" })).toBe("thin"); expect(say("hazards", { cutat: "middle" })).toBe("none"); expect(say("hazards", { cutat: "along" })).toBe("all");
   });
 });
+
+describe("7E-6 Where Resources Are — the models", () => {
+  type Ore = { where: string; rich: number; peak: { z: number; heat: number } | null; dropFrom: number; dropTo: number; taken: number; left: number; lost: number };
+  type Oil = { where: string; oil: number; gas: number; tar: number; at: number | null; heat: number };
+  type Town = { first: string | null; empty: Record<string, number | null> };
+  type Land = { holes: number; right: number; open: boolean };
+  const M = engine.InsightLab.models["g7e-resources"] as unknown as {
+    min: { run: (p: P, y: number) => Ore; PRESET: number[][][] }; oil: { run: (p: P, t: number) => Oil; drill: (s: Oil, p: P, x: number, m: number) => { cup: { oil: number; gas: number; water: number; rock: number } }; kitchen: (g: number) => number[] };
+    gnd: { well: (l: number, m: number, y: number) => number }; use: { run: (p: P, y: number) => Town; lasts: (s: number, a: number, b?: number, c?: number) => number };
+    land: { start: (i: number) => Land; hammer: (g: Land, x: number) => { sign: string }; thump: (g: Land, a: number, b: number, s?: number, h?: number) => { traces: { x: number; echoes: { t: number }[] }[]; deepest: number }; drill: (g: Land, x: number, m?: number) => { hit: string[] } | null; flag: (g: Land, k: string, x: number) => Land; open: (g: Land) => Land; depthOf: (s: number, v: number) => number };
+    PREDICT: Record<string, { answer: (S: { p: P; [k: string]: unknown }) => string }>; BASE: P;
+  };
+  const say = (setup: string, o: P) => M.PREDICT[setup].answer({ p: { ...M.BASE, setup, ...o } , min: { t: 0 }, oil: { t: 0 }, gnd: { t: 0 }, use: { t: 0 }, ta: 0 });
+
+  it("gathers copper part of the way up, only where hot salty water has a crack to climb", () => {
+    const p = { cracks: M.min.PRESET, heat: 800, water: "much", salt: "salty", wear: 0 }, a = M.min.run(p, 120000), none = M.min.run({ ...p, cracks: [] }, 120000), fresh = M.min.run({ ...p, salt: "fresh" }, 120000);
+    expect(a.where).toBe("between"); expect(a.rich).toBeGreaterThan(3000); expect(a.dropFrom).toBeLessThan(430); expect(a.dropTo).toBeGreaterThan(310); expect(a.left + a.lost).toBeCloseTo(a.taken, 0);   // Landtwing 2005: about 425 to 320 C
+    expect(none.where).toBe("same"); expect(none.rich).toBeLessThan(60); expect(fresh.rich).toBeLessThan(1000);
+    expect(say("minerals", {})).toBe("between"); expect(say("minerals", { net: "none" })).toBe("same"); expect(say("minerals", { water: "none" })).toBe("same");
+  }, 60000);
+
+  it("hangs oil under the arch only when it is cooked, can climb, and is stopped", () => {
+    const p = { bend: [-0.5, 0.7, -0.6], kind: "bend", mud: 3, grad: 30, seal: "whole", plants: "sea" }, a = M.oil.run(p, 20), c = M.oil.drill(a, p, 10, 20).cup;
+    expect(a.where).toBe("trap"); expect(a.at).toBeCloseTo(10, 0); expect(c.oil).toBeCloseTo(30, 0); expect(c.rock).toBeCloseTo(160, 0); expect(M.oil.drill(a, p, 15, 20).cup.oil).toBe(0); expect(M.oil.kitchen(30)).toEqual([1.5, 3.5]);
+    expect(say("energy", {})).toBe("high"); expect(say("energy", { seal: "none" })).toBe("out"); expect(say("energy", { plants: "swamp" })).toBe("stay"); const deep = M.oil.run({ ...p, mud: 5.5 }, 20); expect(deep.gas).toBeGreaterThan(100 * deep.oil);
+  }, 60000);
+
+  it("gives the water back after thirty years of rest, but not the ground above soft clay", () => {
+    expect(say("groundwater", {})).toBe("lower"); expect(say("groundwater", { clay: 0 })).toBe("still"); expect(say("groundwater", { d1: 80, d2: 80, rain: 0 })).toBe("none");
+    [[50, 5.5], [200, 3.3], [500, 1.8], [1000, 0.9]].forEach(([m, d]) => expect(M.gnd.well(50, m, 1)).toBeCloseTo(d, 0));   // Theis 1935
+  }, 60000);
+
+  it("empties a forest cut too fast before the copper, and keeps one that is cut slowly", () => {
+    expect(say("renewable", {})).toBe("wood"); expect(say("renewable", { tw: 1 })).toBe("copper"); expect(say("renewable", { tw: 1, tc: 0.2 })).toBe("none"); expect(M.use.lasts(100, 1, 0.75, 0)).toBe(400); expect(M.use.lasts(6000, 100, 0, 40)).toBe(100);
+  });
+
+  it("lets a student who reads the clues win every land in five holes, and tells nothing before the knife", () => {
+    for (let i = 0; i < 4; i++) {
+      const g = M.land.start(i), seen: Record<string, number> = {}; for (let x = 2; x <= 398; x += 4) { const s = M.land.hammer(g, x).sign; if (s === "green stains") seen.copper = x; if (s === "salty spring" && seen.salt == null) seen.salt = x + 8; if (s === "round pebbles") seen.water = seen.water ?? x + 6; }
+      Object.entries(seen).forEach(([k, x]) => M.land.flag(g, k, x)); expect(g.right ?? 0).toBe(0); M.land.open(g); expect(g.right).toBe(3); expect(say("explain", { land: String(i) })).toBe("plain");
+    }
+    expect(M.land.depthOf(2, 2500)).toBe(2500);
+  });
+});

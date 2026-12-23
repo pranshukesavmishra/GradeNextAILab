@@ -57,4 +57,15 @@ export const LABS_7E: MsLab[] = [
       { value: "map", label: "One push, all round the edge", teaches: ["E5.5"] },
     ],
   },
+  {
+    id: "g7e-resources", grade: 7, unit: "E", topics: ["E6"], subject: "earth",
+    name: "Where Resources Are",
+    setups: [
+      { value: "minerals", label: "Crack a hot mountain", teaches: ["E6.1"] },
+      { value: "energy", label: "Shape a trap for oil", teaches: ["E6.2"] },
+      { value: "groundwater", label: "Pump a valley, then rest", teaches: ["E6.3"] },
+      { value: "renewable", label: "Five stores, five taps", teaches: ["E6.4"] },
+      { value: "explain", label: "Five holes in a strange land", teaches: ["E6.5"] },
+    ],
+  },
 ];
