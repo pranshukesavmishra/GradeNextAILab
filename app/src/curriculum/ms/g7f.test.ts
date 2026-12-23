@@ -43,6 +43,14 @@ describe("7F-1 Hazards and Their Reach — the models", () => {
     }
   });
 
+  it("damage waits for the shaking that causes it, and is the same for the same shaking on either ground", () => {
+    const X = M as unknown as { harmOf: (I: number, i: number) => number; crossT: (R: Float64Array, I: number) => number };
+    for (const [m, x] of [[6.9, -16], [7.6, 32], [8, -14]]) { const R = M.record(m, x), top = M.mmiOf(M.pgvAt(m, x)); let last = 0;
+      for (let I = 3; I < top; I += 0.5) { const t = X.crossT(R, I); expect(t).toBeGreaterThanOrEqual(last); expect(t).toBeGreaterThan(M.arrivals(x).p - 0.3); let pk = 0; for (let j = 0; j < Math.round(t / 0.02); j++) pk = Math.max(pk, Math.abs(R[j])); if (pk > 0.05) expect(M.mmiOf(pk)).toBeLessThan(I); last = t; }
+      expect(X.crossT(R, top + 0.05)).toBe(Infinity); }
+    expect(X.harmOf(6.8, 0)).toBe(0); expect(X.harmOf(7.8, 0)).toBeCloseTo(1, 9); expect(X.harmOf(7.4, 2)).toBeLessThan(X.harmOf(7.4, 0));
+  });
+
   it("two hillsides: water loosens the grip, dry ground holds, and the drawn soil keeps its volume", () => {
     const X = M as unknown as { hillOf: (p: P, k: number) => { fs: number; cm: number; slides: boolean; go: number }; soilAt: (u: number) => { X: number[]; w: number; moved: number[] } };
     const at = (m: number, d: number, wet: number) => X.hillOf({ M: m, dh: d, wetA: wet, wetB: 0 }, 0);

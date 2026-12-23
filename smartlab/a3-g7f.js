@@ -104,7 +104,7 @@
   };
 
   /* what a block of country stands on: a dark plinth on a wooden table, room in front for the instruments */
-  A3.plinth = (K, W, D, base, tab, o) => { o = o || {}; K.box([W + .16, D + .14, .06], 'wood', { at: [0, D / 2, base - .032], m: { color: '#5E432E' }, bevel: .015 }); K.box([W - .1, D - .2, base - tab - .06], 'plastic', { at: [0, D / 2 + .05, (tab + base - .06) / 2], m: { color: '#2B323B', roughness: .7 }, bevel: .01 }); K.box([W + .9, D + .95, .08], 'wood', { at: [0, D / 2 - .275 - .2, tab - .04], m: { color: '#8A6242' }, bevel: .02 }); };
+  A3.plinth = (K, W, D, base, tab, o) => { o = o || {}; K.box([W + .16, D + .14, .06], 'wood', { at: [0, D / 2, base - .032], m: { color: '#5E432E' }, bevel: .015 }); K.box([W - .1, D - .2, base - tab - .06], 'plastic', { at: [0, D / 2 + .05, (tab + base - .06) / 2], m: { color: '#2B323B', roughness: .7 }, bevel: .01 }); const f = o.front == null ? -.95 : o.front; K.box([W + .9, D - f, .08], 'wood', { at: [0, (D + f) / 2, tab - .04], m: { color: '#8A6242' }, bevel: .02 }); };
   /* a brass porthole on a foot with a live round picture. .paint(key, fn(x, W, H)): the picture is clipped to the circle */
   A3.porthole = (K, o) => {
     const g = K.group(o), r = o.r || .3, z = r * 1.22, T = K.T; K.lathe([[r * .99, -r * .05], [r * 1.17, -r * .05], [r * 1.17, r * .05], [r * 1.10, r * .10], [r * .99, r * .06]], 'brass', { in: g, at: [0, 0, z], dir: [0, -1, 0] }); for (let i = 0; i < 8; i++) { const a = (i + .5) / 8 * TAU; K.cyl(r * .035, r * .05, 'brass', { in: g, at: [Math.cos(a) * r * 1.09, -r * .075, z + Math.sin(a) * r * 1.09], dir: [0, -1, 0], seg: 6 }); }
