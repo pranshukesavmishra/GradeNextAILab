@@ -554,6 +554,32 @@ describe("6E-2 Circulation of Air and Ocean — the runs and their predictions",
     const h = run({ setup: "heat" }); go(h, 2); expect(M.PREDICT.heat.done(h)).toBe(false); h.p.air = 0; h.p.sea = 0; go(h, 17); expect(M.PREDICT.heat.done(h)).toBe(true);
     const d = run({ setup: "density" }); d.p.gate = true; go(d, 10); expect(M.PREDICT.density.done(d)).toBe(true);
   }, 30000);
+
+  it("moves the rain belt only part of the way with the Sun, and lets the loops die with the difference in warmth", () => {
+    const s = run({ setup: "cells", goal: "sun" }), C = () => s.C as { n: number; middle: number };
+    go(s, 1); expect(C().middle).toBe(0); expect(M.PREDICT.cells.done(s)).toBe(false); expect(M.PREDICT.cells.answer(s)).toBe("part");
+    s.p.sunLat = 23; go(s, 6); expect(M.PREDICT.cells.done(s)).toBe(true); expect(C().middle).toBeGreaterThan(5); expect(C().middle).toBeLessThan(12); expect(C().n).toBe(3);
+    const w = run({ setup: "cells", goal: "warm" }); go(w, 1); expect((w.C as { n: number }).n).toBe(3); expect(M.PREDICT.cells.answer(w)).toBe("none");
+    w.p.dT = 0; go(w, 7); expect(M.PREDICT.cells.done(w)).toBe(true); expect((w.C as { n: number }).n).toBe(0);
+  });
+
+  it("drains a sink the way it was stirred, north and south alike, and leaves still water to chance", () => {
+    for (const stir of [-5, -3, 3, 5]) expect(a("coriolis", { size: "sink", stir })).toBe(stir > 0 ? "anticlockwise" : "clockwise");
+    expect(a("coriolis", { size: "sink", stir: 0 })).toBe("either");
+    expect(a("coriolis", { size: "storm" })).toBe("anticlockwise"); expect(a("coriolis", { size: "storm", hemi: "S" })).toBe("clockwise");
+  });
+
+  it("judges ducks by what becomes of them, and heat by the equator and the poles each for itself", () => {
+    expect(a("currents", { tauS: -1 })).toBe("two"); expect(a("currents", { turn: false })).toBe("loop"); expect(a("currents", { land: "none", drop: "sw" })).toBe("round");
+    expect(a("heat", { plan: "three" })).toBe("together"); expect(a("heat", { plan: "hand" })).toBe("together"); expect(a("heat", { plan: "sea" })).toBe("apart");
+    expect(a("heat", { plan: "three", sun: 110 })).toBe("hotter"); expect(a("heat", { plan: "air", sun: 90 })).toBe("colder");
+  }, 60000);
+
+  it("says left and right, not toward the burner, when no flame burns", () => {
+    const P = M.PREDICT.convection as unknown as { options: (s: S) => { v: string; label: string }[]; answer: (s: S) => string };
+    const words = (o: object) => P.options(run(o)).map((q) => q.label).join(" ");
+    expect(words({ power: 0 })).not.toMatch(/burner/); expect(words({ two: true })).not.toMatch(/burner/); expect(words({})).toMatch(/toward the burner/);
+  }, 30000);
 });
 
 describe("6E-3 Making the Next Generation — the models", () => {
