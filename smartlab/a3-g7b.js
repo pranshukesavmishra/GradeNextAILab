@@ -45,7 +45,11 @@
   const EL = A.EL = {
     H: { c: '#F4F5F7', r: 0.155, n: 'hydrogen' }, O: { c: '#E2322E', r: 0.225, n: 'oxygen' }, C: { c: '#3E444D', r: 0.235, n: 'carbon' }, N: { c: '#3D62E8', r: 0.228, n: 'nitrogen' },
     Mg: { c: '#9BE07A', r: 0.31, n: 'magnesium' }, Cl: { c: '#25B34C', r: 0.31, n: 'chlorine' }, Na: { c: '#A66BE8', r: 0.29, n: 'sodium' }, S: { c: '#F2D53C', r: 0.30, n: 'sulfur' },
-    Fe: { c: '#A9B4C2', r: 0.31, n: 'iron' }, Cu: { c: '#E08245', r: 0.31, n: 'copper' }, Ca: { c: '#D8DEE6', r: 0.34, n: 'calcium' }, Al: { c: '#C3B7C9', r: 0.31, n: 'aluminium' }
+    Fe: { c: '#A9B4C2', r: 0.31, n: 'iron' }, Cu: { c: '#E08245', r: 0.31, n: 'copper' }, Ca: { c: '#D8DEE6', r: 0.34, n: 'calcium' }, Al: { c: '#C3B7C9', r: 0.31, n: 'aluminium' },
+    /* the one particle the student follows is painted violet */
+    Vo: { c: '#B04DFF', r: 0.235, n: 'followed' }, Vh: { c: '#E3C2FF', r: 0.16, n: 'followed' }, Vm: { c: '#B04DFF', r: 0.32, n: 'followed' },
+    /* parts of big dye molecules, as beads */
+    Db: { c: '#2B62E8', r: 0.25, n: 'blue dye' }, Dy: { c: '#F4C61F', r: 0.25, n: 'yellow dye' }, Dg: { c: '#35B45C', r: 0.25, n: 'green dye' }
   };
   const W = 104.5 / 2 * Math.PI / 180, OH = 0.30;
   const tet = (r) => [[1, 1, 1], [1, -1, -1], [-1, 1, -1], [-1, -1, 1]].map(v => v.map(q => q * r / Math.sqrt(3)));
@@ -71,7 +75,7 @@
     Object.keys(cap).forEach(k => { sw[k] = K.swarm(cap[k], EL[k].r * big, 'gloss', { in: g, m: { color: EL[k].c, roughness: 0.32, clearcoat: 0.6, clearcoatRoughness: 0.2 }, seg: o.seg || 24 }); });
     g.begin = () => { Object.keys(sw).forEach(k => { n[k] = 0; }); return g; };
     g.atom = (el, x, y, z, k) => { if (n[el] >= cap[el]) return -1; sw[el].at(n[el], x, y, z, k == null ? 1 : k); return n[el]++; };
-    g.mol = (name, x, y, z, rot, k) => { k = k == null ? 1 : k; if (rot) { e.set(rot[0], rot[1], rot[2]); q.setFromEuler(e); } else q.identity(); MOL[name].forEach(a => { v.set(a[1] * k * big, a[2] * k * big, a[3] * k * big).applyQuaternion(q); g.atom(a[0], x + v.x, y + v.y, z + v.z, k); }); };
+    g.mol = (name, x, y, z, rot, k, as) => { k = k == null ? 1 : k; if (rot) { e.set(rot[0], rot[1], rot[2]); q.setFromEuler(e); } else q.identity(); MOL[name].forEach(a => { v.set(a[1] * k * big, a[2] * k * big, a[3] * k * big).applyQuaternion(q); g.atom(as && as[a[0]] || a[0], x + v.x, y + v.y, z + v.z, k); }); };
     g.end = () => { Object.keys(sw).forEach(k => sw[k].done(n[k])); return g; };
     g.sw = sw; return g;
   };
@@ -187,6 +191,33 @@
   };
   A.nail = (K, len, o) => { const r = len * 0.026; return K.lathe([[0, 0], [r, len * 0.09], [r, len * 0.965], [r * 2.4, len * 0.978], [r * 2.4, len], [0, len]], 'steel', Object.assign({ seg: 24, m: { color: '#A9AFB6', roughness: 0.36 } }, o)); };
   A.magnet = (K, o) => { const g = K.group(o), L = o.len || 0.07; K.box([L / 2, 0.014, 0.010], 'gloss', { in: g, at: [-L / 4, 0, 0], m: { color: '#C9242C' }, bevel: 0.001 }); K.box([L / 2, 0.014, 0.010], 'gloss', { in: g, at: [L / 4, 0, 0], m: { color: '#2456B8' }, bevel: 0.001 }); [['N', -1], ['S', 1]].forEach(q => { const s = K.screen(0.010, 0.010, { in: g, at: [q[1] * L * 0.40, 0, 0.0053], px: 128, lit: false, clear: true }); s.paint(q[0], (x, Wd, H) => { x.fillStyle = '#FFF'; x.font = '700 ' + H * 0.85 + 'px ' + F; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(q[0], Wd / 2, H * 0.54); }); }); return g; };
+
+  /* ---------- the bench of the case ---------- */
+  /* the evidence from Bench 4 under its glass dome. o = { r, in the dish: colour } .lift(m) */
+  A.dome = (K, o) => {
+    const g = K.group(o), r = o.r || 0.045, h = r * 1.9; K.cyl(r * 1.28, 0.008, 'wood', { in: g, m: { color: '#A9743F' }, bevel: 0.002 }); K.lathe([[0, 0.008], [r * 0.62, 0.008], [r * 0.80, 0.017], [r * 0.83, 0.017], [r * 0.66, 0.0095], [0, 0.0095]], 'glass', { in: g, order: 3, m: { opacity: 0.22 } }); g.heap = A.powder(K, r * 0.50, r * 0.17, o.colour || '#F4F3EE', { in: g, at: [0, 0, 0.0096] });
+    const d = K.group({ in: g, at: [0, 0, 0.008] }), P = [[r * 1.08, 0], [r * 1.08, h * 0.52]]; for (let i = 1; i <= 10; i++) { const a = i / 10 * Math.PI / 2; P.push([r * 1.08 * Math.cos(a), h * 0.52 + r * 1.0 * Math.sin(a)]); } K.lathe(P, 'glass', { in: d, order: 5, m: { opacity: 0.08, userData: { rim: 0.75 } } }); K.sphere(r * 0.16, 'glass', { in: d, at: [0, 0, h * 0.52 + r * 1.14], order: 5, m: { opacity: 0.3 } });
+    const t = K.screen(r * 1.5, r * 0.44, { in: g, at: [0, -r * 1.30, r * 0.20], rot: [Math.PI / 2 - 0.35, 0, 0], px: 420, lit: false }); t.paint('t', (x, W1, H) => { x.fillStyle = '#F6D64A'; x.fillRect(0, 0, W1, H); x.fillStyle = INK; x.font = '800 ' + H * 0.62 + 'px ' + F; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('BENCH 4', W1 / 2, H * 0.55, W1 * 0.92); });
+    g.lift = z => { d.position.z = 0.008 + z; d.position.x = z * 0.9; d.rotation.y = z * 1.4; return g; }; K.contact(r * 1.8, { in: g }); return g;
+  };
+  /* a sleeve packed with crushed ice that slides over a tube; its origin is its lower edge */
+  A.iceJacket = (K, r, h, o) => {
+    const g = K.group(o), T = K.T, R = r * 2.3; K.lathe([[r * 1.15, 0], [R, 0], [R, h], [r * 1.15, h], [r * 1.15, h - 0.001], [R - 0.001, h - 0.001], [R - 0.001, 0.001], [r * 1.15, 0.001]], 'glass', { in: g, order: 5, m: { color: '#BFE4FA', opacity: 0.16, userData: { rim: 0.8 } } });
+    const n = 90, sw = K.swarm(n, new T.RoundedBoxGeometry(0.0085, 0.0085, 0.0085, 2, 0.0016), 'ice', { in: g, order: 4, m: { color: '#D8F0FF', opacity: 0.55, userData: { rim: 0.5 } } }), q = new T.Quaternion(), e = new T.Euler(); for (let i = 0; i < n; i++) { const a = i * 2.39996, rr = r * 1.15 + 0.005 + (R - r * 1.15 - 0.010) * hsh(i, 1); e.set(hsh(i, 2) * 6, hsh(i, 3) * 6, 0); q.setFromEuler(e); sw.at(i, rr * Math.cos(a), rr * Math.sin(a), 0.006 + (h - 0.012) * ((i + 0.5) / n), 0.75 + 0.5 * hsh(i, 4), q); } sw.done();
+    K.keep(g, 0.001, 0.001, 0.001); return g;
+  };
+  /* a heat lamp's head: spun reflector, glowing bulb; origin at the bulb; .power(0–1) */
+  A.lampHead = (K, o) => {
+    const g = K.group(o); K.lathe([[0.006, 0.050], [0.012, 0.048], [0.020, 0.040], [0.034, 0.018], [0.042, -0.010], [0.0435, -0.010], [0.036, 0.018], [0.022, 0.0415], [0.013, 0.050], [0.006, 0.052]], 'aluminium', { in: g, m: { side: K.T.DoubleSide, color: '#C9CDD2' } }); K.cyl(0.013, 0.030, 'plastic', { in: g, at: [0, 0, 0.049], m: { color: '#2A2F38' } });
+    const b = K.sphere(0.016, 'gloss', { in: g, at: [0, 0, 0.014], m: { color: '#7A1C10', emissive: '#FF4A14', emissiveIntensity: 0 } }), l = K.lamp('#FF8A4A', 0, { in: g, at: [0, 0, -0.02] }), gl = K.glow('#FF7A3A', 0.10, { in: g, at: [0, 0, 0.0], alpha: 0 }); g.power = p => { b.material.emissiveIntensity = 2.4 * p; l.intensity = 0.05 * p; gl.material.opacity = 0.30 * p; return g; }; g.power(0); return g;
+  };
+  /* a steel bar, hot at one end, with its temperatures printed on it: lo at x = 0, hi at x = len. .x(T) */
+  A.meltBar = (K, len, lo, hi, o) => {
+    const g = K.group(o), H = 0.034; K.box([len + 0.02, 0.040, H], 'plastic', { in: g, at: [len / 2, 0.004, H / 2], m: { color: '#3B4654' }, bevel: 0.003 }); K.box([len, 0.026, 0.004], 'steel', { in: g, at: [len / 2, 0.008, H + 0.002], bevel: 0.0006, m: { roughness: 0.22 } });
+    const s = K.screen(len, 0.012, { in: g, at: [len / 2, -0.0105, H + 0.0004], px: 1600, lit: false }); s.paint('s', (x, W1, h) => { const gr = x.createLinearGradient(0, 0, W1, 0); gr.addColorStop(0, '#DCE6F2'); gr.addColorStop(0.5, '#F4D9A0'); gr.addColorStop(1, '#EE8A5E'); x.fillStyle = gr; x.fillRect(0, 0, W1, h); x.fillStyle = INK; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = '700 ' + h * 0.60 + 'px ' + F; for (let T = lo; T <= hi; T += 10) { const u = (T - lo) / (hi - lo) * W1; x.fillRect(u - 1.5, 0, 3, h * (T % 50 ? 0.16 : 0.26)); if (T % 50 === 0) x.fillText(T + '°', clamp(u, 40, W1 - 40), h * 0.62); } });
+    g.top = H + 0.004; g.x = T => (T - lo) / (hi - lo) * len; return g;
+  };
+  A.spoon = (K, o) => { const g = K.group(o); K.lathe([[0, -0.0040], [0.0045, -0.0034], [0.0078, -0.0008], [0.0084, 0.0006], [0.0076, 0], [0.0042, -0.0026], [0, -0.0032]], 'steel', { in: g, m: { side: K.T.DoubleSide } }).scale.set(1.25, 0.85, 1); K.tube([[0.008, 0, 0.0004], [0.03, 0, 0.008], [0.09, 0, 0.020]], 0.0016, 'steel', { in: g }); g.load = A.powder(K, 0.0072, 0.0036, '#F4F3EE', { in: g, at: [0, 0, -0.0012] }); return g; };
 
   /* ---------- what a reaction makes ---------- */
   /* bubbles rising through a liquid. where(i, k) → [x, y] start; o = { z0, r } .step(t, rate 0…1, top) */
