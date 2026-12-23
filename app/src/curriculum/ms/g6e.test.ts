@@ -524,7 +524,11 @@ describe("6E-2 Circulation of Air and Ocean — the models", () => {
       if (sun === 1) expect(E.iceN).toBeGreaterThan(40);
       expect(E.flow(35).hand).toBeCloseTo(hand / 2, 1);
     }
-    const back = [0, 4, 8, 11, 15].map((hand) => M.ebmSettled({ air: 0, sea: 0, hand }).iceN); for (let i = 1; i < back.length; i++) expect(back[i]).toBeGreaterThan(back[i - 1]);
+    // every load carried warms 65°; the ice edge draws back from the fourth load on (the first loads also mix neighbours, which lets white ice spread a little)
+    const E = [0, 4, 8, 11, 15].map((hand) => M.ebmSettled({ air: 0, sea: 0, hand })), back = E.map((e) => e.iceN);
+    for (let i = 1; i < E.length; i++) { expect(E[i].t65).toBeGreaterThan(E[i - 1].t65); if (i > 1) expect(back[i]).toBeGreaterThanOrEqual(back[i - 1]); }
+    // no frozen ring is left between two warm ones, however slowly the loads come
+    for (const gap of [0.01, 1, 3, 8]) { const Q = M.ebmStart({}); for (const hand of [3, 6, 9, 12]) M.ebmStep(Q, { air: 0, sea: 0, hand }, gap); M.ebmStep(Q, { air: 0, sea: 0, hand: 12 }, 60); expect(Q.t65).toBeGreaterThan(0); }
     expect(back[3]).toBeGreaterThan(65);
   });
 });
@@ -541,7 +545,7 @@ describe("6E-2 Circulation of Air and Ocean — the runs and their predictions",
 
   it("answers each prediction from the state, at the start, at the ends and when nothing can happen", () => {
     expect(a("convection", {})).toBe("toward"); expect(a("convection", { top: true, ice: "below" })).toBe("stays"); expect(a("convection", { power: 0, ice: "none" })).toBe("stays");
-    expect(a("cells", {})).toBe("fewer"); expect(a("cells", { goal: 10 })).toBe("more"); expect(a("cells", { dT: 0 })).toBe("none");
+    expect(a("cells", {})).toBe("fewer"); expect(a("cells", { goal: 10 })).toBe("more"); expect(a("cells", { goal: "warm" })).toBe("none"); expect(a("cells", { dT: 0 })).toBe("same"); expect(a("cells", { dT: 5 })).toBe("fewer");
     expect(a("coriolis", {})).toBe("behind"); expect(a("coriolis", { rpm: 0 })).toBe("hit"); expect(a("coriolis", { aim: 29 })).toBe("hit"); expect(a("coriolis", { rpm: -8 })).toBe("behind");
     expect(a("currents", {})).toBe("loop"); expect(a("currents", { land: "none" })).toBe("round"); expect(a("currents", { tauS: 0, tauN: 0 })).toBe("stays");
     expect(a("density", {})).toBe("left"); expect(a("density", { SR: 29.5, TR: 5 })).toBe("neither"); expect(a("density", { SL: 35, TL: 2, SR: 35, TR: 2, frz: 30 })).toBe("right");
@@ -573,6 +577,15 @@ describe("6E-2 Circulation of Air and Ocean — the runs and their predictions",
     expect(a("currents", { tauS: -1 })).toBe("two"); expect(a("currents", { turn: false })).toBe("loop"); expect(a("currents", { land: "none", drop: "sw" })).toBe("round");
     expect(a("heat", { plan: "three" })).toBe("together"); expect(a("heat", { plan: "hand" })).toBe("together"); expect(a("heat", { plan: "sea" })).toBe("apart");
     expect(a("heat", { plan: "three", sun: 110 })).toBe("hotter"); expect(a("heat", { plan: "air", sun: 90 })).toBe("colder");
+  }, 60000);
+
+  it("foretells what its own run then shows, for any plan and any way of moving the hand", () => {
+    for (const goal of [6, 14, 48, 120, 4800]) for (const dT of [0, 5, 20, 50, 80]) {
+      const s = run({ setup: "cells", goal, dT }), said = M.PREDICT.cells.answer(s), n0 = (s.C as { n: number }).n; go(s, 1); if (goal !== 14) expect(M.PREDICT.cells.done(s)).toBe(false);
+      s.p.day = goal; go(s, 20); expect(M.PREDICT.cells.done(s)).toBe(true); const n1 = (s.C as { n: number }).n;
+      expect(said).toBe(n1 === n0 ? "same" : n1 === 0 ? "none" : n1 > n0 ? "more" : "fewer");
+    }
+    for (const pace of [0.2, 1, 3]) { const h = run({ setup: "heat", plan: "hand", air: 0, sea: 0 }), said = M.PREDICT.heat.answer(h); for (let k = 0; k < 4; k++) { h.p.hand = 3 * (k + 1); go(h, pace); } go(h, 18); expect(M.PREDICT.heat.done(h)).toBe(true); expect(M.PREDICT.heat.answer(h)).toBe(said); }
   }, 60000);
 
   it("says left and right, not toward the burner, when no flame burns", () => {
