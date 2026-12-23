@@ -14,6 +14,7 @@ describe("8D-1 Waves on a Rope, a Spring and a Tank — the models", () => {
   const M = engine.InsightLab.models["g8d-waves"] as unknown as {
     ropeNew: (o: object) => Line; ropeStep: (R: Line, dt: number, d: Drive) => void; ropeEnergy: (R: Line) => { E: number; in: number; lost: number; out: number };
     probe: (R: Line, x: number, o?: object) => Probe; clock: (a: Probe, b: Probe) => number | null; shaker: (o: object) => (t: number) => number;
+    topTimes: (t: number[], y: number[], th: number) => number[];
     crests: (y: Float64Array, dx: number) => Pt[]; spacing: (c: Pt[]) => number | null; lineAt: (R: Line, x: number) => number; lineSlope: (R: Line, x: number) => number;
     cordSpeed: (T: number, mu: number) => number; cordPower: (mu: number, A: number, f: number, v: number) => number; steepness: (A: number, f: number, v: number) => { slope: number; over: number };
     springNew: (o?: object) => { along: Line; across: Line; t: number }; springStep: (S: object, dt: number, a?: Drive, b?: Drive) => void; springSpeeds: (o?: object) => { along: number; across: number }; springCoils: (S: object) => Float64Array; squeezes: (S: object) => { X: number }[];
@@ -36,6 +37,15 @@ describe("8D-1 Waves on a Rope, a Spring and a Tank — the models", () => {
     return ((R.out - a) * o.f) / 4;
   };
 
+  it("times the period of the ribbon to 1 % at every frequency, and counts a flat-topped shake once", () => {
+    for (const f of [3, 5, 8, 10]) {
+      const R = M.ropeNew({ T: 2, mu: 0.02 }), s = M.shaker({ A: 0.05, f }), p = M.probe(R, 2, { A: 0.05, every: 0.002, keep: 1200 }) as Probe & { t: number[]; y: number[] };
+      for (let i = 0; i < 300; i++) M.ropeStep(R, 1 / 300, s);
+      const u = M.topTimes(p.t, p.y, 0.015); expect(u.length).toBeGreaterThan(1); expect((u[u.length - 1] - u[u.length - 2]) * f).toBeCloseTo(1, 2);
+    }
+    const t = Array.from({ length: 400 }, (_, i) => i / 200), y = t.map((v) => Math.max(-0.05, Math.min(0.05, 0.09 * Math.sin(2 * Math.PI * 2 * v)))), u = M.topTimes(t, y, 0.015);
+    expect(u.length).toBe(4); expect(u[1] - u[0]).toBeCloseTo(0.5, 2);
+  });
   it("runs a front along the cord at √(T/μ), within 1 %, for every weight, cord, height and shake rate", () => {
     for (const mu of [0.02, 0.005]) for (const T of [2, 8]) for (const A of [0.02, 0.1]) for (const f of [3, 10]) expect(off(race({ T, mu, A, f }), 4 / Math.sqrt(T / mu))).toBeLessThan(0.01);
   });
