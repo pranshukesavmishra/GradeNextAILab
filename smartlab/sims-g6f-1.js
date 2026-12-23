@@ -26,6 +26,8 @@
    ============================================================ */
 (function (L) {
   'use strict';
+  /* the prediction helper lives with the drawing (a3-g6f.js); without a page the lab runs on with nothing asked and nothing veiled */
+  const NOASK = { bar: () => null, state: () => 'off', held: () => false, late: () => false, done: () => false, still: () => false, seen: () => 0, predict: () => ({}), hush: (S, list) => list, plot: (S, g, draw) => draw() }, asks = () => (window.A3 && window.A3.ask) || NOASK;
   const { clamp, TAU, Camera } = L;
   const kit = () => window.KITMS;
   const SIG = 5.670374e-8, YR = 3.15576e7;
@@ -578,7 +580,7 @@
 
   /* ---------- two jars ---------- */
   function drawJars(S, g) {
-    const p = S.p, K0 = kit(), G = window.GL3, X = [-.155, .155], R = .065, H = .24, zl = p.dist, ir = p.irView && !window.A3.ask.held(S) ? { lo: 18, hi: 62, room: 20 } : null;
+    const p = S.p, K0 = kit(), G = window.GL3, X = [-.155, .155], R = .065, H = .24, zl = p.dist, ir = p.irView && !asks().held(S) ? { lo: 18, hi: 62, room: 20 } : null;
     const sc = G.scene(S, 'jars', K => {
       const A = window.A3; K.lab({ w: 1.5, d: .8, room: .8 }); K.box([.60, .24, .012], 'wood', { at: [0, 0, .006], m: { color: '#8A6A4A' } });
       const J = X.map(x => { const q = K.group({ at: [x, 0, .012] }), j = K.jar(R, H, { in: q, t: .003 }); const cd = K.cyl(R * .82, .003, 'matt', { in: q, at: [0, 0, .010], m: { color: '#0E0F12' } }), lid = K.group({ in: q }); K.cyl(R + .008, .010, 'glass', { in: lid, at: [0, 0, H + .001], order: 6, m: { opacity: .22, color: '#CFE8EA' } }); K.cyl(.010, .016, 'glass', { in: lid, at: [0, 0, H + .010], order: 6, m: { opacity: .4 } }); const th = K.thermometer(.17, { in: q, at: [R * .45, .01, .045], dir: [.10, 0, 1] }); const gas = K.cyl(R * .94, H * .94, 'liquid', { in: q, at: [0, 0, .008], bevel: 0, order: 2, m: { opacity: .05, side: K.T.FrontSide } }), pf = K.puffs(18, { in: q, at: [0, 0, .02], spread: R * .5, rise: H * 1.5, size: .035, alpha: .30, life: 2.6, color: '#FF9A5A' }), salt = K.lathe([[R + .0035, .02], [R + .0035, H * .97]], 'ice', { in: q, order: 5, m: { opacity: .16, color: '#FFE9E4' } }); const mol = K.swarm(90, .0024, 'glow', { in: q, seg: 8, cast: false }); return { q, j, cd, lid, th, gas, pf, salt, mol }; });
@@ -660,7 +662,7 @@
       why: S => { const a = budgetEq(Object.assign(budgetOpts(S.p), { co2: 280 })), b = budgetEq(Object.assign(budgetOpts(S.p), { co2: 560 })); return Math.abs(b - a) < .05 ? 'With no heat-trapping air, nothing holds the heat back.' : 'The surface then warmed by ' + (b - a).toFixed(1) + ' °C, until as much left as arrived again. ' + (S.p.wv ? 'Melting ice, left out here, would add to that.' : 'Melting ice and extra water vapour, left out here, would add to that.'); } },
     tyndall: { scene: 'John Tyndall’s bench of 1861: heat rays cross a brass tube of gas', look: 'a cube of hot water on one side, a heat meter on the other',
       q: 'The air is nitrogen and oxygen, with a tiny share of CO₂. Fill the tube with each in turn. Which will stop some of the heat rays?', o: [['N2', 'Nitrogen'], ['O2', 'Oxygen'], ['CO2', 'CO₂'], ['none', 'None of them']], answer: S => { const v = ['N2', 'O2', 'CO2'].map(k => [k, stops(S.p, k)]).sort((a, b) => b[1] - a[1])[0]; return v[1] > .05 ? v[0] : 'none'; }, about: S => S.p.win,
-      task: 'put nitrogen, oxygen and CO₂ in the tube, one after another', see: (S, m) => { const k = S.p.gas; if (['N2', 'O2', 'CO2'].includes(k) && window.A3.ask.still(S, m, k)) window.A3.ask.seen(m, k); const n = (m.v || []).length; return n >= 3 || n + ' of 3 gases tried. ' + GASES[k].name.replace(/^./, c => c.toUpperCase()) + ' stops ' + (S.tube.frac * 100).toFixed(1) + ' % of the heat'; },
+      task: 'put nitrogen, oxygen and CO₂ in the tube, one after another', see: (S, m) => { const k = S.p.gas; if (['N2', 'O2', 'CO2'].includes(k) && asks().still(S, m, k)) asks().seen(m, k); const n = (m.v || []).length; return n >= 3 || n + ' of 3 gases tried. ' + GASES[k].name.replace(/^./, c => c.toUpperCase()) + ' stops ' + (S.tube.frac * 100).toFixed(1) + ' % of the heat'; },
       why: S => stops(S.p, 'CO2') > .05 ? 'Nitrogen and oxygen, 99 % of the air, let the heat straight through. Even a little CO₂ stops some.' : 'Something else in the way stops the heat before the gas can: look at the windows of the tube.' },
     jars: { scene: S => 'Two jars ' + ({ sun: 'in full sunlight', lamp: 'under one lamp', off: 'with the lamp off' })[S.p.src2] + ', a thermometer in each', look: 'a favourite classroom demonstration: does it show what people say it shows?',
       q: S => { const a = sideA(S.p), b = sideB(S.p); return 'Jar A holds ' + jarSay(a.gas, a.lid) + '. Jar B holds ' + jarSay(b.gas, b.lid) + (a.wall === b.wall ? '.' : ', and its walls let heat rays out.') + ' After 20 minutes, which has warmed more?'; }, o: [['a', 'Jar A, by a lot'], ['b', 'Jar B, by a lot'], ['same', 'Nearly the same']], answer: S => { const [a, b] = jar20(S.p), hi = Math.max(a, b); return hi < .3 || Math.abs(a - b) < .3 * hi ? 'same' : a > b ? 'a' : 'b'; }, about: S => [S.p.src2, S.p.wallA].join(),
@@ -681,7 +683,7 @@
       task: S => 'let the ring run along the ruler ' + (fades(S.p) ? 'past 100 years' : 'until the change is biggest'), see: S => S.tk >= (fades(S.p) ? 100 : Math.min(9000, kickOf(S.p).peakT * 1.02)) || 'After ' + ago(S.tk) + ': ' + sg(kickAt(S.kick, S.tk)[1], 2) + ' °C',
       why: S => { const R = kickOf(S.p), pk = 'It was biggest after ' + ago(R.peakT) + ': ' + sg(R.peak, 2) + ' °C. '; return pk + (fades(S.p) ? 'After 100 years ' + Math.round(left100(S.p) * 100) + ' % of that is left. ' : '') + ({ volcano: 'The droplets fall out of the air in about two years.', pulse: 'CO₂ stays in the air for centuries, so the warmth stays too.', steady: 'The warmth outlasts the burning by centuries.', sun: 'The Sun’s swing is small and soon turns back.', orbit: 'So slow a change gives even the deep ocean time to follow.' })[S.p.kick]; } }
   };
-  function drawStage(S, g) { window.A3.ask.stage(S, g, ASK, () => DRAW[S.p.setup](S, g)); }
+  function drawStage(S, g) { asks().stage(S, g, ASK, () => DRAW[S.p.setup](S, g)); }
   const interpT = (K, y) => lerpT(K, y);
   function respTime(o, T) { const lam = -(fluxes(o, T + 0.5).N - fluxes(o, T - 0.5).N); return heatCap(o.mix) / Math.max(0.05, lam) / YR; }
   const ago = t => t < 1 ? Math.round(t * 12) + ' months' : t < 100 ? t.toFixed(t < 10 ? 1 : 0) + ' years' : Math.round(t).toLocaleString('en-US') + ' years';
@@ -776,7 +778,7 @@
       P.clip(() => {
         P.hline(0, 'rgba(201,212,234,.35)');
         const pts = rows.filter(r => r.y >= 1850).map(r => [r.y, R.T[r.y - 1750]]);
-        if (!window.A3.ask.late(S)) P.line(pts, 'rgba(255,138,128,.25)', 1.5); P.line(pts.filter(q => q[0] <= S.year), '#FF8A80', 2.4);
+        if (!asks().late(S)) P.line(pts, 'rgba(255,138,128,.25)', 1.5); P.line(pts.filter(q => q[0] <= S.year), '#FF8A80', 2.4);
         HADCRUT.forEach(([y, v]) => P.dot(y, v, 4, '#FFD66B', '#0B0F18'));
         P.vline(S.year, 'rgba(255,255,255,.4)', [3, 3]);
       });
@@ -786,7 +788,7 @@
     const Kk = K.plotKey(g, items), t1 = p.kick === 'orbit' ? 5 : 4, pts = R.pts.filter(q => q[0] >= 0.03), ys = pts.flatMap(q => [q[1], q[2]]), lo = Math.min(0, ...ys), hi = Math.max(0.05, ...ys);
     const lab = v => ({ '-1': '0.1', 0: '1', 1: '10', 2: '100', 3: '1k', 4: '10k', 5: '100k' })[Math.round(v)] || '';
     const P = g.Plot({ xmin: -1.5, xmax: t1, ymin: lo - (hi - lo) * 0.08, ymax: hi + (hi - lo) * 0.12, pad: { t: Kk.t }, xlabel: 'years after the push', ylabel: '°C', xticks: [-1, 0, 1, 2, 3, 4, 5].filter(v => v <= t1), xfmt: lab, yfmt: v => v.toFixed(Math.abs(hi - lo) < 0.2 ? 2 : 1) }).frame();
-    P.clip(() => { P.hline(0, 'rgba(201,212,234,.35)'); const lg = q => [Math.log10(q[0]), q[1]]; P.line(pts.filter(q => q[0] <= S.tk).map(q => [Math.log10(q[0]), q[2]]), '#8FB4FF', 2); if (!window.A3.ask.late(S)) P.line(pts.map(lg), 'rgba(255,138,92,.3)', 1.4); P.line(pts.filter(q => q[0] <= S.tk).map(lg), '#FF8A5C', 2.5); P.vline(S.logt, 'rgba(255,255,255,.4)', [3, 3]); });
+    P.clip(() => { P.hline(0, 'rgba(201,212,234,.35)'); const lg = q => [Math.log10(q[0]), q[1]]; P.line(pts.filter(q => q[0] <= S.tk).map(q => [Math.log10(q[0]), q[2]]), '#8FB4FF', 2); if (!asks().late(S)) P.line(pts.map(lg), 'rgba(255,138,92,.3)', 1.4); P.line(pts.filter(q => q[0] <= S.tk).map(lg), '#FF8A5C', 2.5); P.vline(S.logt, 'rgba(255,255,255,.4)', [3, 3]); });
     Kk.draw(P);
   }
   const JARBAR = {};
@@ -954,7 +956,7 @@
   /* ============================================================
      DRAGGING
      ============================================================ */
-  function onPointer(S, x, y, down, type) { if (type === 'pointerdown' && window.A3 && window.A3.ask.hit(S, x, y)) return true; return false; }
+  function onPointer(S, x, y, down, type) { if (type === 'pointerdown' && window.A3 && asks().hit(S, x, y)) return true; return false; }
   function along(S, e, A, B, a, b) { const G = window.GL3, P = G.at(S, A), Q = G.at(S, B), dx = Q.x - P.x, dy = Q.y - P.y; return clamp(a + (b - a) * ((e.x - P.x) * dx + (e.y - P.y) * dy) / (dx * dx + dy * dy || 1), Math.min(a, b), Math.max(a, b)); }
   function onDrag(S, e) {
     const p = S.p, q = S._pole, r = S._rail;
@@ -978,7 +980,7 @@
     causes: 'Many things push on the climate at once. A model lets you switch each one off and see what would have happened. The match with the measurements tells you which ones mattered.',
     timescales: 'Some pushes are short: volcanic haze falls out in two years. Some are long: CO₂ stays in the air for centuries. The longer a push lasts, the deeper its warmth gets into the ocean.'
   };
-  const held = S => window.A3.ask.held(S), hush = (S, list) => window.A3.ask.hush(S, list), idea = S => ['ask', 'run'].includes(window.A3.ask.state(S)) ? 'First predict and test. The idea appears here with your result.' : PLAIN[S.p.setup];      // the numbers appear with the prediction, the explanation with the result
+  const held = S => asks().held(S), hush = (S, list) => asks().hush(S, list), idea = S => ['ask', 'run'].includes(asks().state(S)) ? 'First predict and test. The idea appears here with your result.' : PLAIN[S.p.setup];      // the numbers appear with the prediction, the explanation with the result
   const R_ = true, PACE = (opts) => ({ key: 'pace', type: 'select', label: 'Time-lapse', restructure: false, options: opts });
   L.register({
     id: 'g6f-energy-balance',
@@ -996,7 +998,7 @@
       'Put gases in <b>Tyndall’s tube</b> of 1859 and find which ones stop heat. Test the classroom <b>jar demonstration</b> against Wood’s experiment of 1909. ' +
       'Melt ice and add water vapour on a planet in latitude bands to see <b>feedbacks</b> — and tip it into a snowball. Then run the world from 1850 with every recorded cause, human and natural, and switch them off one at a time. Last, follow an eruption, the Sun’s cycle and a pulse of CO₂ for ten thousand years.',
 
-    predict: window.A3 ? window.A3.ask.predict(ASK) : {}, plain: idea,
+    predict: asks().predict(ASK), plain: idea,
     params: Object.assign({}, BASE, ENTER.budget),
     presets: [
       { name: 'Today’s planet before industry', params: preset({}) },
@@ -1106,9 +1108,9 @@
     setup, step, drawStage, onPointer, onDrag,
     plots: [
       { title: S => ({ budget: 'The surface warming to its balance', tyndall: 'The cube’s radiation, and what the gas takes', jars: 'The two jars, minute by minute', feedback: 'Temperature from the equator to the pole', causes: 'The model against the thermometers', timescales: 'After the push, on a clock of powers of ten' })[S.p.setup],
-        draw: (S, g) => window.A3.ask.plot(S, g, () => plot1(S, g)) },
+        draw: (S, g) => asks().plot(S, g, () => plot1(S, g)) },
       { title: S => ({ budget: 'In and out against temperature: they cross at the balance', tyndall: S.p.land2 === 'gwp' ? 'How long each gas stays, and how much it warms' : 'Every gas, from a trace to a full tube', jars: 'What decides the jar’s warming', feedback: 'Turn the Sun down, then up: two climates for one Sun', causes: 'What caused the warming of 2010–2019', timescales: 'How long, and how big: changes in the record' })[S.p.setup],
-        draw: (S, g) => window.A3.ask.plot(S, g, () => plot2(S, g), true) }
+        draw: (S, g) => asks().plot(S, g, () => plot2(S, g), true) }
     ],
     readouts: S => hush(S, readouts(S)), equation: S => held(S) ? 'predict first' : equation(S), eqNote: S => held(S) ? '' : EQ_NOTE(S),
 

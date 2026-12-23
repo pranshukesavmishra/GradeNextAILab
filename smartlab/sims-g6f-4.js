@@ -15,6 +15,8 @@
    ============================================================ */
 (function (L) {
   'use strict';
+  /* the prediction helper lives with the drawing (a3-g6f.js); without a page the lab runs on with nothing asked and nothing veiled */
+  const NOASK = { bar: () => null, state: () => 'off', held: () => false, late: () => false, done: () => false, still: () => false, seen: () => 0, predict: () => ({}), hush: (S, list) => list, plot: (S, g, draw) => draw() }, asks = () => (window.A3 && window.A3.ask) || NOASK;
   const TAU = Math.PI * 2, PI = Math.PI, clamp = (v, a, b) => v < a ? a : v > b ? b : v, lerp = (a, b, t) => a + (b - a) * t;
   const h01 = (a, b, c) => { let t = (Math.imul(a | 0, 374761393) + Math.imul(b | 0, 668265263) + Math.imul(c | 0, 1974634637)) | 0; t = Math.imul(t ^ t >>> 13, 1274126177); t ^= t >>> 16; t = Math.imul(t, 2246822519); return ((t ^ t >>> 13) >>> 0) / 4294967296; };
   const gau = (a, b, c) => Math.sqrt(-2 * Math.log(1e-9 + (1 - 1e-9) * h01(a, b, c))) * Math.cos(TAU * h01(a, b, (c | 0) + 7919));
@@ -175,7 +177,7 @@
   /* ---------- the hot street ---------- */
   const HX = i => [-1.35 + (i % 4) * .90, i < 4 ? .78 : -.78], TREE_P = (() => { const a = []; for (let i = 0; i < 40; i++) { const side = i % 2 ? 1 : -1, k = Math.floor(i / 2), x = -1.80 + [0, 10, 5, 15, 2, 12, 7, 17, 4, 14, 9, 19, 1, 11, 6, 16, 3, 13, 8, 18][k] * .19; a.push([x, side * .335, .02, .36 + .06 * h01(i, 1, 4)]); } return a; })();
   function drawStreet(S, g) {
-    const p = S.p, K0 = kit(), G = window.GL3, J = judge(jO(p), sO(p)), r = J.r, ir = p.view === 'ir' && !window.A3.ask.held(S) ? { lo: 30, hi: 72, room: 38 } : null, A = window.A3;
+    const p = S.p, K0 = kit(), G = window.GL3, J = judge(jO(p), sO(p)), r = J.r, ir = p.view === 'ir' && !asks().held(S) ? { lo: 30, hi: 72, room: 38 } : null, A = window.A3;
     const sc = G.scene(S, 'street' + p.road, K => {
       const F = A.f6; K.sky({ elevation: 62, azimuth: 205, clouds: .05, haze: .7 }); const grd = K.box([4.1, 2.5, .10], 'matt', { at: [0, 0, -.055], bevel: .01, m: { color: '#9DAA6E' } }); const gt = K.terrain(4.08, 2.48, 90, 60, (u, v) => .002 * F.fbm(u * 40, v * 30), (u, v) => { const n = F.fbm(u * 60, v * 40); return n > .5 ? '#9CAB62' : '#8A9A54'; }, { at: [0, 0, -.004] }); grd.userData.temp = 40; const rd = K.box([4.1, .50, .012], 'matt', { at: [0, 0, .002], bevel: 0, m: { color: p.road === 'pale' ? '#B9B6AC' : '#33363B', roughness: .95, bumpMap: K.tex.grainBump(), bumpScale: 1 } }), wk = [-1, 1].map(s => K.box([4.1, .17, .022], 'matt', { at: [0, s * .335, .005], bevel: .003, m: { color: '#C9C6BC' } })); for (let i = 0; i < 14; i++) K.box([.14, .016, .002], 'matt', { at: [-1.9 + i * .29, 0, .009], bevel: 0, m: { color: '#F4F2E8' } });
       const H = []; for (let i = 0; i < 8; i++) { const [x, y] = HX(i), q = A.house(K, { at: [x, y, 0], rot: [0, 0, i < 4 ? 0 : PI], w: .62, d: .50, h: .30, flat: true, colour: ['#E6D5BC', '#D8C2A6', '#DDE0DC', '#E9DFCF'][i % 4] }); H.push(q); } const tr = A.streetTrees(K, TREE_P); const car = (x, y, c, d) => { const q = K.group({ at: [x, y, .012], rot: [0, 0, d] }); K.box([.27, .12, .045], 'gloss', { in: q, at: [0, 0, .042], m: { color: c }, bevel: .016 }); K.box([.15, .105, .042], 'gloss', { in: q, at: [-.012, 0, .082], m: { color: '#1F2A36' }, bevel: .014 }); [[-.085, -.055], [.085, -.055], [-.085, .055], [.085, .055]].forEach(w => K.cyl(.024, .016, 'rubber', { in: q, at: [w[0], w[1] - .008, .024], dir: [0, 1, 0] })); q.userData.temp = 58; return q; }; car(-1.2, -.14, '#B8322C', 0); car(.45, .14, '#2F5E9E', PI); car(1.45, -.14, '#E9E6DC', 0);
@@ -224,7 +226,7 @@
 
   const DRAW = { monitor: drawMonitor, mitadapt: drawTown, define: drawStreet, compare: drawIsland, values: drawValues };
   /* predict, test, find: the engine asks above the stage; the answer is worked out from the settings, never written in */
-  const still = (S, m, v) => window.A3.ask.still(S, m, v);
+  const still = (S, m, v) => asks().still(S, m, v);
   const NAMEK = { stack: 'the chimney monitor', air: 'the air tower', temp: 'the thermometers', sea: 'the tide gauges' };
   const seaPace = p => { const R = town(tO(p)).rows; return { now: (R[10].slr - R[0].slr) * 100, end: (R[100].slr - R[90].slr) * 100 }; };      // mm a year
   const FSB = {}, feasible = p => {                     // can one measure alone meet the rules? can any mix?
@@ -241,18 +243,18 @@
       why: S => { const v = seaPace(S.p), a = town(tO(S.p)).rows[100], b = town(Object.assign(tO(S.p), { cut: !S.p.cut })).rows[100]; return 'Now ' + v.now.toFixed(1) + ' mm a year, then ' + v.end.toFixed(1) + '. By 2125 the sea is ' + (a.slr * 100).toFixed(0) + ' cm higher; ' + (S.p.cut ? 'with no cut it would be ' : 'with emissions cut to zero it would be ') + (b.slr * 100).toFixed(0) + ' cm. The deep ocean goes on warming for centuries.'; } },
     define: { scene: 'A hot street, and a list of what a good answer must do', look: 'criteria: what it must do · constraints: what it may not go beyond',
       q: S => { const p = S.p; return 'The council wants street air of ' + p.goal + ' °C or less and ' + Math.round(p.gshade * 100) + ' % of the road in shade, for at most $' + thou(p.budget) + ',000 and ' + thou(p.wlim) + ' L of water a day. Can one measure alone do it?'; }, o: [['one', 'Yes, one is enough'], ['mix', 'No, it takes a mix'], ['never', 'No, not even a mix']], answer: S => { const f = feasible(S.p); return f.one ? 'one' : f.mix ? 'mix' : 'never'; },
-      task: S => 'try white roofs alone, trees alone and a pale road alone' + (feasible(S.p).mix || feasible(S.p).one ? ', then build a street with four ticks' : ''), see: (S, m) => { const p = S.p, J = judge(jO(p), sO(p)), a = [p.white >= 4, p.trees >= 8, p.road === 'pale'], n1 = a.filter(Boolean).length; if (still(S, m, [p.white, p.trees, p.road].join()) && n1 === 1 && (p.white > 0) + (p.trees > 0) + (p.road === 'pale') === 1) window.A3.ask.seen(m, a.indexOf(true)); const n = (m.v || []).length, f = feasible(p); return n >= 3 && (J.pass || !(f.one || f.mix)) || (n < 3 ? n + ' of 3 tried alone. ' : 'Now the best mix. ') + J.r.air.toFixed(1) + ' °C, ' + J.C.filter(c => c.ok).length + ' of 4 ticks'; },
+      task: S => 'try white roofs alone, trees alone and a pale road alone' + (feasible(S.p).mix || feasible(S.p).one ? ', then build a street with four ticks' : ''), see: (S, m) => { const p = S.p, J = judge(jO(p), sO(p)), a = [p.white >= 4, p.trees >= 8, p.road === 'pale'], n1 = a.filter(Boolean).length; if (still(S, m, [p.white, p.trees, p.road].join()) && n1 === 1 && (p.white > 0) + (p.trees > 0) + (p.road === 'pale') === 1) asks().seen(m, a.indexOf(true)); const n = (m.v || []).length, f = feasible(p); return n >= 3 && (J.pass || !(f.one || f.mix)) || (n < 3 ? n + ' of 3 tried alone. ' : 'Now the best mix. ') + J.r.air.toFixed(1) + ' °C, ' + J.C.filter(c => c.ok).length + ' of 4 ticks'; },
       why: S => { const f = feasible(S.p), q = f.one || f.mix; return q ? (f.one ? 'One street that passes: ' : 'Only together can they pass. One street that does: ') + [q[0] ? q[0] + ' white roofs' : '', q[1] ? q[1] + ' trees' : '', q[2] === 'pale' ? 'a pale road' : ''].filter(Boolean).join(', ') + '.' : 'No street within these limits passes. An engineer would go back and ask which rule can give way.'; } },
     compare: { scene: 'A small island, and the power plan you are testing', look: 'the wind, the Sun and the lights over two weeks',
       q: 'Judge the island’s power plans by CO₂, cost, dark hours and land. Is one plan best, whatever counts most?', o: [['cheap', 'Yes, the cheapest'], ['clean', 'Yes, the cleanest'], ['no', 'No, it depends']], answer: () => { const W = Object.keys(CRIT).filter(k => k !== 'dark').map(k => winner(onlyW(k))); return new Set(W).size > 1 ? 'no' : W[0] === 'pure' ? 'clean' : 'cheap'; },
-      task: 'keep your plan, change what counts three times, and watch the score', see: (S, m) => { const p = S.p, k = [p.wco2, p.wcost, p.wdark, p.wland].join(), w = W4(p); if (still(S, m, k)) window.A3.ask.seen(m, k); const n = Math.max(0, (m.v || []).length - 1); return n >= 3 || n + ' of 3 changes. Your plan scores ' + total(island(iO(p)), w).toFixed(1) + ' out of 10'; },
+      task: 'keep your plan, change what counts three times, and watch the score', see: (S, m) => { const p = S.p, k = [p.wco2, p.wcost, p.wdark, p.wland].join(), w = W4(p); if (still(S, m, k)) asks().seen(m, k); const n = Math.max(0, (m.v || []).length - 1); return n >= 3 || n + ' of 3 changes. Your plan scores ' + total(island(iO(p)), w).toFixed(1) + ' out of 10'; },
       why: () => 'If only CO₂ counts, the winner is “' + PLANS[winner(onlyW('co2'))].name + '”. If only cost counts, it is “' + PLANS[winner(onlyW('cost'))].name + '”. If only land counts, “' + PLANS[winner(onlyW('land'))].name + '”.' },
     values: { scene: 'Eight claims on the council table', look: 'one tray for claims a test can settle, one for claims people must weigh',
       q: 'Someone says: “Two turbines cut the island’s diesel by more than half.” How could we settle this?', o: [['vote', 'By a vote'], ['test', 'By a test'], ['no', 'It cannot be settled']], answer: () => CARDS[2].test ? 'test' : 'vote',
       task: 'drag the eight cards into the two trays', see: S => { const d = CK.filter(i => S.p['k' + i] !== 'none').length, ok = CK.filter(i => S.p['k' + i] === (CARDS[i].test ? 'test' : 'value')).length; return d >= 8 || (S.drag && CARDS[S.drag.i] ? 'Claim ' + (+S.drag.i + 1) + ': “' + CARDS[S.drag.i].t + '”' : '') || d + ' of 8 cards sorted, ' + ok + ' placed well'; },
       why: () => 'The lab ran it: ' + CARDS[2].run() + '. A vote can choose what to do. It cannot change how much diesel is burned.' }
   };
-  function drawStage(S, g) { whole(S); window.A3.ask.stage(S, g, ASK, () => DRAW[S.p.setup](S, g)); }
+  function drawStage(S, g) { whole(S); asks().stage(S, g, ASK, () => DRAW[S.p.setup](S, g)); }
   function along(S, e, A, B, a, b) { const G = window.GL3, P = G.at(S, A), Q = G.at(S, B), dx = Q.x - P.x, dy = Q.y - P.y; return clamp(a + (b - a) * ((e.x - P.x) * dx + (e.y - P.y) * dy) / (dx * dx + dy * dy || 1), Math.min(a, b), Math.max(a, b)); }
   function onDrag(S, e) {
     const p = S.p, r = S._rail, q = S._pole; if (['my', 'trees', 'hr'].includes(e.id) && r) p[e.id] = Math.round(along(S, e, r[0], r[1], r[2], r[3])); if (e.id === 'wall' && q) p.wall = Math.round(along(S, e, q[0], q[1], q[2], q[3]) * 10) / 10;
@@ -316,14 +318,14 @@
     compare: 'Each plan gets marks for CO₂, cost, dark hours and land. How much each mark counts is a choice people make. Change the choice, and another plan can win.',
     values: 'If you can say what you would measure, and what result would prove a claim wrong, a test can settle it. If a claim says what is fair, good or beautiful, people have to weigh it together.'
   };
-  const held = S => window.A3.ask.held(S), hush = (S, list) => window.A3.ask.hush(S, list), idea = S => ['ask', 'run'].includes(window.A3.ask.state(S)) ? 'First predict and test. The idea appears here with your result.' : PLAIN[S.p.setup];      // the numbers appear with the prediction, the explanation with the result
+  const held = S => asks().held(S), hush = (S, list) => asks().hush(S, list), idea = S => ['ask', 'run'].includes(asks().state(S)) ? 'First predict and test. The idea appears here with your result.' : PLAIN[S.p.setup];      // the numbers appear with the prediction, the explanation with the result
   const is = (...k) => S => k.includes(S.p.setup), W5 = { min: 0, max: 5, step: 1, unit: '×', fmt: f0 };
   L.register({
     id: 'g6f-mitigation', grade: 6, unit: '6F', topics: ['F6'], subject: 'earth', chapter: 'Global Warming and Human Impact',
     name: 'The Mitigation Studio — Choosing What to Do', exams: ['NGSS MS-ESS3-3', 'NGSS MS-ETS1-1', 'NGSS MS-ETS1-2', 'CAST'], weight: 'Core model', is3D: true, autoplay: true,
     stageHint: S => 'Drag to look around · pull the gold ring: ' + ({ monitor: 'the year', mitadapt: 'the top of the wall', define: 'the number of trees', compare: 'the hour', values: 'a card' })[S.p.setup],
     lede: 'Knowing the climate is changing is science. Deciding <b>what to do</b> is engineering, and something more. Watch four instruments wait years before they can say a plan is working. Hold back a hundred years of storms with a wall. Cool a hot street to rules you write yourself. Build an island’s power and see the winner change with what people care about. Then sort eight claims: which could a test settle?',
-    predict: window.A3 ? window.A3.ask.predict(ASK) : {}, plain: idea,
+    predict: asks().predict(ASK), plain: idea,
     params: Object.assign({}, BASE, ENTER.monitor),
     presets: [
       { name: 'The cut begins: 2030', params: preset({}) },
@@ -359,8 +361,8 @@
     setup, step, drawStage, onDrag, bloom: false,
     onPointer(S, x, y, down, type) { if (type === 'pointerdown' && window.KITMS) window.KITMS.chipHit(S, x, y); },
     plots: [
-      { title: S => ({ monitor: 'Two futures', mitadapt: 'Every storm against the wall', define: 'What trees and roofs do', compare: 'Two weeks of power', values: 'Your two trays' })[S.p.setup], draw(S, g) { window.A3.ask.plot(S, g, () => plot1(S, g)); } },
-      { title: S => ({ monitor: 'How long each instrument needs', mitadapt: 'How high is high enough?', define: 'Every design you could buy', compare: 'All the plans, scored your way', values: 'A test, run' })[S.p.setup], draw(S, g) { window.A3.ask.plot(S, g, () => plot2(S, g), true); } }
+      { title: S => ({ monitor: 'Two futures', mitadapt: 'Every storm against the wall', define: 'What trees and roofs do', compare: 'Two weeks of power', values: 'Your two trays' })[S.p.setup], draw(S, g) { asks().plot(S, g, () => plot1(S, g)); } },
+      { title: S => ({ monitor: 'How long each instrument needs', mitadapt: 'How high is high enough?', define: 'Every design you could buy', compare: 'All the plans, scored your way', values: 'A test, run' })[S.p.setup], draw(S, g) { asks().plot(S, g, () => plot2(S, g), true); } }
     ],
     readouts: S => hush(S, readouts(S)), equation: S => held(S) ? 'predict first' : equation(S), eqNote: S => held(S) ? '' : EQ_NOTE[S.p.setup],
     problems: [

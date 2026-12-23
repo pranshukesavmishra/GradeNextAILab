@@ -14,6 +14,8 @@
    ============================================================ */
 (function (L) {
   'use strict';
+  /* the prediction helper lives with the drawing (a3-g6f.js); without a page the lab runs on with nothing asked and nothing veiled */
+  const NOASK = { bar: () => null, state: () => 'off', held: () => false, late: () => false, done: () => false, still: () => false, seen: () => 0, predict: () => ({}), hush: (S, list) => list, plot: (S, g, draw) => draw() }, asks = () => (window.A3 && window.A3.ask) || NOASK;
   const TAU = Math.PI * 2, PI = Math.PI, clamp = (v, a, b) => v < a ? a : v > b ? b : v, lerp = (a, b, t) => a + (b - a) * t;
   const h01 = (a, b, c) => { let t = (Math.imul(a | 0, 374761393) + Math.imul(b | 0, 668265263) + Math.imul(c | 0, 1974634637)) | 0; t = Math.imul(t ^ t >>> 13, 1274126177); t ^= t >>> 16; t = Math.imul(t, 2246822519); return ((t ^ t >>> 13) >>> 0) / 4294967296; };
   const gau = (a, b, c) => Math.sqrt(-2 * Math.log(1e-9 + (1 - 1e-9) * h01(a, b, c))) * Math.cos(TAU * h01(a, b, (c | 0) + 7919));
@@ -211,7 +213,7 @@
       };
     }, { focus: [0, 0, .3], radius: 2.4, env: .5, frame: [[-VW.w / 2, -1.36, -.34], [VW.w / 2, .7, 1.80]], view: { theta: -PI / 2 + .02, phi: .30 } });
     G.draw(g, S, sc, { bg: '#86A9C6' }); const rz = -.30 + .13, ry = -1.36 - .06; S._rail = [[-1.55, ry, rz], [1.55, ry, rz], 0, 364, 'day']; G.handle(g, S, [(p.day / 365 - .5) * 3.1, ry, rz], 'day');
-    const sw0 = B0.apr, dAug = (R.aug / B0.aug - 1) * 100; G.labels(g, S, [{ at: [chX(-1.2) + .02, -1.24, .02], text: hot && !window.A3.ask.held(S) ? 'trout gasping' : 'trout', sub: D.Tw.toFixed(1) + ' °C water', side: 'r', colour: hot ? '#FF9F86' : '#E7EDFB' }, { at: [-1.0, .75, 1.0], text: 'snow on the slopes', sub: thou(D.swe) + ' mm of water', side: 't' }, { at: [.98, -.86, .30], text: 'farm', sub: 'takes ' + Math.round(p.take * 100) + ' % of its wish', side: 'r' }], hdr(g));
+    const sw0 = B0.apr, dAug = (R.aug / B0.aug - 1) * 100; G.labels(g, S, [{ at: [chX(-1.2) + .02, -1.24, .02], text: hot && !asks().held(S) ? 'trout gasping' : 'trout', sub: D.Tw.toFixed(1) + ' °C water', side: 'r', colour: hot ? '#FF9F86' : '#E7EDFB' }, { at: [-1.0, .75, 1.0], text: 'snow on the slopes', sub: thou(D.swe) + ' mm of water', side: 't' }, { at: [.98, -.86, .30], text: 'farm', sub: 'takes ' + Math.round(p.take * 100) + ' % of its wish', side: 'r' }], hdr(g));
     K0.header(g, p.w < .05 && p.rainK > .99 && p.rainK < 1.01 ? dateOf(p.day) + ': the snow is a tank that fills all winter and pours all spring' : 'The same mountain, ' + sgn(p.w, 1) + ' °C' + (Math.abs(p.rainK - 1) < .01 ? ' and the same rain' : ' and ' + sgn((p.rainK - 1) * 100, 0) + ' % rain') + ': April snow ' + sgn((R.apr / sw0 - 1) * 100, 0) + ' %, August river ' + sgn(dAug, 0) + ' %', 'half the year’s water has passed by ' + dateOf(R.half) + ' (it was ' + dateOf(B0.half) + ') · ' + R.hot + ' days too warm for trout (it was ' + B0.hot + ') · turn the day on the rail');
   }
 
@@ -320,7 +322,7 @@
 
   const DRAW = { habitat: drawHabitat, resources: drawRiver, growth: drawGrowth, timing: drawTiming, ranges: drawRanges, lizard: drawLizard, coral: drawCoral };
   /* predict, test, find: the engine asks above the stage; the answer is worked out from the settings, never written in */
-  const still = (S, m, v) => window.A3.ask.still(S, m, v), pc = (a, b) => (a / b - 1) * 100;
+  const still = (S, m, v) => asks().still(S, m, v), pc = (a, b) => (a / b - 1) * 100;
   const mEnd = p => { const R = mountain(mOpt(p)); return { a: R[0].N.map(Math.round), b: R[150].N.map(Math.round), up: R[150].line - R[0].line }; };
   const augOf = (p, w) => river(Object.assign(rOpt(p), { w })).aug, chicksAt = (p, w) => spring(Object.assign(sOpt(p), { w })), huntAt = (p, w) => lizardDay({ w, shade: p.lshade }), leftAt = p => { const R = chase(cOpt(p)).rows; return R[100].tot / R[0].tot; }, minAlg = p => Math.min(...reef(fOpt(p)).rows.map(r => r.alg));
   const TASKW = 2, HOTW = 4;                             // °C: how far the river, the spring and the desert are warmed in their tests
@@ -348,14 +350,14 @@
       why: S => 'After 100 years ' + Math.round(leftAt(S.p) * 100) + ' % were left. ' + (leftAt(S.p) > .7 ? 'They found a way through and moved as fast as the climate.' : S.p.who === 'oak' ? 'Trees stand still. Their acorns travel less than a kilometre a year.' : S.p.link === 'none' ? 'The climate crossed the cities. Most of the ' + RUN[S.p.who].many + ' could not.' : 'Even with a way through, they spread more slowly than the climate moves.') },
     lizard: { scene: 'One day in the desert, from dawn to dusk', look: 'the ring turns the hours · copper lizards with thermometers inside show how hot a still body gets',
       q: S => 'A lizard can hunt only while its body is between 32 and 37 °C. If the desert warms by ' + HOTW + ' °C, how long can it hunt each day?', o: [['more', 'Longer'], ['same', 'About as long'], ['less', 'Less long']], answer: S => { const d = pc(huntAt(S.p, HOTW).act, Math.max(.1, huntAt(S.p, 0).act)); return d < -8 ? 'less' : d > 8 ? 'more' : 'same'; }, about: S => String(S.p.lshade),
-      task: 'set “Warmer by” to ' + HOTW + ' °C, then look at morning, midday and evening', see: (S, m) => { const p = S.p; if (Math.abs(p.lw - HOTW) > .3) return 'Warmer by ' + p.lw.toFixed(1) + ' °C. Set it to ' + HOTW + ' °C'; const k = p.hour < 10.5 ? 0 : p.hour < 15.5 ? 1 : 2; if (still(S, m, Math.round(p.hour * 2))) window.A3.ask.seen(m, k); const n = (m.v || []).length, N = whereAt(p.hour, p.lw, p.lshade); return n >= 3 || n + ' of 3 times of day. ' + clock(p.hour) + ': ' + ({ basks: 'basking', shuttles: 'between sun and shade', cold: 'too cold, in its burrow', hot: 'too hot, in its burrow' })[N.why]; },
+      task: 'set “Warmer by” to ' + HOTW + ' °C, then look at morning, midday and evening', see: (S, m) => { const p = S.p; if (Math.abs(p.lw - HOTW) > .3) return 'Warmer by ' + p.lw.toFixed(1) + ' °C. Set it to ' + HOTW + ' °C'; const k = p.hour < 10.5 ? 0 : p.hour < 15.5 ? 1 : 2; if (still(S, m, Math.round(p.hour * 2))) asks().seen(m, k); const n = (m.v || []).length, N = whereAt(p.hour, p.lw, p.lshade); return n >= 3 || n + ' of 3 times of day. ' + clock(p.hour) + ': ' + ({ basks: 'basking', shuttles: 'between sun and shade', cold: 'too cold, in its burrow', hot: 'too hot, in its burrow' })[N.why]; },
       why: S => huntAt(S.p, HOTW).act.toFixed(1) + ' hours a day, where it was ' + huntAt(S.p, 0).act.toFixed(1) + '. At midday even the shade is too hot, so it hides, and a hiding lizard does not eat.' },
     coral: { scene: S => 'A reef of ' + CORALS[S.p.kind].name + ' coral', look: 'the strip under the reef runs through one year',
       q: S => { const p = S.p; return 'The sea is ' + (p.cw < .05 ? 'no warmer than usual' : p.cw.toFixed(1) + ' °C warmer than it was') + (p.peak < .05 ? '.' : ', and a heatwave adds ' + p.peak.toFixed(1) + ' °C for ' + p.weeks + (p.weeks === 1 ? ' week.' : ' weeks.')) + ' What will this coral do?'; }, o: [['keep', 'Keep its colour'], ['white', 'Turn white, but mostly live'], ['die', 'Turn white, and much of it die']], answer: S => minAlg(S.p) > .4 ? 'keep' : reef(fOpt(S.p)).live > .75 ? 'white' : 'die', about: S => String(S.p.cad),
       task: 'watch the year go by', see: S => { const r = reef(fOpt(S.p)).rows[Math.min(365, Math.floor(S.tm))]; return S.tm >= 364 || cal(S.tm + 1) + ': water ' + r.T.toFixed(1) + ' °C, ' + Math.round(r.alg * 100) + ' % of its algae left'; },
       why: S => { const R = reef(fOpt(S.p)); return minAlg(S.p) > .4 ? 'The water did not stay hot for long enough to harm it.' : 'Hot water made it push out the algae that feed it. A white coral is starving: ' + Math.round(R.live * 100) + ' % is alive at the end of the year.'; } }
   };
-  function drawStage(S, g) { whole(S); window.A3.ask.stage(S, g, ASK, () => DRAW[S.p.setup](S, g)); }
+  function drawStage(S, g) { whole(S); asks().stage(S, g, ASK, () => DRAW[S.p.setup](S, g)); }
   function along(S, e, A, B, a, b) { const G = window.GL3, P = G.at(S, A), Q = G.at(S, B), dx = Q.x - P.x, dy = Q.y - P.y; return clamp(a + (b - a) * ((e.x - P.x) * dx + (e.y - P.y) * dy) / (dx * dx + dy * dy || 1), Math.min(a, b), Math.max(a, b)); }
   function onDrag(S, e) {
     const p = S.p, r = S._rail, q = S._pole;
@@ -435,14 +437,14 @@
     lizard: 'A lizard cannot make its own heat. It moves between sun and shade to stay warm but not hot. If even the shade is too hot it must hide, and then it cannot eat.',
     coral: 'Tiny algae live inside coral, feed it and give it colour. When the water stays too hot for weeks, the coral pushes them out and turns white. If the water cools soon, the algae can come back.'
   };
-  const held = S => window.A3.ask.held(S), hush = (S, list) => window.A3.ask.hush(S, list), idea = S => ['ask', 'run'].includes(window.A3.ask.state(S)) ? 'First predict and test. The idea appears here with your result.' : PLAIN[S.p.setup];      // the numbers appear with the prediction, the explanation with the result
+  const held = S => asks().held(S), hush = (S, list) => asks().hush(S, list), idea = S => ['ask', 'run'].includes(asks().state(S)) ? 'First predict and test. The idea appears here with your result.' : PLAIN[S.p.setup];      // the numbers appear with the prediction, the explanation with the result
   const is = (...k) => S => k.includes(S.p.setup);
   L.register({
     id: 'g6f-living-systems', grade: 6, unit: '6F', topics: ['F5'], subject: 'earth', chapter: 'Global Warming and Human Impact',
     name: 'Living Systems Under Warming', exams: ['NGSS MS-ESS3-5', 'NGSS MS-LS2-4', 'CAST'], weight: 'Core model', is3D: true, autoplay: true,
     stageHint: S => 'Drag to look around · pull the gold ring: ' + ({ habitat: 'how much it warms', resources: 'the day of the year', growth: 'chamber B’s warmth', timing: 'the day', ranges: 'the year', lizard: 'the hour', coral: 'the heatwave' })[S.p.setup],
     lede: 'Two degrees does not sound like much. Here you find out what it does to <b>things that are alive</b>. Push warmth up a mountain and count the pikas. Turn the days of a year beside a river fed by snow. Weigh wheat from two growth chambers. See whether hungry chicks and fat caterpillars still meet. And find the point where a lizard and a coral, both built for heat, run out of room.',
-    predict: window.A3 ? window.A3.ask.predict(ASK) : {}, plain: idea,
+    predict: asks().predict(ASK), plain: idea,
     params: Object.assign({}, BASE, ENTER.habitat),
     presets: [
       { name: 'The pika’s mountain, 2 °C warmer', params: preset({}) },
@@ -489,8 +491,8 @@
     setup, step, drawStage, onDrag, bloom: false,
     onPointer(S, x, y, down, type) { if (type === 'pointerdown' && window.KITMS) window.KITMS.chipHit(S, x, y); },
     plots: [
-      { title: S => ({ habitat: 'Pikas on each peak', resources: 'The river through the year', growth: 'Grain filling', timing: 'Food there is, food they need', ranges: 'The climate, and those who chase it', lizard: 'A day of temperatures', coral: 'The water against the coral’s limit' })[S.p.setup], draw(S, g) { window.A3.ask.plot(S, g, () => plot1(S, g)); } },
-      { title: S => ({ habitat: 'A mountain narrows as you climb', resources: 'What each degree does', growth: 'Heat and CO₂ together', timing: 'Chicks against warming', ranges: 'Who gets through', lizard: 'Where heat becomes too much', coral: 'Heat stress and the algae' })[S.p.setup], draw(S, g) { window.A3.ask.plot(S, g, () => plot2(S, g), true); } }
+      { title: S => ({ habitat: 'Pikas on each peak', resources: 'The river through the year', growth: 'Grain filling', timing: 'Food there is, food they need', ranges: 'The climate, and those who chase it', lizard: 'A day of temperatures', coral: 'The water against the coral’s limit' })[S.p.setup], draw(S, g) { asks().plot(S, g, () => plot1(S, g)); } },
+      { title: S => ({ habitat: 'A mountain narrows as you climb', resources: 'What each degree does', growth: 'Heat and CO₂ together', timing: 'Chicks against warming', ranges: 'Who gets through', lizard: 'Where heat becomes too much', coral: 'Heat stress and the algae' })[S.p.setup], draw(S, g) { asks().plot(S, g, () => plot2(S, g), true); } }
     ],
     readouts: S => hush(S, readouts(S)), equation: S => held(S) ? 'predict first' : equation(S), eqNote: S => held(S) ? '' : EQ_NOTE[S.p.setup],
     problems: [
