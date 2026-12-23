@@ -5,1101 +5,1183 @@
     picture; A1.3 Evidence that particles are real; A1.4 Particles versus
     atoms; A1.5 Scale of the atom)
 
-   Five benches, each the experiment that made the case:
-     review   — a permanganate crystal in still water, bromine in a gas jar:
-                particles move by themselves, faster when hot, and only air
-                slows the bromine down (Stokes–Einstein, Fuller, Knudsen).
-     sharper  — 50 mL of ethanol and 50 mL of water make 96.4 mL: the mass
-                stays, the volume does not (CRC densities); marbles and sand
-                show why — particles of different sizes and kinds.
-     evidence — Perrin 1908: gamboge grains under the microscope. Their
-                random steps and the way they settle each give Avogadro's
-                number from the student's own counts.
-     atoms    — a Hofmann voltameter: water's particle comes apart into
-                two gases, 2 : 1 by volume, 1 : 8 by mass (Faraday's law).
-     scale    — the oil film: one drop on water spreads one molecule thick,
-                and a ruler measures a molecule (Rayleigh 1890).
-   Registration and every model load without a page (the tests run them in a
-   bare VM); only the drawing uses window.G7A, MEAS, MICRO, R3 and KITMS.
+   Six cases, each asks matter one question:
+     review   — two pairs of gas jars on one clock, one with normal air, one
+                pumped: brown bromine wanders up in a quarter of an hour, or
+                in a blink. Molecules fly fast; the air knocks them about.
+     sharper  — 50 mL of alcohol on 50 mL of water in a flask full to the
+                stopper. Turn it over: a gap of 3.5 mL opens and not a gram
+                is missing. Dots that are all alike cannot do this.
+     evidence — Brown's own test (1827): stone dust shivers in still water
+                exactly like specks from a flower. Mark a grain every 30 s.
+     atoms    — the bubbles in boiling water are water. The bubbles that
+                electricity makes are two new gases, 2 to 1.
+     scale    — one drop of thinned oil on a dusted tray, a ruler, and the
+                film is one layer of molecules thick. Franklin's pond (1774).
+     cut      — a strip of gold leaf halved again and again: about thirty
+                cuts to one atom.
+   The model (M) computes everything and draws nothing; it and the
+   registration load without a page (the tests run them in a bare VM).
    ============================================================ */
 (function (L) {
   'use strict';
   const { clamp, TAU, Camera } = L;
-  const kit = () => window.KITMS, A7 = () => window.G7A;
-  const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]], scale = (a, k) => [a[0] * k, a[1] * k, a[2] * k], norm = a => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+
 
   /* ============================================================
-     CONSTANTS (CODATA 2018, exact where defined)
+     THE MODEL — no drawing, no page, no clock, no unseeded chance. SI inside unless the name says
+     otherwise (_um, _cm, _mL, _nm); temperatures in °C (Tc). Every constant carries its source;
+     “estimate” = no published number found. Tests: app/src/curriculum/ms/g7a.test.ts
      ============================================================ */
-  const KB = 1.380649e-23, NA = 6.02214076e23, RG = 8.314462618, G0 = 9.80665, FAR = 96485.33212;
-  function rng(seed) { let s = (seed >>> 0) || 1; return () => { s ^= s << 13; s ^= s >>> 17; s ^= s << 5; return ((s >>> 0) % 1000003) / 1000003; }; }
-  function gauss(r) { let u = 0; while (u < 1e-9) u = r(); const v = r(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(TAU * v); }
+  const M = (() => {
+  const M = {};
 
-  /* Viscosity of water and of glycerol–water, Pa·s — Cheng (2008), Ind. Eng. Chem. Res. 47, 3285.
-     T in °C, w the mass fraction of glycerol. At w = 0 it is water: 1.005 mPa·s at 20 °C. */
-  function eta(Tc, w) {
-    w = clamp(w || 0, 0, 1);
-    const mw = 1.790 * Math.exp((-1230 - Tc) * Tc / (36100 + 360 * Tc)), mg = 12100 * Math.exp((-1233 + Tc) * Tc / (9900 + 70 * Tc));
-    if (w === 0) return mw * 1e-3;
-    const a = 0.705 - 0.0017 * Tc, b = (4.9 + 0.036 * Tc) * Math.pow(a, 2.5);
-    const al = 1 - w + a * b * w * (1 - w) / (a * w + b * (1 - w));
-    return Math.pow(mw, al) * Math.pow(mg, 1 - al) * 1e-3;
-  }
+  /* CODATA 2018 (kB, NA, R exact by definition; F derived), standard gravity, standard atmosphere */
+  const KB = 1.380649e-23, NA = 6.02214076e23, RG = 8.314462618, FAR = 96485.33212, G0 = 9.80665, ATM = 101325;
+  const TAU = 2 * Math.PI, K0 = 273.15;
+  const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
+  Object.assign(M, { KB, NA, RG, FAR, G0, ATM });
+
+  /* ---------- seeded chance ---------- (mulberry32: full 32 bits. The old xorshift % 1000003 gave only a
+     million different values, so no Gaussian step could exceed 5.3 sigma and long runs repeated steps.) */
+  function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+  function gauss(r) { let u = 0; while (u < 1e-12) u = r(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(TAU * r()); }
+  function expo(r) { let u = 0; while (u < 1e-15) u = r(); return -Math.log(u); }
+  M.rng = rng; M.gauss = gauss;
+
+  /* Abramowitz & Stegun 7.1.26, |error| < 1.5e-7 */
+  function erf(x) { const s = x < 0 ? -1 : 1, z = Math.abs(x), t = 1 / (1 + 0.3275911 * z); return s * (1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-z * z)); }
 
   /* ============================================================
-     1. REVIEW — particles that move: a permanganate crystal in still water, bromine in a gas jar
-     Ink: D(T) = D₂₅ · (T/298.15) · η₂₅/η(T) (Stokes–Einstein scaling), D₂₅ = 1.632 × 10⁻⁹ m²/s for
-     MnO₄⁻ (limiting ionic conductivity, CRC). The crystal's mass spreads as a half-space Gaussian;
-     the eye sees the cloud out to where it falls below 0.5 mg/L, so the visible cloud grows, then
-     fades. Bromine: Fuller's equation for D in air (diffusion volumes Br₂ 67.2, air 20.1), joined to
-     Knudsen flight in the 6 cm jar by Bosanquet's rule, 1/D = 1/D_air + 1/D_Kn, D_Kn = v̄·d/3: take
-     the air away and the molecules fly straight up at v̄ = √(8RT/πM).
+     1. REVIEW — bromine let into the lower of two gas jars, mouth to mouth
+     ------------------------------------------------------------
+     WHAT IS IN THE JARS. Two jars, each 6 cm across and 15 cm high. Both are pumped to `air` × 1 atm. Then bromine is let into
+     the LOWER one until its own share of the pressure is PBR = 0.02 atm (2 kPa): 0.35 mmol, 56 mg, 0.018 mL of the liquid,
+     about one small drop. (Its vapour pressure is 0.23 atm at 20 °C, 0.09 at 0 °C, so all of it is gas at any setting.)
+     At that amount the lower jar is plainly orange-brown (brownRGB below).
+
+     IS DIFFUSION THE RIGHT EQUATION? With air: yes. A molecule is knocked every ~24 nm, a 6-millionth of the jar.
+     The gases mix at one uniform pressure P, so the mole fraction x obeys dx/dt = D(P) d²x/dz², with D from the
+     air–bromine pair whatever the mixture (Chapman–Enskog, first approximation).
+     With no air: NO. And the molecules do not fly freely from jar to jar either: at 2 kPa bromine molecules hit EACH
+     OTHER every ~2.5 µm. Such hits share out the momentum but cannot stop the crowd, so the bromine rushes up as a
+     wind at about the speed of its molecules. Only bromine too thin to see (< ~1e-7 atm) would fly wall to wall.
+     Either way the brown is at the top in a thousandth of a second or two (0.6 ms as a wind, 2.6 ms as free fliers); a
+     visible amount then sloshes and is even in about two hundredths. (A hand needs 200 ms to draw the plate: here it vanishes at once.)
+     So the model has two parts:
+       (a) the RUSH, some milliseconds, in which the lower jar's extra pressure pushes the gas up until P is even;
+           solved for the airless jar as a kinetic (BGK) equation, molecules on a velocity grid with hits;
+       (b) DIFFUSION at the final uniform pressure P = air + PBR/2.
+     In the limit of little air (a) fills both jars alone; in the limit of much air (a) moves almost nothing. The old
+     model used one diffusion equation with D → Knudsen value in the vacuum: right order (2 ms) by luck, wrong shape,
+     and a wrong time for 0.01–0.001 atm, where the bromine's own pressure matters.
      ============================================================ */
-  const INK = { D25: 1.632e-9, cVis: 0.5e-3, M: 0.158034 };     // m²/s; kg/m³ (0.5 mg/L); kg/mol
-  const BR2 = { M: 0.159808, v: 67.2, jarD: 0.06, jarH: 0.15 };
-  const AIR = { M: 0.028965, v: 20.1 };
-  const Dink = Tc => INK.D25 * ((Tc + 273.15) / 298.15) * eta(25) / eta(Tc);
-  /* the visible radius of the cloud from m kg released at the floor, after t s: c = 2m/(4πDt)^{3/2}·e^{−r²/4Dt} */
-  function inkRadius(t, mKg, Tc) {
-    if (t <= 0) return 0;
-    const D = Dink(Tc), peak = 2 * mKg / Math.pow(4 * Math.PI * D * t, 1.5), Lg = Math.log(peak / INK.cVis);
-    return Lg > 0 ? Math.sqrt(4 * D * t * Lg) : 0;
+  const BR = { M: 0.159808, rhoLiq: 3102.8,                      // kg/mol (IUPAC); kg/m³ at 20 °C (CRC)
+    sig: 4.296e-10 };                                             // m, Lennard-Jones diameter, Svehla, NASA TR R-132 (1962)
+  const AIR = { M: 0.0289647 };                                  // kg/mol, US Standard Atmosphere 1976
+  const JAR = { d: 0.06, h: 0.15, L: 0.30, N: 60, pBr: 0.02 };
+  M.BR = BR; M.AIR = AIR; M.JAR = JAR;
+
+  /* bromine vapour pressure, Pa: Antoine, Stull (1947) as in the NIST WebBook; P in bar, T in K; 224–331 K */
+  M.brVapour = Tc => 1e5 * Math.pow(10, 2.94529 - 638.258 / (Tc + K0 - 115.144));
+  /* mean speed √(8RT/πM), m/s */
+  const vbar = (Tc, Mol) => Math.sqrt(8 * RG * (Tc + K0) / (Math.PI * (Mol || BR.M)));
+  M.vbar = vbar;
+
+  /* D of bromine in air, m²/s, at total pressure pAtm. Fuller, Schettler & Giddings (1966) with diffusion volumes Br₂ 67.2,
+     air 20.1: 0.0911 cm²/s at 293 K. Measured: Andrew (1955) 69 ± 3 Torr cm²/s at 293 K = 0.0908 cm²/s; Brockett (1966) 80 at 301 K;
+     Lugg (1968) 81 ± 1 at 298 K (all in Tang, Cox & Kalberer, Atmos. Chem. Phys. 14, 9233, 2014). So D is known to about 12 %. */
+  const FUL = 1e-7 * Math.sqrt(1 / (BR.M * 1e3) + 1 / (AIR.M * 1e3)) / Math.pow(Math.cbrt(67.2) + Math.cbrt(20.1), 2);
+  const Dfuller = (Tc, pAtm) => FUL * Math.pow(Tc + K0, 1.75) / pAtm;
+  /* flight between the side walls, Knudsen D = v̄d/3, joined by Bosanquet 1/D = 1/D_gas + 1/D_wall. At the
+     stated amount of bromine the wall term is below 0.1 % at every setting; it is kept so that a trace amount is right too. */
+  const Dgas = (Tc, pTot) => 1 / (1 / Dfuller(Tc, Math.max(pTot, 1e-12)) + 3 / (vbar(Tc) * JAR.d));
+  M.Dfuller = Dfuller; M.Dgas = Dgas;
+
+  /* Knocks. The collision diameter is the one that makes hard spheres diffuse exactly as measured (Chapman–Enskog,
+     D = 3/(8nσ²)·√(kT/2πμ)), so the followed molecule and the brown cloud agree. σ ≈ 0.455 nm; Lennard-Jones
+     diameters (Br₂ 0.430, air 0.371, mean 0.400 nm) give a path of 31 nm instead of 24. "Billions a second" either way.
+     The old model had 60 nm: it used √2, which is right only among equal molecules. A heavy molecule among light ones
+     is hit √(1 + M_Br/M_air) = 2.55 times per own-path, not 1.41 times. */
+  const MU = BR.M * AIR.M / (BR.M + AIR.M) / NA;                  // reduced mass, kg
+  function sigmaAir(Tc) { const kT = KB * (Tc + K0), n = ATM / kT; return Math.sqrt(3 / (8 * n * Dfuller(Tc, 1)) * Math.sqrt(kT / (TAU * MU))); }
+  M.sigmaAir = sigmaAir;
+  /* knocks a second on one bromine molecule: from air at pAir atm, from other bromine at pBr atm */
+  function hits(Tc, pAir, pBr) {
+    const kT = KB * (Tc + K0), s = sigmaAir(Tc), mB = BR.M / NA;
+    const air = pAir * ATM / kT * Math.PI * s * s * Math.sqrt(8 * kT / (Math.PI * MU));
+    const own = (pBr || 0) * ATM / kT * Math.PI * BR.sig * BR.sig * Math.sqrt(16 * kT / (Math.PI * mB));
+    return { air, own, all: air + own, path: vbar(Tc) / (air + own) };
   }
-  const inkPeak = (t, mKg, Tc) => t > 0 ? 2 * mKg / Math.pow(4 * Math.PI * Dink(Tc) * t, 1.5) : Infinity;
-  const vbar = (Tc, M) => Math.sqrt(8 * RG * (Tc + 273.15) / (Math.PI * M));
-  /* Fuller, Schettler & Giddings (1966): D in cm²/s with T in K and p in atm → m²/s */
-  function Dfuller(Tc, pAtm) { const T = Tc + 273.15; return 1e-4 * 1.00e-3 * Math.pow(T, 1.75) * Math.sqrt(1 / (BR2.M * 1000) + 1 / (AIR.M * 1000)) / (pAtm * Math.pow(Math.cbrt(BR2.v) + Math.cbrt(AIR.v), 2)); }
-  const Dknudsen = Tc => vbar(Tc, BR2.M) * BR2.jarD / 3;
-  const Dbr = (Tc, pAtm) => 1 / (1 / Dfuller(Tc, Math.max(pAtm, 1e-12)) + 1 / Dknudsen(Tc));
-  /* mean free path of a bromine molecule among air molecules, m (collision diameter ≈ 0.40 nm) */
-  const freePath = (Tc, pAtm) => KB * (Tc + 273.15) / (Math.SQRT2 * Math.PI * Math.pow(0.40e-9, 2) * pAtm * 101325);
-  /* two jars mouth to mouth, 30 cm of gas; the lower half starts brown. Backward-Euler on 60 cells,
-     zero flux at both ends — stable at any step, so the same code runs the evacuated jar. */
-  const NZ = 60;
-  function jarStart() { const c = new Float64Array(NZ); for (let i = 0; i < NZ / 2; i++) c[i] = 1; return { c, t: 0 }; }
-  function jarStep(J, D, dt) {
-    const dz = 2 * BR2.jarH / NZ, lam = D * dt / (dz * dz), a = new Float64Array(NZ), b = new Float64Array(NZ), cc = new Float64Array(NZ), d = J.c;
-    for (let i = 0; i < NZ; i++) { a[i] = i > 0 ? -lam : 0; cc[i] = i < NZ - 1 ? -lam : 0; b[i] = 1 + (i > 0 ? lam : 0) + (i < NZ - 1 ? lam : 0); }
-    for (let i = 1; i < NZ; i++) { const m = a[i] / b[i - 1]; b[i] -= m * cc[i - 1]; d[i] -= m * d[i - 1]; }
-    d[NZ - 1] /= b[NZ - 1]; for (let i = NZ - 2; i >= 0; i--) d[i] = (d[i] - cc[i] * d[i + 1]) / b[i];
-    J.t += dt;
+  M.hits = hits;                                                  // {air, own, all: per second; path: mean distance between knocks, m}
+
+  /* ---------- the followed molecule, in one second: flown and ended ---------- */
+  M.flew = (Tc, t) => vbar(Tc) * t;                                                    // m of zigzag path
+  M.wander = (Tc, pTot, t) => Math.sqrt(16 * Dgas(Tc, pTot) * t / Math.PI);         // m, MEAN straight distance from the start (3-D), no walls
+
+  /* ---------- how brown ----------
+     Absorption cross-sections of Br₂ vapour at 298 K, m²: Maric, Burrows & Moortgat (1994), MPI-Mainz Spectral Atlas:
+     600 nm 1.758e-24, 550 nm 8.678e-24, 450 nm 4.876e-23. Light left after `path` m of gas, for red, green, blue. */
+  const SIG_RGB = [1.758e-24, 8.678e-24, 4.876e-23];
+  M.brownRGB = (c, Tc, pBr, path) => { const n = c * (pBr == null ? JAR.pBr : pBr) * ATM / (KB * ((Tc == null ? 20 : Tc) + K0)); return SIG_RGB.map(s => Math.exp(-s * n * (path || JAR.d))); };
+
+  /* ---------- (a) the rush: kinetic equation for bromine alone ----------
+     17 speeds k·Δ (k = −8…8, Δ = s/2, s = √(kT/m)); one step moves speed k by exactly k cells, so free flight has no
+     numerical smearing. Then the hits: molecules relax to the local Maxwell spread, keeping number and drift (their own hits)
+     or losing the drift (hits with the side wall, rate from D_wall = v̄d/3; in dense gas the wall's drag is felt only in a
+     thin layer: factor 1/(1 + d/path), estimate). One temperature throughout: a gas that rushes into an empty closed
+     vessel ends as warm as it began (Joule). How fast the sloshing dies is approximate (the grid damps it). */
+  const NK = 240, KV = 8, NS = 2 * KV + 1, WK = new Float64Array(NS); let WS = 0;
+  for (let j = 0; j < NS; j++) { WK[j] = Math.exp(-(j - KV) * (j - KV) / 8); WS += WK[j]; }
+  function rushStart(Tc, pBr) {
+    const s = Math.sqrt(RG * (Tc + K0) / BR.M), dt = JAR.L / NK / (0.5 * s), f = new Float64Array(NS * NK), h = hits(Tc, 0, pBr);
+    for (let j = 0; j < NS; j++) for (let i = 0; i < NK / 2; i++) f[j * NK + i] = WK[j] / WS;
+    const rho = new Float64Array(NK); for (let i = 0; i < NK / 2; i++) rho[i] = 1;
+    return { f, g: new Float64Array(NS * NK), eo: 1 - Math.exp(-h.own * dt), ew: 1 - Math.exp(-dt * s * s / (vbar(Tc) * JAR.d / 3) / (1 + JAR.d / h.path)), dt, t: 0, rho, prev: rho.slice() };
   }
-  function jarAdvance(J, D, T) { const dz = 2 * BR2.jarH / NZ, hMax = Math.max(1e-7, 4 * dz * dz / D); let left = T, n = 0; while (left > 1e-12 && n < 300) { const h = Math.min(hMax, left); jarStep(J, D, h); left -= h; n++; } if (left > 1e-12) jarStep(J, D, left); }
-  /* the brown at the very top of the upper jar, as a fraction of where it ends (½) */
-  const jarTop = J => J.c[NZ - 1] / 0.5;
-  /* time for the top of the upper jar to reach half its final colour */
-  const _half = {};
-  function jarHalfTime(Tc, pAtm) { const k = Tc.toFixed(2) + '|' + pAtm.toPrecision(6); if (_half[k] == null) { if (Object.keys(_half).length > 400) Object.keys(_half).forEach(x => delete _half[x]); _half[k] = jarHalfTime0(Tc, pAtm); } return _half[k]; }
-  function jarHalfTime0(Tc, pAtm) { const D = Dbr(Tc, pAtm), J = jarStart(), Lz = 2 * BR2.jarH, h = Lz * Lz / D / 4000; for (let k = 0; k < 40000; k++) { jarStep(J, D, h); if (jarTop(J) >= 0.5) return J.t; } return Infinity; }
+  function rushStep(R) {
+    const f = R.f, g = R.g, eo = R.eo, ew = R.ew; g.fill(0);
+    for (let j = 0; j < NS; j++) { const k = j - KV, a = j * NK, m = (NS - 1 - j) * NK; for (let i = 0; i < NK; i++) { const q = i + k; if (q < 0) g[m - 1 - q] += f[a + i]; else if (q >= NK) g[m + 2 * NK - 1 - q] += f[a + i]; else g[a + q] += f[a + i]; } }
+    const old = R.prev; R.prev = R.rho; R.rho = old;
+    for (let i = 0; i < NK; i++) {
+      let r = 0, p = 0; for (let j = 0; j < NS; j++) { const v = g[j * NK + i]; r += v; p += v * (j - KV); }
+      old[i] = r; if (r <= 1e-300) continue;
+      const u = clamp(p / r, -5, 5), e = Math.exp(u / 4); let z = 0, pw = Math.exp(-KV * u / 4);   // Maxwell spread about the drift u
+      for (let j = 0; j < NS; j++) { z += WK[j] * pw; pw *= e; }
+      pw = Math.exp(-KV * u / 4); const ro = r / z, rw = r / WS;
+      for (let j = 0; j < NS; j++) { const q = j * NK + i; let v = g[q]; v += eo * (ro * WK[j] * pw - v); g[q] = v + ew * (rw * WK[j] - v); pw *= e; }
+    }
+    R.f = g; R.g = f; R.t += R.dt;
+  }
+  M.rushStart = rushStart; M.rushStep = rushStep;
+  /* time for the top of the upper jar to reach half its final brown in the airless pair, s, at 20 °C (from rushStep; tested).
+     Every time in the airless jar goes as 1/speed, so it scales by √(293.15/T). RUSH_EVEN: brown even to ±10 % of the start value. */
+  const RUSH_HALF20 = 6.0e-4, RUSH_EVEN20 = 2.2e-2;
+  const rushScale = Tc => Math.sqrt(293.15 / (Tc + K0));
+
+  /* ---------- the pair of jars as one state ----------
+     gasNew({Tc, air, pBr}) → G; gasAt(G, dt) moves it on by dt real seconds, any size, and returns G.
+     G.c: 60 cells bottom → top, brown as a share of the lower jar's brown at the start (1 = start, 0.5 = the even end).
+     air: atm left after pumping (1 … 0). Below 1e-4 atm the air layer left at the top is thinner than 2 mm and clears
+     faster than the rush itself, so only the rush is solved. */
+  const NOAIR = 1e-4;
+  function gasNew(o) {
+    o = o || {}; const Tc = o.Tc == null ? 20 : o.Tc, air = Math.max(0, o.air == null ? 1 : o.air), pBr = o.pBr || JAR.pBr, N = JAR.N;
+    const G = { Tc, air, pBr, P: air + pBr / 2, t: 0, c: new Float64Array(N), rush: null };
+    for (let i = 0; i < N / 2; i++) G.c[i] = 1;
+    if (air < NOAIR) { G.mode = 'rush'; G.rush = rushStart(Tc, pBr); G.even = false; return G; }
+    /* diffusion is solved on cells of equal NUMBER of gas molecules, 0…1 from the floor; after the rush these are equal volumes */
+    G.mode = 'diffuse'; G.xi0 = (air + pBr) / (2 * air + pBr); G.x = new Float64Array(N);
+    for (let i = 0; i < N; i++) G.x[i] = clamp(G.xi0 * N - i, 0, 1) * pBr / (air + pBr);
+    gasDraw(G); return G;
+  }
+  /* implicit (backward Euler) diffusion: stable at any step, exact in amount */
+  const _b = new Float64Array(600);
+  function diffuse(x, lam) {
+    const n = x.length; let bp = 1 + lam; _b[0] = bp;
+    for (let i = 1; i < n; i++) { const m = -lam / bp; bp = 1 + (i < n - 1 ? 2 : 1) * lam + m * lam; _b[i] = bp; x[i] -= m * x[i - 1]; }
+    x[n - 1] /= bp; for (let i = n - 2; i >= 0; i--) x[i] = (x[i] + lam * x[i + 1]) / _b[i];
+  }
+  /* put the cells back in the jars: during the rush the lower jar's gas has swollen only part of the way (time constant 1 ms, from rushStep) */
+  function gasDraw(G) {
+    const N = JAR.N, x = G.x, zi = G.xi0 + (0.5 - G.xi0) * Math.exp(-G.t / (1e-3 * rushScale(G.Tc)));
+    const cum = xi => { const q = clamp(xi, 0, 1) * N, i = Math.min(N - 1, Math.floor(q)); let s = 0; for (let k = 0; k < i; k++) s += x[k]; return s + x[i] * (q - i); };
+    const xiOf = z => z <= zi ? G.xi0 * z / zi : G.xi0 + (1 - G.xi0) * (z - zi) / (1 - zi);
+    let a = 0; for (let i = 0; i < N; i++) { const b = cum(xiOf((i + 1) / N)); G.c[i] = (b - a) * G.P / G.pBr; a = b; }
+  }
+  function gasAt(G, dt) {
+    if (!(dt > 0)) return G;
+    G.t += dt;
+    if (G.mode === 'diffuse') {
+      const dz = JAR.L / JAR.N, D = Dgas(G.Tc, G.P), lam = D * dt / (dz * dz), n = clamp(Math.ceil(lam / 0.5), 1, 200);
+      for (let k = 0; k < n; k++) diffuse(G.x, lam / n);
+      gasDraw(G); return G;
+    }
+    const R = G.rush, r = NK / JAR.N;
+    if (!G.even) { let k = 0; while (R.t < G.t && k < 40) { rushStep(R); k++; } }
+    if (G.even || R.t < G.t) {                                   // more than 0.8 ms asked for in one call: glide to the even end
+      const q = Math.exp(-(G.even ? dt : G.t - R.t) / (6e-3 * rushScale(G.Tc)));
+      for (let i = 0; i < NK * NS; i++) { const m = WK[(i / NK) | 0] / WS * 0.5; R.f[i] = m + (R.f[i] - m) * q; }
+      for (let i = 0; i < NK; i++) { R.rho[i] = 0.5 + (R.rho[i] - 0.5) * q; R.prev[i] = R.rho[i]; }
+      R.t = G.t; if (q < 1e-3 || G.t > 0.1) G.even = true;
+    }
+    const w = clamp((R.t - G.t) / R.dt, 0, 1);
+    for (let i = 0; i < JAR.N; i++) { let s = 0; for (let k = 0; k < r; k++) s += R.prev[i * r + k] * w + R.rho[i * r + k] * (1 - w); G.c[i] = s / r; }
+    return G;
+  }
+  /* brown at the very top as a share of its final value: 0 … 1 (in the airless pair it overshoots 1 for some ms, as the gas sloshes) */
+  const topShare = G => G.c[JAR.N - 1] / 0.5;
+  /* how far up the UPPER jar the brown reaches, 0 … 1: where it falls to `level` of the starting brown (default 0.25, half the final brown) */
+  function brownReach(G, level) { const c = G.c, N = JAR.N, L = level || 0.25; let i = N - 1; while (i >= 0 && c[i] < L) i--; if (i < 0) return 0; const z = i >= N - 1 ? 1 : (i + 0.5 + (c[i] - L) / Math.max(1e-12, c[i] - c[i + 1])) / N; return clamp(2 * z - 1, 0, 1); }
+  Object.assign(M, { gasNew, gasAt, topShare, brownReach });
+  M.gasAmount = G => G.c.reduce((a, b) => a + b, 0) / JAR.N;    // must stay 0.5
+
+  /* s for the top to become half as brown as it will end. Diffusion part exact (cosine series), rush part from rushStep. */
+  function halfTime(Tc, air, pBr) {
+    pBr = pBr || JAR.pBr; const rush = RUSH_HALF20 * rushScale(Tc); if (!(air >= NOAIR)) return rush;
+    const xi = (air + pBr) / (2 * air + pBr), top = q => { let s = xi; for (let n = 1; n < 400; n++) { const e = Math.exp(-n * n * Math.PI * Math.PI * q); if (e < 1e-14) break; s += 2 / (n * Math.PI) * Math.sin(n * Math.PI * xi) * (n % 2 ? -1 : 1) * e; } return s; };
+    let a = 1e-9, b = 1; for (let k = 0; k < 60; k++) { const m = Math.sqrt(a * b); if (top(m) < xi / 2) a = m; else b = m; }
+    return rush + b * JAR.L * JAR.L / Dgas(Tc, air + pBr / 2);
+  }
+  M.halfTime = halfTime; M.rushTimes = Tc => ({ half: RUSH_HALF20 * rushScale(Tc), even: RUSH_EVEN20 * rushScale(Tc) });
+  /* gravity: density of bromine at the top over the bottom once settled, no stirring, e^(−MgL/RT): 0.99981. "Heavy" does not matter in a jar. */
+  M.topOverBottom = Tc => Math.exp(-BR.M * G0 * JAR.L / (RG * (Tc + K0)));
+
+  /* ---------- one tagged molecule, knock by knock, in 3-D ----------
+     Each free flight is drawn from the exponential distribution with the knock rate at the molecule's present speed; each knock is a
+     hard-sphere hit with a partner drawn from the moving gas. A heavy molecule is only nudged by one air molecule, so it keeps
+     most of its direction: turning it at random at every knock (the usual shortcut) would make it wander 4.5 times too slowly.
+     flightNew({seed, Tc, pAir, pBr, jar, at}): jar true = inside the 6 × 30 cm glass (walls send molecules back in a random
+     direction at the wall's temperature); false = open gas. flightNext(F) → {x, y, z, t, len, by}: end of the next straight
+     flight, m and s, by: 'air' | 'bromine' | 'wall'. F.flown (m), F.knocks. */
+  function rateAt(v, n, sig, mp, kT) { const a = Math.sqrt(2 * kT / mp), s = Math.max(1e-6, v / a); return n * Math.PI * sig * sig * a / Math.sqrt(Math.PI) * (Math.exp(-s * s) + (2 * s + 1 / s) * Math.sqrt(Math.PI) / 2 * erf(s)); }
+  function flightNew(o) {
+    const F = { r: rng(o.seed || 1), Tc: o.Tc == null ? 20 : o.Tc, pAir: o.pAir == null ? 1 : o.pAir, pBr: o.pBr || 0, jar: !!o.jar, t: 0, flown: 0, knocks: 0 };
+    const p = o.at || [0, 0, 0]; F.x = p[0]; F.y = p[1]; F.z = p[2];
+    const s = Math.sqrt(RG * (F.Tc + K0) / BR.M); F.vx = s * gauss(F.r); F.vy = s * gauss(F.r); F.vz = s * gauss(F.r); return F;
+  }
+  function flightNext(F) {
+    const r = F.r, kT = KB * (F.Tc + K0), mB = BR.M / NA, mA = AIR.M / NA, s = Math.sqrt(kT / mB), v = Math.hypot(F.vx, F.vy, F.vz) || 1e-9;
+    const nuA = F.pAir > 0 ? rateAt(v, F.pAir * ATM / kT, sigmaAir(F.Tc), mA, kT) : 0, nuB = F.pBr > 0 ? rateAt(v, F.pBr * ATM / kT, BR.sig, mB, kT) : 0;
+    let len = nuA + nuB > 0 ? expo(r) * v / (nuA + nuB) : Infinity, by = r() * (nuA + nuB) < nuA ? 'air' : 'bromine', wall = 0;
+    const ux = F.vx / v, uy = F.vy / v, uz = F.vz / v;
+    if (F.jar) {
+      const R = JAR.d / 2, a = ux * ux + uy * uy, b = F.x * ux + F.y * uy, c = F.x * F.x + F.y * F.y - R * R;
+      const side = a > 1e-18 ? (-b + Math.sqrt(Math.max(0, b * b - a * c))) / a : Infinity, end = uz > 0 ? (JAR.L - F.z) / uz : uz < 0 ? -F.z / uz : Infinity;
+      const w = Math.max(0, Math.min(side, end)); if (w <= len) { len = w; by = 'wall'; wall = side < end ? 1 : 2; }
+    } else if (!isFinite(len)) len = 1;                            // open and empty: just fly 1 m
+    F.x += ux * len; F.y += uy * len; F.z += uz * len; F.t += len / v; F.flown += len; F.knocks++;
+    if (by === 'wall') {
+      const vn = s * Math.sqrt(2 * expo(r)), v1 = s * gauss(r), v2 = s * gauss(r);
+      if (wall === 2) { const up = F.z < JAR.L / 2; F.z = up ? 0 : JAR.L; F.vz = up ? vn : -vn; F.vx = v1; F.vy = v2; }
+      else { const R = Math.hypot(F.x, F.y) || 1, nx = F.x / R, ny = F.y / R, k = JAR.d / 2 / R; F.x *= k; F.y *= k; F.vx = -nx * vn - ny * v1; F.vy = -ny * vn + nx * v1; F.vz = v2; }
+    } else if (nuA + nuB > 0) {
+      const mp = by === 'air' ? mA : mB, sp = Math.sqrt(kT / mp), top = v + 5 * sp; let wx, wy, wz, g;
+      do { wx = sp * gauss(r); wy = sp * gauss(r); wz = sp * gauss(r); g = Math.hypot(F.vx - wx, F.vy - wy, F.vz - wz); } while (r() * top > g);
+      const cz = 2 * r() - 1, sn = Math.sqrt(1 - cz * cz), ph = TAU * r(), q = mp / (mB + mp);
+      F.vx = (mB * F.vx + mp * wx) / (mB + mp) + q * g * sn * Math.cos(ph); F.vy = (mB * F.vy + mp * wy) / (mB + mp) + q * g * sn * Math.sin(ph); F.vz = (mB * F.vz + mp * wz) / (mB + mp) + q * g * cz;
+    }
+    return { x: F.x, y: F.y, z: F.z, t: F.t, len, by };
+  }
+  /* the slowing to print on the picture: if one average flight takes `sec` seconds on screen, time is slowed this many times */
+  const slowFor = (Tc, pAir, pBr, sec) => sec * hits(Tc, pAir, pBr).all;
+  /* the same molecule seen from the bench (a gold thread through the jar): positions every dt, m, steps √(2D dt) an axis, glass reflects */
+  function roamNew(o) { const p = o.at || [0, 0, 0.05]; return { r: rng(o.seed || 1), Tc: o.Tc == null ? 20 : o.Tc, P: (o.air == null ? 1 : o.air) + (o.pBr || JAR.pBr) / 2, x: p[0], y: p[1], z: p[2], t: 0 }; }
+  function roamStep(W, dt) {
+    const D = Dgas(W.Tc, W.P), n = clamp(Math.ceil(2 * D * dt / 2.5e-5), 1, 400), s = Math.sqrt(2 * D * dt / n), R = JAR.d / 2;
+    for (let k = 0; k < n; k++) { W.x += s * gauss(W.r); W.y += s * gauss(W.r); W.z += s * gauss(W.r); const q = Math.hypot(W.x, W.y); if (q > R) { const m = Math.max(0, 2 * R - q) / q; W.x *= m; W.y *= m; } if (W.z < 0) W.z = -W.z; if (W.z > JAR.L) W.z = 2 * JAR.L - W.z; W.z = clamp(W.z, 0, JAR.L); }
+    W.t += dt; return W;
+  }
+  Object.assign(M, { flightNew, flightNext, slowFor, roamNew, roamStep });
 
   /* ============================================================
-     2. SHARPER — 50 mL + 50 mL ≠ 100 mL
-     Ethanol–water densities at 20 °C every 5 % by mass (CRC Handbook, "Concentrative properties
-     of aqueous solutions"); a monotone cubic through them. Marbles and sand: the Furnas limit for a
-     large size ratio — the small grains fill the voids of the large: V = max(V_L, V_S + φ_L·V_L).
+     2. SHARPER — a sealed tube, 1 m tall, holding 100 mL (1 cm = 1 mL), full to the stopper
+     ------------------------------------------------------------
+     Densities of ethanol + water at 20 °C every 5 % by mass, g/mL: CRC Handbook, "Concentrative properties of aqueous solutions".
+     Check used in the tests: the bar-room rule "50 mL ethanol + 53.65 mL water make 100 mL"; Harvard's 250 + 250 → 480 mL.
      ============================================================ */
   const RHO_EW = [0.99820, 0.98938, 0.98187, 0.97514, 0.96864, 0.96168, 0.95382, 0.94494, 0.93518, 0.92472, 0.91384, 0.90258, 0.89113, 0.87948, 0.86766, 0.85564, 0.84344, 0.83095, 0.81797, 0.80424, 0.78934];
-  const RHO_E = 0.78934, RHO_W = 0.99820, PHI_MARBLE = 0.62, PHI_SAND = 0.60;
-  function rhoEW(w) {
-    const x = clamp(w, 0, 1) * 20, i = Math.min(19, Math.floor(x)), u = x - i, y = RHO_EW;
-    const m = k => k <= 0 ? y[1] - y[0] : k >= 20 ? y[20] - y[19] : (y[k + 1] - y[k - 1]) / 2;
-    const h00 = 2 * u * u * u - 3 * u * u + 1, h10 = u * u * u - 2 * u * u + u, h01 = -2 * u * u * u + 3 * u * u, h11 = u * u * u - u * u;
-    return h00 * y[i] + h10 * m(i) + h01 * y[i + 1] + h11 * m(i + 1);
+  const RHO_W = RHO_EW[0], RHO_E = RHO_EW[20], ME = 46.069, MW = 18.015;
+  function rhoEW(w) {                                             // cubic through the table; w = mass fraction of ethanol
+    const x = clamp(w, 0, 1) * 20, i = Math.min(19, Math.floor(x)), u = x - i, y = RHO_EW, m = k => k <= 0 ? y[1] - y[0] : k >= 20 ? y[20] - y[19] : (y[k + 1] - y[k - 1]) / 2;
+    return (2 * u * u * u - 3 * u * u + 1) * y[i] + (u * u * u - 2 * u * u + u) * m(i) + (3 * u * u - 2 * u * u * u) * y[i + 1] + (u * u * u - u * u) * m(i + 1);
   }
-  /* what you get when vA mL of the first is fully mixed with vB mL of the second */
-  function mixOf(pair, vA, vB) {
-    if (pair === 'ethanol') { const mA = vA * RHO_E, mB = vB * RHO_W, m = mA + mB; if (m <= 0) return { V: 0, m: 0, rho: RHO_W, w: 0 }; const w = mA / m, rho = rhoEW(w); return { V: m / rho, m, rho, w }; }
-    if (pair === 'water') { const m = (vA + vB) * RHO_W; return { V: vA + vB, m, rho: RHO_W, w: 0 }; }
-    // marbles (A) and sand (B), as bulk volumes; glass 2.50 and quartz 2.65 g/cm³; piles 62 % and 60 % solid
-    const m = vA * PHI_MARBLE * 2.5 + vB * PHI_SAND * 2.65, V = Math.max(vA, vB + PHI_MARBLE * vA);
-    return { V, m, rho: V > 0 ? m / V : 0, w: 0 };
+  const lerp = (X, Y, x) => { let i = 0; while (i < X.length - 2 && x > X[i + 1]) i++; return Y[i] + (Y[i + 1] - Y[i]) * clamp((x - X[i]) / (X[i + 1] - X[i]), 0, 1); };
+  /* beads and sand: round grains shaken down fill 62 % of their space (loose 0.60 – dense 0.64 random packing), so 38 % is gaps; sand 60 %.
+     Glass 2.50, quartz 2.65 g/cm³ (CRC). Furnas (1931): fine grains go into the gaps until the gaps are full. Needs sand at least ~7 times
+     finer than the beads. */
+  const PACK = { beads: 0.62, sand: 0.60, rhoGlass: 2.50, rhoQuartz: 2.65 };
+  /* full mixing of a mL of the first with b mL of the second → {V mL, m g, rho, w} */
+  function mixOf(pair, a, b) {
+    if (pair === 'beads') { const m = a * PACK.beads * PACK.rhoGlass + b * PACK.sand * PACK.rhoQuartz, V = Math.max(a, b + PACK.beads * a); return { V, m, rho: V ? m / V : 0, w: 0 }; }
+    const rA = pair === 'water' ? RHO_W : RHO_E, m = a * rA + b * RHO_W, w = pair === 'water' || !m ? 0 : a * rA / m, rho = rhoEW(w);
+    return { V: m / rho, m, rho, w };
   }
-  /* mixing: the pour mixes 15 %; a glass rod finishes it in seconds; left alone, only diffusion across
-     the 5 cm column mixes it — τ = L²/(π²D), D = 1.2 × 10⁻⁹ m²/s: days */
-  const TAU_MIX = { stir: 2.5, still: 0.05 * 0.05 / (Math.PI * Math.PI * 1.2e-9) };
-  const mixedAt = (t, stir) => 1 - 0.85 * Math.exp(-t / (stir ? TAU_MIX.stir : TAU_MIX.still));
+  /* Warming. Heat of mixing at 25 °C, J per mole of mixture against mole fraction of ethanol: the shape of the measured curve (minimum about
+     −0.8 kJ/mol near x = 0.15: experiment in fig. 5 of arXiv 2406.18707); single table values are estimates. Specific heat
+     J/(g·K): water 4.18, ethanol 2.44 (CRC), between them estimates. Check: a bench 250 + 250 mL warms by about 8 °C (Harvard Natural
+     Sciences Lecture Demonstrations, "Mixing ethanol and water"). The glass of the tube takes a share: see `glass`. */
+  const HX = [0, 0.05, 0.1, 0.15, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1], HE = [0, -490, -720, -780, -750, -600, -470, -380, -310, -240, -165, -85, 0];
+  const CX = [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1], CP = [4.18, 4.30, 4.31, 4.23, 4.08, 3.88, 3.63, 3.36, 3.08, 2.77, 2.44];
+  function mixWarm(pair, a, b, glassJperK) {
+    if (pair !== 'alcohol' || a <= 0 || b <= 0) return 0;
+    const q = mixOf(pair, a, b), nE = a * RHO_E / ME, nW = b * RHO_W / MW;
+    return -lerp(HX, HE, nE / (nE + nW)) * (nE + nW) / (q.m * lerp(CX, CP, q.w) + (glassJperK || 0));
+  }
+  /* swelling of the mixture, per K near 20–30 °C, against mass fraction: ends from CRC (water 0.21e-3, ethanol 1.09e-3), middle estimates */
+  const swell = w => lerp([0, 0.2, 0.45, 0.7, 1], [0.21e-3, 0.46e-3, 0.84e-3, 1.0e-3, 1.09e-3], w);
+  /* Mixing by turning the tube over: each turn mixes the same share of what is still unmixed. PER_TURN = 2.8 is an ESTIMATE
+     (3 turns 66 % done, 10 turns 97 %): it sets how many turns, not how big the gap is. */
+  const TUBE = { h: 1.0, V: 100, cmPerMl: 1, perTurn: 2.8 };
+  const mixedAfter = n => 1 - Math.exp(-Math.max(0, n) / TUBE.perTurn);
+  /* tubeAt({pair:'alcohol'|'water'|'beads', share (0…1 of the FIRST), turns, cooled 0…1}) */
+  function tubeAt(o) {
+    const pair = o.pair || 'alcohol', a = clamp(o.share == null ? 0.5 : o.share, 0, 1) * TUBE.V, b = TUBE.V - a, q = mixOf(pair, a, b), mixed = mixedAfter(o.turns || 0);
+    const lost = (TUBE.V - q.V) * mixed, warm = mixWarm(pair, a, b, 0) * mixed * (1 - (o.cooled || 0)), sw = pair === 'beads' ? 0 : swell(q.w) * warm * q.V;
+    return { gap_cm: Math.max(0, lost - sw), gapCool_cm: lost, gapEnd_cm: TUBE.V - q.V, mass_g: q.m, warm_C: warm, mixed, V_mL: TUBE.V - Math.max(0, lost - sw) };
+  }
+  /* the same molecules in the window: how many of each kind per 100, and the room each has before and after, nm³ */
+  function windowOf(share) { const a = share * 100, b = 100 - a, nE = a * RHO_E / ME, nW = b * RHO_W / MW, q = mixOf('alcohol', a, b); return { ethanolPer100: 100 * nE / (nE + nW), waterPer100: 100 * nW / (nE + nW), roomBefore_nm3: 1e21 * 100 / ((nE + nW) * NA), roomAfter_nm3: 1e21 * q.V / ((nE + nW) * NA) }; }
+  /* left standing, light alcohol on top of water: only diffusion mixes it. Cells of equal mass, alcohol kept exactly.
+     D(w), m²/s: ends and the minimum near 25 mol % (Dullien & Shemilt 1961, Hammond & Stokes 1953 for the shape); values are estimates. */
+  const DW = w => 1e-9 * 0.87 * lerp([0, 0.12, 0.22, 0.39, 0.52, 0.63, 0.79, 0.91, 1], [1.24, 0.90, 0.67, 0.42, 0.40, 0.45, 0.65, 0.93, 1.2], w);
+  function standNew(share) { const N = 100, a = share * TUBE.V, mE = a * RHO_E, mW = (TUBE.V - a) * RHO_W, m = mE + mW, w = new Float64Array(N); for (let i = 0; i < N; i++) w[i] = 1 - clamp(mW / m * N - i, 0, 1); return { w, m, t: 0 }; }
+  function standStep(S, dt) {                                    // any dt; ≤ 60 implicit sub-steps
+    const w = S.w, N = w.length, dm = S.m / N, A = 1, n = clamp(Math.ceil(dt / 3600), 1, 60), h = dt / n, a = new Float64Array(N), b = new Float64Array(N), d = new Float64Array(N);
+    for (let k = 0; k < n; k++) {                                 // tube 1 cm² across: mass per area = g/cm² → ×10 kg/m²
+      for (let i = 0; i < N - 1; i++) { const m = (w[i] + w[i + 1]) / 2, r = rhoEW(m) * 1000; a[i] = r * r * DW(m) * h / Math.pow(dm / A * 10, 2); }
+      a[N - 1] = 0; for (let i = 0; i < N; i++) { const l = i ? a[i - 1] : 0; b[i] = 1 + l + a[i]; d[i] = w[i]; if (i) { const q = l / b[i - 1]; b[i] -= q * a[i - 1]; d[i] += q * d[i - 1]; } }
+      w[N - 1] = d[N - 1] / b[N - 1]; for (let i = N - 2; i >= 0; i--) w[i] = (d[i] + a[i] * w[i + 1]) / b[i];
+    }
+    S.t += dt; return S;
+  }
+  /* gap of a standing tube, cm: the unmixed volume of the same masses minus the volume cell by cell */
+  function standGap(S) { let V = 0, V0 = 0; for (const x of S.w) { V += S.m / S.w.length / rhoEW(x); V0 += S.m / S.w.length * (x / RHO_E + (1 - x) / RHO_W); } return V0 - V; }
+  Object.assign(M, { rhoEW, RHO_E, RHO_W, PACK, TUBE, mixOf, mixWarm, mixedAfter, tubeAt, windowOf, standNew, standStep, standGap });
 
   /* ============================================================
-     3. EVIDENCE — Perrin, 1908–09: gamboge grains in water
-     Each grain's step in each axis is Gaussian with ⟨x²⟩ = 2Dt, D = RT/(N_A·6πηr). Perrin turned it
-     round: N_A = RTt/(3πηr⟨x²⟩). And grains that settle: n(h) = n₀·e^{−m′gh/kT}, m′ = (4/3)πr³(ρ−ρ_w).
-     Gamboge 1.194 g/cm³ (Perrin's own value); his grains 0.212 µm (settling) and 0.367 µm (tracks).
+     3. EVIDENCE — a grain in water
+     ------------------------------------------------------------
+     Viscosity of water and of glycerol–water, Pa·s: Cheng, Ind. Eng. Chem. Res. 47, 3285 (2008), eqs 5, 12, 13, 21, 22, checked against
+     the author's text; T in °C (0–100), g = mass fraction of glycerol. 95 % of measured points within 5 %.
      ============================================================ */
-  const GAMB = { rho: 1194 };
-  const rhoWater = Tc => 1000 * (1 - (Tc + 288.9414) / (508929.2 * (Tc + 68.12963)) * Math.pow(Tc - 3.9863, 2));
-  const Dgrain = (Tc, rUm, w) => KB * (Tc + 273.15) / (6 * Math.PI * eta(Tc, w) * rUm * 1e-6);
-  const scaleHeight = (Tc, rUm) => KB * (Tc + 273.15) / ((4 / 3) * Math.PI * Math.pow(rUm * 1e-6, 3) * (GAMB.rho - rhoWater(Tc)) * G0);
-  /* N grains, tracked K times at intervals dt: per-axis displacements, µm */
-  function perrinTracks(seed, n, K, dt, Tc, rUm, w) {
-    const r = rng(seed), s = Math.sqrt(2 * Dgrain(Tc, rUm, w) * dt) * 1e6, out = [];
-    for (let i = 0; i < n; i++) for (let k = 0; k < K; k++) out.push(gauss(r) * s, gauss(r) * s);
-    return out;
+  function eta(Tc, g) {
+    g = clamp(g || 0, 0, 1);
+    const mw = 1.790 * Math.exp((-1230 - Tc) * Tc / (36100 + 360 * Tc)); if (!g) return mw * 1e-3;
+    const mg = 12100 * Math.exp((-1233 + Tc) * Tc / (9900 + 70 * Tc)), a = 0.705 - 0.0017 * Tc, b = (4.9 + 0.036 * Tc) * Math.pow(a, 2.5), al = 1 - g + a * b * g * (1 - g) / (a * g + b * (1 - g));
+    return Math.pow(mw, al) * Math.pow(mg, 1 - al) * 1e-3;
   }
-  const meanSq = a => a.reduce((u, v) => u + v * v, 0) / Math.max(1, a.length);
-  const avogadroFromTracks = (msqUm2, dt, Tc, rUm, w) => RG * (Tc + 273.15) * dt / (3 * Math.PI * eta(Tc, w) * rUm * 1e-6 * msqUm2 * 1e-12);
-  /* counts at four levels of a 100 µm cell, as Perrin counted them through a shallow-focus objective */
-  const LEVELS = [5, 35, 65, 95];
-  function settleCounts(seed, Tc, rUm, nRead, n0) {
-    const r = rng(seed), H = scaleHeight(Tc, rUm) * 1e6;
-    return LEVELS.map(h => { const mean = n0 * nRead * Math.exp(-(h - 5) / H); return Math.max(0, Math.round(mean + gauss(r) * Math.sqrt(mean))); });
+  /* water density, kg/m³, 0–100 °C (Cheng 2008, eq. 26: within 0.02 %) */
+  const rhoWater = Tc => 1000 * (1 - Math.pow(Math.abs(Tc - 4) / 622, 1.7));
+  const grainD = (Tc, width_um, g) => KB * (Tc + K0) / (3 * Math.PI * eta(Tc, g) * width_um * 1e-6);     // m²/s, Stokes–Einstein; WIDTH, not radius
+  /* mean straight hop on the slide in t s, µm: 2-D, mean = √(πDt); the root-mean-square is 13 % larger, √(4Dt) */
+  const meanHop_um = (Tc, width_um, g, t) => 1e6 * Math.sqrt(Math.PI * grainD(Tc, width_um, g) * t);
+  /* seeded walk: positions at any time step (µm), a mark every `every` s (exactly on time, whatever dt). n grains, each with its own path */
+  function walkNew(o) {
+    const W = { r: rng(o.seed || 1), Tc: o.Tc == null ? 20 : o.Tc, width_um: o.width_um || 1, g: o.g || 0, every: o.every || 30, t: 0, next: o.every || 30, hops: [], grains: [] }, n = o.n || 1, F = o.field_um || 0;
+    for (let i = 0; i < n; i++) { const x = F ? (W.r() - 0.5) * F : 0, y = F ? (W.r() - 0.5) * F : 0; W.grains.push({ x, y, marks: [[x, y]] }); } return W;
   }
-  /* least squares of ln n against h → scale height → N_A = RT/(m′g·H) */
-  function avogadroFromCounts(counts, Tc, rUm) {
-    const pts = counts.map((c, i) => [LEVELS[i] * 1e-6, Math.log(Math.max(c, 0.5))]), n = pts.length;
-    const mx = pts.reduce((u, q) => u + q[0], 0) / n, my = pts.reduce((u, q) => u + q[1], 0) / n;
-    const sl = pts.reduce((u, q) => u + (q[0] - mx) * (q[1] - my), 0) / pts.reduce((u, q) => u + (q[0] - mx) * (q[0] - mx), 0);
-    const H = -1 / sl, mg = (4 / 3) * Math.PI * Math.pow(rUm * 1e-6, 3) * (GAMB.rho - rhoWater(Tc)) * G0;
-    return { H, NA: H > 0 ? RG * (Tc + 273.15) / (mg * H) : Infinity };
+  function walkStep(W, dt) {                                     // returns true if marks were made in this step
+    let left = dt, rang = false;
+    while (left > 1e-12) {
+      const h = Math.min(left, W.next - W.t), s = 1e6 * Math.sqrt(2 * grainD(W.Tc, W.width_um, W.g) * h);
+      for (const q of W.grains) { q.x += s * gauss(W.r); q.y += s * gauss(W.r); }
+      W.t += h; left -= h;
+      if (W.t >= W.next - 1e-9) { rang = true; W.t = W.next; for (const q of W.grains) { const p = q.marks[q.marks.length - 1]; W.hops.push([q.x - p[0], q.y - p[1]]); q.marks.push([q.x, q.y]); } W.next += W.every; }
+    }
+    return rang;
   }
+  const meanStep_um = W => W.hops.length ? W.hops.reduce((a, h) => a + Math.hypot(h[0], h[1]), 0) / W.hops.length : NaN;
+  /* water molecules reaching a grain each second: number density × mean speed / 4 × area. For a crowded liquid good to the order of size. */
+  const waterHits = (Tc, width_m) => rhoWater(Tc) / 0.018015 * NA * vbar(Tc, 0.018015) / 4 * Math.PI * width_m * width_m;
+  /* settling speed, µm/s, of a grain of density rho kg/m³ (Stokes). Stone 2650: 1 µm 0.9, 5 µm 22 µm/s, so big stone grains lie on
+     the glass within seconds and shiver there (there the glass slows them further, not modelled). */
+  const settle_um_s = (Tc, width_um, rho, g) => 1e6 * (rho - rhoWater(Tc)) * G0 * Math.pow(width_um * 1e-6, 2) / (18 * eta(Tc, g));
+  /* the dive: a real gold grain 5 nm wide. One screen frame stands for `frame` real seconds (default 1e-10 s: at 60 frames a second time is
+     slowed 170 million times). Then the grain really moves ~0.2 nm a frame, and ~9 600 molecules strike it from each of four
+     sides (left, right, below, above): count them truly, draw one in a thousand. The uneven part of the count (its size is √N, chance alone) and the move are tied: the
+     grain goes the way it was hit more. Impulse check: √N hits of 2mv match what the drag law needs within a factor 2. */
+  function diveNew(o) { o = o || {}; return { r: rng(o.seed || 1), Tc: o.Tc == null ? 20 : o.Tc, width: o.width || 5e-9, frame: o.frame || 1e-10, x: 0, y: 0, left: 0, right: 0, below: 0, above: 0, t: 0 }; }
+  function diveStep(V) {
+    const N = waterHits(V.Tc, V.width) * V.frame, s = Math.sqrt(2 * grainD(V.Tc, V.width * 1e6, 0) * V.frame), ax = gauss(V.r), ay = gauss(V.r), e = Math.sqrt(N / 2);
+    V.fromLeft = Math.max(0, Math.round((N / 2 + e * ax) / 2)); V.fromRight = Math.max(0, Math.round((N / 2 - e * ax) / 2)); V.fromBelow = Math.max(0, Math.round((N / 2 + e * ay) / 2)); V.fromAbove = Math.max(0, Math.round((N / 2 - e * ay) / 2));
+    V.left += V.fromLeft; V.right += V.fromRight; V.below += V.fromBelow; V.above += V.fromAbove; V.dx = s * ax; V.dy = s * ay; V.x += V.dx; V.y += V.dy; V.t += V.frame; return V;   // m
+  }
+  /* how uneven the crowd is: typical |left − right| over the total, in time t */
+  const uneven = (Tc, width_m, t) => 1 / Math.sqrt(waterHits(Tc, width_m) * t);
+  /* Go deeper — Perrin turned Einstein's law round (1908–09): N_A = RTt/(3πη·radius·⟨x²⟩). Pass the hops of a walk (µm) */
+  function avogadro(W) { let s = 0; for (const h of W.hops) s += h[0] * h[0] + h[1] * h[1]; const x2 = s / (2 * W.hops.length) * 1e-12; return RG * (W.Tc + K0) * W.every / (3 * Math.PI * eta(W.Tc, W.g) * W.width_um * 0.5e-6 * x2); }
+  Object.assign(M, { eta, rhoWater, grainD, meanHop_um, walkNew, walkStep, meanStep_um, waterHits, settle_um_s, diveNew, diveStep, uneven, avogadro });
 
   /* ============================================================
-     4. ATOMS — a Hofmann voltameter: the particle of water is made of smaller particles
-     Faraday: n(H₂) = It/2F, n(O₂) = It/4F; each gas at p = p_atm − p_water(T) (Buck 1981).
-     Current: I = (V − 1.23 V − 0.6 V overpotential)/R, R = L/κA; κ of sodium sulfate from its molar
-     conductivity (≈ 130 S cm²/mol at 0.5 M → 6.5 S/m), pure water 5.5 µS/m.
+     4. ATOMS — water boiled, and water taken apart by electricity (Hofmann voltameter)
      ============================================================ */
-  const CELLV = { L: 0.09, A: 1.6e-4, E0: 1.23, over: 0.6 };
-  const kappa = c => 5.5e-6 + 18.5 * c / (1 + 0.6 * Math.sqrt(c));       // S/m: 6.5 at 0.5 M
-  const pWater = Tc => 0.61121 * Math.exp((18.678 - Tc / 234.5) * (Tc / (257.14 + Tc))) * 1000;   // Pa, Buck
-  function current(V, c) { const R = CELLV.L / (kappa(c) * CELLV.A), drive = V - CELLV.E0 - CELLV.over; return drive > 0 ? drive / R : 0; }
-  const gasVol = (mol, Tc) => mol * RG * (Tc + 273.15) / (101325 - pWater(Tc)) * 1e6;   // mL
-  const molarVol = Tc => RG * (Tc + 273.15) / (101325 - pWater(Tc)) * 1000;          // L/mol
+  /* Conductivity of sodium sulfate, S/m at 20 °C against mol/L: CRC Handbook, "Electrical conductivity of aqueous solutions" (0.5, 1, 2, 5,
+     10 % by mass: 5.9, 11.2, 19.8, 42.7, 71.3 mS/cm), as conductivity per mol/L; limit at zero from CRC ion conductivities (Na⁺ 50.1,
+     ½SO₄²⁻ 80.0 S cm²/mol at 25 °C). Two per cent more per degree (usual for salts in water; estimate). "No salt" is distilled
+     water that has met the air: 1 µS/cm (typical; estimate). */
+  const KS = [0, 0.1879, 0.2663, 0.3786, 0.6058, 0.8758], KL = [23.4, 16.7, 15.8, 13.8, 11.6, 9.30];
+  const kappa = (conc, Tc) => 1e-4 + conc * lerp(KS, KL, Math.sqrt(Math.max(0, conc))) * (1 + 0.02 * ((Tc == null ? 20 : Tc) - 20));
+  /* the cell: 9 cm of solution, 1.6 cm² across (a school voltameter; estimate). Decomposition voltage of sodium sulfate on platinum about
+     2.20 V (Le Blanc 1891, in his Text-book of Electro-chemistry, 1907; sulfuric acid 1.67). Around it the current climbs tenfold per 0.24 V
+     (two Tafel slopes of 0.12 V; estimate); below 1.23 V, the least that can split water at 25 °C, none. */
+  const CELL = { L: 0.09, A: 1.6e-4, E0: 1.229, Vd: 2.20, tafel: 0.24, Iref: 1e-3, armV: 50, armA: 1.6e-4, molSalt: 0.5 };
+  function current(V, conc, Tc) {
+    if (!(V > CELL.E0)) return 0; const R = CELL.L / (kappa(conc, Tc) * CELL.A); let a = -14, b = 1;
+    for (let k = 0; k < 50; k++) { const m = (a + b) / 2, I = Math.pow(10, m), need = CELL.Vd + CELL.tafel * Math.log10(I / CELL.Iref) + I * R; if (Math.max(CELL.E0, need) < V) a = m; else b = m; }
+    return Math.pow(10, a) < 2e-13 ? 0 : Math.pow(10, a);
+  }
+  /* water vapour pressure, Pa: Buck (1981, 1996 form) */
+  const pWater = Tc => 611.21 * Math.exp((18.678 - Tc / 234.5) * (Tc / (257.14 + Tc)));
+  /* the gas in a tube is wet: it holds water vapour too, so n mol fills nRT/(p − p_water). mL */
+  const gasVol_mL = (mol, Tc, p) => mol * RG * (Tc + K0) / ((p || ATM) - pWater(Tc)) * 1e6;
+  /* how much gas the water itself can keep, mol per litre and atm at 25 °C: O₂ 1.3e-3 (temperature term 1500 K), H₂ 7.8e-4 (500 K):
+     Sander, Henry's-law compilation. Salt pushes gas out: Weisenberger & Schumpe (1996) ion values, 0.5 M sulfate keeps
+     about 0.68 (O₂), 0.73 (H₂) of it. (The old fudge O2_DISSOLVES = 0.3 mL ignored hydrogen, warmth and salt.) */
+  const HEN = { H: [7.8e-4, 500, -0.0218], O: [1.3e-3, 1500, 0] };
+  const canHold = (gas, Tc, conc) => { const h = HEN[gas]; return h[0] * Math.exp(h[1] * (1 / (Tc + K0) - 1 / 298.15)) * Math.pow(10, -conc * (2 * (0.1143 + h[2]) + (0.1117 + h[2]))); };
+  /* The state. salt 0…1 of the control = 0…0.5 mol/L. The liquid of each tube (50 mL) starts with what air leaves in it (O₂ at 0.21 atm, no H₂)
+     and soaks up gas from the bubbles at KLA = 0.002 per second (estimate), never more than is made. `ready` 0…1: how nearly the
+     water is already full of each gas because the machine ran before (default 0.75; 0 = fresh water, then oxygen reads 0.44 of the hydrogen
+     at 10 mL instead of 0.48).
+     Book-keeping: every molecule made is in the tube, in the water, or still counted as made. */
+  const KLA = 0.002;
+  function voltNew(o) { o = o || {}; const Tc = o.Tc == null ? 20 : o.Tc, conc = CELL.molSalt * (o.salt == null ? 1 : o.salt), rd = o.ready == null ? 0.75 : o.ready; return { Tc, conc, t: 0, q: 0, I: 0, V: o.V || 0, madeH: 0, madeO: 0, inH: 0, inO: 0, wetH: 0, wetO: 0, cH: rd * canHold('H', Tc, conc), cO: Math.max(0.21, rd) * canHold('O', Tc, conc), full: false }; }
+  function voltStep(S, dt, V) {
+    if (V != null) S.V = V; const n = clamp(Math.ceil(dt / 5), 1, 200), h = dt / n, L = CELL.armV * 1e-3;
+    for (let k = 0; k < n && !S.full; k++) {
+      S.I = current(S.V, S.conc, S.Tc); const dH = S.I * h / (2 * FAR), dO = dH / 2; S.q += S.I * h; S.madeH += dH; S.madeO += dO;
+      const f = 1 - Math.exp(-KLA * h), sH = Math.min(dH, Math.max(0, canHold('H', S.Tc, S.conc) - S.cH) * L * f), sO = Math.min(dO, Math.max(0, canHold('O', S.Tc, S.conc) - S.cO) * L * f);
+      S.cH += sH / L; S.cO += sO / L; S.wetH += sH; S.wetO += sO; S.inH += dH - sH; S.inO += dO - sO; S.t += h;
+      if (gasVol_mL(S.inH, S.Tc) >= CELL.armV) S.full = true;
+    }
+    S.H_mL = gasVol_mL(S.inH, S.Tc); S.O_mL = gasVol_mL(S.inO, S.Tc);
+    /* the ledger: atoms and electrons, mol; masses, g */
+    S.water_mol = S.madeH; S.water_g = S.madeH * 18.01528; S.H2_g = S.madeH * 2.01588; S.O2_g = S.madeO * 31.9988; S.electrons_mol = S.q / FAR; return S;
+  }
+  Object.assign(M, { kappa, CELL, current, pWater, gasVol_mL, canHold, voltNew, voltStep });
+  /* the spring scale, kJ/mol: one molecule out of liquid water 44.0 at 25 °C (40.7 at 100 °C); first O–H bond of water 497, mean of the two 461.5
+     (CRC; Luo). Splitting water into H₂ + ½O₂ costs 285.8 net at 25 °C, less than the bonds because new H–H and O=O bonds pay back. */
+  M.PULL = { molecule: 44.0, molecule100: 40.68, bondFirst: 497.1, bondMean: 461.5, split: 285.83 };
+  /* energy for 1 g: boiling it from Tc (heat 4.19 J/gK, then 2257 J/g: steam tables) against splitting it; `supply` = electrical energy really used at V volts */
+  const boil_kJ_g = Tc => 4.19e-3 * (100 - Tc) + 2.257, SPLIT_kJ_g = 285.83 / 18.01528;
+  M.boil_kJ_g = boil_kJ_g; M.SPLIT_kJ_g = SPLIT_kJ_g; M.supply_kJ_g = V => 2 * FAR * V / 18.01528 / 1000;
+  /* steam at 100 °C and 1 atm: 1.673 L a gram (steam tables), 1 603 times the water's volume at 100 °C, 1 670 at 20 °C */
+  M.STEAM_L_g = 1.673;
+  M.steamToWater_mL = steam_mL => steam_mL / 1.673 / 1000 / RHO_W;   // liquid left when the tube has cooled
+  /* what is left in a sealed-over-water tube after cooling to Tc, mL. what: 'steam' (all condenses, the tube refills) or 'gas' (V measured at 100 °C, dry) */
+  M.afterCooling_mL = (what, V100_mL, Tc) => what === 'steam' ? 0 : V100_mL * (Tc + K0) / 373.15 * ATM / (ATM - pWater(Tc));
 
   /* ============================================================
-     5. SCALE — the oil film. A drop of oleic acid in ethanol on water: the ethanol leaves, the acid
-     spreads to one molecule thick (area 0.46 nm² a molecule; M 282.46 g/mol, 0.895 g/cm³). Olive oil
-     (triolein, three chains: 1.30 nm²) spreads too; paraffin oil cannot — no water-loving end — and sits
-     as a lens 0.4 mm thick.
+     5. SCALE — a drop of thinned oil on water
+     ------------------------------------------------------------
+     Room per molecule on the water: Langmuir, J. Am. Chem. Soc. 39, 1848 (1917), Table I: oleic acid 46, triolein 126 (× 10⁻¹⁶ cm²), film heights
+     11.2 and 13.0 × 10⁻⁸ cm. Densities (CRC) 0.8935 and, olive oil, 0.911 g/mL. The film's height is NOT the length of the molecule: stretched
+     out, oleic acid is about 2 nm long (1.97 nm on school sheets); in a film left free to spread it lies tilted and bent.
+     Paraffin (mineral) oil has no end that holds on to water: spreading coefficient of hexadecane −8 to −9 mN/m. It sits as a lens.
+     Lens tensions, mN/m: water 72.8 (CRC), oil 27.5, oil/water 53 (hexadecane, standing in for paraffin oil: estimate).
      ============================================================ */
-  const OILS = {
-    oleic: { name: 'oleic acid', M: 282.46, rho: 0.895, a: 0.46 },
-    olive: { name: 'olive oil', M: 885.4, rho: 0.911, a: 1.30 },
-    paraffin: { name: 'paraffin oil', M: 350, rho: 0.85, lens: 0.4e-3 }
-  };
-  const monoThick = k => { const o = OILS[k]; return o.lens || (o.M / o.rho * 1e-6 / NA) / (o.a * 1e-18); };     // m
-  /* oil volume (m³) from the dropper: drops of 1/dpm mL, each 1 part oil in `dil` of solution */
-  const oilVol = (drops, dpm, dil) => drops / dpm * 1e-6 / dil;
-  function film(p) {
-    const o = OILS[p.oil], V = oilVol(Math.round(p.drops), p.dpm, Math.pow(10, p.ldil)), h = monoThick(p.oil), A = V / h, d = Math.sqrt(4 * A / Math.PI);
-    const tray = p.tray === 'pond' ? { w: 60, l: 34 } : { w: 0.30, l: 0.45 };
-    return { V, h, A, d, tray, full: A > tray.w * tray.l * 0.6, molecules: V * o.rho * 1e6 / o.M * NA };
+  const OILS = { oleic: { name: 'oleic acid', Mol: 282.46, rho: 0.8935, a: 0.46e-18 }, olive: { name: 'olive oil', Mol: 885.4, rho: 0.911, a: 1.26e-18 }, paraffin: { name: 'paraffin oil', Mol: 226.4, rho: 0.85, a: 0 } };
+  const TRAY = { w: 0.45, l: 0.60 }, POND = { area: 2023.4, spoon_mL: 5 };       // m; half an acre in m²; a modern teaspoon (Franklin's was 2 to 5 mL)
+  const layer = oil => { const o = OILS[oil]; return o.a ? o.Mol / o.rho * 1e-6 / NA / o.a : NaN; };        // m, one layer of molecules
+  /* a small non-spreading drop: two round caps, edge angles from the three tensions (Neumann); never thicker than the 3.4 mm a wide puddle has */
+  function lens(V) {
+    const w = 72.8, o = 27.5, i = 53, a = Math.acos((w * w + o * o - i * i) / (2 * w * o)), b = Math.asin(o * Math.sin(a) / i), cap = q => { const t = Math.tan(q / 2); return Math.PI / 6 * t * (3 + t * t); };
+    let R = Math.cbrt(V / (cap(a) + cap(b))), h = R * (Math.tan(a / 2) + Math.tan(b / 2)); if (h > 3.4e-3) { h = 3.4e-3; R = Math.sqrt(V / h / Math.PI); } return { d: 2 * R, h };
   }
-
+  /* dropsPerMl 50 (0.020 mL a drop) needs a dropper with a wide tip: alcohol holds together a third as well as water, and from a thin tip
+     (2 mm across) falls at about 0.012 mL, 85 a mL. dropVol_mL gives Tate's law with the Harkins–Brown share 0.65 (estimate); alcohol 22.3 mN/m, 0.789. */
+  const dropVol_mL = tipWidth => 0.65 * Math.PI * tipWidth * 0.0223 / (789 * G0) * 1e6;
+  /* filmOf({oil, drops, dilution: 1 part in …, dropsPerMl, place:'tray'|'pond', spoon_mL}) — the film at rest */
+  function filmOf(o) {
+    const oil = o.oil || 'oleic', pond = o.place === 'pond', V = pond ? (o.spoon_mL || POND.spoon_mL) * 1e-6 : (o.drops || 0) / (o.dropsPerMl || 50) * 1e-6 / (o.dilution || 1000), room = pond ? POND.area : TRAY.w * TRAY.l;
+    if (oil === 'paraffin') { const q = lens(V); return { V, spreads: false, thick: q.h, d: q.d, area: Math.PI * q.d * q.d / 4, atWalls: false, full: false, layers: NaN, molecules: V * 0.85e6 / 226.4 * NA }; }
+    const h = layer(oil), free = V / h, full = free >= room, area = full ? room : free, d = Math.sqrt(4 * area / Math.PI);
+    return { V, spreads: true, thick: V / area, d, area, full, atWalls: !pond && d >= TRAY.w, layers: V / area / h, molecules: V * OILS[oil].rho * 1e6 / OILS[oil].Mol * NA };
+  }
+  /* the edge of the patch while it runs out: surface-tension spreading, R = (S²t³/ρη)^¼ (Fay 1969, his constant ~1), S = 30 mN/m; it stops at one layer. s → m */
+  const patchAt = (film, t) => film.spreads ? Math.min(film.d, 2 * Math.pow(0.03 * 0.03 * t * t * t / (998 * 1.0e-3), 0.25)) : film.d;
+  const patchTime = film => film.spreads ? Math.pow(Math.pow(film.d / 2, 4) * 998e-3 / 9e-4, 1 / 3) : 0;        // s to come to rest (0.3–1 s: show it slowed)
+  /* what a student gets: volume over the area of a circle whose width was read with a ruler, m (width in cm, read to 0.5 cm unless `step_cm`) */
+  const thickFromRuler = (V, width_cm, step_cm) => { const s = step_cm || 0.5, d = Math.round(width_cm / s) * s / 100; return V / (Math.PI * d * d / 4); };
+  Object.assign(M, { OILS, TRAY, POND, layer, lens, dropVol_mL, filmOf, patchAt, patchTime, thickFromRuler });
 
   /* ============================================================
-     THE MAGNIFIED VIEWS — small particle systems, stepped in step() so a run is deterministic
+     6. CUT — a strip halved again and again
+     ------------------------------------------------------------
+     Distance between touching atoms at 20–25 °C, m, from X-ray cell edges (CRC Handbook, "Crystal structures and lattice parameters of the
+     elements"): Au 4.0782, Cu 3.6146, Al 4.0496, Pb 4.9502 Å (edge/√2), Fe 2.8665 Å (edge·√3/2).
      ============================================================ */
-  /* a liquid slice, LQ pm square, walls all round: Brownian dynamics with soft contact.
-     Each molecule's random step has variance 2·D·h, with D scaled from the model's D(T) —
-     the same Stokes–Einstein law that spreads the ink on the bench. */
-  const LQ = 2800;
-  const RAD = { w: 150, ion: 200, e: 190, br: 250, n2: 185, o2: 180 };
-  function liqStart(seed, ions) {
-    const r = rng(seed), p = [];
-    for (let i = 0; i < 9; i++) for (let j = 0; j < 9; j++) p.push({ x: (i + 0.5) / 9 * LQ + (r() - 0.5) * 50, y: (j + 0.5) / 9 * LQ + (r() - 0.5) * 50, a: r() * TAU, t: (r() - 0.5) * 1.4, k: 'w' });
-    // the crystal's face is at the bottom: its ions start packed there
-    p.map((q, i) => [Math.hypot(q.x - LQ / 2, q.y - LQ * 0.72), i]).sort((a, b) => a[0] - b[0]).slice(0, ions).forEach(([, i]) => { p[i].k = 'ion'; });
-    return { p, cx: LQ / 2, cy: LQ / 2, L: LQ, r: rng(seed * 31 + 7) };
-  }
-  function bdStep(sys, h, Drel, o) {
-    o = o || {};
-    const p = sys.p, n = p.length, r = sys.r, L = sys.L, Lh = sys.H || L, g = o.g || 0;
-    const fx = new Float64Array(n), fy = new Float64Array(n);
-    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
-      const dx = p[j].x - p[i].x, dy = p[j].y - p[i].y, d0 = RAD[p[i].k] + RAD[p[j].k] - (o.squeeze || 0), d2 = dx * dx + dy * dy;
-      if (d2 >= d0 * d0) continue;
-      const d = Math.sqrt(d2) || 1, f = (d0 - d) / d;
-      fx[i] -= dx * f; fy[i] -= dy * f; fx[j] += dx * f; fy[j] += dy * f;
-    }
-    for (let i = 0; i < n; i++) {
-      const q = p[i], rq = RAD[q.k], mob = q.k === 'ion' ? 0.6 : q.k === 'e' ? 0.75 : 1;
-      const s = Math.sqrt(2 * 9000 * Drel * mob * h);           // pm: water molecules wander ≈ 95 pm/√s on screen at 20 °C
-      q.x += fx[i] * 0.35 + gauss(r) * s; q.y += fy[i] * 0.35 + gauss(r) * s + g * (o.heavy && o.heavy[q.k] || 1) * h;
-      q.a += gauss(r) * 0.6 * Math.sqrt(Drel * h * 10); q.t = clamp(q.t + gauss(r) * 0.1 * Math.sqrt(Drel), -0.8, 0.8);
-      q.x = clamp(q.x, rq, L - rq); q.y = clamp(q.y, rq, Lh - rq);
-    }
-  }
-  /* a gas slice, GW × GH pm: hard molecules on straight flights, elastic collisions, walls.
-     Speeds are the real mean speeds √(8RT/πM), slowed 10¹¹ times so the eye can follow. */
-  const GW = 7000, GH = 9000, SLOW = 1e-11 * 1e12;   // m/s → pm/s after slowing 10¹¹
-  function gasStart(seed, Tc, pAtm) {
-    const r = rng(seed), p = [], nAir = Math.round(46 * clamp(pAtm, 0, 1));
-    const put = (k, y0, y1, M) => { for (let tries = 0; tries < 400; tries++) { const x = RAD[k] + r() * (GW - 2 * RAD[k]), y = y0 + r() * (y1 - y0); if (p.every(q => Math.hypot(q.x - x, q.y - y) > RAD[k] + RAD[q.k] + 20)) { const v = vbar(Tc, M) * SLOW / 1.2533; p.push({ x, y, vx: gauss(r) * v * 0.8, vy: gauss(r) * v * 0.8, a: r() * TAU, t: 0, k, m: M }); return; } } };
-    for (let i = 0; i < 12; i++) put('br', GH * 0.55, GH - 300, BR2.M);
-    for (let i = 0; i < nAir; i++) put(r() < 0.79 ? 'n2' : 'o2', 300, GH - 300, 0.0289);
-    return { p, cx: GW / 2, cy: GH / 2, L: GW, H: GH, hits: 0 };
-  }
-  function gasStep(sys, h) {
-    const p = sys.p, n = p.length;
-    for (let i = 0; i < n; i++) {
-      const q = p[i], rq = RAD[q.k];
-      q.x += q.vx * h; q.y += q.vy * h; q.a += h * 2;
-      if (q.x < rq) { q.x = rq; q.vx = Math.abs(q.vx); } if (q.x > GW - rq) { q.x = GW - rq; q.vx = -Math.abs(q.vx); }
-      if (q.y < rq) { q.y = rq; q.vy = Math.abs(q.vy); } if (q.y > GH - rq) { q.y = GH - rq; q.vy = -Math.abs(q.vy); }
-    }
-    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
-      const a = p[i], b = p[j], dx = b.x - a.x, dy = b.y - a.y, d0 = RAD[a.k] + RAD[b.k], d2 = dx * dx + dy * dy;
-      if (d2 >= d0 * d0) continue;
-      const d = Math.sqrt(d2) || 1, nx = dx / d, ny = dy / d, rv = (b.vx - a.vx) * nx + (b.vy - a.vy) * ny;
-      if (rv >= 0) continue;
-      const J = 2 * rv / (1 / a.m + 1 / b.m);
-      a.vx += J / a.m * nx; a.vy += J / a.m * ny; b.vx -= J / b.m * nx; b.vy -= J / b.m * ny;
-      const push = (d0 - d) / 2; a.x -= nx * push; a.y -= ny * push; b.x += nx * push; b.y += ny * push;
-      sys.hits++;
-    }
-  }
-  /* a column of two kinds poured one on the other, settling under gravity; a shake mixes them */
-  function packStart(seed, pair, vA, vB) {
-    const r = rng(seed), p = [];
-    if (pair === 'beads') {
-      // marbles (bottom, as they were poured first) and sand on top; the sand grains drawn 3 times smaller than a marble
-      RAD.m = 260; RAD.s = 86;
-      const W = 2400, nM = Math.round(18 * vA / 50), nS = Math.round(150 * vB / 50);
-      let y = 2 * RAD.m * 0 + 80;
-      for (let i = 0; i < nM; i++) { const row = Math.floor(i / 4), col = i % 4; p.push({ x: RAD.m + col * (W - 2 * RAD.m) / 3 + (row % 2 ? 60 : -60), y: RAD.m + row * 2 * RAD.m * 0.95 + r() * 40, a: 0, t: 0, k: 'm' }); y = Math.max(y, RAD.m + row * 2 * RAD.m * 0.95 + RAD.m); }
-      for (let i = 0; i < nS; i++) { const row = Math.floor(i / 13), col = i % 13; p.push({ x: RAD.s + col * (W - 2 * RAD.s) / 12 + r() * 30, y: y + RAD.s + row * 2 * RAD.s + r() * 30, a: 0, t: 0, k: 's' }); }
-      return { p, cx: W / 2, L: W, H: 9000, r: rng(seed * 17 + 3) };
-    }
-    // water at the bottom, the lighter liquid poured on top
-    const W = 2400, nW = Math.round(36 * vB / 50), nE = Math.round(26 * vA / 50), top = pair === 'water' ? 'w' : 'e';
-    let row = 0, col = 0;
-    const lay = (k, n, step) => { for (let i = 0; i < n; i++) { p.push({ x: RAD[k] + col * step + r() * 30, y: 200 + row * step * 0.9 + r() * 30, a: r() * TAU, t: (r() - 0.5), k, tint: k === 'w' && pair === 'water' && p.length >= nW ? 1 : 0 }); col++; if (RAD[k] + col * step > W - RAD[k]) { col = 0; row++; } } };
-    lay('w', nW, 2 * RAD.w * 1.02); col = 0; row++; lay(top, nE, 2 * RAD[top] * 1.02);
-    return { p, cx: W / 2, L: W, H: 9000, r: rng(seed * 17 + 3) };
-  }
-  RAD.m = 260; RAD.s = 86;
-  /* where the top of a settled column is: the mean of the highest few, pm */
-  function packTop(sys) { const ys = sys.p.map(q => q.y + RAD[q.k]).sort((a, b) => b - a); const k = Math.min(6, ys.length); return ys.slice(0, k).reduce((u, v) => u + v, 0) / Math.max(1, k); }
-  /* how mixed: the share of each kind's nearest neighbours that are the other kind */
-  function packMixed(sys) { const p = sys.p; let other = 0, n = 0; p.forEach((q, i) => { let best = 1e9, bk = null; p.forEach((u, j) => { if (j === i) return; const d = Math.hypot(u.x - q.x, u.y - q.y) - RAD[u.k]; if (d < best) { best = d; bk = u.k; } }); n++; if (bk !== q.k) other++; }); return n ? other / n : 0; }
+  const METALS = { gold: 4.0782e-10 / Math.SQRT2, copper: 3.6146e-10 / Math.SQRT2, iron: 2.8665e-10 * Math.sqrt(3) / 2, aluminium: 4.0496e-10 / Math.SQRT2, lead: 4.9502e-10 / Math.SQRT2 };
+  const STRIPS = [0.01, 0.28, 100, 4.0e7];                      // m; 40 000 km: round the Earth (40 075 km at the equator, WGS 84)
+  const afterCuts = (L0, n, keep) => L0 * Math.pow(keep || 0.5, n);       // m, arithmetic only
+  /* whole atoms along the strip after n cuts: a real knife passes between atoms, so the count is whole and never below one */
+  const atomsAlong = (L0, metal, n, keep) => Math.max(1, Math.round(afterCuts(L0, n, keep) / METALS[metal || 'gold']));
+  /* the cut that leaves one atom: the first n with fewer than 1.5 atom-widths left */
+  function lastCut(L0, metal, keep) { let n = 0; while (afterCuts(L0, n, keep) / METALS[metal || 'gold'] >= 1.5) n++; return n; }
+  /* real things, m. src in each line */
+  const THINGS = [
+    { key: 'nail', name: 'a small fingernail, across', size: 9e-3, src: 'nail widths 8.4–12.4 mm, adult women, all ten nails: J. Cosmet. Sci. 68 (2017) atlas' },
+    { key: 'sand', name: 'a grain of sand', size: 0.25e-3, src: 'fine/medium border on the Wentworth scale' },
+    { key: 'hair', name: 'a hair, across', size: 7e-5, src: '17–181 µm: BioNumbers 106856; 70 µm is a usual middle (estimate)' },
+    { key: 'redcell', name: 'a red blood cell, across', size: 7.7e-6, src: 'BioNumbers 108239' },
+    { key: 'bacterium', name: 'a gut bacterium (E. coli), long', size: 2.0e-6, src: '1.94–2.72 µm: BioNumbers 100001' },
+    { key: 'virus', name: 'a flu virus, across', size: 1.0e-7, src: 'about 100 nm (review values 90–120 nm)' },
+    { key: 'polio', name: 'a polio virus, one of the smallest', size: 3.0e-8, src: '28–30 nm (reviews of picornaviruses)' },
+    { key: 'dna', name: 'the DNA thread, across', size: 2.0e-9, src: 'about 2 nm (Watson & Crick 1953: radius 1 nm)' },
+    { key: 'atom', name: 'one gold atom', size: METALS.gold, src: 'CRC cell edge 4.0782 Å / √2' }
+  ];
+  /* the cut after which the strip is nearest in length (by ratio) to a thing, and the first cut that makes it shorter */
+  const cutNear = (L0, size, keep) => Math.max(0, Math.round(Math.log(L0 / size) / -Math.log(keep || 0.5)));
+  const cutBelow = (L0, size, keep) => { let n = 0; while (afterCuts(L0, n, keep) >= size) n++; return n; };
+  /* beaten gold leaf is about 0.1 µm thick (estimate, commonly quoted): some 350 atoms. After cut 22 the 28 cm strip is shorter than it is thick. */
+  const LEAF = 1.0e-7;
+  Object.assign(M, { METALS, STRIPS, THINGS, LEAF, afterCuts, atomsAlong, lastCut, cutNear, cutBelow });
+    return M;
+  })();
 
-  /* Perrin's microscope: grains in a 60 µm field (tracks) or a 100 µm deep cell seen from the side (settling) */
-  const FIELD = 60, CELLH = 100;
-  function grainsStart(S) {
-    const p = S.p, r = rng(4000 + p.seed * 97), G = [];
-    if (p.pexp === 'track') { for (let i = 0; i < Math.round(p.nG); i++) G.push({ x: 6 + r() * (FIELD - 12), y: 6 + r() * (FIELD - 12), tr: [] }); G.forEach(g => g.tr.push([g.x, g.y])); }
-    else for (let i = 0; i < 700; i++) G.push({ x: r() * FIELD, y: r() * CELLH });        // y up from the floor; shaken: uniform
-    S.grains = G; S._gr = r; S.disp = []; S.nextRec = p.dt; S.reads = [0, 0, 0, 0]; S.nReads = 0;
-  }
-  function grainsStep(S, h) {
-    const p = S.p, r = S._gr, D = Dgrain(p.T, p.rad, p.gly / 100) * 1e12;           // µm²/s
-    if (p.pexp === 'track') {
-      let left = h;
-      while (left > 1e-9) {
-        const hh = Math.min(left, S.nextRec - S.ts, p.dt / 6), s = Math.sqrt(2 * D * hh);
-        S.grains.forEach(g => { g.x += gauss(r) * s; g.y += gauss(r) * s; });
-        S.ts += hh; left -= hh;
-        if (S.ts >= S.nextRec - 1e-9) {
-          S.grains.forEach(g => { const L0 = g.tr[g.tr.length - 1]; S.disp.push(g.x - L0[0], g.y - L0[1]); g.tr.push([g.x, g.y]); if (g.tr.length > 60) g.tr.shift(); });
-          S.nextRec += p.dt;
-        }
-      }
-    } else {
-      // sedimentation velocity v = m′g/(6πηr) = D·m′g/kT: a drift down, Brownian steps, a floor and a ceiling
-      const v = D / (scaleHeight(p.T, p.rad) * 1e6), s = Math.sqrt(2 * D * h);
-      S.grains.forEach(g => { g.y += -v * h + gauss(r) * s; g.x += gauss(r) * s; if (g.y < 0) g.y = -g.y; if (g.y > CELLH) g.y = 2 * CELLH - g.y; g.x = ((g.x % FIELD) + FIELD) % FIELD; });
-      S.ts += h;
-      // a reading: count the grains within ±1.5 µm of each focal level (a shallow objective), every interval
-      while (S.ts >= S.nextRec) { if (S.nextRec < p.wait * 3600) { S.nextRec += p.dt; continue; } LEVELS.forEach((lv, i) => { S.reads[i] += S.grains.filter(g => Math.abs(g.y - lv) < 1.5).length; }); S.nReads++; S.nextRec += p.dt; }
-    }
-  }
-  const trackNA = S => S.disp.length >= 2 ? avogadroFromTracks(meanSq(S.disp), S.p.dt, S.p.T, S.p.rad, S.p.gly / 100) : NaN;
-  const settleNA = S => S.nReads > 0 && S.reads.every(c => c > 0) ? avogadroFromCounts(S.reads, S.p.T, S.p.rad) : { H: NaN, NA: NaN };
+  M.pull = { molecule: 1, bond: M.PULL.bondFirst / M.PULL.molecule };          // in pulls that free one whole molecule from the liquid
+  M.atomsLong = (len, metal) => len / M.METALS[metal];
+  M.fullDrop = () => 0.02e-6 / M.layer('oleic');                                 // m² that one unthinned drop would cover
 
   /* ============================================================
-     SET-UPS, PARAMETERS, PRESETS
+     SET-UPS AND STATE
      ============================================================ */
   const SETUPS = [
-    { value: 'review', label: 'Particles on the move', teaches: ['A1.1'] },
-    { value: 'sharper', label: '50 mL + 50 mL = ?', teaches: ['A1.2'] },
-    { value: 'evidence', label: 'Perrin: counting the uncountable', teaches: ['A1.3'] },
-    { value: 'atoms', label: 'Pulling water apart', teaches: ['A1.4'] },
-    { value: 'scale', label: 'Measuring a molecule with a ruler', teaches: ['A1.5'] }
+    { value: 'review', label: 'The wandering gas', teaches: ['A1.1'] },
+    { value: 'sharper', label: 'The missing millilitres', teaches: ['A1.2'] },
+    { value: 'evidence', label: 'Is it alive?', teaches: ['A1.3'] },
+    { value: 'atoms', label: 'What is in the bubbles?', teaches: ['A1.4'] },
+    { value: 'scale', label: 'One drop, one layer', teaches: ['A1.5'] },
+    { value: 'cut', label: 'Cut it to an atom', teaches: ['A1.5'] }
   ];
-  const is = v => S => S.p.setup === v;
-  const BASE = {
-    setup: 'review', seed: 1, lapse: 60,
-    what: 'ink', T: 20, mg: 5, lp: 0, twin: false, T2: 5,
-    pair: 'ethanol', vA: 50, vB: 50, stir: true,
-    pexp: 'track', rad: 0.367, gly: 0, dt: 30, nG: 20, wait: 3,
-    volts: 12, conc: 0.5, look: 'electrode',
-    oil: 'oleic', ldil: 3, dpm: 50, drops: 1, tray: 'tray', zoom: 'molecules'
+  const AIRS = [{ f: 1, say: 'normal air' }, { f: 0.5, say: 'half the air' }, { f: 0.25, say: 'a quarter of the air' }, { f: 0.1, say: 'a tenth of the air' }, { f: 0.01, say: 'a hundredth of the air' }, { f: 0.001, say: 'a thousandth of the air' }, { f: 0, say: 'almost no air' }];
+  /* what each tab opens with: nothing done yet */
+  const OPEN = {
+    review: { plate: 'in', air: 0, TB: 20, film: 'fast', follow: true }, sharper: { pair: 'alcohol', share: 50, turns: 0 }, evidence: { dust: 'stone', wid: 1, Tw: 20, gly: 0, auto: 'hand' },
+    atoms: { machine: 'flame', heat: 0.8, tube: 'hot', volts: 0, salt: 0.6, test: 'none' }, scale: { place: 'tray', drops: 0, oil: 'oleic', dil: 1000, spoon: 5, ruler: 'aside' }, cut: { strip: 'page', metal: 'gold', keep: 2, cuts: 0 }
   };
-  const SETUP_DEFAULTS = { review: { lapse: 60, T: 20 }, sharper: { lapse: 1 }, evidence: { lapse: 10, T: 17 }, atoms: { lapse: 10, T: 20 }, scale: { lapse: 1 } };
-  function preset(o) { return Object.assign({}, BASE, SETUP_DEFAULTS[o.setup || BASE.setup] || {}, o, { pre: 1 }); }
+  const BASE = Object.assign({ setup: 'review' }, ...SETUPS.map(s => OPEN[s.value]));
+  const preset = o => Object.assign({}, BASE, o, { pre: 1 });
+  const is = (...v) => S => v.indexOf(S.p.setup) >= 0;
+  const EVERY = 30, ERATE = 60, CUTS_MAX = 60;
 
-  /* ============================================================
-     SETTING UP AND RUNNING
-     ============================================================ */
-  const HOMES = {
-    ink: { theta: -1.25, phi: 0.28, dist: 0.5, target: [0.03, 0.02, 0.15] },
-    bromine: { theta: -1.2, phi: 0.22, dist: 0.72, target: [0.05, 0.0, 0.15] },
-    sharper: { theta: -1.35, phi: 0.3, dist: 0.78, target: [0.0, 0.0, 0.11] },
-    evidence: { theta: -1.0, phi: 0.3, dist: 0.8, target: [0.0, 0.0, 0.16] },
-    atoms: { theta: -1.3, phi: 0.18, dist: 0.72, target: [0.07, 0.0, 0.19] },
-    scale: { theta: -1.4, phi: 0.62, dist: 0.85, target: [0.0, 0.02, 0.03] }
-  };
-  const homeKey = p => p.setup === 'review' ? p.what : p.setup;
   function setup(S) {
-    const p = S.p, first = S._lastSetup === undefined;
-    if (first ? p.setup !== BASE.setup : (!p.pre && S._lastSetup !== p.setup)) Object.assign(p, SETUP_DEFAULTS[p.setup] || {});
-    p.pre = 0; S._lastSetup = p.setup;
-    const idx = SETUPS.findIndex(s => s.value === p.setup);
-    S.t = 0; S.ts = 0; S.hist = []; S._lastRec = -1; S.sys = null; S.grains = null; S.jar = null;
-    S.molH = 0; S.molO = 0; S.nH = 0; S.nO = 0; S.bub = []; S.spread = 0; S.mixT = 0;
-    const seed = 1000 + p.seed * 7919 + idx * 131;
-    if (p.setup === 'review') {
-      if (p.what === 'ink') S.sys = liqStart(seed, 5);
-      else { S.jar = jarStart(); S.sys = gasStart(seed, p.T, Math.pow(10, p.lp)); }
-    }
-    if (p.setup === 'sharper') S.sys = packStart(seed, p.pair, p.vA, p.vB);
-    if (p.setup === 'evidence') grainsStart(S);
-    if (p.setup === 'atoms') { S.sys = liqStart(seed, 0); S._ar = rng(seed + 5); }
-    record(S, true);
-    const hk = homeKey(p);
-    if (!S.cam || S.camFor !== hk) { const h = HOMES[hk]; S.cam = Camera({ theta: h.theta, phi: h.phi, dist: h.dist, target: h.target.slice(), fov: 0.72 }); S.cam.minDist = 0.2; S.cam.maxDist = 3; S.camFor = hk; }
-  }
-  /* the history each plot draws from */
-  function record(S, force) {
-    const p = S.p, every = { review: p.what === 'ink' ? 30 : 5, sharper: 0.5, evidence: p.dt, atoms: 10, scale: 0.1 }[p.setup];
-    const m = Math.floor(S.ts / every + 1e-9); if (!force && m === S._lastRec) return; S._lastRec = m;
-    if (p.setup === 'review') S.hist.push(p.what === 'ink' ? [S.ts, inkRadius(S.ts, p.mg * 1e-6, p.T) * 1000] : [S.ts, jarTop(S.jar)]);
-    else if (p.setup === 'sharper') S.hist.push([S.ts, sharperNow(S).V]);
-    else if (p.setup === 'evidence') { if (p.pexp === 'track') { const v = trackNA(S); if (isFinite(v)) S.hist.push([S.disp.length / 2, v]); } }
-    else if (p.setup === 'atoms') { const g = gasesNow(S); S.hist.push([S.ts, g.H, g.O]); }
-    if (S.hist.length > 4000) S.hist.shift();
-  }
-  const MAX_T = { review: 3 * 86400, sharper: 6 * 86400, evidence: 6 * 3600, atoms: 3600, scale: 60 };
-  function step(S, dt) {
-    const p = S.p, lapse = p.lapse || 1, h = Math.min(dt, 0.05) * lapse;
-    if (p.setup === 'review') {
-      if (S.ts < MAX_T.review) {
-        if (p.what === 'bromine') jarAdvance(S.jar, Dbr(p.T, Math.pow(10, p.lp)), h);
-        S.ts += h;
-      }
-      // the close-up runs at its own slowed clock, whatever the time-lapse
-      const hd = Math.min(dt, 0.05);
-      if (p.what === 'ink') bdStep(S.sys, hd, Dink(p.T) / Dink(20)); else gasStep(S.sys, hd);
-    } else if (p.setup === 'sharper') {
-      if (S.ts < MAX_T.sharper) { S.ts += h; S.mixT += h; }
-      const hd = Math.min(dt, 0.05), shake = p.stir ? 1 : 0;
-      if (p.pair === 'beads') { if (shake) for (let k = 0; k < 2; k++) bdStep(S.sys, hd, 2.2, { g: -9000 * 2, heavy: { m: 1, s: 1 } }); else bdStep(S.sys, hd, 0.0, { g: -9000 * 2 }); }
-      else bdStep(S.sys, hd, p.stir ? 3 : 0.1, { g: -2500, heavy: { w: 1.25, e: 0.6 } });
-    } else if (p.setup === 'evidence') {
-      if (S.ts < MAX_T.evidence) grainsStep(S, h);
-    } else if (p.setup === 'atoms') {
-      if (S.ts < MAX_T.atoms && gasesNow(S).H < 49.5) {
-        const I = current(p.volts, p.conc);
-        if (p.look !== 'boil') { S.molH += I * h / (2 * FAR); S.molO += I * h / (4 * FAR); }
-        S.ts += h;
-        // the close-up: one H₂ for each two electrons; six molecules a second at 0.12 A, slowed alike for both
-        if (p.look !== 'boil') { S.nH += I / 0.12 * 6 * Math.min(dt, 0.05); S.nO = S.nH / 2; }
-      }
-      bdStep(S.sys, Math.min(dt, 0.05), (p.look === 'boil' ? Dink(100) : Dink(p.T)) / Dink(20));
-    } else if (p.setup === 'scale') {
-      S.ts += Math.min(dt, 0.05); S.spread = 1 - Math.exp(-S.ts / 0.6);
-    }
-    record(S);
-  }
-
-  /* ---------- what each bench reads ---------- */
-  function sharperNow(S) {
-    const p = S.p, full = mixOf(p.pair, p.vA, p.vB), sum = p.pair === 'beads' ? p.vA + p.vB : p.vA + p.vB;
-    const m = p.pair === 'beads' ? (p.stir ? 1 - Math.exp(-S.mixT / 3) : 0) : mixedAt(S.mixT, p.stir);
-    return { V: sum - (sum - full.V) * m, m, full, sum, mass: p.pair === 'beads' ? full.m : full.m };
-  }
-  /* oxygen is twice as soluble as hydrogen: the first ≈ 0.3 mL of it stays in the water */
-  const O2_DISSOLVES = 0.3;
-  function gasesNow(S) { const p = S.p, H = gasVol(S.molH, p.T), Ot = gasVol(S.molO, p.T), O = Math.max(0, Ot - Math.min(Ot, O2_DISSOLVES * Ot / (Ot + 0.3))); return { H, O, Ot }; }
-
-  /* ============================================================
-     THE STAGE
-     ============================================================ */
-  const mono = (s, w) => (w || 500) + ' ' + s + 'px "IBM Plex Mono",monospace';
-  const fmtT = s => s < 120 ? s.toFixed(s < 10 ? 1 : 0) + ' s' : s < 7200 ? (s / 60).toFixed(s < 600 ? 1 : 0) + ' min' : s < 172800 ? (s / 3600).toFixed(1) + ' h' : (s / 86400).toFixed(1) + ' days';
-  const sci = (v, d) => { if (!isFinite(v)) return '—'; const e = Math.floor(Math.log10(Math.abs(v))); return (v / Math.pow(10, e)).toFixed(d == null ? 2 : d) + ' × 10' + String(e).split('').map(c => '⁰¹²³⁴⁵⁶⁷⁸⁹'['0123456789'.indexOf(c)] || '⁻').join(''); };
-  const fmtLen = m => { const a = Math.abs(m); return a >= 1 ? m.toFixed(a >= 10 ? 0 : 2) + ' m' : a >= 0.01 ? (m * 100).toFixed(1) + ' cm' : a >= 1e-3 ? (m * 1000).toFixed(2) + ' mm' : a >= 1e-6 ? (m * 1e6).toFixed(1) + ' µm' : a >= 1e-9 ? (m * 1e9).toFixed(2) + ' nm' : a >= 1e-12 ? (m * 1e12).toFixed(0) + ' pm' : (m * 1e15).toFixed(1) + ' fm'; };
-  function lay(g) {
-    const W = g.w, H = g.h, HD = 58, FT = 26, narrow = W < 640;
-    if (narrow) { const R = Math.max(70, Math.min((W - 34) / 2, (H - HD - 44 - 78) / 2)); return { narrow, R, c: [W / 2, HD + 50 + R], W, H }; }
-    const R = Math.max(90, Math.min((H - HD - FT - 58) / 2, W * 0.26));
-    return { narrow, R, c: [W - R - 26, HD + 22 + R], W, H, bw: W - 2 * R - 64 };
-  }
-
-  /* ---------- the bench ---------- */
-  function drawBench(S, g, Ly) {
-    const p = S.p, ctx = g.ctx, cam = S.cam, A = A7(), bw = Ly.bw;
-    if (!cam || !A || bw < 160) return;
-    cam.setViewport(bw, g.h); cam.update();
-    ctx.save(); ctx.beginPath(); ctx.rect(0, 0, bw + 20, g.h); ctx.clip();
-    const F = R3.Frame(ctx, cam, { floorZ: 0, ambient: 0.3 });
-    MEAS.bench(F, -0.5, 0.5, -0.3, 0.3, { cabinet: '#A9B2BC' });
-    MEAS.tileWall(F, -0.5, 0.5, 0.3, 0, 0.7);
-    const lab = [], H = [];
-    if (p.setup === 'review') { if (p.what === 'ink') benchInk(S, F, A, lab, H); else benchBromine(S, F, A, lab, H); }
-    else if (p.setup === 'sharper') benchSharper(S, F, A, lab, H);
-    else if (p.setup === 'evidence') benchEvidence(S, F, A, lab, H);
-    else if (p.setup === 'atoms') benchAtoms(S, F, A, lab, H);
-    else benchScale(S, F, A, lab, H);
-    F.render();
-    S._ax = {};
-    H.forEach(hd => hd(ctx, g));
-    if (g.labels && bw > 260) window.G6B.benchLabels(ctx, cam, lab, bw, g.h);
-    ctx.restore();
-  }
-  /* a handle on a world axis: the value moves along the axis's screen projection, a third of the stage for its range */
-  function axisHandle(S, g, id, at, toward, key, min, max, o) {
-    o = o || {};
-    const cam = S.cam, q = cam.project(at), q2 = cam.project(toward);
-    if (!q.ok || !q2.ok) return;
-    let ux = q2.x - q.x, uy = q2.y - q.y; const l = Math.hypot(ux, uy) || 1; ux /= l; uy /= l;
-    S._ax[id] = { ux, uy, per: (max - min) / (g.h * 0.33), key, min, max, round: o.round, re: o.re !== false };
-    g.handle(q.x, q.y, 14, id);
-    const ctx = g.ctx; ctx.save(); ctx.strokeStyle = g.dragging === id ? '#FFD66B' : 'rgba(255,214,107,.75)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(q.x, q.y, 9, 0, TAU); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(q.x - ux * 16, q.y - uy * 16); ctx.lineTo(q.x + ux * 16, q.y + uy * 16); ctx.stroke(); ctx.restore();
-  }
-  function benchInk(S, F, A, lab, H) {
-    const p = S.p, top = MEAS.hotplate(F, [0, -0.02, 0], { top: p.T + 5 }).topZ, base = [0, -0.01, top];
-    const r = 0.036, Hb = 0.105, lv = 0.085;
-    MEAS.beaker(F, base, r, Hb, lv, { T: p.T, marks: { max: 250, perM: 250 / 0.115 }, tint: '#CFE6F2' });
-    const rad = Math.min(inkRadius(S.ts, p.mg * 1e-6, p.T), 0.034), pk = inkPeak(S.ts, p.mg * 1e-6, p.T);
-    A.inkCloud(F, base, Math.max(rad, 0.0015), clamp(Math.log10(Math.max(1e-9, pk) / INK.cVis) / 4, 0.3, 1), '#8A1E86');
-    R3.box(F, [base[0], base[1], top + 0.0012], [0.0024, 0.0016, 0.0016].map(v => v * Math.cbrt(p.mg / 5)), '#3A0838', { shadow: false });
-    if (p.twin) {
-      // the second beaker stands on a cork mat beside the hot plate, same crystal, same water, another temperature
-      const b2 = [0.16, 0.0, 0.004], r2 = Math.min(inkRadius(S.ts, p.mg * 1e-6, p.T2), 0.034), pk2 = inkPeak(S.ts, p.mg * 1e-6, p.T2);
-      R3.cylinder(F, [b2[0], b2[1], 0], [b2[0], b2[1], 0.004], 0.05, '#B58A5A', { segments: 30, shadow: false });
-      MEAS.beaker(F, b2, r, Hb, lv, { T: p.T2, marks: { max: 250, perM: 250 / 0.115 }, tint: '#CFE6F2' });
-      A.inkCloud(F, b2, Math.max(r2, 0.0015), clamp(Math.log10(Math.max(1e-9, pk2) / INK.cVis) / 4, 0.3, 1), '#8A1E86');
-      lab.push([[b2[0], b2[1] - r, b2[2] + 0.06], 'the same crystal at ' + p.T2 + ' °C: ' + (r2 * 1000).toFixed(1) + ' mm', 30, -40]);
-    }
-    const tip = [base[0] + 0.02, base[1] + 0.012, top + 0.02], dir = norm([0.12, 0.08, 1]);
-    const e = window.G6C.glassThermometer(F, tip, dir, p.T, { len: 0.24, lo: -10, hi: 110 });
-    lab.push([[base[0] - 0.02, base[1], top + 0.005], rad > 0.002 ? 'permanganate cloud, ' + (rad * 1000).toFixed(1) + ' mm' : 'a crystal of potassium permanganate, ' + p.mg + ' mg', -70, 40],
-      [[base[0] - r, base[1], top + lv], 'still water — no stirring', -50, -50], [e, 'thermometer', 30, -10]);
-    const colTop = add(add(tip, scale(dir, 0.012)), scale(dir, 0.22 * clamp((p.T + 10) / 120, 0, 1)));
-    H.push((ctx, g) => axisHandle(S, g, 'T', colTop, add(colTop, dir), 'T', 2, 90, { re: false }));
-  }
-  function benchBromine(S, F, A, lab, H) {
-    const p = S.p, base = [0, 0, 0];
-    A.gasJars(F, base, S.jar.c, { H: BR2.jarH, r: 0.03 });
-    // the vacuum line: a tap through the upper jar's lid, tubing to a gauge and the pump
-    const lid = [0, 0, 2 * BR2.jarH + 0.006];
-    R3.cylinder(F, lid, add(lid, [0, 0, 0.03]), 0.004, '#D9E8F2', { segments: 12, shadow: false });
-    A.tubing(F, [add(lid, [0, 0, 0.03]), [0.06, 0, 0.36], [0.14, -0.02, 0.3], [0.17, -0.04, 0.1], [0.17, -0.04, 0.03]], { colour: '#3A2A22', r: 0.005 });
-    R3.box(F, [0.19, -0.05, 0.04], [0.12, 0.09, 0.08], '#2F5E8A', { ambient: 0.45 });
-    R3.cylinder(F, [0.13, -0.05, 0.05], [0.25, -0.05, 0.05], 0.03, '#3A4252', { segments: 20, shadow: false });
-    const gq = [0.12, -0.04, 0.31];
-    H.push((ctx, g) => {
-      const q = S.cam.project(gq); if (!q.ok) return;
-      const pa = Math.pow(10, p.lp), f = (p.lp + 5) / 5;
-      A.gauge(ctx, q.x, q.y, 24, f, { ticks: [[0, '10⁻⁵'], [0.2, ''], [0.4, '10⁻³'], [0.6, ''], [0.8, '0.1'], [1, '1']], unit: 'atm' });
-      axisHandle(S, g, 'lp', [gq[0], gq[1], gq[2] - 0.05], [gq[0] + 0.1, gq[1], gq[2] - 0.05], 'lp', -5, 0);
-      void pa;
-    });
-    lab.push([[0, -0.03, 0.06], 'lower jar: bromine vapour', -60, 30], [[0, -0.03, 0.26], 'upper jar: ' + (p.lp > -0.05 ? 'air' : p.lp > -3 ? 'thin air' : 'almost a vacuum'), -60, -30], [[0, 0.03, BR2.jarH], 'glass plate slid out at t = 0', 60, 0], [[0.19, -0.05, 0.08], 'vacuum pump', 30, 20]);
-  }
-  const CYL100 = { cap: 100, div: 1, big: 10, mid: 5, d: 0.029 }, CYL250 = { cap: 250, div: 2, big: 50, mid: 10, d: 0.039 };
-  function benchSharper(S, F, A, lab, H) {
-    const p = S.p, N = sharperNow(S), beads = p.pair === 'beads';
-    const tA = beads ? '#D8E6EE' : p.pair === 'ethanol' ? '#EEF2F6' : '#7FB2E8', tB = beads ? '#D9C49A' : '#CFE6F4';
-    // the two measured amounts, already poured — shown as they were, in their cylinders, emptied
-    const ga = MEAS.gradCylinder(F, [-0.14, -0.06, 0], CYL100, 0.4, { tint: tA });
-    const gb = MEAS.gradCylinder(F, [-0.08, -0.1, 0], CYL100, 0.4, { tint: tB });
-    // the mixing cylinder on the balance
-    const pan = MEAS.balance(F, [0.07, 0.0, 0], { text: (N.mass + 168.2).toFixed(1), settled: true });
-    const gm = MEAS.gradCylinder(F, [pan[0], pan[1], pan[2]], CYL250, Math.min(N.V, 249), {
-      tint: beads ? '#CBB894' : p.pair === 'water' ? '#A8CCEA' : '#DCEBF4',
-      inner: beads ? (F2, gg) => { const zA = gg.zOf(Math.max(0, p.vA * (1 - 0) * 0.999)), n = Math.round(p.vA / 50 * 14); for (let i = 0; i < n; i++) { const a = i * 2.4, rr = (i % 3) * 0.005; R3.sphere(F2, [pan[0] + Math.cos(a) * rr, pan[1] + Math.sin(a) * rr, gg.z0 + 0.008 + (zA - gg.z0 - 0.012) * i / Math.max(1, n)], 0.0068, '#BFE0F0', { shadow: false, rim: 0.9 }); } } : null
-    });
-    void ga; void gb;
-    lab.push([[pan[0], pan[1] - 0.02, pan[2] + 0.08], 'the mixture: ' + N.V.toFixed(1) + ' mL', 50, -20], [[-0.14, -0.06, 0.1], beads ? p.vA + ' mL of marbles went in' : p.vA + ' mL of ' + (p.pair === 'ethanol' ? 'ethanol' : 'dyed water') + ' went in', -40, -70], [[-0.08, -0.1, 0.1], p.vB + ' mL of ' + (beads ? 'sand' : 'water') + ' went in', -30, -40], [[pan[0], pan[1] - 0.12, 0.05], 'balance: cylinder 168.2 g + contents', 40, 40]);
-    if (p.stir) lab.push([[pan[0], pan[1], pan[2] + 0.2], beads ? 'shaken' : 'stirred with a glass rod', 40, -10]);
-    const zv = (G, v, b) => [b[0], b[1], 0.018 + v * 1e-6 / (Math.PI * G.d * G.d / 4)];
-    H.push((ctx, g) => { axisHandle(S, g, 'vA', zv(CYL100, p.vA, [-0.14, -0.06]), zv(CYL100, p.vA + 20, [-0.14, -0.06]), 'vA', 0, 100); axisHandle(S, g, 'vB', zv(CYL100, p.vB, [-0.08, -0.1]), zv(CYL100, p.vB + 20, [-0.08, -0.1]), 'vB', 0, 100); });
-  }
-  function benchEvidence(S, F, A, lab, H) {
-    const p = S.p, M = window.MICRO;
-    const pts = M.compound(F, [0.0, 0.04, 0], { obj: 40, iris: 0.6, lamp: 0.7, focus: 0, stage: [0, 0], slide: { tint: '#E8B840', r: 0.006 }, oil: false });
-    MEAS.beaker(F, [-0.13, -0.08, 0], 0.03, 0.08, 0.05, { tint: '#E8C060', T: p.T });
-    lab.push([pts.eyepiece, 'eyepiece with a squared graticule', 40, -20], [pts.slide, p.pexp === 'track' ? 'gamboge suspension under a cover slip' : 'a cell 100 µm deep, left to stand', 70, 40], [[-0.13, -0.08, 0.05], 'gamboge in water: grains of ' + p.rad.toFixed(3) + ' µm', -30, -40]);
-  }
-  function benchAtoms(S, F, A, lab, H) {
-    const p = S.p, G = gasesNow(S), I = current(p.volts, p.conc);
-    const tint = p.conc > 0 ? '#CFE6F4' : '#DCEFF8';
-    const hf = A.hofmann(F, [0, 0, 0], G.H, G.O, { level: clamp((G.H + G.O) / 75, 0, 1), tint });
-    const su = A.supply(F, [0.2, -0.06, 0], p.volts, I);
-    A.tubing(F, [su.black, [0.12, -0.12, 0.02], [-hf.sep, -0.03, 0.04], hf.electrode(-hf.sep)], { colour: '#22262E', r: 0.0022 });
-    A.tubing(F, [su.red, [0.12, -0.09, 0.02], [hf.sep, -0.03, 0.035], hf.electrode(hf.sep)], { colour: '#C8302A', r: 0.0022 });
-    lab.push([[-hf.sep, 0, hf.z1 - 0.03], 'cathode (−): hydrogen, ' + G.H.toFixed(1) + ' mL', -50, 10], [[hf.sep, 0, hf.z1 - 0.05], 'anode (+): oxygen, ' + G.O.toFixed(1) + ' mL', 50, 20],
-      [[0, 0, 0.08], p.conc > 0 ? 'water + ' + p.conc.toFixed(2) + ' M sodium sulfate' : 'pure water', -70, 40], [su.knob, 'power supply', 30, 30]);
-    H.push((ctx, g) => axisHandle(S, g, 'volts', su.knob, add(su.knob, [0.05, 0, 0]), 'volts', 0, 20, { re: false }));
-  }
-  function benchScale(S, F, A, lab, H) {
-    const p = S.p, f = film(p), pond = p.tray === 'pond';
-    const w = 0.30, l = 0.45, sc = pond ? w / f.tray.w : 1, fr = Math.min(f.d / 2 * sc * S.spread, l * 0.6);
-    A.oilTray(F, [0, 0, 0], w, l, p.oil === 'paraffin' ? 0.004 * S.spread : fr, { lens: p.oil === 'paraffin' });
-    const tip = [0, 0, 0.12];
-    const top = A.pipette(F, tip, { fill: 0.5 });
-    window.BENCH.rule(F, [-w / 2, -l / 2 - 0.02, 0.026], [1, 0, 0], 0.3, { k: 1 });
-    MEAS.bottle(F, [0.22, 0.12, 0], { label: '1 : ' + Math.round(Math.pow(10, p.ldil)) });
-    lab.push([tip, 'pipette: ' + p.dpm + ' drops a mL', -60, -20], [[fr * 0.7, 0, 0.026], p.oil === 'paraffin' ? 'paraffin oil: a lens, not a film' : 'the film pushes the powder back: ' + fmtLen(f.d) + ' across' + (pond ? ' (a pond, drawn to fit)' : ''), 40, 50], [[0.12, -l / 2 + 0.03, 0.026], pond ? 'Clapham pond, 60 m × 34 m' : 'water dusted with lycopodium powder', 40, 40]);
-    H.push((ctx, g) => axisHandle(S, g, 'drops', top, add(top, [0, 0, -0.06]), 'drops', 1, 10, { round: true }));
-  }
-
-  /* ---------- the magnified panel ---------- */
-  function drawPanel(S, g, Ly) {
-    const p = S.p, ctx = g.ctx, A = A7(), B = window.G6B, [cx, cy] = Ly.c, R = Ly.R;
-    if (!A || !B) return;
-    const cap = (l, r) => { ctx.save(); ctx.font = mono(Ly.narrow ? 9.5 : 10.5, 600); ctx.textBaseline = 'middle'; ctx.textAlign = 'left'; ctx.fillStyle = '#EAF1FF'; ctx.fillText(kit().fitText(ctx, l, R * (r ? 1.25 : 2)), cx - R, cy - R - 9); if (r && !Ly.narrow) { ctx.textAlign = 'right'; ctx.fillStyle = '#8FA3C0'; ctx.fillText(kit().fitText(ctx, r, R * 0.72), cx + R, cy - R - 9); } ctx.restore(); };
-    if (p.setup === 'review' && p.what === 'ink') {
-      const s = 2 * R / (LQ * 0.95);
-      B.circle(ctx, cx, cy, R, () => { const gr = ctx.createLinearGradient(0, cy - R, 0, cy + R); gr.addColorStop(0, '#0E2238'); gr.addColorStop(1, '#16304E'); ctx.fillStyle = gr; ctx.fillRect(cx - R, cy - R, 2 * R, 2 * R); A.liquidSlice(ctx, S.sys, { cx, cy, s, R }); });
-      cap('water and permanganate ions, 20 million times', p.T + ' °C · slowed 10¹² times');
-      if (g.labels && R > 110) labelKinds(S, g, Ly, s, { w: 'water molecule (H₂O)', ion: 'permanganate ion (MnO₄⁻)' });
-      B.scaleBar(ctx, cx - R * 0.55, cy + R * 0.82, 1000 * s, '1 nm');
-    } else if (p.setup === 'review') {
-      const sys = S.sys, s = 2 * R / (GH * 1.0);
-      B.circle(ctx, cx, cy, R, () => { ctx.fillStyle = '#0B1424'; ctx.fillRect(cx - R, cy - R, 2 * R, 2 * R);
-        ctx.strokeStyle = 'rgba(160,190,230,.25)'; ctx.strokeRect(cx - GW / 2 * s, cy - GH / 2 * s, GW * s, GH * s);
-        sys.p.forEach(q => A.molecule2(ctx, cx + (q.x - GW / 2) * s, cy - (q.y - GH / 2) * s, q.k === 'br' ? A.MOL.Br2 : q.k === 'n2' ? A.MOL.N2 : A.MOL.O2, s, q.a, { k: 0.72, tint: q.k === 'br' ? '#E07A20' : null })); });
-      cap('bromine and air in the upper jar, 10 million times', 'speeds slowed 10¹¹ times');
-      if (g.labels && R > 110) { ctx.save(); ctx.font = mono(10, 600); ctx.textAlign = 'center'; ctx.fillStyle = '#E8A080'; ctx.fillText('Br₂ (160 u, 197 m/s)', cx, cy + R * 0.86); ctx.fillStyle = '#9FB8E0'; ctx.fillText(Math.round(46 * Math.pow(10, p.lp)) ? 'N₂, O₂ of the air (29 u, 463 m/s)' : 'no air left to hit', cx, cy + R * 0.86 + 13); ctx.restore(); }
-    } else if (p.setup === 'sharper') drawPack(S, g, Ly, cap);
-    else if (p.setup === 'evidence') drawField(S, g, Ly, cap);
-    else if (p.setup === 'atoms') drawElectrode(S, g, Ly, cap);
-    else drawFilm(S, g, Ly, cap);
-  }
-  function labelKinds(S, g, Ly, s, names) {
-    const [cx, cy] = Ly.c, R = Ly.R, out = [], seen = {};
-    S.sys.p.forEach(q => { if (seen[q.k] || !names[q.k]) return; const x = cx + (q.x - S.sys.cx) * s, y = cy + (q.y - S.sys.cy) * s; if (Math.hypot(x - cx, y - cy) > R * 0.7) return; seen[q.k] = 1; out.push({ x, y, text: names[q.k], side: 'L' }); });
-    window.G6B.sideLabels(g.ctx, out, { xL: cx - R - 12, xR: cx + R + 12, top: cy - R + 20, bottom: cy + R - 20, maxW: Ly.narrow ? 100 : 170 });
-  }
-  function drawPack(S, g, Ly, cap) {
-    const p = S.p, ctx = g.ctx, A = A7(), [cx, cy] = Ly.c, R = Ly.R, sys = S.sys, beads = p.pair === 'beads';
-    const s = 2 * R * 0.62 / sys.L, x0 = cx - sys.L / 2 * s, yb = cy + R * 0.78;
-    window.G6B.circle(ctx, cx, cy, R, () => {
-      ctx.fillStyle = '#0D1626'; ctx.fillRect(cx - R, cy - R, 2 * R, 2 * R);
-      // the glass of the cylinder, seen in section
-      ctx.fillStyle = 'rgba(200,228,245,.08)'; ctx.fillRect(x0 - 6, cy - R, sys.L * s + 12, yb - cy + R + 6);
-      ctx.strokeStyle = 'rgba(215,238,255,.5)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x0 - 5, cy - R); ctx.lineTo(x0 - 5, yb + 5); ctx.lineTo(x0 + sys.L * s + 5, yb + 5); ctx.lineTo(x0 + sys.L * s + 5, cy - R); ctx.stroke();
-      if (!beads) { const ty = yb - packTop(sys) * s; const gr = ctx.createLinearGradient(0, ty, 0, yb); gr.addColorStop(0, 'rgba(120,170,220,.18)'); gr.addColorStop(1, 'rgba(60,110,170,.28)'); ctx.fillStyle = gr; ctx.fillRect(x0, ty, sys.L * s, yb - ty); }
-      sys.p.slice().sort((a, b) => RAD[b.k] - RAD[a.k]).forEach(q => {
-        const x = x0 + q.x * s, y = yb - q.y * s;
-        if (q.k === 'm') { RX.ball(ctx, x, y, RAD.m * s, '#9FD0E8', { rim: 0.9, sub: 0.6, shadow: false }); ctx.save(); ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(x - RAD.m * s * 0.3, y - RAD.m * s * 0.3, RAD.m * s * 0.35, 3.6, 4.8); ctx.stroke(); ctx.restore(); }
-        else if (q.k === 's') RX.ball(ctx, x, y, RAD.s * s, '#D2B47A', { rim: 0.4, sub: 0.3, shadow: false });
-        else A.molecule2(ctx, x, y, q.k === 'e' ? A.MOL.EtOH : A.MOL.H2O, s * 0.95, q.a, { tilt: q.t, k: 0.74, tint: q.k === 'e' ? '#F0B840' : q.tint ? '#3D7FE0' : null });
-      });
-      // the level, as the eye reads it
-      const ty = yb - packTop(sys) * s; ctx.strokeStyle = '#FFD66B'; ctx.setLineDash([4, 3]); ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(x0 - 14, ty); ctx.lineTo(x0 + sys.L * s + 14, ty); ctx.stroke(); ctx.setLineDash([]);
-      window.G6B.tag(ctx, x0 + sys.L * s + 16, ty, 'level', { align: 'left', col: '#FFD66B' });
-    });
-    cap(beads ? 'marbles and sand, in section' : p.pair === 'ethanol' ? 'ethanol on water, 20 million times' : 'dyed water on water', beads ? (p.stir ? 'shaking' : 'left alone') : (p.stir ? 'stirred' : 'left alone') + ' · a 2D slice');
-    if (g.labels && R > 110) { ctx.save(); ctx.font = mono(10, 600); ctx.textAlign = 'center'; ctx.fillStyle = '#C9D6EA'; ctx.fillText(beads ? 'sand runs into the gaps between marbles' : p.pair === 'ethanol' ? 'ethanol (gold) and water: different sizes, held by H-bonds' : 'the same particles: they only mingle', cx, cy + R * 0.92); ctx.restore(); }
-  }
-  function drawField(S, g, Ly, cap) {
-    const p = S.p, ctx = g.ctx, A = A7(), [cx, cy] = Ly.c, R = Ly.R, B = window.G6B;
-    if (p.pexp === 'track') {
-      const s = 2 * R / (FIELD * 1.08), ox = cx - FIELD / 2 * s, oy = cy - FIELD / 2 * s, rpx = Math.max(1.6, p.rad * s * 1.2);
-      A.field(ctx, cx, cy, R, () => {
-        A.graticule(ctx, cx, cy, R, 3.125 * 2 * s, 12);
-        S.grains.forEach((gr, i) => {
-          if (i < 3) { ctx.save(); ctx.strokeStyle = ['#C8302A', '#2A5CC8', '#2A8A40'][i]; ctx.lineWidth = 1.3; ctx.beginPath(); gr.tr.forEach((q, k) => { const x = ox + q[0] * s, y = oy + q[1] * s; k ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }); ctx.lineTo(ox + gr.x * s, oy + gr.y * s); ctx.stroke(); ctx.fillStyle = ctx.strokeStyle; gr.tr.forEach(q => { ctx.beginPath(); ctx.arc(ox + q[0] * s, oy + q[1] * s, 1.8, 0, TAU); ctx.fill(); }); ctx.restore(); }
-          A.grain(ctx, ox + gr.x * s, oy + gr.y * s, rpx);
-        });
-      }, { lamp: '#F3EEDF' });
-      cap('gamboge grains at 400×, a position marked every ' + p.dt + ' s', 'Perrin’s squares: 6.25 µm');
-      B.scaleBar(ctx, cx - R * 0.6, cy + R * 0.84, 10 * s, '10 µm');
-      // the grain-size handle: a grain drawn to the scale of its own label, dragged sideways
-      const hx = cx + R * 0.62, hy = cy + R * 0.86, hr = 4 + p.rad * 10;
-      A.grain(ctx, hx, hy, hr); S._ax = S._ax || {}; S._ax.rad = { ux: 1, uy: 0, per: (1.5 - 0.1) / (g.h * 0.33), key: 'rad', min: 0.1, max: 1.5, re: true };
-      g.handle(hx, hy, 14, 'rad'); B.tag(ctx, hx, hy - hr - 9, 'r = ' + p.rad.toFixed(3) + ' µm ⇆', { col: '#FFD66B', size: 9.5 });
-    } else {
-      const s = (2 * R * 0.86) / CELLH, x0 = cx - FIELD / 2 * s, yb = cy + CELLH / 2 * s;
-      B.circle(ctx, cx, cy, R, () => {
-        const gr = ctx.createLinearGradient(0, yb - CELLH * s, 0, yb); gr.addColorStop(0, '#E9E3CF'); gr.addColorStop(1, '#D8CDA8'); ctx.fillStyle = '#1A2234'; ctx.fillRect(cx - R, cy - R, 2 * R, 2 * R); ctx.fillStyle = gr; ctx.fillRect(x0, yb - CELLH * s, FIELD * s, CELLH * s);
-        S.grains.forEach(q => { ctx.fillStyle = '#B87A10'; ctx.beginPath(); ctx.arc(x0 + q.x * s, yb - q.y * s, Math.max(1.1, p.rad * s * 2), 0, TAU); ctx.fill(); });
-        LEVELS.forEach((lv, i) => { const y = yb - lv * s; ctx.fillStyle = 'rgba(255,214,107,.16)'; ctx.fillRect(x0, y - 1.5 * s, FIELD * s, 3 * s); ctx.strokeStyle = 'rgba(200,140,20,.8)'; ctx.setLineDash([3, 3]); ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(x0 + FIELD * s, y); ctx.stroke(); ctx.setLineDash([]); B.tag(ctx, x0 + FIELD * s + 6, y, lv + ' µm: ' + S.reads[i], { align: 'left', size: 9.5, col: '#FFD66B' }); });
-        ctx.strokeStyle = 'rgba(30,40,60,.8)'; ctx.lineWidth = 2; ctx.strokeRect(x0, yb - CELLH * s, FIELD * s, CELLH * s);
-      });
-      cap('the cell from the side: grains settle, and jiggle back up', S.nReads + ' readings');
-      B.scaleBar(ctx, cx - R * 0.75, cy + R * 0.86, 20 * s, '20 µm');
-    }
-  }
-  function drawElectrode(S, g, Ly, cap) {
-    const p = S.p, ctx = g.ctx, A = A7(), [cx, cy] = Ly.c, R = Ly.R, s = 2 * R / (LQ * 0.95), B = window.G6B;
-    B.circle(ctx, cx, cy, R, () => {
-      const gr = ctx.createLinearGradient(0, cy - R, 0, cy + R); gr.addColorStop(0, '#0E2238'); gr.addColorStop(1, '#16304E'); ctx.fillStyle = gr; ctx.fillRect(cx - R, cy - R, 2 * R, 2 * R);
-      if (p.look === 'boil') {
-        // a surface: below it liquid; above it, molecules that escaped — still whole H₂O
-        ctx.fillStyle = '#0A1220'; ctx.fillRect(cx - R, cy - R, 2 * R, R * 0.7);
-        ctx.save(); ctx.beginPath(); ctx.rect(cx - R, cy - R * 0.3, 2 * R, R * 1.3); ctx.clip(); A.liquidSlice(ctx, S.sys, { cx, cy: cy + R * 0.25, s: s * 0.95, R }); ctx.restore();
-        ctx.strokeStyle = 'rgba(200,230,255,.7)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(cx - R, cy - R * 0.3); ctx.lineTo(cx + R, cy - R * 0.3); ctx.stroke();
-        const n = 7, ph = S.t; for (let i = 0; i < n; i++) { const u = ((ph * 0.25 + i / n) % 1); A.molecule2(ctx, cx - R * 0.6 + i * R * 0.2, cy - R * 0.32 - u * R * 0.55, A.MOL.H2O, s, i + ph * (0.5 + i * 0.1), { k: 0.72 }); }
-        B.tag(ctx, cx, cy - R * 0.62, 'steam: the same H₂O molecules, farther apart', { size: 10 });
-      } else {
-        A.liquidSlice(ctx, S.sys, { cx, cy, s, R });
-        // the two platinum plates and the bubbles growing on them, molecule by molecule
-        [[-1, Math.floor(S.nH), A.MOL.H2, 'H₂'], [1, Math.floor(S.nO), A.MOL.O2, 'O₂']].forEach(([side, n, m, nm]) => {
-          const ex = cx + side * R * 0.72; ctx.fillStyle = '#C9CED6'; ctx.fillRect(ex - 6, cy - R * 0.6, 12, R * 1.2);
-          ctx.fillStyle = side < 0 ? '#2A2E36' : '#C8302A'; B.tag(ctx, ex, cy - R * 0.66, side < 0 ? '−' : '+', { size: 14, col: side < 0 ? '#9FB8E0' : '#FF8A80' });
-          const inB = n % 12, rb = 14 + 5.5 * Math.sqrt(inB), bx = ex - side * (rb + 8), by = cy + R * 0.2;
-          ctx.save(); ctx.fillStyle = '#0C1A2C'; ctx.strokeStyle = 'rgba(230,245,255,.9)'; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.arc(bx, by, rb, 0, TAU); ctx.fill(); ctx.stroke(); ctx.restore();
-          for (let k = 0; k < inB; k++) { const a = k * 2.4, rr = Math.sqrt(k / 12) * rb * 0.75; A.molecule2(ctx, bx + Math.cos(a) * rr, by + Math.sin(a) * rr, m, s, a, { k: 0.72 }); }
-          // detached bubbles rising
-          const up = Math.floor(n / 12); for (let k = 0; k < Math.min(up, 3); k++) { const yy = by - (k + 1) * R * 0.32 - ((S.t * 30) % (R * 0.32)) * 0; ctx.save(); ctx.strokeStyle = 'rgba(230,245,255,.6)'; ctx.beginPath(); ctx.arc(bx + side * 4, yy, rb * 0.8, 0, TAU); ctx.stroke(); ctx.restore(); }
-          B.tag(ctx, bx, by + rb + 12, nm + ' made: ' + n, { size: 9.5 });
-        });
-      }
-    });
-    cap(p.look === 'boil' ? 'boiling water, 20 million times' : 'at the electrodes, 20 million times', p.look === 'boil' ? 'molecules leave whole' : '2 H₂O → 2 H₂ + O₂');
-  }
-  function drawFilm(S, g, Ly, cap) {
-    const p = S.p, ctx = g.ctx, A = A7(), [cx, cy] = Ly.c, R = Ly.R, f = film(p), B = window.G6B;
-    if (p.zoom === 'tray') {
-      const tw = f.tray.w, tl = f.tray.l, span = Math.min(Math.max(f.d * 1.4, p.tray === 'pond' ? 10 : 0.2), Math.hypot(tw, tl) * 1.02), s = 2 * R / span, fr = f.d / 2 * s * S.spread, hw = tw / 2 * s, hl = tl / 2 * s;
-      B.circle(ctx, cx, cy, R, () => {
-        ctx.fillStyle = '#1A2234'; ctx.fillRect(cx - R, cy - R, 2 * R, 2 * R);
-        ctx.fillStyle = '#6F8DA2'; ctx.fillRect(cx - hl, cy - hw, 2 * hl, 2 * hw);
-        const r = rng(9); ctx.fillStyle = 'rgba(236,226,190,.9)'; for (let i = 0; i < 2600; i++) { const x = cx - hl + r() * 2 * hl, y = cy - hw + r() * 2 * hw; if (Math.hypot(x - cx, y - cy) > fr * 1.04) ctx.fillRect(x, y, 1.4, 1.4); }
-        ctx.strokeStyle = '#E6E8EA'; ctx.lineWidth = 3; ctx.strokeRect(cx - hl, cy - hw, 2 * hl, 2 * hw);
-        if (p.oil !== 'paraffin') { ctx.save(); ctx.beginPath(); ctx.rect(cx - hl, cy - hw, 2 * hl, 2 * hw); ctx.clip(); ctx.strokeStyle = 'rgba(245,236,200,.95)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(cx, cy, fr, 0, TAU); ctx.stroke(); ctx.restore(); if (f.full) B.tag(ctx, cx, cy, 'no edge left to measure: the film fills the ' + (p.tray === 'pond' ? 'pond' : 'tray'), { size: 10, col: '#FFB0A0' }); }
-        else { RX.ball(ctx, cx, cy, Math.max(4, 0.004 * s * S.spread), '#D8C060', { rim: 0.9, sub: 0.4, shadow: false }); }
-      });
-      // a ruler across the film
-      const rl = Math.min(2 * R * 0.9, Math.max(40, f.d * s)), unit = p.tray === 'pond' ? 10 : 0.01, nT = Math.floor(rl / (unit * s));
-      ctx.save(); ctx.fillStyle = '#E8DDB0'; ctx.fillRect(cx - rl / 2, cy + R * 0.55, rl, 14); ctx.strokeStyle = '#2A2418'; ctx.lineWidth = 1; for (let i = 0; i <= nT; i++) { const x = cx - rl / 2 + i * unit * s; ctx.beginPath(); ctx.moveTo(x, cy + R * 0.55); ctx.lineTo(x, cy + R * 0.55 + (i % 5 ? 4 : 8)); ctx.stroke(); } ctx.restore();
-      cap('the film from above', f.full ? 'it reaches the walls' : 'd = ' + fmtLen(f.d));
-    } else if (p.zoom === 'molecules') {
-      const s = 2 * R / 3600;
-      B.circle(ctx, cx, cy, R, () => {
-        ctx.fillStyle = '#0B1424'; ctx.fillRect(cx - R, cy - R, 2 * R, 2 * R);
-        const wy = cy + R * 0.25;
-        const gr = ctx.createLinearGradient(0, wy, 0, cy + R); gr.addColorStop(0, '#1E4C78'); gr.addColorStop(1, '#0E2440'); ctx.fillStyle = gr; ctx.fillRect(cx - R, wy, 2 * R, R);
-        for (let i = 0; i < 14; i++) for (let j = 0; j < 4; j++) A.molecule2(ctx, cx - R + (i + 0.5 + (j % 2) * 0.5) * 290 * s, wy + (j + 0.6) * 280 * s, A.MOL.H2O, s, i * 1.7 + j, { k: 0.72 });
-        if (p.oil === 'paraffin') { ctx.fillStyle = 'rgba(216,192,96,.35)'; ctx.fillRect(cx - R, cy - R, 2 * R, wy - cy + R); B.tag(ctx, cx, cy - R * 0.2, 'a lens 0.4 mm thick: 300 000 molecules deep', { size: 10 }); }
-        else {
-          const step = Math.sqrt(OILS[p.oil].a) * 1000 * s;
-          for (let x = cx - R; x < cx + R; x += step) A.molecule2(ctx, x, wy - 40 * s, A.OLEIC, s, 0, { k: 0.74, kH: 0.55, tilt: 0.5 });
-          const top = wy - monoThick(p.oil) * 1e12 * s;
-          ctx.save(); ctx.strokeStyle = '#FFD66B'; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.moveTo(cx + R * 0.72, wy); ctx.lineTo(cx + R * 0.72, top); ctx.moveTo(cx + R * 0.68, wy); ctx.lineTo(cx + R * 0.76, wy); ctx.moveTo(cx + R * 0.68, top); ctx.lineTo(cx + R * 0.76, top); ctx.stroke(); ctx.restore();
-          B.tag(ctx, cx + R * 0.66, (wy + top) / 2, fmtLen(monoThick(p.oil)), { align: 'right', col: '#FFD66B' });
-        }
-      });
-      cap('the film edge-on, 50 million times', p.oil === 'paraffin' ? 'no water-loving end' : 'acid heads in the water, tails up');
-      B.scaleBar(ctx, cx - R * 0.6, cy - R * 0.75, 1000 * s, '1 nm');
-    } else {
-      // one carbon atom of the chain: its electron cloud, and the nucleus — too small to draw at this scale
-      const s = 2 * R / 500;
-      B.circle(ctx, cx, cy, R, () => {
-        ctx.fillStyle = '#05080F'; ctx.fillRect(cx - R, cy - R, 2 * R, 2 * R);
-        const gr = ctx.createRadialGradient(cx, cy, 0, cx, cy, 170 * s); gr.addColorStop(0, 'rgba(120,170,255,.55)'); gr.addColorStop(0.35, 'rgba(90,140,240,.32)'); gr.addColorStop(1, 'rgba(60,100,200,0)'); ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(cx, cy, 170 * s, 0, TAU); ctx.fill();
-        const r = rng(3); ctx.fillStyle = 'rgba(200,220,255,.5)'; for (let i = 0; i < 900; i++) { const rr = -Math.log(1 - r() * 0.98) * 40 * s, a = r() * TAU; ctx.fillRect(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr, 1, 1); }
-        ctx.fillStyle = '#FF6B4A'; ctx.beginPath(); ctx.arc(cx, cy, 1.2, 0, TAU); ctx.fill();
-        ctx.strokeStyle = 'rgba(255,214,107,.8)'; ctx.setLineDash([3, 3]); ctx.beginPath(); ctx.arc(cx, cy, 170 * s, 0, TAU); ctx.stroke(); ctx.setLineDash([]);
-      });
-      B.tag(ctx, cx, cy - 16, 'nucleus: 2.7 fm across — this dot is 300× too big', { size: 9.5, col: '#FF9A80' });
-      cap('one carbon atom, 2 billion times', 'its size: 0.17 nm (van der Waals)');
-      B.scaleBar(ctx, cx - R * 0.5, cy + R * 0.8, 100 * s, '0.1 nm');
-    }
-  }
-
-  function drawStage(S, g) {
-    const p = S.p, K = kit();
-    if (!K || !A7()) return;
-    const Ly = lay(g);
-    if (!Ly.narrow) drawBench(S, g, Ly);
-    else S._ax = {};
-    drawPanel(S, g, Ly);
-    cards(S, g, Ly);
-    const H = headerOf(S);
-    K.header(g, H[0], H[1], H[2]);
-  }
-  function headerOf(S) {
     const p = S.p;
-    if (p.setup === 'review') {
-      if (p.what === 'ink') { const r = inkRadius(S.ts, p.mg * 1e-6, p.T); return ['A crystal of permanganate in still water at ' + p.T + ' °C: ' + (r > 0 ? 'a cloud ' + (r * 2000).toFixed(1) + ' mm across' : 'faded below what the eye can see'), fmtT(S.ts) + ' · D = ' + (Dink(p.T) * 1e9).toFixed(2) + ' × 10⁻⁹ m²/s · nobody is stirring', 'the colour spreads by itself: the particles of the water and the ink never stop moving'];
-      }
-      const pa = Math.pow(10, p.lp); return ['Bromine and ' + (pa > 0.9 ? 'air' : pa.toPrecision(2) + ' atm of air') + ': the top of the upper jar is ' + Math.round(clamp(jarTop(S.jar), 0, 1) * 100) + ' % of its final brown', fmtT(S.ts) + ' · D = ' + sciU(Dbr(p.T, pa)) + ' m²/s · free path ' + fmtLen(freePath(p.T, pa)), 'each Br₂ flies at ' + vbar(p.T, BR2.M).toFixed(0) + ' m/s — it is the air in the way that makes the colour slow'];
-    }
-    if (p.setup === 'sharper') { const N = sharperNow(S); return [p.vA + ' mL + ' + p.vB + ' mL = ' + N.V.toFixed(1) + ' mL' + (N.sum - N.V > 0.05 ? ' — ' + (N.sum - N.V).toFixed(1) + ' mL went missing' : ''), fmtT(S.ts) + ' · mass ' + N.mass.toFixed(1) + ' g before and after · ' + Math.round(N.m * 100) + ' % mixed', 'the mass is kept; the volume is not — so the particles are not all alike'];
-    }
-    if (p.setup === 'evidence') {
-      if (p.pexp === 'track') { const v = trackNA(S); return ['Perrin’s grains: N_A = ' + (isFinite(v) ? sci(v, 2) : 'waiting for the first interval'), fmtT(S.ts) + ' · ' + S.disp.length / 2 + ' steps measured · D = ' + sciU(Dgrain(p.T, p.rad, p.gly / 100)) + ' m²/s', 'a grain is kicked unevenly by the water molecules round it — Brownian motion']; }
-      const E = settleNA(S); return ['Settled gamboge: ' + (isFinite(E.NA) ? 'halves every ' + (E.H * 1e6 * Math.LN2).toFixed(0) + ' µm → N_A = ' + sci(E.NA, 2) : 'counting…'), fmtT(S.ts) + ' since it was shaken · ' + S.nReads + ' readings at four levels', 'wait for it to settle before you count: too soon, and the numbers lie'];
-    }
-    if (p.setup === 'atoms') { const G = gasesNow(S), I = current(p.volts, p.conc); return [p.look === 'boil' ? 'Boiling: the particles leave whole' : I < 1e-4 ? 'Pure water: almost no current, no gas' : 'Hydrogen ' + G.H.toFixed(1) + ' mL, oxygen ' + G.O.toFixed(1) + ' mL — ' + (G.O > 0.05 ? (G.H / G.O).toFixed(2) : '—') + ' : 1', fmtT(S.ts) + ' · ' + p.volts.toFixed(1) + ' V · ' + (I >= 0.01 ? I.toFixed(3) + ' A' : (I * 1e6).toFixed(2) + ' µA'), 'water is split into two different gases: its particle is made of smaller ones — atoms']; }
-    const f = film(p); return ['One drop: a film ' + fmtLen(f.d) + ' across' + (f.full ? ' — it fills the tray' : '') + ', ' + (p.oil === 'paraffin' ? 'a lens, not a film' : fmtLen(f.h) + ' thick'), 'oil ' + sci(f.V * 1e6, 2) + ' mL = ' + sci(f.molecules, 1) + ' molecules · 1 : ' + Math.round(Math.pow(10, p.ldil)) + ' in ethanol', 'thickness = volume ÷ area: one molecule thick'];
+    if (!p.pre && S._su !== undefined && S._su !== p.setup) Object.assign(p, OPEN[p.setup]);          // another tab opens with nothing done
+    else if (!p.pre && S.t === 0 && S._su === p.setup && S._used) Object.assign(p, { plate: 'in', turns: 0, tube: 'hot', test: 'none', drops: 0, ruler: 'aside', cuts: 0 });      // Reset puts the hands back
+    p.pre = 0; S._su = p.setup; S._used = true; S.log = S.log || { review: {}, sharper: {}, evidence: {}, scale: {} };
+    S.ts = 0; S.ta = 0; S.hist = [];
+    ({ review: setReview, sharper: setSharper, evidence: setEvidence, atoms: setAtoms, scale: setScale, cut: setCut })[p.setup](S);
+    if (!S.cam || S.camFor !== p.setup) { S.cam = Camera({ theta: -1.5, phi: 0.2, dist: 0.9, target: [0, 0, 0.1], fov: 0.62 }); S.cam.minDist = 0.15; S.cam.maxDist = 6; S.camFor = p.setup; }
   }
-  const sciU = v => sci(v, 2);
+  const stepper = { review: stepReview, sharper: stepSharper, evidence: stepEvidence, atoms: stepAtoms, scale: stepScale, cut: stepCut };
+  function step(S, dt) { S.ta += dt; stepper[S.p.setup](S, dt); }
+  const quat = r => { const u = r(), a = Math.sqrt(1 - u), b = Math.sqrt(u), v = r() * TAU, w = r() * TAU; return [a * Math.sin(v), a * Math.cos(v), b * Math.sin(w), b * Math.cos(w)]; };
+
+  /* ---------- 1. review ---------- */
+  const BOX = 30, NMS = 9 / 200;                                             // nm across the window; 200 m/s shown as 9 nm a second
+  function setReview(S) {
+    const p = S.p, f = AIRS[p.air].f; S.plateU = p.plate === 'out' ? 1 : 0; S.outT = p.plate === 'out' ? 1 : 0;
+    S.A = M.gasNew({ Tc: 20, air: 1 }); S.B = M.gasNew({ Tc: p.TB, air: f }); S.A.half = S.B.half = null; S.hA = M.halfTime(20, 1); S.hB = M.halfTime(p.TB, f);
+    const h = M.JAR.h, st = [0.004, -0.006, h * 0.72]; S.walk = [[st], [st]]; S.roam = [M.roamNew({ seed: 11, Tc: 20, air: 1, at: st }), M.roamNew({ seed: 23, Tc: p.TB, air: f, at: st })]; S.wt = 0;
+    const r = M.rng(77), m = [], nA = Math.round(675 * f), sp = Mol => Math.sqrt(M.RG * (p.TB + 273.15) / Mol) * NMS;
+    for (let i = 0; i < 4 + nA; i++) { const k = i < 4 ? 'br2' : r() < 0.78 ? 'n2' : 'o2', Mol = k === 'br2' ? M.BR.M : 0.029, s = sp(Mol); m.push({ k, Mol, x: i ? r() * BOX : BOX / 2, y: i ? r() * BOX : BOX / 2, z: i ? r() * BOX : BOX / 2, vx: s * M.gauss(r), vy: s * M.gauss(r), vz: s * M.gauss(r), q: quat(r) }); }
+    { const b = m[0], v = Math.hypot(b.vx, b.vy, b.vz) || 1, w = M.vbar(p.TB) * NMS / v; b.vx *= w; b.vy *= w; b.vz *= w; }
+    S.box = { m, r, o: [0, 0, 0], path: [[BOX / 2, BOX / 2, BOX / 2]], pt: 0, wp: [[BOX / 2, BOX / 2, BOX / 2]], knocks: 0 };
+  }
+  /* the window travels with the followed molecule; air keeps its true number and speeds; hits on the followed one are hard-sphere hits */
+  function boxStep(S, dt) {
+    const Q = S.box, b = Q.m[0], s2 = Math.pow(M.sigmaAir(S.p.TB) * 1e9, 2); const n = 3, h = dt / n;
+    for (let k = 0; k < n; k++) for (let i = Q.m.length - 1; i >= 0; i--) {
+      const a = Q.m[i]; a.x += a.vx * h; a.y += a.vy * h; a.z += a.vz * h; if (!i) continue;
+      const dx = a.x - b.x, dy = a.y - b.y, dz = a.z - b.z, d2 = dx * dx + dy * dy + dz * dz; if (d2 >= s2) continue;
+      const d = Math.sqrt(d2) || 1e-6, nx = dx / d, ny = dy / d, nz = dz / d, w = (a.vx - b.vx) * nx + (a.vy - b.vy) * ny + (a.vz - b.vz) * nz; if (w >= 0) continue;
+      const J = 2 * w / (1 / a.Mol + 1 / b.Mol); a.vx -= J / a.Mol * nx; a.vy -= J / a.Mol * ny; a.vz -= J / a.Mol * nz; b.vx += J / b.Mol * nx; b.vy += J / b.Mol * ny; b.vz += J / b.Mol * nz; Q.knocks++; Q.wp.push([b.x, b.y, b.z]);
+    }
+    const c = BOX / 2, g = 1 - Math.exp(-dt * 1.4), sh = [(b.x - c) * g, (b.y - c) * g, (b.z - c) * g]; Q.m.forEach((a, i) => { a.x -= sh[0]; a.y -= sh[1]; a.z -= sh[2]; if (i) { a.x = (a.x % BOX + BOX) % BOX; a.y = (a.y % BOX + BOX) % BOX; a.z = (a.z % BOX + BOX) % BOX; } });
+    Q.wp.forEach(q => { q[0] -= sh[0]; q[1] -= sh[1]; q[2] -= sh[2]; }); if (Q.wp.length > 60) Q.wp.shift(); const inn = q => q.every(v => v > 0.3 && v < BOX - 0.3), P = Q.wp.concat([[b.x, b.y, b.z]]); let i0 = P.length - 1; while (i0 > 0 && inn(P[i0 - 1])) i0--;
+    Q.path = P.slice(i0); if (i0 > 0) { const a = P[i0], z = P[i0 - 1]; let t = 1; for (let j = 0; j < 3; j++) { const d = z[j] - a[j]; if (d > 0) t = Math.min(t, (BOX - a[j]) / d); else if (d < 0) t = Math.min(t, -a[j] / d); } Q.path = [a.map((v, j) => v + (z[j] - v) * Math.max(0, t))].concat(Q.path); }
+  }
+  function stepReview(S, dt) {
+    const p = S.p; boxStep(S, dt);
+    if (p.plate === 'out') { S.plateU = Math.min(1, S.plateU + dt / 0.5); if (S.plateU >= 1) S.outT += dt; } else return;
+    if (S.plateU < 1) return;
+    const slow = p.film === 'slow', h = dt * (slow ? 1 / 2000 : 60), END = slow ? 0.03 : Math.max(1500, 1.6 * S.hB); if (S.ts >= END) return;
+    M.gasAt(S.A, h); M.gasAt(S.B, h); S.ts += h; if (S.A.half == null && S.ts >= S.hA) S.A.half = S.hA; if (S.B.half == null && S.ts >= S.hB) { S.B.half = S.hB; S.log.review[p.air + '|' + p.TB] = [AIRS[p.air].f, S.hB, p.TB]; }
+    S.wt += h; if (!slow) while (S.wt >= 1) { S.wt -= 1; S.roam.forEach((W, i) => { if (AIRS[i ? p.air : 0].f < 0.05) return; M.roamStep(W, 1); S.walk[i].push([W.x, W.y, W.z]); if (S.walk[i].length > 900) S.walk[i].shift(); }); }
+    const every = slow ? 2e-4 : 6; if (!S.hist.length || S.ts - S.hist[S.hist.length - 1][0] >= every) S.hist.push([S.ts, M.topShare(S.A), M.topShare(S.B)]);
+  }
+
+  /* ---------- 2. sharper ---------- */
+  const TURN = 0.95;
+  function relax(P, box, it) {                                              // soft balls pushed apart until they fit
+    for (let k = 0; k < it; k++) for (let i = 0; i < P.length; i++) { const a = P[i]; for (let j = i + 1; j < P.length; j++) { const b = P[j], dx = b.p[0] - a.p[0], dy = b.p[1] - a.p[1], dz = b.p[2] - a.p[2], d0 = a.r + b.r, d2 = dx * dx + dy * dy + dz * dz; if (d2 >= d0 * d0 || d2 < 1e-12) continue; const d = Math.sqrt(d2), f = (d0 - d) / d * 0.35; a.p[0] -= dx * f; a.p[1] -= dy * f; a.p[2] -= dz * f; b.p[0] += dx * f; b.p[1] += dy * f; b.p[2] += dz * f; } for (let c = 0; c < 3; c++) a.p[c] = clamp(a.p[c], a.lo[c] + a.r * 0.9, a.hi[c] - a.r * 0.9); }
+  }
+  /* the window: the two liquids' true numbers of molecules in the room they really fill, before (two layers) and after */
+  const _pk = {};
+  function packOf(p) {
+    const key = p.pair + '|' + p.share; if (_pk[key]) return _pk[key]; const r = M.rng(5 + p.share * 7), W = 0.118, Z = 0.110, sc = 0.06, end = M.tubeAt({ pair: p.pair, share: p.share / 100, turns: 99 });
+    if (p.pair === 'beads') {
+      const zS = Z * p.share / 100, R = 0.0105, nB = Math.round(W * W * zS * M.PACK.beads / (4.18879 * R * R * R)), big = [], lo = [-W / 2, -W / 2, 0], hi = [W / 2, W / 2, Math.max(zS, 2 * R)]; for (let i = 0; i < nB; i++) big.push({ p: [(r() - 0.5) * W, (r() - 0.5) * W, r() * hi[2]], r: R, lo, hi }); relax(big, 0, 60);
+      const s = 0.0042, zE = Z * end.V_mL / 100, out = [], free = [], a = 2 * s * 0.98, cl = (x, y, z) => big.every(b => Math.hypot(b.p[0] - x, b.p[1] - y, b.p[2] - z) > R + s * 0.55); let row = 0;
+      for (let z = s; z < zE - s * 0.5; z += a * 0.82, row++) for (let x = -W / 2 + s + (row % 2) * s; x < W / 2 - s; x += a) for (let y = -W / 2 + s + (row % 2) * s; y < W / 2 - s; y += a) if (cl(x, y, z)) free.push([x, y, z]);
+      for (let z = zS + s, q = 0; z < Z - s * 0.4; z += a * 0.82, q++) for (let x = -W / 2 + s + (q % 2) * s; x < W / 2 - s; x += a) for (let y = -W / 2 + s + (q % 2) * s; y < W / 2 - s; y += a) out.push({ a: [x, y, z], h: r() }); const n = Math.min(out.length, free.length, 1500), pick = out.slice(0, n); pick.forEach((m, i) => { m.b = free[Math.floor(i * free.length / n)]; });
+      return (_pk[key] = { big: big.map(b => b.p), sm: pick });
+    }
+    const vol = W * W * Z / (sc * sc * sc), w = M.windowOf(p.pair === 'water' ? 0 : p.share / 100), n = vol / w.roomBefore_nm3 * 0.93, nE = p.pair === 'water' ? 0 : Math.round(n * w.ethanolPer100 / 100), nW = Math.round(n - nE), zb = Z * (1 - p.share / 100), P = [], Zend = Z * end.V_mL / 100;
+    for (let i = 0; i < nE + nW; i++) { const e = i < nE, f = e || (p.pair === 'water' && i < nW * p.share / 100), R = (e ? 0.245 : 0.160) * sc, lo = [-W / 2, -W / 2, f ? zb : 0], hi = [W / 2, W / 2, f ? Z : zb]; P.push({ k: e ? 'etoh' : 'h2o', q: quat(r), h: r(), r: R, lo, hi, p: [(r() - 0.5) * W, (r() - 0.5) * W, lo[2] + r() * (hi[2] - lo[2])] }); }
+    relax(P, 0, 45); const m = P.map(q => ({ k: q.k, q: q.q, h: q.h, a: q.p.slice() })); P.forEach(q => { q.lo = [-W / 2, -W / 2, 0]; q.hi = [W / 2, W / 2, Zend]; q.p = [(r() - 0.5) * W, (r() - 0.5) * W, r() * Zend]; }); relax(P, 0, 60); m.forEach((q, i) => { q.b = P[i].p.slice(); }); return (_pk[key] = { m });
+  }
+  function setSharper(S) { const p = S.p; S.pack = packOf(p); S.turned = p.turns; S.turnA = 0; S.pull = 0; S.owe = 0; S.hist = []; for (let i = 0; i <= Math.round(p.turns); i++) S.hist.push([i, M.tubeAt({ pair: p.pair, share: p.share / 100, turns: i }).gapCool_cm]); sharpLog(S); }
+  function sharpNow(S) { const q = M.tubeAt({ pair: S.p.pair, share: S.p.share / 100, turns: S.turned, cooled: 1 }); return { V: 100 - q.gapCool_cm, mass: q.mass_g, mixed: q.mixed, warm: M.tubeAt({ pair: S.p.pair, share: S.p.share / 100, turns: S.turned }).warm_C, end: q.gapEnd_cm }; }
+  function sharpLog(S) { if (S.turned >= 9.99) S.log.sharper[S.p.pair + S.p.share] = [S.p.pair, S.p.share, 100 - sharpNow(S).V]; }
+  function stepSharper(S, dt) {
+    const p = S.p; S.ts += dt; if (S.turned > p.turns + 0.5) { S.turned = p.turns; S.turnA = 0; S.hist = S.hist.filter(h => h[0] <= p.turns); }
+    if (S.turned < p.turns - 1e-6) { const was = Math.floor(S.turned + 1e-9); S.turned = Math.min(was + 1, S.turned + dt / TURN); const u = S.turned - was; S.turnA = u >= 1 - 1e-6 ? 0 : TAU * u * u * (3 - 2 * u); if (S.turnA === 0) { S.turned = was + 1; S.hist.push([was + 1, 100 - sharpNow(S).V]); sharpLog(S); } }
+  }
+
+  /* ---------- 3. evidence ---------- */
+  const way = (x, y) => { const v = y > Math.abs(x) * 0.4 ? 'up' : y < -Math.abs(x) * 0.4 ? 'down' : '', h = x > Math.abs(y) * 0.4 ? 'right' : x < -Math.abs(y) * 0.4 ? 'left' : ''; return v && h ? v + ' and ' + h : v || (h ? 'to the ' + h : ''); };
+  function setEvidence(S) {
+    const p = S.p; S.W = M.walkNew({ seed: 40 + ['pollen', 'stone', 'soot'].indexOf(p.dust), Tc: p.Tw, width_um: p.wid, g: p.gly / 100, every: EVERY, n: 40, field_um: 76 }); S.grains = S.W.grains; const q = S.grains[0]; q.x = 0; q.y = 0; q.marks = [[0, 0]];
+    S.grains.forEach((o, i) => { if (i && Math.hypot(o.x, o.y) < 9) { o.x += 22; o.marks = [[o.x, o.y]]; } }); S.bell = false; S.marked = 0; S.hops = []; S.sumHop = 0; S.nHop = 0; S.dive = diveSet(p);
+  }
+  function diveSet(p) {
+    const d = 5 * p.wid, side = Math.max(10, 1.9 * d), r = M.rng(9), w = { r: d / 2, side, gx: side / 2, gy: side / 2, gz: side / 2, tx: side / 2, ty: side / 2, tz: side / 2, nx: 0, ny: 0, nz: 0, L: '–', R: '–', due: 0, m: [], rnd: r, V: M.diveNew({ seed: 5, Tc: p.Tw, width: d * 1e-9 }) }, n = 300;
+    while (w.m.length < n) { const x = r() * side, y = r() * side, z = r() * side; if (Math.hypot(x - side / 2, y - side / 2, z - side / 2) < w.r + 0.2) continue; const v = side * 0.42; w.m.push({ x, y, z, vx: v * M.gauss(r) * 0.6, vy: v * M.gauss(r) * 0.6, vz: v * M.gauss(r) * 0.6, q: quat(r) }); } return w;
+  }
+  function diveGo(S, dt) {
+    const w = S.dive, r = w.rnd, warm = Math.sqrt((S.p.Tw + 273.15) / 293.15), D = w.side; w.due -= dt;
+    if (w.due <= 0) { w.due = 0.3; const V = M.diveStep(w.V); w.L = V.fromLeft; w.R = V.fromRight; const dx = V.dx * 1e9, dy = V.dy * 1e9; w.nx = dx / 0.02; w.ny = 0; w.nz = dy / 0.02; w.tx = clamp(w.tx + dx, D * 0.40, D * 0.60); w.tz = clamp(w.tz + dy, D * 0.42, D * 0.58); }
+    const g = 1 - Math.exp(-dt * 9); w.gx += (w.tx - w.gx) * g; w.gz += (w.tz - w.gz) * g;
+    w.m.forEach(a => { a.x += a.vx * dt * warm; a.y += a.vy * dt * warm; a.z += a.vz * dt * warm; ['x', 'y', 'z'].forEach(k => { const v = 'v' + k; if (a[k] < 0.1) { a[k] = 0.1; a[v] = Math.abs(a[v]); } if (a[k] > D - 0.1) { a[k] = D - 0.1; a[v] = -Math.abs(a[v]); } }); const dx = a.x - w.gx, dy = a.y - w.gy, dz = a.z - w.gz, d = Math.hypot(dx, dy, dz), R = w.r + 0.2; if (d < R) { const nx = dx / d, ny = dy / d, nz = dz / d, vn = a.vx * nx + a.vy * ny + a.vz * nz; if (vn < 0) { a.vx -= 2 * vn * nx; a.vy -= 2 * vn * ny; a.vz -= 2 * vn * nz; } a.x = w.gx + nx * R; a.y = w.gy + ny * R; a.z = w.gz + nz * R; } });
+  }
+  function markNow(S) { const q = S.grains[0].marks, n = ++S.marked, a = q[n - 1], b = q[n]; S.hops.push({ d: Math.hypot(b[0] - a[0], b[1] - a[1]), w: way(b[0] - a[0], b[1] - a[1]) }); S.bell = false; if (n >= 3) S.log.evidence[[S.p.wid, S.p.Tw, S.p.gly].join('|')] = [S.p.wid, S.sumHop / S.nHop, S.p.Tw, S.p.gly]; }
+  function stepEvidence(S, dt) {
+    diveGo(S, dt); const p = S.p; if (S.bell || S.marked >= 10) return;
+    const n0 = S.W.hops.length; if (M.walkStep(S.W, dt * 10)) { for (let i = n0; i < S.W.hops.length; i++) { S.sumHop += Math.hypot(S.W.hops[i][0], S.W.hops[i][1]); S.nHop++; } if (p.auto === 'auto') markNow(S); else S.bell = true; } S.ts = S.W.t;
+  }
+
+  /* ---------- 4. atoms ---------- */
+  function setAtoms(S) {
+    const p = S.p; S.steam = 0; S.tubePos = p.tube === 'cold' ? 1 : 0; if (p.tube === 'cold') S.steam = 0.02; S.boil = p.heat > 0.12 ? 1 : 0; S.V = M.voltNew({ Tc: 20, salt: p.salt, V: p.volts }); S.I = M.current(p.volts, S.V.conc, 20); S.Hv = S.Ov = 0; S.tests = { H: false, O: false }; S.pop = 0; S.blaze = 0; S.flame = 0.55; S.open = [0, 0]; S.spl = SPLREST.slice(); S.held = false; S.flameUp = 0; S.testing = p.test !== 'none' ? 0.01 : 0; S.mol = molSet(p.machine);
+  }
+  const SPLREST = [0.075, -0.115, 0.016, 0], TAPS = { left: [-0.045, -0.004, 0.408, 0.12], right: [0.045, -0.004, 0.408, 0.12] };
+  /* the magnified water: molecules on loose sites, jostling; whole ones leave (boiling), or pairs come apart (electricity) */
+  function molSet(machine) {
+    const r = M.rng(31), m = [], hs = machine === 'flame' ? 0.078 : 0.148, a = 0.0158; let row = 0; for (let z = 0.011; z < hs; z += a * 0.86, row++) for (let x = -0.060 + (row % 2) * a / 2; x < 0.063; x += a) for (let y = -0.044 + (row % 2) * a / 2; y < 0.047; y += a) m.push({ k: 'h2o', x, y, z, sx: x + (r() - 0.5) * 0.005, sy: y + (r() - 0.5) * 0.005, sz: z + (r() - 0.5) * 0.004, q: quat(r), h: r() * 9, st: 'in' });
+    return { m, r, made: 0, due: 0.8, top: hs, base: m.length };
+  }
+  function molGo(S, dt) {
+    const Q = S.mol, p = S.p, r = Q.r, fl = p.machine === 'flame', t = S.ta;
+    Q.m.forEach(a => {
+      if (a.st === 'in') { const j = fl ? 0.0013 + 0.0009 * S.boil : 0.0012; a.x += (a.sx + j * Math.sin(t * 5 + a.h) - a.x) * Math.min(1, dt * 6); a.y += (a.sy + j * Math.sin(t * 4.3 + a.h * 2) - a.y) * Math.min(1, dt * 6); a.z += (a.sz + j * Math.sin(t * 4.7 + a.h * 3) - a.z) * Math.min(1, dt * 6); }
+      else if (a.st === 'fly') { a.x += a.vx * dt; a.y += a.vy * dt; a.z += a.vz * dt; if (Math.abs(a.x) > 0.062) a.vx = -Math.sign(a.x) * Math.abs(a.vx); if (Math.abs(a.y) > 0.046) a.vy = -Math.sign(a.y) * Math.abs(a.vy); if (a.z > (fl ? 0.145 : 0.166)) a.st = 'gone'; }
+      else if (a.st === 'join') { a.u += dt / 1.1; const u = clamp(a.u, 0, 1), e = u * u * (3 - 2 * u); a.x = a.ax + (a.bx - a.ax) * e; a.y = a.ay + (a.by - a.ay) * e; a.z = a.az + (a.bz - a.az) * e; if (u >= 1) a.st = a.then ? 'swap' : 'gone'; }
+    });
+    Q.m.filter(a => a.st === 'swap').forEach(a => { a.k = a.then; a.st = 'fly'; a.vx = (a.then === 'h2' ? -1 : 1) * 0.022; a.vy = 0; a.vz = 0.042; });
+    Q.m = Q.m.filter(a => { if (a.st !== 'gone') return true; if (a.k !== 'h2o') return false; a.st = 'in'; a.x = a.sx; a.y = 0.05; a.z = -0.004; return true; });       // a new water molecule comes in from the rest of the liquid
+    Q.due -= dt * (fl ? S.boil * (0.3 + p.heat) * 3 : clamp(S.I / 0.05, 0, 2.2)); if (Q.due > 0) return; Q.due = 1.3;
+    if (fl) { const up = Q.m.filter(a => a.st === 'in' && a.sz > Q.top - 0.022 && a.z > Q.top - 0.03); if (!up.length) return; const a = up[Math.floor(r() * up.length)]; a.st = 'fly'; a.vx = (r() - 0.5) * 0.05; a.vy = (r() - 0.5) * 0.04; a.vz = 0.05 + 0.03 * r(); return; }
+    const near = Q.m.filter(a => a.st === 'in' && a.k === 'h2o' && a.y < -0.018 && a.sz > 0.05 && a.sz < 0.12 && Math.abs(a.sx) < 0.045); if (near.length < 2) return; const a = near[Math.floor(r() * near.length)], b = near.filter(q => q !== a).sort((u, v) => Math.hypot(u.x - a.x, u.y - a.y, u.z - a.z) - Math.hypot(v.x - a.x, v.y - a.y, v.z - a.z))[0];
+    const cx = (a.x + b.x) / 2, cy = -0.040, cz = (a.z + b.z) / 2, at = (k, o, tx, tz, then) => Q.m.push({ k, x: o.x, y: o.y, z: o.z, ax: o.x, ay: o.y - 0.004, az: o.z, bx: tx, by: cy, bz: tz, q: k === 'H1' ? [0, 0, 0, 1] : [0, 0, 0, 1], u: 0, st: 'join', then, h: 0 }), s = 0.05e-3;
+    at('O1', a, cx + 0.022 + 60 * s, cz, 'o2'); at('O1', b, cx + 0.022 - 60 * s, cz); at('H1', a, cx - 0.018, cz + 0.013, 'h2'); at('H1', a, cx - 0.018 - 74 * s, cz + 0.013); at('H1', b, cx - 0.018, cz - 0.013, 'h2'); at('H1', b, cx - 0.018 - 74 * s, cz - 0.013);
+    [a, b].forEach(o => { o.x = o.sx; o.y = 0.05; }); Q.made++;
+  }
+  function stepAtoms(S, dt) {
+    const p = S.p; molGo(S, dt);
+    if (p.machine === 'flame') {
+      S.ts += dt; S.boil += ((p.heat > 0.12 ? 1 : 0) - S.boil) * Math.min(1, dt / 1.2); const to = p.tube === 'cold' ? 1 : 0; S.tubePos += clamp(to - S.tubePos, -dt / 1.1, dt / 1.1);
+      if (S.tubePos < 0.02) S.steam = Math.min(15, S.steam + dt * 2.2 * p.heat * S.boil); else if (S.tubePos > 0.5) S.steam *= Math.exp(-dt / 0.75); if (S.tubePos > 0.98 && S.steam < 0.05) S.steam = 0;
+      if (!S.hist.length || S.ts - S.hist[S.hist.length - 1][0] > 0.2) S.hist.push([S.ts, S.steam]); return;
+    }
+    if (S.Hv < 49.5) { M.voltStep(S.V, dt * ERATE, p.volts); S.ts += dt * ERATE; } S.I = S.V.I; S.Hv = S.V.H_mL || 0; S.Ov = S.V.O_mL || 0; if (!S.hist.length || S.ts - S.hist[S.hist.length - 1][0] > 12) S.hist.push([S.ts, S.Hv, S.Ov]);
+    S.pop = Math.max(0, S.pop - dt / 0.8); S.blaze = Math.max(0, S.blaze - dt / 2.5); S.flame += ((S.blaze > 0 ? 1.8 : 0.55) - S.flame) * Math.min(1, dt * 6); if (S.held) return;
+    const T = p.test !== 'none' ? TAPS[p.test] : SPLREST, k = Math.min(1, dt * 5); S.spl = S.spl.map((v, i) => v + (T[i] - v) * k); const i = p.test === 'left' ? 0 : 1, near = p.test !== 'none' && Math.hypot(S.spl[0] - T[0], S.spl[2] - T[2]) < 0.006; S.open[0] += ((near && i === 0 ? 1 : 0) - S.open[0]) * k; S.open[1] += ((near && i === 1 ? 1 : 0) - S.open[1]) * k; S.flameUp = near ? 1 : 0;
+    if (near && !S.testing) { S.testing = 1; const v = i ? S.Ov : S.Hv; if (v >= 1.5) { if (i) { S.blaze = 1; S.tests.O = true; } else { S.pop = 1; S.tests.H = true; } } } if (S.testing) { S.testing += dt; if (S.testing > 3.4) { S.testing = 0; p.test = 'none'; } }
+  }
+
+  /* ---------- 5. scale ---------- */
+  const filmFor = (p, n) => M.filmOf({ oil: p.place === 'pond' ? 'olive' : p.oil, drops: n, dilution: p.dil, place: p.place, spoon_mL: p.spoon });
+  function setScale(S) { const p = S.p; S.fell = p.drops; S.film = filmFor(p, S.fell); S.patch = S.fell ? S.film.d : 0; S.still = S.fell ? 1 : 0; S.drop = { on: false, u: 0 }; S.away = p.ruler === 'across' ? 1 : 0; S.rul = p.ruler === 'across' ? 1 : 0; S.shake = 0; scaleLog(S); }
+  const scaleLog = S => { const p = S.p; if (p.place === 'tray' && S.fell && S.still > 0 && !S.film.atWalls) S.log.scale[[p.oil, p.dil, S.fell].join('|')] = [S.fell, S.film.d * 100, S.film.thick * 1e9, p.oil, p.dil]; };
+  function stepScale(S, dt) {
+    const p = S.p, want = p.place === 'pond' ? Math.min(1, p.drops) : p.drops; S.ts += dt; if (S.fell > want) { S.fell = want; S.film = filmFor(p, S.fell); S.patch = S.fell ? S.film.d : 0; S.still = S.fell ? 1 : 0; }
+    if (S.drop.on) { S.drop.u += dt / 0.38; if (S.drop.u >= 1) { S.drop.on = false; S.fell++; S.film = filmFor(p, S.fell); S.still = 0; } } else if (S.fell < want && (S.fell === 0 || S.patch > filmFor(p, S.fell).d * 0.97)) { if (p.place === 'pond') { S.fell = 1; S.film = filmFor(p, 1); S.still = 0; } else S.drop = { on: true, u: 0 }; }
+    if (S.fell) { const d = S.film.d, tau = p.place === 'pond' ? 2.6 : 0.95; S.patch += (d * 1.02 - S.patch) * (1 - Math.exp(-dt / tau)); if (S.patch >= d) { S.patch = d; if (!S.drop.on && S.fell >= want) { S.still += dt; scaleLog(S); } } }
+    const ac = p.ruler === 'across' && S.fell ? 1 : 0; S.rul += clamp(ac - S.rul, -dt / 0.7, dt / 0.7); S.away += clamp((ac || S.still > 0.6 ? 1 : 0) - S.away, -dt / 0.8, dt / 0.8);
+  }
+
+  /* ---------- 6. cut ---------- */
+  const cutsTo = p => M.lastCut(STRIP[p.strip].L, p.metal, 1 / p.keep);
+  function setCut(S) { const p = S.p, last = cutsTo(p); p.cuts = Math.min(Math.round(p.cuts), last + 1); const n = Math.min(p.cuts, last); S.cut = { n, f: 0, zoom: 0, L: STRIP[p.strip].L * Math.pow(1 / p.keep, n), busy: false, stuck: false, done31: p.cuts > last }; if (S.cut.done31) p.cuts = last; cutNow(S); }
+  function cutNow(S) { const c = S.cut, p = S.p; c.nA = M.atomsLong(c.L, p.metal); const fr = 1 / p.keep; S.mag = c.busy && !c.stuck && c.f > 0.35 ? LP / (c.L0) * (1 + (p.keep - 1) * c.zoom) : LP / (c.busy && !c.stuck ? c.L0 : c.L); }
+  function stepCut(S, dt) {
+    const p = S.p, c = S.cut, last = cutsTo(p); S.ts += dt; if (p.cuts > last + 1) p.cuts = last + 1; if (c.n > p.cuts && !c.busy) { c.n = Math.round(p.cuts); c.L = STRIP[p.strip].L * Math.pow(1 / p.keep, c.n); c.done31 = false; }
+    if (!c.busy && c.n < p.cuts && !c.done31) { c.busy = true; c.f = 0; c.zoom = 0; c.L0 = c.L; c.stuck = c.n >= last; if (!c.stuck) { c.L = c.L0 / p.keep; c.n++; } c.T = p.cuts - c.n > 2 ? 0.42 : 1.5; }
+    if (c.busy) { c.f += dt / c.T; const u = clamp((c.f - 0.5) / 0.5, 0, 1); c.zoom = u * u * (3 - 2 * u); if (c.f >= 1) { c.busy = false; c.f = 0; c.zoom = 0; if (c.stuck) { c.done31 = true; c.stuck = false; p.cuts = last; } } }
+    cutNow(S);
+  }
 
   /* ============================================================
-     CARDS
+     THE STAGES — GL3 (docs/GL3_GUIDE.md); the apparatus is in a3-g7a.js. Each scene is built once per
+     geometry and moved every frame from the run.
      ============================================================ */
-  function cards(S, g, Ly) {
-    const p = S.p, B = window.G6B, w = Ly.narrow ? 0 : Math.min(300, (Ly.bw || 320) - 10), at = { x: 10, w };
-    if (p.setup === 'evidence' && p.pexp === 'settle') {
-      const rows = LEVELS.map((lv, i) => [lv + ' µm up', { t: String(S.reads[i]), bold: true }, S.nReads ? (S.reads[i] / S.nReads).toFixed(1) + ' a reading' : '—']);
-      const E = settleNA(S); rows.push(['N_A from the slope', { t: isFinite(E.NA) ? sci(E.NA, 2) : '—', col: '#FFD66B', bold: true }, '']);
-      B.rowsCard(g, S, 'Perrin’s counts', rows, at, { cols: [0, 0.38, 0.62] });
-    } else if (p.setup === 'atoms') {
-      const G = gasesNow(S), mH = S.molH * 2.016, mO = S.molO * 31.998;
-      B.rowsCard(g, S, 'What came out of the water', [['', { t: 'hydrogen', bold: true }, { t: 'oxygen', bold: true }], ['volume', G.H.toFixed(2) + ' mL', G.O.toFixed(2) + ' mL'], ['mass', (mH * 1000).toFixed(2) + ' mg', (mO * 1000).toFixed(2) + ' mg'], ['ratio', { t: (G.O > 0.05 ? (G.H / G.O).toFixed(2) : '—') + ' : 1 by volume', col: '#FFD66B' }, { t: mH > 0 ? '1 : ' + (mO / mH).toFixed(2) + ' by mass' : '', col: '#FFD66B' }]], at, { cols: [0, 0.3, 0.65] });
-    } else if (p.setup === 'sharper') {
-      const N = sharperNow(S);
-      B.rowsCard(g, S, 'Before and after', [['', { t: 'before', bold: true }, { t: 'after', bold: true }], ['volume', N.sum.toFixed(1) + ' mL', { t: N.V.toFixed(1) + ' mL', col: '#FFD66B' }], ['mass', N.mass.toFixed(2) + ' g', { t: N.mass.toFixed(2) + ' g', col: '#9FE0B8' }], ['density', (N.mass / Math.max(1e-9, N.sum)).toFixed(4), (N.mass / Math.max(1e-9, N.V)).toFixed(4) + ' g/mL']], at, { cols: [0, 0.32, 0.64] });
-    } else if (p.setup === 'scale') {
-      const f = film(p);
-      B.rowsCard(g, S, 'Size of a molecule', [['oil in the drop', sci(f.V * 1e6, 2) + ' mL'], ['film diameter', fmtLen(f.d)], ['film area', f.A >= 1 ? f.A.toFixed(0) + ' m²' : (f.A * 1e4).toFixed(0) + ' cm²'], ['thickness = V ÷ A', { t: fmtLen(f.h), col: '#FFD66B', bold: true }], ['atoms across a hair (80 µm)', sci(80e-6 / 0.15e-9, 1)]], at, { cols: [0, 0.55] });
-    }
+  const BG = '#141A24', kit = () => window.KITMS, A7 = () => window.A3_7A;
+  const hsh = (i, k) => { const v = Math.sin(i * 12.9898 + k * 78.233) * 43758.5453; return v - Math.floor(v); };
+  const ease = u => { u = clamp(u, 0, 1); return u * u * (3 - 2 * u); };
+  const clock = s => s < 60 ? s.toFixed(0) + ' s' : Math.floor(s / 60) + ' min ' + String(Math.floor(s % 60)).padStart(2, '0') + ' s';
+  const cap = t => t[0].toUpperCase() + t.slice(1);
+  const nar = g => g.w < 640;
+
+  /* ---------- 1. two pairs of jars on one clock ---------- */
+  const JX = [-0.105, 0.045], CX = -0.285;
+  function drawReview(S, g) {
+    const p = S.p, G = window.GL3, K0 = kit(), A = A7(), n = nar(g);
+    const sc = G.scene(S, 'review', K => {
+      K.lab({ w: 1.2, d: 0.62 });
+      const r = M.JAR.d / 2, h = M.JAR.h, jar = JX.map(x => A.jars(K, r, h, { at: [x, 0, 0], rot: [0, 0, -Math.PI / 2] })), gas = jar.map((j, i) => A.gas(K, r - 0.0006, 2 * h, { at: [JX[i], 0, j.base], k: 1.45, thin: '#DB8A34', deep: '#7A2A0C' }));
+      const pu = A.pump(K, { at: [0.215, 0.05, 0] }), ga = A.gauge(K, { at: [0.155, -0.06, 0], r: 0.030, title: 'AIR LEFT', unit: 'in pair B', max: 1, step: 0.1, big: 0.5, fmt: v => v === 1 ? 'all' : v === 0 ? 'none' : 'half' });
+      K.tube([[0.241, 0.05, 0.100], [0.236, 0.05, 0.150], [0.17, 0.05, 0.185], [0.10, 0.03, 0.12], [0.078, 0.006, 0.075]], 0.0042, 'rubber'); K.cyl(0.0052, 0.012, 'brass', { at: [0.074, 0.003, 0.070], dir: [1, 0.2, 0.3] });
+      K.cable([[0.155, -0.045, 0.03], [0.165, -0.01, 0.01], [0.19, 0.03, 0.02]], '#333B46', { r: 0.0024 });
+      const sw = K.meter('STOPWATCH', { at: [-0.030, -0.115, 0], w: 0.088, h: 0.050, tilt: 0.7 });
+      const cu = A.cube(K, 0.13, 0.13, 0.13, { at: [CX, 0.0, 0], text: 'INSIDE THE JAR × 4 000 000', dark: '#1B2533' }), at = A.atoms(K, { N: 1100, O: 340, Br: 10 }, { in: cu.in, s: 0.13 / BOX * 1e-3, seg: 8 }), th = A.ribbon(K, 420, 0.0010, '#FFC93C', { in: cu.in }), hal = K.glow('#FFC93C', 0.020, { in: cu.in, alpha: 0.55 });
+      const walk = JX.map((x, i) => A.ribbon(K, 1000, 0.0010, '#FFD34D', { in: K.group({ at: [x, 0, jar[i].base] }) }));
+      return s => {
+        const u = ease(s.plateU), out = clamp(s.outT / 0.7, 0, 1);
+        jar.forEach((j, i) => { j.pull(u); j.plate.visible = true; if (out > 0) { const q = ease(out); j.plate.position.set(0.096 + 0.030 * q, (i ? 1 : -1) * 0.012 * q, j.zf + (0.004 - j.zf) * q); } gas[i].set(z => { const c = (i ? s.B : s.A).c, k = clamp(z * 60 - 0.5, 0, 59), a = Math.floor(k), b = Math.min(59, a + 1); return c[a] + (c[b] - c[a]) * (k - a); }); });
+        ga.read(AIRS[s.p.air].f); sw.show(s.p.film === 'slow' ? (s.ts * 1000).toFixed(1) : clockFace(s.ts), s.p.film === 'slow' ? 'ms' : '', '#FFD27A', s.p.film === 'slow' ? 'thousandths of a second' : 'minutes : seconds');
+        const Bx = s.box, k = 0.13 / BOX, hf = BOX / 2; at.begin(); Bx.m.forEach((m, i) => at.put(m.k, (m.x - hf) * k, (m.y - hf) * k, m.z * k, m.q)); at.done();
+        const f = Bx.m[0]; hal.position.set((f.x - hf) * k, (f.y - hf) * k, f.z * k); th.visible = hal.visible = !!s.p.follow; if (s.p.follow) th.set(Bx.path.map(q => [(q[0] - hf) * k, (q[1] - hf) * k, q[2] * k]));
+        walk.forEach((w, i) => { w.visible = !!s.p.follow && s.walk[i].length > 1; if (w.visible) w.set(s.walk[i]); });
+      };
+    }, { focus: [-0.03, 0, 0.12], radius: 0.5, frame: [[-0.355, -0.10, 0], [0.285, 0.07, 0.318]], frameN: [[-0.175, -0.13, 0], [0.205, 0.05, 0.318]], view: { theta: -1.5, phi: 0.17 } });
+    G.draw(g, S, sc, { bg: BG });
+    if (p.plate === 'in') JX.forEach((x, i) => { if (i) G.handle(g, S, [x, -0.051 - 0.096 * ease(S.plateU), 0.160], 'plate'); });
+    const slow = p.film === 'slow', bn = AIRS[p.air].say, hB = brownTop(S.B), hA = brownTop(S.A), eq = p.air === 0 && p.TB === 20;
+    G.labels(g, S, [{ at: [JX[0], 0, 0.312], text: 'pair A', sub: 'normal air', side: 't' }, { at: [JX[1], 0, 0.312], text: 'pair B', sub: bn, side: 't' },
+      { at: [CX + 0.03, -0.03, 0.12], text: n ? null : p.follow ? 'one bromine molecule' : 'air, at its true spacing', sub: p.follow ? 'gold thread: where it has been' : 'mostly empty space', side: 't' }, { at: [JX[0] + 0.03, 0, 0.05], text: S.ts > 0 || n ? null : 'bromine gas', sub: 'let in under the plate', side: -2.6 }]);
+    const tA = S.A.half, tB = S.B.half;
+    K0.header(g, p.plate === 'in' ? 'Brown bromine gas below, a glass plate above it. Nobody will stir' :
+      slow ? (tB != null ? 'In ' + (tB * 1000).toFixed(tB < 0.01 ? 1 : 0) + ' thousandths of a second the brown is at the top of pair B' : 'Slowed 2,000 times: the brown in pair B ' + (hB > 28 ? 'is at the top' : 'has climbed ' + hB.toFixed(0) + ' of 30 cm')) :
+      tA != null ? clock(tA) + ' for the brown to fill pair A. Fast molecules, slow journey' :
+      tB != null && !eq ? 'Pair B is brown to the top after ' + (tB < 1 ? 'a blink' : clock(tB)) + '. In pair A the brown is at ' + hA.toFixed(0) + ' of 30 cm' :
+      clock(S.ts) + '. The brown has climbed to ' + hA.toFixed(0) + ' of 30 cm' + (eq ? ' in both pairs' : ' in pair A, ' + hB.toFixed(0) + ' cm in pair B'),
+      p.plate === 'in' ? 'the jars were pumped first, then the same small drop of bromine was let into each lower jar' : slow ? 'a slow replay of the first moments · pair A has hardly started' : 'nobody is stirring · each molecule flies about ' + (Math.round(M.vbar(20) / 10) * 10) + ' m every second and is knocked ' + (p.follow ? 'off course all the way' : 'aside billions of times'));
+  }
+  const clockFace = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
+  /* how high the brown can be seen: the highest place at least a tenth as brown as the lower jar began, cm */
+  const brownTop = Q => { for (let i = 59; i >= 0; i--) if (Q.c[i] >= 0.1) return (i + 1) * 0.5; return 0; };
+
+  /* ---------- 2. a full flask, turned over ---------- */
+  const PAIR = { alcohol: { a: 'alcohol', b: 'water' }, water: { a: 'water', b: 'water' }, beads: { a: 'glass beads', b: 'fine sand' } };
+  const SHX = 0.185;
+  function drawSharper(S, g) {
+    const p = S.p, G = window.GL3, K0 = kit(), A = A7(), n = nar(g), Q = sharpNow(S), beads = p.pair === 'beads';
+    const sc = G.scene(S, 'sharper' + p.pair + (beads ? '' : p.share), K => {
+      K.lab({ w: 1.1, d: 0.6 }); const ba = K.balance({ at: [0, 0, 0] }), fl = A.neckFlask(K, { at: [0, 0.02, 0.0555], zc: 0.140 }), co = A.counter(K, { at: [-0.155, -0.075, 0], rot: [0, 0, 0.25] }); K.keep(K.group({ at: [0, -0.10, 0.03] }), 0.19, 0.06, 0.05);
+      const cu = A.cube(K, 0.12, 0.12, 0.135, { at: [SHX, 0.0, 0], text: beads ? 'A SCOOP OF IT × 2' : 'INSIDE THE LIQUID × 60 000 000', dark: '#1B2533' });
+      const at = beads ? null : A.atoms(K, { C: 130, H: 900, O: 260 }, { in: cu.in, s: 0.06e-3, k: 0.92, seg: 16 }), big = beads ? K.swarm(140, 0.0105, 'glass', { in: cu.in, m: { color: '#9FD6E8', opacity: 0.55, roughness: 0.05 }, seg: 24 }) : null, sm = beads ? K.swarm(1500, 0.0042, 'matt', { in: cu.in, m: { color: '#D9A95A' }, seg: 8 }) : null;
+      const line = K.tube([[-0.06, -0.06, 0], [0.06, -0.06, 0], [0.06, 0.06, 0], [-0.06, 0.06, 0]], 0.0009, 'glow', { in: cu.in, closed: true, tension: 0.01, steps: 120, m: { color: '#FF5A4D' } }), top = K.plane(0.118, 0.118, 'liquid', { in: cu.in, order: 6, m: { color: beads ? '#E8D3A6' : '#BFE4F5', opacity: beads ? 0 : 0.22 } });
+      return s => {
+        const q = sharpNow(s), w = s.pack, z0 = 0.110, zt = z0 * q.V / 100; co.show(s.turned); ba.show(q.mass.toFixed(1), 'g'); line.position.z = z0; top.position.z = zt;
+        const mix = q.mixed, bd = s.p.pair === 'beads', zb = zAtVol(fl, bd ? s.p.share : 100 - s.p.share), key = [s.p.pair, s.p.share, mix.toFixed(2), beads ? 'b' : ''].join();
+        const cA = bd ? [150, 205, 222, 215] : s.p.pair === 'water' ? [70, 150, 225, 190] : [244, 226, 168, 120], cB = bd ? [222, 178, 100, 255] : [38, 112, 214, 225], sh = s.p.share / 100;
+        const mv = q.V, zN = mv > 90 ? null : zAtVol(fl, mv); fl.fill(zN == null ? mv : 90 + (zN - fl.zOf(90)) / (fl.zOf(91) - fl.zOf(90)), z => { const f = ((z > zb) !== bd ? 1 : 0) * (1 - mix) + sh * mix, no = beads ? 0.86 + 0.28 * hsh(Math.round(z * 1e4), 3) : 1; return [0, 1, 2, 3].map(i => clamp((cB[i] + (cA[i] - cB[i]) * f) * (i < 3 ? no : 1), 0, 255)); }, key);
+        fl.turn(s.turnA, 100 - q.V);
+        if (at) { at.begin(); w.m.forEach((m, i) => { const u = ease((mix * 1.35 - 0.35 * m.h) / 1), j = 0.0006, t = s.ta * 5; const x = m.a[0] + (m.b[0] - m.a[0]) * u, y = m.a[1] + (m.b[1] - m.a[1]) * u, z = m.a[2] + (m.b[2] - m.a[2]) * u; at.put(m.k, x + j * Math.sin(t + i), y + j * Math.sin(t * 1.1 + i * 2), z + j * Math.sin(t * 0.9 + i * 3), m.q, 1); }); at.done(); }
+        else { w.big.forEach((m, i) => big.at(i, m[0], m[1], m[2])); big.done(w.big.length); w.sm.forEach((m, i) => { const u = ease((mix * 1.35 - 0.35 * m.h) / 1); sm.at(i, m.a[0] + (m.b[0] - m.a[0]) * u, m.a[1] + (m.b[1] - m.a[1]) * u, m.a[2] + (m.b[2] - m.a[2]) * u); }); sm.done(w.sm.length); }
+      };
+    }, { focus: [0.03, 0, 0.14], radius: 0.42, frame: [[-0.20, -0.12, 0], [0.265, 0.08, 0.335]], frameN: [[-0.12, -0.12, 0], [0.255, 0.07, 0.325]], view: { theta: -1.5, phi: 0.18 } });
+    G.draw(g, S, sc, { bg: BG });
+    const zc = 0.0555 + 0.140, a = S.turnA, H2 = 0.105; if (Math.round(p.turns) < 12) G.handle(g, S, [0, 0.02 - Math.sin(a) * H2, zc + Math.cos(a) * H2], 'turn');
+    const gap = 100 - Q.V, sh = Math.round(p.share), still = S.turnA === 0;
+    G.labels(g, S, [{ at: [0.006, 0.02, zc + 0.05], text: S.turned < 0.01 ? 'full to the stopper' : still ? (gap < 0.05 ? 'still full' : 'gap ' + gap.toFixed(1) + ' mL') : null, sub: 'exactly 100 mL', side: 'r' },
+      { at: [SHX - 0.05, -0.06, 0.127], text: n && S.turned < 0.01 ? null : 'red line: where it began', side: 't' }, { at: [SHX + 0.03, -0.05, 0.05], text: n ? null : beads ? 'beads and sand' : p.pair === 'water' ? 'one kind of molecule' : 'two kinds of molecule', sub: beads ? 'a comparison, not a liquid' : 'numbers and room true, places drawn', side: 'b' }, { at: [-0.155, -0.09, 0.05], text: n ? null : 'turns', side: 'l' }]);
+    const nm = PAIR[p.pair], T = Math.round(S.turned);
+    K0.header(g, S.turned < 0.01 ? sh + ' mL of ' + nm.a + (beads ? ' under ' : ' on ') + (100 - sh) + ' mL of ' + nm.b + ': full to the stopper, no air' : !still ? 'Over it goes: turn ' + Math.ceil(S.turned) :
+      gap < 0.05 ? T + (T === 1 ? ' turn' : ' turns') + ' and the flask is still full: ' + Q.V.toFixed(1) + ' mL' :
+      T >= 10 ? gap.toFixed(1) + ' mL is empty, yet nothing left the flask: ' + Q.mass.toFixed(1) + ' g before and after' : T + (T === 1 ? ' turn. ' : ' turns. ') + 'The gap is ' + gap.toFixed(1) + ' mL',
+      S.turned < 0.01 ? 'the stopper is sealed · the balance reads the ' + (beads ? 'grains' : 'liquids') + ' alone' : beads ? 'the sand falls into the gaps between the beads' : p.pair === 'water' ? 'water on water: nothing new to fit together' : 'different molecules pull on each other and settle closer together');
+  }
+  const _zv = {}; function zAtVol(fl, v) { const k = v.toFixed(2); if (_zv[k] != null) return _zv[k]; let a = 0, b = fl.H; for (let i = 0; i < 26; i++) { const m = (a + b) / 2; if (fl.volAt(m) < v) a = m; else b = m; } return (_zv[k] = a); }
+
+
+  /* ---------- 3. the grain that never sits still ---------- */
+  const FR = 0.115, UM = FR / 50, FX = -0.045, DCX = 0.165;                 // the eyepiece shows 100 µm across
+  const DUST = { pollen: { name: 'pollen specks', one: 'speck from a flower', c: '#D9962B' }, stone: { name: 'stone dust', one: 'speck of stone', c: '#7D8794' }, soot: { name: 'soot', one: 'speck of soot', c: '#22262C' } };
+  const fieldAt = (x, y) => { const t = 0.45, z0 = FR * Math.cos(t) + 0.016, a = Math.PI / 2 - t; return [FX + x, y * Math.cos(a) - 0.0035 * Math.sin(a), z0 + y * Math.sin(a) + 0.0035 * Math.cos(a)]; };
+  function drawEvidence(S, g) {
+    const p = S.p, G = window.GL3, K0 = kit(), A = A7(), n = nar(g), W = S.dive;
+    const sc = G.scene(S, 'evidence' + p.dust + W.side.toFixed(1), K => {
+      K.lab({ w: 1.2, d: 0.62 }); A.scope(K, { at: [-0.265, 0.03, 0], rot: [0, 0, 0.35] }); A.bottle(K, [DUST[p.dust].name.toUpperCase(), 'in water'], { at: [-0.185, -0.085, 0], r: 0.017, h: 0.060, glass: '#CFE8EE', liquid: DUST[p.dust].c });
+      K.cable([[-0.262, 0.075, 0.30], [-0.24, 0.12, 0.25], [-0.17, 0.12, 0.05], [-0.08, 0.05, 0.012]], '#20262F', { r: 0.0022 });
+      const f = A.field(K, FR, { at: [FX, 0, 0], sq: 10 * UM }), T = K.T, geo = p.dust === 'stone' ? new T.IcosahedronGeometry(1, 0) : p.dust === 'soot' ? new T.DodecahedronGeometry(1, 0) : new T.SphereGeometry(1, 16, 10);
+      const gr = K.swarm(40, geo, p.dust === 'pollen' ? 'gloss' : 'matt', { in: f.in, m: { color: '#FFFFFF' } }), one = A.ribbon(K, 60, 0.0011, '#D5281E', { in: f.in }), all = A.ribbon(K, 900, 0.0006, '#5B6B84', { in: f.in }), dots = K.swarm(420, 0.0013, 'glow', { in: f.in, m: { color: '#D5281E' }, seg: 10, cast: false }), bell = K.sphere(0.0075, 'glow', { at: [FX + FR * 0.86, -0.012, FR * 1.98], m: { color: '#FFFFFF' }, cast: false }), bg = K.glow('#FFB42A', 0.05, { at: [FX + FR * 0.86, -0.016, FR * 1.98] });
+      const cu = A.cube(K, 0.15, 0.15, 0.15, { at: [DCX, 0, 0], text: 'ONE GRAIN × ' + Math.round(150 / W.side) + ' 000 000', dark: '#152234' }), s1 = 0.15 / W.side, wa = A.atoms(K, { O: 420, H: 840 }, { in: cu.in, s: s1 * 1e-3, seg: 12, cast: false });
+      const na = Math.min(2400, Math.round(4 * Math.PI * W.r * W.r / 0.072)), ra = Math.sqrt(4 * Math.PI * W.r * W.r / na) * 0.56, gold = K.swarm(na, ra * s1, 'gold', { in: cu.in, seg: 12, m: { roughness: 0.26 } }), core = K.sphere((W.r - ra) * s1, 'gold', { in: cu.in, m: { color: '#9A6A12' } }), P = []; for (let i = 0; i < na; i++) { const z = 1 - 2 * (i + 0.5) / na, a = i * 2.399963, q = Math.sqrt(1 - z * z); P.push([Math.cos(a) * q, Math.sin(a) * q, z]); }
+      const arr = K.arrow('#FF5A4D', 0.0024, { in: cu.in }), mt = K.meter('KNOCKS, LEFT AND RIGHT', { at: [DCX, -0.125, 0], w: 0.105, h: 0.044, tilt: 0.75 });
+      return s => {
+        const rg = Math.max(0.5 * s.p.wid * UM, 0.0011); s.grains.forEach((q, i) => { const on = Math.hypot(q.x, q.y) < 47; gr.at(i, q.x * UM, q.y * UM, rg + 0.0006, on ? p.dust === 'pollen' ? [rg * 1.35, rg * 0.8, rg * 0.8] : rg : 0); gr.tint(i, i ? DUST[p.dust].c : p.dust === 'soot' ? '#4A505A' : DUST[p.dust].c); }); gr.done(s.grains.length);
+        const m0 = s.grains[0].marks, pt = q => [q[0] * UM, q[1] * UM, 0.0009]; one.set(m0.map(pt)); let k = 0; m0.forEach(q => { if (Math.hypot(q[0], q[1]) < 49) dots.at(k++, q[0] * UM, q[1] * UM, 0.0012); }); dots.done(k);
+        all.visible = s.p.auto === 'auto'; if (all.visible) { let c = 0; const T3 = K.T, X = new T3.Vector3(1, 0, 0), v = new T3.Vector3(), qq = new T3.Quaternion(); s.grains.forEach((q, i) => { if (!i) return; for (let j = 1; j < q.marks.length && c < 900; j++) { const a = pt(q.marks[j - 1]), b = pt(q.marks[j]); if (Math.hypot(b[0], b[1]) > FR * 0.96 || Math.hypot(a[0], a[1]) > FR * 0.96) continue; v.set(b[0] - a[0], b[1] - a[1], 0); const l = v.length() || 1e-9; qq.setFromUnitVectors(X, v.divideScalar(l)); all.at(c++, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, 0.0007, [l, 0.0006, 0.0003], qq); } }); all.done(c); }
+        bell.material.color.set(s.bell ? '#FFB42A' : '#59616E'); bg.visible = s.bell; bg.material.opacity = 0.5 + 0.4 * Math.sin(s.ta * 9);
+        const w = s.dive, c0 = w.side / 2; wa.begin(); w.m.forEach(m => wa.put('h2o', (m.x - c0) * s1, (m.y - c0) * s1, m.z * s1, m.q)); wa.done(); P.forEach((q, i) => gold.at(i, (w.gx - c0 + q[0] * (w.r - ra * 0.4)) * s1, (w.gy - c0 + q[1] * (w.r - ra * 0.4)) * s1, (w.gz + q[2] * (w.r - ra * 0.4)) * s1)); gold.done(); core.position.set((w.gx - c0) * s1, (w.gy - c0) * s1, w.gz * s1);
+        const l = Math.hypot(w.nx, w.ny, w.nz) || 1e-9, ln = clamp(l * 0.05, 0, 0.055), o = [(w.gx - c0) * s1, (w.gy - c0) * s1, w.gz * s1], d = [w.nx / l, w.ny / l, w.nz / l], r0 = w.r * s1; arr.set(o.map((q, i) => q + d[i] * r0), o.map((q, i) => q + d[i] * (r0 + ln + 0.012))); mt.show(w.L + ' · ' + w.R, '', '#FFD27A', w.L === w.R ? 'even, for a moment' : w.L > w.R ? 'more from the left' : 'more from the right');
+      };
+    }, { focus: [-0.03, 0, 0.12], radius: 0.5, frame: [[-0.31, -0.12, 0], [0.25, 0.08, 0.315]], frameN: [[-0.165, -0.12, 0], [0.245, 0.07, 0.26]], view: { theta: -1.5, phi: 0.2 } });
+    G.draw(g, S, sc, { bg: BG });
+    const q = S.grains[0]; if (p.auto === 'hand' && S.bell) G.handle(g, S, fieldAt(q.x * UM, q.y * UM), 'mark', { r: 12 });
+    const m = q.marks.length - 1, lh = S.hops.length ? S.hops[S.hops.length - 1] : null, many = p.auto === 'auto', mean = S.nHop ? S.sumHop / S.nHop : 0;
+    G.labels(g, S, [{ at: fieldAt(-FR * 0.6, -FR * 0.70), text: n ? null : '1 square = 10 µm', sub: 'about a tenth of a hair', side: 'b' }, { at: [DCX, -0.02, 0.150], text: 'a golden grain in water', sub: '200 times smaller than the one on the slide', side: 't' }, { at: fieldAt(FR * 0.72, FR * 0.70), text: S.bell && !many ? 'the bell: mark it' : null, side: 't', colour: '#FFD27A' }]);
+    const far = Math.max(0, ...q.marks.map(z => Math.hypot(z[0] - q.marks[0][0], z[1] - q.marks[0][1])));
+    K0.header(g, m < 1 && !S.bell ? 'A ' + DUST[p.dust].one + ' in still water. The bell rings every 30 seconds' : S.bell && !many ? 'The bell has rung: tap the gold ring to mark where the ' + (p.dust === 'pollen' ? 'speck' : 'grain') + ' is' :
+      m >= 10 ? (p.dust === 'pollen' ? 'Ten marks, ten hops, no two alike. Now try stone' : cap(DUST[p.dust].name) + ' dances like pollen. It is not alive: water you cannot see is pushing it') : many ? 'Mark ' + m + ' of 10. The average hop of 40 grains is ' + mean.toFixed(1) + ' µm' : 'Mark ' + m + ' of 10. The last hop was ' + lh.d.toFixed(1) + ' µm, ' + lh.w,
+      '1 µm is a thousandth of a millimetre · grains ' + p.wid + ' µm wide · water at ' + p.Tw + ' °C' + (p.gly ? ', ' + p.gly + ' % glycerine' : '') + (m > 1 && !many ? ' · farthest from the start ' + far.toFixed(0) + ' µm' : ''));
+  }
+
+  /* ---------- 4. what is in the bubbles ---------- */
+  const HX = 0.0, SPL = { rest: [-0.02, -0.10, 0.012] };
+  function drawAtoms(S, g) { (S.p.machine === 'flame' ? drawFlame : drawElec)(S, g); }
+  /* the molecules: whole ones leaving the water, or ones that come apart */
+  function molView(K, A, cu, k) { const at = A.atoms(K, { O: 460, H: 920 }, { in: cu.in, s: k * 1e-3, seg: 16 }); return s => { at.begin(); s.mol.m.forEach(m => { if (m.k === 'h2o') at.put('h2o', m.x, m.y, m.z, m.q); else at.put(m.k, m.x, m.y, m.z, m.q); }); at.done(); }; }
+  function drawFlame(S, g) {
+    const p = S.p, G = window.GL3, K0 = kit(), A = A7(), n = nar(g);
+    const sc = G.scene(S, 'flame', K => {
+      K.lab({ w: 1.1, d: 0.6 }); const bx = -0.045, cx = 0.075, bz = 0.142;
+      const bu = K.burner({ at: [bx, 0, -0.0] }); [0, 1, 2].forEach(i => { const a = i * TAU / 3 + 0.5; K.rod([bx + Math.cos(a) * 0.062, Math.sin(a) * 0.062, 0], [bx + Math.cos(a) * 0.050, Math.sin(a) * 0.050, bz - 0.003], 0.0032, 'castIron'); }); K.lathe([[0.046, 0], [0.054, 0], [0.054, 0.004], [0.046, 0.004]], 'castIron', { at: [bx, 0, bz - 0.005] }); K.box([0.105, 0.105, 0.0012], 'steel', { at: [bx, 0, bz - 0.0006], bevel: 0, m: { color: '#A9AFB6' } });
+      const hot = K.beaker(0.046, 0.115, { at: [bx, 0, bz] }), cold = K.beaker(0.046, 0.115, { at: [cx, 0.0, 0.0] }); hot.fill(0.085, '#8CC4E4', 0.30); cold.fill(0.085, '#6FB4E8', 0.36); const ice = A.things ? K.swarm(5, new K.T.RoundedBoxGeometry(0.018, 0.018, 0.015, 2, 0.003), 'ice', { at: [cx, 0, 0.082], order: 4 }) : null; for (let i = 0; i < 5; i++) ice.at(i, Math.cos(i * 1.9) * 0.028, Math.sin(i * 1.9) * 0.026, 0, 1); ice.done();
+      const tb = K.group(), tl = 0.105, tr = 0.0085; K.lathe([[tr, 0], [tr + 0.0012, 0], [tr + 0.0012, tl - tr], [tr * 0.75, tl - tr * 0.28], [0, tl + 0.0012], [0, tl], [tr * 0.68, tl - tr * 0.30], [tr, tl - tr]], 'glass', { in: tb, order: 7 }); const wa = K.cyl(tr - 0.0003, 1, 'liquid', { in: tb, bevel: 0, order: 4, m: { color: '#6FB0DC', opacity: 0.55, side: K.T.FrontSide } }), men = K.cyl(tr - 0.0004, 0.0008, 'liquid', { in: tb, bevel: 0, order: 5, m: { color: '#E4F6FF', opacity: 0.9 } }); K.rod([0, 0.010, tl * 0.75], [0, 0.10, tl * 0.75], 0.003, 'chrome', { in: tb }); K.box([0.026, 0.012, 0.012], 'castIron', { in: tb, at: [0, 0.006, tl * 0.75], bevel: 0.002 });
+      A.strip(K, 0.0105, 0.080, 0, 16, 1, 5, { in: tb, at: [0.017, -0.004, tl - 0.044], rot: [Math.PI / 2, 0, 0], ink: '#16324A', px: 120 });
+      const bub = K.swarm(110, 0.0030, 'glass', { order: 5, seg: 10, m: { opacity: 0.55, color: '#F4FCFF' } }), st = K.puffs(22, { at: [bx, 0, bz + 0.10], spread: 0.035, rise: 0.12, size: 0.035, alpha: 0.14, life: 2.6 });
+      const cu = A.cube(K, 0.14, 0.11, 0.15, { at: [-0.225, 0, 0], text: 'WATER BOILING × 50 000 000', dark: '#152234' }), mv = molView(K, A, cu, 0.05), ga = A.gauge(K, { at: [0.185, -0.03, 0], r: 0.034, max: 12, step: 1, big: 2, title: 'ENERGY', unit: 'for one pull', fmt: v => String(v) });
+      return s => {
+        const b = s.boil, h = s.steam; bu.flame(s.p.heat, 1, s.ta); st.emit = b * (0.3 + s.p.heat); st.step(s.ta); let k = 0; for (let i = 0; i < 110; i++) { if (hsh(i, 5) > b * (0.25 + 0.75 * s.p.heat)) continue; const u = (hsh(i, 1) + s.ta * (0.7 + 0.5 * hsh(i, 2))) % 1, a = hsh(i, 3) * TAU, r = 0.036 * Math.sqrt(hsh(i, 4)) * (0.7 + 0.3 * u); bub.at(k++, bx + Math.cos(a) * r, Math.sin(a) * r, bz + 0.006 + u * 0.077, (0.35 + 0.95 * u) * (0.6 + 0.8 * hsh(i, 6))); } bub.done(k);
+        const q = s.tubePos, x = bx + (cx - bx) * q, up = Math.sin(Math.PI * clamp(q, 0, 1)) * 0.085, z = (bz + 0.022) * (1 - q) + 0.018 * q + up; tb.position.set(x, 0, z); const wl = tl - tr * 0.4 - clamp(h / 16, 0, 1) * 0.080; wa.scale.z = Math.max(0.001, wl); men.position.z = wl; men.visible = h > 0.05; mv(s); ga.read(1);
+      };
+    }, { focus: [-0.03, 0, 0.13], radius: 0.45, frame: [[-0.30, -0.08, 0], [0.225, 0.08, 0.335]], frameN: [[-0.12, -0.08, 0], [0.225, 0.07, 0.32]], view: { theta: -1.5, phi: 0.16 } });
+    G.draw(g, S, sc, { bg: BG });
+    const q = S.tubePos, tp = [-0.045 + 0.12 * q, 0, (0.142 + 0.022) * (1 - q) + 0.018 * q + Math.sin(Math.PI * q) * 0.085 + 0.112]; if (q < 0.02 && S.steam > 6 || q > 0.98 && S.steam < 0.5) G.handle(g, S, tp, 'tube');
+    const cold = p.tube === 'cold', done = cold && q > 0.98 && S.steam < 0.35;
+    G.labels(g, S, [{ at: [-0.09, 0, 0.19], text: 'boiling water, 100 °C', side: 'l' }, { at: [0.12, 0, 0.05], text: 'ice water', side: 'r' }, { at: [-0.045 + 0.12 * q + 0.006, 0, tp[2] - 0.02], text: S.steam > 0.5 ? 'gas in the tube' : done ? 'the tube is full of water' : 'tube, full of water', sub: S.steam > 0.5 ? S.steam.toFixed(0) + ' mL' : null, side: 'r' }, { at: [-0.225, -0.04, 0.155], text: n ? null : 'the molecules', sub: 'one tiny piece of the surface', side: 't' }, { at: [0.185, -0.045, 0.10], text: n ? null : 'to pull one molecule away: 1', side: 't' }]);
+    K0.header(g, done ? 'It cooled and nothing but water is left. The bubbles were water all along' : cold && q > 0.5 ? 'In the cold the gas is shrinking: ' + S.steam.toFixed(1) + ' mL left' : S.steam > 13 ? 'The tube is full of whatever the bubbles are. Lift it into the ice water' : S.boil < 0.3 ? 'The water is ' + (p.heat < 0.05 ? 'not being heated' : 'coming to the boil') : 'Bubbles are filling the upside-down tube: ' + S.steam.toFixed(0) + ' mL',
+      done ? 'every molecule stayed whole: it only moved away from its neighbours, and came back' : 'this water has boiled for a while, so the air that was in it is gone');
+  }
+  function drawElec(S, g) {
+    const p = S.p, G = window.GL3, K0 = kit(), A = A7(), n = nar(g), I = S.I;
+    const sc = G.scene(S, 'elec', K => {
+      K.lab({ w: 1.2, d: 0.62 }); const hf = A.hofmann(K, { at: [HX, 0, 0] }), su = A.supply(K, { at: [0.195, -0.01, 0], max: 12 }), t = su.term.map(q => [q[0] + 0.195, q[1] - 0.01, q[2]]); su.set(0);
+      K.cable([t[0], [t[0][0] - 0.01, t[0][1] - 0.025, 0.004], [0.02, -0.085, 0.004], [-0.035, -0.045, 0.02], [-0.045, 0, 0.060]], '#20242B'); K.cable([t[1], [t[1][0], t[1][1] - 0.030, 0.004], [0.085, -0.072, 0.004], [0.052, -0.03, 0.02], [0.045, 0, 0.060]], '#C4342A');
+      const sp = A.splint(K, {}), pop = K.glow('#CFE2FF', 0.10, { alpha: 0.9 }), cu = A.cube(K, 0.15, 0.11, 0.17, { at: [-0.205, 0, 0], text: 'WATER COMING APART × 50 000 000', dark: '#152234' }), mv = molView(K, A, cu, 0.05), ga = A.gauge(K, { at: [0.215, -0.105, 0], r: 0.034, max: 12, step: 1, big: 2, title: 'ENERGY', unit: 'for one pull', fmt: v => String(v) });
+      return s => {
+        su.set(s.p.volts); su.show(s.p.volts.toFixed(1), s.I >= 0.001 ? s.I.toFixed(2) : '0.00', 'A'); hf.gas(s.Hv, s.Ov, clamp(s.I / 0.10, 0, 1), s.ta); hf.keys(s.open[0], s.open[1]); sp.position.set(s.spl[0], s.spl[1], s.spl[2]); sp.rotation.set(0, s.spl[3], -0.6); sp.burn(0.6, s.flame, s.ta); pop.visible = s.pop > 0; pop.position.set(HX - 0.045, 0, 0.425); pop.scale.setScalar(0.05 + 0.16 * (1 - s.pop)); pop.material.opacity = s.pop; mv(s); ga.read(M.pull.bond);
+      };
+    }, { focus: [0, 0, 0.18], radius: 0.55, frame: [[-0.285, -0.10, 0], [0.285, 0.10, 0.485]], frameN: [[-0.12, -0.12, 0], [0.27, 0.09, 0.485]], view: { theta: -1.5, phi: 0.13 } });
+    G.draw(g, S, sc, { bg: BG });
+    if (S.flameUp <= 0) { G.handle(g, S, [S.spl[0] + 0.08 * Math.cos(-0.6), S.spl[1] + 0.08 * Math.sin(-0.6), S.spl[2]], 'splint'); } { const a = (225 - 270 * p.volts / 12) * Math.PI / 180; G.handle(g, S, [0.195 + 0.044 + Math.cos(a) * 0.026, -0.080, 0.050 + Math.sin(a) * 0.026], 'knob', { r: 9 }); }
+    const T = S.tests, both = T.H && T.O;
+    G.labels(g, S, [{ at: [HX - 0.045, 0, 0.350], text: T.H ? 'hydrogen' : 'left tube', sub: S.Hv.toFixed(1) + ' mL', side: 'l', colour: T.H ? '#A9CBFF' : null }, { at: [HX + 0.045, 0, 0.350], text: T.O ? 'oxygen' : 'right tube', sub: S.Ov.toFixed(1) + ' mL', side: 'r', colour: T.O ? '#FFB3A6' : null }, { at: [-0.205, -0.05, 0.178], text: n ? null : 'the molecules', sub: S.mol.made ? S.mol.made * 2 + ' water → ' + S.mol.made * 2 + ' hydrogen + ' + S.mol.made + ' oxygen' : 'none has come apart yet', side: 't' }, { at: [0.215, -0.12, 0.10], text: n ? null : 'to pull a hydrogen off: about ' + Math.round(M.pull.bond), side: 'r' }]);
+    K0.header(g, S.pop > 0 ? 'Pop! The gas in the left tube burns in a flash' : S.blaze > 0 ? 'The splint blazes up: the gas in the right tube feeds a flame' : I < 1e-4 && S.Hv < 0.05 ? (p.volts < 0.05 ? 'The supply is off. Turn the knob and watch the two metal strips' : p.volts < 1.9 ? p.volts.toFixed(1) + ' volts is too weak a push: no bubbles' : 'Almost nothing: pure water hardly lets the current through') :
+      both ? 'Two different gases, ' + (S.Ov > 0.3 ? (S.Hv / S.Ov < 2.25 ? '2 to 1' : S.Hv.toFixed(0) + ' mL to ' + S.Ov.toFixed(0) + ' mL') : '2 to 1') + '. The water molecule came apart' : S.Hv.toFixed(1) + ' mL in the left tube, ' + S.Ov.toFixed(1) + ' mL in the right',
+      both ? 'two hydrogen atoms for each oxygen atom · molecule: the smallest bit that is still water' : S.Hv > 3 ? 'at room temperature, and still gas · now hold the splint to each tap' : 'film speeded up ' + ERATE + ' times · a little salt in the water carries the current and is not used up');
+  }
+
+
+  /* ---------- 5. one drop on a wide tray, or a teaspoon on a pond ---------- */
+  const TX = -0.075, FKX = 0.335, TW = M.TRAY.l, TD = M.TRAY.w;                                           // the tray's centre, the magnified film's
+  function drawScale(S, g) { (S.p.place === 'pond' ? drawPond : drawTray)(S, g); }
+  function drawTray(S, g) {
+    const p = S.p, G = window.GL3, K0 = kit(), A = A7(), n = nar(g), f = S.film, R = S.patch / 2;
+    const sc = G.scene(S, 'tray' + p.oil, K => {
+      K.lab({ w: 1.6, d: 0.9 }); const tr = A.tray(K, TW, TD, { at: [TX, 0, 0] }), zw = tr.z, N = 5200, du = K.swarm(N, 0.00125, 'matt', { m: { color: '#EFE6C8' }, seg: 6, cast: false }), P = []; for (let i = 0; i < N; i++) P.push([(hsh(i, 1) - 0.5) * TW * 0.995, (hsh(i, 2) - 0.5) * TD * 0.995, 0.6 + 0.8 * hsh(i, 3)]);
+      const dr = A.dropper(K, { at: [TX, 0, zw + 0.07] }), dp = K.sphere(0.0017, 'liquid', { m: { color: '#FFE3A0', opacity: 0.8 } }), fm = K.mesh(new K.T.CircleGeometry(1, 72), 'liquid', { at: [TX, 0, zw + 0.0004], order: 3, m: { color: '#BFD8E8', opacity: 0.10 } }), ru = K.ruler(0.5, {});
+      A.bottle(K, [p.oil === 'oleic' ? 'OLEIC ACID' : p.oil === 'olive' ? 'OLIVE OIL' : 'PARAFFIN OIL', 'a little, in alcohol'], { at: [FKX - 0.085, 0.13, 0], glass: '#8A4B1A', liquid: '#C98A2A' });
+      const cu = A.cube(K, 0.145, 0.10, 0.11, { at: [FKX, -0.03, 0], text: 'THE FILM, FROM THE SIDE × 30 000 000', dark: '#152234' }), k = 0.03, at = A.atoms(K, { O: 420, H: 1500, C: 700 }, { in: cu.in, s: k * 1e-3, seg: 12 }), wl = []; for (let i = 0; i < 130; i++) wl.push([(hsh(i, 1) - 0.5) * 0.135, (hsh(i, 2) - 0.5) * 0.09, 0.005 + 0.024 * hsh(i, 3), A.quat(hsh(i, 4), hsh(i, 5), hsh(i, 6))]);
+      const q55 = a => { const h = a / 2; return [0, Math.sin(h), 0, Math.cos(h)]; }, bar = K.tube([[0.062, -0.046, 0.032], [0.062, -0.046, 0.032 + 1.14 * k]], 0.0008, 'glow', { in: cu.in, m: { color: '#FFD27A' } }), b2 = [0, 1].map(i => K.box([0.010, 0.0015, 0.0012], 'glow', { in: cu.in, at: [0.062, -0.046, 0.032 + i * 1.14 * k], bevel: 0, m: { color: '#FFD27A' } }));
+      return s => {
+        const R = s.patch / 2, W2 = TW / 2 - 0.002, D2 = TD / 2 - 0.002; for (let i = 0; i < N; i++) { const q = P[i], r = Math.hypot(q[0], q[1]) || 1e-6, no = 1 + 0.03 * Math.sin(Math.atan2(q[1], q[0]) * 5 + 1) * Math.min(1, R * 20), Rr = R * no, k2 = Math.sqrt(r * r + Rr * Rr) / r; let x = q[0] * k2, y = q[1] * k2; if (Math.abs(x) > W2 || Math.abs(y) > D2) { const c = Math.min(W2 / Math.abs(x), D2 / Math.abs(y)) * (0.965 + 0.035 * hsh(i, 5)); x *= c; y *= c; } du.at(i, TX + x, y, zw + 0.0006 + (s.shake ? 0.02 * (1 - s.shake) * hsh(i, 4) : 0), q[2]); } du.done();
+        fm.visible = R > 0.001; fm.scale.set(Math.max(1e-4, R), Math.max(1e-4, R), 1); const d = s.drop; dr.squeeze(d.on ? 1 : 0); dp.visible = d.on; dp.position.set(TX, 0, zw + 0.068 * (1 - d.u * d.u)); dr.position.x = TX + s.away * 0.0; dr.position.z = zw + 0.07 + 0.045 * ease(s.away); ru.position.set(TX - 0.25 + (0.25 - s.film.d / 2) * s.rul * (s.film.d < 0.5 ? 1 : 0), -0.262 * (1 - s.rul) - 0.014 * s.rul, 0.022 * s.rul + 0.002);
+        at.begin(); wl.forEach((w, i) => at.put('h2o', w[0], w[1], w[2] + 0.0006 * Math.sin(s.ta * 3 + i), w[3])); const mono = p.oil !== 'paraffin', edge = -0.066 + 0.112 * clamp(s.patch / Math.max(1e-6, s.film.d), 0, 1) * (s.patch > 0.002 ? 1 : 0); const nx = 7, ny = 4;
+        if (mono) for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) { const x = -0.064 + i * 0.0185 + (j % 2) * 0.007; if (x > edge) continue; const wob = 0.05 * Math.sin(s.ta * 2 + i * 1.7 + j); at.put('oleic', x, -0.034 + j * 0.0225, 0.033, q55(0.98 + wob), 1); }
+        else for (let i = 0; i < 26; i++) { const x = -0.05 + 0.10 * hsh(i, 7); if (x > edge) continue; at.put('oleic', x, (hsh(i, 8) - 0.5) * 0.07, 0.034 + 0.062 * hsh(i, 9), A.quat(hsh(i, 10), hsh(i, 11), hsh(i, 12))); } at.done(); bar.visible = mono && s.still > 0; b2.forEach(q => { q.visible = bar.visible; });
+      };
+    }, { focus: [0, 0, 0.03], radius: 0.75, frame: [[-0.385, -0.24, 0], [0.42, 0.23, 0.12]], frameN: [[-0.36, -0.27, 0], [0.22, 0.23, 0.10]], view: { theta: -1.5, phi: 0.62 } });
+    G.draw(g, S, sc, { bg: BG });
+    const zw = 0.018, wide = f.atWalls; if (S.rul < 0.02) { G.handle(g, S, [TX, 0, zw + 0.07 + 0.10 + 0.045 * ease(S.away)], 'drop'); if (S.still > 0 && !wide) G.handle(g, S, [TX + 0.12, -0.262, 0.004], 'ruler'); } else G.handle(g, S, [TX + 0.05, -0.276 * (1 - S.rul) - 0.02, 0.024], 'ruler');
+    const cm = f.d * 100, known = S.rul > 0.95, tn = f.thick * 1e9;
+    G.labels(g, S, [{ at: [TX + (n ? 0.1 : 0.19), 0.16, zw], text: S.fell < 1 ? 'chalk dust on still water' : null, side: 't' }, { at: [TX - R * 0.6, R * 0.5, zw], text: S.fell && S.patch > 0.05 ? 'clear patch' : null, sub: known ? cm.toFixed(0) + ' cm wide' : null, side: 't' }, { at: [FKX + 0.062, -0.076, 0.016 + 0.05], text: n || S.still <= 0 ? null : p.oil === 'paraffin' ? 'many layers deep' : 'about ' + tn.toFixed(0) + ' nanometre', sub: p.oil === 'paraffin' ? null : 'one layer of molecules', side: 't', colour: '#FFD27A' }]);
+    const oil = p.oil === 'paraffin' ? 'paraffin oil' : p.oil === 'olive' ? 'olive oil' : 'oil';
+    K0.header(g, !S.fell ? 'Still water, dusted with chalk. Squeeze the dropper: one tiny drop' : S.still <= 0 ? 'The dust rushes back: the clear patch is ' + (S.patch * 100).toFixed(0) + ' cm wide and still growing' : p.oil === 'paraffin' ? 'This oil hardly spreads. It sits in a small lens, many molecules deep' : wide ? 'Too much oil for this tray: the film has reached the walls' : known ? 'It stopped at ' + cm.toFixed(0) + ' cm. The film is one layer of molecules, about ' + tn.toFixed(0) + ' nanometre thick' : 'It has stopped. Lay the ruler across the clear patch',
+      S.fell ? S.fell + (S.fell === 1 ? ' drop' : ' drops') + ', each 1 part ' + oil + ' in ' + p.dil + ' parts alcohol' + (known ? ' · 1 nanometre is a millionth of a millimetre' : ' · the alcohol goes into the water and the air') : 'the oil is thinned with alcohol: one full drop of oil would need ' + M.fullDrop().toFixed(0) + ' square metres');
+  }
+  function drawPond(S, g) {
+    const p = S.p, G = window.GL3, K0 = kit(), A = A7(), n = nar(g), U = 1 / 40;          // 1 unit = 40 m
+    const sc = G.scene(S, 'pond', K => {
+      const sky = K.sky({ elevation: 24, azimuth: 330, clouds: 0.45, r: 60 }); const ell = (u, v) => Math.hypot((u - 0.5) * 10 / 1.75, (v - 0.5) * 10 / 1.25), no = (u, v) => Math.sin(u * 23 + 1) * Math.cos(v * 19) + 0.5 * Math.sin(u * 51 + v * 37); K.terrain(10, 10, 150, 150, (u, v) => { const e = ell(u, v) + 0.05 * no(u, v), b = clamp((e - 1) * 1.2, 0, 1); return e < 1 ? -0.05 * Math.min(1, (1 - e) * 12) : 0.03 * ease(b * 4) + 0.05 * b * (1 + 0.4 * no(u * 1.7, v * 1.3)) + 0.35 * ease((v - 0.72) / 0.25) * (0.7 + 0.2 * no(u * 0.6, v)); }, (u, v, z) => { const e = ell(u, v) + 0.05 * no(u, v), k = hsh(Math.round(u * 150), Math.round(v * 150)); return e < 1.03 ? '#6B5D40' : k < 0.33 ? '#5E8A3E' : k < 0.66 ? '#6A9646' : '#557F39'; });
+      const w = K.water(3.9, 2.9, { at: [0, 0, 0.0], m: { opacity: 0.93, color: '#2D6C8C' } }), pa = K.mesh(new K.T.CircleGeometry(1, 90), 'gloss', { at: [0, 0, 0.022], cast: false, m: { color: '#7FB2CB', roughness: 0.03, metalness: 0.1, transparent: true, opacity: 0.86, clearcoat: 1 }, order: 4 }), boat = A.boat(K, 4.5 * U * 1.6, { at: [0.03, -0.02, 0.024] });
+      const T = K.T, N = 240, tr = K.swarm(N, new T.IcosahedronGeometry(1, 1), 'leaf', { m: { color: '#FFFFFF', roughness: 0.9 } }), tk = K.swarm(80, new T.CylinderGeometry(0.4, 0.6, 1, 7).rotateX(Math.PI / 2).translate(0, 0, 0.5), 'matt', { m: { color: '#5A4632' } }); let k = 0; for (let i = 0; i < 80; i++) { const a = -0.15 + 3.45 * hsh(i, 1), r = 1.32 + 1.5 * hsh(i, 2), x = Math.cos(a) * r * 1.55, y = Math.sin(a) * r * 1.25 + 0.05, h = 0.16 + 0.14 * hsh(i, 3); tk.at(i, x, y, 0.02, [0.014, 0.014, h * 0.6]); for (let j = 0; j < 3; j++) { tr.at(k, x + (hsh(k, 4) - 0.5) * h * 0.45, y + (hsh(k, 5) - 0.5) * h * 0.45, 0.02 + h * (0.55 + 0.20 * j), [h * (0.36 - 0.07 * j), h * (0.36 - 0.07 * j), h * 0.30]); tr.tint(k++, ['#3F6B2C', '#4F7D36', '#5B8A3A', '#466F3A'][i % 4]); } } tr.done(); tk.done();
+      return s => { w.step(s.ta * 1.6); const R = Math.max(1e-4, s.patch / 2 * U); pa.visible = R > 0.004; pa.scale.set(R, R * 0.97, 1); boat.rotation.x = 0.03 * Math.sin(s.ta * 1.2) * (R > 0.05 ? 0.3 : 1); boat.rotation.z = 0.5; };
+    }, { focus: [0, 0, 0], radius: 2.6, frame: [[-1.05, -0.85, 0], [1.05, 0.9, 0.35]], frameN: [[-0.75, -0.7, 0], [0.75, 0.8, 0.3]], view: { theta: -1.45, phi: 0.30 } });
+    G.draw(g, S, sc, { bg: '#9CC3DA' });
+    if (!S.fell) G.handle(g, S, [0.07, -0.03, 0.09], 'drop');
+    const d = S.patch, done = S.still > 0, f = S.film;
+    G.labels(g, S, [{ at: [-d / 2 * U * 0.75, 0.1, 0.024], text: S.fell && d > 8 ? 'the oil has made it smooth' : null, sub: d.toFixed(0) + ' m across', side: 'l' }, { at: [0.05, 0, 0.06], text: S.fell ? null : 'a teaspoon of olive oil', sub: p.spoon + ' mL', side: 'r' }, { at: [0.95, 0.35, 0.02], text: 'ripples', side: 'r' }]);
+    K0.header(g, !S.fell ? 'A windy pond near London, 1774. Benjamin Franklin has a teaspoon of oil' : !done ? 'The oil is racing over the water: ' + d.toFixed(0) + ' metres across already' : 'One teaspoon has calmed half an acre: ' + d.toFixed(0) + ' metres across', !S.fell ? 'tap the gold ring to pour it from the boat' : done ? 'spread that wide the film is only about ' + (f.thick * 1e9).toFixed(0) + ' nanometres thick: two molecules or so' : 'film speeded up');
+  }
+
+  /* ---------- 6. cut it in half, and again ---------- */
+  const LP = 0.24, YS = -0.045;
+  /* things to stand beside the strip: true size in metres, where they stand (in units of their own size) */
+  const THINGS = [
+    { k: 'earth', s: 1.2742e7, t: 'the Earth', d: '12,742 km across' }, { k: 'pencil', s: 0.175, t: 'a pencil', d: '17.5 cm' }, { k: 'rice', s: 0.007, t: 'a grain of rice', d: '7 mm' }, { k: 'sand', s: 0.0005, t: 'a grain of sand', d: 'half a millimetre' }, { k: 'hair', s: 7e-5, t: 'a hair', d: '0.07 mm wide' }, { k: 'redcell', s: 7.5e-6, t: 'a red blood cell', d: '0.0075 mm across' }, { k: 'bacterium', s: 2e-6, t: 'a bacterium', d: '0.002 mm long' }, { k: 'virus', s: 3e-8, t: 'a cold virus', d: '30 nanometres' }, { k: 'dna', s: 2e-9, t: 'DNA, the thread of genes', d: '2 nanometres wide' }];
+  const ATOMV = 24;                                                         // from here on the strip is drawn atom by atom
+  function drawCut(S, g) {
+    const p = S.p, G = window.GL3, K0 = kit(), A = A7(), n = nar(g), Q = S.cut;
+    const sc = G.scene(S, 'cut' + p.metal, K => {
+      K.lab({ w: 1.2, d: 0.7, top: 'slate', room: 0.55 }); K.box([0.40, 0.17, 0.010], 'rubber', { at: [0, YS, 0.005], bevel: 0.002, m: { color: '#24463C', roughness: 0.85 } }); const z = 0.0104, mt = p.metal;
+      const st = [0, 1].map(() => K.group()), sl = st.map(q => K.box([1, 0.052, 0.0012], mt, { in: q, bevel: 0, m: { roughness: 0.30, bumpMap: K.tex.grainBump(), bumpScale: 0.5 } }));
+      const CX2 = 2600, at = K.swarm(CX2, 1, p.metal, { seg: 22, m: { roughness: 0.22 } }), kn = A.knife(K, {}), co = A.counter(K, { at: [0.245, -0.095, 0], rot: [0, 0, -0.3] });
+      const wo = K.group(), th = THINGS.map(q => { const h = K.group({ in: wo }); if (q.k === 'earth') { const e = K.planet(0.5, 'g7a-earth', paintEarth, { in: h, at: [0, 0, 0.5], atmosphere: '#7FB4FF' }); e.rotation.x = 0.41; } else A.things[q.k](K, h); return h; }), bar = K.box([1, 0.0012, 0.0010], 'glow', { at: [0, YS - 0.045, z + 0.001], bevel: 0, m: { color: '#FFFFFF' } }), tk = [0, 1].map(() => K.box([0.0014, 0.010, 0.0012], 'glow', { at: [0, YS - 0.045, z + 0.001], bevel: 0, m: { color: '#FFFFFF' } }));
+      return s => {
+        const c = s.cut, f = c.f, fr = 1 / s.p.keep, len0 = LP, zoom = c.zoom;            // f: how far this cut has gone; zoom: how far the view has moved in
+        const shown = len0 * (f > 0.35 ? fr + (1 - fr) * zoom : 1), away = f > 0.35 ? clamp((f - 0.35) / 0.35, 0, 1) : 0, nA = M.atomsLong(c.L, s.p.metal), atom = nA < 64 && c.L > 0, X0 = -len0 / 2;
+        // the piece that is kept, and the piece that slides away
+        const kw = f > 0.35 ? shown : len0; sl.forEach(q => { q.visible = !atom; }); st[0].position.set(0, YS, z); sl[0].scale.x = Math.max(1e-6, f > 0.35 ? kw : len0 * fr); sl[0].position.x = f > 0.35 ? X0 + kw / 2 : X0 + len0 * fr / 2; sl[1].scale.x = len0 * (1 - fr); sl[1].position.x = X0 + len0 * fr + len0 * (1 - fr) / 2 + away * away * 0.30; sl[1].position.y = -away * away * 0.03; sl[1].rotation.z = -0.25 * away; sl[1].visible = !atom && (away < 1 && f < 0.999) && f > 0 ? away < 0.98 : !atom && f === 0;
+        if (atom) { const nx = Math.max(1, Math.round(nA)), dA = len0 / Math.max(nA, 1) * 1, big = f > 0.35 ? 1 + (1 / fr - 1) * zoom : 1, d = nA < 1.6 ? 0.085 : Math.min(dA, 0.085), keep = Math.max(1, Math.round(nx * fr)), ny = Math.max(1, Math.min(17, Math.floor(0.066 / d) | 1)); let k = 0; for (let i = 0; i < nx && k < CX2; i++) { const go = i >= keep && f > 0.35 && !c.stuck; if (go && away > 0.98) continue; for (let j = 0; j < ny; j++) for (let l = 0; l < (nx > 40 ? 1 : 2); l++) { if (nx < 3 && l) continue; const od = (j + l) & 1; let x = (i - (nx - 1) / 2) * d * (f > 0.35 ? big : 1), y = (j - (ny - 1) / 2) * d * 0.87 * (f > 0.35 ? big : 1); if (f > 0.35 && !c.stuck) x = X0 + (i + 0.5) * d * big + (nx * d < len0 * 0.99 ? (len0 - nx * d) / 2 * (1 - zoom) : 0); const R = d * 0.5 * (f > 0.35 ? big : 1); if (go) { x += away * away * 0.32; } if (Math.abs(y) + R > 0.075 && ny > 1) continue; at.at(k++, x + (od && ny > 1 ? 0 : 0), YS + y, z + R * (1 + (l ? -1.4 : 0)) + (l ? 0 : 0), l ? R * 0.98 : R); if (k >= CX2) break; } } at.done(k); at.visible = true; } else at.visible = false;
+        // the knife: down through the strip and up again
+        const dn = f < 0.35 ? ease(f / 0.35) : f < 0.6 ? 1 : 1 - ease((f - 0.6) / 0.4), kz = 0.055 * (1 - dn) + (c.stuck ? 0.085 * dn : 0.0015 * dn); kn.position.set(X0 + len0 * fr + (c.stuck ? len0 * 0.5 - len0 * fr : 0), YS, z + kz); kn.rotation.x = 0.16 * (1 - dn);
+        co.show(c.n - (f > 0 && f < 1 ? 1 - ease(f) : 0) + 0); const mag = len0 / c.L * (f > 0.35 ? fr + (1 - fr) * zoom : 1) * (f > 0.35 ? 1 : 1);
+        THINGS.forEach((q, i) => { const w = q.s * s.mag, h = th[i]; h.visible = w > 0.006 && w < 1.15; if (!h.visible) return; h.scale.setScalar(w); const hy = q.k === 'hair' ? 0.2 : q.k === 'dna' ? 0.7 : 0.55; h.position.set(q.k === 'bacterium' ? w * 0.25 - 0.02 : (i % 2 ? -1 : 1) * Math.min(0.10, 0.02 + w * 0.12), 0.058 + w * hy, 0); });
+        const bw = nA < 1.6 ? 0.085 : shown; bar.scale.x = bw; bar.position.x = nA < 1.6 ? 0 : X0 + bw / 2; tk.forEach((q, i) => { q.position.x = bar.position.x + (i ? 1 : -1) * bw / 2; });
+      };
+    }, { focus: [0, 0.02, 0.03], radius: 0.55, bloom: 0, frame: [[-0.21, -0.14, 0], [0.285, 0.20, 0.15]], frameN: [[-0.155, -0.15, 0], [0.165, 0.18, 0.16]], view: { theta: -1.47, phi: 0.42 } });
+    G.draw(g, S, sc, { bg: BG });
+    const c = S.cut, one = c.nA < 1.6; if (!c.busy && !c.done31) G.handle(g, S, [LP * (1 / p.keep - 0.5), YS - 0.13, 0.082], 'knife');
+    const seen = THINGS.map((q, i) => ({ q, i, w: q.s * S.mag })).filter(o => o.w > 0.02 && o.w < 0.40), big = seen.sort((a, b) => b.w - a.w).slice(0, 2);
+    G.labels(g, S, big.map(o => { const x = o.q.k === 'bacterium' ? o.w * 0.25 - 0.02 : (o.i % 2 ? -1 : 1) * Math.min(0.10, 0.02 + o.w * 0.12), y = 0.058 + o.w * (o.q.k === 'hair' ? 0.2 : o.q.k === 'dna' ? 0.7 : 0.55); return { at: [x + (o.i % 2 ? -0.25 : 0.25) * o.w, y, o.w * ({ pencil: 0.02, rice: 0.3, bacterium: 0.4, redcell: 0.3 }[o.q.k] || 0.7)], text: o.q.t, sub: o.q.d, side: o.i % 2 ? 'l' : 'r' }; }).concat([{ at: [one ? 0 : -LP * 0.3, YS - 0.045, 0.012], text: one ? 'one ' + p.metal + ' atom, ' + (M.METALS[p.metal] * 1e9).toFixed(2) + ' nm' : 'the strip is ' + sizeSay(c.L) + ' long', side: 'b', colour: '#FFFFFF' }]));
+    const past = c.L < 4e-7, sci = c.L < 3e-4;
+    K0.header(g, c.done31 ? 'The knife stops. Split this atom and it is no longer ' + p.metal : one && !c.busy ? (c.n === 1 ? '1 cut. ' : c.n + ' cuts. ') + 'One ' + p.metal + ' atom. It cannot be cut and still be ' + p.metal : c.n === 0 ? 'A strip of ' + p.metal + ' leaf, ' + STRIP[p.strip].say + '. Bring down the knife and keep ' + (p.keep === 2 ? 'a half' : 'a tenth') : 'Cut ' + c.n + '. The strip is ' + (nearSay(c.L, c.nA)),
+      (c.nA < 64 ? 'atoms drawn as shaded balls: they have no colour of their own · ' : past ? 'too small for any light microscope: drawn from here on · ' : sci ? 'no real knife cuts this fine: imagine a perfect one · ' : '') + 'after each cut the view moves in, so the strip looks as long as before · only the length is cut');
+  }
+  const paintEarth = (x, w, h) => { x.fillStyle = '#1D4F86'; x.fillRect(0, 0, w, h); const blob = (u, v, a, b, c, k) => { x.fillStyle = c; for (let i = 0; i < k; i++) { const p = hsh(i, u * 7) * TAU, q = Math.sqrt(hsh(i, v * 9)); x.beginPath(); x.ellipse((u + Math.cos(p) * q * a) * w, (v + Math.sin(p) * q * b) * h, w * 0.022 * (0.5 + hsh(i, 3)), h * 0.035 * (0.5 + hsh(i, 4)), hsh(i, 5) * 3, 0, TAU); x.fill(); } }; blob(0.22, 0.28, 0.07, 0.13, '#5F8046', 60); blob(0.31, 0.62, 0.04, 0.15, '#4F7A3C', 50); blob(0.53, 0.52, 0.05, 0.16, '#A98F56', 60); blob(0.55, 0.27, 0.05, 0.06, '#6E8A4C', 30); blob(0.72, 0.30, 0.12, 0.12, '#7C8A50', 90); blob(0.87, 0.68, 0.045, 0.06, '#B0854E', 34); x.fillStyle = '#EDF3F7'; x.fillRect(0, 0, w, h * 0.055); x.fillRect(0, h * 0.90, w, h * 0.1); x.globalAlpha = 0.35; blob(0.4, 0.4, 0.5, 0.12, '#FFFFFF', 60); blob(0.6, 0.7, 0.5, 0.10, '#FFFFFF', 60); x.globalAlpha = 1; };
+  /* a length in words a twelve-year-old uses */
+  function sizeSay(L) { const f = (v, u) => (v >= 100 ? Math.round(v).toLocaleString('en-US') : v >= 10 ? v.toFixed(0) : v >= 1 ? v.toFixed(1) : v.toFixed(2)) + ' ' + u; return L >= 1000 ? f(L / 1000, 'km') : L >= 1 ? f(L, 'm') : L >= 0.01 ? f(L * 100, 'cm') : L >= 1e-4 ? f(L * 1000, 'mm') : L >= 1e-7 ? f(L * 1e6, 'µm') : f(L * 1e9, 'nm'); }
+  const NEAR = [[4e7, 'as long as the Earth is round'], [1.27e7, 'as long as the Earth is wide'], [4e6, 'as long as a continent is wide'], [1e6, 'as long as California'], [2.5e5, 'as long as a three-hour drive'], [6e4, 'as long as a wide city'], [1.5e4, 'as long as a long bridge'], [4e3, 'as long as an airport runway'], [1e3, 'as long as ten soccer fields'], [250, 'as long as a big ship'], [70, 'as long as a jumbo jet'], [25, 'as long as a blue whale'], [10, 'as long as a bus'], [4, 'as long as a car'], [1.6, 'as long as you are tall'], [0.7, 'as long as your arm'], [0.28, 'as long as a sheet of paper'], [0.14, 'as long as a pencil stub'], [0.07, 'as long as your finger'], [0.035, 'as long as a paper clip'], [0.017, 'as long as a small coin is wide'], [0.009, 'as long as your little fingernail is wide'], [0.0045, 'as short as a grain of rice is long, and shorter'], [0.0022, 'as short as a pinhead is wide'], [0.0011, 'as short as a grain of coarse sand'], [5.5e-4, 'as short as a grain of sand'], [2.7e-4, 'as short as a grain of fine sand'], [1.4e-4, 'as short as two hairs side by side'], [6.8e-5, 'as short as a hair is wide'], [3.4e-5, 'half as long as a hair is wide'], [1.7e-5, 'as short as a white blood cell'], [8.5e-6, 'as short as a red blood cell is wide'], [4.3e-6, 'as short as a yeast cell'], [2.1e-6, 'as short as a bacterium'], [1.07e-6, 'half as long as a bacterium'], [5.3e-7, 'about as long as a wave of green light'], [2.7e-7, 'as short as the biggest viruses'], [1.3e-7, 'as short as a flu virus'], [6.7e-8, 'twice as long as a cold virus'], [3.3e-8, 'as short as a cold virus'], [1.7e-8, 'as short as a protein in your blood is long'], [8.3e-9, 'as short as the wall of a cell is thick']];
+  function nearSay(L, nA) { if (nA < 24) { const k = Math.max(1, Math.round(nA)); return k + ' atoms long'; } let best = NEAR[0], bd = 9; NEAR.forEach(q => { const d = Math.abs(Math.log(q[0] / L)); if (d < bd) { bd = d; best = q; } }); return best[1]; }
+  const STRIP = { small: { L: 0.01, say: '1 cm long' }, page: { L: 0.28, say: '28 cm long' }, field: { L: 100, say: '100 m long' }, earth: { L: 4.0e7, say: '40,000 km long, right round the Earth' } };
+
+
+  function drawStage(S, g) { ({ review: drawReview, sharper: drawSharper, evidence: drawEvidence, atoms: drawAtoms, scale: drawScale, cut: drawCut })[S.p.setup](S, g); }
+
+  /* the gold rings */
+  function onDrag(S, e) {
+    const p = S.p, G = window.GL3, dn = e.phase === 'start', up = e.phase === 'end';
+    if (dn) { S.dx = 0; S.dy = 0; } else { S.dx += e.dx || 0; S.dy += e.dy || 0; }
+    const moved = Math.hypot(S.dx || 0, S.dy || 0);
+    if (e.id === 'plate') { if (p.plate !== 'in') return; if (up) { if (moved < 6 || S.plateU > 0.45) p.plate = 'out'; else S.plateU = 0; } else S.plateU = clamp(Math.hypot(S.dx, S.dy) / 70, 0, 0.98); }
+    if (e.id === 'turn' && up && p.turns < 12) p.turns = Math.min(12, Math.round(p.turns) + 1);
+    if (e.id === 'mark' && up && S.bell) markNow(S);
+    if (e.id === 'tube') { if (up && (moved < 6 || (p.tube === 'hot' ? S.dx > 25 : S.dx < -25))) { p.tube = p.tube === 'hot' ? 'cold' : 'hot'; } }
+    if (e.id === 'knob') { const c = G.at(S, [0.239, -0.080, 0.050]), a = Math.atan2(c.y - e.y, e.x - c.x) * 180 / Math.PI; let v = (225 - (a < -90 ? a + 360 : a)) / 270 * 12; if (!dn) p.volts = clamp(Math.round(clamp(v, 0, 12) * 2) / 2, 0, 12); }
+    if (e.id === 'splint') { if (dn) { S.held = true; S.testing = 0; } const o = G.at(S, [0, -0.06, 0.2]), kx = o.s || 1000; if (!dn && !up) { S.spl[0] += e.dx / kx; S.spl[2] = Math.max(0.012, S.spl[2] - e.dy / kx); S.spl[1] += (-0.03 - S.spl[1]) * 0.2; } if (up) { S.held = false; S.testing = 0; p.test = S.spl[2] > 0.30 || moved < 6 ? (moved < 6 ? (S.tests.H ? 'right' : 'left') : S.spl[0] < 0 ? 'left' : 'right') : 'none'; } }
+    if (e.id === 'drop' && up) { p.drops = Math.min(8, Math.round(p.drops) + 1); if (S.p.ruler === 'across') p.ruler = 'aside'; }
+    if (e.id === 'ruler' && up) p.ruler = p.ruler === 'across' ? 'aside' : 'across';
+    if (e.id === 'knife' && up && !S.cut.busy) p.cuts = S.cut.n + 1;
   }
 
   /* ============================================================
-     PLOTS
+     GRAPHS — what has been measured, never what will be
      ============================================================ */
+  const CA = '#FFB27A', CB = '#7CC8FF';
   function plot1(S, g) {
-    const p = S.p, K = kit();
-    if (p.setup === 'review' && p.what === 'ink') {
-      const tmax = Math.max(1800, S.ts * 1.15), items = [{ c: '#C060C0', label: 'cloud you can see, this run' }, { c: 'rgba(201,212,234,.6)', label: '√(4Dt·ln(c₀/c_eye)), whole curve', dash: [4, 3] }];
-      const pts = []; for (let i = 1; i <= 160; i++) { const t = tmax * i / 160; pts.push([t / 60, inkRadius(t, p.mg * 1e-6, p.T) * 1000]); }
-      const pts2 = []; if (p.twin) { for (let i = 1; i <= 160; i++) { const t = tmax * i / 160; pts2.push([t / 60, inkRadius(t, p.mg * 1e-6, p.T2) * 1000]); } items.push({ c: '#7FB2E8', label: 'second beaker, ' + p.T2 + ' °C' }); }
-      const Kk = K.plotKey(g, items), ymax = Math.max(5, ...pts.map(q => q[1]), ...pts2.map(q => q[1])) * 1.15;
-      const P = g.Plot({ xmin: 0, xmax: tmax / 60, ymin: 0, ymax, pad: { t: Kk.t }, xlabel: 'minutes', ylabel: 'radius, mm', xfmt: v => v.toFixed(0), yfmt: v => v.toFixed(0) }).frame();
-      P.clip(() => { P.line(pts, 'rgba(201,212,234,.55)', 1.3, [4, 3]); if (p.twin) { P.line(pts2.filter(q => q[0] <= S.ts / 60), '#7FB2E8', 2.4); P.dot(S.ts / 60, inkRadius(S.ts, p.mg * 1e-6, p.T2) * 1000, 4.5, '#7FB2E8', '#0B0F18'); } P.line(S.hist.map(q => [q[0] / 60, q[1]]), '#C060C0', 2.4); P.dot(S.ts / 60, inkRadius(S.ts, p.mg * 1e-6, p.T) * 1000, 4.5, '#C060C0', '#0B0F18'); });
-      Kk.draw(P); return;
-    }
+    const p = S.p, K = kit(), T = g.theme;
     if (p.setup === 'review') {
-      const items = [{ c: '#D88040', label: 'brown, now' }, { c: 'rgba(201,212,234,.55)', label: 'at the start', dash: [4, 3] }], Kk = K.plotKey(g, items), c = S.jar.c, n = c.length, dz = 30 / n;
-      const P = g.Plot({ xmin: 0, xmax: 30, ymin: 0, ymax: 1.08, pad: { t: Kk.t }, xlabel: 'height up the jars, cm', ylabel: 'bromine, share of start', xfmt: v => v.toFixed(0), yfmt: v => v.toFixed(1) }).frame();
-      P.clip(() => { P.line([[0, 1], [15, 1], [15, 0], [30, 0]], 'rgba(201,212,234,.5)', 1.2, [4, 3]); const pts = []; for (let i = 0; i < n; i++) pts.push([(i + 0.5) * dz, c[i]]); P.area(pts, 0, 'rgba(216,128,64,.2)'); P.line(pts, '#D88040', 2.4); P.vline(15, 'rgba(201,212,234,.3)'); });
-      P.tag(15, 1.02, 'where the jars meet', '#AFC0D8', 'left', 0);
-      Kk.draw(P); return;
+      const slow = p.film === 'slow', u = slow ? 1000 : 1 / 60, Kk = K.plotKey(g, [{ c: CA, label: 'pair A' }, { c: CB, label: 'pair B' }]), P = g.Plot({ xmin: 0, xmax: slow ? 30 : Math.max(25, S.ts / 60), ymin: 0, ymax: slow ? 160 : 105, pad: { t: Kk.t }, xlabel: slow ? 'thousandths of a second' : 'minutes', ylabel: 'brown at the top (%)', xfmt: v => v.toFixed(0), yfmt: v => v.toFixed(0) }).frame();
+      P.clip(() => { P.line(S.hist.map(h => [h[0] * u, h[1] * 100]), CA, 2.4); P.line(S.hist.map(h => [h[0] * u, h[2] * 100]), CB, 2.4); }); Kk.draw(P); return;
     }
-    if (p.setup === 'sharper') {
-      const N = sharperNow(S), tmax = Math.max(p.stir ? 20 : 3 * 86400, S.ts * 1.1), dayScale = !p.stir, xs = v => dayScale ? v / 3600 : v;
-      const items = [{ c: '#FFD66B', label: 'volume, this run' }, { c: 'rgba(201,212,234,.5)', label: 'what you poured in', dash: [4, 3] }, { c: '#9FE0B8', label: 'fully mixed', dash: [2, 3] }], Kk = K.plotKey(g, items);
-      const lo = Math.min(N.full.V, N.sum) - Math.max(1, (N.sum - N.full.V) * 0.4), hi = N.sum + Math.max(1, (N.sum - N.full.V) * 0.3);
-      const P = g.Plot({ xmin: 0, xmax: xs(tmax), ymin: lo, ymax: hi, pad: { t: Kk.t }, xlabel: dayScale ? 'hours' : 'seconds', ylabel: 'volume, mL', xfmt: v => v.toFixed(0), yfmt: v => v.toFixed(1) }).frame();
-      P.clip(() => { P.hline(N.sum, 'rgba(201,212,234,.5)', [4, 3]); P.hline(N.full.V, '#9FE0B8', [2, 3]); P.line(S.hist.map(q => [xs(q[0]), q[1]]), '#FFD66B', 2.4); P.dot(xs(S.ts), N.V, 4.5, '#FFD66B', '#0B0F18'); });
-      Kk.draw(P); return;
-    }
-    if (p.setup === 'evidence') {
-      if (p.pexp === 'track') {
-        // mean square step against the time between marks, from the run's own positions
-        const D = Dgrain(p.T, p.rad, p.gly / 100) * 1e12, lags = [1, 2, 3, 4, 5, 6, 8], meas = [];
-        lags.forEach(k => { let s = 0, n = 0; S.grains.forEach(gr => { for (let i = k; i < gr.tr.length; i++) { const dx = gr.tr[i][0] - gr.tr[i - k][0], dy = gr.tr[i][1] - gr.tr[i - k][1]; s += dx * dx + dy * dy; n += 2; } }); if (n) meas.push([k * p.dt, s / n]); });
-        const tmax = 8 * p.dt * 1.05, ymax = Math.max(2 * D * tmax, ...meas.map(q => q[1])) * 1.1;
-        const items = [{ c: '#FFD66B', label: '⟨x²⟩ measured', dot: true }, { c: 'rgba(201,212,234,.6)', label: '2Dt with N_A = 6.022 × 10²³', dash: [4, 3] }], Kk = K.plotKey(g, items);
-        const P = g.Plot({ xmin: 0, xmax: tmax, ymin: 0, ymax, pad: { t: Kk.t }, xlabel: 'time between marks, s', ylabel: '⟨x²⟩, µm²', xfmt: v => v.toFixed(0), yfmt: v => v.toFixed(0) }).frame();
-        P.clip(() => { P.line([[0, 0], [tmax, 2 * D * tmax]], 'rgba(201,212,234,.6)', 1.4, [4, 3]); meas.forEach(q => P.dot(q[0], q[1], 4.5, '#FFD66B', '#0B0F18')); });
-        Kk.draw(P); return;
-      }
-      const H = scaleHeight(p.T, p.rad) * 1e6, tot = S.reads.reduce((u, v) => u + v, 0) || 1, items = [{ c: '#E0A21A', label: 'grains counted', box: true }, { c: 'rgba(201,212,234,.6)', label: 'e^(−h/H) at equilibrium', dash: [4, 3] }], Kk = K.plotKey(g, items);
-      const Z = LEVELS.reduce((u, h) => u + Math.exp(-h / H), 0), ymax = Math.max(...S.reads.map(c => c / tot), ...LEVELS.map(h => Math.exp(-h / H) / Z)) * 1.2 || 1;
-      const P = g.Plot({ xmin: 0, xmax: 100, ymin: 0, ymax, pad: { t: Kk.t }, xlabel: 'height in the cell, µm', ylabel: 'share of the grains counted', xticks: [5, 35, 65, 95], xfmt: v => v.toFixed(0), yfmt: v => v.toFixed(2) }).frame();
-      P.clip(() => { S.reads.forEach((c, i) => P.bar(LEVELS[i], c / tot, 6, 0, '#E0A21A')); const pts = []; for (let h = 0; h <= 100; h += 2) pts.push([h, Math.exp(-h / H) / Z]); P.line(pts, 'rgba(201,212,234,.6)', 1.4, [4, 3]); });
-      Kk.draw(P); return;
-    }
-    if (p.setup === 'atoms') {
-      const tmax = Math.max(600, S.ts * 1.1), items = [{ c: '#9FD0FF', label: 'hydrogen' }, { c: '#FF8A80', label: 'oxygen' }, { c: 'rgba(255,138,128,.45)', label: '2 × oxygen', dash: [4, 3] }], Kk = K.plotKey(g, items);
-      const ymax = Math.max(5, ...S.hist.map(q => q[1])) * 1.15;
-      const P = g.Plot({ xmin: 0, xmax: tmax / 60, ymin: 0, ymax, pad: { t: Kk.t }, xlabel: 'minutes', ylabel: 'gas collected, mL', xfmt: v => v.toFixed(0), yfmt: v => v.toFixed(0) }).frame();
-      P.clip(() => { P.line(S.hist.map(q => [q[0] / 60, q[1]]), '#9FD0FF', 2.4); P.line(S.hist.map(q => [q[0] / 60, q[2]]), '#FF8A80', 2.4); P.line(S.hist.map(q => [q[0] / 60, 2 * q[2]]), 'rgba(255,138,128,.45)', 1.2, [4, 3]); });
-      Kk.draw(P); return;
-    }
-    const f1 = film(Object.assign({}, p, { drops: 1 })), items = [{ c: '#FFD66B', label: 'film diameter, this dropper and dilution' }, { c: 'rgba(255,138,128,.6)', label: 'the tray’s width', dash: [4, 3] }], Kk = K.plotKey(g, items), pond = p.tray === 'pond', u = pond ? 1 : 100;
-    const pts = []; for (let n = 0; n <= 10; n += 0.1) pts.push([n, f1.d * Math.sqrt(n) * u]);
-    const P = g.Plot({ xmin: 0, xmax: 10, ymin: 0, ymax: Math.max(f1.d * Math.sqrt(10), f1.tray.w) * u * 1.1, pad: { t: Kk.t }, xlabel: 'drops', ylabel: pond ? 'diameter, m' : 'diameter, cm', xfmt: v => v.toFixed(0), yfmt: v => v.toFixed(0) }).frame();
-    P.clip(() => { P.hline(f1.tray.w * u, 'rgba(255,138,128,.6)', [4, 3]); P.line(pts, '#FFD66B', 2.2); P.dot(Math.round(p.drops), film(p).d * u, 5, '#FFD66B', '#0B0F18'); });
-    Kk.draw(P);
+    if (p.setup === 'sharper') { const ym = Math.max(5, 1.15 * (100 - (S.turned > 0.5 ? sharpNow(S).V : 96))), P = g.Plot({ xmin: 0, xmax: 12, ymin: 0, ymax: ym, pad: { t: 14 }, xlabel: 'turns', ylabel: 'gap (mL)', xfmt: v => v.toFixed(0), yfmt: v => v.toFixed(ym > 8 ? 0 : 1) }).frame(); P.clip(() => { P.line(S.hist, CB, 2); S.hist.forEach(h => P.dot(h[0], h[1], 4, CB, '#05080F')); }); return; }
+    if (p.setup === 'evidence') { const h = S.hops, ym = Math.max(12, ...h.map(q => q.d * 1.15)), P = g.Plot({ xmin: 0.4, xmax: 10.6, ymin: 0, ymax: ym, pad: { t: 14 }, xlabel: 'mark', ylabel: 'hop (µm)', xticks: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], xfmt: v => String(Math.round(v)), yfmt: v => v.toFixed(0) }).frame(); P.clip(() => h.forEach((q, i) => P.area([[i + 0.7, q.d], [i + 1.3, q.d]], 0, g.alpha(CA, 0.8)))); if (!h.length) P.tag(5.5, ym / 2, 'a bar for every hop you mark', T['text-3'], 'center'); return; }
+    if (p.setup === 'atoms' && p.machine === 'flame') { const P = g.Plot({ xmin: 0, xmax: Math.max(20, S.ts), ymin: 0, ymax: 17, pad: { t: 14 }, xlabel: 'seconds', ylabel: 'gas in the tube (mL)', xfmt: v => v.toFixed(0), yfmt: v => v.toFixed(0) }).frame(); P.clip(() => P.line(S.hist, CB, 2.4)); return; }
+    if (p.setup === 'atoms') { const Kk = K.plotKey(g, [{ c: CB, label: 'left tube' }, { c: CA, label: 'right tube' }]), P = g.Plot({ xmin: 0, xmax: Math.max(20, S.ts / 60), ymin: 0, ymax: Math.max(12, S.Hv * 1.1), pad: { t: Kk.t }, xlabel: 'minutes', ylabel: 'gas (mL)', xfmt: v => v.toFixed(0), yfmt: v => v.toFixed(0) }).frame(); P.clip(() => { P.line(S.hist.map(h => [h[0] / 60, h[1]]), CB, 2.4); P.line(S.hist.map(h => [h[0] / 60, h[2]]), CA, 2.4); }); Kk.draw(P); return; }
+    if (p.setup === 'scale') { const pts = Object.values(S.log.scale), P = g.Plot({ xmin: 0, xmax: 8.5, ymin: 0, ymax: 50, pad: { t: 14 }, xlabel: 'drops', ylabel: 'clear patch (cm wide)', xfmt: v => v.toFixed(0), yfmt: v => v.toFixed(0) }).frame(); P.clip(() => pts.forEach(q => P.dot(q[0], q[1], 5, q[3] === p.oil && q[4] === p.dil ? CA : '#7E8AA3', '#05080F'))); if (!pts.length) P.tag(4.2, 25, 'a dot for every patch you measure', T['text-3'], 'center'); return; }
+    const n = S.cut.n, L0 = STRIP[p.strip].L, pts = []; for (let i = 0; i <= n; i++) pts.push([i, L0 / Math.pow(p.keep, i) * 100]); const P = g.Plot({ xmin: 0, xmax: Math.max(10, n), ymin: 0, ymax: L0 * 105, pad: { t: 14 }, xlabel: 'cuts', ylabel: 'length (cm)', xfmt: v => v.toFixed(0), yfmt: v => v >= 1e5 ? (v / 1e8).toFixed(0) + ' ×10⁸' : v.toFixed(L0 < 0.1 ? 1 : 0) }).frame(); P.clip(() => { P.line(pts, '#FFD36B', 1.6); pts.forEach(q => P.dot(q[0], q[1], 4, '#FFD36B', '#05080F')); }); if (n > 6) P.tag(Math.max(10, n) * 0.55, L0 * 40, 'after a few cuts this graph shows nothing', T['text-3'], 'center');
   }
   function plot2(S, g) {
-    const p = S.p, K = kit();
-    if (p.setup === 'review' && p.what === 'ink') {
-      const items = [{ c: '#C060C0', label: 'D of permanganate in water' }, { c: '#FFD66B', label: 'your bath', dot: true }], Kk = K.plotKey(g, items), pts = [];
-      for (let T = 0; T <= 95; T += 1) pts.push([T, Dink(T) * 1e9]);
-      const P = g.Plot({ xmin: 0, xmax: 95, ymin: 0, ymax: 6, pad: { t: Kk.t }, xlabel: 'temperature, °C', ylabel: 'D, 10⁻⁹ m²/s', xfmt: v => v.toFixed(0), yfmt: v => v.toFixed(0) }).frame();
-      P.clip(() => { P.line(pts, '#C060C0', 2.2); if (p.twin) P.dot(p.T2, Dink(p.T2) * 1e9, 5, '#7FB2E8', '#0B0F18'); P.dot(p.T, Dink(p.T) * 1e9, 5, '#FFD66B', '#0B0F18'); });
-      P.tag(80, Dink(80) * 1e9, '× ' + (Dink(80) / Dink(20)).toFixed(1) + ' of 20 °C', '#AFC0D8', 'right', -10);
-      Kk.draw(P); return;
-    }
-    if (p.setup === 'review') {
-      const items = [{ c: '#D88040', label: 'time for the top to turn half brown' }, { c: '#FFD66B', label: 'this jar', dot: true }], Kk = K.plotKey(g, items), pts = [];
-      if (!S._ht || S._ht.T !== p.T) { const arr = []; for (let l = -5; l <= 0.001; l += 0.25) arr.push([l, Math.log10(jarHalfTime(p.T, Math.pow(10, l)))]); S._ht = { T: p.T, arr }; }
-      S._ht.arr.forEach(q => pts.push(q));
-      const P = g.Plot({ xmin: -5, xmax: 0, ymin: -3, ymax: 4, pad: { t: Kk.t }, xlabel: 'air pressure in the jar, atm', ylabel: 'time', xticks: [-5, -4, -3, -2, -1, 0], xfmt: v => v === 0 ? '1' : '10' + '⁻' + '⁰¹²³⁴⁵'[-v], yticks: [-3, -2, -1, 0, 1, 2, 3, 4], yfmt: v => ({ '-3': '1 ms', '-2': '10 ms', '-1': '0.1 s', 0: '1 s', 1: '10 s', 2: '100 s', 3: '17 min', 4: '2.8 h' })[v] }).frame();
-      P.clip(() => { P.line(pts, '#D88040', 2.2); P.dot(p.lp, Math.log10(jarHalfTime(p.T, Math.pow(10, p.lp))), 5, '#FFD66B', '#0B0F18'); });
-      Kk.draw(P); return;
-    }
-    if (p.setup === 'sharper') {
-      const items = [{ c: '#FFD66B', label: p.pair === 'beads' ? 'shrinkage, marbles + sand' : 'shrinkage, ethanol + water' }, { c: '#7FB2E8', label: 'water + water', dash: [4, 3] }, { c: '#FFD66B', label: 'your mixture', dot: true }], Kk = K.plotKey(g, items);
-      const pts = [], tot = 100, pair = p.pair === 'water' ? 'ethanol' : p.pair; for (let i = 0; i <= 100; i++) { const a = i; const m = mixOf(pair, a, tot - a); pts.push([a, (tot - m.V) / tot * 100]); }
-      const ymax = Math.max(...pts.map(q => q[1])) * 1.2;
-      const P = g.Plot({ xmin: 0, xmax: 100, ymin: -0.3, ymax: Math.max(1, ymax), pad: { t: Kk.t }, xlabel: (p.pair === 'beads' ? 'marbles' : 'ethanol') + ', % of the volume poured', ylabel: 'shrinkage, %', xfmt: v => v.toFixed(0), yfmt: v => v.toFixed(p.pair === 'beads' ? 0 : 1) }).frame();
-      const N = sharperNow(S), share = p.vA + p.vB > 0 ? p.vA / (p.vA + p.vB) * 100 : 0;
-      P.clip(() => { P.hline(0, '#7FB2E8', [4, 3]); P.line(pts, '#FFD66B', 2.2); P.dot(share, N.sum > 0 ? (N.sum - N.full.V) / N.sum * 100 : 0, 5, '#FFD66B', '#0B0F18'); });
-      Kk.draw(P); return;
-    }
-    if (p.setup === 'evidence') {
-      if (p.pexp === 'track') {
-        const items = [{ c: '#FFD66B', label: 'N_A as the steps add up' }, { c: 'rgba(159,224,184,.7)', label: '6.022 × 10²³', dash: [4, 3] }], Kk = K.plotKey(g, items);
-        const H = S.hist, xmax = Math.max(50, ...H.map(q => q[0])) * 1.05;
-        const P = g.Plot({ xmin: 0, xmax, ymin: 0, ymax: 12, pad: { t: Kk.t }, xlabel: 'steps measured', ylabel: 'N_A, 10²³', xfmt: v => v.toFixed(0), yfmt: v => v.toFixed(0) }).frame();
-        P.clip(() => { P.hline(6.022, 'rgba(159,224,184,.7)', [4, 3]); P.line(H.map(q => [q[0], q[1] / 1e23]), '#FFD66B', 2.2); });
-        Kk.draw(P); return;
-      }
-      const items = [{ c: '#E0A21A', label: 'ln(count)', dot: true }, { c: '#FFD66B', label: 'best line: slope −1/H' }], Kk = K.plotKey(g, items), lc = S.reads.map(c => Math.log(Math.max(c, 0.5)));
-      const P = g.Plot({ xmin: 0, xmax: 100, ymin: Math.min(0, ...lc) - 0.5, ymax: Math.max(1, ...lc) + 0.5, pad: { t: Kk.t }, xlabel: 'height, µm', ylabel: 'ln(grains counted)', xticks: [5, 35, 65, 95], xfmt: v => v.toFixed(0), yfmt: v => v.toFixed(1) }).frame();
-      const E = settleNA(S);
-      P.clip(() => { if (isFinite(E.H)) { const m = lc.reduce((u, v) => u + v, 0) / 4, hm = 50; P.line([[0, m + hm / (E.H * 1e6)], [100, m - (100 - hm) / (E.H * 1e6)]], '#FFD66B', 1.6); } lc.forEach((v, i) => P.dot(LEVELS[i], v, 5, '#E0A21A', '#0B0F18')); });
-      Kk.draw(P); return;
-    }
-    if (p.setup === 'atoms') {
-      const items = [0, 0.1, 0.5, 1].map((c, i) => ({ c: ['#63729A', '#7FB2E8', '#9FD0FF', '#D8ECFF'][i], label: c ? c + ' M' : 'pure water' })).concat([{ c: '#FFD66B', label: 'now', dot: true }]), Kk = K.plotKey(g, items);
-      const P = g.Plot({ xmin: 0, xmax: 20, ymin: 0, ymax: 0.4, pad: { t: Kk.t }, xlabel: 'supply, V', ylabel: 'current, A', xfmt: v => v.toFixed(0), yfmt: v => v.toFixed(2) }).frame();
-      P.clip(() => { [0, 0.1, 0.5, 1].forEach((c, i) => { const pts = []; for (let v = 0; v <= 20; v += 0.1) pts.push([v, current(v, c)]); P.line(pts, ['#63729A', '#7FB2E8', '#9FD0FF', '#D8ECFF'][i], 2); }); P.vline(CELLV.E0 + CELLV.over, 'rgba(255,138,128,.6)', [4, 3]); P.dot(p.volts, current(p.volts, p.conc), 5, '#FFD66B', '#0B0F18'); });
-      P.tag(CELLV.E0 + CELLV.over, 0.37, '1.83 V: nothing below', '#FF8A80', 'left', 0);
-      Kk.draw(P); return;
-    }
-    // the ladder of sizes, on one logarithmic axis
-    const f = film(p), rows = [['the drop from the pipette', Math.cbrt(6 / Math.PI * 1e-6 / p.dpm)], ['the film', f.d], ['a hair', 80e-6], ['a bacterium', 2e-6], ['the film’s thickness', f.h], ['a carbon atom', 0.34e-9], ['its nucleus', 5.4e-15]];
-    const P = g.Plot({ xmin: -15, xmax: 2, ymin: 0, ymax: rows.length + 0.5, pad: { t: 14, l: 10 }, xlabel: 'size, metres (each tick ×10)', ylabel: '', xticks: [-15, -12, -9, -6, -3, 0], xfmt: v => '10' + (v < 0 ? '⁻' : '') + String(Math.abs(v)).split('').map(c => '⁰¹²³⁴⁵⁶⁷⁸⁹'[+c]).join(''), yticks: [], yfmt: () => '' }).frame();
-    P.clip(() => rows.forEach(([nm, v], i) => { const y = rows.length - i; P.line([[-15, y], [Math.log10(v), y]], 'rgba(255,214,107,.35)', 5); P.dot(Math.log10(v), y, 4.5, '#FFD66B', '#0B0F18'); }));
-    rows.forEach(([nm, v], i) => P.tag(Math.log10(v), rows.length - i, nm + ' ' + fmtLen(v), '#DCE6F6', Math.log10(v) > -5 ? 'right' : 'left', -9));
+    const p = S.p, K = kit(), T = g.theme;
+    if (p.setup === 'review') { const pts = Object.values(S.log.review), Kk = K.plotKey(g, [{ c: CB, label: 'pair B, each run', dot: true }]), P = g.Plot({ xmin: 0, xmax: 105, ymin: 0, ymax: 18, pad: { t: Kk.t }, xlabel: 'air left (% of normal)', ylabel: 'minutes until brown', xfmt: v => v.toFixed(0), yfmt: v => v.toFixed(0) }).frame(); P.clip(() => pts.forEach(q => P.dot(q[0] * 100, q[1] / 60, 5, CB, '#05080F'))); if (!pts.length) P.tag(52, 9, 'one dot for every run you finish', T['text-3'], 'center'); Kk.draw(P); return; }
+    if (p.setup === 'sharper') { const pts = Object.values(S.log.sharper).filter(q => q[0] === p.pair), ym = p.pair === 'beads' ? 30 : 5, P = g.Plot({ xmin: 0, xmax: 100, ymin: 0, ymax: ym, pad: { t: 14 }, xlabel: 'share of ' + PAIR[p.pair].a + ' (%)', ylabel: 'gap after 10 turns (mL)', xfmt: v => v.toFixed(0), yfmt: v => v.toFixed(0) }).frame(); P.clip(() => pts.forEach(q => P.dot(q[1], q[2], 5, CB, '#05080F'))); if (!pts.length) P.tag(50, ym / 2, 'a dot for every flask you turn ten times', T['text-3'], 'center'); return; }
+    if (p.setup === 'evidence') { const pts = Object.values(S.log.evidence), P = g.Plot({ xmin: 0, xmax: 5.3, ymin: 0, ymax: Math.max(12, ...pts.map(q => q[1] * 1.15)), pad: { t: 14 }, xlabel: 'width of the grain (µm)', ylabel: 'mean hop, 40 grains (µm)', xfmt: v => v.toFixed(0), yfmt: v => v.toFixed(0) }).frame(); P.clip(() => pts.forEach(q => P.dot(q[0], q[1], 5, q[2] === p.Tw && q[3] === p.gly ? CA : '#7E8AA3', '#05080F'))); if (!pts.length) P.tag(2.6, 6, 'a dot after three marks', T['text-3'], 'center'); return; }
+    if (p.setup === 'atoms' && p.machine === 'flame') { const v = [['pull a molecule away', 1, CB]], P = g.Plot({ xmin: -0.5, xmax: 1.5, ymin: 0, ymax: 13, pad: { t: 14 }, xlabel: '', ylabel: 'energy needed', xticks: [0, 1], xfmt: q => ['one molecule away', 'an atom off'][Math.round(q)] || '', yfmt: q => q.toFixed(0) }).frame(); P.clip(() => P.area([[-0.3, 1], [0.3, 1]], 0, g.alpha(CB, 0.85)));  P.tag(0, 1.6, v[0][1], T['text-2'], 'center'); P.tag(1, 1.6, 'use electricity to find out', T['text-3'], 'center'); return; }
+    if (p.setup === 'atoms') { const Kk = K.plotKey(g, [{ c: '#FFD36B', label: 'measured' }, { c: '#8E9CC0', label: 'exactly 2 to 1', dash: [4, 3] }]), m = Math.max(6, S.Ov * 1.2), P = g.Plot({ xmin: 0, xmax: m, ymin: 0, ymax: 2 * m, pad: { t: Kk.t }, xlabel: 'right tube (mL)', ylabel: 'left tube (mL)', xfmt: v => v.toFixed(0), yfmt: v => v.toFixed(0) }).frame(); P.clip(() => { if (S.Hv > 4) P.line([[0, 0], [m, 2 * m]], '#8E9CC0', 1.4, [4, 3]); P.line(S.hist.map(h => [h[2], h[1]]), '#FFD36B', 2.4); }); Kk.draw(P); return; }
+    if (p.setup === 'scale') { const pts = Object.values(S.log.scale).filter(q => q[3] !== 'paraffin'), P = g.Plot({ xmin: 0, xmax: 8.5, ymin: 0, ymax: 3, pad: { t: 14 }, xlabel: 'drops', ylabel: 'thickness (nm)', xfmt: v => v.toFixed(0), yfmt: v => v.toFixed(0) }).frame(); P.clip(() => pts.forEach(q => P.dot(q[0], q[2], 5, q[3] === 'olive' ? '#9FD36B' : CA, '#05080F'))); if (!pts.length) P.tag(4.2, 1.5, 'oil volume ÷ patch area, for each patch', T['text-3'], 'center'); return; }
+    const n = S.cut.n, L0 = STRIP[p.strip].L, e = v => Math.log10(v), y0 = -10, y1 = Math.ceil(e(L0)), P = g.Plot({ xmin: 0, xmax: Math.max(10, n), ymin: y0, ymax: y1, pad: { t: 14, l: 62 }, xlabel: 'cuts', ylabel: '', yticks: [-9, -6, -3, 0, 3, 6].filter(v => v <= y1), xfmt: v => v.toFixed(0), yfmt: v => ({ '-9': '1 nm', '-6': '1 µm', '-3': '1 mm', 0: '1 m', 3: '1 km', 6: '1000 km' })[Math.round(v)] || '' }).frame();
+    P.clip(() => { for (let i = 0; i <= n; i++) P.dot(i, e(L0 / Math.pow(p.keep, i)), 4, '#FFD36B', '#05080F'); });
   }
 
   /* ============================================================
-     READOUTS, EQUATION
+     READOUTS, WORDS, EQUATIONS
      ============================================================ */
+  const mins = s => s == null ? '–' : s < 1 ? (s * 1000).toFixed(1) : s < 100 ? s.toFixed(1) : (s / 60).toFixed(1), minU = s => s == null ? '' : s < 1 ? 'ms' : s < 100 ? 's' : 'min';
   function readouts(S) {
     const p = S.p;
-    if (p.setup === 'review' && p.what === 'ink') {
-      const r = inkRadius(S.ts, p.mg * 1e-6, p.T);
-      return [{ label: 'Time', value: fmtT(S.ts), hint: 'time-lapse ×' + p.lapse }, { label: 'Diffusion coefficient D ∝ T/η', value: (Dink(p.T) * 1e9).toFixed(3), unit: '×10⁻⁹ m²/s', flag: 'accent', hint: '× ' + (Dink(p.T) / Dink(20)).toFixed(2) + ' of 20 °C' },
-        { label: 'Water’s viscosity η', value: (eta(p.T) * 1000).toFixed(3), unit: 'mPa·s', hint: 'warmer water is runnier' }, { label: 'Cloud you can see', value: (r * 1000).toFixed(1), unit: 'mm', flag: r > 0 ? 'ok' : 'warn', hint: r > 0 ? 'out to 0.5 mg/L' : 'faded: too dilute to see' },
-        { label: 'Typical spread √(6Dt)', value: (Math.sqrt(6 * Dink(p.T) * S.ts) * 1000).toFixed(1), unit: 'mm', hint: 'double the distance: 4 × the time' }, { label: 'Ink at the crystal', value: S.ts > 0 ? (inkPeak(S.ts, p.mg * 1e-6, p.T) * 1000).toPrecision(3) : '—', unit: 'mg/L' }].concat(p.twin ? [{ label: 'Second beaker (' + p.T2 + ' °C): cloud', value: (inkRadius(S.ts, p.mg * 1e-6, p.T2) * 1000).toFixed(1), unit: 'mm', hint: 'D ratio ' + (Dink(p.T) / Dink(p.T2)).toFixed(2) + ' : 1' }] : []);
-    }
-    if (p.setup === 'review') {
-      const pa = Math.pow(10, p.lp);
-      return [{ label: 'Time', value: fmtT(S.ts), hint: 'time-lapse ×' + p.lapse }, { label: 'Air pressure', value: pa >= 0.01 ? pa.toFixed(3) : pa.toExponential(1), unit: 'atm' }, { label: 'Mean speed of Br₂ √(8RT/πM)', value: vbar(p.T, BR2.M).toFixed(0), unit: 'm/s', hint: 'the same with air or without' },
-        { label: 'Free path between hits', value: fmtLen(freePath(p.T, pa)), flag: freePath(p.T, pa) > BR2.jarD ? 'warn' : '', hint: freePath(p.T, pa) > BR2.jarD ? 'longer than the jar: they fly straight' : '' }, { label: 'D = 1/(1/D_air + 1/D_Kn)', value: sciU(Dbr(p.T, pa)), unit: 'm²/s', flag: 'accent' },
-        { label: 'Top of the upper jar', value: Math.round(clamp(jarTop(S.jar), 0, 1) * 100), unit: '% of final', flag: jarTop(S.jar) >= 0.5 ? 'ok' : '' }, { label: 'Half brown at the top after', value: fmtT(jarHalfTime(p.T, pa)) }];
-    }
-    if (p.setup === 'sharper') {
-      const N = sharperNow(S);
-      return [{ label: 'Time since pouring', value: fmtT(S.ts) }, { label: 'Poured in', value: N.sum.toFixed(1), unit: 'mL' }, { label: 'Volume now', value: N.V.toFixed(2), unit: 'mL', flag: 'accent' }, { label: 'Fully mixed', value: N.full.V.toFixed(2), unit: 'mL', hint: p.pair === 'ethanol' ? 'CRC densities, 20 °C' : p.pair === 'beads' ? 'sand fills the gaps' : '' },
-        { label: 'Missing', value: (N.sum - N.V).toFixed(2), unit: 'mL', flag: N.sum - N.V > 0.05 ? 'warn' : 'ok' }, { label: 'Mass (balance)', value: N.mass.toFixed(2), unit: 'g', flag: 'ok', hint: 'the same before and after' }, { label: 'Mixed', value: Math.round(N.m * 100), unit: '%' }];
-    }
-    if (p.setup === 'evidence') {
-      const D = Dgrain(p.T, p.rad, p.gly / 100);
-      if (p.pexp === 'track') { const v = trackNA(S); return [{ label: 'Time', value: fmtT(S.ts) }, { label: 'Viscosity η', value: (eta(p.T, p.gly / 100) * 1000).toFixed(2), unit: 'mPa·s' }, { label: 'D = RT/(N_A·6πηr)', value: (D * 1e12).toFixed(3), unit: 'µm²/s' }, { label: 'rms step in Δt', value: Math.sqrt(2 * D * p.dt * 1e12).toFixed(2), unit: 'µm' },
-        { label: '⟨x²⟩ measured', value: S.disp.length ? meanSq(S.disp).toFixed(1) : '—', unit: 'µm²' }, { label: 'Steps measured', value: S.disp.length / 2 }, { label: 'N_A = RTΔt/(3πηr⟨x²⟩)', value: isFinite(v) ? sci(v, 2) : '—', flag: 'accent', hint: isFinite(v) ? (v / NA * 100 - 100).toFixed(0) + ' % from today’s value' : '' }]; }
-      const E = settleNA(S), H = scaleHeight(p.T, p.rad);
-      return [{ label: 'Since shaking', value: fmtT(S.ts) }, { label: 'Grain’s weight in water m′g', value: sciU((4 / 3) * Math.PI * Math.pow(p.rad * 1e-6, 3) * (GAMB.rho - rhoWater(p.T)) * G0), unit: 'N' }, { label: 'Scale height kT/m′g', value: (H * 1e6).toFixed(1), unit: 'µm', hint: 'halves every ' + (H * 1e6 * Math.LN2).toFixed(0) + ' µm' }, { label: 'Readings', value: S.nReads },
-        { label: 'From the counts: halves every', value: isFinite(E.H) ? (E.H * 1e6 * Math.LN2).toFixed(1) : '—', unit: 'µm' }, { label: 'N_A = RT/(m′g·H)', value: isFinite(E.NA) ? sci(E.NA, 2) : '—', flag: isFinite(E.NA) && Math.abs(E.NA / NA - 1) < 0.15 ? 'ok' : 'warn', hint: p.wait < 1.5 ? 'counted before it settled' : S.nReads ? '' : 'waiting ' + p.wait + ' h before counting' }];
-    }
-    if (p.setup === 'atoms') {
-      const G = gasesNow(S), I = current(p.volts, p.conc);
-      return [{ label: 'Time', value: fmtT(S.ts) }, { label: 'Conductivity κ', value: kappa(p.conc) < 0.01 ? (kappa(p.conc) * 1e6).toFixed(1) : kappa(p.conc).toFixed(2), unit: kappa(p.conc) < 0.01 ? 'µS/m' : 'S/m' }, { label: 'Current I = (V − 1.83)/R', value: I >= 0.01 ? I.toFixed(3) : (I * 1e6).toFixed(2), unit: I >= 0.01 ? 'A' : 'µA', flag: I < 1e-3 ? 'warn' : '' },
-        { label: 'Charge passed It', value: (I * S.ts).toFixed(1), unit: 'C' }, { label: 'Hydrogen It/2F', value: G.H.toFixed(2), unit: 'mL', flag: 'accent' }, { label: 'Oxygen It/4F', value: G.O.toFixed(2), unit: 'mL', hint: G.Ot - G.O > 0.01 ? (G.Ot - G.O).toFixed(2) + ' mL dissolved' : '' }, { label: 'Volume ratio H₂ : O₂', value: G.O > 0.05 ? (G.H / G.O).toFixed(2) : '—', unit: ': 1' }, { label: 'Molar volume of gas', value: molarVol(p.T).toFixed(2), unit: 'L/mol', hint: 'wet gas at 1 atm' }];
-    }
-    const f = film(p);
-    return [{ label: 'Oil in the drops', value: sci(f.V * 1e6, 2), unit: 'mL' }, { label: 'Film diameter', value: fmtLen(f.d), flag: f.full ? 'warn' : '', hint: f.full ? 'reaches the edges: too much oil' : '' }, { label: 'Film area', value: f.A >= 1 ? f.A.toFixed(1) : (f.A * 1e4).toFixed(0), unit: f.A >= 1 ? 'm²' : 'cm²' },
-      { label: 'Thickness h = V ÷ A', value: (f.h * 1e9).toFixed(p.oil === 'paraffin' ? 0 : 3), unit: 'nm', flag: 'accent' }, { label: 'Molecules in the film', value: sci(f.molecules, 2) }, { label: 'Area per molecule', value: p.oil === 'paraffin' ? '—' : OILS[p.oil].a.toFixed(2), unit: 'nm²' }];
+    if (p.setup === 'review') return [{ label: 'Time', value: p.film === 'slow' ? (S.ts * 1000).toFixed(1) : clockFace(S.ts), unit: p.film === 'slow' ? 'ms' : 'min:s', flag: 'accent' }, { label: 'Pair A, top half as brown as it will be', value: mins(S.A.half), unit: minU(S.A.half) }, { label: 'Pair B, the same', value: mins(S.B.half), unit: minU(S.B.half), hint: AIRS[p.air].say }, { label: 'A bromine molecule flies', value: M.vbar(p.TB).toFixed(0), unit: 'm each second' }, { label: 'After one second it is only', value: AIRS[p.air].f < 0.05 ? '–' : (M.wander(p.TB, AIRS[p.air].f + 0.01, 1) * 1000).toFixed(0), unit: 'mm from where it was', hint: AIRS[p.air].f < 0.05 ? 'it crosses the whole jar' : 'pair B' }];
+    if (p.setup === 'sharper') { const q = sharpNow(S); return [{ label: 'Turns', value: S.turned.toFixed(0), flag: 'accent' }, { label: 'Liquid in the flask'.replace('Liquid', p.pair === 'beads' ? 'Grains' : 'Liquid'), value: q.V.toFixed(1), unit: 'mL' }, { label: 'Gap under the stopper', value: (100 - q.V).toFixed(1), unit: 'mL', hint: p.pair === 'alcohol' ? 'read when it has cooled again' : '' }, { label: 'Balance', value: q.mass.toFixed(1), unit: 'g' }, { label: 'Warmed by', value: q.warm.toFixed(1), unit: '°C', hint: p.pair === 'alcohol' ? 'just after the turns' : '' }]; }
+    if (p.setup === 'evidence') { const h = S.hops, last = h[h.length - 1]; return [{ label: 'Time', value: clockFace(S.W.t), unit: 'min:s', flag: 'accent' }, { label: 'Marks', value: String(S.marked), unit: 'of 10' }, { label: 'Last hop', value: last ? last.d.toFixed(1) : '–', unit: 'µm', hint: last ? last.w : '' }, { label: 'Mean hop of 40 grains', value: S.marked ? (S.sumHop / S.nHop).toFixed(1) : '–', unit: 'µm' }, { label: 'In the dive: knocks', value: S.dive.L + ' · ' + S.dive.R, hint: 'from the left · from the right, in a ten-billionth of a second' }]; }
+    if (p.setup === 'atoms' && p.machine === 'flame') return [{ label: 'Gas in the tube', value: S.steam.toFixed(1), unit: 'mL', flag: 'accent' }, { label: 'The tube is in', value: p.tube === 'cold' ? 'ice water' : 'boiling water' }, { label: 'To pull one molecule away', value: '1', hint: 'we call this energy 1' }, { label: 'Molecules broken', value: '0' }];
+    if (p.setup === 'atoms') return [{ label: 'Time', value: (S.ts / 60).toFixed(1), unit: 'min', flag: 'accent' }, { label: 'Left tube', value: S.Hv.toFixed(1), unit: 'mL', hint: S.tests.H ? 'pops: hydrogen' : 'not tested' }, { label: 'Right tube', value: S.Ov.toFixed(1), unit: 'mL', hint: S.tests.O ? 'feeds a flame: oxygen' : 'not tested' }, { label: 'Left ÷ right', value: S.Ov > 0.5 ? (S.Hv / S.Ov).toFixed(1) : '–', hint: S.Ov > 0.5 ? 'a little oxygen stays in the water' : '' }, { label: 'To pull a hydrogen off', value: 'about ' + M.pull.bond.toFixed(0), hint: 'pulling a whole molecule away is 1' }];
+    if (p.setup === 'scale') { const f = S.film, pond = p.place === 'pond', kn = S.rul > 0.95 || pond && S.still > 0; return [{ label: pond ? 'Oil' : 'Drops', value: pond ? String(p.spoon) : String(S.fell), unit: pond ? 'mL' : '', flag: 'accent' }, { label: 'Clear patch', value: !S.fell ? '–' : kn ? (pond ? f.d.toFixed(0) : (f.d * 100).toFixed(f.d < 0.01 ? 2 : 0)) : 'measure it', unit: kn ? (pond ? 'm wide' : 'cm wide') : '' }, { label: 'Oil in it', value: S.fell ? pond ? String(p.spoon) : (f.V * 1e9).toFixed(3) : '–', unit: pond ? 'mL' : 'cubic mm' }, { label: 'Thickness = oil ÷ area', value: kn && f.spreads ? (f.thick * 1e9).toFixed(1) : '–', unit: 'nm', hint: kn && !f.spreads ? 'it did not spread' : 'a nanometre is a millionth of a millimetre' }]; }
+    const c = S.cut; return [{ label: 'Cuts', value: String(c.n), flag: 'accent' }, { label: 'The strip is', value: sizeSay(c.L).split(' ')[0], unit: sizeSay(c.L).split(' ')[1] }, { label: 'Atoms along it', value: c.nA < 1.5 ? '1' : c.nA < 9999 ? Math.round(c.nA).toLocaleString('en-US') : c.nA < 1e6 ? Math.round(c.nA / 1000) + ' thousand' : c.nA < 1e9 ? (c.nA / 1e6).toFixed(0) + ' million' : c.nA < 1e12 ? (c.nA / 1e9).toFixed(1) + ' billion' : (c.nA / 1e9).toExponential(0).replace('e+', ' × 10^') + ' billion', hint: 'if it were one row' }];
   }
+  const PLAIN = {
+    review: 'Everything is made of tiny particles that never stop moving, with empty space between them. In air a fast molecule is knocked off course again and again, so it wanders instead of flying straight. The less air, the sooner it arrives.',
+    sharper: 'Matter is made of different kinds of molecule. When alcohol and water mix, their molecules pull on each other and settle closer together. The number of molecules and the mass stay the same; the room they fill gets smaller.',
+    evidence: 'A tiny grain in water is hit from every side by moving water molecules. For a moment one side is hit a little more, and the grain hops that way. Smaller grain, warmer water or thinner liquid: bigger hops.',
+    atoms: 'A molecule is the smallest bit that is still water. It is made of smaller pieces: two hydrogen atoms and one oxygen atom. Boiling only moves the molecules apart. Electricity can take the molecules themselves apart.',
+    scale: 'thickness of the film = volume of oil ÷ area it covers. More drops make the patch wider, not thicker, because the oil always stops at one layer of molecules.',
+    cut: 'Halving shrinks a thing very fast: ten cuts make it about a thousand times shorter. Thirty cuts make it a billion times shorter, and then one atom is left.'
+  };
   function equation(S) {
-    const p = S.p, E = L.E;
-    if (p.setup === 'review' && p.what === 'ink') return E.v('D') + ' ' + E.op('=') + ' ' + E.v('D') + E.sub('25') + ' · ' + E.frac(E.v('T'), '298 K') + ' · ' + E.frac(E.v('η') + E.sub('25'), E.v('η') + '(' + E.v('T') + ')') + ' ' + E.op('=') + ' 1.632 × ' + E.frac(E.n((p.T + 273.15).toFixed(1), 'K'), '298.15') + ' × ' + E.frac('0.893', (eta(p.T) * 1000).toFixed(3)) + ' ' + E.op('=') + ' ' + E.n((Dink(p.T) * 1e9).toFixed(3), '× 10⁻⁹ m²/s');
-    if (p.setup === 'review') { const pa = Math.pow(10, p.lp); return E.frac('1', E.v('D')) + ' ' + E.op('=') + ' ' + E.frac('1', E.v('D') + E.sub('air')) + ' + ' + E.frac('1', E.v('D') + E.sub('Kn')) + ' :  ' + E.v('D') + E.sub('air') + ' ' + E.op('=') + ' ' + E.frac('0.0911 cm²/s', E.n(pa.toPrecision(2), 'atm')) + ',  ' + E.v('D') + E.sub('Kn') + ' ' + E.op('=') + ' ' + E.frac(E.v('v̄') + E.v('d'), '3') + ' ' + E.op('=') + ' ' + E.n(Dknudsen(p.T).toFixed(2), 'm²/s') + '  →  ' + E.n(sciU(Dbr(p.T, pa)), 'm²/s'); }
-    if (p.setup === 'sharper') { const N = sharperNow(S); return p.pair === 'beads' ? E.v('V') + ' ' + E.op('=') + ' max(' + E.v('V') + E.sub('marbles') + ', ' + E.v('V') + E.sub('sand') + ' + 0.62 ' + E.v('V') + E.sub('marbles') + ') ' + E.op('=') + ' max(' + p.vA + ', ' + p.vB + ' + ' + (0.62 * p.vA).toFixed(1) + ') ' + E.op('=') + ' ' + E.n(N.full.V.toFixed(1), 'mL') : E.v('V') + ' ' + E.op('=') + ' ' + E.frac(E.v('m') + E.sub('ethanol') + ' + ' + E.v('m') + E.sub('water'), E.v('ρ') + E.sub('mix')) + ' ' + E.op('=') + ' ' + E.frac((p.vA * RHO_E).toFixed(2) + ' + ' + (p.vB * RHO_W).toFixed(2) + ' g', N.full.rho.toFixed(4) + ' g/mL') + ' ' + E.op('=') + ' ' + E.n(N.full.V.toFixed(2), 'mL'); }
-    if (p.setup === 'evidence') { if (p.pexp === 'track') { const v = trackNA(S); return E.v('N') + E.sub('A') + ' ' + E.op('=') + ' ' + E.frac(E.v('RT') + 'Δ' + E.v('t'), '3π' + E.v('ηr') + '⟨' + E.v('x') + '²⟩') + ' ' + E.op('=') + ' ' + E.frac('8.314 × ' + (p.T + 273.15).toFixed(1) + ' × ' + p.dt, '3π × ' + (eta(p.T, p.gly / 100)).toExponential(3) + ' × ' + (p.rad * 1e-6).toExponential(3) + ' × ' + (S.disp.length ? (meanSq(S.disp) * 1e-12).toExponential(3) : '⟨x²⟩')) + ' ' + E.op('=') + ' ' + E.n(isFinite(v) ? sci(v, 2) : '…', ''); }
-      const E2 = settleNA(S); return E.v('n') + '(' + E.v('h') + ') ' + E.op('=') + ' ' + E.v('n') + E.sub('0') + E.v('e') + E.sup('−' + E.v('m′gh') + '/' + E.v('kT')) + '  ⇒  ' + E.v('N') + E.sub('A') + ' ' + E.op('=') + ' ' + E.frac(E.v('RT'), E.v('m′g') + E.v('H')) + ' ' + E.op('=') + ' ' + E.n(isFinite(E2.NA) ? sci(E2.NA, 2) : '…', ''); }
-    if (p.setup === 'atoms') { const I = current(p.volts, p.conc); return E.v('n') + '(H₂) ' + E.op('=') + ' ' + E.frac(E.v('It'), '2' + E.v('F')) + ' ' + E.op('=') + ' ' + E.frac(I.toFixed(4) + ' A × ' + S.ts.toFixed(0) + ' s', '2 × 96 485 C/mol') + ' ' + E.op('=') + ' ' + E.n((S.molH * 1000).toFixed(4), 'mmol') + ' → ' + E.n(gasVol(S.molH, p.T).toFixed(2), 'mL') + ';  ' + E.v('n') + '(O₂) ' + E.op('=') + ' ' + E.frac(E.v('It'), '4' + E.v('F')); }
-    const f = film(p); return E.v('h') + ' ' + E.op('=') + ' ' + E.frac(E.v('V'), E.v('A')) + ' ' + E.op('=') + ' ' + E.frac(sci(f.V, 2) + ' m³', f.A.toPrecision(3) + ' m²') + ' ' + E.op('=') + ' ' + E.n((f.h * 1e9).toFixed(3), 'nm');
+    const p = S.p, E = L.E, eq = ' ' + E.op('=') + ' ';
+    if (p.setup === 'review') return 'time to spread' + eq + E.frac('distance × distance', '2 × ' + E.v('D')) + ' , &nbsp; ' + E.v('D') + ' ∝ ' + E.frac('1', 'air pressure');
+    if (p.setup === 'sharper') return 'volume' + eq + E.frac('mass', 'density of the mixture');
+    if (p.setup === 'evidence') return 'mean hop' + eq + '√(π ' + E.v('D') + ' ' + E.v('t') + ')' + ' , &nbsp; ' + E.v('D') + eq + E.frac(E.v('R') + E.v('T'), '3π' + E.v('η') + ' × width × ' + E.v('N') + E.sub('A'));
+    if (p.setup === 'atoms') return '2 H' + E.sub('2') + 'O → 2 H' + E.sub('2') + ' + O' + E.sub('2');
+    if (p.setup === 'scale') return 'thickness' + eq + E.frac('volume of oil', 'π × (half the width)²');
+    return 'length after ' + E.v('n') + ' cuts' + eq + E.frac('first length', S.p.keep + '<sup>' + 'n' + '</sup>');
   }
-  const EQ_NOTE = S => {
-    const p = S.p;
-    if (p.setup === 'review') return p.what === 'ink' ? 'Nothing pushes the ink: its ions are knocked about by water molecules that never stop moving, and wander outward. Hotter water moves faster and is runnier, so D grows. In a real beaker the colour usually spreads faster than this, because warm and cool water sets up currents — stillness is hard to get. The cloud you see is where the ink is above 0.5 mg/L; after many hours it fades even though it is still there.' : 'A bromine molecule flies at about 200 m/s, yet the colour takes a quarter of an hour to climb the jar: it hits an air molecule every 0.06 µm and is sent off in a new direction. Take the air away and it crosses the jar in about a millisecond. Diffusion is slow because of collisions, not because particles are slow.';
-    if (p.setup === 'sharper') return p.pair === 'beads' ? 'The sand slips into the gaps between the marbles, so the pile is smaller than the two piles were — while every grain is still there. Shrinking when mixed is what you expect if a substance is made of separate particles with space between them.' : 'Ethanol and water molecules have different sizes and shapes and they attract each other (hydrogen bonds), so mixed they pack closer than either does alone. The balance shows nothing was lost. A model of matter as one kind of identical, featureless particle cannot explain this: chemistry needs particles of different kinds — atoms joined into molecules.';
-    if (p.setup === 'evidence') return p.pexp === 'track' ? 'Perrin did not assume molecules; he counted their effect. A grain you can see is kicked by molecules you cannot, unevenly from moment to moment. How far it wanders tells you how big the kicks are — and so how many molecules make up a mole. The answer only stays the same when you change the grain, the liquid and the temperature if molecules are real.' : 'Gravity pulls the grains down; their Brownian jiggle spreads them up. They settle until the number halves every few tens of micrometres — the same balance as the air thinning with height, made 10¹¹ times smaller. Count too soon after shaking and you get the wrong answer.';
-    if (p.setup === 'atoms') return 'Boiling turns water into steam made of the same H₂O molecules. Electrolysis turns it into two different substances, hydrogen and oxygen, always 2 : 1 by volume and 1 : 8 by mass — so a water molecule is built from smaller particles: two hydrogen atoms and one oxygen atom. Oxygen dissolves in water more than hydrogen does, so the first ratio is above 2. Pure water barely conducts: the sodium sulfate carries the current and is not used up.';
-    return 'The oil spreads until it is one molecule thick, because one end of each molecule likes water and the other does not. So its thickness is the length of a molecule: volume ÷ area. A tenth of a millilitre of acid would cover a tennis court. Forget the dilution and you get an answer a thousand times too big; paraffin oil has no water-loving end and stays as a lens.';
+  const EQ_NOTE = {
+    review: 'D says how fast a crowd spreads. In normal air bromine’s D is 0.09 cm² each second. Halve the air and D doubles. With no air this rule stops: the gas rushes up in a few thousandths of a second.',
+    sharper: 'The densities of alcohol and water mixtures are measured ones. Half and half by volume gives 96.5 mL. The gap is widest a little above half alcohol.',
+    evidence: 'Jean Perrin turned this rule round in 1908. He measured the hops and worked out how many molecules there must be: about 6 followed by 23 zeros in 18 grams of water. That convinced the last doubters.',
+    atoms: 'The small 2 below the line counts atoms inside a molecule. The large 2 in front counts molecules. Lab 4 of this unit is about reading formulas like this one.',
+    scale: 'The layer is about 1 nm deep although the molecule, stretched out, is about 2 nm long: in the film the molecules lean and bend.',
+    cut: 'Counting backwards: one atom doubled 30 times is about a billion atoms in a row, and that is 28 cm of gold.'
   };
 
   /* ============================================================
-     DRAGGING
+     PREDICT FIRST
      ============================================================ */
-  function onPointer(S, x, y, down, type) { if (type === 'pointerdown' && kit() && kit().chipHit(S, x, y)) return true; return false; }
-  function onDrag(S, e) {
-    const A = S._ax && S._ax[e.id]; if (!A) return;
-    const p = S.p, along = e.dx * A.ux + e.dy * A.uy;
-    if (A.round) { S._dragAcc = (e.phase === 'start' ? 0 : (S._dragAcc || 0)) + along * A.per; const k = Math.trunc(S._dragAcc); if (!k) return; S._dragAcc -= k; p[A.key] = clamp(Math.round(p[A.key]) + k, A.min, A.max); }
-    else p[A.key] = clamp(p[A.key] + along * A.per, A.min, A.max);
-    if (A.re) this.setup(S);
-  }
+  const hop0 = () => M.meanHop_um(20, 1, 0, EVERY), hopR = p => M.meanHop_um(p.Tw, p.wid, p.gly / 100, EVERY) / hop0(), std = p => p.wid === 1 && p.Tw === 20 && p.gly === 0;
+  const PREDICT = {
+    review: S => { const p = S.p, r = S.hB / S.hA, same = Math.abs(r - 1) < 0.03; return p.air === 0 ? {
+      ask: () => 'Bromine molecules fly about 200 metres every second. Nobody stirs. How long until the brown reaches the top of the jars?', options: [{ v: 'blink', label: 'A blink' }, { v: 'secs', label: 'A few seconds' }, { v: 'mins', label: 'Many minutes' }, { v: 'never', label: 'Never: it is too heavy' }],
+      answer: 'mins', done: () => S.A.half != null, about: () => [p.film, p.TB].join(), now: 'Pull the glass plate toward you: drag the gold ring.', why: 'Each molecule is knocked aside billions of times a second by the air. It flies fast but wanders, so the brown needs about a quarter of an hour. Now pump some air out of pair B.' } : {
+      ask: () => 'Pair B has ' + AIRS[p.air].say + ' left. Compared with pair A, the brown in B will climb…', options: [{ v: 'slow', label: 'Slower: less air to carry it' }, { v: 'same', label: 'At the same speed' }, { v: 'fast', label: 'Faster' }],
+      answer: () => same ? 'same' : r < 1 ? 'fast' : 'slow', done: () => S.B.half != null, about: () => [p.film, p.TB].join(), now: 'Pull the glass plates out: drag the gold ring.', why: 'Air does not carry the bromine. Air is what holds it back: fewer molecules in the way, fewer knocks, a straighter path.' }; },
+    sharper: S => { const p = S.p, nm = PAIR[p.pair]; return { ask: () => 'The flask is full to the stopper: ' + p.share + ' mL of ' + nm.a + ' and ' + (100 - p.share) + ' mL of ' + nm.b + ', no air. You turn it over ten times. What will you see?', options: [{ v: 'full', label: 'It is still full' }, { v: 'gap', label: 'A gap opens at the top' }, { v: 'push', label: 'It pushes the stopper out' }],
+      answer: () => sharpNow(S).end > 0.05 ? 'gap' : 'full', done: () => S.turned >= 9.99, now: 'Turn the flask over ten times: tap or drag its gold ring.', why: () => p.pair === 'water' ? 'Water on water: one kind of molecule, so nothing new to fit together. Now try alcohol on water.' : p.pair === 'beads' ? 'Sand slips into the gaps between the beads. It is only a comparison: grains fit into gaps, but molecules also pull on each other.' : 'Nothing leaked: the balance still reads ' + sharpNow(S).mass.toFixed(1) + ' g. Alcohol and water molecules pull on each other and settle closer together.' }; },
+    evidence: S => { const p = S.p; return std(p) ? { ask: () => p.dust === 'pollen' ? 'These specks come from inside a grain of pollen. They lie in still water, with no current. What will one do?' : 'Specks from a living flower dance in still water. Now the water holds ' + DUST[p.dust].name + ', ground just as fine. What will the ' + DUST[p.dust].one + ' do?', options: [{ v: 'still', label: 'Lie still' }, { v: 'drift', label: 'Drift slowly to one side' }, { v: 'dance', label: 'Dance about, going nowhere' }], answer: 'dance', about: () => p.auto, done: () => S.marked >= 10, now: 'Tap the gold ring each time the bell rings.', why: () => p.dust === 'pollen' ? 'It hops every way and gets nowhere much. Is it alive? Test it with stone dust, as Robert Brown did in 1827.' : 'Stone is not alive, and there is no current: neighbours hop different ways. Moving water molecules push the grains, a little unevenly.' } : {
+      ask: () => 'A 1 µm grain in plain water at 20 °C hops ' + hop0().toFixed(1) + ' µm in 30 seconds, on average. This one is ' + p.wid + ' µm wide, in ' + (p.gly ? p.gly + ' % glycerine' : 'plain water') + ' at ' + p.Tw + ' °C. Its hops will be…', options: [{ v: 'less', label: 'Shorter' }, { v: 'same', label: 'About the same' }, { v: 'more', label: 'Longer' }], answer: () => { const r = hopR(p); return r < 0.93 ? 'less' : r > 1.07 ? 'more' : 'same'; }, about: () => p.auto + p.dust, done: () => S.marked >= 5, now: 'Tap the gold ring at each bell, five times.', why: () => 'The mean hop of all 40 grains is ' + (S.nHop ? S.sumHop / S.nHop : 0).toFixed(1) + ' µm. Big grains are hit so often that the hits even out. Warm molecules hit harder. A thick liquid holds the grain back.' }; },
+    atoms: S => { const p = S.p; return p.machine === 'flame' ? { ask: () => 'You collect the big bubbles from water that has been boiling for a while. What is in them?', options: [{ v: 'air', label: 'Air' }, { v: 'gases', label: 'Hydrogen and oxygen' }, { v: 'none', label: 'Nothing at all' }, { v: 'water', label: 'Water' }], answer: 'water', done: () => p.tube === 'cold' && S.tubePos > 0.98 && S.steam < 0.35, now: () => p.heat > 0.12 ? 'Let the tube fill, then lift it into the ice water: drag the gold ring.' : 'Turn the flame up first, then let the tube fill.', why: 'Air, hydrogen or oxygen would still be a gas in the ice water. This gas turned back into liquid water, so it was water: molecules far apart, every one whole.' } : {
+      ask: () => 'Now electricity makes the bubbles, and the tubes stay at room temperature. What will collect in them?', options: [{ v: 'two', label: 'Gas, about twice as much on one side' }, { v: 'equal', label: 'The same amount of gas in both' }, { v: 'water', label: 'Only water, as before' }], answer: 'two', about: () => String(p.salt), done: () => S.Hv >= 10, now: () => p.salt < 0.02 ? 'Pure water hardly lets a current through: add some salt, then turn the knob up.' : 'Turn the knob: drag its gold ring round to 12 volts.', why: 'Two gases, and neither turns back into water when it is cool. The left has twice as much. Hold the splint to each tap to find out what they are.' }; },
+    scale: S => { const p = S.p; return p.place === 'pond' ? { ask: () => 'Franklin pours ' + (p.spoon === 5 ? 'one teaspoon' : p.spoon + ' mL') + ' of olive oil on a windy pond. How much of the pond will the oil calm?', options: [{ v: 'boat', label: 'A patch as big as the boat' }, { v: 'class', label: 'A patch as big as a classroom' }, { v: 'half', label: 'Half an acre, about a third of a soccer field' }], answer: 'half', done: () => S.still > 0.5, now: 'Tap the gold ring to pour the oil.', why: () => 'The oil spread ' + S.film.d.toFixed(0) + ' metres across. The film was so thin that it was only about ' + (S.film.thick * 1e9).toFixed(0) + ' nanometres deep. Franklin wrote it down in 1774, but nobody saw for a century that he had almost measured a molecule.' } : {
+      ask: () => 'One tiny drop of ' + (p.oil === 'paraffin' ? 'paraffin oil' : 'oil') + ', thinned with alcohol, on a wide still tray. How far will it spread?', options: [{ v: 'drop', label: 'It stays a small drop' }, { v: 'stop', label: 'To a certain size, then it stops' }, { v: 'wall', label: 'All the way to the walls, thinner and thinner' }], about: () => String(p.dil), answer: () => p.oil === 'paraffin' ? 'drop' : S.film.atWalls ? 'wall' : 'stop', done: () => S.still > 1.2, now: 'Squeeze the dropper: tap the gold ring on its bulb.', why: () => p.oil === 'paraffin' ? 'Paraffin molecules have no end that holds on to water, so this oil keeps to itself in a small thick speck.' : S.film.atWalls ? 'There was enough oil to cover the whole tray. Use fewer drops and it stops before the walls.' : 'It stops when the film is one layer of molecules deep. A molecule cannot be spread. Now lay the ruler across the patch.' }; },
+    cut: S => { const p = S.p, n = cutsTo(p); return p.strip === 'page' ? { ask: () => 'You cut a 28 cm strip of ' + p.metal + ', keep ' + (p.keep === 2 ? 'one half' : 'a tenth') + ', and cut again and again. After how many cuts is it one atom long?', options: p.keep === 2 ? [{ v: 'a', label: 'About 30' }, { v: 'b', label: 'About 1,000' }, { v: 'c', label: 'About a million' }, { v: 'd', label: 'Never: you can always cut again' }] : [{ v: 'a', label: 'About 10' }, { v: 'b', label: 'About 100' }, { v: 'c', label: 'About a million' }, { v: 'd', label: 'Never: you can always cut again' }], answer: 'a', done: () => S.cut.nA < 1.5 && !S.cut.busy, now: 'Bring down the knife: tap its gold ring, or slide “cuts” to run ahead.', why: () => 'It took ' + n + ' cuts. ' + (p.keep === 2 ? 'Every cut halves what is left, so ten cuts make the strip a thousand times shorter.' : 'Every cut leaves a tenth.') + ' Try to cut once more.' } : {
+      ask: () => 'The 28 cm strip needs ' + M.lastCut(0.28, p.metal, 1 / p.keep) + ' cuts to reach one atom. This strip is ' + STRIP[p.strip].say + '. How many now?', options: p.strip === 'small' ? [{ v: 'a', label: 'About ' + n }, { v: 'b', label: 'About 1' }, { v: 'c', label: 'Still ' + M.lastCut(0.28, p.metal, 1 / p.keep) }] : [{ v: 'a', label: 'About ' + (p.strip === 'earth' && p.keep === 2 ? 60 : n) }, { v: 'b', label: 'About 4,000' }, { v: 'c', label: 'About 4 billion' }], answer: 'a', done: () => S.cut.nA < 1.5 && !S.cut.busy, now: 'Tap the knife, or slide “cuts” to run ahead.', why: () => 'It took ' + n + '. ' + (p.strip === 'earth' ? 'Twenty-seven cuts bring a strip round the whole Earth down to about 30 cm. Then it is the same as before.' : 'A longer strip needs only a few more cuts, because each cut takes away half of everything.').replace('Twenty-seven cuts bring', p.keep === 2 ? 'Twenty-seven cuts bring' : 'Eight cuts bring') }; }
+  };
 
   /* ============================================================
      REGISTRATION
      ============================================================ */
-  const R_ = true;
+  const pc = v => v.toFixed(0);
   L.register({
     id: 'g7a-particle-detective',
     grade: 7, unit: '7A', topics: ['A1'],
     subject: 'chemistry',
-    name: 'The Particle Detective — Evidence That Matter Is Made of Particles',
     chapter: 'Atoms and the Structure of Matter',
-    exams: ['NGSS MS-PS1-1', 'NGSS MS-PS1-4', 'CAST'],
-    weight: 'Unit anchor',
-    is3D: true,
-    autoplay: true,
-    bloom: 0.06,
-    stageHint: 'Drag the bench to look round it · drag the gold rings to change what they hold',
-    lede: 'You cannot see a particle. Five experiments that convinced the world anyway. Drop a <b>permanganate crystal</b> into still water and let <b>bromine</b> climb a gas jar — then pump the air out. Mix <b>50 mL of ethanol with 50 mL of water</b> and weigh it. ' +
-      'Follow <b>Perrin’s gamboge grains</b> under a microscope and get Avogadro’s number from your own measurements. Split water in a <b>Hofmann voltameter</b>. Then measure a molecule with a ruler: one drop of <b>oleic acid</b> on water.',
-
-    params: preset({}),
+    name: 'The Particle Detective — Evidence That Matter Is Made of Particles',
+    exams: ['NGSS MS-PS1-1', 'CAST'],
+    weight: 'Core model',
+    is3D: true, autoplay: true, bloom: false,
+    stageHint: S => 'Drag to turn the bench · scroll to zoom · ' + ({ review: S.p.plate === 'in' ? 'drag the gold ring to pull the plates' : 'follow the gold thread', sharper: 'tap the gold ring to turn the flask over', evidence: 'tap the gold ring when the bell rings', atoms: S.p.machine === 'flame' ? 'drag the gold ring to lift the tube' : 'gold rings: the knob and the splint', scale: 'gold rings: the oil and the ruler', cut: 'tap the gold ring to cut' })[S.p.setup],
+    predict: PREDICT,
+    plain: S => PLAIN[S.p.setup],
+    lede: 'Nobody can see a molecule with their eyes. So how do we know? Six cases, each with a clue you can hold: a gas that takes its time, millilitres that go missing, <b>stone dust that dances</b>, bubbles that are not what they seem, a molecule-thin film measured with <b>a school ruler</b>, and a strip of gold cut in half until <b>one atom</b> is left.',
+    params: Object.assign({}, BASE),
     presets: [
-      { name: 'A crystal in still water, 20 °C', params: preset({ what: 'ink', T: 20, lapse: 60 }) },
-      { name: 'The same crystal at 80 °C', params: preset({ what: 'ink', T: 80, lapse: 60 }) },
-      { name: 'Fair test: 80 °C beside 5 °C', params: preset({ what: 'ink', T: 80, twin: true, T2: 5, lapse: 600 }) },
-      { name: 'A day later: the cloud fades', params: preset({ what: 'ink', T: 20, lapse: 3600 }) },
-      { name: 'Bromine climbing through air', params: preset({ what: 'bromine', lp: 0, lapse: 60 }) },
-      { name: 'Bromine into a vacuum', params: preset({ what: 'bromine', lp: -4.5, lapse: 1 }) },
-      { name: '50 mL ethanol + 50 mL water, stirred', params: preset({ setup: 'sharper', pair: 'ethanol', vA: 50, vB: 50, stir: true }) },
-      { name: 'Poured gently, not stirred', params: preset({ setup: 'sharper', pair: 'ethanol', vA: 50, vB: 50, stir: false, lapse: 3600 }) },
-      { name: 'Water + water: the control', params: preset({ setup: 'sharper', pair: 'water', vA: 50, vB: 50 }) },
-      { name: 'Marbles and sand: a model', params: preset({ setup: 'sharper', pair: 'beads', vA: 50, vB: 50, stir: true }) },
-      { name: 'Perrin 1909: grains of 0.367 µm', params: preset({ setup: 'evidence', pexp: 'track', rad: 0.367, T: 17, dt: 30, lapse: 30 }) },
-      { name: 'Smaller grains, warmer water', params: preset({ setup: 'evidence', pexp: 'track', rad: 0.15, T: 40, dt: 30, lapse: 30 }) },
-      { name: 'In 50 % glycerol: slower, same N_A', params: preset({ setup: 'evidence', pexp: 'track', rad: 0.367, gly: 50, T: 17, lapse: 30 }) },
-      { name: 'Count straight after shaking: the trap', params: preset({ setup: 'evidence', pexp: 'settle', rad: 0.212, T: 17, dt: 60, wait: 0, lapse: 3600 }) },
-      { name: 'Perrin’s settling cell: wait 3 hours, then count', params: preset({ setup: 'evidence', pexp: 'settle', rad: 0.212, T: 17, dt: 60, wait: 3, lapse: 10800 }) },
-      { name: 'Electrolysis of water, 12 V', params: preset({ setup: 'atoms', volts: 12, conc: 0.5, lapse: 60 }) },
-      { name: 'Pure water: no electrolyte', params: preset({ setup: 'atoms', volts: 20, conc: 0, lapse: 60 }) },
-      { name: 'Boiling instead', params: preset({ setup: 'atoms', look: 'boil', volts: 12, conc: 0.5 }) },
-      { name: 'One drop of 1 : 1000 oleic acid', params: preset({ setup: 'scale', oil: 'oleic', ldil: 3, drops: 1, dpm: 50 }) },
-      { name: 'Undiluted: it floods the tray', params: preset({ setup: 'scale', oil: 'oleic', ldil: 0, drops: 1, dpm: 50, zoom: 'tray' }) },
-      { name: 'Franklin’s pond: half a millilitre of olive oil', params: preset({ setup: 'scale', oil: 'olive', ldil: 0, drops: 10, dpm: 20, tray: 'pond', zoom: 'tray' }) },
-      { name: 'Paraffin oil: no film', params: preset({ setup: 'scale', oil: 'paraffin', ldil: 0, drops: 1 }) }
+      { name: 'Pull the plates: normal air in both', params: preset({ setup: 'review', plate: 'out' }) },
+      { name: 'Pair B with a tenth of the air', params: preset({ setup: 'review', air: 3, plate: 'out' }) },
+      { name: 'No air in pair B, slowed 2,000 times', params: preset({ setup: 'review', air: 6, film: 'slow', plate: 'out' }) },
+      { name: 'Alcohol and water, ten turns', params: preset({ setup: 'sharper', turns: 10 }) },
+      { name: 'Water on water', params: preset({ setup: 'sharper', pair: 'water', turns: 10 }) },
+      { name: 'Glass beads and fine sand', params: preset({ setup: 'sharper', pair: 'beads', turns: 10 }) },
+      { name: 'Brown’s first slide: specks from a flower', params: preset({ setup: 'evidence', dust: 'pollen' }) },
+      { name: 'Forty grains of stone at once', params: preset({ setup: 'evidence', auto: 'auto' }) },
+      { name: 'Tiny grains in hot water', params: preset({ setup: 'evidence', wid: 0.5, Tw: 80, auto: 'auto' }) },
+      { name: 'Big grains in syrup', params: preset({ setup: 'evidence', wid: 3, gly: 60, auto: 'auto' }) },
+      { name: 'Lift the bubbles into the ice water', params: preset({ setup: 'atoms', tube: 'cold' }) },
+      { name: 'Electricity at 12 volts', params: preset({ setup: 'atoms', machine: 'electric', volts: 12, salt: 1 }) },
+      { name: 'Electricity in water with no salt', params: preset({ setup: 'atoms', machine: 'electric', volts: 12, salt: 0 }) },
+      { name: 'One drop, measured', params: preset({ setup: 'scale', drops: 1, ruler: 'across' }) },
+      { name: 'Four drops', params: preset({ setup: 'scale', drops: 4 }) },
+      { name: 'An oil that will not spread', params: preset({ setup: 'scale', oil: 'paraffin', drops: 1 }) },
+      { name: 'Franklin’s pond, 1774', params: preset({ setup: 'scale', place: 'pond', drops: 1 }) },
+      { name: 'Twelve cuts: a hair', params: preset({ setup: 'cut', cuts: 12 }) },
+      { name: 'Twenty-seven cuts: atoms in rows', params: preset({ setup: 'cut', cuts: 27 }) },
+      { name: 'Thirty cuts: the last atom', params: preset({ setup: 'cut', cuts: 30 }) },
+      { name: 'A strip round the Earth', params: preset({ setup: 'cut', strip: 'earth', cuts: 2 }) }
     ],
-
     controls: [
-      { group: 'Set-up', items: [
-        { key: 'setup', type: 'select', label: 'Investigation', restructure: true, rebuild: true, options: SETUPS } ] },
-      { group: 'What spreads', when: is('review'), items: [
-        { key: 'what', type: 'select', label: 'Experiment', restructure: R_, rebuild: true, options: [{ value: 'ink', label: 'Permanganate in water' }, { value: 'bromine', label: 'Bromine in a gas jar' }] },
-        { key: 'T', label: 'Water temperature', min: 2, max: 90, step: 1, unit: '°C', when: S => S.p.what === 'ink' },
-        { key: 'mg', label: 'Crystal', min: 1, max: 20, step: 1, unit: 'mg', when: S => S.p.what === 'ink' },
-        { key: 'twin', type: 'toggle', label: 'A second beaker beside it (fair test)', when: S => S.p.what === 'ink', rebuild: true },
-        { key: 'T2', label: 'Second beaker', min: 2, max: 90, step: 1, unit: '°C', when: S => S.p.what === 'ink' && S.p.twin },
-        { key: 'lp', label: 'Air left in the jars', min: -5, max: 0, step: 0.05, unit: 'atm', restructure: R_, when: S => S.p.what === 'bromine', fmt: v => { const a = Math.pow(10, v); return a >= 0.01 ? a.toFixed(3) : a.toExponential(1); } } ] },
-      { group: 'The two liquids', when: is('sharper'), items: [
-        { key: 'pair', type: 'select', label: 'Pour', restructure: R_, options: [{ value: 'ethanol', label: 'Ethanol on water' }, { value: 'water', label: 'Water on water' }, { value: 'beads', label: 'Sand on marbles' }] },
-        { key: 'vA', label: 'First cylinder', min: 0, max: 100, step: 1, unit: 'mL', restructure: R_ },
-        { key: 'vB', label: 'Second cylinder', min: 0, max: 100, step: 1, unit: 'mL', restructure: R_ },
-        { key: 'stir', type: 'toggle', label: 'Stir (or shake)' } ] },
-      { group: 'The microscope', when: is('evidence'), items: [
-        { key: 'pexp', type: 'select', label: 'Perrin’s method', restructure: R_, rebuild: true, options: [{ value: 'track', label: 'Track the grains' }, { value: 'settle', label: 'Count them settling' }] },
-        { key: 'rad', label: 'Grain radius', min: 0.1, max: 1.5, step: 0.001, unit: 'µm', restructure: R_, fmt: v => v.toFixed(3) },
-        { key: 'T', label: 'Temperature', min: 2, max: 60, step: 1, unit: '°C', restructure: R_ },
-        { key: 'gly', label: 'Glycerol in the water', min: 0, max: 60, step: 5, unit: '%', restructure: R_, when: S => S.p.pexp === 'track' },
-        { key: 'dt', label: 'Mark a position every', min: 5, max: 120, step: 5, unit: 's', restructure: R_ },
-        { key: 'wait', label: 'Start counting after', min: 0, max: 6, step: 0.25, unit: 'h', restructure: R_, when: S => S.p.pexp === 'settle' },
-        { key: 'nG', label: 'Grains tracked', min: 3, max: 40, step: 1, restructure: R_, when: S => S.p.pexp === 'track' } ] },
-      { group: 'The voltameter', when: is('atoms'), items: [
-        { key: 'volts', label: 'Supply', min: 0, max: 20, step: 0.1, unit: 'V', fmt: v => v.toFixed(1) },
-        { key: 'conc', label: 'Sodium sulfate', min: 0, max: 1.5, step: 0.05, unit: 'M', fmt: v => v.toFixed(2) },
-        { key: 'T', label: 'Room', min: 5, max: 35, step: 1, unit: '°C' },
-        { key: 'look', type: 'select', label: 'Close-up', restructure: R_, options: [{ value: 'electrode', label: 'At the electrodes' }, { value: 'boil', label: 'Boiling instead' }] } ] },
-      { group: 'The drop and the tray', when: is('scale'), items: [
-        { key: 'oil', type: 'select', label: 'Oil', restructure: R_, options: [{ value: 'oleic', label: 'Oleic acid' }, { value: 'olive', label: 'Olive oil' }, { value: 'paraffin', label: 'Paraffin oil' }] },
-        { key: 'ldil', label: 'Diluted in ethanol, 1 part in', min: 0, max: 4, step: 0.1, restructure: R_, fmt: v => Math.round(Math.pow(10, v)).toLocaleString('en-US') },
-        { key: 'dpm', label: 'Pipette', min: 20, max: 100, step: 1, unit: 'drops/mL', restructure: R_ },
-        { key: 'drops', label: 'Drops', min: 1, max: 10, step: 1, restructure: R_ },
-        { key: 'tray', type: 'select', label: 'On', restructure: R_, options: [{ value: 'tray', label: 'a 30 × 45 cm tray' }, { value: 'pond', label: 'Clapham pond' }] },
-        { key: 'zoom', type: 'select', label: 'Look at', display: true, options: [{ value: 'tray', label: 'the film' }, { value: 'molecules', label: 'its molecules' }, { value: 'atom', label: 'one atom' }] } ] },
-      { group: 'Time', when: S => S.p.setup !== 'scale', items: [
-        { key: 'lapse', type: 'select', label: 'Time-lapse', restructure: false, options: [{ value: 1, label: 'real time' }, { value: 10, label: '×10' }, { value: 30, label: '×30' }, { value: 60, label: '×60' }, { value: 600, label: '×600' }, { value: 3600, label: 'an hour a second' }, { value: 10800, label: '3 hours a second' }] },
-        { key: 'seed', label: 'Another sample', min: 1, max: 9, step: 1, restructure: R_, display: true, when: S => S.p.setup === 'evidence' } ] }
+      { group: 'Set-up', items: [{ key: 'setup', type: 'select', label: 'Case', restructure: true, options: SETUPS }] },
+      { group: 'The jars', when: is('review'), items: [
+        { key: 'plate', type: 'select', label: 'Glass plates', restructure: true, options: [{ value: 'in', label: 'In place' }, { value: 'out', label: 'Pulled out' }] },
+        { key: 'air', type: 'select', label: 'Air left in pair B', restructure: true, options: [{ value: 0, label: 'All of it' }, { value: 1, label: 'Half' }, { value: 2, label: 'A quarter' }, { value: 3, label: '1/10' }, { value: 4, label: '1/100' }, { value: 5, label: '1/1000' }, { value: 6, label: 'Almost none' }] },
+        { key: 'TB', label: 'Pair B is at', min: 0, max: 60, step: 5, unit: '°C', fmt: pc, restructure: true },
+        { key: 'film', type: 'select', label: 'Film speed', restructure: true, options: [{ value: 'fast', label: '60 times faster' }, { value: 'slow', label: '2,000 times slower' }] },
+        { key: 'follow', type: 'toggle', label: 'Follow one molecule (gold thread)', display: true }] },
+      { group: 'The flask', when: is('sharper'), items: [
+        { key: 'pair', type: 'select', label: 'Fill it with', restructure: true, options: [{ value: 'alcohol', label: 'Alcohol on water' }, { value: 'water', label: 'Water on water' }, { value: 'beads', label: 'Glass beads and sand' }] },
+        { key: 'share', label: 'Share of the first', min: 10, max: 90, step: 5, unit: '%', fmt: pc, restructure: true },
+        { key: 'turns', label: 'Turns', min: 0, max: 12, step: 1, fmt: pc }] },
+      { group: 'The slide', when: is('evidence'), items: [
+        { key: 'dust', type: 'select', label: 'Dust', restructure: true, options: [{ value: 'pollen', label: 'Specks from pollen' }, { value: 'stone', label: 'Ground stone' }, { value: 'soot', label: 'Soot' }] },
+        { key: 'wid', label: 'Grains', min: 0.5, max: 5, step: 0.5, unit: 'µm wide', fmt: v => v.toFixed(1), restructure: true },
+        { key: 'Tw', label: 'Water', min: 5, max: 80, step: 5, unit: '°C', fmt: pc, restructure: true },
+        { key: 'gly', label: 'Glycerine, a clear syrup', min: 0, max: 60, step: 10, unit: '%', fmt: pc, restructure: true },
+        { key: 'auto', type: 'select', label: 'Who marks?', restructure: true, options: [{ value: 'hand', label: 'I mark one grain' }, { value: 'auto', label: 'The microscope marks 40' }] }] },
+      { group: 'The bubbles', when: is('atoms'), items: [
+        { key: 'machine', type: 'select', label: 'Made by', restructure: true, rebuild: true, options: [{ value: 'flame', label: 'A flame' }, { value: 'electric', label: 'Electricity' }] },
+        { key: 'heat', label: 'Flame', min: 0, max: 1, step: 0.05, fmt: v => v < 0.03 ? 'off' : (v * 100).toFixed(0) + ' %', when: S => S.p.machine === 'flame' },
+        { key: 'tube', type: 'select', label: 'The tube stands in', restructure: false, when: S => S.p.machine === 'flame', options: [{ value: 'hot', label: 'Boiling water' }, { value: 'cold', label: 'Ice water' }] },
+        { key: 'volts', label: 'Supply', min: 0, max: 12, step: 0.5, unit: 'volts', fmt: v => v.toFixed(1), when: S => S.p.machine === 'electric' },
+        { key: 'salt', label: 'Salt in the water', min: 0, max: 1, step: 0.05, fmt: v => v < 0.02 ? 'none' : v < 0.3 ? 'a pinch' : v < 0.8 ? 'half a spoon' : 'a spoon', restructure: true, when: S => S.p.machine === 'electric' },
+        { key: 'test', type: 'select', label: 'Hold the burning splint to', restructure: false, when: S => S.p.machine === 'electric', options: [{ value: 'none', label: 'Nothing' }, { value: 'left', label: 'The left tap' }, { value: 'right', label: 'The right tap' }] }] },
+      { group: 'The oil', when: is('scale'), items: [
+        { key: 'place', type: 'select', label: 'Where', restructure: true, rebuild: true, options: [{ value: 'tray', label: 'A tray, 60 × 45 cm' }, { value: 'pond', label: 'Franklin’s pond' }] },
+        { key: 'drops', label: 'Drops', min: 0, max: 8, step: 1, fmt: pc, when: S => S.p.place === 'tray' },
+        { key: 'oil', type: 'select', label: 'Oil', restructure: true, when: S => S.p.place === 'tray', options: [{ value: 'oleic', label: 'Oleic acid, from olives' }, { value: 'olive', label: 'Olive oil' }, { value: 'paraffin', label: 'Paraffin oil' }] },
+        { key: 'dil', label: 'Thinned: 1 part oil in', min: 500, max: 4000, step: 500, unit: 'parts', fmt: pc, restructure: true, when: S => S.p.place === 'tray' },
+        { key: 'ruler', type: 'select', label: 'Ruler', restructure: false, when: S => S.p.place === 'tray', options: [{ value: 'aside', label: 'Beside the tray' }, { value: 'across', label: 'Across the patch' }] },
+        { key: 'spoon', label: 'Oil poured', min: 1, max: 10, step: 1, unit: 'mL', fmt: pc, restructure: true, when: S => S.p.place === 'pond' }] },
+      { group: 'The strip', when: is('cut'), items: [
+        { key: 'strip', type: 'select', label: 'It starts', restructure: true, options: [{ value: 'small', label: '1 cm long' }, { value: 'page', label: '28 cm long' }, { value: 'field', label: '100 m long' }, { value: 'earth', label: 'Right round the Earth' }] },
+        { key: 'metal', type: 'select', label: 'Metal', restructure: true, options: [{ value: 'gold', label: 'Gold' }, { value: 'copper', label: 'Copper' }, { value: 'iron', label: 'Iron' }] },
+        { key: 'keep', type: 'select', label: 'Each time, keep', restructure: true, options: [{ value: 2, label: 'A half' }, { value: 10, label: 'A tenth' }] },
+        { key: 'cuts', label: 'Cuts', min: 0, max: CUTS_MAX, step: 1, fmt: pc }] }
     ],
-
-    setup, step, drawStage, onPointer, onDrag,
+    setup, step, drawStage, onDrag,
+    onPointer(S, x, y, down, type) { if (type === 'pointerdown' && window.KITMS) window.KITMS.chipHit(S, x, y); },
     plots: [
-      { title: S => ({ review: S.p.what === 'ink' ? 'The cloud you can see' : 'Bromine up the two jars', sharper: 'Volume after pouring', evidence: S.p.pexp === 'track' ? 'Mean square step against time' : 'Grains counted at each height', atoms: 'Gas in each limb', scale: 'Film diameter against drops' })[S.p.setup], draw: plot1 },
-      { title: S => ({ review: S.p.what === 'ink' ? 'Diffusion against temperature' : 'How long, against the air left', sharper: 'Shrinkage across every mixture', evidence: S.p.pexp === 'track' ? 'Avogadro’s number, as the data come in' : 'ln(count) against height: a straight line', atoms: 'Current against voltage', scale: 'From the drop to the nucleus' })[S.p.setup], draw: plot2 }
+      { title: S => ({ review: 'How brown the top of each pair is', sharper: 'The gap, turn by turn', evidence: 'Every hop you marked', atoms: S.p.machine === 'flame' ? 'Gas in the collecting tube' : 'Gas in the two tubes', scale: 'Drops against the width of the patch', cut: 'Length after each cut' })[S.p.setup], draw(S, g) { plot1(S, g); } },
+      { title: S => ({ review: 'Less air, sooner brown: your runs', sharper: 'Your flasks, by share', evidence: 'Your slides, by width of grain', atoms: S.p.machine === 'flame' ? 'What a pull costs' : 'One tube against the other', scale: 'Is the film ever thicker?', cut: 'The same cuts, one step for every ten times' })[S.p.setup], draw(S, g) { plot2(S, g); } }
     ],
-    readouts,
-    equation,
-    eqNote: EQ_NOTE,
-
+    readouts, equation, eqNote: S => EQ_NOTE[S.p.setup],
     problems: [
-      { source: 'CAST pattern · analysing data', params: preset({ what: 'ink', T: 80 }),
-        q: 'D for permanganate is proportional to T ÷ η (T in kelvin). Water’s viscosity is 1.005 mPa·s at 20 °C and 0.356 mPa·s at 80 °C. How many times faster is D at 80 °C?',
-        predict: { label: 'D(80 °C) ÷ D(20 °C)', unit: '×', tol: 0.03 },
-        measure: S => Dink(S.p.T) / Dink(20),
-        working: '(353 ÷ 293) × (1.005 ÷ 0.356) = 1.205 × 2.82 ≈ <b>3.4</b>. Hot water: faster molecules and a runnier liquid.' },
-      { source: 'CAST pattern · a model to predict', params: preset({ what: 'bromine', lp: Math.log10(0.5) }),
-        q: 'In air at 1 atm the top of the upper jar is half brown after 15.6 minutes. D in a gas is inversely proportional to the pressure. Pump out half the air: how long now?',
-        predict: { label: 'Time', unit: 'min', tol: 0.04 },
-        measure: S => jarHalfTime(S.p.T, Math.pow(10, S.p.lp)) / 60,
-        working: 'Half the air, twice the D, half the time: 15.6 ÷ 2 ≈ <b>7.8 min</b>. In a near vacuum it would be milliseconds.' },
-      { source: 'CAST pattern · conservation and volume', params: preset({ setup: 'sharper', pair: 'ethanol', vA: 50, vB: 50, stir: true }),
-        q: '50 mL of ethanol (0.7893 g/mL) and 50 mL of water (0.9982 g/mL) are mixed. The mixture’s density is 0.9265 g/mL. What volume do you get?',
-        predict: { label: 'Volume', unit: 'mL', tol: 0.005 },
-        measure: S => mixOf(S.p.pair, S.p.vA, S.p.vB).V,
-        working: 'Mass = 39.47 + 49.91 = 89.38 g, the same before and after. V = 89.38 ÷ 0.9265 ≈ <b>96.5 mL</b> — 3.5 mL less than was poured in.' },
-      { source: 'CAST pattern · a physical model', params: preset({ setup: 'sharper', pair: 'beads', vA: 60, vB: 30, stir: true }),
-        q: 'A pile of marbles is 62 % glass and 38 % gaps. Shake 30 mL of fine sand into 60 mL of marbles. What volume does the mixture fill?',
-        predict: { label: 'Volume', unit: 'mL', tol: 0.02 },
-        measure: S => mixOf('beads', S.p.vA, S.p.vB).V,
-        working: 'The gaps hold 0.38 × 60 = 22.8 mL; the sand needs 30 mL, so 7.2 mL of it sits on top: 60 + 7.2 = <b>67.2 mL</b>, not 90.' },
-      { source: 'NGSS MS-PS1-1 · using a model to estimate', params: preset({ setup: 'evidence', pexp: 'track', rad: 0.367, T: 17, dt: 30, nG: 40, lapse: 30 }),
-        q: 'Gamboge grains of radius 0.367 µm in water at 17 °C (η = 1.08 mPa·s) move a mean square of 32 µm² in each direction every 30 s. Perrin: N_A = RTt ÷ (3πηr⟨x²⟩). What do you get?',
-        predict: { label: 'N_A', unit: '× 10²³', tol: 0.1 },
-        measure: S => avogadroFromTracks(meanSq(perrinTracks(4000 + S.p.seed * 97, Math.round(S.p.nG), 100, S.p.dt, S.p.T, S.p.rad, S.p.gly / 100)), S.p.dt, S.p.T, S.p.rad, S.p.gly / 100) / 1e23,
-        working: '8.314 × 290 × 30 ÷ (3π × 1.08 × 10⁻³ × 0.367 × 10⁻⁶ × 32 × 10⁻¹²) ≈ <b>6.0</b> × 10²³. The apparatus, with 4000 measured steps, gives about the same — the molecules nobody can see, counted.' },
-      { source: 'CAST pattern · Perrin’s second method', params: preset({ setup: 'evidence', pexp: 'settle', rad: 0.212, T: 17 }),
-        q: 'A gamboge grain of radius 0.212 µm (1.194 g/cm³) weighs 7.7 × 10⁻¹⁷ N in water; kT at 17 °C is 4.0 × 10⁻²¹ J. The number of grains halves every (kT ÷ weight) × 0.693. How many micrometres is that?',
-        predict: { label: 'Halving height', unit: 'µm', tol: 0.04 },
-        measure: S => scaleHeight(S.p.T, S.p.rad) * 1e6 * Math.LN2,
-        working: '4.0 × 10⁻²¹ ÷ 7.7 × 10⁻¹⁷ = 52 µm; × 0.693 ≈ <b>36 µm</b>. Perrin measured about 30 µm — and from it, N_A.' },
-      { source: 'CAST pattern · conservation of atoms', params: preset({ setup: 'atoms', volts: 12, conc: 0.5 }),
-        q: 'The supply drives 0.117 A for 10 minutes. Each H₂ needs two electrons (96 485 C a mole of electrons); a mole of wet gas fills 24.6 L. How much hydrogen?',
-        predict: { label: 'Hydrogen', unit: 'mL', tol: 0.03 },
-        measure: S => gasVol(current(S.p.volts, S.p.conc) * 600 / (2 * FAR), S.p.T),
-        working: '0.117 × 600 = 70.4 C; ÷ (2 × 96 485) = 0.365 mmol; × 24.6 L/mol ≈ <b>9.0 mL</b> — and half as much oxygen.' },
-      { source: 'CAST pattern · the size of a molecule', params: preset({ setup: 'scale', oil: 'oleic', ldil: 3, drops: 1, dpm: 50 }),
-        q: 'One drop (1/50 mL) of 1 part oleic acid in 1000 of ethanol makes a film 15 cm across. How thick is the film, in nanometres?',
-        predict: { label: 'Thickness', unit: 'nm', tol: 0.05 },
-        measure: S => { const f = film(S.p); return f.V / (Math.PI * f.d * f.d / 4) * 1e9; },
-        working: 'Oil: 0.02 mL ÷ 1000 = 2 × 10⁻¹¹ m³. Area: π × 0.075² = 0.0177 m². h = 2 × 10⁻¹¹ ÷ 0.0177 ≈ <b>1.1 nm</b> — one molecule, about eight atoms long.' }
+      { source: 'NGSS MS-PS1-1 · CAST pattern: using a pattern in data', q: 'In normal air the top of a jar pair is half brown after 15.6 minutes. Taking out half the air halves the time. How long will it take with a quarter of the air left?', params: preset({ setup: 'review', air: 2 }), predict: { label: 'time', unit: 'min', tol: 0.03 }, measure: S => M.halfTime(20, AIRS[S.p.air].f) / 60, working: 'Half the air: 15.6 ÷ 2 = 7.8 minutes. Half of that air again: 7.8 ÷ 2 = <b>3.9 minutes</b>. Fewer molecules in the way means fewer knocks.' },
+      { source: 'NGSS MS-PS1-1 · CAST pattern: mass and volume', q: '50 mL of alcohol weighs 39.5 g and 50 mL of water weighs 49.9 g. You seal both in the flask and mix them. The liquid shrinks to 96.5 mL. What does the balance read now?', params: preset({ setup: 'sharper', turns: 10 }), predict: { label: 'balance', unit: 'g', tol: 0.005 }, measure: S => sharpNow(S).mass, working: '39.5 + 49.9 = <b>89.4 g</b>. The volume got smaller, but no molecule left the flask, so the mass is the same.' },
+      { source: 'NGSS MS-PS1-1 · CAST pattern: a model and its limits', q: 'In a heap of glass beads 38 % of the space is gaps. You put 50 mL of fine sand on 50 mL of beads and turn the flask until the sand has filled the gaps. How big is the empty space at the top?', params: preset({ setup: 'sharper', pair: 'beads', turns: 10 }), predict: { label: 'gap', unit: 'mL', tol: 0.03 }, measure: S => sharpNow(S).end, working: '38 % of 50 mL is 0.38 × 50 = <b>19 mL</b> of gaps, and that much sand disappears into them. For alcohol and water this picture is only a comparison: molecules also pull on each other.' },
+      { source: 'NGSS MS-PS1-1 · CAST pattern: planning an investigation', q: 'Grains 2 µm wide hop 4.5 µm in 30 seconds, on average. You want hops twice as long and may change only the width. Try the slider and read the graph. Which width do you need?', params: preset({ setup: 'evidence', wid: 2, auto: 'auto' }), predict: { label: 'width', unit: 'µm', tol: 0.05 }, measure: S => { const w = 2 * M.meanHop_um(20, 2, 0, 30); let a = 0.1, b = 2; for (let k = 0; k < 40; k++) { const m = (a + b) / 2; if (M.meanHop_um(20, m, 0, 30) > w) a = m; else b = m; } return a; }, working: '1 µm grains hop 6.3 µm: not enough. Grains of <b>0.5 µm</b> hop 9.0 µm. That is a quarter of the width, not half.' },
+      { source: 'NGSS MS-PS1-1 · CAST pattern: ratios', q: 'Electricity splits water into two parts hydrogen gas to one part oxygen gas. The two tubes hold 36 mL together, and none is lost in the water. How much of it is hydrogen?', params: preset({ setup: 'atoms', machine: 'electric', volts: 12, salt: 1 }), predict: { label: 'hydrogen', unit: 'mL', tol: 0.02 }, measure: S => 36 * S.V.madeH / (S.V.madeH + S.V.madeO), working: '2 parts + 1 part = 3 equal parts. 36 ÷ 3 = 12 mL is one part, so hydrogen is 2 × 12 = <b>24 mL</b>. Every water molecule gives two hydrogen atoms and one oxygen atom.' },
+      { source: 'NGSS MS-PS1-1 · CAST pattern: designing a test', q: 'One drop makes a patch 15 cm wide. How many drops make a patch 30 cm wide? Try it on the tray.', params: preset({ setup: 'scale', drops: 1, ruler: 'across' }), predict: { label: 'drops', unit: '', tol: 0.02 }, measure: S => { const a = filmFor(S.p, 1), b = n => filmFor(S.p, n).d; let n = 1; while (b(n) < 2 * a.d * 0.995) n++; return n; }, working: 'Twice as wide is four times the area, because it is twice as wide <i>and</i> twice as long. The film is always one layer thick, so it needs <b>4 drops</b>.' },
+      { source: 'NGSS MS-PS1-1 · Stretch: measuring a molecule', q: 'Stretch. One drop holds 0.020 cubic millimetres of oil. Its film covers 17,500 square millimetres. Divide to find the thickness, then turn it into nanometres (1 mm = 1,000,000 nm).', params: preset({ setup: 'scale', drops: 1, ruler: 'across' }), predict: { label: 'thickness', unit: 'nm', tol: 0.05 }, measure: S => S.film.thick * 1e9, working: '0.020 ÷ 17,500 = 0.00000114 mm. Times 1,000,000 gives <b>1.1 nm</b>: about eight atoms deep.' },
+      { source: 'NGSS MS-PS1-1 · CAST pattern: reasoning about scale', q: 'A 28 cm strip of gold is one atom long after 30 cuts. A second strip is 8 times as long. How many more cuts does it need?', params: preset({ setup: 'cut' }), predict: { label: 'extra cuts', unit: '', tol: 0.02 }, measure: S => M.lastCut(8 * 0.28, S.p.metal, 0.5) - M.lastCut(0.28, S.p.metal, 0.5), working: '8 = 2 × 2 × 2, and each cut halves the strip. So <b>3 more cuts</b> bring it down to 28 cm, and from there it is the same.' },
+      { source: 'NGSS MS-PS1-1 · CAST pattern: reading an instrument', q: 'A hair is 0.07 mm wide. Use the knife or the slider. After which cut is the 28 cm strip shorter than a hair is wide?', params: preset({ setup: 'cut', cuts: 5 }), predict: { label: 'cut', unit: '', tol: 0.02 }, measure: S => M.cutBelow(0.28, 7e-5), working: 'After cut 11 it is 0.14 mm, two hairs. After cut <b>12</b> it is 0.068 mm, just shorter than one hair is wide.' }
     ],
-
     walkthrough: [
-      { title: 'Nobody stirs it', ask: 'A permanganate crystal sits on the bottom of still water. Will the colour spread if nobody touches it?', reveal: 'Yes — slowly. The water’s molecules are always moving and knock the ink’s ions about; the colour wanders outward by itself. Warm the water to 80 °C and it spreads 3.4 times faster.', params: preset({ what: 'ink', T: 20, lapse: 60 }) },
-      { title: 'Fast particles, slow colour', ask: 'Bromine molecules fly at 200 m/s. Why does the brown take a quarter of an hour to climb 30 cm?', reveal: 'Each one hits an air molecule every 60 nanometres and goes off in a new direction. Pump the air out and the jar fills in about a millisecond.', params: preset({ what: 'bromine', lp: 0, lapse: 60 }) },
-      { title: '50 + 50', ask: 'Pour 50 mL of ethanol into 50 mL of water and stir. Will there be 100 mL? Will the mass change?', reveal: 'There are 96.5 mL — and exactly the same mass. Nothing escaped; the particles packed closer. Water poured into water gives exactly 100 mL.', params: preset({ setup: 'sharper', pair: 'ethanol', stir: true }) },
-      { title: 'Seeing the kicks', ask: 'A grain of gamboge is a million times heavier than a water molecule. Why does it jiggle?', reveal: 'Billions of molecules hit it every second, never exactly evenly. Perrin measured the jiggle and worked out how many molecules there are in a mole: about 6 × 10²³. Smaller grains, warmer water: more jiggle, the same number.', params: preset({ setup: 'evidence', pexp: 'track', lapse: 30 }) },
-      { title: 'A particle that comes apart', ask: 'Boil water: what is the steam made of? Pass a current: what comes off?', reveal: 'Steam is water’s own molecules, farther apart. Electrolysis gives hydrogen and oxygen, 2 : 1 by volume — two new substances. The particle of water is made of smaller particles: atoms.', params: preset({ setup: 'atoms', lapse: 60 }) },
-      { title: 'A ruler for molecules', ask: 'One drop of dilute oleic acid spreads to a disc 15 cm wide. How can that tell you the size of a molecule?', reveal: 'The film stops spreading when it is one molecule thick. Thickness = volume ÷ area = about 1.1 nm. A molecule is about a millionth of a millimetre; an atom ten times smaller.', params: preset({ setup: 'scale', zoom: 'molecules' }) }
+      { title: 'Four ideas about particles', ask: 'The brown gas climbs in both pairs, faster where there is less air. Which ideas about particles does this show?', reveal: '<b>Particles are tiny</b> (you never see one), they <b>never stop moving</b> (nobody stirs), and there is <b>empty space</b> between them (the bromine finds a way through). Warm pair B and the fourth appears: <b>warmer means faster</b>.', params: preset({ setup: 'review', air: 2, plate: 'out' }) },
+      { title: 'The journey without air', ask: 'Pair B now has almost no air, and the film is slowed 2,000 times. How will the brown move?', reveal: '<b>It rushes up in a few thousandths of a second</b>, swings back a little and is even. In pair A nothing seems to have happened yet. So the air was never the carrier: it was the crowd in the way.', params: preset({ setup: 'review', air: 6, film: 'slow', plate: 'out' }) },
+      { title: 'Water on water', ask: 'This flask holds blue water with clear water on top. After ten turns, will there be a gap?', reveal: '<b>No gap.</b> One kind of molecule, so nothing new has to fit together. The gap needs two <i>different</i> kinds. That is why chemistry needs more than a picture of identical dots.', params: preset({ setup: 'sharper', pair: 'water', turns: 10 }) },
+      { title: 'A current, or not?', ask: 'Forty grains lie side by side. If a current of water carried them, what would you see?', reveal: '<b>They would all go the same way.</b> They do not: neighbours hop left and right, up and down. Each grain is pushed by its own crowd of water molecules.', params: preset({ setup: 'evidence', auto: 'auto' }) },
+      { title: 'Which molecules are different?', ask: 'Ice, liquid water and the gas in this tube: in which of them are the molecules different?', reveal: '<b>In none.</b> It is the same molecule each time. Only the distance between the molecules and their motion change. To get a different substance you must take the molecule itself apart.', params: preset({ setup: 'atoms', tube: 'cold' }) },
+      { title: 'Thicker or wider?', ask: 'Now four drops fall instead of one. Will the film be thicker, or wider?', reveal: '<b>Wider.</b> The patch grows to 30 cm, and the thickness stays about 1 nanometre. The oil always stops at one layer.', params: preset({ setup: 'scale', drops: 4 }) },
+      { title: 'A third of the way', ask: 'After 10 cuts the strip is as short as a grain of sand is wide. Are you nearly at one atom, or not?', reveal: '<b>Only a third of the way.</b> Twenty more halvings to go: past a hair, a blood cell, a bacterium, a virus and the thread of DNA.', params: preset({ setup: 'cut', cuts: 10 }) }
     ],
-
     quiz: [
-      { q: 'Permanganate spreads through still water faster when the water is hot because', options: ['the particles move faster', 'hot water is less dense', 'the colour gets lighter', 'heat pushes it'], answer: 0, explain: 'Particles of the water and the ink move faster and the water is runnier: D grows with T/η.' },
-      { q: 'Bromine fills an evacuated jar almost instantly but takes minutes in air because', options: ['air molecules keep knocking it back', 'air is heavier than bromine', 'bromine is slower in air', 'the vacuum pulls it'], answer: 0, explain: 'Its speed is the same; in air its path is a random zigzag of tiny steps.' },
-      { q: '50 mL of ethanol + 50 mL of water make about 96 mL. The mass of the mixture is', options: ['the sum of the two masses', 'less, as volume was lost', 'more, as it is denser', 'impossible to know'], answer: 0, explain: 'Mass is conserved; the particles pack closer, so the volume shrinks.' },
-      { q: 'Brownian motion of a grain in water is evidence that', options: ['water is made of moving particles', 'the grain is alive', 'light pushes the grain', 'the water is warm'], answer: 0, explain: 'Uneven molecular kicks — Perrin used them to count molecules.' },
-      { q: 'Electrolysis of water gives hydrogen and oxygen in a 2 : 1 volume ratio. This shows that', options: ['a water molecule is made of atoms of two elements', 'water is a mixture of two gases', 'boiling breaks water apart', 'water is an element'], answer: 0, explain: 'Boiling keeps the molecule; electrolysis breaks it into its atoms, H₂O.' },
-      { q: 'An oil film is 1 nm thick. Roughly how many atoms is that?', options: ['about 10', 'about 1000', 'about a million', 'less than one'], answer: 0, explain: 'Atoms are about 0.1–0.2 nm across: an oleic acid molecule is about 8 carbon atoms tall.' }
+      { q: 'Bromine molecules fly at about 200 metres a second. Why does the brown need a quarter of an hour to climb 30 cm of air?', options: ['Bromine is too heavy to rise', 'Air molecules keep knocking the bromine off course', 'The air has to carry it up', 'The molecules slow down and stop'], answer: 1, why: 'They stay fast, but each one is knocked aside billions of times a second, so it wanders. With the air pumped out the brown is at the top in a blink.' },
+      { q: '50 mL of alcohol and 50 mL of water give 96.5 mL. What happened to the other 3.5 mL?', options: ['It evaporated', 'Some molecules were destroyed', 'Nothing left: the molecules sit closer together', 'It turned into air'], answer: 2, why: 'The flask is sealed and the balance does not change. The same molecules fill less room.' },
+      { q: 'Stone dust dances in still water just as pollen specks do. This shows that…', options: ['stone dust is alive', 'the water is flowing', 'something in the water itself keeps pushing the grains', 'the microscope is shaking'], answer: 2, why: 'Stone is not alive and neighbours move different ways. Moving water molecules push the grains unevenly.' },
+      { q: 'What is inside the big bubbles in boiling water?', options: ['Air', 'Hydrogen and oxygen', 'Nothing', 'Water, as a gas'], answer: 3, why: 'Cool the gas and it turns back into liquid water. The molecules were whole all the time.' },
+      { q: 'Electricity makes 20 mL of hydrogen from water. About how much oxygen comes with it?', options: ['5 mL', '10 mL', '20 mL', '40 mL'], answer: 1, why: 'Two to one: each water molecule has two hydrogen atoms for one oxygen atom.' },
+      { q: 'You put a second drop of oil on the tray. The film becomes…', options: ['twice as thick', 'larger, and just as thick', 'thinner', 'no different'], answer: 1, why: 'The oil spreads until it is one layer of molecules deep. More oil covers more water.' },
+      { q: 'About how many times can you halve a 28 cm strip of gold before one atom is left?', options: ['30', '1,000', '1,000,000', 'There is no end'], answer: 0, why: 'Every cut halves what is left. Thirty halvings make it a billion times shorter, and that is one gold atom.' }
     ],
-
-    notes: '<p><b>The particle model.</b> All matter is made of particles too small to see, always moving (faster when hotter), with spaces between them, attracting each other. Diffusion is the evidence you can watch: no one stirs, and the colour still spreads.</p>' +
-      '<p><b>A sharper picture.</b> A model of identical, featureless particles cannot explain 50 + 50 = 96.5. Chemists need particles of different kinds — atoms — joined into molecules with sizes and shapes.</p>' +
-      '<p><b>Evidence.</b> Perrin (1908–09, Nobel Prize 1926) measured grains jiggling and settling and found N_A ≈ 6 × 10²³ both ways; after him, no scientist doubted atoms. Electrolysis (Nicholson and Carlisle, 1800) showed water’s particle has parts. Rayleigh (1890) and Pockels measured the thickness of an oil film: a molecule.</p>' +
-      '<p><b>Scale.</b> Atoms are about 0.1–0.3 nm across: three hundred thousand of them span a hair. The nucleus is 100 000 times smaller still.</p>' +
-      '<div class="pyq"><em>Misconception to catch</em>“The particles of a substance have its properties — copper particles are orange, water particles are wet, ice particles are cold.” Particles are not small pieces of the stuff; colour, wetness and temperature are what very many of them do together. And: “diffusion happens because the ink is pushed” — nothing pushes; it wanders.</div>'
+    notes: '<b>Where this shows up.</b><ul><li><b>Smells</b> cross a room mostly on moving air. In perfectly still air they would take hours.</li><li><b>Robert Brown (1827)</b> tested specks from pollen, then soot and dust ground from the Sphinx. All of them danced. Jean Perrin measured the dance in 1908 and settled the argument about atoms.</li><li><b>Benjamin Franklin (1774)</b> calmed half an acre of pond with a teaspoon of oil. Agnes Pockles measured such films in a kitchen tray in 1891.</li><li><b>Gold leaf</b> is beaten to about a tenth of a thousandth of a millimetre, only a few hundred atoms thick.</li></ul>' +
+      '<b>Safety.</b> Bromine is poisonous. Never use it outside a fume cupboard. Hydrogen explodes: only a teacher tests it, in small amounts.<br>' +
+      '<b>What the lab leaves out.</b> The time for the brown to climb is known to about 13 %. Molecules are drawn as coloured balls; atoms have no colour of their own. In the golden grain’s cube only one water molecule in a thousand is drawn. When electricity splits water, charged pieces swim between the two metal strips; the lab shows only what goes in and what comes out. Nobody can cut metal finer than a blade’s edge, so after about nine cuts the knife is a thought. After about 22 cuts the strip is shorter than the leaf is thick; only its length is followed.' +
+      '<div class="pyq"><em>Misconception to catch</em> “Heavy gases stay down”, “bubbles in boiling water are air”, “you can cut matter for ever.” Particles move by themselves; boiling leaves molecules whole; and after about thirty halvings one atom is left, which cannot be cut and still be gold.</div>'
   });
 
   L.models = L.models || {};
-  L.models['g7a-particle-detective'] = { eta, Dink, inkRadius, inkPeak, vbar, Dfuller, Dknudsen, Dbr, freePath, jarStart, jarStep, jarAdvance, jarTop, jarHalfTime, rhoEW, mixOf, mixedAt, TAU_MIX, rhoWater, Dgrain, scaleHeight, perrinTracks, meanSq, avogadroFromTracks, settleCounts, avogadroFromCounts, LEVELS, kappa, pWater, current, gasVol, molarVol, monoThick, oilVol, film, OILS, NA };
+  L.models['g7a-particle-detective'] = Object.assign({}, M, { SETUPS, BASE: () => preset({}), defs: { setup, step } });
 })(window.InsightLab);
