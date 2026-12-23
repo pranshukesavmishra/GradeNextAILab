@@ -1254,22 +1254,23 @@
 
   const PREDICT = {
     formation: { ask: S => 'Bottom water: ' + S.p.ox.toFixed(1) + ' mg/L of oxygen. Water: ' + S.p.temp + ' °C. Mud: ' + S.p.rate.toFixed(2) + ' mm a year. What is in the rock after ' + Math.pow(10, S.p.years).toLocaleString('en') + ' years?',
+      about: S => [S.p.part, S.p.temp, S.p.ox, S.p.rate, S.p.scav, S.p.years, S.p.deep].join(),
       options: [{ v: 'whole', label: 'a whole fish' }, { v: 'bones', label: 'a few scattered bones' }, { v: 'none', label: 'nothing at all' }, { v: 'smear', label: 'the fish, but crushed to a smear' }],
       answer: S => { const G = gates(S.p); return !G.hard || !G.down ? 'none' : !G.covered ? 'bones' : !G.split ? 'smear' : 'whole'; },
       done: S => S.ta > RUN[3] + 2, now: 'Watch the four gates: hard parts, down not up, covered in time, and a rock that splits along a layer.',
-      why: S => { const G = gates(S.p); return G.all ? 'All four gates passed: there were hard parts, it stayed down, the mud covered it in ' + G.coverYears.toFixed(0) + ' years while it held together for about ' + G.holdsYears.toFixed(0) + ', and mud this slow makes a rock that splits along a layer.' : G.failed === 'hard' ? 'There was nothing hard to keep: gate one.' : G.failed === 'down' ? 'Above about 16 °C the gas of decay lifts the body back to the surface, and nothing floating is buried (Elder & Smith 1988).' : G.failed === 'covered' ? 'The mud took ' + (isFinite(G.coverYears) ? G.coverYears.toFixed(0) + ' years' : 'for ever') + ' to cover it and it only held together for about ' + G.holdsYears.toFixed(0) + '.' : 'It was buried, but mud laid down that fast makes a rock that breaks across the fish, not along a layer.'; },
-      about: 'Being common matters far less than where you die.' },
+      why: S => { const G = gates(S.p); return G.all ? 'All four gates passed: there were hard parts, it stayed down, the mud covered it in ' + G.coverYears.toFixed(0) + ' years while it held together for about ' + G.holdsYears.toFixed(0) + ', and mud this slow makes a rock that splits along a layer.' : G.failed === 'hard' ? 'There was nothing hard to keep: gate one.' : G.failed === 'down' ? 'Above about 16 °C the gas of decay lifts the body back to the surface, and nothing floating is buried (Elder & Smith 1988).' : G.failed === 'covered' ? 'The mud took ' + (isFinite(G.coverYears) ? G.coverYears.toFixed(0) + ' years' : 'for ever') + ' to cover it and it only held together for about ' + G.holdsYears.toFixed(0) + '.' : 'It was buried, but mud laid down that fast makes a rock that breaks across the fish, not along a layer.'; }, },
     order: { ask: S => { const i = clamp(Math.round(S.p.layer), 0, NU - 1); return 'You are about to dig the ' + UNITS[i].name + ', ' + ageSay(UNITS[i]) + ' million years old. How many trilobite finds does this layer hold?'; },
+      about: S => [S.p.layer].join(),
       options: [{ v: 'more', label: 'more than in any layer below it' }, { v: 'good', label: 'ten or more, but fewer than in a layer below' }, { v: 'none', label: 'none at all' }],
       answer: S => { const i = clamp(Math.round(S.p.layer), 0, NU - 1), t = UNITS[i].byGroup.t || 0; if (!t) return 'none';
         let below = 0; for (let k = 0; k < i; k++) below = Math.max(below, UNITS[k].byGroup.t || 0);
         return t > below ? 'more' : 'good'; },
       done: S => S.ta > 10, now: 'The tray fills as the hours of work go by.',
       why: S => { const i = clamp(Math.round(S.p.layer), 0, NU - 1), t = UNITS[i].byGroup.t || 0, sp = M2.spanOf('t');
-        return t ? 'The frozen data lists ' + t + ' trilobite finds here. In this cliff trilobites run from the ' + sp.firstUnit + ' up to the ' + sp.lastUnit + ' and no further.' : 'Not one. The last trilobite finds in this cliff are the ' + sp.lastUnit + '\u2019s ' + (UNITS[sp.unitsTo].byGroup.t) + ', and once a kind\u2019s last appearance is passed no amount of digging brings it back \u2014 which is what extinct means.'; },
-      about: 'A find is one database record from one place, not one bone.' },
+        return t ? 'The frozen data lists ' + t + ' trilobite finds here. In this cliff trilobites run from the ' + sp.firstUnit + ' up to the ' + sp.lastUnit + ' and no further.' : 'Not one. The last trilobite finds in this cliff are the ' + sp.lastUnit + '\u2019s ' + (UNITS[sp.unitsTo].byGroup.t) + ', and once a kind\u2019s last appearance is passed no amount of digging brings it back \u2014 which is what extinct means.'; }, },
     transitional: { ask: S => S.p.target === 'search' ? 'You want an animal between a fin and a leg. Your map is set to ' + S.p.age + '-million-year rock, laid down in ' + (ROCKS.find(q => q.v === S.p.rock) || ROCKS[0]).n + ', ' + (S.p.expose === 'exposed' ? 'bare at the surface' : S.p.expose === 'ice' ? 'under ice' : 'buried') + '. Will ' + nOf(S.p.seasons, 'season', 'seasons') + ' find anything?'
         : 'You are holding ' + finOf(S.p.fin).name + ', ' + finOf(S.p.fin).ageMa + ' million years old, with the elbow at ' + S.p.elbow + '° and the wrist at ' + S.p.wrist + '°. Try the push-up. What happens?',
+      about: S => [S.p.target, S.p.fin, S.p.elbow, S.p.wrist, S.p.age, S.p.rock, S.p.expose, S.p.seasons].join(),
       options: S => S.p.target === 'search' ? [{ v: 'yes', label: 'yes, and most likely in the first few' }, { v: 'nokind', label: 'no: this ground holds nothing of the kind' }, { v: 'hidden', label: 'no: the rock is right but hidden' }] : [{ v: 'props', label: 'it props the body clear of the mud' }, { v: 'sags', label: 'the fin bends, but the body stays down' }, { v: 'nojoint', label: 'nothing moves: there is no joint to bend' }],
       answer: S => { if (S.p.target === 'search') { const E = M2.expedition('dig:' + S.p.seed, { ageMa: S.p.age, rock: S.p.rock, exposure: S.p.expose, seasons: S.p.seasons });
           return E.chancePerSeason > 0 ? 'yes' : S.p.expose !== 'exposed' ? 'hidden' : 'nokind'; }
@@ -1277,24 +1278,23 @@
         return U.holds ? 'props' : M2.JOINTS[finOf(S.p.fin).key].wrist[1] === 0 && S.p.wrist === 0 && S.p.elbow === 0 ? 'nojoint' : 'sags'; },
       done: S => S.ta > 6, now: 'Watch the body, not the bones.',
       why: S => S.p.target === 'search' ? 'A fossil can only be found where rock of the right age was laid down in the right place and is now bare at the surface. ' + M2.SEARCH.seasons + ' — four seasons found nothing, and the fifth gave them Tiktaalik.'
-        : M2.pushUp(S.p.fin, { elbow: S.p.elbow, wrist: S.p.wrist }).says + '. Only Tiktaalik\u2019s fin is described as able to take a limb-like stance on the bottom (Shubin, Daeschler & Jenkins 2006); the joint angles here are estimates, and their order is what the papers support.',
-      about: 'None of the three is the ancestor of the next. They are cousins near the line.' },
+        : M2.pushUp(S.p.fin, { elbow: S.p.elbow, wrist: S.p.wrist }).says + '. Only Tiktaalik\u2019s fin is described as able to take a limb-like stance on the bottom (Shubin, Daeschler & Jenkins 2006); the joint angles here are estimates, and their order is what the papers support.', },
     timescale: { ask: S => 'You are holding ' + (M2.trayItem(S.p.spec) || TRAY[0]).name + '. The walk is 538.8 m long, a metre for every million years, with today at your feet. Where does the youngest one ever found belong?',
+      about: S => [S.p.spec].join(),
       options: [{ v: 'last1', label: 'within the last metre' }, { v: 'm1to100', label: 'between 1 and 100 m' }, { v: 'm100to300', label: 'between 100 and 300 m' }, { v: 'past300', label: 'past 300 m' }],
       answer: S => { const t = M2.trayItem(S.p.spec) || TRAY[0]; return t.to < 1 ? 'last1' : t.to < 100 ? 'm1to100' : t.to < 300 ? 'm100to300' : 'past300'; },
       done: S => S.ta > 3, now: 'The band lights where this kind is found in rock.',
       why: S => { const t = M2.trayItem(S.p.spec) || TRAY[0], b = M2.bandFor(S.p.spec);
-        return t.name.charAt(0).toUpperCase() + t.name.slice(1) + ' is found from ' + b.fromM.toFixed(b.fromM < 10 ? 3 : 1) + ' m to ' + b.toM.toFixed(b.toM < 10 ? 3 : 1) + ' m: a band ' + b.widthM.toFixed(b.widthM < 10 ? 3 : 1) + ' m wide. Everything you have heard of is crowded into the last few steps of a walk more than five hundred metres long.'; },
-      about: 'Older does not mean longer-lived: the trilobite\u2019s band is 269 m wide, the human\u2019s is 31 cm.' },
+        return t.name.charAt(0).toUpperCase() + t.name.slice(1) + ' is found from ' + b.fromM.toFixed(b.fromM < 10 ? 3 : 1) + ' m to ' + b.toM.toFixed(b.toM < 10 ? 3 : 1) + ' m: a band ' + b.widthM.toFixed(b.widthM < 10 ? 3 : 1) + ' m wide. Everything you have heard of is crowded into the last few steps of a walk more than five hundred metres long.'; }, },
     analyze: { ask: S => { const D = drawersOf(S.p), d = D[clamp(Math.round(S.p.drawer), 0, D.length - 1)];
         return 'You will count last appearances in the ' + d.name + ' drawer, ' + d.baseMa.toFixed(1) + ' to ' + d.topMa.toFixed(1) + ' million years, for ' + M2.GROUP_SAYS[S.p.group].replace(/^[a-z]/, c => c) + ' with ' + S.p.minFinds + ' or more finds. What share of its kinds are never seen above it?'; },
+      about: S => [S.p.drawer, S.p.group, S.p.minFinds, S.p.perDrawer].join(),
       options: [{ v: 'p5', label: 'about 5 %' }, { v: 'p25', label: 'about 25 %' }, { v: 'p55', label: 'about 55 %' }, { v: 'p95', label: 'about 95 %' }],
       answer: S => { const D = drawersOf(S.p), d = D[clamp(Math.round(S.p.drawer), 0, D.length - 1)], O = [5, 25, 55, 95];
         let best = 0; for (let i = 1; i < 4; i++) if (Math.abs(O[i] - d.percent) < Math.abs(O[best] - d.percent)) best = i; return ['p5', 'p25', 'p55', 'p95'][best]; },
       done: S => S.ta > 4, now: 'The tokens turn as the drawer opens.',
       why: S => { const D = drawersOf(S.p), k = clamp(Math.round(S.p.drawer), 0, D.length - 1), d = D[k], NB = M2.neighbours(d.name, { group: S.p.group, minFinds: S.p.minFinds, perDrawer: S.p.perDrawer }, 2), BG = M2.background({ group: S.p.group, minFinds: S.p.minFinds, perDrawer: S.p.perDrawer });
-        return 'The ' + d.name + ' drawer holds ' + d.present + ' kinds and ' + d.ending + ' of them never appear above it: ' + d.percent + ' %. The drawers next door lose ' + (NB ? NB.neighbourMean.toFixed(1) : '?') + ' %, and an ordinary drawer in this collection loses ' + BG.median + ' %. Counting kinds, not animals \u2014 and a kind counts as gone when no drawer above holds it.'; },
-      about: 'Every drawer loses some kinds. What is rare is so many at once.' }
+        return 'The ' + d.name + ' drawer holds ' + d.present + ' kinds and ' + d.ending + ' of them never appear above it: ' + d.percent + ' %. The drawers next door lose ' + (NB ? NB.neighbourMean.toFixed(1) : '?') + ' %, and an ordinary drawer in this collection loses ' + BG.median + ' %. Counting kinds, not animals \u2014 and a kind counts as gone when no drawer above holds it.'; } }
   };
 
   function readouts0(S) {
