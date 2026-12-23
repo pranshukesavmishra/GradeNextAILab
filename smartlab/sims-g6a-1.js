@@ -1005,6 +1005,7 @@ function putBack(S) {
       if (S.camFor !== p.setup && p.clock === 1 && FAST[p.setup]) p.clock = FAST[p.setup];      // opened by its link, a slow experiment still runs at its own pace
       // each set-up has its own home view; the camera keeps the student's orbit until the set-up changes
       if (!S.cam || S.camFor !== p.setup) { S.cam = Camera({ theta: -1.5708, phi: 0.2, dist: 1.4, target: [0, 0, 0.2], fov: 0.40 }); S.cam.minDist = 0.12; S.cam.maxDist = 8; S.camFor = p.setup; }
+      S._places = null;                                           // a fresh start: labels find their places again, as on opening
       S.die = [0, 1, 2].map(() => ({ Air: 0, Nh3: 0, Nit: 0, no2: 0, Hot: 0, Cold: 0, Food: 0, T: null, gone: '' })); S.off = {}; S.res = null; S.cut = p.setup === 'unplug' && (PLUGS.every(k => !p[k]) || (!!S.cut && p.start === BASE_START_CUT)); S.low = 99; S.pinch = 1; S.night = { use: 0, air: 0, plants: 0, fish: 0, rot: 0 }; S.phiWas = null; S.qWas = p.question; S.b0 = p.bound; S.bMoved = false; S.sunIn = 0; S.net = null; S.tagOut = null; S.pull = null; S.drop = { x: -0.02, z: 0.385 }; S.dragOn = false; S.dragAcc = 0; S.gl = null; S.bvAt = null; S.bv = p.bound; S.zIn = null; S.zWas = null; S.zBeen = {}; S.railY = null;
       S.seed = 20260925;
       S.hist = []; S.vref = [MEDIA.mature, MEDIA.mature];
@@ -1944,7 +1945,7 @@ function putBack(S) {
       const p = s.p, y = s.tank.y, f = s.tank.flux, zw = surfaceZ(s), lit = fastOf(s) > 0.5 ? (p.lamp && p.photo > 0 ? 0.8 * clamp(0.35 + 0.65 * p.lampW / 20, 0, 1.5) : 0) : f.lampW > 0 ? clamp(0.35 + 0.65 * f.lampW / 20, 0, 1.5) : 0, day = dayOf(s), stir = (p.filter ? 0.4 : 0) + (p.pump ? 0.6 : 0);
       bench.wall.material.color.setScalar(0.05 + 0.90 * day); sc.scene.environmentIntensity = 0.22 + 0.38 * day; sc.sun.intensity = 0.55 + 1.85 * day; sc.sun.color.set(day > 0.4 ? '#FFF3E2' : '#9DB8FF');
       tk.set(zw, algaeOf(s), lit, day, stir, s.ta); fl.run(p.filter, y[V1] / Math.max(1e-6, (s.vref || [6])[0]), clamp(y[DC] / 4000, 0, 1), s.ta); fl.open(!!p.cutFilter); ht.heat(p.heater && s.tank.heatOn ? 1 : 0); pm.run(p.pump, s.ta);
-      if (strip) { PLUGS.forEach((k, i) => { const want = s.pull && s.pull.k === k ? s.pull.v : p[k] ? 0 : 1; plugK[i] += (want - plugK[i]) * 0.45; if (Math.abs(want - plugK[i]) < 0.003) plugK[i] = want; strip.plug(i, plugK[i]); });
+      if (strip) { PLUGS.forEach((k, i) => { const want = s.pull && s.pull.k === k ? s.pull.v : p[k] ? 0 : 1; plugK[i] += (want - plugK[i]) * 0.7; if (Math.abs(want - plugK[i]) < 0.01) plugK[i] = want; strip.plug(i, plugK[i]); });
         const t = i => strip.top(i), q = [t(0), t(1), t(2), t(3)], bow = (a, h) => [a[0] + 0.004, a[1] + 0.022, a[2] + h];
         leads[0].set([q[0], bow(q[0], 0.02), [-0.372, -0.212, 0.006], [-0.378, -0.10, 0.02], [-0.345, -0.04, 0.24], [-0.335, 0.0, 0.40], [-0.275, 0.0, 0.420]]);
         leads[1].set([q[1], bow(q[1], 0.02), [q[1][0] + 0.03, -0.215, 0.006], [0.10, -0.196, 0.003], [0.33, -0.19, 0.003], [0.43, -0.13, 0.02], [0.425, 0.01, 0.12], [0.402, 0.02, 0.178]]);
