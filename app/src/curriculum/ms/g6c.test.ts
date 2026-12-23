@@ -191,6 +191,21 @@ describe("6C-2 The Particle Box — the models", () => {
     go("ice", 60); Q.writeMark(S); go("boil", 60); Q.writeMark(S); (["a", "b", "c"] as const).forEach((k) => { go(k, 60); const r = Q.ownScale(S)(Q.redH(S)); expect(Math.abs(r - Q.BATHS[k].T)).toBeLessThan(k === "c" ? 3 : 0.7); });
   });
 
+  it("can say its words on every tab before anything has been set up, as when a tab is opened by its link", () => {
+    const def = (engine.__REG as any[]).find((d) => d.id === "g6c-particle-box"); Q.SETUPS.forEach((o: P) => { const S = { p: { ...def.params, setup: o.value } }; [def.plain, def.eqNote, def.stageHint, Q.PREDICT[o.value as string].answer].forEach((f: (S: unknown) => unknown) => expect(() => f(S)).not.toThrow()); });
+  });
+
+  it("counts a film as a test of one thing only when that thing alone was changed", () => {
+    const f = (o: P) => ({ ...Q.REFB, mean: 1, err: 0.1, ...o }), t = (...L: P[]) => Object.keys(Q.fairTests({ log: { bars: L } })).sort(), say = (...L: P[]) => Q.PLAIN.brownian({ log: { bars: L } }) as string;
+    expect(t(f({ size: 5, Tw: 2, lamp: 20 }))).toEqual([]); expect(say(f({ size: 5, Tw: 2, lamp: 20 }))).toContain("changed 3 things"); expect(say(f({ size: 5, Tw: 2, lamp: 20 }))).not.toContain("water itself");
+    expect(t(f({ slide: "stone" }))).toEqual(["slide"]); expect(t(f({ slide: "stone" }), f({ slide: "stone", lamp: 20 }))).toEqual(["lamp", "slide"]);
+    expect(say(f({ slide: "stone" }), f({ lamp: 20 }))).not.toContain("water itself"); expect(say(f({ slide: "stone" }), f({ lamp: 20 }), f({ year: true }))).toContain("water itself");
+  });
+
+  it("lets the needle rise once for every atom it crosses, and lets the particles in the bulb need a tenth more room", () => {
+    expect([0, 1, 5].map((x) => Q.bump(x))).toEqual([1, 1, 1]); expect(Q.bump(0.5)).toBeCloseTo(Math.sqrt(0.75), 9); near(Q.redTop(100) - 0.35, 1.099 * (Q.redTop(0) - 0.35), 1e-6);
+  });
+
   it("marks every prediction by the same models that draw the result, at both ends of every slider", () => {
     const ans = (setup: string, o: P) => { const S = { p: { ...Q.BASE(), setup, ...o }, log: {} }, E = Q.PREDICT[setup], a = E.answer(S), L = typeof E.options === "function" ? E.options(S) : E.options; expect(L.map((q: P) => q.v)).toContain(a); return a; };
     expect(["water", "gold", "air"].map((mat) => ans("particles", { mat }))).toEqual(["tens", "tens", "tens"]);
