@@ -880,16 +880,16 @@
         reveal: '<b>Only by leaving 20,000 people without water.</b> The model — one stock, one flow — answers at 18:00 in under a millisecond. ' +
           'Then watch the real evening: the taps run dry well before the model said. Something is missing from it.', params: preset({}) },
       { title: '2 · What the model left out',
-        ask: 'Switch on “put the leaking mains into the model”. Why does the prediction move earlier?',
+        ask: 'The leaking mains are now in the model, and its prediction has moved earlier. Why?',
         reveal: '<b>Pipes leak day and night</b> — about an eighth of what the town uses, and at night that is a large share of the flow. ' +
           'With it added the model and the town agree to within minutes. A model is only as good as the flows it contains.', params: preset({ leakModel: true }) },
       { title: '3 · The diagram is the model',
-        ask: 'Close the hole and open only the tap. Predict first: what does the level do, and what does the equation become?',
-        reveal: '<b>It rises at a steady rate</b>: one arrow in, none out, so the stock grows by just what the tap brings. Each valve you click changes the apparatus, the ' +
+        ask: 'The hole is shut and only the tap is open. When the clock starts, what will the level do?',
+        reveal: '<b>It rises at a steady rate</b>: one arrow in, none out, so the stock grows by just what the tap brings. Each valve you tap changes the column, the ' +
           'diagram and the equation together — one real system, and two models of it.', params: preset({ setup: 'diagram', drain: false, h0: 20 }) },
       { title: '4 · Where in balances out',
-        ask: 'Open the hole again with the tap running. Does the level rise forever?',
-        reveal: '<b>No — it settles.</b> The deeper the water, the faster the hole drains, until out equals in. A stock with an ' +
+        ask: 'Now the tap and the hole are both open. When the clock starts, will the level fall until the column is empty?',
+        reveal: '<b>No, it settles.</b> The deeper the water, the faster the hole drains, until out equals in. A stock with an ' +
           'outflow that grows with it always finds a balance.', params: preset({ setup: 'diagram', qin: 1.5, h0: 30 }) },
       { title: '5 · A copy four times smaller',
         ask: 'The copy is a quarter the size in every length. Will it drain four times faster?',
@@ -900,12 +900,12 @@
         reveal: '<b>The narrowing, by a factor of about ten thousand.</b> Leave out evaporation and the answer moves by a thousandth of a percent; ' +
           'leave out the narrowing jet and it is 39 % wrong. A good model keeps what matters for its question.', params: preset({ setup: 'leaves' }) },
       { title: '7 · A model that looks right at first',
-        ask: 'Start with the steady model. For the first few seconds it fits the readings closely. Is it a good model?',
+        ask: 'The steady model says the same amount of water leaves every second. For the first few seconds it will fit the readings closely. Does that make it a good model?',
         reveal: '<b>No.</b> Let the column drain and look at what is left over: it bends in one long curve, which random noise never does. The shape is wrong. ' +
           'Press the square-root key and what is left over scatters like noise.', params: preset({ setup: 'revise', fam: 'const' }) },
       { title: '8 · Test on data it has never seen',
-        ask: 'Open the tap at 2 L/min. Which model predicts where the new run settles?',
-        reveal: '<b>Only the square-root model</b>, fitted with the tap off, predicts the level with the tap on. A model earns trust by ' +
+        ask: 'The square-root model learned from a run with the tap shut. This new run has the tap open at 2 L/min. Will the model still say where the water settles?',
+        reveal: '<b>Yes.</b> Press the other two keys and see them miss. A model earns trust by ' +
           'predicting a run it was not fitted to.', params: preset({ setup: 'revise', fam: 'sqrt', validate: true, qv: 2 }) }
     ],
 
