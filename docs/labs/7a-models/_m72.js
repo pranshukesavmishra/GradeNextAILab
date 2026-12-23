@@ -307,6 +307,7 @@
   const identify = nms => ['hydrogen', 'helium', 'neon', 'mercury'].filter(g => LINES[g].filter(l => l[0] >= 400 && l[0] <= 700).every(l => nms.some(x => Math.abs(x - l[0]) < 0.5)));
   /* colour of one wavelength on a screen: CIE 1931 observer, fit of Wyman, Sloan & Shirley (2013), to sRGB, clipped, brightest channel 1 */
   function rgbOf(nm) {
+    if (nm > 645) return [Math.max(0.35, 1 - (nm - 645) / 130), 0, 0];                       // the fit turns back to orange there; the eye sees red, only fainter
     const g = (m, a, b) => { const t = (nm - m) * (nm < m ? a : b); return Math.exp(-t * t / 2); };
     const X = 1.056 * g(599.8, 0.0264, 0.0323) + 0.362 * g(442.0, 0.0624, 0.0374) - 0.065 * g(501.1, 0.0490, 0.0382), Y = 0.821 * g(568.8, 0.0213, 0.0247) + 0.286 * g(530.9, 0.0613, 0.0322), Z = 1.217 * g(437.0, 0.0845, 0.0278) + 0.681 * g(459.0, 0.0385, 0.0725);
     let c = [3.2406 * X - 1.5372 * Y - 0.4986 * Z, -0.9689 * X + 1.8758 * Y + 0.0415 * Z, 0.0557 * X - 0.2040 * Y + 1.0570 * Z].map(v => Math.max(0, v)); const m = Math.max(...c) || 1; return c.map(v => Math.pow(v / m, 1 / 2.2));
