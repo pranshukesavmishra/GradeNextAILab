@@ -111,15 +111,16 @@
      lamp — alpha follows the Fresnel term and the highlight instead of being one number */
   function clear(o) {
     const m = new T.MeshPhysicalMaterial(Object.assign({ roughness: 0.04, metalness: 0, transparent: true, depthWrite: false, side: T.DoubleSide, envMapIntensity: 1.25 }, o));
-    const rimK = o.userData && o.userData.rim != null ? o.userData.rim : 0.5;
+    const rim = { value: o.userData && o.userData.rim != null ? o.userData.rim : 0.5 };      // a uniform: every glass and liquid shares one program, whatever its rim
     m.onBeforeCompile = sh => {
-      sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', `
+      sh.uniforms.gl3Rim = rim;
+      sh.fragmentShader = 'uniform float gl3Rim;\n' + sh.fragmentShader.replace('#include <opaque_fragment>', `
         float gl3F = pow(1.0 - abs(dot(normalize(normal), normalize(vViewPosition))), 2.6);
         float gl3S = max(totalSpecular.r, max(totalSpecular.g, totalSpecular.b));
-        diffuseColor.a = clamp(diffuseColor.a + gl3F * ${rimK.toFixed(2)} + min(gl3S, 1.0) * 0.75, 0.0, 1.0);
+        diffuseColor.a = clamp(diffuseColor.a + gl3F * gl3Rim + min(gl3S, 1.0) * 0.75, 0.0, 1.0);
         #include <opaque_fragment>`);
     };
-    m.customProgramCacheKey = () => 'gl3clear' + rimK.toFixed(2);
+    m.customProgramCacheKey = () => 'gl3clear';
     return m;
   }
   const MATS = {
@@ -503,7 +504,8 @@
         if (taken.some(t => hit(pad, t)) || kept.some(t => hit(pad, t)) || L.some(z => z !== a && hit(pad, z.dot))) return null;
         { const tx = clamp(a.q.x, b.x + 6, b.x + w - 6), ty = clamp(a.q.y, b.y, b.y + h), inn = (t, x, y) => x > t.x && x < t.x + t.w && y > t.y && y < t.y + t.h; let cross = false; for (let i = 1; i < 12 && !cross; i++) { const x = a.q.x + (tx - a.q.x) * i / 12, y = a.q.y + (ty - a.q.y) * i / 12; cross = kept.some(t => inn(t, x, y) && !inn(t, a.q.x, a.q.y)) || out.some(o2 => inn(o2[1], x, y)); } if (cross) return null; }   // its pointer may not cross an instrument or a label
         return b; };
-      const mem = S._places = S._places || {}, id = [(S.p && S.p.setup) || '', Math.round(r.w), list.indexOf(a.l), String(a.l.text).replace(/[\d.,]+/g, '#')].join('|'), now = performance.now(), had = mem[id] && now - mem[id].seen < 600 ? mem[id] : null;
+      if (!S._places || S.t < S._placesT || S._placesCam !== S.cam) S._places = {}; S._placesT = S.t; S._placesCam = S.cam;      // a new run remembers nothing of the last one
+      const mem = S._places, id = [(S.p && S.p.setup) || '', Math.round(r.w), list.indexOf(a.l), String(a.l.text).replace(/[\d.,]+/g, '#')].join('|'), now = performance.now(), had = mem[id] && now - mem[id].seen < 600 ? mem[id] : null;
       let best = null, m = null;
       search: for (const k of [0, 1]) for (const d of [22, 38, 58, 84, 115, 150]) for (const da of [0, 0.5, -0.5, 1, -1, 1.6, -1.6, 2.3, -2.3, Math.PI]) { best = place(k ? [] : soft, d, da); if (best) { m = { k, d, da }; break search; } }
       if (best && had && had.k === m.k && (had.d !== m.d || had.da !== m.da)) { const b = place(had.k ? [] : soft, had.d, had.da), since = had.since || now; if (b && now - since < 2500) { best = b; m = { k: had.k, d: had.d, da: had.da, since }; } }

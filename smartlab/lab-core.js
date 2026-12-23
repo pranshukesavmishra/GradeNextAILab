@@ -1032,7 +1032,10 @@ window.InsightLab = (function () {
       if (R.wtShown) body.appendChild(el('div', 'wt-reveal', st.reveal));
       else {
         if (R.wtHeld) body.appendChild(el('p', 'wt-held', 'The lab is waiting for your answer. It runs when you reveal ours, or when you press Play.'));
-        body.appendChild(miniBtn('Reveal answer', () => { R.wtBegun = true; R.wtShown = true; if (R.wtHeld) { R.wtHeld = false; showPlaying(true); } renderWalkthrough(); }, 'wide'));
+        // the first step is open before it is begun: if its settings are not on the stage, it says so
+        if (!R.wtBegun && R.S && Object.keys(st.params || {}).some(k => R.S.p[k] !== st.params[k])) body.appendChild(miniBtn('Start at this step', () => goStep(i), 'wide primary'));
+        // an answer revealed before the step was begun takes the stage over first, unless the student has already been trying it out
+        body.appendChild(miniBtn('Reveal answer', () => { if (!R.wtBegun && (!st.live || R.ask && R.ask.state === 'ask')) goStep(i); R.wtBegun = true; R.wtShown = true; if (R.wtHeld) { R.wtHeld = false; showPlaying(true); } renderWalkthrough(); }, 'wide'));
       }
     }
     host.appendChild(body);

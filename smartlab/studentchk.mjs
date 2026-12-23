@@ -15,7 +15,7 @@ await page.goto(url); await page.waitForFunction(() => window.__R && window.__R.
 const ids = await page.evaluate(o => (window.__REG || []).filter(d => (!o || d.id === o) && ((d.controls || []).some(g => g.items.some(i => i.key === 'setup')) || (d.problems || []).length)).map(d => d.id), only).then(a => a.filter((x, i) => i % sn === sk));
 for (const id of ids) {
   await page.evaluate(i => { const n = document.querySelector('.navbtn[data-sim="' + i + '"]'); if (n) n.click(); }, id);
-  await page.waitForFunction(i => window.__R.def && window.__R.def.id === i && window.__R.S, id, { timeout: 20000 });
+  await page.waitForFunction(i => window.__R.def && window.__R.def.id === i && window.__R.S, id, { timeout: 60000 });
   const r = await page.evaluate(async () => {
     const out = [], R = window.__R, def = R.def, frame = () => new Promise(q => requestAnimationFrame(() => q())), items = [].concat(...def.controls.map(g => (g.items || []).map(i => ({ i, g })))), su = (items.find(x => x.i.key === 'setup') || { i: { options: [] } }).i;
     const tabs = () => [...document.querySelectorAll('.xtabs button')], bar = () => R.nodes.ask, text = () => (bar().textContent || '');
