@@ -1569,7 +1569,7 @@
     G.labels(g, S, L2); G.handle(g, S, [-CL.w * .28, i * CL.step - CL.d / 2 - .004, zOf(i) + hOf(b) + .012], 'layer');
     K0.header(g, S.ta < 1.2 ? (nar ? b.name + ': ' + ageSay(b) + ' million years old' : 'The hammer goes to the ' + b.name + ', ' + ageSay(b) + ' million years old') : nk ? p.hours + (nar ? ' h in the ' : ' hours in the ') + b.name + ': ' + nk + (nk === 1 ? ' kind' : ' kinds') + ' — ' + kk.slice(0, nar ? 2 : 3).map(k => KN[k] + ' ' + GN[k]).join(', ') : nar ? p.hours + ' h in the ' + b.name + ': the tray is empty' : p.hours + ' hours in the ' + b.name + ' and the tray is empty — nothing found is not the same as nothing there',
       nar ? 'a find is one database record · ' + NU + ' units in their real order'
-      : NU + ' rock units in their real order · thicknesses drawn to a scale that keeps thin beds visible · a find is one database record, not one bone');
+      : NU + ' rock units in their real order · thicknesses drawn to a scale that keeps thin beds visible · a find is one database record · how fast a dig turns them up is an estimate');
   }
 
   /* ============================================================
@@ -1697,7 +1697,7 @@
             x.textBaseline = 'middle'; x.fillStyle = '#AFC0DC'; x.font = '600 ' + H * (tall ? .46 : .30) + 'px ' + A.SANS; x.textAlign = 'center';
             for (let m = Math.ceil(lo / step) * step; m <= hi + .001; m += step) { if (m > WALK.metres) break; x.fillRect(ux(m) - 1, 0, 2, H * .22); if (!tall || m % 60 === 0) x.fillText(m + ' m', clamp(ux(m), W * .04, W * .96), H * .50); }
             if (p2.marks !== 'periods') { x.fillStyle = '#E8DCC4'; x.font = '700 ' + H * (tall ? .42 : .26) + 'px ' + A.SANS;
-              M2.FIRST_APPEARANCES.forEach((q, i) => { if (q.ma >= hi || q.ma <= lo) return; const u = ux(q.ma); x.fillRect(u - 1, H * .60, 2, H * .16); x.textAlign = i % 2 ? 'left' : 'right'; x.fillText(q.name, u + (i % 2 ? 4 : -4), H * (tall ? .82 : (i % 2 ? .70 : .90))); }); }
+              M2.FIRST_APPEARANCES.forEach((q, i) => { if (q.ma >= hi || q.ma <= lo) return; const u = ux(q.ma); x.fillRect(u - 1, H * .60, 2, H * .16); x.textAlign = i % 2 ? 'left' : 'right'; x.fillText(q.name + (q.caveat ? ' *' : ''), u + (i % 2 ? 4 : -4), H * (tall ? .82 : (i % 2 ? .70 : .90))); }); }
           }); });
         const C = p2.lensAt, half = 5;                                       // the lens: ten metres of the walk across the whole stage
         lface.paint(p2.lens + C + p2.spec + (see ? 1 : 0), (x, W, H) => {
@@ -1837,9 +1837,9 @@
   };
   const EQN = {
     formation: '18 m of mud at 0.18 mm a year is 100,000 years — and the gauge counts the pale and dark layers to check it.',
-    order: '515.3 − 251.9 = 263.4 million years of trilobites in this cliff, which is their last appearance here, not on Earth.',
+    order: M2.TRILOBITE_SPAN.say,
     transitional: '20 ÷ 538.8 = 3.7 %: the whole step from a fin with rays to a leg with eight digits takes under four per cent of the record.',
-    timescale: '1 m = 1 million years, so 0.315 m of walk is the whole of Homo sapiens.',
+    timescale: '1 m = 1 million years, so 0.315 m of walk is the whole of Homo sapiens. A first appearance marked * is argued over: ' + M2.FIRST_APPEARANCES.filter(q => q.caveat).map(q => q.name + ' — ' + q.caveat).join('; ') + '.',
     analyze: '558 ÷ 1,001 = 55.7 % at the end of the Permian; the drawers next door lose about a fifth of that.'
   };
   const NOTES2 = 'Every count comes from one frozen copy of the Paleobiology Database (' + M2.pulledOn + '), with Macrostrat for the rock units and the named papers for the dated ages. A find is one database record — one kind reported from one place — not one bone. The 18 rock units are real and in their real order but are not all at one place: the Grand Canyon\u2019s stack is drawn below the Grand Staircase\u2019s, as geologists do, and thin beds are drawn thicker so they can be reached. The decay and burial figures in the first set-up, the finds-an-hour rate in the cliff, the bone lengths and joint ranges of the three fins and the chance a field season finds something are estimates, and the stage says so wherever they are used.';
@@ -1864,12 +1864,12 @@
       answer: S => { const G = gates(S.p); return !G.hard || !G.down ? 'none' : !G.covered ? 'bones' : !G.split ? 'smear' : 'whole'; },
       done: S => S.ta > RUN[3] + 2, now: 'Watch the four gates: hard parts, down not up, covered in time, and a rock that splits along a layer.',
       why: S => { const G = gates(S.p); return G.all ? 'All four gates passed: there were hard parts, it stayed down, the mud covered it in ' + G.coverYears.toFixed(0) + ' years while it held together for about ' + G.holdsYears.toFixed(0) + ', and mud this slow makes a rock that splits along a layer.' : G.failed === 'hard' ? 'There was nothing hard to keep: gate one.' : G.failed === 'down' ? 'Above about 16 °C the gas of decay lifts the body back to the surface, and nothing floating is buried (Elder & Smith 1988).' : G.failed === 'covered' ? 'The mud took ' + (isFinite(G.coverYears) ? G.coverYears.toFixed(0) + ' years' : 'for ever') + ' to cover it and it only held together for about ' + G.holdsYears.toFixed(0) + '.' : 'It was buried, but mud laid down that fast makes a rock that breaks across the fish, not along a layer.'; }, },
-    order: { ask: S => { const i = clamp(Math.round(S.p.layer), 0, NU - 1); return 'You are about to dig the ' + UNITS[i].name + ', ' + ageSay(UNITS[i]) + ' million years old. How many trilobite finds does this layer hold?'; },
+    order: { ask: S => { const i = clamp(Math.round(S.p.layer), 0, NU - 1); return 'You are about to dig the ' + UNITS[i].name + ', ' + ageSay(UNITS[i]) + ' million years old. In this cliff trilobites run from the Bright Angel up to the Kaibab. Will this layer hold any?'; },
       about: S => [S.p.layer].join(),
-      options: [{ v: 'more', label: 'more than in any layer below it' }, { v: 'good', label: 'ten or more, but fewer than in a layer below' }, { v: 'none', label: 'none at all' }],
-      answer: S => { const i = clamp(Math.round(S.p.layer), 0, NU - 1), t = UNITS[i].byGroup.t || 0; if (!t) return 'none';
-        let below = 0; for (let k = 0; k < i; k++) below = Math.max(below, UNITS[k].byGroup.t || 0);
-        return t > below ? 'more' : 'good'; },
+      options: [{ v: 'some', label: 'yes, some' }, { v: 'above', label: 'none: this layer is above their last' }, { v: 'below', label: 'none: this layer is below their first' }],
+      answer: S => { const i = clamp(Math.round(S.p.layer), 0, NU - 1), sp = M2.spanOf('t');
+        if (i < sp.unitsFrom) return 'below'; if (i > sp.unitsTo) return 'above';
+        return (UNITS[i].byGroup.t || 0) ? 'some' : i <= (sp.unitsFrom + sp.unitsTo) / 2 ? 'below' : 'above'; },
       done: S => S.ta > 10, now: 'The tray fills as the hours of work go by.',
       why: S => { const i = clamp(Math.round(S.p.layer), 0, NU - 1), t = UNITS[i].byGroup.t || 0, sp = M2.spanOf('t');
         return t ? 'The frozen data lists ' + t + ' trilobite finds here. In this cliff trilobites run from the ' + sp.firstUnit + ' up to the ' + sp.lastUnit + ' and no further.' : 'Not one. The last trilobite finds in this cliff are the ' + sp.lastUnit + '\u2019s ' + (UNITS[sp.unitsTo].byGroup.t) + ', and once a kind\u2019s last appearance is passed no amount of digging brings it back \u2014 which is what extinct means.'; }, },
@@ -1884,22 +1884,24 @@
       done: S => S.ta > 6, now: 'Watch the body, not the bones.',
       why: S => S.p.target === 'search' ? 'A fossil can only be found where rock of the right age was laid down in the right place and is now bare at the surface. ' + M2.SEARCH.seasons + ' — four seasons found nothing, and the fifth gave them Tiktaalik.'
         : M2.pushUp(S.p.fin, { elbow: S.p.elbow, wrist: S.p.wrist }).says + '. Only Tiktaalik\u2019s fin is described as able to take a limb-like stance on the bottom (Shubin, Daeschler & Jenkins 2006); the joint angles here are estimates, and their order is what the papers support.', },
-    timescale: { ask: S => 'You are holding ' + (M2.trayItem(S.p.spec) || TRAY[0]).name + '. The walk is 538.8 m long, a metre for every million years, with today at your feet. Where does the youngest one ever found belong?',
+    timescale: { ask: S => 'You are holding ' + (M2.trayItem(S.p.spec) || TRAY[0]).name + '. The walk is 538.8 m long, a metre for every million years, with today at your feet. Where will the band this kind is found in light up?',
       about: S => [S.p.spec].join(),
-      options: [{ v: 'last1', label: 'within the last metre' }, { v: 'm1to100', label: 'between 1 and 100 m' }, { v: 'm100to300', label: 'between 100 and 300 m' }, { v: 'past300', label: 'past 300 m' }],
-      answer: S => { const t = M2.trayItem(S.p.spec) || TRAY[0]; return t.to < 1 ? 'last1' : t.to < 100 ? 'm1to100' : t.to < 300 ? 'm100to300' : 'past300'; },
+      options: [{ v: 'last1', label: 'within the last metre' }, { v: 'm1to100', label: 'between 1 and 100 m' }, { v: 'm100to300', label: 'between 100 and 300 m' }, { v: 'past300', label: 'past 300 m' }],   // the band's middle decides, which is what the flag is marked against
+      answer: S => { const b = M2.bandFor(S.p.spec), m = (b.fromM + b.toM) / 2; return m < 1 ? 'last1' : m < 100 ? 'm1to100' : m < 300 ? 'm100to300' : 'past300'; },
       done: S => S.ta > 3, now: 'The band lights where this kind is found in rock.',
       why: S => { const t = M2.trayItem(S.p.spec) || TRAY[0], b = M2.bandFor(S.p.spec);
         return t.name.charAt(0).toUpperCase() + t.name.slice(1) + ' is found from ' + b.fromM.toFixed(b.fromM < 10 ? 3 : 1) + ' m to ' + b.toM.toFixed(b.toM < 10 ? 3 : 1) + ' m: a band ' + b.widthM.toFixed(b.widthM < 10 ? 3 : 1) + ' m wide. Everything you have heard of is crowded into the last few steps of a walk more than five hundred metres long.'; }, },
     analyze: { ask: S => { const D = drawersOf(S.p), d = D[clamp(Math.round(S.p.drawer), 0, D.length - 1)];
         return 'You will count last appearances in the ' + d.name + ' drawer, ' + d.baseMa.toFixed(1) + ' to ' + d.topMa.toFixed(1) + ' million years, for ' + M2.GROUP_SAYS[S.p.group].replace(/^[a-z]/, c => c) + ' with ' + S.p.minFinds + ' or more finds. What share of its kinds are never seen above it?'; },
       about: S => [S.p.drawer, S.p.group, S.p.minFinds, S.p.perDrawer].join(),
-      options: [{ v: 'p5', label: 'about 5 %' }, { v: 'p25', label: 'about 25 %' }, { v: 'p55', label: 'about 55 %' }, { v: 'p95', label: 'about 95 %' }],
-      answer: S => { const D = drawersOf(S.p), d = D[clamp(Math.round(S.p.drawer), 0, D.length - 1)], O = [5, 25, 55, 95];
-        let best = 0; for (let i = 1; i < 4; i++) if (Math.abs(O[i] - d.percent) < Math.abs(O[best] - d.percent)) best = i; return ['p5', 'p25', 'p55', 'p95'][best]; },
+      options: [{ v: 'p0', label: 'under 10 %' }, { v: 'p1', label: 'between 10 and 30 %' }, { v: 'p2', label: 'between 30 and 60 %' }, { v: 'p3', label: 'more than 60 %' }],
+      answer: S => { const D = drawersOf(S.p), d = D[clamp(Math.round(S.p.drawer), 0, D.length - 1)];
+        return d.percent < 10 ? 'p0' : d.percent < 30 ? 'p1' : d.percent < 60 ? 'p2' : 'p3'; },
       done: S => S.ta > 4, now: 'The tokens turn as the drawer opens.',
       why: S => { const D = drawersOf(S.p), k = clamp(Math.round(S.p.drawer), 0, D.length - 1), d = D[k], NB = M2.neighbours(d.name, { group: S.p.group, minFinds: S.p.minFinds, perDrawer: S.p.perDrawer }, 2), BG = M2.background({ group: S.p.group, minFinds: S.p.minFinds, perDrawer: S.p.perDrawer });
-        return 'The ' + d.name + ' drawer holds ' + d.present + ' kinds and ' + d.ending + ' of them never appear above it: ' + d.percent + ' %. The drawers next door lose ' + (NB ? NB.neighbourMean.toFixed(1) : '?') + ' %, and an ordinary drawer in this collection loses ' + BG.median + ' %. Counting kinds, not animals \u2014 and a kind counts as gone when no drawer above holds it.'; } }
+        const base = d.ending + ' of the ' + d.present + ' kinds in the ' + d.name + ' drawer never appear above it: ' + d.percent + ' %. Next door they lose ' + (NB ? NB.neighbourMean.toFixed(1) : '?') + ' %, and an ordinary drawer loses ' + BG.median + ' %.';
+        /* the end-Permian drawer carries the published cross-check the design sheet asks for */
+        return base + (/Changhsingian/i.test(d.name) ? ' ' + M2.END_PERMIAN_CHECK.sayFor(d.percent) : ' Try the drawer at the end of the Permian.'); } }
   };
 
   function readouts0(S) {
@@ -2016,9 +2018,9 @@
       predict: { label: 'Years of mud', unit: 'years', tol: .02 }, measure: () => 18 * 1000 / 0.18,
       working: '18 m is 18,000 mm. 18,000 ÷ 0.18 mm a year = <b>100,000 years</b>, and the gauge counts the pale and dark layers to check it.' },
     { source: 'NGSS MS-LS4-1 · first and last appearance', params: preset({ setup: 'order', layer: 6, hours: 30 }),
-      q: 'Trilobites are found from the base of the Bright Angel, 515.3 million years old, to the top of the Kaibab, 251.9 million years old. For about how many million years are trilobites in this cliff?',
+      q: 'Trilobites are found from the base of the Bright Angel, 507 million years old, to the top of the Kaibab, 269 million years old. For about how many million years are trilobites in this cliff?',
       predict: { label: 'Trilobites in this cliff', unit: 'million years', tol: .02 }, measure: () => { const sp = M2.spanOf('t'); return sp.spanMa; },
-      working: '515.3 − 251.9 = <b>263.4</b> million years — and the Kaibab is their last appearance <i>here</i>, not necessarily on Earth.' },
+      working: '507 − 269 = <b>238</b> million years — and the Kaibab is their last appearance <i>here</i>, not necessarily on Earth.' },
     { source: 'CAST pattern · subtracting dates', params: preset({ setup: 'transitional', fin: 'tiktaalik' }),
       q: 'Read the three ages on the bench: 385, 375 and 365 million years. How many million years from the first fin to the eight digits?',
       predict: { label: 'From fin to digits', unit: 'million years', tol: .01 }, measure: () => FINS[0].ageMa - FINS[2].ageMa,
