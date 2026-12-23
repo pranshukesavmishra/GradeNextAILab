@@ -245,7 +245,7 @@
               const st = S.stats[k];
               const a = st.right / st.total * 100;
               P.bar(i, a, 0.3, 0, g.alpha(a >= 70 ? g.theme.ok : a >= 40 ? g.theme.warn : g.theme.crit, .9));
-              P.tag(i, a, st.right + '/' + st.total, g.theme.text, 'left', -9);
+              P.tag(i, a, st.right + '/' + st.total, g.theme.text, 'center', -9);
             });
             P.hline(70, g.alpha(g.theme['text-3'], .8), [4, 3]);
           });

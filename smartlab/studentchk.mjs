@@ -1,5 +1,6 @@
 /* studentchk.mjs — works a lab the way a student does, which no other check did until a critic did it by hand:
-     TABS     click every experiment tab: the deck must hold that experiment's own controls, and no other's;
+     TABS     click every experiment tab: the deck must hold that experiment's own controls, and no other's, and the
+              guided step and the problem shown must belong to it until the student has begun one;
      OPENS    a lab with predictions opens on its first tab;
      PREDICT  answer, run to the result, for every option: the bar keeps the words the student chose, the
               answer is one of the options offered; then move every control: never someone else's words.
@@ -24,8 +25,12 @@ for (const id of ids) {
       tabs()[k].click(); await frame();
       const S = R.S, P = S.p.setup, want = items.filter(x => x.i.key !== 'setup' && !(x.g.when && !x.g.when(S)) && !(x.i.when && !x.i.when(S))).map(x => x.i.key).sort().join(), got = [...document.querySelectorAll('.ctl')].map(c => c.dataset.key).filter(q => q && q !== 'setup').sort().join();
       if (String(P) !== String(su.options[k].value)) out.push('TABS     tab ' + (k + 1) + ' did not open its experiment');
+      { let cur = def.params.setup; const own = (def.walkthrough || []).map(st => (cur = st.params && st.params.setup != null ? st.params.setup : cur)), po = (def.problems || []).map(q => q.params && q.params.setup != null ? q.params.setup : def.params.setup);      // nothing begun yet: the panels follow the tab
+        if (R.nodes.wt && own.some(v => String(v) === String(P)) && String(own[R.wtIndex]) !== String(P)) out.push('TABS     tab ' + (k + 1) + ' shows a guided step of another experiment');
+        if (R.nodes.prob && po.some(v => String(v) === String(P)) && String(po[R.probIndex]) !== String(P)) out.push('TABS     tab ' + (k + 1) + ' shows a problem of another experiment'); }
       if (want !== got) out.push('TABS     "' + P + '" shows the controls [' + got + '], should be [' + want + ']');
       if (!R.ask || !R.ask.P) continue;
+      if (R.nodes.prob && !R.probBegun && R.ask.state === 'ask' && R.nodes.prob.dataset.wait !== '1') out.push('PREDICT  "' + P + '" asks, but the problem beside it could tell');
       const labels = () => { const o = R.ask.P.options; return (typeof o === 'function' ? o(R.S) : o).map(q => q.label); };
       for (let m = 0; m < labels().length; m++) {
         tabs()[(k + 1) % su.options.length].click(); await frame(); tabs()[k].click(); await frame();
@@ -64,10 +69,14 @@ for (const id of ids) {
     /* the guided steps: one that asks first waits, and runs when the student reveals the answer or presses Play */
     const wt = R.nodes.wt, W = def.walkthrough || []; let steps = 0;
     if (wt && W.length && def.step) for (let k = 0; k < W.length; k++) {
-      wt.querySelectorAll('.wt-nav button')[1].click(); const st = W[(k + 1) % W.length]; if (!st.ask || !st.params) continue; steps++;
+      wt.querySelectorAll('.wt-nav button')[1].click(); const st = W[R.wtIndex]; if (!st.ask || !st.params) continue; steps++;
       await frame(); await frame(); if (!st.live && (R.playing || R.S.t > 0)) out.push('WALK     "' + st.title + '" runs before the student has answered');
       const b = [...wt.querySelectorAll('button')].find(q => q.textContent === 'Reveal answer'); if (!b) { out.push('WALK     "' + st.title + '" has no way to see the answer'); continue; }
-      if (k % 2) b.click(); else R.nodes.playBtn.click(); if (!R.playing) out.push('WALK     "' + st.title + '" does not run when asked to'); if (wt.querySelector('.wt-held')) out.push('WALK     "' + st.title + '" still says it is waiting');
+      const shut = () => ['idea', 'notes'].every(n => { const q = n === 'idea' ? (R.nodes.idea || {}).body : R.nodes.notes; return !q || q.dataset.wait === '1'; });
+      if (!shut()) out.push('WALK     "' + st.title + '" asks, but the idea beside it tells');
+      if (tabs().length > 1 && k === 0) { const o = tabs().find(t => t.getAttribute('aria-pressed') !== 'true'); o.click(); await frame(); await frame(); if (wt.querySelector('.wt-held')) out.push('WALK     a tab was opened, yet the step still says it is waiting'); wt.querySelectorAll('.wt-nav button')[0].click(); wt.querySelectorAll('.wt-nav button')[1].click(); await frame(); [...wt.querySelectorAll('button')].find(q => q.textContent === 'Reveal answer').click(); if (!R.playing || shut()) out.push('WALK     "' + st.title + '" does not open after Reveal'); continue; }
+      if (st.live && !R.playing) out.push('WALK     "' + st.title + '" is live but stands still');   // Play would pause a step that is already running
+      if (st.live || k % 2) b.click(); else R.nodes.playBtn.click(); if (!R.playing) out.push('WALK     "' + st.title + '" does not run when asked to'); if (wt.querySelector('.wt-held')) out.push('WALK     "' + st.title + '" still says it is waiting');
     }
     return { out: [...new Set(out)], asked, sums, steps };
   });

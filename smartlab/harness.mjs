@@ -6,7 +6,8 @@ export const GLARGS = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader',
 /* labs ask for a prediction before they run; a check has none to give (pageshot shows the question) */
 export const launch = async ask => {
   const b = await chromium.launch({ executablePath: '/opt/pw-browsers/chromium', args: GLARGS }), make = b.newPage.bind(b);
-  if (!ask) b.newPage = async o => { const p = await make(o); await p.addInitScript(() => { window.__NO_ASK = true; }); return p; };
+  /* a busy machine opens a page slowly: that is not a fault of the lab, so opening may take two minutes */
+  b.newPage = async o => { const p = await make(o); p.setDefaultNavigationTimeout(120000); if (!ask) await p.addInitScript(() => { window.__NO_ASK = true; }); return p; };
   return b;
 };
 export function preview() {
@@ -36,6 +37,6 @@ export async function open(b, url, id, width, height, low) {
   page.on('pageerror', e => errs.push(e.message));
   page.on('console', m => { if (m.type() === 'error' && /WebGL|THREE|shader/i.test(m.text())) errs.push(m.text().slice(0, 300)); });
   await page.goto(url + '?grade=6#' + id);
-  await page.waitForFunction(i => window.__R && window.__R.def && window.__R.def.id === i, id, { timeout: 30000 }).catch(() => {});
+  await page.waitForFunction(i => window.__R && window.__R.def && window.__R.def.id === i, id, { timeout: 120000 }).catch(() => {});
   await ready(page, low); return { page, errs };
 }
