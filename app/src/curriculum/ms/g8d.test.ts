@@ -15,6 +15,7 @@ describe("8D-1 Waves on a Rope, a Spring and a Tank — the models", () => {
     ropeNew: (o: object) => Line; ropeStep: (R: Line, dt: number, d: Drive) => void; ropeEnergy: (R: Line) => { E: number; in: number; lost: number; out: number };
     probe: (R: Line, x: number, o?: object) => Probe; clock: (a: Probe, b: Probe) => number | null; shaker: (o: object) => (t: number) => number;
     topTimes: (t: number[], y: number[], th: number) => number[];
+    waveOn: (R: Line, a: number, b: number) => number | null;
     crests: (y: Float64Array, dx: number) => Pt[]; spacing: (c: Pt[]) => number | null; lineAt: (R: Line, x: number) => number; lineSlope: (R: Line, x: number) => number;
     cordSpeed: (T: number, mu: number) => number; cordPower: (mu: number, A: number, f: number, v: number) => number; steepness: (A: number, f: number, v: number) => { slope: number; over: number };
     springNew: (o?: object) => { along: Line; across: Line; t: number }; springStep: (S: object, dt: number, a?: Drive, b?: Drive) => void; springSpeeds: (o?: object) => { along: number; across: number }; springCoils: (S: object) => Float64Array; squeezes: (S: object) => { X: number }[];
@@ -37,6 +38,12 @@ describe("8D-1 Waves on a Rope, a Spring and a Tank — the models", () => {
     return ((R.out - a) * o.f) / 4;
   };
 
+  it("reads one steady wavelength off the cord and the spring, whatever the moment", () => {
+    for (const [T, mu, f] of [[2, 0.02, 5], [2, 0.045, 5], [2, 0.02, 10]] as const) {
+      const R = M.ropeNew({ T, mu }), s = M.shaker({ A: 0.05, f, n: 0 }); M.ropeStep(R, 2.5, s);
+      for (let i = 0; i < 60; i++) { M.ropeStep(R, 0.005, s); expect(M.waveOn(R, 0.05, 3.95)! / (R.c / f)).toBeCloseTo(1, 2); }
+    }
+  });
   it("times the period of the ribbon to 1 % at every frequency, and counts a flat-topped shake once", () => {
     for (const f of [3, 5, 8, 10]) {
       const R = M.ropeNew({ T: 2, mu: 0.02 }), s = M.shaker({ A: 0.05, f }), p = M.probe(R, 2, { A: 0.05, every: 0.002, keep: 1200 }) as Probe & { t: number[]; y: number[] };
