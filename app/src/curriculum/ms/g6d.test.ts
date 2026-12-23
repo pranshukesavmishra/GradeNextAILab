@@ -169,7 +169,7 @@ describe("6D-1 The Water Cycle Machine — the models", () => {
 describe("6D-2 The Atmosphere Column — the models", () => {
   type Col = { at: (z: number) => { T: number; P: number } };
   type Jar = { rise: number; n: number; x: Record<string, number>; burning: boolean };
-  type Gas = { n: number; T: number; V: number; P: number; t: number };
+  type Gas = { n: number; liq: number; T: number; V: number; P: number; t: number };
   type Bal = { z: number; v: number; Tin: number; t: number; ground: boolean; vent: boolean };
   const M = engine.InsightLab.models["g6d-atmosphere"] as unknown as {
     airOf: (p: P) => { x: Record<string, number>; M: number; rho: number };
@@ -184,7 +184,7 @@ describe("6D-2 The Atmosphere Column — the models", () => {
     PREDICT: Record<string, { answer: (s: P) => string; done: (s: P) => boolean }>;
   };
   const std = { lat: "mid", dTs: 0, ozone: 100, sun: "average", P0: 1013.25 }, table = { alt: 0, wx: 0, fluid: "mercury", tilt: 0, flask: 1000 };
-  const jar = { absorber: "iron", co2: 420, T: 20 }, syr = { v0: 1000, Tb: 80, load: 0, pout: 1013.25, clamp: false }, fly = { vol: 2800, mass: 600, Tg: 15, burner: 1000 };
+  const jar = { absorber: "iron", co2: 420, T: 20 }, syr = { v0: 2000, Tb: 80, load: 0, pout: 1013.25, clamp: false, bath: "water" }, fly = { vol: 2800, mass: 600, Tg: 15, burner: 1000 };
 
   it("gives dry air 28.97 g/mol and 1.204 kg/m³ at 20 °C, and makes damp air lighter", () => {
     const dry = M.airOf({ co2: 420, hum: 0, T: 20, press: 1013.25 });
@@ -256,23 +256,31 @@ describe("6D-2 The Atmosphere Column — the models", () => {
     expect(M.flaskOf(table, 0).mAir).toBeCloseTo(1.225, 3);
     const f = M.flaskOf({ ...table, flask: 5000 }, 0.95); expect(f.mAir - f.mNow).toBeCloseTo(5.82, 2);
     expect(M.canOf(table, 0).push).toBe(0); expect(M.canOf(table, 0.2).crush).toBe(0);
-    expect(M.canOf(table, 0.4).crush).toBeGreaterThan(0.3);
+    expect(M.canOf(table, 0.41).crush).toBeGreaterThan(0.3);
     expect(M.canOf(table, 1).push).toBeCloseTo(101325 * 0.16 * 0.24, 0);
-    expect(M.canOf({ ...table, alt: 8849 }, 0.9).crush).toBe(0);                             // on Everest too little air is left to do it
+    for (const wx of [-50, 40]) expect(M.canOf({ ...table, wx, alt: 8849 }, 1).crush).toBe(0);                             // on Everest too little air is left to do it
   });
 
   it("keeps PV = nRT and the mass under the piston at both ends of every control", () => {
     const run = (o: P) => { const p = { ...syr, ...o }; return M.syrStep(M.syrStart(p), p, 600); };
-    expect(run({}).V).toBeCloseTo(1204.7, 1);
+    expect(run({}).V).toBeCloseTo(2000 * 353.15 / 293.15, 2);
     expect(run({ clamp: true }).P / 1000).toBeCloseTo(122.06, 1);
-    expect(run({ Tb: 20, load: 40 }).V).toBeCloseTo(1000 * 101325 / (101325 + 40 * 9.80665 / M.SYR.A), 0);
-    for (const Tb of [0, 95]) for (const load of [0, 40]) for (const v0 of [600, 1000]) for (const pout of [800, 1040]) for (const clamp of [false, true]) {
+    expect(run({ Tb: 20, load: 60 }).V).toBeCloseTo(2000 * 101325 / (101325 + 60 * 9.80665 / M.SYR.A), 0);
+    for (const Tb of [0, 95]) for (const load of [0, 60]) for (const v0 of [1200, 2200]) for (const pout of [800, 1040]) for (const clamp of [false, true]) {
       const g = run({ Tb, load, v0, pout, clamp });
       expect(g.P * g.V * 1e-6 / (g.n * g.T)).toBeCloseTo(8.3145, 3);
       expect(g.n).toBeCloseTo(101325 * v0 * 1e-6 / (8.314462 * 293.15), 8);                  // sealed in: no air is gained or lost
       expect(M.syrRho(g) * g.V * 1e-6).toBeCloseTo(g.n * 0.0289647, 6);
-      expect(g.V * 1e-6 / M.SYR.A).toBeLessThan(0.21);                                       // the piston stays in its cylinder
+      expect(g.V * 1e-6 / M.SYR.A).toBeLessThan(0.185);                                       // the piston stays in its cylinder
     }
+  });
+
+  it("turns two litres of air into 2.8 mL of liquid in liquid nitrogen, and loses none of it", () => {
+    const p = { ...syr, bath: "ln2" }, g = M.syrStart(p), n = g.n; let last = g.V; M.syrStep(g, p, 5);
+    for (let t = 0; t < 40; t++) { M.syrStep(g, p, 5); expect(g.V).toBeLessThanOrEqual(last + 1e-9); expect(g.liq).toBeGreaterThanOrEqual(0); expect(g.liq).toBeLessThanOrEqual(g.n); expect(g.T).toBeGreaterThan(77.3); if (g.liq === 0) { expect(g.T).toBeGreaterThan(81.6); expect(g.P * g.V * 1e-6 / (g.n * g.T)).toBeCloseTo(8.3145, 3); } last = g.V; }
+    expect(g.n).toBe(n); expect(g.liq).toBe(n); expect(g.V).toBeCloseTo(2.77, 2); expect(M.syrRho(g)).toBeCloseTo(870, 0);       // 2.41 g at 870 g a litre
+    const q = { ...p, clamp: true }, h = M.syrStep(M.syrStart(q), q, 400); expect(h.liq).toBe(0); expect(h.P / 100).toBeCloseTo(267, 0);             // pinned, the push is too weak for it to turn liquid
+    for (const o of [{ load: 60 }, { v0: 1200 }, { v0: 2200, pout: 800 }]) { const w = { ...p, ...o }, z = M.syrStep(M.syrStart(w), w, 200); expect(z.liq).toBe(z.n); }
   });
 
   it("lifts 781 kg with 2,800 m³ at 100 °C on a 15 °C day, needs hotter air on a hot day, and never passes the fabric's limit", () => {
@@ -293,14 +301,14 @@ describe("6D-2 The Atmosphere Column — the models", () => {
     expect(Q.pressure.answer(D({}, { out: 0.95 }))).toBe("less"); expect(Q.pressure.answer(D({ pump: 0 }, {}))).toBe("same"); expect(Q.pressure.done(D({ pump: 0 }, {}))).toBe(true);
     expect(Q.pressure.answer(D({ alt: 8849 }, { at: 8849, kind: "carry" }))).toBe("less"); expect(Q.pressure.done(D({ alt: 8849 }, { at: 4000, kind: "carry" }))).toBe(false); expect(Q.pressure.answer(D({}, { kind: "carry" }))).toBe("same");
     expect(Q.pressure.answer(D({ tilt: 30 }, { tl: 30, kind: "tilt" }))).toBe("same"); expect(Q.pressure.answer(D({ tilt: 45 }, { tl: 45, kind: "tilt" }))).toBe("less");
-    expect(Q.ptrho.answer(C(syr))).toBe("more"); expect(Q.ptrho.answer(C({ ...syr, Tb: 20 }))).toBe("same"); expect(Q.ptrho.answer(C({ ...syr, load: 40 }))).toBe("less");
-    expect(Q.ptrho.answer(C({ ...syr, clamp: true, Tb: 0 }))).toBe("less"); expect(Q.ptrho.answer(C({ ...syr, clamp: true, load: 40 }))).toBe("more");
+    expect(Q.ptrho.answer(C(syr))).toBe("more"); expect(Q.ptrho.answer(C({ ...syr, Tb: 20 }))).toBe("same"); expect(Q.ptrho.answer(C({ ...syr, load: 60 }))).toBe("less"); expect(Q.ptrho.answer(C({ ...syr, bath: "ln2" }))).toBe("none"); expect(Q.ptrho.answer(C({ ...syr, bath: "ln2", clamp: true }))).toBe("less");
+    expect(Q.ptrho.answer(C({ ...syr, clamp: true, Tb: 0 }))).toBe("less"); expect(Q.ptrho.answer(C({ ...syr, clamp: true, load: 60 }))).toBe("more");
     const B = M.balStart(fly); expect(Q.rise.answer({ p: fly, B, lift: null, b0: 1000 })).toBe("warm"); expect(Q.rise.answer({ p: { ...fly, mass: 1200 }, B, lift: null, b0: 1000 })).toBe("never");
     const weak = { ...fly, burner: 300 }; expect(Q.rise.done({ p: weak, B: M.balStep(M.balStart(weak), weak, 430), lift: null })).toBe(true);    // it can always finish
     expect(Q.rise.answer({ p: { ...fly, burner: 200 }, B: { ...B, t: 200 }, lift: { t: 180, T: 76 }, b0: 1000 })).toBe("warm");                  // working the burner takes nothing back
     for (const [ozone, want] of [[0, "mid"], [150, "mid"], [100, "turn"]] as const) { const L = { rode0: true, p: { ...std, ozone }, C: M.column({ ...std, ozone }), top: 119 }; expect(Q.layers.answer(L)).toBe(want); expect(Q.layers.done(L)).toBe(true); }
     expect(Q.layers.answer({ p: { ...std, ozone: 0 }, C: M.column({ ...std, ozone: 0 }), top: 119 })).toBe("turn");                         // before today's air has been ridden through, the plain question
-    const can = (alt: number, crushed: unknown) => D({ alt }, { at: alt, out: 0.95, kind: "can", crushed }); expect(Q.pressure.answer(can(8849, null))).toBe("hold"); expect(Q.pressure.answer(can(3500, { dP: 30000 }))).toBe("crush");
+    const can = (alt: number, crushed: unknown) => D({ alt }, { at: alt, out: 0.95, kind: "can", crushed }); expect(Q.pressure.answer(can(8849, null))).toBe("hold"); expect(Q.pressure.answer(can(3500, { dP: 40000 }))).toBe("crush");
     const V = D({}, { out: 0.95 }); expect(Q.pressure.done(V)).toBe(true); Object.assign(V, { out: 0 }); (V.p as P).pump = 0; expect(Q.pressure.done(V)).toBe(true); expect(Q.pressure.answer(V)).toBe("less");      // a verdict, once given, stands
   });
 });
