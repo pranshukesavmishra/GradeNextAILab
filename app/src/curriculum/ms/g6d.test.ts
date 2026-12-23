@@ -472,7 +472,7 @@ describe("6D-3 The Weather Station — the models", () => {
   it("points the vane into the wind, turns the cups in step with it, and names the winds by the Beaufort table", () => {
     for (const [from, to] of [[0, 270], [350, 10], [90, 91]]) for (const u of [2, 5, 15]) { const V = M.vaneStep(M.vaneStart(from), to, u, 30 / u); expect(Math.abs(((V.a - to + 540) % 360) - 180)).toBeLessThan(2); }
     const still = M.vaneStep(M.vaneStart(40), 270, 0, 60); expect(still.a).toBeCloseTo(40, 9);
-    expect(M.cupRate(0)).toBe(0); expect(M.cupRate(10) / M.cupRate(5)).toBeCloseTo(2, 9); expect(5 / (M.cupRate(5) * 2 * Math.PI * 0.0612)).toBeCloseTo(2.6, 6);
+    expect(M.cupRate(0)).toBe(0); expect(M.cupRate(10) / M.cupRate(5)).toBeCloseTo(2, 9); expect(5 / (M.cupRate(5) * 2 * Math.PI * 0.612)).toBeCloseTo(2.6, 6);
     expect([0, 0.2, 0.3, 1.6, 5, 10, 15].map(M.beaufort)).toEqual([0, 0, 1, 2, 3, 5, 7]);
     expect([0, 45, 90, 270, 337.5, 359].map(M.pointOf)).toEqual(["north", "north-east", "east", "west", "north-north-west", "north"]);
   });
@@ -542,12 +542,12 @@ describe("6D-3 The Weather Station — the lab as a student runs it", () => {
     for (const [d, f, before] of [["A", 39, 2], ["C", 41, 1.5], ["D", 31, 2.4]] as const) { const a = W.weatherDay(d, f - before), top = W.wetBulb(a.T, a.Td, 101325, 6.62e-4); for (let h = f - before; h < f + 8; h += 0.1) expect(W.weatherDay(d, h).Td).toBeLessThan(top + 0.1); expect(W.weatherDay(d, f + 5).Td).toBeLessThan(a.Td - 5); }
   });
 
-  it("counts the cups for ten seconds, and ten turns there are one metre a second", () => {
-    for (const u of [0, 1, 5, 15]) { const S = start({ setup: "wind", u }); for (let t = 0; t < 6; t += 0.05) M.step(S, 0.05); expect(S.turns as number).toBeCloseTo(u * 10, 0); }
+  it("counts the cup wheel for ten seconds: one turn there is one metre a second, and the drawn cups have turned as often", () => {
+    for (const u of [0, 1, 5, 15]) { const S = start({ setup: "wind", u }); for (let t = 0; t < 6; t += 0.05) M.step(S, 0.05); expect(S.turns as number).toBeCloseTo(u, 1); expect((S.spin as number) / 2 / Math.PI).toBeCloseTo(u * 6 * 2.5 / 10, 0); }
   });
 
   it("scores a launch only when the balloon has flown, and wins only from the wind's side", () => {
-    const S = start({ setup: "wind", from: 0, spot: 180 }), go = (t0: number) => { for (let t = 0; t < t0; t += 0.05) M.step(S, 0.05); }; go(2); expect(S.shots).toEqual([]); go(8); expect((S.shots as unknown[]).length).toBe(1); expect(S.won).toBe(false); S.p.spot = 0; go(6); expect(S.won).toBe(true); expect((S.shots as unknown[]).length).toBe(2);
+    const S = start({ setup: "wind", from: 0, spot: 180 }), go = (t0: number) => { for (let t = 0; t < t0; t += 0.05) M.step(S, 0.05); }; go(2); expect(S.shots).toEqual([]); go(10); expect((S.shots as unknown[]).length).toBe(1); expect(S.won).toBe(false); S.p.spot = 0; go(9); expect(S.won).toBe(true); expect((S.shots as unknown[]).length).toBe(2);
   });
 });
 
