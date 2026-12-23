@@ -1,0 +1,166 @@
+/* The models of 6D-5, for app/src/curriculum/ms/g6d.test.ts. L.models['g6d-unequal-heating'] must carry every name in the type below. */
+describe("6D-5 Unequal Heating — the models", () => {
+  type Beach = { hour: number; sand: number; sea: number; air: number; sun: number; sandE: number[]; seaE: number[] };
+  type Snow = { day: number; down: number; melted: number; ran: number; white: number; T: number; E: number[] };
+  type Ground = { T: ArrayLike<number>; a: number; books: Record<string, number> | null };
+  type Cell = { type: string; lat: number; lon: number; air: number; ice: boolean; z: number };
+  type Spot = { T: number; lat: number; lon: number; type: string; clock: number };
+  const M = engine.InsightLab.models["g6d-unequal-heating"] as unknown as {
+    DATES: Record<string, { day: number }>; decl: (d: number) => number; sunOf: (d: number) => { r: number }; sunHeight: (lat: number, d: number, h?: number) => number; airMass: (e: number) => number; levelSun: (e: number, P?: number) => number; daySun: (lat: number, d: number) => number; dayLength: (lat: number, d: number) => number;
+    BEAM: { km: number }; spread: (e: number) => number; latRange: (d: number) => number[]; beamState: (p: P) => string; patch: (p: P, km?: number) => { south: number; north: number; long: number; misses: number }; beamAt: (p: P) => { height: number; spread: number; each: number; beam: number; airPaths: number }; plateTemp: (p: P, snow?: boolean) => number; angleAnswer: (p: P) => string; angleClear: (p: P) => boolean; askLat: (p: P) => number; dayAnswer: (p: P) => string; dayClear: (p: P) => boolean; nearer: number; angleDone: (t: number) => boolean; dayDone: (h: number) => boolean;
+    DEPTHS: number[]; DRY: { c: number }; SEA: { c: number; R: number; k1: number; k2: number }; beachRun: (p: P) => { rows: Beach[] }; prepareBeach: (p: P, n?: number) => boolean; beachAt: (p: P, h: number) => Beach; sandAt: (p: P, h: number, z: number) => number; seaAt: (p: P, h: number, z: number) => number; swingOf: (p: P, who: string) => number; touch: (p: P) => number; beachAnswer: (p: P) => string; beachClear: (p: P) => boolean; askDepth: (p: P) => number; breeze: (p: P, h: number) => number; beachDone: (h: number) => boolean;
+    MOUNTAINS: Record<string, { h: number }>; airAt: (p: P, z: number) => number; freezeAt: (p: P) => number; hPaAt: (p: P, z: number) => number; bagSize: (p: P, z: number) => number; bagAlone: (p: P, z: number) => { T: number; P: number; size: number; push: number }; sunUp: (p: P, z: number, e?: number) => number; summitT: (p: P) => number; climbAnswer: (p: P) => string; climbClear: (p: P) => boolean; askT0: (p: P) => number; flagScore: (p: P, f: number) => { verdict: string; miss: number | null }; climbDone: (z: number, p: P) => boolean;
+    snowRun: (p: P) => { clean: Snow[]; written: Snow[] }; prepareSnow: (p: P, n?: number) => boolean; snowAt: (p: P, d: number) => { clean: Snow; written: Snow; carved: number }; snowAnswer: (p: P) => string; snowClear: (p: P) => boolean; askSun: (p: P) => number; snowDone: (d: number) => boolean;
+    TILES: Record<string, { a: number }>; TILESETS: string[][]; SQUARE: Record<string, number>; tileEnd: (k: string, p: P) => number; tileAt: (k: string, p: P, m: number) => number; tileRun: (k: string, p: P) => { T: number; kept: number; lost: number }[]; tileAnswer: (p: P) => string; tileClear: (p: P) => boolean; tileDone: (m: number) => boolean;
+    MAP: Record<string, string>; NC: number; cellOf: (a: number, b: number) => number; cellIn: (i: number, m: number, o?: P) => Cell; groundDay: (c: Cell, m: number) => Ground; earthOf: (m: number) => ArrayLike<number>; prepareEarth: (m: number, n?: number) => boolean; groundAt: (p: P, lat: number, lon: number, land?: boolean) => number; noonLon: (h: number) => number; pinCard: (p: P, lat: number, lon: number, land?: boolean) => { T: number; noonHeight: number; height: number; thrown: number; water: boolean; effect: Record<string, number>; day: number[] }; extremes: (m: number) => { hot: Spot; cold: Spot; best: Record<string, number> }; huntAnswer: (p: P) => string; huntGap: (p: P) => number; huntClear: (p: P) => boolean; pinScore: (p: P, lat: number, lon: number, land?: boolean, cold?: boolean) => { T: number; off: number }; RECORDS: Record<string, { T: number }[]>; huntDone: (h: number) => boolean;
+  };
+  const finite = (o: unknown): boolean => (typeof o === "number" ? Number.isFinite(o) : o && typeof o === "object" ? Object.values(o).every(finite) : true);
+  const { mar, jun, sep, dec } = Object.fromEntries(Object.entries(M.DATES).map(([k, v]) => [k, v.day])) as Record<string, number>, days = [mar, jun, sep, dec];
+
+  /* ---- angle ---- */
+  it("puts the Sun where the almanac does: over the equator in March and September, 23.4° off in June and December, and nearest in January", () => {
+    expect(Math.abs(M.decl(mar))).toBeLessThan(0.5); expect(Math.abs(M.decl(sep))).toBeLessThan(0.5); expect(M.decl(jun)).toBeCloseTo(23.44, 1); expect(M.decl(dec)).toBeCloseTo(-23.44, 1);
+    let best = 1; for (let d = 1; d <= 365; d++) { expect(finite(M.sunOf(d))).toBe(true); if (M.sunOf(d).r < M.sunOf(best).r) best = d; } expect(best).toBeLessThan(7);
+    expect(M.nearer).toBeCloseTo(0.0043, 4);                                                    // 6,371 km in 149.6 million km
+    expect(M.dayLength(90, jun)).toBeCloseTo(24, 5); expect(M.dayLength(90, dec)).toBeCloseTo(0, 5); expect(M.dayLength(0, dec)).toBeCloseTo(12, 5);
+  });
+
+  it("spreads the beam by 1 ÷ sine of the Sun's height, and the round Earth agrees for a beam 200 km wide, but not for 1,000 km", () => {
+    for (const [e, r] of [[90, 1], [60, 1.155], [45, 1.414], [30, 2], [20, 2.924], [10, 5.759]]) expect(M.spread(e)).toBeCloseTo(r, 3);
+    for (const day of days) { const [a, b] = M.latRange(day); for (let lat = a; lat <= b; lat++) { const p = { lat, day, air: true }, q = M.patch(p); expect(M.beamState(p)).toBe("lands"); expect(q.misses).toBe(0); if (M.beamAt(p).height > 14) expect(Math.abs(q.long / M.BEAM.km / M.beamAt(p).spread - 1)).toBeLessThan(0.05); } }
+    expect(M.patch({ lat: 60, day: mar }, 1000).misses).toBe(0); expect(M.patch({ lat: 80, day: mar }, 1000).misses).toBeGreaterThan(0.3);
+    expect(M.beamState({ lat: 85, day: dec })).toBe("night"); expect(M.beamState({ lat: 60, day: dec })).toBe("low"); expect(M.latRange(jun)[1]).toBe(90);
+  });
+
+  it("repeats the clear-sky sunlight and the daily averages above the air, and corrects the old lab: 385 at the equator in June, not 436", () => {
+    for (const [e, w] of [[90, 953], [45, 613], [30, 385], [10, 75]]) expect(Math.abs(M.levelSun(e) - w)).toBeLessThan(1);
+    expect(M.airMass(30)).toBeCloseTo(1.99, 2); expect(M.airMass(90)).toBeCloseTo(1, 2);
+    for (const [lat, d, w] of [[0, mar, 436], [0, jun, 385], [90, jun, 524], [90, dec, 0], [38, jun, 482], [38, dec, 170], [38, mar, 347]]) expect(Math.abs(M.daySun(lat, d) - w)).toBeLessThan(1.2);
+    for (const d of days) for (let lat = -90; lat <= 90; lat += 5) expect(M.daySun(lat, d)).toBeGreaterThanOrEqual(0);
+  });
+
+  it("keeps every joule of the beam: what each m² gets, times the ground, is the beam; and without air nothing is lost", () => {
+    for (const day of days) for (let lat = -80; lat <= 80; lat += 5) for (const air of [true, false]) { const p = { lat, day, air }, b = M.beamAt(p); if (b.height <= 0) continue; expect(b.each * b.spread).toBeCloseTo(b.beam, 6); expect(finite([b.each, M.plateTemp(p), M.plateTemp(p, true)])).toBe(true); expect(M.plateTemp(p, true)).toBeLessThanOrEqual(0); }
+    for (let lat = 15; lat <= 75; lat += 5) { const a = M.beamAt({ lat, day: mar, air: true }), b = M.beamAt({ lat: lat - 5, day: mar, air: true }); expect(a.each).toBeLessThan(b.each); expect(M.plateTemp({ lat, day: mar, air: true })).toBeLessThan(M.plateTemp({ lat: lat - 5, day: mar, air: true })); }
+    const half = M.beamAt({ lat: 60, day: mar, air: false }).each / M.beamAt({ lat: 0, day: mar, air: false }).each, thru = M.beamAt({ lat: 60, day: mar, air: true }).each / M.beamAt({ lat: 0, day: mar, air: true }).each; expect(Math.abs(half - 0.5)).toBeLessThan(0.01); expect(thru).toBeLessThan(0.43);      // half above the air, about two fifths on the ground
+    expect(Math.abs(M.plateTemp({ lat: 0, day: mar, air: false }) - 120)).toBeLessThan(5);      // a black plate with no air: like the Moon's noon, about 120 °C (textbook)
+    expect(M.plateTemp({ lat: 90, day: jun, air: true }, true)).toBeLessThan(0);
+  });
+
+  it("answers the beam question at every date, always with room to spare after askLat, and the whole-day question for pole and equator", () => {
+    const at = (lat: number, day: number) => M.angleAnswer({ lat, day }); expect(at(60, mar)).toBe("twice"); expect(at(0, mar)).toBe("same"); expect(at(20, mar)).toBe("same"); expect(at(45, mar)).toBe("more"); expect(at(-45, mar)).toBe("more"); expect(at(75, mar)).toBe("three"); expect(at(90, jun)).toBe("twice"); expect(at(85, dec)).toBe("night"); expect(at(60, dec)).toBe("low"); expect(M.angleClear({ lat: 60, day: mar })).toBe(true); expect(Math.abs(M.beamAt({ lat: 60, day: mar }).spread / 1.85 - 1)).toBeGreaterThan(0.05);
+    const order = ["same", "more", "twice", "three"]; for (const day of days) { let last = 0; const d = Math.round(M.decl(day)); for (let lat = d; lat <= M.latRange(day)[1]; lat++) { const k = order.indexOf(at(lat, day)); expect(k).toBeGreaterThanOrEqual(last); last = k; } for (let lat = -90; lat <= 90; lat += 3) { const q = M.askLat({ lat, day }); expect(M.angleClear({ lat: q, day })).toBe(true); expect(M.beamState({ lat: q, day })).toBe("lands"); if (M.beamState({ lat, day }) === "lands") expect(Math.abs(q - lat)).toBeLessThan(4); } }
+    expect(M.dayAnswer({ day: jun })).toBe("pole"); expect(M.dayAnswer({ day: dec })).toBe("equator"); expect(M.dayAnswer({ day: mar })).toBe("equator"); expect(days.every(day => M.dayClear({ day }))).toBe(true); expect(M.daySun(90, jun) / M.daySun(0, jun)).toBeCloseTo(1.36, 2);
+    expect(M.angleDone(3)).toBe(true); expect(M.angleDone(1)).toBe(false); expect(M.dayDone(24)).toBe(true);
+  });
+
+  /* ---- landwater ---- */
+  const beach = { depth: 2, cloud: 0, wet: false }, corners = [0.02, 0.5, 5].flatMap(depth => [0, 4, 8].flatMap(cloud => [false, true].map(wet => ({ depth, cloud, wet }))));
+  it("lets light into the water as Jerlov measured: 28 % of it 1 m down, 5 % at 5 m", () => {
+    const left = (z: number) => M.SEA.R * Math.exp(-M.SEA.k1 * z) + (1 - M.SEA.R) * Math.exp(-M.SEA.k2 * z); for (const [z, I] of [[1, 0.278], [2, 0.164], [5, 0.046], [10, 0.0069]]) expect(Math.abs(left(z) - I)).toBeLessThan(0.006); expect(left(0)).toBe(1);
+    expect(M.SEA.c / M.DRY.c).toBeCloseTo(5.04, 2);
+  });
+
+  it("accounts for every joule of the beach through the day and the night, at all corners", () => {
+    for (const p of corners) { const r = M.beachRun(p).rows; for (const i of [30, 80, r.length - 1]) for (const e of [r[i].sandE, r[i].seaE]) expect(Math.abs(e[0] - e[1] - e[2] - e[3] - e[4])).toBeLessThan(1); expect(r.length).toBe(145); expect(finite(r)).toBe(true); }      // J/m², out of twenty million
+    const e = M.beachRun(beach).rows[144]; expect(e.seaE[3]).toBeGreaterThan(1e7); expect(e.sandE[3]).toBe(0); expect(e.seaE[4]).toBeGreaterThan(e.sandE[4] * 3);
+  });
+
+  it("burns the feet at noon and chills them at 3 in the morning, while water 2 m deep hardly moves; the heat of the sand sits on top", () => {
+    expect(M.beachAt(beach, 13).sand).toBeGreaterThan(45); expect(M.beachAt(beach, 13).sand).toBeLessThan(62); expect(M.beachAt(beach, 27).sand).toBeLessThan(17); expect(M.swingOf(beach, "sea")).toBeLessThan(2.5); expect(M.swingOf(beach, "sand")).toBeGreaterThan(M.swingOf(beach, "sea") * 12);      // sand in the sun of a desert town reached 62 °C in air of 49 °C (Journal of Burn Care & Research, seen in a search summary only)
+    for (const h of [8, 13, 20, 27]) expect(Math.abs(M.sandAt(beach, h, 0.3) - 25.2)).toBeLessThan(0.6);      // 30 cm down: the average of day and night, not last night's cold
+    expect(M.sandAt(beach, 13, 0.1)).toBeLessThan(M.sandAt(beach, 13, 0) - 15); expect(M.sandAt(beach, 27, 0.1)).toBeGreaterThan(M.sandAt(beach, 27, 0) + 5); expect(Math.abs(M.seaAt(beach, 13, 1.5) - M.seaAt(beach, 13, 0))).toBeLessThan(2);
+    for (let i = 1; i < M.DEPTHS.length; i++) expect(M.swingOf({ ...beach, depth: M.DEPTHS[i] }, "sea")).toBeLessThan(M.swingOf({ ...beach, depth: M.DEPTHS[i - 1] }, "sea") + 0.6);
+    expect(M.swingOf({ ...beach, depth: 0.02 }, "sea")).toBeGreaterThan(6 * M.swingOf(beach, "sea")); expect(M.beachAt({ ...beach, wet: true }, 13).sand).toBeLessThan(M.beachAt(beach, 13).sand - 10);
+    let last = 99; for (let cloud = 0; cloud <= 8; cloud++) { const s = M.swingOf({ ...beach, cloud }, "sand"); expect(s).toBeLessThan(last); last = s; }
+    for (const p of corners) for (const r of M.beachRun(p).rows) { expect(r.sand).toBeGreaterThan(10); expect(r.sand).toBeLessThan(62); expect(r.sea).toBeGreaterThan(14); expect(r.sea).toBeLessThan(36); }
+  });
+
+  it("answers the 3 am question: water by day-long sun, the same under thick cloud, the sand if the water is only a puddle under thick cloud; and turns the smoke", () => {
+    expect(M.beachAnswer(beach)).toBe("water"); expect(M.touch(beach)).toBeGreaterThan(5); expect(M.beachAnswer({ ...beach, depth: 5 })).toBe("water"); expect(M.beachAnswer({ ...beach, depth: 0.5, cloud: 8 })).toBe("same"); expect(Math.abs(M.touch({ ...beach, depth: 0.5, cloud: 8 }))).toBeLessThan(0.5); expect(M.beachAnswer({ ...beach, depth: 0.02, cloud: 8 })).toBe("sand"); expect(M.touch({ ...beach, depth: 0.02, cloud: 8 })).toBeLessThan(-1.4);
+    const puddle = M.touch({ ...beach, depth: 0.02 }); expect(puddle).toBeGreaterThan(1.5); expect(puddle).toBeLessThan(M.touch(beach) / 2);
+    for (let cloud = 0; cloud <= 8; cloud++) for (const wet of [false, true]) for (const depth of M.DEPTHS) { const d = M.askDepth({ depth, cloud, wet }); expect(M.DEPTHS).toContain(d); expect(M.beachClear({ depth: d, cloud, wet })).toBe(true); }
+    expect(M.breeze(beach, 15)).toBeGreaterThan(1); expect(M.breeze(beach, 27)).toBeLessThan(-1); expect(M.beachDone(30)).toBe(true); expect(M.beachDone(29)).toBe(false);
+    const q = { depth: 1, cloud: 3, wet: true }; let n = 0; while (!M.prepareBeach(q)) n++; expect(n).toBeLessThan(20); expect(M.beachRun(q).rows.length).toBe(145);
+  });
+
+  /* ---- altitude ---- */
+  const kili = { mountain: "kilimanjaro", T0: 25 };
+  it("cools 6.5 °C a km: −13.3 °C on Kilimanjaro from 25 °C, freezing at 3.85 km, and about half the air left", () => {
+    expect(M.summitT(kili)).toBeCloseTo(-13.3, 1); expect(M.freezeAt(kili)).toBeCloseTo(3846, 0); expect(M.summitT({ mountain: "whitney", T0: 35 })).toBeCloseTo(6.3, 1); expect(M.airAt({ mountain: "whitney", T0: 20 }, 2000)).toBeCloseTo(7, 9);
+    expect(Math.abs(M.hPaAt(kili, 5794) - 506)).toBeLessThan(10);      // hPa given for the weather station on the summit ice (seen in a search summary of Thompson et al. 2002)
+    const real = (24 + 7) / (5.895 - 0.7); expect(Math.abs(real - 6.5)).toBeLessThan(0.7);      // 24 °C at 700 m and −7 °C at the summit: PMC10936801
+    expect(M.sunUp(kili, 5895)).toBeGreaterThan(M.sunUp(kili, 0) * 1.1); expect(M.sunUp(kili, 5895)).toBeLessThan(1361);      // the light is stronger up there, and still it is colder
+  });
+
+  it("swells the bag, and pays for the push from the bag's own heat", () => {
+    expect(M.bagSize(kili, 0)).toBeCloseTo(1, 9); expect(M.bagSize(kili, 5895)).toBeCloseTo(1.8, 1);
+    for (const mountain of Object.keys(M.MOUNTAINS)) for (const T0 of [5, 35]) { const p = { mountain, T0 }, h = M.MOUNTAINS[mountain].h; let size = 0; for (let k = 0; k <= 10; k++) { const s = M.bagSize(p, h * k / 10); expect(s).toBeGreaterThan(size); size = s; } expect(size).toBeLessThan(3);
+      let work = 0; const n = 2000; for (let i = 0; i < n; i++) { const a = M.bagAlone(p, h * i / n), b = M.bagAlone(p, h * (i + 1) / n), R = 287.05 * (T0 + 273.15); work += (a.P + b.P) / 2 * (b.size - a.size) * R; } const e = M.bagAlone(p, h); expect(Math.abs(work / e.push - 1)).toBeLessThan(0.001); expect(finite(e)).toBe(true); }      // ∫ P dV in J for each kg, against the heat it lost
+    expect(M.bagAlone(kili, 1000).T).toBeCloseTo(15.2, 1);
+  });
+
+  it("answers the climb at every setting: never warmer; the same on the hill; and scores the flag", () => {
+    expect(M.climbAnswer(kili)).toBe("freezing"); expect(M.climbAnswer({ mountain: "hill", T0: 25 })).toBe("same"); expect(M.climbAnswer({ mountain: "whitney", T0: 35 })).toBe("cooler"); expect(M.climbAnswer({ mountain: "everest", T0: 35 })).toBe("freezing"); expect(M.climbClear(kili)).toBe(true);
+    for (const mountain of Object.keys(M.MOUNTAINS)) for (let T0 = 5; T0 <= 35; T0++) { const p = { mountain, T0 }; expect(M.climbAnswer(p)).not.toBe("warmer"); const T = M.askT0(p); expect(Math.abs(T - T0)).toBeLessThanOrEqual(1); expect(M.climbClear({ mountain, T0: T })).toBe(true); expect(M.climbDone(M.MOUNTAINS[mountain].h, p)).toBe(true); }
+    expect(M.flagScore(kili, 3800).verdict).toBe("right"); expect(M.flagScore(kili, 5500).verdict).toBe("high"); expect(M.flagScore(kili, 1000).verdict).toBe("low"); expect(M.flagScore(kili, 5500).miss).toBeCloseTo(1654, 0); expect(M.flagScore({ mountain: "hill", T0: 25 }, 50).verdict).toBe("never"); expect(M.climbDone(100, kili)).toBe(false);
+  });
+
+  /* ---- albedo ---- */
+  const soot = { powder: "soot", full: true, sun: 800, air: 2 };
+  it("accounts for every joule of the snow, and never melts through it, at all corners", () => {
+    for (const powder of ["soot", "sand", "chalk"]) for (const full of [true, false]) for (const sun of [0, 1000]) for (const air of [-15, 10]) { const r = M.snowRun({ powder, full, sun, air }); for (const col of [r.clean, r.written]) { expect(col.length).toBe(241); const s = col[240], E = s.E; expect(finite(col)).toBe(true); expect(Math.abs(E[0] - E[1] - E[2] - E[3] - E[4] - E[5])).toBeLessThan(5); expect(s.down).toBeLessThan(100); expect(s.ran).toBeLessThanOrEqual(s.melted + 1e-9); for (const q of col) { expect(q.T).toBeLessThanOrEqual(0); expect(q.T).toBeGreaterThan(-35); } } }
+  });
+
+  it("melts the writing deeper with more sun and with darker powder, at the size that dust on real snow gives", () => {
+    const a = M.snowAt(soot, 5); expect(a.carved).toBeGreaterThan(22); expect(a.carved).toBeLessThan(36); expect(a.clean.down).toBeLessThan(10); expect(a.written.melted * 334000).toBeGreaterThan(a.written.E[5] - 1);
+    const extra = (a.written.E[0] - a.clean.E[0]) / 5 / 86400; expect(extra).toBeGreaterThan(56); expect(extra).toBeLessThan(110);      // W/m² averaged over day and night. Painter et al. 2007: 56-64 over a spring, reaching 80, for snow that fell to 0.40-0.45
+    let last = -1; for (let sun = 0; sun <= 1000; sun += 100) { const c = M.snowAt({ ...soot, sun }, 5).carved; expect(c).toBeGreaterThanOrEqual(last - 0.05); last = c; }
+    last = 0; for (let d = 1; d <= 5; d++) { const c = M.snowAt(soot, d).carved; expect(c).toBeGreaterThan(last); last = c; }
+    const c = (powder: string, full: boolean) => M.snowAt({ ...soot, powder, full }, 5).carved; expect(c("soot", true)).toBeGreaterThan(c("sand", true)); expect(c("sand", true)).toBeGreaterThan(c("soot", false)); expect(c("soot", false)).toBeGreaterThan(c("sand", false)); expect(c("chalk", true)).toBe(0);
+  });
+
+  it("answers the writing: lower with soot or sand, level with chalk, without sun, or in weak sun at −15 °C", () => {
+    expect(M.snowAnswer(soot)).toBe("lower"); expect(M.snowClear(soot)).toBe(true); expect(M.snowAnswer({ ...soot, powder: "chalk" })).toBe("level"); expect(M.snowAnswer({ ...soot, sun: 0 })).toBe("level"); expect(M.snowAnswer({ ...soot, sun: 0, air: 10 })).toBe("level"); expect(M.snowAt({ ...soot, sun: 0, air: 10 }, 5).clean.down).toBeGreaterThan(15); expect(M.snowAnswer({ ...soot, sun: 400, air: -15 })).toBe("level"); expect(M.snowAnswer({ ...soot, air: -15 })).toBe("lower"); expect(M.snowAt({ ...soot, air: -15 }, 5).clean.down).toBeLessThan(0.1);
+    for (const powder of ["soot", "sand"]) for (const full of [true, false]) for (const air of [-15, 2, 10]) for (const sun of [0, 200, 600]) { const p = { powder, full, air, sun }, s = M.askSun(p); expect(Math.abs(s - sun)).toBeLessThanOrEqual(100); expect(M.snowClear({ ...p, sun: s })).toBe(true); }
+    expect(M.snowDone(5)).toBe(true); expect(M.snowDone(4.9)).toBe(false); const q = { ...soot, sun: 750 }; let n = 0; while (!M.prepareSnow(q)) n++; expect(n).toBeLessThan(30);
+  });
+
+  it("finds water the coolest tile though it is dark, asphalt the hottest within the EPA's 48 to 67 °C, and loses all it keeps", () => {
+    const sq = M.SQUARE, T = Object.fromEntries(Object.keys(M.TILES).map(k => [k, M.tileEnd(k, sq)])); expect(T.asphalt).toBeGreaterThan(48); expect(T.asphalt).toBeLessThan(67); expect(T.water).toBeLessThan(T.grass - 2); expect(T.water).toBeLessThan(T.white - 2); expect(T.grass).toBeLessThan(T.sand - 10); expect(T.sand).toBeLessThan(T.asphalt - 5);
+    for (const tiles of M.TILESETS) for (let sun = 300; sun <= 1000; sun += 100) { const p = { ...sq, tiles, sun }; expect(M.tileClear(p)).toBe(true); expect(M.tileAnswer(p)).toBe(tiles[0]); } expect(M.tileAnswer({ ...sq, tiles: M.TILESETS[0], sun: 0 })).toBe("none");
+    for (const k of Object.keys(M.TILES)) { const r = M.tileRun(k, sq), e = r[r.length - 1]; expect(r[0].T).toBe(sq.air); expect(Math.abs(e.T - T[k])).toBeLessThan(0.1); const C = (e.kept - e.lost) / (e.T - sq.air); expect(C).toBeGreaterThan(2.4e4); expect(C).toBeLessThan(4.3e4); expect(M.tileEnd(k, { ...sq, sun: 1000 })).toBeGreaterThan(T[k]); expect(finite(r)).toBe(true); } expect(M.tileDone(180)).toBe(true);
+  });
+
+  /* ---- combined ---- */
+  const cellDay = (m: number, i: number) => { const E = M.earthOf(m), v: number[] = []; for (let j = 0; j < 48; j++) v.push(E[i * 48 + j]); return v; };
+  it("balances the ground's books everywhere in every month: what comes in goes out within a tenth of a watt", () => {
+    expect(M.NC).toBe(1800); expect(M.MAP.type.length).toBe(1800); for (const k of ["mean", "cos", "sin"]) expect(M.MAP[k].length).toBe(1800); const land = [...M.MAP.type].filter(c => c !== "o").length; for (const k of ["cos2", "sin2", "cloud", "cc", "cs", "height"]) expect(M.MAP[k].length).toBe(land);
+    for (const m of [0, 3, 6, 9]) for (let i = 0; i < M.NC; i += 3) { const g = M.groundDay(M.cellIn(i, m), m), b = g.books; expect(finite(cellDay(m, i))).toBe(true); if (!b) continue; expect(Math.abs(b.sun - b.sky - b.air - b.vap - b.melt - b.ground)).toBeLessThan(1e-3); expect(Math.abs(b.ground)).toBeLessThan(0.1); }
+  });
+
+  it("flashes the deserts and holds the sea still: 35 °C and more a day against half a degree; no forest far over 35 °C; ice never above 0", () => {
+    const day = (m: number, lat: number, lon: number) => { const v = cellDay(m, M.cellOf(lat, lon)); return { max: Math.max(...v), min: Math.min(...v), at: v.indexOf(Math.max(...v)) }; };
+    const sahara = day(6, 23, 10); expect(sahara.max - sahara.min).toBeGreaterThan(35); expect(sahara.max - sahara.min).toBeLessThan(45); expect(sahara.at).toBeGreaterThanOrEqual(24); expect(sahara.at).toBeLessThanOrEqual(27);      // hottest between 12:30 and 2 pm, not at noon
+    const lut = day(6, 32, 57); expect(lut.max).toBeGreaterThan(55); expect(lut.max).toBeLessThan(80.8);      // a usual day over 600 km stays below the record of single spots
+    for (const m of [0, 3, 6, 9]) for (let i = 0; i < M.NC; i++) { const c = M.cellIn(i, m), v = cellDay(m, i), hi = Math.max(...v), lo = Math.min(...v); expect(hi).toBeLessThan(80.8); expect(lo).toBeGreaterThan(-98); if (c.ice) expect(hi).toBeLessThanOrEqual(0); else if (c.type === "o") expect(hi - lo).toBeLessThan(1); if (c.type === "f") expect(hi).toBeLessThan(36); }      // NASA Earth Observatory: dense plants never above 35 °C; records 80.8 and −98 °C
+    expect(M.RECORDS.hot[0].T - M.RECORDS.cold[0].T).toBeCloseTo(178.8, 9);
+  });
+
+  it("finds the hottest ground off the equator and dry, in every month: north from March to September, south from October to February", () => {
+    for (let month = 0; month < 12; month++) { const x = M.extremes(month), a = M.huntAnswer({ month }); expect(a).toBe(month >= 2 && month <= 8 ? "north" : "south"); expect(M.huntClear({ month })).toBe(true); expect("ds").toContain(x.hot.type); expect(Math.abs(x.hot.lat)).toBeGreaterThan(12); expect(x.hot.clock).toBeGreaterThanOrEqual(12.5); expect(x.hot.clock).toBeLessThanOrEqual(14); expect(x.cold.T).toBeLessThan(-35); }
+    expect(M.huntGap({ month: 6 })).toBeGreaterThan(15); expect(M.huntGap({ month: 0 })).toBeGreaterThan(7); expect(M.extremes(6).cold.lat).toBeLessThan(-70); expect(M.extremes(0).cold.lat).toBeGreaterThan(60);
+  });
+
+  it("reads a pin, names its causes and scores it; the mountain is cold for its height, the desert loses to its own brightness", () => {
+    const p = { month: 6, hour: 12 }, arabia = M.pinCard(p, 27, 51, true), congo = M.pinCard(p, 0, 20, true), tibet = M.pinCard(p, 33, 86, true), pacific = M.pinCard(p, 0, -150, false); expect(arabia.T).toBeGreaterThan(congo.T + 20); expect(tibet.height).toBeGreaterThan(4500); expect(tibet.effect.height).toBeLessThan(-25); expect(arabia.effect.thrown).toBeLessThan(-4); expect(pacific.water).toBe(true); expect(finite([arabia, congo, tibet, pacific])).toBe(true);
+    for (const hour of [0, 6, 12, 18]) for (let lat = -90; lat <= 90; lat += 15) for (let lon = -180; lon <= 180; lon += 45) for (const land of [undefined, true, false]) { const T = M.groundAt({ month: 6, hour }, lat, lon, land); expect(finite(T)).toBe(true); expect(T).toBeGreaterThan(-90); expect(T).toBeLessThan(70); }
+    expect(M.noonLon(12)).toBeCloseTo(0, 9); expect(Math.abs(M.noonLon(0))).toBeCloseTo(180, 9); const good = M.pinScore({ month: 6, hour: 9.5 }, 27, 51, true), bad = M.pinScore({ month: 6, hour: 9.5 }, 0, 20, true); expect(good.off).toBeLessThan(3); expect(bad.off).toBeGreaterThan(20); expect(M.pinScore({ month: 6, hour: 9.5 }, -81, 33, true, true).off).toBeLessThan(3);
+    expect(M.huntDone(24)).toBe(true); expect(M.huntDone(12)).toBe(false); let n = 0; while (!M.prepareEarth(5)) n++; expect(n).toBeLessThan(100);
+  });
+
+  it("agrees with every worked problem of the sheet", () => {
+    expect(1000 / M.spread(30)).toBeCloseTo(500, 6); expect(M.airAt({ mountain: "kilimanjaro", T0: 25 }, 5900)).toBeCloseTo(-13.35, 2); expect(M.freezeAt(kili) / 1000).toBeCloseTo(3.8, 1); expect(M.airAt({ mountain: "whitney", T0: 20 }, 2000)).toBeCloseTo(7, 9);
+    const w = M.snowRun(soot); expect(1 - w.clean[0].white).toBeCloseTo(0.15, 6); expect(1 - w.written[0].white).toBeCloseTo(0.55, 6); expect(3 * M.SEA.c / M.DRY.c).toBeCloseTo(15, 0);
+  });
+});

@@ -188,8 +188,9 @@
   // H 0..1 = the share the magnet asks for (of those the heat has left); m = net line-up 0..1; order = how much the heat has left of it; jumps = walls that let go this step (for the sound)
   function alignStep(s, H, T, Tc, hard, dt) {
     const r = rng(s.seed * 131 + (++s.k)), ord = orderAt(T, Tc, 0.35), K = Math.sign(H) * askFor(Math.abs(H)), pin0 = (hard ? 2.5 : 0.05) * ord, chance = 1 - Math.exp(-dt / 0.12); s.jumps = 0; s.order = ord; s.t += dt;
+    if ((ord === 0) !== !!s.hot) { const n = s.patches.length, turn = r(), W = s.patches.map((_, i) => ((i / n + turn) % 1) * TAU - Math.PI); for (let i = n - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)), q = W[i]; W[i] = W[j]; W[j] = q; } s.patches.forEach((p, i) => { p.th = W[i]; }); } s.hot = ord === 0;      // past this heat a patch forgets its size and its way at once; cooled again, the patches start afresh, every way alike
     s.patches.forEach((p) => {
-      if (ord === 0) { p.L *= Math.exp(-dt / 0.1); p.th += (r() - 0.5) * 12 * sqrt(dt); p.th -= TAU * Math.round(p.th / TAU); return; }                 // too hot: every way at once
+      if (ord === 0) { p.L = 0; p.th += (r() - 0.5) * 12 * sqrt(dt); p.th -= TAU * Math.round(p.th / TAU); return; }                 // too hot: every way at once
       const want = K * Math.cos(p.th), off = want - p.L, pin = (hard && want * p.L >= 0 && Math.abs(want) > Math.abs(p.L) ? 0.3 * ord : pin0) * p.pin; if (Math.abs(off) > pin && r() < chance) { p.L = want - Math.sign(off) * pin * 0.95; s.jumps++; }
     });
     return netOf(s);
@@ -198,22 +199,24 @@
   const clipsHeld = (m) => Math.floor(8 * m * m + 0.5);                // pull goes with strength squared; 8 clips at best: estimate
 
   /* ---------------------------------------------------------------- 3 · current
-     The wire's true path. It comes up from the floor (3 m below), bends, and leaves upward (3 m above): the rest of the circuit is far off.
-     bend 0: straight up through the middle. 0.5: one loop, 10 cm across, in the x-y plane round 0 (its two leads run past it and add a third to the field in the middle). 1: a coil of `turns` along z, 8 mm a turn. */
+     The wire's true path. It comes up from the floor (3 m below), bends, and leaves: straight on upward (3 m) while it is straight. As it closes, the far
+     end swings round, until both ends run down side by side from the bottom of the loop. Their fields then cancel almost wholly, as with the twisted
+     leads of a real experiment, and what is left is the field of the loop alone.
+     bend 0: straight up through the middle. 0.5: one loop, 10 cm across, in the x-y plane round 0. 1: a coil of `turns` along z, 8 mm a turn. */
   const LOOP = { R: 0.05, pitch: 0.008, far: 3, wire: 0.00025, earth: 2e-5 };                         // earth: the level part of Earth's field, 0.02 mT, about 50° north
   function wireShape(bend, turns, n, pitch) {
     n = Math.max(41, n || 121); pitch = pitch || LOOP.pitch; const b = clamp(num(bend, 0), 0, 1), N = clamp(num(turns, 1), 1, 200), k = b < 0.5 ? b * 2 : 1 + (N - 1) * (b - 0.5) * 2, P = [];
     const lead = 9, m = n - 2 * lead, len = LOOP.R * TAU, th = TAU * k / (m - 1), fix = k > 1e-3 ? sqrt(th / Math.sin(th)) : 1;      // corners stand a hair outside the circle, so that the many-sided path makes the round one's field
-    const R = LOOP.R / Math.min(k, 1), arc = Math.min(k, 1) < 1e-3, ease = Math.min(k, 1), x0 = LOOP.R * ease * ease * (3 - 2 * ease), y0 = -(1 - ease) * len / 2, body = [];
+    const k1 = Math.min(k, 1), R = LOOP.R / k1, arc = k1 < 1e-3, ease = k1 * k1 * (3 - 2 * k1), f0 = -Math.PI / 2 * ease, sy = -(1 - ease) * len / 2 - ease * LOOP.R, body = [];      // f0: where on the circle the wire comes in, from the side round to the bottom
     for (let i = 0; i < m; i++) {
-      const u = i / (m - 1); if (arc) { body.push([x0, y0 + u * len, 0]); continue; }
-      const a = TAU * k * u; body.push([x0 - R + R * fix * Math.cos(a), y0 + R * fix * Math.sin(a), pitch * k * (u - 0.5)]);
+      const u = i / (m - 1); if (arc) { body.push([0, sy + u * len, 0]); continue; }
+      const a = TAU * k * u + f0; body.push([R * (fix * Math.cos(a) - Math.cos(f0)), sy + R * (fix * Math.sin(a) - Math.sin(f0)), pitch * k * (u - 0.5)]);
     }
-    const s = body[0], e = body[m - 1], up = k >= 1 ? 0 : TAU * k, jog = Math.min(1, Math.max(0, k - 1)) * pitch;                         // where the far end heads
+    const s = body[0], e = body[m - 1], up = Math.PI / 2 + Math.PI * (arc ? 0 : ease);               // where the far end heads: up, over to the side, down
     const far = (i) => LOOP.far * Math.pow(0.45, i);
     for (let i = 0; i < lead; i++) P.push([s[0], s[1] - far(i), s[2]]);
     for (let i = 0; i < m; i++) P.push(body[i]);
-    for (let i = lead - 1; i >= 0; i--) P.push([e[0] - Math.sin(up) * far(i), e[1] + Math.cos(up) * far(i), e[2] + jog]);
+    for (let i = lead - 1; i >= 0; i--) P.push([e[0] + Math.cos(up) * far(i), e[1] + Math.sin(up) * far(i), e[2]]);
     return P;
   }
   // I in amps from the first point to the last (electrons go the other way). Straight pieces summed exactly; inside the copper it falls off to 0

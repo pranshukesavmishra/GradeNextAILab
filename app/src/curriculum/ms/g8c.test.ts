@@ -334,8 +334,8 @@ describe("8C-2 Magnets and Electromagnets — the models", () => {
     });
     it("bends one unbroken wire: circles round it when straight, 0.05 mT in one loop, 0.30 mT in ten turns, N one end", () => {
       const st = W.wireShape(0, 10); expect(mT(len3(W.wireB(st, 2, 0.02, 0, 0)))).toBeCloseTo(0.02, 4); const B = W.wireB(st, 2, 0.02, 0, 0.01); expect(B[0] * 0.02 + B[2] * 0.01).toBeCloseTo(0, 12); expect(B[1]).toBeCloseTo(0, 12);
-      const one = W.wireB(W.wireShape(0.5, 10), 3, 0, 0, 0)[2]; expect(mT(one)).toBeCloseTo(0.0377 + 0.012, 3);            // the loop, and the two leads that pass its edge
-      const c = W.wireShape(1, 10), ten = W.wireB(c, 3, 0, 0, 0); expect(mT(ten[2])).toBeCloseTo(0.30, 2); expect(W.wireB(c, -3, 0, 0, 0)[2]).toBeCloseTo(-ten[2], 12); expect(len3(W.wireB(c, 0, 0, 0, 0))).toBe(0);
+      const one = W.wireB(W.wireShape(0.5, 10), 3, 0, 0, 0)[2]; expect(mT(one)).toBeCloseTo(0.0377, 3); for (const d of [0.02, 0.03, 0.06, 0.09, 0.125]) { const q = W.wireB(W.wireShape(0.5, 8, 181), 4, 0, 0, -d); expect(Math.atan2(Math.hypot(q[0], q[1]), Math.abs(q[2])) * 57.3).toBeLessThan(5); }            // the loop alone: its two leads run side by side and cancel
+      const c = W.wireShape(1, 10), ten = W.wireB(c, 3, 0, 0, 0); expect(mT(ten[2])).toBeCloseTo(0.294, 2); expect(W.wireB(c, -3, 0, 0, 0)[2]).toBeCloseTo(-ten[2], 12); expect(len3(W.wireB(c, 0, 0, 0, 0))).toBe(0);
       expect(W.wireB(c, 3, 0, 0, 0.1)[2]).toBeGreaterThan(0); expect(W.wireB(c, 3, 0, 0, -0.1)[2]).toBeGreaterThan(0); expect(W.wireB(c, 3, -0.09, 0, 0)[2]).toBeLessThan(0);
       for (let b = 0; b <= 1; b += 0.02) { const p = W.wireShape(b, 7); expect(p.length).toBe(121); expect(p.every((q) => q.every(Number.isFinite))).toBe(true); let step = 0; for (let i = 10; i < 111; i++) step = Math.max(step, len3(p[i].map((v, k) => v - p[i - 1][k]))); expect(step).toBeLessThan(0.035); }
     });
@@ -592,6 +592,7 @@ describe("8C-2 — as a student plays it", () => {
   });
   it("8C-2: a nail that has let go cools on the bench; a needle’s turn stays within half a turn; with no field it stays put", () => {
     const lab = labOf("g8c-magnets"), S = start(lab, { ...lab.params, setup: "materials", thing: "nail", heat: 820 }); let hot = 0; for (let i = 0; i < 1500; i++) { lab.step(S, 1 / 30); hot = Math.max(hot, (S.mt as { T: number }).T); } const o = S.mt as { T: number; fell: boolean }; expect(o.fell).toBe(true); expect(hot).toBeLessThan(780); expect(o.T).toBeLessThan(80);
+    for (const thing of ["nail", "needle", "nickel"]) { const Z = start(lab, { ...lab.params, setup: "materials", thing, heat: 820 }), z = Z.mt as { fell: boolean; al: { m: number } }; let after = 0, most = 0; for (let i = 0; i < 1500; i++) { lab.step(Z, 1 / 30); if (z.fell) { after++; most = Math.max(most, z.al.m); } } expect(after, thing).toBeGreaterThan(200); expect(most, thing).toBeLessThan(0.10); }
     for (const amps of [4, -4]) { const Q = start(lab, { ...lab.params, setup: "current", shield: true, amps }); run(lab, Q, 12); expect(Math.abs(Q.cang as number)).toBeCloseTo(90, 0); Q.p.amps = 0; run(lab, Q, 5); expect(Math.abs(Q.cang as number)).toBeCloseTo(90, 0); }
   });
   it("8C-2: the boat sails to the bar magnet and stops clear of it", () => {
@@ -601,6 +602,33 @@ describe("8C-2 — as a student plays it", () => {
     type Pc = { x: number; y: number; l: number; ang: number }; const move = (engine.InsightLab.models["g8c-magnets"] as unknown as { movePiece: (q: Pc[], i: number, x: number, y: number) => V3 }).movePiece;
     const Q = W.cutBar([0.04]); Q[0].x = -0.03; Q[1].x = 0.03; const pull = () => Math.abs((W.blockForce(Q[0], Q[1])).fx), f0 = pull();
     const near = move(Q, 1, 0.022, 0.009); expect(near[1]).toBe(0); expect(near[0]).toBeCloseTo(0.022, 6); Q[1].x = near[0]; expect(pull()).toBeGreaterThan(f0 * 1.3); const hit = move(Q, 1, -0.02, 0); expect(hit[0] - Q[0].x).toBeGreaterThan(0.0399); const aside = move(Q, 1, 0.02, 0.05); expect(aside[1]).toBeCloseTo(0.05, 6);
+  });
+});
+
+describe("8C-3 — as a student plays it", () => {
+  /* a click on the deck, as the engine does it: a select starts the lab again unless it says it need not */
+  const click = (lab: Lab, S: State, key: string, value: unknown) => { const it = (lab as unknown as { controls: { items: { key: string; type?: string; restructure?: boolean; display?: boolean }[] }[] }).controls.flatMap((g) => g.items).find((i) => i.key === key); if (!it) throw new Error("no control " + key); S.p[key] = value; if (it.restructure || (it.type === "select" && !(it.display || it.restructure === false))) lab.setup(S); };
+  it("8C-3: the tower’s claim can be proved by clicking: the pins stay when the planet or the load is changed", () => {
+    const lab = labOf("g8c-gravity-fields"), X = V as unknown as { judgePins: (q: unknown, c: string) => { ok: boolean } };
+    for (const [claim, key, value] of [["planet", "planet", 2], ["load", "load", 5]] as const) { const S = start(lab, { ...lab.params, setup: "massdistance", h: 400 }); run(lab, S, 14); lab.onDrag(S, { id: "pin", phase: "start", x: 0, y: 0, dx: 0, dy: 0 }); lab.onDrag(S, { id: "pin", phase: "end", x: 0, y: 0, dx: 0, dy: 0 }); click(lab, S, "claim", claim); click(lab, S, key, value); run(lab, S, 1); lab.onDrag(S, { id: "pin", phase: "start", x: 0, y: 0, dx: 0, dy: 0 }); lab.onDrag(S, { id: "pin", phase: "end", x: 0, y: 0, dx: 0, dy: 0 }); expect(X.judgePins(S.pins2, claim).ok, claim).toBe(true); }
+  });
+  it("8C-3: the second star agrees, the museum’s nights add up, and the sea’s pins are read again by the other sensor", () => {
+    const lab = labOf("g8c-gravity-fields"), X = V as unknown as { judgeCentre: (q: unknown, c: string) => { ok: boolean; also: string | null } };
+    const A = start(lab, { ...lab.params, setup: "apply", where5: "galaxy", M5: 4.3 }); run(lab, A, 4); click(lab, A, "star", "S55"); run(lab, A, 4); click(lab, A, "claim5", "unseen"); const J = X.judgeCentre(A.ev5, "unseen"); expect(J.ok).toBe(true); expect(J.also).toBe(null);
+    const B = start(lab, { ...lab.params, setup: "evidence" }); run(lab, B, 12); const nights = () => (B.gh as { nights: unknown[] }).nights.length, n0 = nights(); expect(n0).toBeGreaterThan(0); click(lab, B, "air8", "out"); run(lab, B, 12); expect(nights()).toBe(n0 + 1); click(lab, B, "cover", "mesh"); run(lab, B, 12); expect(nights()).toBeGreaterThanOrEqual(n0 + 1);
+    const C = start(lab, { ...lab.params, setup: "map" }); run(lab, C, 16); const pins = (C.pins7 as unknown[]).length; expect(pins).toBeGreaterThan(8); click(lab, C, "sensor", "grav"); run(lab, C, 1); expect((C.pins7 as unknown[]).length).toBeGreaterThanOrEqual(pins);
+  });
+  it("8C-3: the night's question tells what differs from the night before, and the ball at the centre weighs nothing", () => {
+    const lab = labOf("g8c-gravity-fields"), P = (lab.predict as unknown as Record<string, { ask: (s: State) => string; answer: (s: State) => string }>), S = start(lab, { ...lab.params, setup: "evidence" }); run(lab, S, 10);
+    expect(P.evidence.ask(S)).toMatch(/Ghost Club/); S.n08 = 2; S.l08 = { feet: false, air: "in", cover: "mesh", twin: false }; Object.assign(S.p, { cover: "mesh", air8: "out" });
+    expect(P.evidence.ask(S)).toBe("For night 3 you pump the air out of the case. The copper mesh stays in place. You now shut out two things at once. The needle will…");
+    S.l08 = { feet: false, air: "out", cover: "mesh", twin: false }; S.p.twin = true; expect(P.evidence.ask(S)).toMatch(/^For night 3 you hang a brass twin beside the needle\. The air pump and the copper mesh stay in place\. The needle/);
+    const B = start(lab, { ...lab.params, setup: "field", r6: 0, ball: 5 }); run(lab, B, 6); const R = (lab as unknown as { readouts: (s: State) => { label: string; value: string }[] }).readouts(B); expect(R.find((q) => q.label === "Pull on the ball")?.value).toMatch(/^0(\.0+)?$/);
+  });
+  it("8C-3: a mystery is judged by the sensor that feels it, whichever sensor is on", () => {
+    const lab = labOf("g8c-gravity-fields"), P = (lab.predict as unknown as Record<string, { answer: (s: State) => string }>), seen: Record<string, string> = {};
+    for (let n = 1; n <= 12; n++) for (const sensor of ["mag", "grav"]) { const S = start(lab, { ...lab.params, setup: "map", thing7: "mystery", plan7: "grid", sea7: n, sensor }), k = (S.sea as { thing: string }).thing; expect(P.map.answer(S), k + sensor + n).toBe({ ship: "two", ore: "one", cave: "dip" }[k]); seen[k] = k; }
+    expect(Object.keys(seen).length).toBeGreaterThan(1);
   });
 });
 
