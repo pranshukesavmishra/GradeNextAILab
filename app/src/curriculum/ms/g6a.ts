@@ -40,10 +40,10 @@ export const LABS_6A: MsLab[] = [
     id: "g6a-one-event", grade: 6, unit: "A", topics: ["A4"], subject: "earth",
     name: "One Event, Four Spheres — Eruption, Hurricane, Wildfire, Drought",
     setups: [
-      { value: "eruption", label: "A volcano erupts", teaches: ["A4.5", "A4.6"] },
-      { value: "hurricane", label: "A hurricane comes ashore", teaches: ["A4.5", "A4.6"] },
-      { value: "wildfire", label: "A wildfire, and the rain after it", teaches: ["A4.5", "A4.6"] },
-      { value: "drought", label: "A drought in a farming valley", teaches: ["A4.5", "A4.6"] },
+      { value: "eruption", label: "How high does it go?", teaches: ["A4.5", "A4.6"] },
+      { value: "hurricane", label: "One storm, two coasts", teaches: ["A4.5", "A4.6"] },
+      { value: "wildfire", label: "Cut a line, then comes the rain", teaches: ["A4.5", "A4.6"] },
+      { value: "drought", label: "The rain comes back. Does the ground?", teaches: ["A4.5", "A4.6"] },
     ],
   },
   {

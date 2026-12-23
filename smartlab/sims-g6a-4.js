@@ -218,10 +218,10 @@
      THE LAB
      ============================================================ */
   const SETUPS = [
-    { value: 'eruption', label: 'A volcano erupts', teaches: ['A4.5', 'A4.6'] },
-    { value: 'hurricane', label: 'A hurricane comes ashore', teaches: ['A4.5', 'A4.6'] },
-    { value: 'wildfire', label: 'A wildfire, and the rain after it', teaches: ['A4.5', 'A4.6'] },
-    { value: 'drought', label: 'A drought in a farming valley', teaches: ['A4.5', 'A4.6'] }
+    { value: 'eruption', label: 'How high does it go?', teaches: ['A4.5', 'A4.6'] },
+    { value: 'hurricane', label: 'One storm, two coasts', teaches: ['A4.5', 'A4.6'] },
+    { value: 'wildfire', label: 'Cut a line, then comes the rain', teaches: ['A4.5', 'A4.6'] },
+    { value: 'drought', label: 'The rain comes back. Does the ground?', teaches: ['A4.5', 'A4.6'] }
   ];
   const is = v => S => S.p.setup === v;
   const BASE = {
@@ -336,28 +336,17 @@
   const drAt = (D, t) => D.rows[clamp(Math.floor(t * 12), 0, D.rows.length - 1)];
 
   /* ---------------- set up and step ---------------- */
-  const HOMES = {
-    eruption: { theta: -2.05, phi: 0.36, dist: 84, target: [0, 0, 3], fov: 0.66, min: 25, max: 200 },
-    hurricane: { theta: -2.45, phi: 0.36, dist: 80, target: [-2, 0, 0], fov: 0.66, min: 25, max: 200 },
-    wildfire: { theta: -1.95, phi: 0.50, dist: 17.5, target: [0, 0, 0.3], fov: 0.66, min: 5, max: 40 },
-    drought: { theta: -2.1, phi: 0.36, dist: 64, target: [0, 0, -0.5], fov: 0.66, min: 20, max: 160 }
-  };
-  const homeFor = (su, narrow) => { const h = HOMES[su]; return narrow ? Object.assign({}, h, { dist: h.dist * 1.3 }) : h; };
   function setup(S) {
-    const p = S.p, home = isNew(p) ? { theta: -1.5708, phi: 0.09, dist: 24, target: [0, 0, -2], fov: 0.55, min: 4, max: 60 } : homeFor(p.setup, !!S._narrow);
-    if (!S.cam || S.camFor !== p.setup) {
-      S.cam = Camera(Object.assign({}, home, { target: home.target.slice() }));
-      S.cam.minDist = home.min; S.cam.maxDist = home.max; S.camFor = p.setup; S._narrowCam = !!S._narrow;
-    }
-    S.seed = 20260925; S.ta = 0; S.done = false; S.after = 0; S.res = null;
+    const p = S.p, home = { theta: -1.5708, phi: 0.09, dist: 24, target: [0, 0, 0], fov: 0.55 };
+    if (!S.cam || S.camFor !== p.setup) { S.cam = Camera(home); S.cam.minDist = 3; S.cam.maxDist = 70; S.camFor = p.setup; }
+    S.seed = 20260925; S.gas = p.so2; S.ta = 0; S.done = false; S.after = 0; S.res = null;
     S.te = 0;                                                    // eruption: years since
     S.th = HT0;                                                // hurricane: hours to landfall
     S.tw = 0;                                                    // wildfire: the scripted clock, s
     S.td = DR_T0;                                                    // drought: years
-    S._block = null;
     if (p.setup === 'eruption') { eruptionOf(S); if (typeof window !== 'undefined' && window.EARTH && window.EARTH.load && !window.EARTH.ready()) window.EARTH.load(); }
     if (p.setup === 'hurricane') hurricaneOf(S);
-    if (p.setup === 'wildfire') fireOf(S);
+    if (p.setup === 'wildfire') { if (DAYS[p.day]) Object.assign(p, DAYS[p.day]); fireOf(S); }
     if (p.setup === 'drought') droughtOf(S);
   }
   function step(S, dt) {
@@ -369,465 +358,23 @@
     else { const e = dryEnd(p); if (S.td < e) S.td = Math.min(e, S.td + dt * (e - DR_T0) / 20); if (S.td >= e) { if (!S.done) { const V = droughtVerdict(p), k = [p.rain, p.warm, p.years].join(), u = pc(pumpOf(p)); if (S.drKey !== k) { S.drKey = k; S.drLog = []; } S.drLog = S.drLog.filter(q => q.u !== u).concat([{ u, sub: V.sub * 100, crop: V.crop * 100 }]); } S.done = true; S.after += dt; } }
   }
 
-  /* ============================================================
-     THE LANDSCAPES — each a block of land cut open, in km (heights exaggerated, and said so)
-     ============================================================ */
-  const ER = { size: 36, n: 60, zBase: -3.0, vex: 3 };
-  function erHeight(x, y, collapsed) {
-    const r = Math.hypot(x, y), ang = Math.atan2(y, x);
-    let z = 0.14 + 0.06 * vnoise(x * 0.25 + 11, y * 0.25 + 5, 2);                 // the plain
-    z += 1.55 * Math.exp(-Math.pow(r / 5.2, 1.5));                                  // the stratovolcano
-    const dA = Math.abs((((ang * 7 / TAU + 0.3) % 1) + 1) % 1 - 0.5) * TAU / 7;     // to the nearest of seven valleys
-    z -= 0.12 * Math.exp(-Math.pow(dA * r / 0.9, 2)) * smooth(1.5, 4, r) * (1 - smooth(11, 17, r));
-    if (collapsed) z -= 0.42 * Math.exp(-Math.pow(r / 1.35, 4));                   // the summit falls into a caldera
-    z -= 0.32 * smooth(-12.5, -16.5, x);                                            // the coastal plain dips under the sea
-    return z * ER.vex;
-  }
-  const erValley = (x, y) => { const r = Math.hypot(x, y), a = Math.atan2(y, x), dA = Math.abs((((a * 7 / TAU + 0.3) % 1) + 1) % 1 - 0.5) * TAU / 7; return r > 2.2 && r < 16 && dA * r < 0.45; };
-  const ASH_TO = [-0.72, -0.69];                                                    // the wind carries the ash to the south-west
-  function erAsh(x, y, so2) { const r = Math.hypot(x, y), down = r > 0 && (x * ASH_TO[0] + y * ASH_TO[1]) / r > 0.5; return ashAt(so2, r, down); }
-  const HU = { size: 40, n: 64, zBase: -6.8, vex: 0.25 };                          // world km per metre of height: ×250
-  function huMetres(x, y, W) {
-    if (x > 0) return -(1 + 19 * Math.pow(x / 20, 1.5));                            // the shelf deepens offshore
-    let z;
-    if (x > -0.6) z = 1.5 * (-x / 0.6) + 4 * Math.exp(-Math.pow((x + 0.35) / 0.2, 2));   // beach, then the dune
-    else if (x > -(0.6 + W)) z = 0.4 + 0.25 * vnoise(x * 1.3 + 2, y * 1.3 + 9, 3) - 0.55 * Math.exp(-Math.pow(Math.sin(y * 1.9 + x * 0.7) / 0.12, 2));   // marsh and its creeks
-    else z = 2.4 + 0.28 * (-(0.6 + W) - x) + 0.6 * vnoise(x * 0.4, y * 0.4, 4);       // the town's plain rises inland
-    return z - 3.2 * Math.exp(-Math.pow((y - 6.5) / 0.35, 2)) * (x < -0.6 ? 1 : 0);   // a river down to the sea
-  }
-  const WFB = { size: WF.size, n: WF.n, zBase: WF.zBase };
-  const DR = { size: 30, n: 56, zBase: -4.4, vex: 4, under: 10 };
-  const WELLS = [-3, 2];
-  function drHeight(x, y, sub) {
-    let z = 0.07 + 0.01 * vnoise(x * 0.3 + 4, y * 0.3 + 2, 5);
-    z += 1.05 * smooth(7, 15, x) * (0.85 + 0.3 * vnoise(x * 0.35, y * 0.35, 6));     // the Sierra foothills
-    z -= 0.009 * Math.exp(-Math.pow((y + 8.5) / 0.5, 2)) * (1 - smooth(7, 10, x));    // the river
-    z -= sub / 1000 * Math.exp(-(Math.pow(x - WELLS[0], 2) + Math.pow(y - WELLS[1], 2)) / 60);   // the bowl that pumping sinks
-    return z * DR.vex;
-  }
-  const drCanal = (x, y) => Math.abs(x - 3.2) < 0.28 && y > -8.5;
-  const drField = (x, y) => { const i = Math.floor((x + 15) / 2.2), j = Math.floor((y + 15) / 1.8); return { i, j, h: hash2(i, j, 9) }; };
-
-  function blockOf(S) {
-    const p = S.p, T = TR(), su = p.setup;
-    const key = su + '|' + (su === 'eruption' ? (S.te > 0.004 ? 'caldera' : 'cone') : su === 'hurricane' ? p.marsh : su === 'drought' ? Math.round((drAt(droughtOf(S), S.td).sub) * 50) : '');
-    if (S._block && S._block.key === key) return S._block.B;
-    let B;
-    if (su === 'eruption') B = T.block({ n: ER.n, size: ER.size, zBase: ER.zBase, height: (x, y) => erHeight(x, y, S.te > 0.004) });
-    else if (su === 'hurricane') B = T.block({ n: HU.n, size: HU.size, zBase: HU.zBase, height: (x, y) => huMetres(x, y, p.marsh) * HU.vex });
-    else if (su === 'wildfire') B = T.block({ n: WFB.n, size: WFB.size, zBase: WFB.zBase, height: wfHeight });
-    else { const sub = drAt(droughtOf(S), S.td).sub; B = T.block({ n: DR.n, size: DR.size, zBase: DR.zBase, height: (x, y) => drHeight(x, y, sub) }); }
-    S._block = { key, B };
-    return B;
-  }
-
-  /* ============================================================
-     THE STAGE
-     ============================================================ */
-  const th = g => g.theme;
-  const mono = (px, w) => (w || 500) + ' ' + px + 'px "IBM Plex Mono",monospace';
-  const sans = (px, w) => (w || 600) + ' ' + px + 'px "IBM Plex Sans Condensed","IBM Plex Sans",sans-serif';
   const fmtN = (v, dd) => v.toLocaleString('en', { maximumFractionDigits: dd || 0, minimumFractionDigits: dd || 0 });
-  const mix3 = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
-  function tag(ctx, x, y, text, col, o) {
-    o = o || {};
-    ctx.save(); ctx.font = o.font || mono(9, 600);
-    const pw = ctx.measureText(text).width + 10, ph = 15, x0 = o.align === 'right' ? x - pw : o.align === 'center' ? x - pw / 2 : x;
-    ctx.fillStyle = o.bg || 'rgba(6,10,20,.84)';
-    ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x0, y - ph / 2, pw, ph, 4); else ctx.rect(x0, y - ph / 2, pw, ph); ctx.fill();
-    ctx.fillStyle = col; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText(text, x0 + 5, y + 0.5);
-    ctx.restore();
-  }
-  /* keep the block where the stage has room for it: centre at (W/2 + fx·W, H/2 + fy) */
-  function placeView(S, g, fx, fy) {
-    const cam = S.cam, k = cam.dist / cam._k, sx = -fx * g.w * k, sy = fy * k, h = HOMES[S.p.setup].target;
-    cam.target = [h[0] + cam.r[0] * sx + cam.u[0] * sy, h[1] + cam.r[1] * sx + cam.u[1] * sy, h[2] + cam.r[2] * sx + cam.u[2] * sy];
-    cam.update();
-  }
-  const sky = (g, top, bottom) => { const ctx = g.ctx, gr = ctx.createLinearGradient(0, 0, 0, g.h); gr.addColorStop(0, top); gr.addColorStop(1, bottom); ctx.fillStyle = gr; ctx.fillRect(0, 0, g.w, g.h); };
-  const scaleNote = (g, text) => { const ctx = g.ctx; ctx.save(); ctx.font = mono(8.5); ctx.fillStyle = 'rgba(200,210,230,.75)'; ctx.textAlign = 'right'; ctx.textBaseline = 'bottom'; ctx.fillText(text, g.w - 12, g.h - 8); ctx.restore(); };
-
-  /* ---------------- eruption ---------------- */
-  const VILLAGES = [[8, -6], [-7, 8], [10, 7], [-9, -9], [4, 12]];
-  function drawEruption(S, g) {
-    const ctx = g.ctx, cam = S.cam, p = S.p, K = kit(), T = TR(), W = g.w, H = g.h, narrow = W < K.NARROW;
-    const E = eruptionOf(S), t = S.te, now = erAt(E, t), erupting = t < 0.04, fresh = t > 0.0015;
-    sky(g, erupting ? '#3A3A44' : '#6E8FB8', erupting ? '#6B6360' : '#B9CFE3');
-    placeView(S, g, narrow ? 0 : -0.19, narrow ? 10 : 34);
-    const B = blockOf(S), rainy = (t % 1) > 0.15 && (t % 1) < 0.55, lahar = fresh ? Math.exp(-t / 2.5) : 0;
-    const items = [];
-    VILLAGES.forEach(([vx, vy], vi) => { for (let k = 0; k < 6; k++) { const hx = vx + (k % 3) * 0.55 - 0.5, hy = vy + Math.floor(k / 3) * 0.6; items.push({ at: [hx, hy, B.zAt(hx, hy)], draw: (c2, q) => T.house(c2, cam, [hx, hy, B.zAt(hx, hy)], 0.42, { rot: vi * 0.7, roof: fresh && erAsh(hx, hy, p.so2) > 0.02 ? '#9A9690' : '#A5452F', wall: '#E3D8C2' }) }); } });
-    T.draw(ctx, cam, B, {
-      cover: (i, j, x, y, z, nz) => {
-        const r = Math.hypot(x, y);
-        let c = r < 9.5 ? mix3([40, 86, 44], [70, 110, 60], vnoise(x * 0.8, y * 0.8, 8)) : (hash2(Math.floor(x / 1.6), Math.floor(y / 1.6), 3) > 0.5 ? [120, 150, 70] : [160, 162, 88]);
-        if (erValley(x, y)) c = lahar > 0.05 && rainy ? mix3([92, 140, 170], [120, 112, 100], lahar) : fresh ? mix3([92, 140, 170], [150, 146, 138], lahar * 0.8) : [92, 140, 170];
-        if (fresh) {
-          const ash = erAsh(x, y, p.so2), a = clamp(Math.sqrt(ash / 0.3), 0, 0.92);
-          c = mix3(c, [168, 164, 158], a);
-          if (erValley(x, y) && r < 12) c = mix3(c, [206, 200, 190], 0.7 * Math.exp(-t / 3));   // pyroclastic flow deposits fill the valleys
-          if (r < 1.6 && t > 0.004) c = mix3(c, [70, 60, 56], 0.6);
-        }
-        return c;
-      },
-      water: (i, j, x, y) => x < -11 ? 0 : null,
-      items, deepAt: 2,
-      layers: [
-        { col: [150, 140, 128], pat: 'soil', top: (x, y, zs) => zs },
-        { col: [120, 116, 112], pat: 'gravel', top: (x, y, zs) => zs - 0.25 },
-        { col: [96, 80, 72], pat: 'rock', top: (x, y, zs) => Math.min(zs - 0.9, 0.1) }
-      ],
-      sea: 0
-    });
-    // the magma below the volcano on the cut face is not drawn: the block shows what the eruption left on the ground
-    const top = [0, 0, B.zAt(0, 0) + 0.1];
-    if (t < 0.05) {
-      const k = 1 - smooth(0.03, 0.05, t), rise = p.plume * 0.35 * k + 0.5;                    // the column (its height to scale ÷ 3, said below)
-      // the column: a dense, boiling jet of ash and gas, then the umbrella where it spreads at its own level
-      T.plume(ctx, cam, top, { n: 140, rise, drift: [ASH_TO[0] * 1.5, ASH_TO[1] * 1.5], spread: 0.9, t: S.ta, speed: 0.10, r0: 0.55, grow: 2.2, alpha: 0.9 * k, col: [84, 78, 74], bend: 1.0 });
-      T.plume(ctx, cam, [top[0] + ASH_TO[0] * 1.5, top[1] + ASH_TO[1] * 1.5, top[2] + rise * 0.94], { n: 90, rise: 0.5, drift: [ASH_TO[0] * 6, ASH_TO[1] * 6], spread: 16, t: S.ta, speed: 0.03, r0: 0.9, grow: 2.2, alpha: 0.7 * k, col: [128, 122, 116], bend: 1 });
-      const qt = cam.project([top[0], top[1], top[2] + rise]);
-      if (qt.ok && k > 0.2) tag(ctx, qt.x + 14, Math.max(K.HDR + 12, qt.y), 'column ' + p.plume.toFixed(0) + ' km high (drawn at a third)', '#E8E2D8');
-    }
-    // the world, months later: the veil on the globe
-    const at = K.cardSlot(g, S, 'the world, months later', Math.min(250, W * 0.27), { x: W - Math.min(250, W * 0.27) - 10, y: K.HDR + 4 });
-    if (at) {                                                   // on a phone the open card must fit under the chips
-      const w = narrow ? Math.min(at.w, (H - at.y - 80) / 0.86) : at.w;   // and end above the stage hint
-      worldCard(g, S, narrow ? (W - w) / 2 : at.x, at.y, w, E, now);
-    }
-    const land = cascadeSlot(g, S);
-    if (land) cascade(g, S, land.x, land.y, land.w, land.h, erLinks(S, E, now));
-    const cool = now.T;
-    K.header(g, t < 0.035 ? 'Eruption: ' + p.so2.toFixed(0) + ' Mt of SO₂ blasted ' + p.plume.toFixed(0) + ' km up' + (stratFrac(p.plume) > 0 ? ', into the stratosphere' : ' — but not above the weather') :
-      yearSay(t) + ' after the eruption: ' + (Math.abs(cool) < 0.005 ? (E.peak.T < -0.005 ? (now.aod > 0.005 ? 'less sunlight already — but the ocean is slow to cool' : 'the veil is still forming — no cooling yet') : 'the world is no cooler') : 'the world is ' + Math.abs(cool).toFixed(2) + ' °C ' + (cool < 0 ? 'cooler' : 'warmer')) + (t > 0.3 ? ' — the coldest will be ' + Math.abs(E.peak.T).toFixed(2) + ' °C' : ''),
-      'the veil’s optical depth ' + now.aod.toFixed(3) + ' · sunlight blocked ' + Math.abs(now.F).toFixed(2) + ' W/m² · sea level ' + now.sl.toFixed(1) + ' mm · soils breathe out ' + Math.abs(now.dR).toFixed(1) + ' GtC a year less',
-      (p.band === 'tropics' ? 'a tropical volcano: the veil spreads over both hemispheres' : 'a high-latitude volcano: the veil stays in one hemisphere') + ' · land heights drawn ×3');
-  }
-  const yearSay = t => t < 1 / 12 ? Math.round(t * 365) + ' days' : t < 2 ? Math.round(t * 12) + ' months' : t.toFixed(1) + ' years';
-  /* a small globe with the veil of droplets spreading from the volcano's latitude */
-  function worldCard(g, S, x, y, w, E, now) {
-    const ctx = g.ctx, K = kit(), T = th(g), p = S.p, h = w * 0.86 + 30;
-    K.card(ctx, x, y, w, h);
-    ctx.save(); ctx.font = mono(10, 600); ctx.fillStyle = T.accent; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
-    ctx.fillText('The veil, and the world cooling', x + 10, y + 8); ctx.restore();
-    if (!window.EARTH) return;
-    if (!EARTH.ready()) { EARTH.load(); return; }
-    if (!S.camG) S.camG = Camera({ theta: -1.2, phi: 0.2, dist: 3.9, target: [0, 0, 0], fov: 0.62 });
-    S.camG.setViewport(g.w, g.h);
-    S.camG.dist = S.camG._k / (0.40 * (w - 30)); S.camG.update();
-    const t = S.te, lat0 = bandLat(p), spread = p.band === 'tropics' ? 18 + 72 * (1 - Math.exp(-t / 0.35)) : 12 + 40 * (1 - Math.exp(-t / 0.3));
-    const aod = now.aod;
-    ctx.save(); ctx.translate(x + w / 2 - g.w / 2, y + 24 + (h - 24) / 2 - g.h / 2);
-    EARTH.draw(ctx, S.camG, [0, 0, 0], 1, { spin: -2.2 + S.ta * 0.05, sun: [-0.4, -0.8, 0.45], ambient: 0.1, budget: 60000,
-      overlay: (la, lo) => {
-        const inBand = p.band === 'tropics' ? Math.abs(la) < spread : Math.abs(la - lat0) < spread;
-        if (!inBand || aod <= 0.002) return null;
-        return [236, 232, 226, clamp(aod * 4.2, 0, 0.72)];
-      } });
-    ctx.restore();
-    tag(ctx, x + 10, y + h - 14, 'optical depth ' + now.aod.toFixed(3) + ' · ' + (Math.abs(now.T) < 0.005 ? '0.00' : now.T.toFixed(2)) + ' °C', '#E8E2D8');
-  }
-
-  /* ---------------- hurricane ---------------- */
-  function drawHurricane(S, g) {
-    const ctx = g.ctx, cam = S.cam, p = S.p, K = kit(), T = TR(), W = g.w, H = g.h, narrow = W < K.NARROW;
-    const Hh = hurricaneOf(S), t = S.th, eta = huAt(Hh, t), U = p.speed * 3.6, eyeKm = -t * U;          // km offshore (negative after landfall)
-    const rEye = Math.hypot(Math.max(0, eyeKm), p.rmax), W1 = hollandOf(Hh.Pc, p.rmax, 1.3)(Math.hypot(eyeKm, p.rmax)).V * 0.8;
-    const dark = clamp(1 - (Math.hypot(eyeKm, p.rmax) - p.rmax) / 350, 0, 1), inEye = Math.hypot(eyeKm, 0) < p.rmax * 0.4 && Math.abs(eyeKm) < p.rmax * 0.4;
-    sky(g, GE() ? GE().css(mix3([110, 150, 200], [48, 54, 66], dark * (inEye ? 0.3 : 1))) : '#556', GE() ? GE().css(mix3([186, 210, 232], [92, 98, 108], dark * (inEye ? 0.3 : 1))) : '#889');
-    placeView(S, g, narrow ? 0 : -0.19, narrow ? 10 : 26);
-    const B = blockOf(S), x0 = -(0.6 + p.marsh), town = townLevel(eta, p);
-    // the water level over each place: the storm tide over the sea, the surge weakening across the marsh on land
-    const prof = Hh.tide.prof, peak = Hh.tide.best.eta, scale = peak > 0 ? eta / peak : 0;
-    const seaAt = x => { if (!prof) return eta; const i = clamp(Math.round(x / (SHELVES[p.shelf].L) * prof.length), 0, prof.length - 1); return prof[i][1] * scale + Hh.tide.best.wave * scale; };
-    const levelAt = x => x >= 0 ? seaAt(x) : x > -0.6 ? eta : x > x0 ? Math.max(0, eta - MARSH_LOSS * (-0.6 - x)) : town - 0.02 * (x0 - x);
-    const items = [];
-    for (let k = 0; k < 28; k++) {                                // the town's houses
-      const hx = x0 - 1.4 - (k % 7) * 1.25, hy = -9 + Math.floor(k / 7) * 3.6 + (k % 2) * 0.6;
-      const zg = huMetres(hx, hy, p.marsh), flooded = levelAt(hx) > zg + 0.3;
-      items.push({ at: [hx, hy, zg * HU.vex], draw: () => T.house(ctx, cam, [hx, hy, zg * HU.vex], 0.7, { rot: 0.1, flooded, roof: k % 3 ? '#A5452F' : '#5D6B7C' }) });
-    }
-    const bend = clamp(W1 / 60, 0, 1);
-    for (let k = 0; k < 40; k++) {                                // trees along the town, bending in the wind
-      const tx = x0 - 0.6 - (k % 10) * 1.6, ty = -13 + Math.floor(k / 10) * 7.2 + 1.1 * Math.sin(k), zg = huMetres(tx, ty, p.marsh) * HU.vex;
-      items.push({ at: [tx, ty, zg], draw: (c2, q) => { c2.save(); c2.translate(q.x, q.y); c2.rotate(bend * 0.5 * Math.sin(S.ta * 3 + k) * 0.3 + bend * 0.35); T.tree(c2, 0, 0, 0.9 * q.s, { kind: 'broad', seed: k }); c2.restore(); } });
-    }
-    T.draw(ctx, cam, B, {
-      cover: (i, j, x, y, z) => {
-        const zm = z / HU.vex;
-        if (x > -0.6 && x < 0 && zm > 0) return [224, 210, 170];                                     // sand
-        if (x <= -0.6 && x > x0) return mix3([112, 124, 70], [150, 150, 90], vnoise(x * 2, y * 2, 7));   // marsh grass
-        return mix3([96, 132, 72], [128, 150, 84], vnoise(x * 0.6, y * 0.6, 8));
-      },
-      water: (i, j, x, y) => levelAt(x) * HU.vex,
-      waterCol: dep => mix3([96, 168, 170], [26, 70, 110], clamp(dep / 3, 0, 1)), deepAt: 3,
-      items,
-      layers: [
-        { col: [196, 178, 140], pat: 'soil', top: (x, y, zs) => zs },
-        { col: [176, 160, 120], pat: 'gravel', top: (x, y, zs) => zs - 1.2 },
-        { col: [120, 110, 100], pat: 'clay', top: (x, y, zs) => zs - 3.4 }
-      ],
-      sea: Math.max(0, seaAt(HU.size / 2)) * HU.vex
-    });
-    // whitecaps and spray over the sea, and the rain bands
-    ctx.save();
-    const nw = Math.round(60 * bend);
-    for (let k = 0; k < nw; k++) {
-      const wx = 0.5 + (hash2(k, 1, 3) * 19.5), wy = -20 + ((hash2(k, 2, 3) * 40 + S.ta * 2.5 * (1 + bend)) % 40), q = cam.project([wx, wy, levelAt(wx) * HU.vex + 0.02]);
-      if (!q.ok) continue;
-      ctx.strokeStyle = 'rgba(255,255,255,' + (0.35 + 0.4 * bend).toFixed(2) + ')'; ctx.lineWidth = 1.2;
-      ctx.beginPath(); ctx.moveTo(q.x - 4, q.y); ctx.quadraticCurveTo(q.x, q.y - 2, q.x + 4, q.y); ctx.stroke();
-    }
-    ctx.restore();
-    const rainRate = inEye ? 0 : clamp(60 * Math.exp(-Math.max(0, Math.hypot(eyeKm, p.rmax) - 2 * p.rmax) / 150) * Math.pow(1.07, p.sst - 28.5), 0, 80);
-    T.rain(ctx, 0, K.HDR, W, H - K.HDR, rainRate, S.ta, 0.35 + 0.4 * bend);
-    const land = cascadeSlot(g, S);
-    if (land) cascade(g, S, land.x, land.y, land.w, land.h, huLinks(S, Hh, t, eta, town));
-    K.header(g, t < -0.25 ? 'The eye is ' + Math.round(eyeKm) + ' km offshore: the sea is up ' + eta.toFixed(1) + ' m at the beach' : t < 0.25 ? 'Landfall: the storm tide peaks near ' + Hh.tide.best.eta.toFixed(1) + ' m' : 'After landfall: ' + (Hh.tide.best.eta).toFixed(1) + ' m at the coast, ' + townLevel(Hh.tide.best.eta, p).toFixed(1) + ' m behind the marsh',
-      'Category ' + Hh.cat + ' · winds ' + Hh.V.toFixed(0) + ' m/s · ' + Hh.Pc.toFixed(0) + ' hPa · the wind here ' + W1.toFixed(0) + ' m/s · rain ' + Hh.rain.toFixed(0) + ' mm in all',
-      (p.shelf === 'wide' ? 'a wide, shallow shelf' : 'a narrow, steep shelf') + ' · ' + p.marsh.toFixed(0) + ' km of marsh · heights ×250 · one hour a second');
-  }
-
-  /* ---------------- wildfire ---------------- */
-  function drawWildfire(S, g) {
-    const ctx = g.ctx, cam = S.cam, p = S.p, K = kit(), T = TR(), W = g.w, H = g.h, narrow = W < K.NARROW;
-    const Fi = fireOf(S), ph = wfPhase(S.tw), t = ph.h, n = Fi.n, d = Fi.d, x0 = -WF.size / 2;
-    const smoke = ph.phase === 'fire' ? clamp(burnedHa(Fi, t) / 3000, 0, 1) : 0;
-    sky(g, GE() ? GE().css(mix3([104, 150, 206], [150, 110, 80], smoke * 0.7)) : '#678', GE() ? GE().css(mix3([196, 214, 234], [214, 160, 110], smoke * 0.8)) : '#aab');
-    placeView(S, g, narrow ? 0 : -0.19, narrow ? 10 : 26);
-    const B = blockOf(S), regrow = ph.phase === 'recovery' ? ph.y : 0;
-    const stateOf = k => { const ta = Fi.T[k]; if (!(ta <= t)) return 'live'; if (t - ta < BURN_H && ph.phase === 'fire') return 'burning'; return 'burnt'; };
-    const items = [];
-    for (let j = 0; j < n; j += 2) for (let i = 0; i < n; i += 2) {
-      const k = j * n + i, kd = Fi.kind[k];
-      if (kd === 3 || kd === 2) continue;
-      const x = x0 + (i + 0.5 + (hash2(i, j, 1) - 0.5) * 0.8) * d, y = x0 + (j + 0.5 + (hash2(i, j, 2) - 0.5) * 0.8) * d;
-      const st = stateOf(k), stDraw = st === 'burnt' && regrow > 0 ? (regrow > 6 ? 'live' : regrow > 1.5 ? 'sprout' : 'burnt') : st;
-      if (kd === 1 && st !== 'burning') continue;               // grass: no trees
-      items.push({ at: [x, y, B.zAt(x, y)], draw: (c2, q) => T.tree(c2, q.x, q.y, (stDraw === 'live' && regrow > 6 ? 0.12 + 0.012 * regrow : 0.22) * q.s, { kind: 'conifer', state: stDraw, t: S.ta, seed: k }) });
-    }
-    for (let k = 0; k < 12; k++) {                               // the town at the valley's end
-      const hx = 2.5 + (k % 4) * 0.34, hy = 0.15 + Math.floor(k / 4) * 0.33, kk = clamp(Math.floor((hy - x0) / d), 0, n - 1) * n + clamp(Math.floor((hx - x0) / d), 0, n - 1);
-      const burnt = Fi.T[kk] <= t;
-      items.push({ at: [hx, hy, B.zAt(hx, hy)], draw: () => T.house(ctx, cam, [hx, hy, B.zAt(hx, hy)], 0.12, { rot: 0.2, roof: burnt ? '#2A2622' : '#A5452F', wall: burnt ? '#4A4440' : '#E6DCC8' }) });
-    }
-    const stormOn = ph.phase === 'storm', runoffNow = stormOn ? ph.s : ph.phase === 'recovery' ? 1 : 0;
-    T.draw(ctx, cam, B, {
-      cover: (i, j, x, y, z) => {
-        const k = clamp(Math.floor((y - x0) / d), 0, n - 1) * n + clamp(Math.floor((x - x0) / d), 0, n - 1), kd = Fi.kind[k], st = stateOf(k);
-        let c = kd === 1 ? [150, 150, 84] : kd === 2 ? [128, 140, 110] : mix3([38, 78, 40], [58, 98, 52], vnoise(x * 2, y * 2, 3));
-        if (st === 'burning') c = mix3([255, 120, 30], [255, 190, 70], 0.5 + 0.5 * Math.sin(S.ta * 8 + k));
-        else if (st === 'burnt') {
-          c = Fi.crown[k] ? [34, 30, 28] : [70, 62, 56];
-          if (regrow > 0) c = mix3(c, kd === 1 ? [150, 150, 84] : [88, 120, 60], clamp(regrow / 6, 0, 1));
-          if (runoffNow > 0 && regrow < 3) c = mix3(c, [120, 88, 60], 0.25 * runoffNow);      // soil washing off
-        }
-        return c;
-      },
-      water: (i, j, x, y) => wfCreek(x, y) ? B.zAt(x, y) + 0.02 + (runoffNow > 0 && regrow < 3 ? 0.03 * runoffNow : 0) : null,
-      waterCol: () => runoffNow > 0 && regrow < 3 ? [136, 104, 70] : [70, 130, 150], deepAt: 1,
-      items,
-      layers: [
-        { col: [110, 84, 58], pat: 'soil', top: (x, y, zs) => zs },
-        { col: [130, 118, 104], pat: 'gravel', top: (x, y, zs) => zs - 0.06 },
-        { col: [104, 96, 90], pat: 'rock', top: (x, y, zs) => zs - 0.18 }
-      ]
-    });
-    // smoke from the burning front, leaning downwind
-    if (ph.phase === 'fire') {
-      const Wv = WIND_TO[p.windFrom], burning = [];
-      for (let k = 0; k < n * n; k += 1) if (Fi.T[k] <= t && t - Fi.T[k] < BURN_H) burning.push(k);
-      const step = Math.max(1, Math.floor(burning.length / 14));
-      for (let m = 0; m < burning.length; m += step) {
-        const k = burning[m], i = k % n, j = (k - i) / n, x = x0 + (i + 0.5) * d, y = x0 + (j + 0.5) * d;
-        T.plume(ctx, cam, [x, y, B.zAt(x, y) + 0.05], { n: 10, rise: 1.2 + p.wind * 0.01, drift: [Wv[0] * p.wind * 0.06, Wv[1] * p.wind * 0.06], spread: 0.4, t: S.ta + m * 0.37, speed: 0.08, r0: 0.08, grow: 5, alpha: 0.5, col: [96, 88, 84] });
-      }
-    }
-    if (stormOn) T.rain(ctx, 0, K.HDR, W, H - K.HDR, 12 + p.storm * 0.8, S.ta, 0.1);
-    const land = cascadeSlot(g, S);
-    if (land) cascade(g, S, land.x, land.y, land.w, land.h, wfLinks(S, Fi, ph));
-    const F = ffdi(p.temp, p.rh, p.wind, p.dry), ha = burnedHa(Fi, t);
-    const post = scsRunoff(p.storm, CN_BURNED), pre = scsRunoff(p.storm, CN_FOREST);
-    K.header(g, ph.phase === 'fire' ? (t < 0.05 ? 'A fire starts — fire danger ' + F.toFixed(0) + ', ' + dangerOf(F) : t.toFixed(1) + ' h: ' + fmtN(ha) + ' ha burned' + (townHit(Fi, t) ? ' — the fire has reached the town' : '')) :
-      ph.phase === 'storm' ? 'The first storm after the fire: ' + p.storm + ' mm of rain on bare, burned slopes' : 'Years after: ' + ph.y.toFixed(1) + ' years — plants return, and the soil holds the rain again',
-      ph.phase === 'fire' ? 'head fire ' + (headRos(p, p.wind, 0) * 0.06).toFixed(2) + ' km/h on the flat · ' + (crownedNow(Fi, t) ? 'burning in the treetops' : 'on the ground') + ' · smoke carries ' + fmtN(ha * FIRE.fuel * 10 * 1.72) + ' t of CO₂' :
-        'runoff ' + post.toFixed(1) + ' mm off burned ground, ' + pre.toFixed(1) + ' mm off the forest it was · ' + (pre > 0.05 ? '×' + (post / pre).toFixed(0) : 'where none ran off before'),
-      p.temp + ' °C · ' + p.rh + ' % humidity · wind ' + p.wind + ' km/h from the ' + p.windFrom + ' · the block is 8 km across · ten minutes a second');
-  }
-  const townHit = (Fi, t) => { for (let k = 0; k < Fi.T.length; k++) if (Fi.kind[k] === 2 && Fi.T[k] <= t) return true; return false; };
-  const crownedNow = (Fi, t) => { for (let k = 0; k < Fi.T.length; k++) if (Fi.crown[k] && Fi.T[k] <= t && t - Fi.T[k] < BURN_H) return true; return false; };
-
-  /* ---------------- drought ---------------- */
-  function drawDrought(S, g) {
-    const ctx = g.ctx, cam = S.cam, p = S.p, K = kit(), T = TR(), W = g.w, H = g.h, narrow = W < K.NARROW;
-    const D = droughtOf(S), t = S.td, r = drAt(D, t), y = Math.min(9, Math.floor(t)), yr = D.years[y];
-    const drought = r.dr;
-    sky(g, drought ? '#9CB4CC' : '#7FA6D0', drought ? '#E4D8BE' : '#C8DCEC');
-    placeView(S, g, narrow ? 0 : -0.19, narrow ? 10 : 26);
-    const B = blockOf(S), crop = r.crop, canalFrac = drought ? Math.pow(p.rain / 100, 2) : 1, month = Math.floor((t % 1) * 12);
-    const items = [];
-    for (let k = 0; k < 90; k++) {                                // orchard trees in rows
-      const fx = -12 + (k % 15) * 0.55, fy = 6 + Math.floor(k / 15) * 0.7;
-      items.push({ at: [fx, fy, B.zAt(fx, fy)], draw: (c2, q) => T.tree(c2, q.x, q.y, 0.45 * q.s, { kind: 'broad', seed: k, state: crop < 0.75 && hash2(k, 3, 1) > crop ? 'dry' : 'live' }) });
-    }
-    [[-3, 2], [-8, -3], [1.5, -5]].forEach(([wx, wy], wi) => items.push({ at: [wx, wy, B.zAt(wx, wy)], draw: () => T.house(ctx, cam, [wx, wy, B.zAt(wx, wy)], 0.5, { rot: 0.4, roof: '#6B7684', wall: '#C8CDD4' }) }));
-    const sub = r.sub, pole = [WELLS[0] + 0.9, WELLS[1] - 0.9];
-    items.push({ at: [pole[0], pole[1], B.zAt(pole[0], pole[1])], bias: 3, draw: () => {
-      // signs where the ground stood: at the start, at the end of each drought year so far (Poland's photograph)
-      const marks = [{ z: sub * 0.18, label: 'year 1' }];
-      D.years.forEach((q, i) => { if (i >= 2 && i < y && q.sub > 0.02 && sub - q.sub > 0.02 && (i === y - 1 || (i - 2) % 2 === 1)) marks.push({ z: (sub - q.sub) * 0.18, label: 'year ' + (i + 1) }); });
-      T.pole(ctx, cam, [pole[0], pole[1], B.zAt(pole[0], pole[1])], Math.max(0.5, sub * 0.18 + 0.25), marks.slice(0, 4));
-    } });
-    T.draw(ctx, cam, B, {
-      cover: (i, j, x, yy, z) => {
-        if (x > 8) { const snow = (month < 3 || month > 10) ? (drought ? 0.25 : 0.8) : 0.05; return z / DR.vex > 0.75 ? mix3([120, 116, 100], [240, 244, 250], snow * smooth(0.75, 1.0, z / DR.vex)) : mix3([128, 132, 88], [150, 140, 96], drought ? 0.8 : 0.2); }
-        if (drCanal(x, yy)) return canalFrac > 0.15 ? [70, 130, 170] : [150, 140, 120];
-        const f = drField(x, yy);
-        if (f.h < 0.2) return [196, 178, 128];                                                  // fallow ground
-        const green = f.h < 0.5 ? [70, 130, 60] : f.h < 0.75 ? [96, 150, 70] : [120, 150, 60];
-        const thirsty = f.h > crop ? 1 : 0;                                                     // fields the water no longer reaches
-        const season = month >= 3 && month <= 9 ? 1 : 0.55;
-        return mix3(mix3([176, 160, 110], green, season), [190, 170, 120], thirsty * 0.85);
-      },
-      water: (i, j, x, yy) => Math.abs(yy + 8.5) < 0.35 && x < 8 ? B.zAt(x, yy) + 0.012 * DR.vex * (drought ? 0.35 : 1) : null, deepAt: 0.2,
-      items,
-      layers: [
-        { col: [124, 96, 62], pat: 'soil', top: (x, yy, zs) => zs },
-        { col: [176, 152, 104], pat: 'gravel', wet: true, top: (x, yy, zs) => zs - 0.012 * DR.under },
-        { col: [96, 112, 118], pat: 'clay', top: (x, yy, zs) => zs - 0.12 * DR.under },
-        { col: [164, 142, 100], pat: 'gravel', wet: true, top: (x, yy, zs) => zs - 0.16 * DR.under },
-        { col: [92, 84, 80], pat: 'rock', top: (x, yy, zs) => zs - 0.38 * DR.under }
-      ],
-      table: (x, yy) => B.zAt(x, yy) - (0.025 - Math.max(r.head, -60) / 1000) * DR.under
-    });
-    const land = cascadeSlot(g, S);
-    if (land) cascade(g, S, land.x, land.y, land.w, land.h, drLinks(S, D, t, r));
-    // one count of years for the header, the readout and the signs on the pole
-    K.header(g, drought ? 'Year ' + (y + 1) + ', dry year ' + (y - 1) + ' of ' + p.years + ': rain at ' + p.rain + ' % of normal — the wells go deeper' : y < 2 ? 'Year ' + (y + 1) + ', a normal year: ' + fmtN(yr.P) + ' mm of rain, ' + fmtN(yr.e0) + ' mm of evaporation demand' : 'Year ' + (y + 1) + ': the rain is back — but the land is ' + (sub * 100).toFixed(0) + ' cm lower, for good',
-      'aquifer ' + r.head.toFixed(1) + ' m · land sunk ' + (sub * 100).toFixed(0) + ' cm · crops get ' + (100 * crop).toFixed(0) + ' % of their water · wild grass grows ' + fmtN(montreal(yr.aet)) + ' g/m² this year',
-      'Fresno’s climate · canal water falls as the square of the rain · ' + (p.pump ? 'wells make up the rest' : 'no extra pumping') + ' · heights ×4, the ground beneath ×10 · a quarter year a second');
-  }
-
-  /* ---------------- the four spheres, link by link ---------------- */
-  const SPH = { geo: { name: 'GEOSPHERE', col: '#E0B070' }, hydro: { name: 'HYDROSPHERE', col: '#5FB4FF' }, atm: { name: 'ATMOSPHERE', col: '#9FD4FF' }, bio: { name: 'BIOSPHERE', col: '#8EE07A' } };
-  function cascadeSlot(g, S) {
-    const K = kit(), W = g.w, H = g.h;
-    if (W < K.NARROW) {                                          // the eruption's globe has the first chip, so this one is short
-      const at = K.cardSlot(g, S, S.p.setup === 'eruption' ? 'the four spheres' : 'the four spheres, link by link', W - 20);
-      return at ? { x: at.x, y: at.y, w: at.w, h: Math.min(300, H - at.y - 50) } : null;   // above the stage hint
-    }
-    const w = Math.min(310, W * 0.34), top = S.p.setup === 'eruption' ? K.HDR + 4 + Math.min(250, W * 0.27) * 0.86 + 38 : K.HDR + 4;
-    return { x: W - w - 10, y: top, w, h: Math.min(320, H - top - 10) };
-  }
-  /* links: [{ a, b, text, on }] — the diagram numbers each arrow; the list says what crossed and how much */
-  function cascade(g, S, x, y, w, h, links) {
-    const ctx = g.ctx, K = kit(), T = th(g), GX = GE();
-    K.card(ctx, x, y, w, h);
-    ctx.save();
-    ctx.font = mono(10, 600); ctx.fillStyle = T.accent; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
-    ctx.fillText('The four spheres, link by link', x + 10, y + 8);
-    const tight = h < 260, cx = x + w / 2, cy = y + (tight ? 56 : 64), dx = w * 0.33, dy = tight ? 24 : 30;   // a phone's short card
-    const pos = { atm: [cx, cy - dy], hydro: [cx, cy + dy], geo: [cx - dx, cy], bio: [cx + dx, cy] };
-    const bw = 76, bh = 16;
-    links.forEach((L0, k) => {
-      if (L0.a === L0.b) return;
-      const A = pos[L0.a], Bp = pos[L0.b], vx = Bp[0] - A[0], vy = Bp[1] - A[1], Ln = Math.hypot(vx, vy);
-      const s = Math.min(bw / 2 / Math.max(1e-6, Math.abs(vx / Ln)), bh / 2 / Math.max(1e-6, Math.abs(vy / Ln))) + 3;
-      const a = { x: A[0] + vx / Ln * s, y: A[1] + vy / Ln * s }, b = { x: Bp[0] - vx / Ln * s, y: Bp[1] - vy / Ln * s };
-      const col = L0.on ? SPH[L0.a].col : 'rgba(120,130,150,.35)';
-      if (GX) GX.fluxArrow(ctx, a, b, (k % 2 ? 1 : -1) * 10, { w: L0.on ? 1.8 : 1, col, rate: L0.on ? 0.5 : 0, phase: S.ta, alpha: L0.on ? 1 : 0.6 });
-      const m = { x: (a.x + b.x) / 2 - vy / Ln * (k % 2 ? 1 : -1) * 10, y: (a.y + b.y) / 2 + vx / Ln * (k % 2 ? 1 : -1) * 10 };
-      ctx.fillStyle = L0.on ? '#0B1020' : 'rgba(11,16,32,.8)'; ctx.beginPath(); ctx.arc(m.x, m.y, 6.5, 0, TAU); ctx.fill();
-      ctx.strokeStyle = col; ctx.lineWidth = 1; ctx.stroke();
-      ctx.fillStyle = L0.on ? '#FFFFFF' : 'rgba(200,210,230,.5)'; ctx.font = mono(8, 700); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(String(k + 1), m.x, m.y + 0.5);
-    });
-    Object.keys(pos).forEach(k => {
-      const [px, py] = pos[k];
-      ctx.fillStyle = 'rgba(8,12,22,.94)'; ctx.strokeStyle = SPH[k].col; ctx.lineWidth = 1.2;
-      ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(px - bw / 2, py - bh / 2, bw, bh, 4); else ctx.rect(px - bw / 2, py - bh / 2, bw, bh); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = SPH[k].col; ctx.font = mono(8, 700); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(SPH[k].name, px, py + 0.5);
-    });
-    // the list: what crossed, and how much
-    let yy = cy + dy + 20;
-    ctx.textAlign = 'left'; ctx.textBaseline = 'top';
-    links.forEach((L0, k) => {
-      if (yy > y + h - 12) return;
-      ctx.fillStyle = L0.on ? SPH[L0.a].col : 'rgba(150,160,180,.45)'; ctx.font = mono(8.5, 700);
-      ctx.fillText(String(k + 1), x + 10, yy);
-      ctx.fillStyle = L0.on ? T.text : 'rgba(170,180,200,.5)'; ctx.font = mono(8.5, L0.on ? 600 : 500);
-      const lines = wrapLines(ctx, L0.text, w - 34);
-      lines.slice(0, 2).forEach((ln, li) => ctx.fillText(ln, x + 22, yy + li * 11));
-      yy += Math.min(2, lines.length) * 11 + 4;
-    });
-    ctx.restore();
-  }
-  function wrapLines(ctx, text, maxW) {
-    const words = String(text).split(' '), out = []; let line = '';
-    for (const wd of words) { const tt = line ? line + ' ' + wd : wd; if (ctx.measureText(tt).width > maxW && line) { out.push(line); line = wd; } else line = tt; }
-    if (line) out.push(line);
-    return out;
-  }
-  function erLinks(S, E, now) {
-    const p = S.p, t = S.te, fr = stratFrac(p.plume);
-    return [
-      { a: 'geo', b: 'atm', on: true, text: p.so2.toFixed(0) + ' Mt of SO₂ ' + (fr > 0 ? (fr < 1 ? 'partly ' : '') + 'into the stratosphere' : 'stays below the stratosphere and rains out within weeks') },
-      { a: 'atm', b: 'hydro', on: t > 0.15 && fr > 0, text: 'less sunlight: the ocean cools and shrinks — sea level ' + now.sl.toFixed(1) + ' mm' },
-      { a: 'atm', b: 'bio', on: t > 0.25 && fr > 0, text: 'cooler soils breathe out ' + Math.abs(now.dR).toFixed(1) + ' GtC a year less' },
-      { a: 'bio', b: 'atm', on: t > 0.5 && fr > 0, text: 'so CO₂ climbs ' + Math.abs(E.co2).toFixed(1) + ' ppm a year more slowly in the second year' },
-      { a: 'geo', b: 'hydro', on: t > 0.02, text: 'ash washes into the rivers: mudflows (lahars) for years' },
-      { a: 'atm', b: 'hydro', on: t > 0.2 && fr > 0, text: 'a cooler world evaporates less: rain ' + now.rain.toFixed(1) + ' %' }
-    ];
-  }
-  function huLinks(S, Hh, t, eta, town) {
-    const p = S.p;
-    return [
-      { a: 'hydro', b: 'atm', on: true, text: 'a sea at ' + p.sst.toFixed(1) + ' °C can power ' + Hh.V.toFixed(0) + ' m/s winds' + (Hh.cat ? ' (Category ' + Hh.cat + ')' : ' — too cool for a hurricane') },
-      { a: 'atm', b: 'hydro', on: t > -18, text: 'wind and low pressure pile the sea up: ' + eta.toFixed(1) + ' m at the coast now' },
-      { a: 'bio', b: 'hydro', on: t > -6 && p.marsh > 0, text: p.marsh.toFixed(0) + ' km of marsh take ' + (MARSH_LOSS * p.marsh).toFixed(1) + ' m off the surge before the town' },
-      { a: 'hydro', b: 'geo', on: t > -3 && Hh.overwash, text: 'waves over the dune carry its sand inland' },
-      { a: 'atm', b: 'hydro', on: t > -8, text: Hh.rain.toFixed(0) + ' mm of rain in all: rivers burst their banks' },
-      { a: 'hydro', b: 'bio', on: t > 0 && Hh.tide.best.eta > 1, text: 'salt water drowns the freshwater marsh' }
-    ];
-  }
-  function wfLinks(S, Fi, ph) {
-    const p = S.p, F = ffdi(p.temp, p.rh, p.wind, p.dry), ha = burnedHa(Fi, ph.h), fire = ph.phase === 'fire';
-    return [
-      { a: 'atm', b: 'bio', on: true, text: p.temp + ' °C, ' + p.rh + ' % humidity, ' + p.wind + ' km/h wind: fire danger ' + F.toFixed(0) + ', ' + dangerOf(F) },
-      { a: 'geo', b: 'bio', on: ph.h > 0.2, text: 'slopes steer it: a fire runs ×' + (1 + phiSlope(Math.tan(20 * Math.PI / 180))).toFixed(1) + ' faster up a 20° slope' },
-      { a: 'bio', b: 'atm', on: ph.h > 0.3, text: fmtN(ha) + ' ha burned: ' + fmtN(ha * FIRE.fuel * 10 * 1.72) + ' t of CO₂ and smoke into the air' },
-      { a: 'bio', b: 'geo', on: !fire, text: 'bare, water-repellent soil where the forest stood' },
-      { a: 'atm', b: 'hydro', on: !fire, text: 'a ' + p.storm + ' mm storm: ' + scsRunoff(p.storm, CN_BURNED).toFixed(1) + ' mm runs off, not ' + scsRunoff(p.storm, CN_FOREST).toFixed(1) },
-      { a: 'hydro', b: 'bio', on: !fire, text: 'mud fills the creek’s gravel, where fish lay eggs' }
-    ];
-  }
-  function drLinks(S, D, t, r) {
-    const p = S.p, y = Math.floor(t), yr = D.years[Math.min(9, y)], normal = D.years[0], started = t >= 2;
-    const dfire = ffdi(35, 15, 20, clamp(10 - 20 * r.W / BUCKET, 3, 10));
-    return [
-      { a: 'atm', b: 'hydro', on: started, text: 'rain at ' + p.rain + ' % of normal, ' + p.warm.toFixed(1) + ' °C warmer: the soil dries out' },
-      { a: 'hydro', b: 'bio', on: started, text: 'wild grass grows ' + (100 * (1 - montreal(yr.aet) / montreal(normal.aet))).toFixed(0) + ' % less; crops get ' + (100 * r.crop).toFixed(0) + ' % of their water' },
-      { a: 'bio', b: 'hydro', on: started && p.pump, text: 'farmers pump ' + fmtN(Math.max(0, yr.extra)) + ' mm more a year from the wells' + (yr.extra < 1 && started ? ' — none now the rain is back' : '') },
-      { a: 'hydro', b: 'geo', on: started && p.pump, text: 'the aquifer falls ' + Math.abs(r.head).toFixed(1) + ' m: clay squeezes, the land sinks ' + (r.sub * 100).toFixed(0) + ' cm' },
-      { a: 'geo', b: 'hydro', on: r.sub > 0.05, text: 'squeezed clay never holds that water again' },
-      { a: 'bio', b: 'atm', on: started, text: 'dry grass: a summer afternoon’s fire danger ' + dfire.toFixed(0) + ', ' + dangerOf(dfire) }
-    ];
-  }
 
   /* ============================================================
-     THE NEW STAGES — drawn in GL3 (docs/GL3_GUIDE.md)
+     THE STAGE — drawn in GL3 (docs/GL3_GUIDE.md)
      ============================================================ */
   const SANS = '"IBM Plex Sans",sans-serif';
   const text = (x, s, a, b, font, col, al) => { x.font = font; x.fillStyle = col; x.textAlign = al || 'left'; x.textBaseline = 'middle'; x.fillText(s, a, b); };
   const chip = (g, x, y, a, col, fs) => { const c = g.ctx; fs = fs || 12.5; c.save(); c.font = '700 ' + fs + 'px ' + SANS; const w = c.measureText(a).width + 14; x = clamp(x, w / 2 + 4, g.w - w / 2 - 4); c.fillStyle = 'rgba(9,13,23,.90)'; c.beginPath(); c.roundRect(x - w / 2, y - fs * 0.8, w, fs * 1.6, 5); c.fill(); text(c, a, x, y + 0.5, c.font, col, 'center'); c.restore(); };
   const h1 = i => { const v = Math.sin(i * 127.1 + 3.7) * 43758.5453; return v - Math.floor(v); };
   const mixH = (a, b, u) => { const A = parseInt(a.slice(1), 16), B = parseInt(b.slice(1), 16), f = k => Math.round(((A >> k) & 255) + (((B >> k) & 255) - ((A >> k) & 255)) * clamp(u, 0, 1)); return '#' + ((1 << 24) + (f(16) << 16) + (f(8) << 8) + f(0)).toString(16).slice(1); };
-  const isNew = () => true;
   /* four brass-framed plates, one for each sphere: "?" until the verdict, then each turns to its own number, in the order it moved */
   const SPHERES = { rock: ['ROCK AND SOIL', '#F0C48A'], water: ['WATER', '#8FD0FF'], air: ['AIR', '#CFE3F2'], life: ['LIVING THINGS', '#A9E37C'] };
   function dials(K, o) {
+    const tiny = o.w < 12;
     const g = K.group({ at: o.at }), n = 4, w = o.w / n - o.gap, h = o.h, P = [];
     for (let i = 0; i < n; i++) { const u = K.group({ in: g, at: [(i - 1.5) * (w + o.gap), 0, h / 2], rot: [-0.10, 0, 0] }); K.box([w + 0.10, 0.10, h + 0.10], 'brass', { in: u, at: [0, 0.06, 0], bevel: 0.03 }); const s = K.screen(w, h, { in: u, at: [0, 0.004, 0], rot: [Math.PI / 2, 0, 0], px: 720, lit: false }); s.material.toneMapped = false; P.push(s); }
-    return { show(list, k) { list.forEach((q, i) => { const on = i < k, S1 = SPHERES[q.sphere]; P[i].paint([q.sphere, q.big, q.small, on].join('|'), (x, W, H) => { x.fillStyle = on ? '#14202E' : '#26303B'; x.fillRect(0, 0, W, H); const fit = (s, y, px, col) => { x.font = '700 ' + px + 'px ' + SANS; while (x.measureText(s).width > W * 0.93 && px > 24) { px -= 3; x.font = '700 ' + px + 'px ' + SANS; } text(x, s, W / 2, y, x.font, col, 'center'); }; fit((on ? (i + 1) + ' · ' : '') + S1[0], H * 0.19, H * 0.20, S1[1]); if (on) { fit(q.big, H * 0.52, H * 0.34, '#FFFFFF'); fit(q.small, H * 0.83, H * 0.19, '#C9D6E4'); } else fit('?', H * 0.62, H * 0.5, '#6E7C8C'); }); }); } };
+    return { show(list, k) { list.forEach((q, i) => { const on = i < k, S1 = SPHERES[q.sphere]; P[i].paint([q.sphere, q.big, q.small, on].join('|'), (x, W, H) => { x.fillStyle = on ? '#14202E' : '#26303B'; x.fillRect(0, 0, W, H); const fit = (s, y, px, col) => { x.font = '700 ' + px + 'px ' + SANS; while (x.measureText(s).width > W * 0.93 && px > 24) { px -= 3; x.font = '700 ' + px + 'px ' + SANS; } text(x, s, W / 2, y, x.font, col, 'center'); }; fit((on ? (i + 1) + ' · ' : '') + S1[0], H * 0.19, H * 0.20, S1[1]); if (on) { fit(q.big, H * 0.52, H * (tiny ? 0.38 : 0.34), '#FFFFFF'); fit(tiny && q.t || q.small, H * 0.83, H * (tiny ? 0.27 : 0.19), '#C9D6E4'); } else fit('?', H * 0.62, H * 0.5, '#6E7C8C'); }); }); } };
   }
 
   /* ---------------- drought: two farms on the same valley floor, the earth under them cut open ---------------- */
@@ -857,7 +404,7 @@
   }
   const drGeo = tiny => tiny ? { w: 5.2, gap: 0.5, x: [-2.85, 2.85], lev: -5.85, pipe: 1.75 } : { w: 8.4, gap: 0.6, x: [-4.5, 4.5], lev: -9.35, pipe: 3.1 };
   const FY = -2, LEV = { y: -2.3, z0: -1.9, h: 3.0 };
-  function drawDroughtNew(S, g) {
+  function drawDrought(S, g) {
     const p = S.p, K0 = kit(), G = window.GL3, A = window.A3_6A, tiny = g.w < 480, L1 = drGeo(tiny), D = droughtOf(S), W2 = twinOf(S), t = S.td, r = drAt(D, Math.min(t, dryEnd(p) - 0.01)), q = drAt(W2, Math.min(t, dryEnd(p) - 0.01)), V = S.done ? droughtVerdict(p) : null; S._tiny = tiny;
     const sc = G.scene(S, 'drought' + (tiny ? 'p' : ''), K => {
       const T = K.T, hw = L1.w / 2; K.sky({ elevation: 48, azimuth: 215, haze: 0.42, clouds: 0.30, r: 90 });
@@ -912,7 +459,7 @@
     K0.header(g, V ? (V.ans === 'lower' ? 'Your ground lies ' + cm(V.sub) + ' cm lower, for good. The neighbour’s did not move' : 'Both farms lie as high as they did in year 1') : !S.ta ? 'Two farms, ' + p.years + ' dry year' + (p.years > 1 ? 's' : '') + ' coming. How much extra water will you pump?' : 'Year ' + yr + ': ' + (r.dr ? 'dry, only ' + p.rain + ' % of the normal rain' : yr < DRY0 ? 'normal rain' : 'the normal rain is back'),
       V ? (tiny ? 'your crops got ' + Math.round(V.crop * 100) + ' % of their water, the neighbour’s ' + Math.round(V.crop0 * 100) + ' %' : 'in the dry years your crops got ' + Math.round(V.crop * 100) + ' % of the water they needed, the neighbour’s ' + Math.round(V.crop0 * 100) + ' % · the plates show the order in which the spheres moved') : tiny ? 'surface true to size, depth drawn at a tenth' : 'the surface and the sinking are drawn true to size, the depth below at a tenth · the steel pipe stands on rock' + (wetN ? '' : ''));
   }
-  const droughtDials = (p, V) => [{ sphere: 'air', big: p.rain < 100 ? '−' + (100 - p.rain) + ' % rain' : 'normal rain', small: 'for ' + p.years + ' year' + (p.years > 1 ? 's' : '') }, { sphere: 'water', big: V.low > 0.05 ? '−' + V.low.toFixed(1) + ' m' : '0 m', small: 'water level at its lowest' }, { sphere: 'life', big: Math.round(V.crop * 100) + ' %', small: 'of their water for the crops' }, { sphere: 'rock', big: V.sub > 0.005 ? '−' + Math.round(V.sub * 100) + ' cm' : '0 cm', small: 'clay squeezed, ground sunk' }];
+  const droughtDials = (p, V) => [{ sphere: 'air', big: p.rain < 100 ? '−' + (100 - p.rain) + ' % rain' : 'normal rain', t: 'less rain', small: 'for ' + p.years + ' year' + (p.years > 1 ? 's' : '') }, { sphere: 'water', big: V.low > 0.05 ? '−' + V.low.toFixed(1) + ' m' : '0 m', t: 'water level', small: 'water level at its lowest' }, { sphere: 'life', big: Math.round(V.crop * 100) + ' %', t: 'crops’ water', small: 'of their water for the crops' }, { sphere: 'rock', big: V.sub > 0.005 ? '−' + Math.round(V.sub * 100) + ' cm' : '0 cm', t: 'ground', small: 'clay squeezed, ground sunk' }];
   function onDrag(S, e) {
     if (e.phase !== 'move') return; const p = S.p, G = window.GL3, tiny = !!S._tiny;
     if (e.id === 'plume') { const L1 = earGeo(tiny), X = tiny ? L1.x[0] : L1.x[0] + 1.9, a = G.at(S, [X, -1.1, 1.2 + 0.8]), b = G.at(S, [X, -1.1, 1.2 + 4.0]), dx = b.x - a.x, dy = b.y - a.y, u = clamp(((e.x - a.x) * dx + (e.y - a.y) * dy) / (dx * dx + dy * dy || 1), 0, 1), v = Math.round(8 + 32 * u); if (v !== p.plume) { p.plume = v; setup(S); } return; }
@@ -941,7 +488,7 @@
     x.lineWidth = 7; x.strokeStyle = '#E3CF9C'; x.beginPath(); for (let i = 0; i <= N; i++) x.lineTo(X(D(i)), Z(groundAt(D(i), Lkm, L1)) + 3); x.stroke();
     x.lineWidth = 5; x.strokeStyle = 'rgba(235,250,255,.85)'; x.beginPath(); let pen = false; for (let i = 0; i <= N; i++) { const d = D(i), l = lev(d) * UP; if (l > groundAt(d, Lkm, L1) + 0.004) { pen ? x.lineTo(X(d), Z(l)) : x.moveTo(X(d), Z(l)); pen = true; } else pen = false; } x.stroke();
   }
-  function drawHurricaneNew(S, g) {
+  function drawHurricane(S, g) {
     const p = S.p, K0 = kit(), G = window.GL3, A = window.A3_6A, tiny = g.w < 480, L1 = huGeo(tiny), t = Math.min(S.th, HT1), V = S.done ? hurricaneVerdict(p) : null, eta = [0, 1].map(k => huAt(coastOf(S, k), t)), Lk = [shelfKm(p), STEEP]; S._tiny = tiny;
     const sc = G.scene(S, 'hurricane' + (tiny ? 'p' : ''), K => {
       const T = K.T; K.sky({ elevation: 32, azimuth: 215, haze: 0.45, clouds: 0.5, r: 90 });
@@ -955,7 +502,7 @@
         const nd = 46, geo = new T.PlaneGeometry(L1.land + 1.0, 4, nd, 6), P = geo.attributes.position; for (let i = 0; i < P.count; i++) { const d = P.getX(i) + (L1.land + 1.0) / 2 - 1.0, y = P.getY(i); P.setZ(i, Math.max(-2, groundAt(d * (d < 0 ? 0.25 : 1), 90, L1)) + (d > 0.28 && d < 0.5 ? 0.05 * Math.sin(y * 5) : 0)); } geo.computeVertexNormals(); const C = new Float32Array(P.count * 3), col = new T.Color(); for (let i = 0; i < P.count; i++) { const d = P.getX(i) + (L1.land + 1.0) / 2 - 1.0; col.set(d < 0.5 ? '#E2CE9A' : mixH('#7C9A55', '#93A866', h1(i))); C[i * 3] = col.r; C[i * 3 + 1] = col.g; C[i * 3 + 2] = col.b; } geo.setAttribute('color', new T.BufferAttribute(C, 3)); K.mesh(geo, 'matt', { at: [xs + (L1.land + 1.0) / 2 - 1.0, 0, 0], m: { color: '#FFFFFF', vertexColors: true, roughness: 1 } });
         K.box([L1.land - 0.75, 0.42, 0.012], 'matt', { at: [xs + 0.75 + (L1.land - 0.75) / 2, -0.45, 0.608], bevel: 0, cast: false, m: { color: '#55595E' } });
         // the houses are 8 m high, true to the height scale
-        const nh = tiny ? 2 : 3, hs = []; for (let i = 0; i < nh * 2; i++) { const row = i >= nh, w = tiny ? 0.46 : 0.50, h = K.group({ at: [xs + (tiny ? 0.98 : 1.12) + (i % nh) * (tiny ? 0.62 : 0.86), row ? 0.75 : -1.28, 0.60] }), sc0 = h.scale.set(tiny ? 1.15 : 1.5, 1.5, 2), wall = ['#E8E1D2', '#C9D8DC', '#E3C9A8', '#D9D3E0'][(i + k) % 4]; K.box([w, 0.6, 0.52], 'matt', { in: h, at: [0, 0, 0.26], m: { color: wall } }); [-1, 1].forEach(a => K.box([w * 0.66, 0.68, 0.035], 'matt', { in: h, at: [a * w * 0.24, 0, 0.64], rot: [0, a * 0.72, 0], m: { color: i % 2 ? '#7A3F35' : '#4B5560' } })); K.box([w * 0.9, 0.56, 0.20], 'matt', { in: h, at: [0, 0, 0.60], m: { color: wall } }); [[-0.13, 0.38], [0.13, 0.38], [0.13, 0.14]].forEach(([a, z]) => K.box([0.10, 0.02, 0.12], 'glass', { in: h, at: [a, -0.305, z], m: { color: '#2E4256', opacity: 0.95 } })); K.box([0.10, 0.02, 0.20], 'wood', { in: h, at: [-0.13, -0.305, 0.10] }); void sc0; hs.push(h); }
+        const nh = tiny ? 2 : 3, hs = []; for (let i = 0; i < nh * 2; i++) { const row = i >= nh, w = tiny ? 0.46 : 0.50, h = K.group({ at: [xs + (tiny ? 0.98 : 1.12) + (i % nh) * (tiny ? 0.62 : 0.86), row ? 0.75 : -1.28, 0.60] }), sc0 = h.scale.set(tiny ? 1.15 : 1.5, 1.5, 2), wall = ['#E8E1D2', '#C9D8DC', '#E3C9A8', '#D9D3E0'][(i + k) % 4]; K.box([w, 0.6, 0.52], 'matt', { in: h, at: [0, 0, 0.26], m: { color: wall } }); [-1, 1].forEach(a => K.box([w * 0.66, 0.68, 0.035], 'matt', { in: h, at: [a * w * 0.24, 0, 0.64], rot: [0, a * 0.72, 0], m: { color: i % 2 ? '#7A3F35' : '#4B5560' } })); K.box([w * 0.9, 0.56, 0.20], 'matt', { in: h, at: [0, 0, 0.60], m: { color: wall } }); [[-0.13, 0.38], [0.13, 0.38], [0.13, 0.14]].forEach(([a, z]) => K.box([0.10, 0.03, 0.12], 'gloss', { in: h, at: [a, -0.31, z], m: { color: '#22364A' } })); K.box([0.10, 0.03, 0.20], 'wood', { in: h, at: [-0.13, -0.31, 0.10] }); void sc0; hs.push(h); }
         // a lighthouse on the dune, 20 m, and palms that lean with the wind
         const lh = K.group({ at: [xs + 0.40, 1.2, 0.76] }); K.lathe([[0.17, 0], [0.11, 1.5], [0.15, 1.52], [0.15, 1.58], [0, 1.58]], 'matt', { in: lh, m: { color: '#F3EFE6' } }); [0.35, 0.95].forEach(z => K.lathe([[0.158 - z * 0.04, z], [0.146 - z * 0.04, z + 0.3]], 'matt', { in: lh, m: { color: '#C4392E', side: T.DoubleSide } })); K.cyl(0.085, 0.20, 'glass', { in: lh, at: [0, 0, 1.58], m: { color: '#FFE9A8', opacity: 0.9 } }); K.lathe([[0.13, 0], [0, 0.13]], 'matt', { in: lh, at: [0, 0, 1.78], m: { color: '#C4392E' } });
         const palms = [[0.64, -1.80, 1.45], [0.70, 0.1, 1.7], [L1.land - 0.18, -1.7, 1.5]].map(([d, y, h], n) => { const u = K.group({ at: [xs + d, y, 0.60] }); u.scale.set(1.35, 1.35, 1); K.tube([[0, 0, 0], [0.03, 0, h * 0.5], [0, 0, h]], 0.022, 'matt', { in: u, m: { color: '#7A6248' } }); const fr = K.swarm(11, (() => { const q = new T.PlaneGeometry(0.42, 0.09, 6, 1), P = q.attributes.position; for (let i = 0; i < P.count; i++) { const X = P.getX(i) + 0.21; P.setXYZ(i, X, P.getY(i) * (1 - X * 1.9), 0.10 * Math.sin(X * 5) - X * X * 1.1); } q.computeVertexNormals(); return q; })(), 'matt', { in: u, m: { color: '#4C7F3A', side: T.DoubleSide } }), qt = new T.Quaternion(), up = new T.Vector3(0, 0, 1); for (let i = 0; i < 11; i++) fr.at(i, 0, 0, h, 1, qt.setFromAxisAngle(up, i * 2.4 + n).clone()); fr.done(11); return u; });
@@ -983,14 +530,14 @@
         edge.position.set(coasts[0].xs - shelfKm(q) * seaK(L1), FY - 0.10, -3.0); const n = Math.round(1100 * Math.max(0, storm - 0.1)); for (let i = 0; i < n; i++) { const u = (h1(i) + s.ta * 1.7) % 1; rain.at(i, L1.x[0] - L1.w / 2 + (L1.x[1] - L1.x[0] + L1.w) * h1(i + 50) + 1.2 * u, -1.9 + 3.8 * h1(i + 90), 3.9 * (1 - u), [2.6, 0.7, 5]); } rain.done(s.done ? 0 : n);
         const Vd = s.done ? hurricaneVerdict(q) : null; dl.show(Vd ? huDials(q, Vd) : [{ sphere: 'water' }, { sphere: 'air' }, { sphere: 'rock' }, { sphere: 'life' }], Vd ? Math.floor((s.after || 0) / 0.8) + 1 : 0);
       };
-    }, { focus: [0, 0, -1.5], radius: tiny ? 8 : 12, env: 0.7, key: 2.2, light: [-4, -7, 7], frame: tiny ? [[-5.6, -2.6, -5.5], [5.6, 0, 3.2]] : [[-9.35, -2.6, -5.6], [9.35, 0, 3.0]], view: { theta: -1.5708, phi: 0.10 } });
+    }, { focus: [0, 0, -1.5], radius: tiny ? 8 : 12, env: 0.7, key: 2.2, light: [-4, -7, 7], frame: tiny ? [[-5.6, -2.6, -6.2], [5.6, 0, 3.2]] : [[-9.35, -2.6, -5.6], [9.35, 0, 3.0]], view: { theta: -1.5708, phi: 0.10 } });
     G.draw(g, S, sc, { bg: '#8FA0AC' });
     const ex = coastX(L1, 0) - Lk[0] * seaK(L1); G.handle(g, S, [ex, FY - 0.12, -3.0], 'shelf', { r: tiny ? 11 : 14 }); { const a = G.at(S, [ex, FY - 0.12, -3.0]); chip(g, a.x + (Lk[0] > 70 ? 0 : 0), a.y - 26, 'shallow out to ' + Lk[0] + ' km', '#FFD36B', tiny ? 11 : 12.5); }
     ['YOUR COAST', 'NEIGHBOUR'].forEach((nm, k) => { const a = G.at(S, [L1.x[k] - (tiny ? 0 : 1.6), 1, 2.9]); chip(g, a.x, a.y, (tiny && S.ta ? k ? 'NEIGHBOUR' : 'YOURS' : nm) + (S.ta ? ' · sea +' + Math.max(0, eta[k]).toFixed(1) + ' m' : ''), k ? '#CFE3F2' : '#FFD36B', tiny ? 11 : 13); });
     K0.header(g, V ? (V.ans === 'same' ? 'The sea rose ' + V.b.toFixed(1) + ' m on both coasts' : 'The sea rose ' + V.a.toFixed(1) + ' m on your coast, ' + V.b.toFixed(1) + ' m on your neighbour’s') : !S.ta ? 'One hurricane, two coasts. How far out is your sea shallow?' : t < 0 ? Math.ceil(-t) + ' hour' + (Math.ceil(-t) > 1 ? 's' : '') + ' until the storm comes ashore' : 'The storm is ashore',
       V ? (V.street > 0 ? 'your street, 3 m above the sea, stood under ' + V.street.toFixed(1) + ' m of water' : 'your street, 3 m above the sea, stayed dry') + (tiny ? '' : ' · the amber mark on each staff is the highest water') : tiny ? 'above the sea drawn 4 times larger than below' : 'heights above the sea are drawn 4 times larger than depths, and widths far smaller · the houses are 8 m high');
   }
-  const huDials = (p, V) => [{ sphere: 'water', big: p.sst.toFixed(1) + ' °C', small: 'warm sea feeds the storm' }, { sphere: 'air', big: V.V.toFixed(0) + ' m/s', small: V.cat ? 'wind, category ' + V.cat : 'wind, below hurricane force' }, { sphere: 'rock', big: V.dune ? 'dune gone' : 'dune held', small: V.dune ? 'the sea came over its 4 m' : 'it stands 4 m high' }, { sphere: 'life', big: V.street > 0 ? V.street.toFixed(1) + ' m' : 'dry', small: V.street > 0 ? 'of salt water in the street' : 'the street stayed above the sea' }];
+  const huDials = (p, V) => [{ sphere: 'water', big: p.sst.toFixed(1) + ' °C', t: 'warm sea', small: 'warm sea feeds the storm' }, { sphere: 'air', big: V.V.toFixed(0) + ' m/s', t: 'wind', small: V.cat ? 'wind, category ' + V.cat : 'wind, below hurricane force' }, { sphere: 'rock', big: V.dune ? 'dune gone' : 'dune held', t: '4 m high', small: V.dune ? 'the sea came over its 4 m' : 'it stands 4 m high' }, { sphere: 'life', big: V.street > 0 ? V.street.toFixed(1) + ' m' : 'dry', t: 'in the street', small: V.street > 0 ? 'of salt water in the street' : 'the street stayed above the sea' }];
   /* ---------------- wildfire: the student's valley, the line the bulldozers cut, and a twin valley that never burned. 1 unit = 1 km ---------------- */
   const POOL = 2500, WF_FIRE = 11, WF_RAIN = 6, WF_END = WF_FIRE + WF_RAIN + 0.6;             // m³ in a swimming pool; the run in seconds
   const poolsOf = mm => mm / 1000 * WF.size * WF.size * 1e6 / POOL;                            // 1 mm over the 64 km² valley = 25.6 pools
@@ -1002,8 +549,8 @@
   const DAYS = { mild: { temp: 22, rh: 50, wind: 10, dry: 4 }, hot: { temp: 35, rh: 15, wind: 30, dry: 9 }, black: { temp: 46.4, rh: 6, wind: 45, dry: 10 } };
   const wfTop = p => Math.max(100, Math.ceil(poolsOf(scsRunoff(p.storm, CN_BURNED)) / 100) * 100);            // the tanks' scale, in pools
   const kTimes = k => k === Infinity ? 'far more than' : k >= 10 ? Math.round(k) + ' times' : k.toFixed(1) + ' times';
-  const wfGeo = tiny => tiny ? { tank: [4.95, 6.3], ty: -2.9, dialX: 1.2, dialW: 11.4 } : { tank: [5.0, 6.5], ty: -3.1, twin: [7.0, 1.9], s: 0.5, dialX: 2.2, dialW: 13.4 };
-  function drawWildfireNew(S, g) {
+  const wfGeo = tiny => tiny ? { tank: [4.95, 6.3], ty: -2.9, dialX: 1.2, dialW: 11.4 } : { tank: [5.0, 6.5], ty: -3.1, twin: [7.0, 1.9], s: 0.5, dialX: 3.3, dialW: 14.6 };
+  function drawWildfire(S, g) {
     const p = S.p, K0 = kit(), G = window.GL3, A = window.A3_6A, tiny = g.w < 480, L1 = wfGeo(tiny), ph = wfPhase(S.tw), V = S.done ? wfVerdict(p) : null, Fi = fireOf(S); S._tiny = tiny;
     const sc = G.scene(S, 'wildfire' + (tiny ? 'p' : ''), K => {
       const T = K.T, n = WF.n, d = WF.size / n, n3 = A.noise3; K.sky({ elevation: 26, azimuth: 250, haze: 0.62, clouds: 0.18, r: 90 }); K.terrain(90, 70, 160, 120, (a, b) => { const x = (a - 0.5) * 90, y = (b - 0.5) * 70, r1 = Math.max(0, Math.hypot(x * 0.6, Math.max(0, y + 12)) - 13); return -0.55 + Math.min(9, 0.42 * r1) * (0.35 + 0.9 * n3(x * 0.16 + 5, y * 0.16, 6)); }, (a, b, z) => mixH(mixH('#B7A878', '#98A06A', n3(a * 40, b * 40, 1)), mixH('#6F7C5A', '#8E8C86', clamp(z / 7, 0, 1)), clamp((z + 0.4) / 1.2, 0, 1)), { at: [3, 20, 0], cast: false });
@@ -1019,6 +566,9 @@
       const cut = K.swarm(n * 2, new T.BoxGeometry(2.1 * d, 0.55 * d, 0.014), 'matt', { cast: false, m: { color: '#D9B27C', roughness: 1 } }), doz = [0, 1, 2].map(i => { const u = K.group(); K.box([0.13, 0.16, 0.07], 'gloss', { in: u, at: [0, 0, 0.06], m: { color: '#F2B705' } }); K.box([0.09, 0.07, 0.07], 'glass', { in: u, at: [0, -0.02, 0.12], m: { color: '#2A3440', opacity: 0.9 } }); K.box([0.18, 0.02, 0.07], 'steel', { in: u, at: [0, 0.11, 0.05] }); u.scale.setScalar(tiny ? 1.9 : 1.5); return u; });
       // two glass tanks: each catches what its creek carries away after the storm
       const tanks = L1.tank.map((x, k) => { const u = K.group({ at: [x, L1.ty, -0.52] }), R = 0.56, H = 3.3; K.lathe([[R, 0], [R, H], [R - 0.03, H], [R - 0.03, 0.03], [0, 0.03]], 'glass', { in: u, order: 6 }); K.cyl(R + 0.10, 0.10, 'castIron', { in: u, at: [0, 0, -0.10] }); const w = K.cyl(R - 0.05, 1, 'gloss', { in: u, at: [0, 0, 0.03], bevel: 0, m: { color: k ? '#2F9BD0' : '#9A6B35', roughness: 0.2 } }), sl = K.screen(0.80, H, { in: u, at: [0, -R - 0.03, H / 2], rot: [Math.PI / 2, 0, 0], px: 260, lit: false }); sl.material.transparent = true; return { u, w, sl, H }; });
+      // two blocks of soil cut open: rain goes down between the roots of the forest, and beads and runs on the burnt crust
+      const cuts = tiny ? [] : [0, 1].map(k => { const u = K.group({ at: [8.35, -1.45 - k * 0 , -0.52] }); u.position.set(8.55 + k * 1.75, -3.2, -0.52); K.box([1.55, 1.0, 1.35], 'matt', { in: u, at: [0, 0.02, 0.675], bevel: 0.01, m: { color: k ? '#5E7D3C' : '#1E1A18', roughness: 1 } }); const f = K.screen(1.55, 1.35, { in: u, at: [0, -0.49, 0.675], rot: [Math.PI / 2, 0, 0], px: 420, lit: false }), tr2 = K.swarm(5, tree, 'matt', { in: u, m: { color: k ? '#4C7A3A' : '#1E1A18', roughness: 1, vertexColors: true, side: T.DoubleSide } }); for (let i = 0; i < 5; i++) tr2.at(i, -0.62 + i * 0.31, 0.1 * (i % 2) - 0.1, 1.33, k ? 4.6 : [1.0, 1.0, 4.4]); tr2.done(5); return f; });
+      const paintSoil = (x, W, H, green, t, wet) => { const q = x.createLinearGradient(0, 0, 0, H); q.addColorStop(0, green ? '#5A4128' : '#3A3029'); q.addColorStop(1, '#8A6B47'); x.fillStyle = q; x.fillRect(0, 0, W, H); for (let i = 0; i < 150; i++) { x.fillStyle = i % 2 ? 'rgba(230,205,165,.14)' : 'rgba(20,12,6,.20)'; x.fillRect(h1(i) * W, H * 0.10 + h1(i + 9) * H * 0.9, 6, 4); } if (green) { x.strokeStyle = '#D9C39A'; for (let i = 0; i < 15; i++) { x.lineWidth = 2 + 2 * h1(i); x.beginPath(); let a = (i + 0.5) / 15 * W, b = H * 0.09; x.moveTo(a, b); for (let k = 0; k < 5; k++) { a += (h1(i * 5 + k) - 0.5) * 34; b += H * 0.11 * (0.6 + h1(i + k * 7)); x.lineTo(a, b); } x.stroke(); } } x.fillStyle = green ? '#4F7034' : '#120F0D'; x.fillRect(0, 0, W, H * (green ? 0.07 : 0.10)); if (wet <= 0) return; x.fillStyle = '#7CCBF2'; if (green) for (let i = 0; i < 34; i++) { const u = (h1(i) + t * 0.35) % 1; x.beginPath(); x.ellipse(h1(i + 40) * W + 8 * Math.sin(u * 9 + i), H * (0.05 + 0.9 * u), 5, 8, 0, 0, TAU); x.fill(); } else for (let i = 0; i < 26; i++) { const u = (h1(i) + t * 0.5) % 1; x.beginPath(); x.ellipse(u * W, H * 0.02 + 3 * h1(i + 5), 12, 7, 0, 0, TAU); x.fill(); } };
       const rain = K.swarm(1500, 0.010, 'glow', { seg: 5, cast: false, m: { color: '#D8ECF6' } }), dl = dials(K, { at: [L1.dialX, -6.1, -0.52], w: L1.dialW, gap: 0.24, h: 1.35 });
       let last = '', key = ''; const col = new T.Color(), q4 = new T.Quaternion();
       return s => {
@@ -1033,18 +583,19 @@
         // the storm: the same rain on both valleys, and the creeks run into the tanks
         const st = P1.phase === 'storm' ? P1.s : P1.phase === 'fire' ? 0 : 1, V1 = wfVerdict(q), top = wfTop(q), nr = P1.phase === 'storm' && P1.s < 0.7 ? Math.round(1500 * clamp(q.storm / 90, 0.25, 1)) : 0; for (let i = 0; i < nr; i++) { const a = h1(i + 7) < (tw ? 0.72 : 1), u = (h1(i) + s.ta * 1.5) % 1; rain.at(i, a ? -4 + 8 * h1(i + 50) : L1.twin[0] + (h1(i + 50) - 0.5) * 8 * L1.s, a ? -4 + 8 * h1(i + 90) : L1.twin[1] + (h1(i + 90) - 0.5) * 8 * L1.s, 3.6 * (1 - u), [0.8, 0.8, 10]); } rain.done(nr);
         me.cr.material.color.set(mixH('#6FB6D8', '#8A6A40', clamp(st * 3, 0, 1) * clamp(V1.share * 4, 0, 1))); me.cr.scale.z = 1; tanks.forEach((t, k) => { const v = (k ? V1.pools0 : V1.pools) * ease2(clamp((st - 0.12) / 0.88, 0, 1)); t.w.scale.z = Math.max(0.004, Math.min(1, v / top) * (t.H - 0.05)); if (last !== top + '') { t.sl.paint('t' + top, (x, W, H) => { x.clearRect(0, 0, W, H); for (let i = 0; i <= 4; i++) { const y = H * (1 - i / 4 * 0.985) - 4; x.fillStyle = '#F6F8FA'; x.fillRect(0, y - 3, W * 0.22, 7); if (i) { x.lineWidth = 9; x.strokeStyle = 'rgba(10,16,24,.85)'; x.font = '700 66px ' + SANS; x.textAlign = 'left'; x.textBaseline = 'middle'; const s1 = fmtN(top * i / 4); x.strokeText(s1, W * 0.28, y + (i === 4 ? 34 : 0)); text(x, s1, W * 0.28, y + (i === 4 ? 34 : 0), '700 66px ' + SANS, '#FFFFFF'); } } }); } }); last = top + '';
+        cuts.forEach((f, k) => f.paint((st > 0 && st < 1 ? Math.round(s.ta * 15) : st > 0 ? 'end' : 'dry') + '', (x, W, H) => paintSoil(x, W, H, k === 1, s.ta, st > 0 ? 1 : 0)));
         void q4; const Vd = s.done ? V1 : null; dl.show(Vd ? wfDials(q, Vd) : [{ sphere: 'air' }, { sphere: 'life' }, { sphere: 'rock' }, { sphere: 'water' }], Vd ? Math.floor((s.after || 0) / 0.8) + 1 : 0);
       };
-    }, { focus: [2.5, 0, 0], radius: 8.5, env: 0.62, key: 2.6, light: [-6, -5, 6], frame: tiny ? [[-4.3, -6.3, -0.5], [6.9, 3.2, 1.6]] : [[-4.3, -6.2, -0.5], [9.2, 3.8, 2.0]], view: { theta: -1.5708, phi: 0.52 } });
+    }, { focus: [3, 0, 0], radius: 9.5, env: 0.62, key: 2.6, light: [-6, -5, 6], frame: tiny ? [[-4.3, -6.3, -0.5], [6.9, 3.2, 1.6]] : [[-4.3, -6.2, -0.5], [11.0, 3.8, 2.0]], view: { theta: -1.5708, phi: 0.52 } });
     G.draw(g, S, sc, { bg: '#BFC9CC' });
     if (p.line != null) { const hp = [p.line, -4.12, 0.2]; G.handle(g, S, hp, 'line', { r: tiny ? 11 : 14 }); const a = G.at(S, hp); chip(g, a.x + (tiny ? 62 : 74) * (p.line > 1.6 && tiny ? -1 : 1), a.y, S.ta && ph.phase === 'fire' ? 'cutting the line' : 'your firebreak', '#FFD36B', tiny ? 11 : 12.5); }
-    { const st = ph.phase === 'fire' ? 0 : ph.phase === 'storm' ? ph.s : 1, V1 = st ? wfVerdict(p) : null; ['YOURS', 'TWIN'].forEach((nm, k) => { const a = G.at(S, [L1.tank[k], L1.ty, 2.62]); chip(g, a.x + (tiny ? k ? 10 : -16 : 0), a.y - 8, V ? (k ? 'TWIN ' : 'YOU ') + fmtN(k ? V.pools0 : V.pools) : nm, k ? '#CFE3F2' : '#FFD36B', tiny ? 10.5 : 12); }); void V1; if (L1.twin) { const a = G.at(S, [L1.twin[0], L1.twin[1] + 2.0, 0.9]); chip(g, a.x, a.y - 12, 'the twin valley, never burned', '#CFE3F2', 12); } }
+    { const st = ph.phase === 'fire' ? 0 : ph.phase === 'storm' ? ph.s : 1, V1 = st ? wfVerdict(p) : null; ['YOURS', 'TWIN'].forEach((nm, k) => { const a = G.at(S, [L1.tank[k], L1.ty, 2.62]); chip(g, a.x + (tiny ? k ? 10 : -16 : 0), a.y - 8, V ? (k ? 'TWIN ' : 'YOU ') + fmtN(k ? V.pools0 : V.pools) : nm, k ? '#CFE3F2' : '#FFD36B', tiny ? 10.5 : 12); }); void V1; if (L1.twin) { const a = G.at(S, [L1.twin[0], L1.twin[1] + 2.0, 0.9]); chip(g, a.x, a.y - 12, 'the twin valley, never burned', '#CFE3F2', 12); ['burnt soil', 'forest soil'].forEach((nm, k) => { const c = G.at(S, [8.55 + k * 1.75, -3.7, -0.62]); chip(g, c.x, c.y + 2, nm, k ? '#BFE79A' : '#F0C48A', 11.5); }); } }
     const ha = burnedHa(Fi, ph.h);
     K0.header(g, V ? (V.small ? 'Both creeks stayed as they were: the ground drank all of this small rain' : 'Your creek carried ' + fmtN(V.pools) + ' pools of water, the twin’s ' + fmtN(V.pools0)) : !S.ta ? 'Fire in the west, wind towards the town. Where shall the bulldozers cut?' : ph.phase === 'fire' ? 'Hour ' + Math.floor(ph.h) + ': ' + fmtN(ha) + ' hectares burned' : 'The fire is out. Now ' + p.storm + ' mm of rain falls on both valleys',
       V ? (V.round ? 'the fire got round the unfinished line' : 'the line held') + ': ' + Math.round(V.share * 100) + ' % of the valley burned' + (tiny ? '' : ', ' + Math.round(V.none / 64) + ' % without a line') : tiny ? 'the valley is 8 km wide' : 'the valley is 8 km wide, its hills true to shape · the bulldozers cut 2 km an hour from south to north · trees and machines drawn too big, the twin at half size');
   }
   const ease2 = x => x * x * (3 - 2 * x);
-  const wfDials = (p, V) => [{ sphere: 'air', big: p.temp.toFixed(0) + ' °C, ' + p.wind + ' km/h', small: 'hot, dry wind drove the fire' }, { sphere: 'life', big: Math.round(V.share * 100) + ' % burned', small: 'of the valley’s plants' }, { sphere: 'rock', big: V.shed.toFixed(0) + ' of ' + p.storm + ' mm', small: 'ran off the burnt soil' }, { sphere: 'water', big: V.small ? 'no change' : V.k === Infinity ? 'far more' : '× ' + (V.k >= 10 ? Math.round(V.k) : V.k.toFixed(1)), small: 'water in the creek, against the twin' }];
+  const wfDials = (p, V) => [{ sphere: 'air', big: p.temp.toFixed(0) + ' °C, ' + p.wind + ' km/h', t: 'hot wind', small: 'hot, dry wind drove the fire' }, { sphere: 'life', big: Math.round(V.share * 100) + ' % burned', t: 'forest', small: 'of the valley’s plants' }, { sphere: 'rock', big: V.shed.toFixed(0) + ' of ' + p.storm + ' mm', t: 'ran off', small: 'ran off the burnt soil' }, { sphere: 'water', big: V.small ? 'no change' : V.k === Infinity ? 'far more' : '× ' + (V.k >= 10 ? Math.round(V.k) : V.k.toFixed(1)), t: 'creek', small: 'water in the creek, against the twin' }];
   /* ---------------- eruption: the student's volcano beside Pinatubo, each under its own world. Heights: 1 unit = 10 km ---------------- */
   const PINA = { so2: 17, plume: 34, lat: 15 }, ER_T = 2.25, ER_S = 18, CEIL = 16;             // years shown, in seconds; the ceiling of the weather, km
   function worldOf(S, k) { if (!k) return eruptionOf(S); if (!S._pi) { const rows = eruptionRun(Object.assign({ years: ER_YEARS }, PINA)); S._pi = { key: 'pinatubo', rows, peak: peakOf(rows, 'T') }; } return S._pi; }
@@ -1052,10 +603,11 @@
     const low = o => { const r = eruptionRun(Object.assign({ years: ER_T }, o)).filter(q => q.t <= ER_T + 1e-6), m = k => Math.min(...r.map(q => q[k])); return { T: m('T'), sl: m('sl'), dR: m('dR') }; }, a = low({ so2: p.so2, plume: p.plume, lat: bandLat(p) }), b = low(PINA), gap = a.T - b.T;
     return { ans: gap < -0.03 ? 'mine' : gap > 0.03 ? 'theirs' : 'same', a: a.T, b: b.T, up: p.so2 * stratFrac(p.plume), f: stratFrac(p.plume), sl: a.sl, breath: a.dR / 110 };
   }
+  const kmS = v => String(Math.round(v * 10) / 10);
   const deg = v => (v < -0.004 ? '−' : '') + Math.abs(v).toFixed(2) + ' °C';
   const earGeo = tiny => tiny ? { x: [-2.35, 2.35], r: 1.25, gz: 6.35, th: [-0.42, 0.42] } : { x: [-5.0, 5.0], r: 1.75, gz: 4.6, th: [-0.62, 0.62] };
   function paintGlobe(x, w, h) { const E = window.EARTH; if (!E || !E.ready()) { x.fillStyle = '#2C5D8A'; x.fillRect(0, 0, w, h); return; } const W = 1024, H = 512, c = document.createElement('canvas'); c.width = W; c.height = H; const y = c.getContext('2d'), d = y.createImageData(W, H); for (let j = 0, k = 0; j < H; j++) for (let i = 0; i < W; i++, k += 4) { const la = 90 - (j + 0.5) / H * 180, lo = (i + 0.5) / W * 360 - 180, q = E.colourAt(la, lo), n = E.landAt(la, lo); d.data[k] = Math.min(255, q[0] * 1.22 + (n ? 8 : 0)); d.data[k + 1] = Math.min(255, q[1] * 1.22 + (n ? 8 : 4)); d.data[k + 2] = Math.min(255, q[2] * 1.18 + (n ? 0 : 18)); d.data[k + 3] = 255; } y.putImageData(d, 0, 0); x.drawImage(c, 0, 0, w, h); }
-  function drawEruptionNew(S, g) {
+  function drawEruption(S, g) {
     const p = S.p, K0 = kit(), G = window.GL3, tiny = g.w < 480, L1 = earGeo(tiny), ready = !!(window.EARTH && window.EARTH.ready && window.EARTH.ready()), t = Math.min(S.te, ER_T), V = S.done ? eruptionVerdict(p) : null, now = [0, 1].map(k => erAt(worldOf(S, k), t)); S._tiny = tiny;
     const cz = 1.2, tz = 4.2, TS = tiny ? 2.1 : 2.6;                               // the columns' ground level; the thermometers' zero mark and length for 1.2 °C
     const sc = G.scene(S, 'eruption' + (tiny ? 'p' : '') + ready, K => {
@@ -1080,7 +632,7 @@
       const dl = dials(K, { at: [0, -2.7, 0], w: tiny ? 8.4 : 15.6, gap: tiny ? 0.14 : 0.28, h: tiny ? 1.15 : 1.2 });
       return s => {
         const q = s.p, tt = Math.min(s.te, ER_T), sec = s.ta; worlds.forEach((c, k) => {
-          const W1 = worldOf(s, k), r = erAt(W1, tt), top = k ? PINA.plume : q.plume, so2 = k ? PINA.so2 : q.so2, up = stratFrac(top), cover = 1 - 0.65 * Math.exp(-tt / 0.3), key = Math.round(cover * 60) + '';
+          const W1 = worldOf(s, k), r = erAt(W1, tt), top = k ? PINA.plume : q.plume, so2 = k ? PINA.so2 : s.gas, up = stratFrac(top), cover = 1 - 0.65 * Math.exp(-tt / 0.3), key = Math.round(cover * 60) + '';
           if (c.last !== key) { c.last = key; const x = c.vc.getContext('2d'), lat0 = k ? 15 : bandLat(q), half = 18 + 78 * Math.pow(clamp((cover - 0.35) / 0.65, 0, 1), 0.8); for (let j = 0; j < 256; j++) { const la = 90 - j / 256 * 180, a = 0; void a; for (let i = 0; i < 64; i++) { const u = i / 64 * TAU, wv = 5 * Math.sin(u * 3 + j * 0.05) + 3 * Math.sin(u * 5 + j * 0.11), v = clamp((half + wv - Math.abs(la - lat0)) / 18 + 0.5, 0, 1) * (0.86 + 0.14 * Math.sin(u * 4 + la * 0.16) * Math.sin(u * 2 + la * 0.07)), q8 = Math.round(255 * v); x.fillStyle = 'rgb(' + q8 + ',' + q8 + ',' + q8 + ')'; x.fillRect(i * 4, j, 4, 1); } } if (0) { const j = 0, a = 0; x.fillStyle = 'rgb(' + [a, a, a].map(v => Math.round(255 * v)).join() + ')'; x.fillRect(0, j, 256, 1); for (let i = 0; i < 9; i++) { x.fillStyle = 'rgba(0,0,0,' + (0.16 * h1(i + j * 3)).toFixed(2) + ')'; x.fillRect(h1(i * 7 + Math.floor(j / 5)) * 256, j, 40, 1); } } c.vt.needsUpdate = true; }
           c.vm.opacity = clamp(r.aod / 0.20, 0, 1) * 0.80; c.spin.rotation.z = 1.2 + sec * 0.10;
           // the column: up through the weather, then a wide flat head; it thins away as the gas moves on
@@ -1090,19 +642,19 @@
         });
         const Vd = s.done ? eruptionVerdict(q) : null; dl.show(Vd ? erDials(q, Vd) : [{ sphere: 'rock' }, { sphere: 'air' }, { sphere: 'water' }, { sphere: 'life' }], Vd ? Math.floor((s.after || 0) / 0.8) + 1 : 0);
       };
-    }, { focus: [0, 0, 2.5], radius: tiny ? 6 : 9, env: 0.5, key: 2.6, light: [-5, -7, 6], frame: tiny ? [[-3.9, -2.9, 0], [3.9, 1.2, 7.7]] : [[-8.5, -2.9, -0.1], [8.5, 1.2, 6.7]], view: { theta: -1.5708, phi: 0.08 } });
+    }, { focus: [0, 0, 2.5], radius: tiny ? 6 : 9, env: 0.5, key: 2.6, light: [-5, -7, 6], frame: tiny ? [[-3.9, -2.9, -0.75], [3.9, 1.2, 7.7]] : [[-8.5, -2.9, -0.1], [8.5, 1.2, 6.7]], view: { theta: -1.5708, phi: 0.08 } });
     G.draw(g, S, sc, { bg: '#10161F' });
-    const s = -1, hx = tiny ? L1.x[0] : L1.x[0] - s * 1.9, hp = [hx, -1.1, cz + p.plume / 10]; G.handle(g, S, hp, 'plume', { r: tiny ? 11 : 14 }); { const a = G.at(S, hp); chip(g, a.x, a.y - (tiny ? 21 : 25), p.plume + ' km high', '#FFD36B', tiny ? 11 : 12.5); }
-    { const a = G.at(S, [tiny ? L1.x[1] : L1.x[1] - 1.9, -0.6, cz + CEIL / 10]); chip(g, a.x, a.y + (tiny ? 13 : 15), 'top of the weather, 16 km', '#D9EEFF', tiny ? 10 : 11.5); }
+    const s = -1, hx = tiny ? L1.x[0] : L1.x[0] - s * 1.9, hp = [hx, -1.1, cz + p.plume / 10]; G.handle(g, S, hp, 'plume', { r: tiny ? 11 : 14 }); { const a = G.at(S, hp); chip(g, a.x, a.y - (tiny ? 21 : 25), kmS(p.plume) + ' km high', '#FFD36B', tiny ? 11 : 12.5); }
+    { const a = G.at(S, [tiny ? L1.x[1] : L1.x[1] - 1.9, -0.6, cz + CEIL / 10]); chip(g, a.x, a.y + (tiny ? 13 : 15), tiny ? 'weather ends, 16 km' : 'top of the weather, 16 km', '#D9EEFF', tiny ? 9.5 : 11.5); }
     ['YOURS', 'PINATUBO, 1991'].forEach((nm, k) => { const a = G.at(S, [tiny ? L1.x[k] : L1.x[k] + (k ? 1.7 : -1.7), 0, tiny ? 7.75 : L1.gz + L1.r + 0.38]); chip(g, a.x, a.y, nm + (tiny ? '' : ' · ' + (k ? PINA.so2 : p.so2) + ' million tonnes'), k ? '#CFE3F2' : '#FFD36B', tiny ? 11 : 12.5); const b = G.at(S, [L1.th[k], -0.4, tz + 0.55]); chip(g, b.x + (k ? 1 : -1) * (tiny ? 13 : 12), b.y, S.ta ? deg(now[k].T).replace(' °C', '°') : k ? 'theirs' : 'yours', k ? '#CFE3F2' : '#FFD36B', tiny ? 10.5 : 12.5); });
     K0.header(g, V ? (V.ans === 'same' ? 'Too close to tell apart: ' + deg(V.a) + ' and ' + deg(V.b) : 'Your world changed by ' + deg(V.a) + ', Pinatubo’s by ' + deg(V.b)) : !S.ta ? 'Your volcano gives ' + (p.so2 === 51 ? 'three times Pinatubo’s gas' : p.so2 + ' million tonnes of gas') + '. How high shall it go?' : t < 0.12 ? 'Both volcanoes erupt' : (t < 1 ? Math.max(1, Math.round(t * 12)) + ' month' + (Math.round(t * 12) > 1 ? 's' : '') : t.toFixed(1) + ' years') + ' after the eruptions',
       V ? (V.up < 10 ? V.up.toFixed(1).replace('.0', '') : Math.round(V.up)) + ' of your ' + p.so2 + ' million tonnes got above the weather' + (tiny ? '' : '; all of Pinatubo’s 17 did') : tiny ? 'heights drawn far larger than the globes' : 'the heights are drawn far larger than the globes · the thermometers show the change in each world’s average temperature');
   }
-  const erDials = (p, V) => [{ sphere: 'rock', big: p.so2 + ' Mt', small: 'of gas came out of the rock' }, { sphere: 'air', big: V.up < 0.05 ? 'no veil' : V.up.toFixed(V.up < 10 ? 1 : 0) + ' Mt', small: V.up < 0.05 ? 'rain washed the gas out' : 'stayed up as a white veil' }, { sphere: 'water', big: V.sl > -0.05 ? '0 mm' : '−' + Math.abs(V.sl).toFixed(1) + ' mm', small: 'the cooler sea shrank' }, { sphere: 'life', big: V.breath > -0.0005 ? '0 %' : '−' + (Math.abs(V.breath) * 100).toFixed(1) + ' %', small: 'CO₂ breathed out by soils' }];
+  const erDials = (p, V) => [{ sphere: 'rock', big: p.so2 + ' Mt', t: 'gas', small: 'of gas came out of the rock' }, { sphere: 'air', big: V.up < 0.05 ? 'no veil' : V.up.toFixed(V.up < 10 ? 1 : 0) + ' Mt', t: V.up < 0.05 ? 'rained out' : 'white veil', small: V.up < 0.05 ? 'rain washed the gas out' : 'stayed up as a white veil' }, { sphere: 'water', big: V.sl > -0.05 ? '0 mm' : '−' + Math.abs(V.sl).toFixed(1) + ' mm', t: 'sea level', small: V.sl > -0.05 ? 'the sea level did not change' : 'the cooler sea shrank' }, { sphere: 'life', big: V.breath > -0.0005 ? '0 %' : '−' + (Math.abs(V.breath) * 100).toFixed(1) + ' %', t: 'soil breath', small: 'CO₂ breathed out by soils' }];
   /* ---------------- predict first, then words (GL3_GUIDE §7) ---------------- */
   const pc = v => Math.round(v * 100), PREDICT = {
     eruption: { about: S => [S.p.so2, S.p.plume, S.p.band].join('|'),
-      ask: S => 'In 1991 Pinatubo sent 17 million tonnes of gas 34 km up. Your volcano sends out ' + (S.p.so2 === 51 ? '51 million tonnes, three times as much,' : S.p.so2 + ' million tonnes') + ' and its column rises ' + S.p.plume + ' km. Over the next two years, which whole world gets colder?',
+      ask: S => 'In 1991 Pinatubo sent 17 million tonnes of gas 34 km up. Your volcano sends out ' + (S.p.so2 === 51 ? '51 million tonnes, three times as much,' : S.p.so2 + ' million tonnes') + ' and its column rises ' + kmS(S.p.plume) + ' km. Over the next two years, which whole world gets colder?',
       options: [{ v: 'mine', label: 'My volcano’s world' }, { v: 'theirs', label: 'Pinatubo’s world' }, { v: 'same', label: 'Both the same' }], answer: S => eruptionVerdict(S.p).ans, done: S => !!S.done, now: 'Watch the white veil on each globe, and the two thermometers.',
       why: S => { const V = eruptionVerdict(S.p), up = V.up < 10 ? V.up.toFixed(1).replace('.0', '') : Math.round(V.up); return V.up < 0.05 ? 'Your world did not change. Your column stayed in the weather, and rain washed all the gas out within weeks. Pinatubo’s gas got above the rain, and its world cooled by ' + Math.abs(V.b).toFixed(2) + ' °C.' : (V.ans === 'same' ? 'Too close to tell apart. ' : '') + up + ' of your ' + S.p.so2 + ' million tonnes got above the weather, where no rain falls. There the gas became a white veil that sent sunlight back: your world cooled by ' + Math.abs(V.a).toFixed(2) + ' °C, Pinatubo’s by ' + Math.abs(V.b).toFixed(2) + ' °C.'; } },
     wildfire: { about: S => [S.p.line, S.p.temp, S.p.wind, S.p.storm].join('|'),
@@ -1120,24 +672,7 @@
   };
   Object.keys(PREDICT).forEach(k => { const P = PREDICT[k], raw = { done: P.done, answer: P.answer, why: P.why }, hold = S => { const key = k + '|' + P.about(S); if (S.res && S.res.key === key) return S.res; if (!raw.done(S)) return null; return (S.res = { key, v: raw.answer(S), why: raw.why(S) }); }; P.done = S => !!hold(S); P.answer = S => { const h = hold(S); return h ? h.v : raw.answer(S); }; P.why = S => { const h = hold(S); return h ? h.why : raw.why(S); }; });
   const seen = S => !!S.done;
-  function drawStage(S, g) {
-    const K = kit(), p = S.p;
-    if (p.setup === 'eruption') return drawEruptionNew(S, g);
-    if (p.setup === 'drought') return drawDroughtNew(S, g);
-    if (p.setup === 'hurricane') return drawHurricaneNew(S, g);
-    if (p.setup === 'wildfire') return drawWildfireNew(S, g);
-    S._narrow = g.w < K.NARROW;
-    if (S.cam && S._narrowCam !== S._narrow) {
-      const h = homeFor(p.setup, S._narrow);
-      S.cam.dist = h.dist; S.cam.home = { theta: h.theta, phi: h.phi, dist: h.dist };
-      S._narrowCam = S._narrow;
-    }
-    if (!window.TERRAIN) return;
-    if (p.setup === 'eruption') drawEruption(S, g);
-    else if (p.setup === 'hurricane') drawHurricane(S, g);
-    else if (p.setup === 'wildfire') drawWildfire(S, g);
-    else drawDrought(S, g);
-  }
+  function drawStage(S, g) { ({ eruption: drawEruption, hurricane: drawHurricane, wildfire: drawWildfire, drought: drawDrought })[S.p.setup](S, g); }
 
   /* ============================================================
      THE GRAPHS
@@ -1161,23 +696,6 @@
     const K = kit(), L1 = S.huLog || [], done = seen(S), Kk = K.plotKey(g, [{ c: '#FFD36B', dot: true, label: 'your runs with this storm' }].concat(done ? [{ c: '#E7EDFB', box: true, label: 'real storms, measured' }] : []));
     const P = g.Plot({ xmin: 0, xmax: 130, ymin: 0, ymax: 10, pad: { t: Kk.t }, xlabel: 'shallow out to, km', ylabel: 'highest sea, m', xfmt: v => v.toFixed(0), yfmt: v => v.toFixed(0) }).frame(); Kk.draw(P);
     P.clip(() => { if (done) [[HURRICANES[0], 122, 'Katrina'], [HURRICANES[3], 12, 'Andrew']].forEach(([h, x, n]) => { const c = g.ctx; c.strokeStyle = '#E7EDFB'; c.lineWidth = 6; c.beginPath(); c.moveTo(P.X(x), P.Y(h.obs[0])); c.lineTo(P.X(x), P.Y(h.obs[1])); c.stroke(); P.tag(x, h.obs[1] + 0.6, n, g.theme['text-2'], x > 60 ? 'right' : 'left'); }); L1.forEach(q => P.dot(q.u, q.v, 5, '#FFD36B')); }); if (!L1.length) P.tag(65, 5, 'each run puts a point here', g.theme['text-3'], 'center');
-  }
-  /* the model against four real storms: what it says, and what the high-water marks said */
-  function hurricaneCheck(S, g) {
-    const K = kit(), ctx = g.ctx, Hh = hurricaneOf(S);
-    if (!hurricaneCheck.c) hurricaneCheck.c = HURRICANES.map(hh => { const V = Math.pow(PN - hh.Pc, 0.644) * 6.7 / 1.944; return Object.assign({ model: stormTide({ Pc: hh.Pc, Rmax: hh.Rmax, U: hh.U, V, shelf: hh.shelf }).best.eta }, hh); });
-    const Kk = K.plotKey(g, [{ c: '#FFFFFF', dot: true, label: 'a real storm: the model against its high-water marks' }, { c: 'rgba(200,210,230,.6)', label: 'perfect agreement', dash: [4, 3] }, { c: '#5FB4FF', label: 'your storm (model)' }]);
-    const P = g.Plot({ xmin: 0, xmax: 10, ymin: 0, ymax: 10, pad: { t: Kk.t }, xlabel: 'the model’s storm tide, m', ylabel: 'measured, m', xfmt: v => v.toFixed(0), yfmt: v => v.toFixed(0) }).frame();
-    Kk.draw(P);
-    P.clip(() => {
-      P.line([[0, 0], [10, 10]], 'rgba(200,210,230,.5)', 1.2, [4, 3]);
-      hurricaneCheck.c.forEach(c => {
-        ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(P.X(c.model), P.Y(c.obs[0])); ctx.lineTo(P.X(c.model), P.Y(c.obs[1])); ctx.stroke();
-        P.dot(c.model, (c.obs[0] + c.obs[1]) / 2, 3.5, '#FFFFFF');
-        P.tag(c.model, c.obs[1], c.name, g.theme['text-2'], 'left', -8);
-      });
-      P.vline(Hh.tide.best.eta, '#5FB4FF', [3, 3]);
-    });
   }
   function wildfirePlot(S, g) {
     const K = kit(), Fi = fireOf(S), ph = wfPhase(S.tw), pts = []; for (let h = 0; h <= FIRE_H + 1e-9; h += 0.2) pts.push([h, burnedHa(Fi, h)]); const ymax = Math.max(500, Math.ceil(burnedHa(fireOf({ p: Object.assign({}, S.p, { line: null }) }), FIRE_H) / 1000) * 1000), Kk = K.plotKey(g, [{ c: '#FF8A4C', label: 'burned so far, hectares' }]);
@@ -1214,7 +732,7 @@
         { label: 'Your world', value: deg(A1.T).replace(' °C', ''), unit: '°C', flag: 'accent', hint: 'change in its average temperature' },
         { label: 'Pinatubo’s world', value: deg(B1.T).replace(' °C', ''), unit: '°C', hint: 'change in its average temperature' },
         { label: 'Above the weather', value: V ? (V.up < 10 ? V.up.toFixed(1) : V.up.toFixed(0)) : '—', unit: V ? 'million t' : '', hint: V ? 'of your ' + p.so2 + ' million tonnes' : 'after two years' },
-        { label: 'Your column', value: String(p.plume), unit: 'km', hint: 'the weather ends at 16 km' }
+        { label: 'Your column', value: kmS(p.plume), unit: 'km', hint: 'the weather ends at 16 km' }
       ];
     }
     if (p.setup === 'hurricane') {
@@ -1225,7 +743,7 @@
         { label: 'Neighbour’s sea', value: f.toFixed(1), unit: 'm', hint: 'above its usual level' },
         { label: 'In your street', value: Math.max(0, town - TOWN_Z).toFixed(1), unit: 'm', flag: town > TOWN_Z ? 'crit' : '', hint: 'the street is 3 m above the sea' },
         { label: 'Strongest wind', value: A1.V.toFixed(0), unit: 'm/s', hint: A1.cat ? 'a category ' + A1.cat + ' hurricane' : 'below hurricane force' },
-        { label: 'Rain in all', value: fmtN(A1.rain), unit: 'mm', hint: 'slow storms rain longer' }
+        { label: 'Rain in all', value: S.done ? fmtN(A1.rain) : '—', unit: S.done ? 'mm' : '', hint: S.done ? 'slow storms rain longer' : 'after the storm' }
       ];
     }
     if (p.setup === 'wildfire') {
@@ -1250,24 +768,19 @@
     ];
   }
   function equation(S) {
-    const p = S.p, Eq = L.E, note = s => '<br><span style="font-size:12px;color:var(--text-3)">' + s + '</span>';
+    const p = S.p, Eq = L.E;
     if (p.setup === 'eruption') {
       if (S.done) { const V = eruptionVerdict(p); return p.so2 + ' million t × ' + Eq.n(V.f * 100, '%') + ' above the weather ' + Eq.op('=') + ' ' + Eq.n(V.up, 'million t') + ' in the veil'; }
       return 'gas in the veil = gas from the volcano × the share that got above the weather';
-      const E = eruptionOf(S), now = erAt(E, S.te); return Eq.v('C') + ' ' + Eq.frac(Eq.v('dT'), Eq.v('dt')) + ' ' + Eq.op('=') + ' ' + Eq.v('F') + ' ' + Eq.op('−') + ' λ' + Eq.v('T') + ' ' + Eq.op('−') + ' γ(' + Eq.v('T') + ' ' + Eq.op('−') + ' ' + Eq.v('T') + Eq.sub('deep') + '),  ' + Eq.v('F') + ' ' + Eq.op('=') + ' ' + Eq.n(now.F, 'W/m²') +
-        note('F = −25 × the veil’s optical depth; C = 7.3 and 106 W yr m⁻² K⁻¹ for the upper and deep ocean, λ = 1.13, γ = 0.73 (the CMIP5 models’ mean)');
     }
     if (p.setup === 'hurricane') {
       const Hh = hurricaneOf(S);
       if (S.done) { const V = hurricaneVerdict(p); return 'water in the street ' + Eq.op('=') + ' ' + Eq.n(V.a, 'm') + (p.marsh ? ' − ' + Eq.n(MARSH_LOSS * p.marsh, 'm') + ' (marsh)' : '') + ' − 3 m ' + Eq.op('=') + ' ' + (V.street > 0 ? Eq.n(V.street, 'm') : 'below zero: dry'); }
-      return 'water in the street = sea level − what the marsh takes − 3 m'; return Eq.v('g') + Eq.v('D') + ' ' + Eq.frac(Eq.v('dη'), Eq.v('dx')) + ' ' + Eq.op('=') + ' ' + Eq.frac('τ' + Eq.sub('x'), 'ρ') + ' ' + Eq.op('+') + ' ' + Eq.v('f') + Eq.v('Q') + Eq.sub('y') + ',  η ' + Eq.op('=') + ' ' + Eq.n(Hh.tide.best.eta, 'm') +
-        note('the wind’s push and the Coriolis force on the current running along the coast pile water up across the shelf; plus 1 cm for every hPa of low pressure, and the breaking waves');
+      return 'water in the street = sea level − what the marsh takes − 3 m';
     }
     if (p.setup === 'wildfire') {
       if (S.done) { const V = wfVerdict(p); return Eq.n(V.mm, 'mm') + ' × 64 km² ' + Eq.op('=') + ' ' + fmtN(V.pools) + ' pools in your creek'; }
       return '1 mm of water from the whole valley = 25.6 swimming pools';
-      return Eq.v('R') + ' ' + Eq.op('=') + ' ' + Eq.v('R') + Eq.sub('0') + ' (1 ' + Eq.op('+') + ' φ' + Eq.sub('wind') + ' ' + Eq.op('+') + ' φ' + Eq.sub('slope') + '),  φ' + Eq.sub('wind') + ' ' + Eq.op('=') + ' ' + Eq.n(phiWind(p.wind), '') + ',  ' + Eq.v('Q') + ' ' + Eq.op('=') + ' ' + Eq.frac('(' + Eq.v('P') + ' − 0.2' + Eq.v('S') + ')²', Eq.v('P') + ' + 0.8' + Eq.v('S')) +
-        note('Rothermel’s spread with wind and slope; above ' + fmtN(crownThreshold()) + ' kW/m it crowns. After the fire, runoff by the curve number: S = 25400/CN − 254 mm');
     }
     const V = droughtVerdict(p); return 'ground sinks = water level falls ÷ 15 ' + Eq.op('=') + ' ' + (S.done ? Eq.n(V.low, 'm') + ' ÷ 15 ' + Eq.op('=') + ' ' + Eq.n(V.sub, 'm') : '…');
   }
@@ -1286,36 +799,33 @@
     weight: 'Earth systems',
     is3D: true,
     autoplay: true,
-    bloom: 0.18,
+    bloom: 0,
     stageHint: S => S.p.setup === 'eruption' ? 'Drag to turn · scroll to zoom · drag the top of your column' : S.p.setup === 'wildfire' ? 'Drag to turn · scroll to zoom · drag your firebreak' : S.p.setup === 'hurricane' ? 'Drag to turn · scroll to zoom · drag the edge of your shallow sea' : S.p.setup === 'drought' ? 'Drag to turn · scroll to zoom · drag the pump’s gold ring' : 'Drag to turn the land · scroll to zoom · every link is computed',
-    lede: 'Something happens in one sphere, and all four answer. <b>A volcano</b> puts sulfur into the stratosphere and the whole world cools — ' +
-      'the model is checked against Pinatubo. <b>A hurricane</b> draws its power from warm water and pushes the sea over the land — checked ' +
-      'against Katrina, Camille, Ike and Andrew. <b>A wildfire</b> runs with the wind and up the slopes, and the next storm runs off the bare ' +
-      'ground. <b>A drought</b> sends farmers to their wells, and the land itself sinks. Every arrow between the spheres is a number the lab computes.',
+    lede: 'Something happens in one sphere, and all four answer. Send a volcano’s gas to the height you choose and see whether the whole world cools. ' +
+      'Let one hurricane hit two coasts. Cut a firebreak, then wait for the rain. Pump water through four dry years and watch the ground. ' +
+      'Each time a twin stands beside yours, so you can see what your choice did, and four plates show in which order the spheres moved.',
 
     params: preset({}),
     presets: [
-      { name: 'Pinatubo, 1991: 17 Mt of SO₂ to 34 km', params: preset({ so2: 17, plume: 34 }) },
+      { name: 'Three times Pinatubo’s gas, but only 12 km high', params: preset({}) },
+      { name: 'The same gas, 25 km high', params: preset({ plume: 25 }) },
       { name: 'Tambora, 1815: the year without a summer', params: preset({ so2: 60, plume: 40 }) },
-      { name: 'A big eruption whose column stays in the weather', params: preset({ so2: 30, plume: 12 }) },
-      { name: 'A Katrina-sized storm on a wide shelf', params: preset({ setup: 'hurricane', sst: 27, rmax: 55, speed: 6, shelf: 120, marsh: 2 }) },
-      { name: 'The same storm with 10 km of marsh', params: preset({ setup: 'hurricane', sst: 27, rmax: 55, speed: 6, shelf: 120, marsh: 10 }) },
-      { name: 'A storm that stalls: Harvey’s rain', params: preset({ setup: 'hurricane', sst: 29.5, speed: 1, shelf: 120 }) },
-      { name: 'A hot, dry, windy day: the fire runs to the town', params: preset({ setup: 'wildfire' }) },
-      { name: 'Black Saturday’s weather', params: preset({ setup: 'wildfire', temp: 46.4, rh: 6, wind: 45, dry: 10, day: 'black' }) },
-      { name: 'A mild spring day: the fire creeps', params: preset({ setup: 'wildfire', temp: 22, rh: 50, wind: 10, dry: 4, day: 'mild' }) },
-      { name: 'Four dry years, pumping to save the crops', params: preset({ setup: 'drought', pump: 1 }) },
-      { name: 'One dry year, full pumping', params: preset({ setup: 'drought', years: 1, pump: 1 }) },
+      { name: 'A sea that is shallow for 90 km', params: preset({ setup: 'hurricane' }) },
+      { name: 'A storm the size of Katrina', params: preset({ setup: 'hurricane', sst: 27, rmax: 55, speed: 6, shelf: 120, marsh: 2 }) },
+      { name: 'Ten kilometres of marsh before the town', params: preset({ setup: 'hurricane', shelf: 120, marsh: 10 }) },
+      { name: 'A line in the east, far from the fire', params: preset({ setup: 'wildfire' }) },
+      { name: 'A line close to the fire', params: preset({ setup: 'wildfire', line: -2 }) },
+      { name: 'The weather of Black Saturday, 2009', params: preset(Object.assign({ setup: 'wildfire', day: 'black' }, DAYS.black)) },
+      { name: 'Four dry years, pumping all that is missing', params: preset({ setup: 'drought', pump: 1 }) },
+      { name: 'One dry year, pumping all that is missing', params: preset({ setup: 'drought', years: 1, pump: 1 }) },
       { name: 'Four dry years without extra pumping', params: preset({ setup: 'drought', pump: 0 }) }
     ],
-
     controls: [
       { group: 'Set-up', items: [
         { key: 'setup', type: 'select', label: 'Event', restructure: true, options: SETUPS } ] },
       { group: 'The eruption', when: is('eruption'), items: [
-        { key: 'so2', label: 'Gas from your volcano', min: 1, max: 100, step: 1, unit: 'Mt', fmt: v => v.toFixed(0), restructure: RESTART },
-        { key: 'plume', label: 'Height of your column', min: 8, max: 40, step: 1, unit: 'km', fmt: v => v.toFixed(0), restructure: RESTART },
-        { key: 'band', type: 'select', label: 'The volcano is', restructure: RESTART, options: [{ value: 'tropics', label: 'In the tropics' }, { value: 'high', label: 'Far north' }] } ] },
+        { key: 'so2', label: 'Gas from your volcano', min: 1, max: 120, step: 1, unit: 'Mt', fmt: v => v.toFixed(0), restructure: RESTART },
+        { key: 'plume', label: 'Height of your column', min: 8, max: 40, step: 0.1, unit: 'km', fmt: v => (+v).toFixed(1).replace('.0', ''), restructure: RESTART } ] },
       { group: 'The storm', when: is('hurricane'), items: [
         { key: 'sst', label: 'Sea-surface temperature', min: 26, max: 31, step: 0.1, unit: '°C', fmt: v => v.toFixed(1), restructure: RESTART },
         { key: 'rmax', label: 'Size (radius of strongest wind)', min: 15, max: 80, step: 1, unit: 'km', fmt: v => v.toFixed(0), restructure: RESTART },
@@ -1325,7 +835,7 @@
         { key: 'marsh', label: 'Marsh in front of the town', min: 0, max: 10, step: 0.5, unit: 'km', fmt: v => v.toFixed(1), restructure: RESTART } ] },
       { group: 'The fire', when: is('wildfire'), items: [
         { key: 'line', label: 'Your firebreak, from the middle of the valley', min: -3, max: 3, step: 0.25, unit: 'km', fmt: v => (Math.abs(v) < 0.01 ? '0' : Math.abs(v).toFixed(2).replace(/0$/, '') + (v < 0 ? ' west,' : ' east,')), restructure: RESTART },
-        { key: 'day', type: 'select', label: 'The day', restructure: RESTART, onChange: S => { Object.assign(S.p, DAYS[S.p.day]); }, options: [{ value: 'mild', label: 'A mild day, 22 °C' }, { value: 'hot', label: 'Hot and windy, 35 °C' }, { value: 'black', label: 'Like Black Saturday, 46 °C' }] } ] },
+        { key: 'day', type: 'select', label: 'The day', restructure: RESTART, options: [{ value: 'mild', label: 'A mild day, 22 °C' }, { value: 'hot', label: 'Hot and windy, 35 °C' }, { value: 'black', label: 'Like Black Saturday, 46 °C' }] } ] },
       { group: 'After the fire', when: is('wildfire'), items: [
         { key: 'storm', label: 'The first storm', min: 10, max: 150, step: 5, unit: 'mm', fmt: v => v.toFixed(0), restructure: RESTART } ] },
       { group: 'The drought', when: is('drought'), items: [
@@ -1340,10 +850,6 @@
     drawStage,
     onDrag,
     predict: PREDICT,
-    onPointer(S, x, y, down, type) {
-      if (type !== 'pointerdown') return;
-      if (window.KITMS && window.KITMS.chipHit(S, x, y)) return;
-    },
 
     plots: [
       { title: S => ({ eruption: 'Two worlds, month by month', hurricane: 'The sea on both coasts, hour by hour', wildfire: 'The fire, hour by hour', drought: 'Water level and ground, year by year' })[S.p.setup],
@@ -1358,138 +864,100 @@
 
     problems: [
       { source: 'NGSS MS-ESS2 · one sphere changes the others',
-        q: 'Pinatubo put about 17 Mt of SO₂ into the stratosphere in 1991. By how many degrees does the model say the world cooled at its coldest?',
-        params: preset({ so2: 17, plume: 34 }),
-        predict: { label: 'cooling', unit: '°C', tol: 0.1 },
-        measure: S => -peakOf(eruptionRun({ so2: S.p.so2, plume: S.p.plume, lat: 15, years: ER_YEARS }), 'T').T,
-        working: 'The SO₂ turns into sulfuric-acid droplets within about a month; they block about 3 W/m² of sunlight at their thickest and fall out over ' +
-          'a year or so. The ocean’s surface layer takes time to cool, so the coldest comes in the second year: about 0.4 °C. The world measured ' +
-          '0.3–0.5 °C of cooling in 1992–93.' },
-      { source: 'Systems · a threshold decides',
-        q: 'A volcano erupts 30 Mt of SO₂, but its column reaches only 15 km. How much of the SO₂ gets into the stratosphere?',
-        params: preset({ so2: 30, plume: 15 }),
-        predict: { label: 'SO₂ in the stratosphere', unit: 'Mt', tol: 0.05 },
-        measure: S => S.p.so2 * stratFrac(S.p.plume),
-        working: 'Over the tropics the stratosphere starts near 16 km. The model lets a column put SO₂ above the weather in proportion as its top clears ' +
-          '14–18 km: a 15 km column gets only a quarter of it there, 7.5 Mt. The rest is rained out within weeks and never reaches the whole world.' },
+        q: 'Give your volcano exactly what Pinatubo had: 17 million tonnes of gas, 34 km high. Read the thermometer. By how many degrees does the world cool?',
+        params: preset({ so2: 17, plume: 34 }), predict: { label: 'cooling', unit: '°C', tol: 0.06 }, measure: S => -eruptionVerdict(S.p).a,
+        working: 'The red column falls from 0 to just above the −0.4 mark: <b>0.38 °C</b>. After the real eruption in 1991 the world cooled by 0.3 to 0.5 °C. The model lands inside that range, so it is worth using.' },
+      { source: 'Systems · only part of it counts',
+        q: 'A volcano sends out 30 million tonnes of gas. Its column is 15 km high, and only a quarter of the gas gets above the weather. How many million tonnes (Mt) is that?',
+        params: preset({ so2: 30, plume: 15 }), predict: { label: 'above the weather', unit: 'Mt', tol: 0.03 }, measure: S => eruptionVerdict(S.p).up,
+        working: '30 × ¼ = <b>7.5 Mt</b>. Rain washes the rest out within weeks.' },
       { source: 'NGSS MS-ESS3-2 · hazards on the coast',
-        q: 'A storm the size of Katrina (strongest winds 55 km out) comes ashore over 27 °C water on a wide, shallow shelf. How high does the storm tide reach at the coast?',
-        params: preset({ setup: 'hurricane', sst: 27, rmax: 55, speed: 6, shelf: 120, marsh: 2 }),
-        predict: { label: 'storm tide', unit: 'm', tol: 0.08 },
-        measure: S => hurricaneRun({ sst: S.p.sst, rmax: S.p.rmax, speed: S.p.speed, shelf: S.p.shelf }).atCoast,
-        working: 'The 27 °C sea can power about 61 m/s winds. Over a wide shallow shelf the wind’s push and the current it drives along the coast pile ' +
-          'the water up: about 5.5 m, plus 0.5 m for the low pressure where the transect crosses and 0.9 m of breaking waves — 6.9 m. Katrina’s high-water ' +
-          'marks were 7–8.5 m; the model, like the engineers’ method it follows, runs a little low.' },
-      { source: 'Interactions · the biosphere protects',
-        q: 'Behind 10 km of marsh, how much lower is the water at the town than at the coast?',
-        params: preset({ setup: 'hurricane', shelf: 120, marsh: 10 }),
-        predict: { label: 'lower by', unit: 'm', tol: 0.05 },
-        measure: S => MARSH_LOSS * S.p.marsh,
-        working: 'Marsh plants and shallow water drag on the surge as it floods inland: about 7 cm for every kilometre (the US Army Corps of Engineers’ ' +
-          'rule of thumb, 1 ft per 2.75 miles). Ten kilometres take off about 0.7 m — the difference between a flooded ground floor and a dry one.' },
-      { source: 'Modelling · the Kraft rule',
-        q: 'A storm stalls at 1 m/s over a 29.5 °C sea, as Harvey did in 2017. How much rain falls in all?',
-        params: preset({ setup: 'hurricane', sst: 29.5, speed: 1, shelf: 120 }),
-        predict: { label: 'rain', unit: 'mm', tol: 0.1 },
-        measure: S => hurricaneRun({ sst: S.p.sst, rmax: S.p.rmax, speed: S.p.speed, shelf: S.p.shelf }).rain,
-        working: 'A slow storm rains on the same place for longer: forecasters’ Kraft rule gives 100 inches divided by the forward speed in knots, and ' +
-          'warmer water holds about 7 % more moisture for every °C. About 1,400 mm — Harvey dropped up to 1,539 mm on Texas.' },
-      { source: 'NGSS MS-ESS3-2 · forecasting a hazard',
-        q: 'On 7 February 2009 Melbourne reached 46.4 °C with 6 % humidity, a 45 km/h wind and a drought factor of 10. What was the fire danger index?',
-        params: preset({ setup: 'wildfire', temp: 46.4, rh: 6, wind: 45, dry: 10, day: 'black' }),
-        predict: { label: 'fire danger', unit: '', tol: 0.05 },
-        measure: S => ffdi(S.p.temp, S.p.rh, S.p.wind, S.p.dry),
-        working: 'McArthur’s index rises with temperature, dryness and wind and falls with humidity: about 138. Anything over 100 is now called ' +
-          '“catastrophic” — a category Australia created after that day, Black Saturday.' },
-      { source: 'Interactions · fire changes the water cycle',
-        q: 'After the fire, a 50 mm storm falls on the burned slopes. How many millimetres run off (curve number 85)?',
-        params: preset({ setup: 'wildfire', storm: 50 }),
-        predict: { label: 'runoff', unit: 'mm', tol: 0.05 },
-        measure: S => scsRunoff(S.p.storm, CN_BURNED),
-        working: 'The curve number method: S = 25400/85 − 254 = 45 mm of storage, the first 9 mm soak in, and Q = (50 − 9)²/(50 − 9 + 45) ≈ 19.6 mm. ' +
-          'The forest it was (curve number 55) would have shed 0.3 mm — about sixty times less.' },
+        q: 'A storm the size of Katrina comes ashore where the sea is shallow for 120 km. Read your staff: how high does the sea climb?',
+        params: preset({ setup: 'hurricane', sst: 27, rmax: 55, speed: 6, shelf: 120, marsh: 2 }), predict: { label: 'highest sea', unit: 'm', tol: 0.06 }, measure: S => hurricaneVerdict(S.p).a,
+        working: 'The amber mark stays at <b>6.9 m</b>. People measured 7.3 to 8.5 m after Katrina in 2005, so this model reads a little low.' },
+      { source: 'NGSS MS-ESS3-2 · living things protect',
+        q: 'The sea rises 7.8 m at the coast. Each kilometre of marsh takes 7 cm off it, and there are 10 km of marsh. The street stands 3 m above the sea. How deep is the water in the street?',
+        params: preset({ setup: 'hurricane', shelf: 120, marsh: 10 }), predict: { label: 'water in the street', unit: 'm', tol: 0.03 }, measure: S => hurricaneVerdict(S.p).street,
+        working: '10 × 7 cm = 70 cm = 0.7 m. 7.8 − 0.7 = 7.1 m at the town. 7.1 − 3 = <b>4.1 m</b>.' },
+      { source: 'Water cycle · how much soaks in',
+        q: '50 mm of rain falls on a burnt hill, and 19.6 mm of it runs off. 1 mm of rain on 1 square metre is 1 litre. How many litres soak into each square metre?',
+        params: preset({ setup: 'wildfire', storm: 50 }), predict: { label: 'soaks in', unit: 'litres', tol: 0.03 }, measure: S => S.p.storm - scsRunoff(S.p.storm, CN_BURNED),
+        working: '50 − 19.6 = <b>30.4 litres</b>. The forest hill keeps 49.7 of its 50 litres.' },
+      { source: 'NGSS MS-ESS3-2 · reading a model',
+        q: 'You cut the line 1 km west of the middle. After the storm, 3.7 mm of water ran off the valley on average. 1 mm from this valley fills 25.6 swimming pools. How many pools did your creek carry?',
+        params: preset({ setup: 'wildfire', line: -1 }), predict: { label: 'creek', unit: 'pools', tol: 0.05 }, measure: S => wfVerdict(S.p).pools,
+        working: '3.7 × 25.6 = <b>95 pools</b>. The twin valley, which never burned, sheds 8.' },
       { source: 'NGSS MS-ESS3-3 · people change the land',
         q: 'In this valley the ground sinks 1 m for every 15 m that the water level falls to a new low. After four dry years with full pumping the level has fallen 26.6 m. How many centimetres did the ground sink?',
-        params: preset({ setup: 'drought', pump: 1 }),
-        predict: { label: 'sinking', unit: 'cm', tol: 0.03 },
-        measure: S => droughtVerdict(S.p).sub * 100,
+        params: preset({ setup: 'drought', pump: 1 }), predict: { label: 'sinking', unit: 'cm', tol: 0.03 }, measure: S => droughtVerdict(S.p).sub * 100,
         working: '26.6 ÷ 15 = 1.77 m = <b>177 cm</b>, about the height of a grown-up. When the rain comes back the water level rises again. The ground does not.' }
     ],
 
     walkthrough: [
-      { title: '1 · A volcano in the geosphere',
-        ask: 'Can one volcano in the Philippines change the temperature of the whole world?',
-        reveal: '<b>Yes — if its column reaches the stratosphere.</b> The SO₂ becomes droplets that spread round the planet and reflect sunlight; the ' +
-          'whole world cooled about 0.4 °C after Pinatubo. Watch the veil spread on the globe.', params: preset({ so2: 17, plume: 34 }) },
-      { title: '2 · The threshold',
-        ask: 'Make the eruption bigger but keep its column at 12 km. What happens to the world?',
-        reveal: '<b>Almost nothing.</b> Below the stratosphere the rain washes the SO₂ out in weeks. Height, not just size, decides whether an eruption ' +
-          'reaches the other spheres.', params: preset({ so2: 30, plume: 12 }) },
-      { title: '3 · A loop back',
-        ask: 'After Pinatubo, CO₂ rose more slowly for a year. Why would a volcano slow CO₂ down?',
-        reveal: '<b>The biosphere answered.</b> Cooler soils breathe out less CO₂, so the air gained about 1 ppm less that year — the atmosphere changed the ' +
-          'biosphere, which changed the atmosphere back.', params: preset({ so2: 17, plume: 34 }) },
-      { title: '4 · What powers a hurricane',
-        ask: 'Lower the sea temperature to 25 °C. What happens to the storm?',
-        reveal: '<b>It cannot become a hurricane.</b> The storm’s energy is the heat and water the warm sea gives the air: every degree of sea ' +
-          'surface adds wind. The hydrosphere powers the atmosphere.', params: preset({ setup: 'hurricane', sst: 26 }) },
-      { title: '5 · Size matters for water',
-        ask: 'Katrina was Category 3 at landfall, Camille Category 5. Which pushed the higher surge on the same coast?',
-        reveal: '<b>Katrina.</b> It was three times wider, so strong winds pushed on far more of the shallow shelf. See the model against both on the ' +
-          'second graph — a model worth trusting must match real events.', params: preset({ setup: 'hurricane', sst: 27, rmax: 55, speed: 6, shelf: 120, marsh: 2 }) },
-      { title: '6 · Marshes as a shield',
-        ask: 'Add 10 km of marsh in front of the town. How much does it help?',
-        reveal: '<b>About 0.7 m less water at the town.</b> Plants and shallow water slow the surge — the biosphere protecting people from the ' +
-          'hydrosphere. Losing coastal wetlands makes storms more dangerous.', params: preset({ setup: 'hurricane', shelf: 120, marsh: 10 }) },
-      { title: '7 · Fire, then flood',
-        ask: 'The fire is out. Why does the first storm after it cause floods and mudslides?',
-        reveal: '<b>The burned soil sheds water.</b> With no plants and a water-repellent crust, a 50 mm storm runs off sixty times faster than it ran ' +
-          'off the forest, carrying soil into the creek. The biosphere’s loss becomes the hydrosphere’s and the geosphere’s problem.', params: preset({ setup: 'wildfire', storm: 50 }) },
+      { title: '1 · Three times the gas, and nothing happens?',
+        ask: 'Your volcano gives three times Pinatubo’s gas, but only 12 km high. Which world gets colder?',
+        reveal: '<b>Pinatubo’s.</b> Your gas stayed in the weather, and rain washed it out within weeks. Height decides whether an eruption reaches the whole world.', params: preset({}) },
+      { title: '2 · Find the tie',
+        ask: 'How high must your column go so that three times the gas cools the world just as much as Pinatubo did?',
+        reveal: '<b>About 15.3 km, in this model.</b> A little lower and it does nothing. A little higher and your world gets much colder. Above 18 km, going higher adds nothing more.', params: preset({ plume: 15.3 }) },
+      { title: '3 · One storm, two coasts',
+        ask: 'The same storm hits both towns. Your sea is shallow for 90 km, your neighbour’s for 15 km. Where does the sea climb higher?',
+        reveal: '<b>On your coast: 6.5 m against 2.5 m.</b> Over deep sea the water slides back out along the floor. Over a shallow sea it has no room, and piles up.', params: preset({ setup: 'hurricane' }) },
+      { title: '4 · A shield of living things',
+        ask: 'Now your sea is shallow for 120 km, and 10 km of marsh stand before your town. How much does the marsh help?',
+        reveal: '<b>It takes off 0.7 m.</b> That is a real help, but a small one here: the street still stands under 4.1 m of water. Moving people out of the way saves lives.', params: preset({ setup: 'hurricane', shelf: 120, marsh: 10 }) },
+      { title: '5 · Not too near, not too far',
+        ask: 'Where should the bulldozers cut, so that the least forest burns? Why not as close to the fire as possible?',
+        reveal: '<b>About 1.5 km west of the middle.</b> Only 11 % of the valley burns. Closer still, the fire arrives before the line is finished and goes round the end: 66 % burns.', params: preset({ setup: 'wildfire', line: -1.5 }) },
+      { title: '6 · After the fire',
+        ask: 'The fire is out. The same rain falls on the burnt valley and on the green one. Is the danger over?',
+        reveal: '<b>No.</b> The burnt valley’s creek carries 33 times as much water. Look at the two blocks of soil: in the forest the rain sinks in between the roots, on the burnt crust it runs off.', params: preset({ setup: 'wildfire', line: 2 }) },
+      { title: '7 · The water starts to come back',
+        ask: 'After one dry year with full pumping, four normal years follow. The water level fell 6.6 m, then climbed 4 m of that back. How much of its height does the ground win back?',
+        reveal: '<b>None: it stays 44 cm lower.</b> Clay is a wet sponge between the layers of sand. Once squeezed flat, it does not swell again.', params: preset({ setup: 'drought', years: 1, pump: 1 }) },
       { title: '8 · Water for the crops, or ground under your feet?',
-        ask: 'Set the pump so that your crops get at least two thirds of their water in the dry years, and your ground sinks less than 50 cm. Is there such a setting?',
-        reveal: '<b>Yes: about 25 %.</b> The crops get 69 of every 100 litres they need, and the ground sinks 44 cm. Look at the plates: the air changed first, then the water, then living things, and last the rock and soil. In California’s San Joaquin Valley the ground has sunk by up to 9 m since the 1920s.', params: preset({ setup: 'drought', pump: 0.25 }) }
+        ask: 'Can you give the crops at least two thirds of their water, and still sink less than 50 cm in four dry years?',
+        reveal: '<b>Yes, with about 25 % pumping.</b> The crops get 69 of every 100 litres, and the ground sinks 44 cm. Look at the plates: the air changed first, then the water, then living things, and last the rock and soil.', params: preset({ setup: 'drought', pump: 0.25 }) }
     ],
 
     quiz: [
-      { q: 'How can a volcanic eruption cool the whole Earth?',
-        options: ['Its ash blocks the sun everywhere for years', 'Sulfur dioxide makes droplets in the stratosphere that reflect sunlight', 'Lava cools the ocean', 'It makes more clouds over the volcano'],
-        answer: 1, why: 'Ash falls out in days. SO₂ that reaches the stratosphere forms sulfuric-acid droplets that spread round the world and reflect sunlight for a year or two.' },
-      { q: 'Katrina (Category 3) pushed a higher storm surge than Camille (Category 5) on the same coast. Why?',
-        options: ['Katrina was faster', 'Katrina was much larger, so its winds pushed on more of the shallow sea floor', 'The tide was higher', 'Categories measure rain, not wind'],
-        answer: 1, why: 'Surge depends on how much sea the wind pushes, not only how hard. A wide storm over a wide, shallow shelf piles up the most water.' },
-      { q: 'How do coastal marshes protect towns from hurricanes?',
-        options: ['They block the wind', 'Their plants and shallow water slow the surge, lowering it by several centimetres per kilometre', 'They absorb all the rain', 'They make the storm weaker at sea'],
-        answer: 1, why: 'Marsh plants drag on the flooding water. About 7 cm is lost for every kilometre of marsh — the biosphere shielding people from the hydrosphere.' },
-      { q: 'Why can a storm after a wildfire cause floods and mudslides?',
-        options: ['Fires make storms stronger', 'Burned soil repels water and nothing holds it, so rain runs off carrying soil', 'Ash makes the rain heavier', 'Firefighting water fills the rivers'],
-        answer: 1, why: 'Fire removes plants and litter and can leave a water-repellent layer in the soil. Rain that once soaked in runs off, and takes the soil with it.' },
-      { q: 'Why is the land sinking in parts of California’s Central Valley?',
-        options: ['Earthquakes', 'Pumping groundwater squeezes clay layers underground', 'Heavy farm machines', 'The sea is rising'],
-        answer: 1, why: 'When wells lower the water in an aquifer, the clay between the sand layers is squeezed and compacts for good: the land surface sinks.' },
-      { q: 'An event starts in one sphere. Which spheres does it change?',
-        options: ['Only that one', 'Only the atmosphere', 'Often all four, and they can change each other back', 'Only the living things'],
-        answer: 2, why: 'The spheres are one system. A volcano (geosphere) changes the air, the ocean and the plants — and the plants change the air back.' }
+      { q: 'Two volcanoes send out the same gas. Only one cools the whole Earth. Why?',
+        options: ['Its lava was hotter', 'Its gas got above the weather, where no rain washes it out', 'It stood on an island', 'Its ash was darker'],
+        answer: 1, why: 'Below about 16 km rain brings the gas down within weeks. Above it, the gas becomes a white veil that sends sunlight back for a year or two.' },
+      { q: 'The same hurricane hits two coasts. Where does the sea climb higher?',
+        options: ['Where the sea floor drops away steeply', 'Where the sea stays shallow far out', 'The same on both', 'Where the beach is wider'],
+        answer: 1, why: 'Over a shallow floor the water the wind pushes ashore cannot slide back out underneath, so it piles up.' },
+      { q: 'How does a marsh protect a town from a storm?',
+        options: ['It stops the wind', 'It slows the flood and takes a few centimetres off it in every kilometre', 'It drinks all the rain', 'It makes the storm turn back'],
+        answer: 1, why: 'The plants drag on the moving water. Ten kilometres of marsh take off about 0.7 m: living things changing the water.' },
+      { q: 'Why can an ordinary rainstorm flood a valley after a wildfire?',
+        options: ['Fire makes clouds rain harder', 'Burnt ground has no plants and a waxy crust, so rain runs off', 'The fire filled the creek with water', 'Ash makes the rain heavier'],
+        answer: 1, why: 'Green forest soaks up most of a storm. Burnt ground sheds it, and the creek must carry it all.' },
+      { q: 'Farmers pump water from deep underground in a drought. The rain returns. What stays changed?',
+        options: ['Nothing: it all fills up again', 'The ground: it has sunk and stays down', 'The rain: there is less of it', 'The rock: it has melted'],
+        answer: 1, why: 'The water level can rise again. The clay that was squeezed flat does not swell back, so the ground stays lower.' },
+      { q: 'A volcano is part of the geosphere. Which spheres can its eruption change?',
+        options: ['Only the geosphere', 'Only the atmosphere', 'All four, one after another', 'Only the living things'],
+        answer: 2, why: 'Gas from the rock changes the air, the cooler air changes the sea, and cooler soils breathe out less CO₂. The spheres are one system.' }
     ],
 
     notes: '<b>Where this shows up.</b><ul>' +
-      '<li>NGSS <b>MS-ESS3-2</b>: analyze and interpret data on natural hazards to forecast future events and inform technologies to lessen them.</li>' +
-      '<li>NGSS <b>MS-ESS2</b> and <b>MS-ESS3-3</b>: Earth’s systems interact; human activities (pumping, clearing wetlands) change them.</li>' +
-      '<li>NGSS cross-cutting concepts <b>Cause and Effect</b> and <b>Systems and System Models</b>: chains of causes across subsystems, and models checked against real events.</li></ul>' +
-      '<div class="pyq"><em>Misconception to catch</em> “A bigger eruption always cools the world more.” Only what reaches the stratosphere counts.</div>' +
-      '<div class="pyq"><em>Misconception to catch</em> “The category tells you the storm surge.” Size and the sea floor matter as much as the wind.</div>' +
-      '<div class="pyq"><em>Misconception to catch</em> “After a fire, the danger is over.” The first storms bring floods and debris flows.</div>' +
-      '<div class="pyq"><em>Misconception to catch</em> “Groundwater refills, so pumping is free.” Squeezed clay never holds that water again, and the land stays sunk.</div>'
+      '<li>NGSS <b>MS-ESS3-2</b>: use data on natural hazards to forecast them and to lessen their effects.</li>' +
+      '<li>NGSS <b>MS-ESS2</b> and <b>MS-ESS3-3</b>: Earth’s systems act on each other, and people change them.</li>' +
+      '<li><b>Systems and models</b>: every tab has a twin, so that one thing at a time is changed, and a real measurement to check the model against.</li></ul>' +
+      '<div class="pyq"><em>Idea to catch</em> “The bigger the eruption, the colder the world.” Only the gas that gets above the weather counts.</div>' +
+      '<div class="pyq"><em>Idea to catch</em> “Shallow water is safer.” In a storm it is where the sea climbs highest.</div>' +
+      '<div class="pyq"><em>Idea to catch</em> “When the fire is out, the danger is over.” The first storms bring floods.</div>' +
+      '<div class="pyq"><em>Idea to catch</em> “Water under the ground fills up again, so pumping is free.” The squeezed clay stays squeezed.</div>' +
+      '<b>What these models leave out.</b> The real top of the weather is not so sharp a line, and it lies lower near the poles. In the strongest winds sparks fly over firebreaks; this fire has none. ' +
+      'Real waves and tides add to a storm’s sea. Some real clay swells back a little. California’s San Joaquin Valley has sunk by up to 9 m since the 1920s.'
   });
 
   const EQ_NOTE = {
-    eruption: 'A <b>two-layer energy balance</b>: the ocean’s upper layer warms or cools with the sunlight it gets and the heat it loses to space and to the ' +
-      'deep ocean. The veil of droplets is the forcing; the ocean’s slowness is why the coldest comes a year or more after the eruption.',
-    hurricane: 'The <b>bathystrophic storm tide</b>, the method engineers used before today’s computer models: across the shelf, the slope of the water ' +
-      'balances the wind’s push and the Coriolis force on the current along the coast. Shallow water piles up the most.',
-    wildfire: 'Fire spreads by <b>minimum travel time</b>: from every burning cell to its neighbours, at a speed set by the fuel’s dryness, the wind along ' +
-      'that direction and the slope (Rothermel). Where the flames grow intense enough, the fire climbs into the crowns and runs over three times faster.',
-    drought: 'A <b>water balance</b>: what the crops need is evaporation demand times the crop’s coefficient; the canal, the usual wells and extra pumping ' +
-      'meet it. Extra pumping lowers the aquifer, and the clay it squeezes lowers the land.'
+    eruption: 'The rest is rained out. The veil turns back part of the sunlight. The sea takes time to cool, so the coldest months come in the second year.',
+    hurricane: 'The model adds up the wind’s push on the water, step by step from the edge of the shallow sea to the shore, then the lift of the storm’s low pressure and the breaking waves.',
+    wildfire: 'A swimming pool here holds 2,500 cubic metres. Burnt ground and forest shed different shares of the same rain, by the tables that American engineers use.',
+    drought: 'Every metre of new low squeezes the clay by a fifteenth of a metre. If the level rises and falls again without a new low, nothing more is squeezed.'
   };
 
   const MODEL = { eruptionRun, peakOf, stratFrac, ERUPTIONS, stormTide, hurricaneRun, HURRICANES, mpi, pcOf, catOf, ffdi, dangerOf, headRos, byram,
