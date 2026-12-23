@@ -12,7 +12,7 @@ const held = JSON.parse(fs.readFileSync('smartlab/held.json', 'utf8')), touched 
 const entry = (src, id) => { const i = src.indexOf('id: "' + id + '"'); if (i < 0) return null; const a = src.lastIndexOf('\n  {', i) + 1, b = src.indexOf('\n  },\n', i) + 6; return [a, b]; };
 const blocks = src => { const out = [], re = /^describe\(/gm; let m; while ((m = re.exec(src))) { const b = src.indexOf('\n});\n', m.index) + 5; out.push({ a: m.index, b, text: src.slice(m.index, b), title: src.slice(m.index, src.indexOf('\n', m.index)) }); } return out; };
 /* a type, an interface or a one-line constant that only a held lab's tests used is an error to the compiler: out with it, and with any that only it used */
-const tidy = T => { const idle = n => (T.match(new RegExp('\\b' + n + '\\b', 'g')) || []).length < 2;
+const tidy = T => { const idle = n => (T.replace(/"[^"\n]*"/g, '""').match(new RegExp('(?<![.\\w])' + n + '\\b(?!:)', 'g')) || []).length < 2;      // a word in quotes, a .W and a W: are not uses
   for (;;) {
     const one = [...T.matchAll(/^type (\w+) = .*;\n/gm), ...T.matchAll(/^interface (\w+) \{\n[\s\S]*?^\}\n/gm)].find(m => idle(m[1])) || [...T.matchAll(/^const .*;\n/gm)].find(m => { const names = [...m[0].matchAll(/(?:^const|,) (\w+) = /g)].map(q => q[1]); return names.length && names.every(idle); });
     if (!one) return T.replace(/\n{3,}/g, '\n\n'); T = T.replace(one[0], () => '');
