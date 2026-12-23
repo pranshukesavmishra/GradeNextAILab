@@ -37,4 +37,15 @@ export const LABS_7B: MsLab[] = [
       { value: "predict", label: "Draw it first", teaches: ["B4.5"] },
     ],
   },
+  {
+    id: "g7b-materials-refinery", grade: 7, unit: "B", topics: ["B5"], subject: "chemistry",
+    name: "The Materials Refinery — What Was This Before?",
+    setups: [
+      { value: "plastics", label: "Oil to bottle", teaches: ["B5.1"] },
+      { value: "metals", label: "Rock to zip", teaches: ["B5.2"] },
+      { value: "medicines", label: "Thread and pill", teaches: ["B5.3"] },
+      { value: "costbenefit", label: "Wrap it?", teaches: ["B5.4"] },
+      { value: "compare", label: "Which bag?", teaches: ["B5.5"] },
+    ],
+  },
 ];

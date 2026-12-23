@@ -529,7 +529,7 @@ const M = (function () {
     if (p.setup === 'signs') { S.wells = {}; S.log = S.logK === p.k ? S.log || {} : {}; S.logK = p.k; S.drop = { x: BOT[p.bot], y: BY, z: 0.115, load: null }; S.auto = typeof window === 'undefined' || window.__NO_ASK ? 1.2 : 0; S.leg = 0; S.used = p.eyes === 'thermal'; }
     if (p.setup === 'confusing') { const key = p.pair; if (S.pairK !== key) { S.pairK = key; S.done4 = {}; S.rewound = false; } S.tt = 0; S.tool = p.tool; }
     if (p.setup === 'properties') { S.g5 = M.glow.init({ S_g: p.Sg }); S.mx = null; S.swept = 0; S.tests5 = {}; }
-    if (p.setup === 'reversible') { S.d6 = M.dish.init({ sample: p.sample, N: N6 }); if (p.sample === 'cuso4' && p.start === 'white') { S.d6.w.fill(0); M.dish._sum(S.d6); } S.hotMax = 20; S.pen = null; S.penT = 0; S.wet = 0; S.ev6 = null; S.ground = 0; }
+    if (p.setup === 'reversible') { S.d6 = M.dish.init({ sample: p.sample, N: N6 }); if (p.sample === 'cuso4' && p.start === 'white') { S.d6.w.fill(0); M.dish._sum(S.d6); } S.hotMax = 20; S.Tpt = 20; S.saw = {}; S.pen = null; S.penT = 0; S.wet = 0; S.ev6 = null; S.ground = 0; }
     if (p.setup === 'unknown') { if (S.caseK !== p.cs) { S.caseK = p.cs; S.tests7 = {}; S.n7 = {}; S.cross = {}; S.tell = null; } S.t7 = 0; S.st = 0; S.sp = null; if (p.solved) { S.tests7 = { dissolve: true, density: true, melt: true }; S.n7 = { dissolve: 1, density: 1, melt: 1 }; Object.keys(TB).forEach(k => { if (k !== CS[p.cs].is) S.cross[k] = true; }); p.say = CS[p.cs].is; } }
     if (!S.cam || S.camFor !== p.setup) { S.cam = Camera({ theta: -Math.PI / 2, phi: 0.3, dist: 0.9, target: [0, 0, 0.1], fov: 0.72 }); S.cam.minDist = 0.15; S.cam.maxDist = 6; S.camFor = p.setup; }
   }

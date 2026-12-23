@@ -147,3 +147,31 @@ describe("7B-3 Heating Curves and Particle Forces — the models", () => {
     expect(M.score({ sub: "nitrogen" }, [{ T: -210 }, { T: -196 }], 5).all).toBe(true); expect(M.score({ sub: "co2" }, [{ T: 0 }, { T: 100 }], 5).number).toBe(false);
   });
 });
+
+/* 7B-4 The Materials Refinery (the longer audit is docs/labs/7b-models/test4.mjs) */
+describe("7B-4 The Materials Refinery — the models", () => {
+  /* eslint-disable @typescript-eslint/no-explicit-any */
+  const M = engine.InsightLab.models["g7b-materials-refinery"] as any;
+  const close = (a: number, b: number, d: number) => expect(Math.abs(a - b)).toBeLessThanOrEqual(d);
+
+  it("the tower keeps every gram, and higher trays hold shorter molecules", () => {
+    const s = M.tower.init(); for (let i = 0; i < 1500; i++) M.tower.step(s, { heat: 1, tap: 1 }, 1); expect(Math.abs(M.tower.audit(s).massErr)).toBeLessThan(1e-9); close(M.tower.mean(s.flask), M.tower.about(1).carbons, 1.5);
+    const c = [0, 1, 2, 3, 4].map((j) => M.tower.about(j).carbons); expect(c).toEqual([...c].sort((a, b) => a - b));
+  });
+  it("only length changes: gas, liquid, wax, tough; no question is asked near a border", () => {
+    expect([2, 8, 32, 5000].map((n) => M.chain.answer(n))).toEqual(["gas", "liquid", "wax", "tough"]); expect(M.chain.answer(1000)).toBeNull();
+    const wax = M.chain.init(32); M.chain.step(wax, { pull: 0.1 }, 0.1); expect(wax.broken).toBe(true); const tough = M.chain.init(8000); M.chain.step(tough, { pull: 0.5 }, 0.1); expect(tough.broken).toBe(false);
+  });
+  it("charcoal frees copper, the same heat without it does not, and aluminium never comes", () => {
+    const run = (ore: string, bellows: number, charcoal: boolean) => { const s = M.furnace.init({ ore, ore_g: 20 }); for (let i = 0; i < 900; i++) M.furnace.step(s, { bellows, charcoal }, 1); expect(Math.abs(M.furnace.audit(s).massErr)).toBeLessThan(1e-9); return s; };
+    expect(run("malachite", 1, true).state).toBe("bead"); expect(run("malachite", 1, false).metal_g).toBe(0); expect(run("bauxite", 1, true).metal_g).toBe(0); expect(run("malachite", 0.35, true).state).toBe("copper grains");
+  });
+  it("tin makes copper harder, then brittle", () => { expect([0, 10, 25].map((t) => M.alloy.answer(t))).toEqual(["same", "harder", "snaps"]); close(M.alloy.at(10).force, 2.3, 0.15); });
+  it("thread: thinner when faster, snaps above 30 cm/s, stronger when stretched", () => { expect(M.thread.dia(20)).toBeLessThan(M.thread.dia(5)); const s = M.thread.init(); M.thread.step(s, { v: 35 }, 0.1); expect(s.snapped).toBe(true); close(M.thread.drawn(4).force, 2.64, 0.02); expect(M.pill.match("copy").same).toBe(true); expect(M.pill.match("aspirin").added).toEqual({ C: 2, H: 2, O: 1 }); });
+  it("cucumbers, bags and trips: the numbers the text prints", () => {
+    expect([[5, "cool"], [10, "cool"], [16, "cool"], [3, "hot"], [6, "hot"]].map(([d, room]) => M.cuke.answer(d, { room }))).toEqual(["neither", "bare", "wrapped", "bare", "wrapped"]); const f = M.film(100, "river"); expect(f.known).toBe(false); expect(f.hi).toBeGreaterThan(f.lo);
+    const wet = M.bags.init("paper"); for (let i = 0; i < 300; i++) M.bags.step(wet, { water: 1 }, 0.1); M.bags.step(wet, { add: 5 }, 0.1); expect(wet.broken).toBe(false); M.bags.step(wet, { add: 5 }, 0.1); expect(wet.broken).toBe(true);
+    expect(M.bags.catches("cotton", { cotton: 200 }, "none")).toBe(131); expect(M.bags.catches("cotton", { cotton: 200, thin: 2 }, "none")).toBeNull(); expect(M.bags.answer(1, {}, "none")).toBe("thin"); expect(M.bags.answer(200, {}, "none")).toBe("cotton");
+    expect(M.dayOf(M.uOf(10))).toBeCloseTo(10, 6); expect(M.dayOf(1)).toBeCloseTo(36500, 0);
+  });
+});
