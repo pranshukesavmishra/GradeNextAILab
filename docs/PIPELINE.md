@@ -109,6 +109,12 @@ has happened, never a sentence the meters contradict.
   - A lead between a moving part and a fixed one: rebuild it from its two ends (`drape` in 6C-3), never move it whole.
   - Look at the start at every corner of the sliders (100 and 300 g with 50 and 200 g), wide and at 390 px.
   - Open each tab by its **tab button** as well as by `glshot`: state left from the tab before shows only there.
+- **What the fifth round taught:**
+  - Press **Next** through the guided steps and read the whole page, not the stage alone: "The idea in words" and
+    "Why this is asked" now stay shut until Reveal (engine), but a graph or readout can still tell.
+  - Push each quantity to its end and ask whether the set-up is still possible: 300 g of hot water stood above the
+    rim of the open can. Size a vessel from what it must hold and stand in.
+  - Place small parts as a share of the thing they sit in (a probe in a 50 g block), never at a fixed distance.
 
 **5 · Self-check.** `node ship.mjs <id>` → SHIP-CLEAN; look at **every tile** of every sheet; the
 orbit shots; then the type-check, tests and app build (§5). Then ask once, seriously: *what would

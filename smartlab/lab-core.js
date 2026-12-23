@@ -972,6 +972,7 @@ window.InsightLab = (function () {
     const host = R.nodes.wt, def = R.def;
     const steps = def.walkthrough || [];
     if (!host || !steps.length) return;
+    drawIdea();
     const i = clamp(R.wtIndex, 0, steps.length - 1);
     const st = steps[i];
     host.innerHTML = '';
@@ -982,7 +983,7 @@ window.InsightLab = (function () {
     body.appendChild(el('h4', null, st.title));
     body.appendChild(el('p', null, st.body));
     if (st.ask) {
-      body.appendChild(el('div', 'wt-ask', '<b>Predict first</b>' + st.ask));
+      body.appendChild(el('div', 'wt-ask', (st.live ? '<b>Try it, then answer</b>' : '<b>Predict first</b>') + st.ask));
       if (R.wtShown) body.appendChild(el('div', 'wt-reveal', st.reveal));
       else {
         if (R.wtHeld) body.appendChild(el('p', 'wt-held', 'The lab is waiting for your answer. It runs when you reveal ours, or when you press Play.'));
@@ -1009,6 +1010,7 @@ window.InsightLab = (function () {
       if (def.setup) def.setup(S);
       hushAsk();
       /* a step that asks first must not show its answer first: the lab holds still until the student reveals or plays */
+      R.wtOn = !!st.ask; R.wtKey = setupOption(def) ? String(S.p.setup) : '';
       if (st.ask && !st.live && def.step) { R.S.t = 0; showPlaying(false); R.wtHeld = true; }
       buildControls(R.nodes.controls);
     }
@@ -1211,7 +1213,7 @@ window.InsightLab = (function () {
     applyHashSetup(def, R.S);    // GradeNext: #<labId>/<setup> opens on that set-up
     R.playing = def.autoplay !== false;
     R.speed = 1;
-    R.wtIndex = 0; R.wtShown = false; R.wtHeld = false;
+    R.wtIndex = 0; R.wtShown = false; R.wtHeld = R.wtOn = false;
     R.liveTitles = [];
     window.__S = R.S; window.__R = R; window.__FX = FX;   // the harness needs the live runtime, not just state
     R.quizIndex = 0; R.quizPick = null;
@@ -1329,7 +1331,7 @@ window.InsightLab = (function () {
       const eq = el('div', 'eq');
       if (def.plain) {
         /* the idea answers the question, so it waits until the student has seen the result */
-        const say = S => ideaWaits() ? 'You will find the idea here once you have seen what happens.' : typeof def.plain === 'function' ? def.plain(S) : def.plain, pl = el('p', 'plain', say(R.S)); ep.body.appendChild(pl); R.nodes.idea = { pl, say, body: ep.body };
+        const say = S => stepWaits() ? 'You will find the idea here once you have revealed the answer to the guided step.' : ideaWaits() ? 'You will find the idea here once you have seen what happens.' : typeof def.plain === 'function' ? def.plain(S) : def.plain, pl = el('p', 'plain', say(R.S)); ep.body.appendChild(pl); R.nodes.idea = { pl, say, body: ep.body };
         R.liveTitles.push({ node: pl, fn: say, html: true });
         const d = document.createElement('details'); d.className = 'deeper'; d.appendChild(el('summary', null, 'Go deeper: the equation')); d.appendChild(eqw); ep.body.appendChild(d);
       }
@@ -1499,6 +1501,7 @@ window.InsightLab = (function () {
     if (R.nodes.playBtn) R.nodes.playBtn.innerHTML = on ? '❚❚ Pause' : '▶ Play';
   }
   function askNow() {
+    const was = R.wtHeld; leaveStep(); if (was) showPlaying(R.def.autoplay !== false);
     const def = R.def, host = R.nodes.ask, held = R.ask && R.ask.state === 'ask'; if (!host) return;
     const key = setupOption(def) ? String(R.S.p.setup) : '', P = def.predict[key] || (def.predict.ask ? def.predict : null);
     R.ask = P && !window.__NO_ASK ? { key, P, state: 'ask', guess: null, sig: askSig(P) } : { key, P: null, state: 'off' };
@@ -1506,11 +1509,16 @@ window.InsightLab = (function () {
     drawAsk();
   }
   function showPlaying(on) { R.playing = on; if (on && R.wtHeld) { R.wtHeld = false; renderWalkthrough(); } if (R.nodes.playBtn) R.nodes.playBtn.innerHTML = on ? '❚❚ Pause' : '▶ Play'; }
-  function hushAsk() { if (!R.ask) return; R.ask = { key: setupOption(R.def) ? String(R.S.p.setup) : '', P: null, state: 'off' }; showPlaying(true); drawAsk(); }   // a guided step or a problem asks its own question
-  const ideaWaits = () => !!(R.ask && R.ask.P && (R.ask.state === 'ask' || R.ask.state === 'run'));
-  function drawAsk() {
+  function hushAsk() { leaveStep(); if (!R.ask) return; R.ask = { key: setupOption(R.def) ? String(R.S.p.setup) : '', P: null, state: 'off' }; showPlaying(true); drawAsk(); }   // a guided step or a problem asks its own question
+  const stepWaits = () => !!(R.wtOn && !R.wtShown);            // a guided step has asked, and its answer is still hidden
+  const ideaWaits = () => stepWaits() || !!(R.ask && R.ask.P && (R.ask.state === 'ask' || R.ask.state === 'run'));
+  function leaveStep() { const held = R.wtHeld; R.wtOn = R.wtHeld = false; if (held) renderWalkthrough(); }      // the student has gone on to something else
+  function drawIdea() {
     const I = R.nodes.idea; if (I) { I.body.dataset.wait = ideaWaits() ? '1' : '0'; const h = I.say(R.S); if (I.pl.innerHTML !== h) I.pl.innerHTML = h; }
     if (R.nodes.notes) R.nodes.notes.dataset.wait = ideaWaits() ? '1' : '0';
+  }
+  function drawAsk() {
+    drawIdea();
     const A = R.ask, host = R.nodes.ask, S = R.S; if (!host) return; host.innerHTML = ''; host.dataset.state = A.state; host.hidden = !A.P || A.state === 'skip'; if (host.hidden) return;
     const val = askVal, opts = val(A.P.options), name = v => (opts.find(o => o.v === v) || { label: String(v) }).label;
     if (A.state === 'ask') {
@@ -1520,7 +1528,7 @@ window.InsightLab = (function () {
       row.appendChild(miniBtn('Just run it', () => setPlaying(true), 'ask-skip')); host.appendChild(row);
     } else if (A.state === 'again') {
       const row = el('div', 'ask-row'); row.appendChild(el('p', 'ask-q', 'You changed the experiment.'));
-      row.appendChild(miniBtn('Predict again', () => { if (R.def.setup) R.def.setup(S); S.t = 0; askNow(); syncUI(); }, 'ask-opt')); row.appendChild(miniBtn('Just watch', () => { A.state = 'skip'; drawAsk(); }, 'ask-skip')); host.appendChild(row);
+      row.appendChild(miniBtn('Predict again', () => { S.t = 0; if (R.def.setup) R.def.setup(S); askNow(); syncUI(); }, 'ask-opt')); row.appendChild(miniBtn('Just watch', () => { A.state = 'skip'; drawAsk(); }, 'ask-skip')); host.appendChild(row);
     } else if (A.state === 'run') host.appendChild(el('p', 'ask-q', 'You predicted <b>' + A.said + '</b>. ' + (val(A.P.now) || 'Watch what happens.')));
     else {
       const right = val(A.P.answer), ok = right === A.guess; host.dataset.ok = ok ? '1' : '0';
@@ -1528,6 +1536,7 @@ window.InsightLab = (function () {
     }
   }
   function followAsk() {                                     // each frame: has the set-up changed, has the result shown?
+    if (R.wtOn && setupOption(R.def) && String(R.S.p.setup) !== R.wtKey) askNow();
     const A = R.ask; if (!A) return;
     if (setupOption(R.def) && String(R.S.p.setup) !== A.key) { askNow(); return; }
     if (!A.P || A.state === 'skip') return;
