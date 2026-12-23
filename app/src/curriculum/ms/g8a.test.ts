@@ -96,12 +96,13 @@ describe("8A-1 The Motion Track — the models", () => {
     expect(M.legTrue(prog, 2)).toBeCloseTo(165 - 8 - 6.5 ** 2 / 8, 1);
     for (const v1 of [-5, -2, 0, 2, 5]) for (const v2 of [-5, 0, 3, 5]) for (const v3 of [-5, 0, 5]) {
       const p = { ...prog, v1, v2, v3 }, L = M.liftStart(p), K = M.liftStart(p);
-      let v = 0;
+      let v = 0, lo = 0, hi = 0, fast = 0, jerk = 0;
       for (let i = 0; i < 440; i++) {
         M.liftStep(L, p, 0.25);
-        expect(L.z).toBeGreaterThanOrEqual(0); expect(L.z).toBeLessThanOrEqual(326); expect(Math.abs(L.v)).toBeLessThanOrEqual(5);
-        expect(Math.abs(L.v - v)).toBeLessThan(0.25 + 0.05); v = L.v;                  // never more than 1 m/s each second (the last centimetres into a station are a dead stop from under 5 cm/s)
+        if (!(L.z >= lo)) lo = L.z; if (!(L.z <= hi)) hi = L.z; if (!(Math.abs(L.v) <= fast)) fast = Math.abs(L.v);
+        if (!(Math.abs(L.v - v) <= jerk)) jerk = Math.abs(L.v - v); v = L.v;                  // never more than 1 m/s each second (the last centimetres into a station are a dead stop from under 5 cm/s)
       }
+      expect(lo).toBeGreaterThanOrEqual(0); expect(hi).toBeLessThanOrEqual(326); expect(fast).toBeLessThanOrEqual(5); expect(jerk).toBeLessThan(0.25 + 0.05);
       for (let i = 0; i < 6600; i++) M.liftStep(K, p, 1 / 60);
       expect(Math.abs(K.z - L.z)).toBeLessThan(0.15); expect(L.bump).toBe(0); expect(L.v).toBe(0);
       expect(Math.abs(M.legTrue(p, 1) - M.legEnd(p, 1))).toBeLessThanOrEqual(25.01);        // worst case, +5 then −5: 12.5 m at the start, 12.5 m at the join
@@ -130,7 +131,9 @@ describe("8A-1 The Motion Track — the models", () => {
       const p = { ...area, c0, c1, c2, c3 }, B = M.blocks(p), E = M.areaEnd(p), L = M.areaStart(p);
       expect(B.reduce((s, b) => s + b.sign * b.share * 10, 0)).toBeCloseTo(M.areaZ(p, 60), 8);
       for (const b of B) { expect(b.share).toBeGreaterThan(0); expect(b.share).toBeLessThanOrEqual(1 + 1e-12); }
-      for (let i = 0; i < 270; i++) { M.areaStep(L, p, 0.23); expect(L.z).toBeGreaterThanOrEqual(0); expect(L.z).toBeLessThanOrEqual(326); }
+      let lo = 0, hi = 0;                                                               // every step is watched, and asserted once a run: 340,000 expects took five seconds
+      for (let i = 0; i < 270; i++) { M.areaStep(L, p, 0.23); if (!(L.z >= lo)) lo = L.z; if (!(L.z <= hi)) hi = L.z; }
+      expect(lo).toBeGreaterThanOrEqual(0); expect(hi).toBeLessThanOrEqual(326);
       expect(L.z).toBeCloseTo(E.z, 6); expect(L.lost).toBeCloseTo(E.lost, 6); expect(L.bump).toBeCloseTo(E.bump, 5);
       expect(E.z).toBeCloseTo(M.areaZ(p, 60) + E.lost, 6);                              // height = area + what the pit refused
       expect(E.bump).toBeLessThanOrEqual(5); expect(finite(E)).toBe(true);
