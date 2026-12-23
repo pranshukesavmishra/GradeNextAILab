@@ -101,6 +101,12 @@
       if (s.sh.s > 0.4) { let lo = 1e9; for (let j = 0; j < s.N; j++) if (s.solid[j]) lo = min(lo, s.y[j]); for (let j = 0; j < s.N; j++) if (j !== i && s.y[j] < lo + 1.4 && s.nb[j] >= 2) s.finger.pins.push(j, s.x[j], s.y[j]); } }   /* a clamp holds the two lowest rows while you pull, or the whole block would slide along */ s.finger.tx = clamp(x, 0.8, s.Lx - 0.8); s.finger.ty = clamp(y, 0.8, s.Ly - 0.8); return s.finger; },
     release(s) { const c = s.finger; if (!c) return 0; let e = c.k * (pow(c.x - s.x[c.i], 2) + pow(c.y - s.y[c.i], 2)) / 2; for (let k = 0; k < c.pins.length; k += 3) { const i = c.pins[k], X = c.pins[k + 1] - s.x[i], Y = c.pins[k + 2] - s.y[i]; e += 30 * (X * X + Y * Y); s.fx[i] -= 60 * X; s.fy[i] -= 60 * Y; } s.W -= e; s.Uo -= e; s.fx[c.i] -= c.fx; s.fy[c.i] -= c.fy; const w = s.W - c.W0; s.finger = null; s.gauge = 0; return w; },   // returns the energy the hand put in
     free: (s, i) => s.nb[i] === 0,
+    /* a clump that is part solid, part liquid: a bath held near the melting temperature, a little warmer or cooler as the solid share is above or below the one wanted */
+    share(s, want, dt, max) { return win.step(s, { T: clamp(TMELT * s.pull + 1.1 * (s.sh.s - want), 0.44, 0.65), max }, dt); },
+    half(p) { const s = win.init(Object.assign({ state: 'solid', T: 0.44, g: 0.10 }, p)); for (let k = 0; k < 180 && (k < 80 || abs(s.sh.s - 0.5) > 0.03); k++) win.share(s, 0.5, 1 / 15, 60); return s; },
+    /* the fate of a grain of GRAIN energy, all grains the same size, told GRAIN_T seconds after it was given. o = {i, held (at the gift), least}; call watch at every step.
+       'apart': at some moment most of what held the particle was gone; 'move': it stayed among its neighbours */
+    GRAIN: 6.2, GRAIN_T: 1.8, watch(s, o) { o.least = min(o.least == null ? 1 : o.least, win.hold(s, o.i) / max(0.01, o.held)); return o; }, fate: o => o.least < 0.35 ? 'apart' : 'move',
     pick(s, x, y) { let b = -1, d = 1e9; for (let i = 0; i < s.N; i++) { const q = pow(s.x[i] - x, 2) + pow(s.y[i] - y, 2); if (q < d) { d = q; b = i; } } return b; },
     where: (s, i) => s.nb[i] === 0 ? 'gas' : s.sh.s < 0.4 ? 'liquid' : s.nb[i] >= 6 ? 'inside' : s.nb[i] <= 3 ? 'corner' : 'edge',
     /* what holds particle i now: energy to lift it right out of its place */
@@ -123,7 +129,7 @@
     stearic:  { name: 'stearic acid', M: 284.48, Tm: 69.3, Tb: 361, cs: 1.90, cl: 2.30, cg: 2, Lf: 215, Lv: 330, from: 20, to: 110, est: ['cs', 'cl', 'cg', 'Lv'] },    // WP 69.3; NIST: 61.3 kJ/mol (other workers 58–68), solid 1.76 at 25 °C and rising. Never boiled here
     nitrogen: { name: 'nitrogen', M: 28.014, Tm: -210, Tb: -195.8, cs: 1.58, cl: 2.03, cg: 1.04, Lf: 25.7, Lv: 199, from: -220, to: 25 },                              // WP: 0.72 and 5.57 kJ/mol, solid 926.9 e^(0.0093 T) J/(kg K) = 1.58 at 57 K; liquid 56–57.6 J/(mol K), NIST J. Res. 96
     ethanol:  { name: 'ethanol', M: 46.07, Tm: -114, Tb: 78.3, cs: 1.6, cl: 2.3, cg: 1.7, Lf: 107, Lv: 837, from: -130, to: 120, est: ['cs', 'cl'] },                   // NIST: 4.6–5.0 kJ/mol, 38.56 kJ/mol, liquid 2.44 at 25 °C (less when cold); WP vapour 78.3 J/(mol K)
-    co2:      { name: 'carbon dioxide', M: 44.009, Tm: null, Tb: -78.5, sub: true, cs: 1.17, cl: 0, cg: 0.80, Lf: 0, Lv: 573, from: -120, to: 25, est: ['cg'] },          // GE: 25,230 J/mol; solid 54.6 J/(mol K) = 1.24 at −83 °C, 1.1 at −120: 1.17 between
+    co2:      { name: 'carbon dioxide', M: 44.009, Tm: null, Tb: -78.48, sub: true, cs: 1.17, cl: 0, cg: 0.80, Lf: 0, Lv: 573, from: -120, to: 25, est: ['cg'] },          // GE: 25,230 J/mol at 194.67 K = −78.48 °C; solid 54.6 J/(mol K) = 1.24 at −83 °C, 1.1 at −120: 1.17 between
     gallium:  { name: 'gallium', M: 69.723, Tm: 29.8, Tb: 2229, cs: 0.37, cl: 0.40, cg: 0.3, Lf: 80.2, Lv: 3640, from: 0, to: 120, est: ['cg', 'Lv'] }                    // WP 5.59 kJ/mol, 29.76 °C, 0.37; NIST liquid 28 J/(mol K). Boiling point: tables disagree, 2,204–2,400
   };
   /* heat content h (J/g, zero = solid at T0ref) ↔ temperature and shares */

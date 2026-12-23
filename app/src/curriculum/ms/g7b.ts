@@ -33,7 +33,7 @@ export const LABS_7B: MsLab[] = [
       { value: "motion", label: "Be the heater", teaches: ["B4.1"] },
       { value: "forces", label: "Pull one off", teaches: ["B4.2"] },
       { value: "read", label: "Drive the curve", teaches: ["B4.3"] },
-      { value: "plateau", label: "The stuck thermometer", teaches: ["B4.4"] },
+      { value: "plateau", label: "Heat on, then what?", teaches: ["B4.4"] },
       { value: "predict", label: "Draw it first", teaches: ["B4.5"] },
     ],
   },
