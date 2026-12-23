@@ -1,4 +1,38 @@
 import type { MsLab } from "../msLabs";
 
 /** Grade 7 Unit E labs, in lab order (docs/BATCH_PLAN.md). One file per unit so units can be built in parallel. */
-export const LABS_7E: MsLab[] = [];
+export const LABS_7E: MsLab[] = [
+  {
+    id: "g7e-rock-cycle", grade: 7, unit: "E", topics: ["E1"], subject: "earth",
+    name: "The Rock Cycle Machine",
+    setups: [
+      { value: "igneous", label: "One melt, two homes", teaches: ["E1.1"] },
+      { value: "sedimentary", label: "Pour, bury, glue", teaches: ["E1.2"] },
+      { value: "metamorphic", label: "Push from the side", teaches: ["E1.3"] },
+      { value: "identify", label: "Nine stones, one clue", teaches: ["E1.4"] },
+      { value: "energy", label: "One crystal, two engines", teaches: ["E1.5"] },
+    ],
+  },
+  {
+    id: "g7e-stream-table", grade: 7, unit: "E", topics: ["E2"], subject: "earth",
+    name: "The Stream Table",
+    setups: [
+      { value: "physical", label: "Two boulders, one winter", teaches: ["E2.1"] },
+      { value: "chemical", label: "Where did the rock go?", teaches: ["E2.2"] },
+      { value: "agents", label: "River, wind, ice: one race", teaches: ["E2.3"] },
+      { value: "deposit", label: "Carve a river, cut a delta", teaches: ["E2.4"] },
+      { value: "soil", label: "Dig on both sides of the fence", teaches: ["E2.5"] },
+    ],
+  },
+  {
+    id: "g7e-fast-slow", grade: 7, unit: "E", topics: ["E3"], subject: "earth",
+    name: "Fast and Slow Earth",
+    setups: [
+      { value: "fast", label: "Aim a rock from space", teaches: ["E3.1"] },
+      { value: "slow", label: "Lift the sea floor", teaches: ["E3.2"] },
+      { value: "layers", label: "Copy a cliff", teaches: ["E3.3"] },
+      { value: "combine", label: "One shower, two worlds", teaches: ["E3.4"] },
+      { value: "scale", label: "Six holes in Michigan", teaches: ["E3.5"] },
+    ],
+  },
+];
