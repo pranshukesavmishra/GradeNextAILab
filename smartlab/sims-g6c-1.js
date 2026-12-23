@@ -278,7 +278,7 @@
   function drawKinetic(S, g) {
     const p = S.p, K0 = kit(), G = window.GL3, nar = g.w < 560, R = gliderRun({ m: p.m, v: p.v }), T0 = GLIDE.run / p.v, RF = gliderRun(REF), list = [Object.assign({ ref: 1, d: RF.dent }, REF)].concat(S.shots);
     const sc = G.scene(S, 'glide' + p.m, K => {
-      const A = window.A3; K.lab({ w: 1.6, d: 0.8 }); const tr = A.airtrack(K, { x0: -0.53, x1: 0.41, z: TZ }), gl = A.glider(K, { m: p.m, z: TZ }), ps = A.pusher(K, { at: [GX0 - NOSE - 0.012, 0, TZ] }); void tr; 
+      const A = window.A3; K.lab({ w: 1.7, d: 1.3, at: [0, -0.2, 0] }); const tr = A.airtrack(K, { x0: -0.53, x1: 0.41, z: TZ }), gl = A.glider(K, { m: p.m, z: TZ }), ps = A.pusher(K, { at: [GX0 - NOSE - 0.012, 0, TZ] }); void tr; 
       const gate = A.gate(K, { at: [0.17, 0, 0], z: TZ }), cl = A.clay(K, { at: [CLX, 0, TZ - 0.012] }), shelf = K.box([0.90, 0.055, 0.056], 'wood', { at: [-0.01, -0.340, 0.028], bevel: 0.003 }), row = [0, 1, 2, 3, 4].map(i => A.clay(K, { at: [-0.41 + i * 0.18, -0.340, 0.056], lie: true })), tags = row.map((r, i) => A.card(K, 0.150, 0.056, [' '], { at: [-0.372 + i * 0.18, -0.400, 0] }));
       void shelf; K.box([0.07, 0.09, TZ - 0.018], 'castIron', { at: [CLX + 0.015, 0, (TZ - 0.018) / 2], bevel: 0.003 });
       const c = A.console(K, { at: [-0.30, -0.135, 0], w: 0.33, title: 'SPEED (m/s)', max: 3, step: 1, small: 0.2 }), m = K.meter('LIGHT GATE', { at: [0.22, -0.140, 0], w: 0.145, h: 0.084 });
@@ -300,17 +300,17 @@
     const p = S.p, K0 = kit(), G = window.GL3, nar = g.w < 560, band = p.way === 'band', R = nailOf(p), T0 = RUNT(S), RF = pileRun(REFN), lift = band ? p.x : p.h;
     const sc = G.scene(S, ['pile', p.way, p.w].join(), K => {
       const A = window.A3; K.lab({ w: 1.5, d: 0.75 }); const f = A.pile(K, { at: [-0.17, 0, 0], h: 0.98, m: band ? 0.4 : p.w, block: PH, band }), nl = A.nail(K, { at: [-0.17, 0, PH] });
-      const pk = K.box([0.72, 0.09, 0.085], 'wood', { at: [0.36, -0.24, 0.0425], bevel: 0.003 }); void pk; const row = [0, 1, 2, 3, 4].map(i => A.nail(K, { at: [0.08 + i * 0.14, -0.24, 0.085] })), tags = row.map((r, i) => A.card(K, 0.132, 0.060, [' '], { at: [0.08 + i * 0.14, -0.300, 0] }));
+      const pk = K.box([0.72, 0.09, 0.085], 'wood', { at: [0.36, -0.24, 0.0425], bevel: 0.003 }); void pk; const row = [0, 1, 2, 3, 4].map(i => A.nail(K, { at: [0.08 + i * 0.14, -0.24, 0.085] })), tags = row.map((r, i) => A.card(K, 0.132, 0.060, [' '], { at: [0.08 + i * 0.14, -0.318, 0] }));
       return s => {
         const q = s.p, r = nailOf(q), T1 = RUNT(s), H = q.way === 'band' ? q.x : q.h, t = s.ts, u = clamp(t / T1, 0, 1), dig = t > T1 ? clamp((t - T1) / 0.02, 0, 1) : 0, d = r.d * dig * (2 - dig), fall = q.way === 'band' ? H * Math.cos(u * Math.PI / 2) : H * (1 - u * u); nl.set(d); f.set(NZ(0) + (t < T1 ? fall : -d)); s._w = [-0.17 + 0.085, -0.02, NZ(0) + (t < T1 ? fall : -d) + WB / 2];
         const L2 = [Object.assign({ ref: 1, d: pileRun(REFN).d, g: 'earth' }, REFN)].concat(s.nails); row.forEach((b, i) => { const o = L2[i]; b.visible = tags[i].visible = !!o; if (o) { b.set(o.d); tags[i].paint([o.way, o.m, o.h, o.x, o.g, i].join(), (k, W, Hh) => { k.fillStyle = '#1D2530'; k.textAlign = 'center'; k.textBaseline = 'middle'; k.font = '700 ' + Hh * 0.42 + 'px "IBM Plex Sans",sans-serif'; k.fillText((i ? '' : 'first: ') + mm(o.d), W / 2, Hh * 0.28, W * 0.94); k.font = '600 ' + Hh * 0.32 + 'px "IBM Plex Sans",sans-serif'; k.fillText(o.way === 'band' ? 'band, ' + (o.x * 100).toFixed(0) + ' cm' : o.m + ' kg, ' + (o.h * 100).toFixed(0) + ' cm' + (o.g === 'earth' ? '' : ', ' + Cap(o.g)), W / 2, Hh * 0.72, W * 0.94); }); } });
       };
     }, { focus: [0, 0, 0.35], radius: 0.8, frame: [[-0.33, -0.33, 0], [0.70, 0.05, 0.92]], frameN: [[-0.30, -0.33, -0.08], [0.72, 0.05, 0.94]], view: { theta: -Math.PI / 2, phi: 0.20 } });
-    G.draw(g, S, sc, { bg: BG }); if (!sc) return; if (S.ts <= 0 || S.done) G.handle(g, S, S.ts <= 0 ? S._w : [-0.17 + 0.085, -0.02, NZ(0) + lift + WB / 2], 'hoist', { r: 15 });
+    G.draw(g, S, sc, { bg: '#93A6B2' }); if (!sc) return; if (S.ts <= 0 || S.done) G.handle(g, S, S.ts <= 0 ? S._w : [-0.17 + 0.085, -0.02, NZ(0) + lift + WB / 2], 'hoist', { r: 15 });
     const list = [Object.assign({ d: RF.d }, REFN)].concat(S.nails);
     G.labels(g, S, [...list.map((o, i) => (nar ? !i || i === list.length - 1 : i && i === list.length - 1) && { at: [0.08 + i * 0.14, -0.24, 0.162 - o.d], text: mm(o.d), side: 't', r: 2, colour: i ? '#FFC08A' : undefined }), { at: [-0.17 - 0.06, -0.02, NZ(0) + lift + WB / 2], text: band ? 'stretched ' + (p.x * 100).toFixed(0) + ' cm' : (p.w) + ' kg, ' + (p.h * 100).toFixed(0) + ' cm up', side: 'l' }]);
     const k = R.d / RF.d, full = R.d >= NAIL.len - 1e-6; K0.header(g, S.ts <= 0 ? (band ? 'The band is stretched ' + (p.x * 100).toFixed(0) + ' cm. Nothing moves yet' : 'The weight hangs ' + (p.h * 100).toFixed(0) + ' cm above the nail. Nothing moves yet') : S.ts < T0 ? (band ? 'The band pulls the weight down' : 'The weight falls, faster and faster') : 'The nail went in by ' + mm(R.d) + (full ? ', all of it' : ', ' + (k > 1.12 ? k.toFixed(1) + ' times as far as the first one' : k < 0.89 ? 'less than the first one' : 'like the first one')),
-      S.ts <= 0 ? 'the energy is already there, in ' + (band ? 'the stretched band' : 'its height') + ' · pull the gold ring to set it' : 'shown 5 times slower · ' + (S.ts < T0 ? (band ? 'stretch' : 'height') + ' is turning into movement' : (band ? 'stretch' : 'height') + ' became movement, then a driven nail and warmth'));
+      S.ts <= 0 ? 'has it any energy now? let it go and see · pull the gold ring to set it' : 'shown 5 times slower · ' + (S.ts < T0 ? (band ? 'stretch' : 'height') + ' is turning into movement' : (band ? 'stretch' : 'height') + ' became movement, then a driven nail and warmth'));
   }
 
   /* ---- a lamp until morning ---- */
@@ -347,7 +347,7 @@
     { const c = S.cam, t0 = -Math.PI / 2, d = Math.atan2(Math.sin(c.theta - t0), Math.cos(c.theta - t0)); c.theta = t0 + clamp(d, -0.7, 0.7); c.phi = clamp(c.phi, 0.05, 0.7); }
     G.draw(g, S, sc, { bg: BG }); if (!sc) return; if (S.ts <= DAYT) G.handle(g, S, S._tl, 'tilt', { r: 14 });
     const lost = N.warm;
-    G.labels(g, S, [{ at: [PNL[0], PNL[1] - 0.1, PNL[2] - 0.04], text: 'panel', sub: nar ? null : S.ts > 0 ? 'light became electricity: ' + WH(C.made) : 'sunlight into electricity', side: 'b' }, S.ts <= 0 && { at: S._tl, text: 'pull: tilt the panel', side: 'r', r: 14, colour: '#FFE0A0' }, { at: [BTX, -0.048, 0.10], text: 'battery', sub: nar ? null : 'stored as chemical energy', side: 't', r: 40 }, { at: [LMX, -0.05, 0.05], text: LAMPS[p.lamp].name.split(' (')[0], sub: nar ? null : C.night ? (C.lit ? 'light ' + WH(C.light) + ', warmth ' + WH(C.used - C.light) : 'out') : 'waits for night', side: 'r' }]);
+    G.labels(g, S, [{ at: [PNL[0], PNL[1] - 0.1, PNL[2] - 0.04], text: 'panel', sub: nar ? null : S.ts > 0 ? 'light became electricity: ' + WH(C.made) : 'sunlight into electricity', side: 'b' }, S.ts <= 0 && { at: S._tl, text: 'pull: tilt the panel', side: 't', r: 14, colour: '#FFE0A0' }, { at: [BTX, -0.048, 0.10], text: 'battery', sub: nar ? null : C.now < 0.05 ? 'empty' : 'stored as chemical energy', side: 't', r: 40 }, { at: [LMX, -0.05, 0.05], text: LAMPS[p.lamp].name.split(' (')[0], sub: nar ? null : C.night ? (C.lit ? 'light ' + WH(C.light) + ', warmth ' + WH(C.used - C.light) : 'out') : 'waits for night', side: 'r' }]);
     const out = N.lasts < SOLAR.night, dark = C.night && !C.lit;
     K0.header(g, S.ts <= 0 ? 'Six hours of sun, then ten hours of night' : !C.night ? 'Hour ' + C.sunH.toFixed(1) + ' of sun: the battery holds ' + WH(C.now) : dark ? 'The lamp went out after ' + N.lasts.toFixed(1) + ' hours of night' : C.nH >= SOLAR.night - 0.01 ? 'Sunrise, and the lamp is still lit' : 'Hour ' + C.nH.toFixed(1) + ' of night: the lamp is lit, ' + WH(C.now) + ' left',
       S.ts <= 0 ? 'the battery starts empty · tilt the panel to the sun, then choose each link' : !C.night ? 'of ' + WH(C.sun) + ' of sunlight, the panel turned ' + WH(C.made) + ' into electricity · the rest warmed the panel (white darts)' : 'of all the sunlight, ' + WH(C.light) + ' has come out as lamplight · the rest is not lost: it warmed the panel, the battery, the lamp and the air' + (out ? '' : ''));
@@ -605,7 +605,7 @@
       { name: 'Twice the height', params: preset({ setup: 'potential' }) },
       { name: 'A stretched band', params: preset({ setup: 'potential', way: 'band' }) },
       { name: 'The same drop on the Moon', params: preset({ setup: 'potential', g: 'moon' }) },
-      { name: 'The lamp that goes out too soon', params: preset({ setup: 'chain' }) },
+      { name: 'Panel laid flat, 45° from the sun', params: preset({ setup: 'chain' }) },
       { name: 'Panel square to the sun', params: preset({ setup: 'chain', tilt: 0 }) },
       { name: 'An old filament bulb', params: preset({ setup: 'chain', tilt: 0, lamp: 'filament' }) },
       { name: 'Only let go', params: preset({ setup: 'conserve' }) },
@@ -634,8 +634,8 @@
         { key: 'tilt', label: 'Panel turned away from the sun', min: 0, max: 90, step: 5, unit: '°', fmt: f0, restructure: true },
         { key: 'G', label: 'Strength of the sunlight', min: 200, max: 1000, step: 50, unit: 'W/m²', fmt: f0, restructure: true }] },
       { group: 'The links', when: is('chain'), items: [
-        { key: 'panel', type: 'select', label: 'Panel', restructure: true, options: [{ value: 'mono', label: 'Turns 21 % of light into electricity' }, { value: 'poly', label: 'Turns 17 %' }, { value: 'thin', label: 'Turns 8 %' }] },
-        { key: 'batt', type: 'select', label: 'Battery', restructure: true, options: [{ value: 'liion', label: 'Keeps 95 % of what goes in' }, { value: 'nimh', label: 'Keeps 80 %' }] },
+        { key: 'panel', type: 'select', label: 'Panel: share of the light it turns into electricity', restructure: true, options: [{ value: 'mono', label: '21 %' }, { value: 'poly', label: '17 %' }, { value: 'thin', label: '8 %' }] },
+        { key: 'batt', type: 'select', label: 'Battery: share it keeps of what goes in', restructure: true, options: [{ value: 'liion', label: '95 %' }, { value: 'nimh', label: '80 %' }] },
         { key: 'lamp', type: 'select', label: 'Lamp (both equally bright)', restructure: true, options: [{ value: 'led', label: 'LED: 35 % becomes light' }, { value: 'filament', label: 'Filament bulb: 5 %' }] }] },
       { group: 'Letting go', when: is('conserve'), items: [
         { key: 'x0', label: 'Pulled back', min: 0.2, max: 0.8, step: 0.05, fmt: v => (v * 100).toFixed(0) + ' cm', restructure: true },
