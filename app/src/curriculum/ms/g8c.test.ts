@@ -36,14 +36,14 @@ interface Model {
 }
 
 /** The registered lab's own model; until the lab is registered, the same file read straight from smartlab/. */
-function loadModel(): Model {
-  const reg = engine.InsightLab.models["g8c-electric-force"] as unknown as Model | undefined;
+function loadModel<T>(id: string, file: string, name: string): T {
+  const reg = engine.InsightLab.models[id] as unknown as T | undefined;
   if (reg) return reg;
   const ctx: Record<string, unknown> = {}; ctx.window = ctx; vm.createContext(ctx);
-  vm.runInContext(readFileSync(fileURLToPath(new URL("../../../../smartlab/sims-g8c-11.js", import.meta.url)), "utf8"), ctx, { filename: "sims-g8c-11.js" });
-  return ctx.G8C_M1 as Model;
+  vm.runInContext(readFileSync(fileURLToPath(new URL("../../../../smartlab/" + file, import.meta.url)), "utf8"), ctx, { filename: file });
+  return ctx[name] as T;
 }
-const M = loadModel();
+const M = loadModel<Model>("g8c-electric-force", "sims-g8c-11.js", "G8C_M1");
 const deg = (a: number) => a * 180 / Math.PI;
 
 describe("8C-1 The Electric Force Bench — the models", () => {
@@ -246,5 +246,154 @@ describe("8C-1 The Electric Force Bench — the models", () => {
       expect(M.storms(barn, 300).some((s) => s.burn)).toBe(false); expect(M.storms({ ...barn, wire: 0 }, 300).some((s) => s.burn && s.hit === "rod")).toBe(true);
     });
     it("lets the thunder follow 3 s a kilometre, and a door-knob spark take 12,000 V", () => { expect(M.soundDelay(1000)).toBeCloseTo(2.9, 1); expect(M.sparkVolts(0.004)).toBeCloseTo(12000, 6); });
+  });
+});
+
+/* ------------------------------------------------------------------ 8C-2 */
+type Blk = { x: number; y: number; z: number; l: number; w: number; h: number; ang: number; J: number };
+type Piece = Blk & { state: string; to: number; F: number };
+type Bf = { fx: number; fy: number; torque: number };
+type Align = { m: number; order: number; jumps: number; patches: { a: number; th: number }[] };
+type Car = { state: string; y: number; peak: number; tore: boolean; t: number; mag: number };
+type Boat = { x: number; y: number; ang: number; F: number; torque: number };
+type Eb = { B: number; tip: number; mlat: number; north: number; east: number; turn: number };
+type Heat = { t: number; T: number; Tcore: number; open: boolean; smoke: boolean };
+type Row = { turns: number; current: number; core: string; cells: number };
+interface Magnets {
+  blockB: (b: Blk, x: number, y: number, z: number, out?: number[]) => V3; blocksB: (b: Blk[], x: number, y: number, z: number, out?: number[]) => V3; blockForce: (a: Blk | Blk[], b: Blk) => Bf;
+  cutBar: (c: number[], L?: number) => Piece[]; barPiece: (x: number, l: number) => Piece; faceStrength: (l: number) => number; strengthAt: (w: string, d: number) => number; pieceStep: (p: Piece[], i: number, dt: number) => Piece; barForce: (g: number, unlike?: boolean) => number;
+  THINGS: { id: string; magnetic: boolean; keeps: boolean; massg: number }[]; pullOn: (t: string, h: number, s?: string, T?: number) => number; jumpHeight: (t: string, s?: string, T?: number) => number;
+  alignStart: (n?: number, seed?: number) => Align; alignStep: (s: Align, H: number, T: number, Tc: number, hard: boolean, dt: number) => Align; alignHit: (s: Align) => Align; clipsHeld: (m: number) => number;
+  wireShape: (b: number, t: number, n?: number) => V3[]; wireB: (p: V3[], I: number, x: number, y: number, z: number, out?: number[]) => V3; compassAngle: (I: number, d: number) => number; driftSpeed: (I: number, d: number) => number; heatStart: () => Heat; heatStep: (s: Heat, I: number, dt: number) => Heat;
+  circuit: (p: P) => { I: number; R: number; len: number; power: number; short: boolean }; tipStrength: (p: P) => number; remanent: (p: P) => number; clips: (B: number) => number; smokeStart: () => Heat; smokeStep: (s: Heat, p: P, dt: number) => Heat;
+  fairness: (r: Row[], a: string) => { solid: boolean; moved: string[] }[]; crane: (t: number, I: number) => { B: number; hold: number }; carStart: () => Car; carStep: (s: Car, p: P, dt: number) => Car;
+  earthField: (la: number, lo: number, o?: P) => Eb; magneticPole: { lat: number; lon: number; year: number }; kmBetween: (a: P, b: P) => number; walkStart: (la: number, lo: number) => { lat: number; lon: number; tip: number; done: boolean; t: number }; stepWalk: (s: unknown, dt: number) => unknown;
+  boatStart: (a?: number) => Boat; boatStep: (s: Boat, p: P, dt: number) => Boat; standoff: (v: number, n?: number) => number; auroraLat: (v: number) => number; spaceField: (x: number, y: number, z: number, p?: P, out?: number[]) => V3; insideField: (x: number, y: number, z: number, v: number) => boolean;
+  coreTemps: { k: string; r: number; T: number }[];
+}
+const W = loadModel<Magnets>("g8c-magnets", "sims-g8c-12.js", "G8C_M2");
+const mT = (b: number) => b * 1000, len3 = (v: number[]) => Math.hypot(v[0], v[1], v[2]);
+
+describe("8C-2 Magnets and Electromagnets — the models", () => {
+  describe("1 poles", () => {
+    it("has the sheet's strengths: 145, 142, 111 and 77 mT at 2 mm; cube against plate 175 to 67 near, 1.2 to 29 far", () => {
+      const near = (v: number, w: number, d = 1) => expect(Math.abs(mT(v) - w)).toBeLessThan(d);
+      near(W.faceStrength(0.08), 145); near(W.faceStrength(0.04), 142); near(W.faceStrength(0.01), 111); near(W.faceStrength(0.005), 77);
+      near(W.strengthAt("cube", 0.005), 175); near(W.strengthAt("plate", 0.005), 67.5); near(W.strengthAt("cube", 0.01), 59); near(W.strengthAt("plate", 0.01), 63); near(W.strengthAt("cube", 0.05), 1.2, 0.1); near(W.strengthAt("plate", 0.05), 28.8);
+    });
+    it("never leaves a single pole: as much field goes into every closed box as comes out, even through a cut", () => {
+      const ps = W.cutBar([0.013, 0.05]); ps[1].x += 0.01; ps[2].x += 0.03; ps[2].y = 0.01; ps[2].ang = 0.4;
+      const box = (cx: number, a: number) => { let s = 0, g = 0; const n = 200; for (let k = 0; k < 3; k++) for (const e of [-1, 1]) for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) { const u = ((i + 0.5) / n - 0.5) * 2 * a, v = ((j + 0.5) / n - 0.5) * 2 * a, q = [0, 0, 0]; q[k] = e * a; q[(k + 1) % 3] = u; q[(k + 2) % 3] = v; const B = W.blocksB(ps, q[0] + cx, q[1], q[2])[k] * e; s += B; g += Math.abs(B); } return Math.abs(s) / g; };
+      for (const [x, a] of [[-0.04, 0.012], [0.004, 0.02], [0.015, 0.0113], [0.05, 0.0287]]) expect(box(x, a)).toBeLessThan(0.02);
+      const b = W.cutBar([]); expect(W.blocksB(b, 0, 0, 0)[0]).toBeGreaterThan(0.3); expect(W.blocksB(b, 0, 0.02, 0)[0]).toBeLessThan(0);      // through the magnet S to N, back outside N to S
+      expect(W.blocksB(b, 0.0401, 0.001, 0.001)[0]).toBeCloseTo(W.blocksB(b, 0.0399, 0.001, 0.001)[0], 2);                                      // B crosses the end face unbroken
+    });
+    it("cuts add up to the whole, and far off a block is a plain two-pole magnet", () => {
+      const whole = W.cutBar([]), cut = W.cutBar([0.01, 0.022, 0.05]); expect(cut.length).toBe(4); expect(cut.reduce((s, q) => s + q.l, 0)).toBeCloseTo(0.08, 12);
+      for (const q of [[0.05, 0.01, 0], [0.013, 0.004, 0.002], [-0.1, 0.03, 0.02]] as V3[]) { const a = W.blocksB(whole, ...q), b = W.blocksB(cut, ...q); for (let k = 0; k < 3; k++) expect(a[k]).toBeCloseTo(b[k], 9); }
+      const m = 0.38 * 0.08 * 0.015 * 0.015; expect(W.blockB(whole[0], 2, 0, 0)[0] / (2 * m / (4 * Math.PI * 8))).toBeCloseTo(1, 2); expect(W.blockB(whole[0], 0, 2, 0)[0] / (-m / (4 * Math.PI * 8))).toBeCloseTo(1, 2);
+    });
+    it("pulls 0.13 N at 5 cm, 0.84 at 2, 2.4 at 1, 6.4 at 3 mm, pushes just as hard N to N, and obeys action and reaction", () => {
+      for (const [g, f] of [[0.1, 0.02], [0.05, 0.13], [0.02, 0.84], [0.01, 2.35], [0.003, 6.44]]) { expect(Math.abs(W.barForce(g) / f - 1)).toBeLessThan(0.25); expect(W.barForce(g, false)).toBeCloseTo(-W.barForce(g), 6); }
+      const a = W.barPiece(0, 0.08), b = W.barPiece(0.09, 0.05); b.y = 0.03; b.ang = 0.7; const f = W.blockForce(a, b), r = W.blockForce(b, a);
+      expect(f.fx + r.fx).toBeCloseTo(0, 5); expect(f.fy + r.fy).toBeCloseTo(0, 5); expect(f.torque + r.torque + b.x * f.fy - b.y * f.fx).toBeCloseTo(0, 5);
+    });
+    it("snaps N to S from inside 3 cm, lies still at 6 cm, and throws N and N apart", () => {
+      const go = (gap: number, ang: number) => { const p = [W.barPiece(0, 0.08), W.barPiece(0.08 + gap, 0.08)]; p[1].ang = ang; for (let i = 0; i < 250; i++) W.pieceStep(p, 1, 0.016); return p[1]; };
+      const s = go(0.03, 0); expect(s.state).toBe("snap"); expect(s.x).toBeCloseTo(0.08, 9); expect(s.to).toBe(0); const f = go(0.06, 0); expect(f.state).toBe("free"); expect(f.x).toBeCloseTo(0.14, 9);
+      const n = go(0.01, Math.PI); expect(n.state).toBe("free"); expect(n.x).toBeGreaterThan(0.12); expect(Math.abs(n.ang - Math.PI)).toBeGreaterThan(1);
+    });
+  });
+
+  describe("2 materials", () => {
+    it("lifts iron, steel and nickel only: the nail jumps from 2 cm; coin, copper, gold and can never", () => {
+      for (const t of W.THINGS) { const h = W.jumpHeight(t.id); if (t.magnetic) { expect(h).toBeGreaterThan(0.01); expect(h).toBeLessThan(0.03); } else { expect(h).toBe(0); expect(Math.abs(W.pullOn(t.id, 0.01))).toBeLessThan(0.01 * t.massg * 0.00981); } }
+      expect(W.THINGS.filter((t) => t.magnetic).map((t) => t.id)).toEqual(["nail", "needle", "tin", "nickel"]); expect(W.jumpHeight("nail")).toBeCloseTo(0.02, 3);
+      expect(W.pullOn("nail", 0.15)).toBeLessThan(1e-6);
+    });
+    it("pulls through card, glass and copper as if they were not there, hardly through steel; lets go at 770 and 354 °C", () => {
+      for (const s of ["card", "glass", "copper"]) expect(W.pullOn("nail", 0.01, s)).toBe(W.pullOn("nail", 0.01)); expect(W.pullOn("nail", 0.01, "steel") / W.pullOn("nail", 0.01)).toBeLessThan(0.05);
+      expect(W.jumpHeight("nail", "none", 760)).toBeGreaterThan(0.01); for (const T of [771, 900]) expect(W.jumpHeight("nail", "none", T)).toBe(0); expect(W.jumpHeight("nickel", "none", 340)).toBeGreaterThan(0.01); expect(W.jumpHeight("nickel", "none", 358)).toBe(0);
+    });
+    it("lines the crowd up in jumps; soft iron forgets, hard steel keeps, heat and hammer break it; the metal in the patches is never lost", () => {
+      const run = (hard: boolean) => { const s = W.alignStart(150, 5), out = [s.m]; let jumps = 0; const go = (H: number, T: number, n = 150) => { for (let i = 0; i < n; i++) { W.alignStep(s, H, T, 770, hard, 0.02); jumps += s.jumps; expect(s.patches.reduce((q, p) => q + p.a, 0)).toBeCloseTo(1, 9); expect(s.m).toBeLessThanOrEqual(1); } out.push(s.m); }; go(1, 20); go(0, 20); W.alignHit(s); out.push(s.m); go(1, 20); go(1, 780); return { out, jumps }; };
+      const soft = run(false), hard = run(true); expect(soft.out[0]).toBeLessThan(0.05); expect(soft.jumps).toBeGreaterThan(50);
+      expect(soft.out[1]).toBeGreaterThan(0.85); expect(hard.out[1]).toBeGreaterThan(0.8); expect(soft.out[2]).toBeLessThan(0.35); expect(hard.out[2]).toBeGreaterThan(0.65);
+      expect(W.clipsHeld(soft.out[2])).toBeLessThanOrEqual(1); expect(W.clipsHeld(hard.out[2])).toBeGreaterThanOrEqual(3); expect(hard.out[3]).toBeLessThan(0.6 * hard.out[2]); expect(soft.out[5]).toBe(0); expect(hard.out[5]).toBe(0);
+    });
+  });
+
+  describe("3 current", () => {
+    it("turns the needle 27°, 45°, 68° for 1, 2, 5 A at 2 cm, 3° at 20 cm, never 90°, and electrons creep at 1.1 mm/s", () => {
+      expect(W.compassAngle(1, 0.02)).toBeCloseTo(26.6, 1); expect(W.compassAngle(2, 0.02)).toBeCloseTo(45, 6); expect(W.compassAngle(5, 0.02)).toBeCloseTo(68.2, 1); expect(W.compassAngle(1, 0.2)).toBeCloseTo(2.9, 1); expect(W.compassAngle(0, 0.02)).toBe(0);
+      expect(W.compassAngle(10, 0.01)).toBeLessThan(90); expect(W.compassAngle(-2, 0.02)).toBeCloseTo(-45, 6); expect(W.driftSpeed(3, 0.5) * 1000).toBeCloseTo(1.12, 2);
+    });
+    it("bends one unbroken wire: circles round it when straight, 0.05 mT in one loop, 0.30 mT in ten turns, N one end", () => {
+      const st = W.wireShape(0, 10); expect(mT(len3(W.wireB(st, 2, 0.02, 0, 0)))).toBeCloseTo(0.02, 4); const B = W.wireB(st, 2, 0.02, 0, 0.01); expect(B[0] * 0.02 + B[2] * 0.01).toBeCloseTo(0, 12); expect(B[1]).toBeCloseTo(0, 12);
+      const one = W.wireB(W.wireShape(0.5, 10), 3, 0, 0, 0)[2]; expect(mT(one)).toBeCloseTo(0.0377 + 0.012, 3);            // the loop, and the two leads that pass its edge
+      const c = W.wireShape(1, 10), ten = W.wireB(c, 3, 0, 0, 0); expect(mT(ten[2])).toBeCloseTo(0.30, 2); expect(W.wireB(c, -3, 0, 0, 0)[2]).toBeCloseTo(-ten[2], 12); expect(len3(W.wireB(c, 0, 0, 0, 0))).toBe(0);
+      expect(W.wireB(c, 3, 0, 0, 0.1)[2]).toBeGreaterThan(0); expect(W.wireB(c, 3, 0, 0, -0.1)[2]).toBeGreaterThan(0); expect(W.wireB(c, 3, -0.09, 0, 0)[2]).toBeLessThan(0);
+      for (let b = 0; b <= 1; b += 0.02) { const p = W.wireShape(b, 7); expect(p.length).toBe(121); expect(p.every((q) => q.every(Number.isFinite))).toBe(true); let step = 0; for (let i = 10; i < 111; i++) step = Math.max(step, len3(p[i].map((v, k) => v - p[i - 1][k]))); expect(step).toBeLessThan(0.035); }
+    });
+    it("carries 5 A all day and opens the fuse after some seconds at 10 A", () => {
+      const run = (I: number) => { const s = W.heatStart(); while (s.t < 300 && !s.open) W.heatStep(s, I, 0.05); return s; }; expect(run(5).open).toBe(false); expect(run(0).T).toBeCloseTo(20, 9); const f = run(10); expect(f.open).toBe(true); expect(f.t).toBeGreaterThan(3); expect(f.t).toBeLessThan(10);
+    });
+  });
+
+  describe("4 build", () => {
+    const at = (turns: number, o: P = {}) => { const c = W.circuit({ turns, cells: 1, knob: 1, hold: 0, ...o }); return { ...c, B: W.tipStrength({ turns, I: c.I, core: "iron" }) }; };
+    it("sets the honest trap: 2.3, 1.8 and 1.25 A for 50, 100 and 200 turns, so 1.6 times and then 1.4 times, not double", () => {
+      expect(at(50).I).toBeCloseTo(2.3, 1); expect(at(100).I).toBeCloseTo(1.8, 1); expect(at(200).I).toBeCloseTo(1.25, 1); expect(at(50, { cells: 4 }).I).toBeCloseTo(3.9, 1);
+      expect(at(100).B / at(50).B).toBeCloseTo(1.57, 1); expect(at(200).B / at(100).B).toBeCloseTo(1.39, 1); expect(at(50, { cells: 4 }).B / at(50).B).toBeLessThan(2); expect(at(0).B).toBe(0); expect(at(50, { cells: 0 }).B).toBe(0);
+    });
+    it("gives 1, 2, 4 when the current is held, a straight line; iron 15 times a straw, aluminium no better", () => {
+      const h = [50, 100, 200].map((t) => at(t, { hold: 1 })); for (const q of h) expect(q.I).toBe(1); expect(h[1].B / h[0].B).toBeCloseTo(2, 2); expect(h[2].B / h[0].B).toBeCloseTo(4, 1); expect(at(200, { hold: 1.5 }).short).toBe(true);
+      const t = (core: string) => W.tipStrength({ turns: 100, I: 1, core }); expect(t("iron") / t("straw")).toBeGreaterThan(12); expect(t("iron") / t("straw")).toBeLessThan(18); expect(t("alu")).toBe(t("straw")); expect(t("steel")).toBeLessThan(t("iron")); expect(t("steel")).toBeGreaterThan(t("straw"));
+      expect(W.tipStrength({ turns: 200, I: 1000, core: "iron" })).toBeLessThan(2.4);                                      // the core can only do so much
+      const keep = (core: string) => W.clips(W.remanent({ turns: 200, I: 1, core })); expect([keep("iron"), keep("steel"), keep("straw")]).toEqual([0, 1, 0]);
+      expect(W.clips(0.03) / W.clips(0.015)).toBeGreaterThan(3);                                                           // lift goes with strength squared
+    });
+    it("smokes on a straw in about a minute; the bolt soaks up the heat", () => {
+      const run = (core: string, turns = 50, I = 3.9, T = 300) => { const s = W.smokeStart(); while (s.t < T && !s.open) W.smokeStep(s, { turns, I, core }, 0.05); return s; };
+      expect(run("straw").smoke).toBe(true); expect(run("straw").t).toBeLessThan(120); expect(run("iron").smoke).toBe(false); expect(run("iron").T).toBeGreaterThan(50); expect(run("iron", 50, 0).T).toBeCloseTo(20, 9);
+    });
+    it("knows a fair row from an unfair one, and names what else moved", () => {
+      const r = (turns: number, current: number, core = "iron", cells = 1): Row => ({ turns, current, core, cells }), R = [r(50, 1), r(100, 1.01), r(100, 1.8), r(200, 1, "straw"), r(50, 2, "iron", 2)];
+      expect(W.fairness(R, "turns").map((q) => q.moved)).toEqual([[], [], ["current"], ["core"], ["current", "cells"]]); expect(W.fairness(R, "turns").map((q) => q.solid)).toEqual([true, true, false, false, false]); expect(W.fairness(R, "current").map((q) => q.solid)).toEqual([true, false, false, false, true]);
+    });
+    it("lifts 1,000 kg from about 3,550 turns x amps, safely from 4,200, and lets go the instant it is off", () => {
+      expect(W.crane(355, 10).hold / 9.81).toBeCloseTo(1005, -1); expect(W.crane(700, 10).hold / W.crane(350, 10).hold).toBeGreaterThan(3.5); expect(W.crane(1000, 0).hold).toBe(0);
+      const run = (NI: number) => { const s = W.carStart(), p = { turns: NI / 10, I: 10, on: true, lift: 0 }; for (let i = 0; i < 30; i++) W.carStep(s, p, 0.016); p.lift = 3; for (let i = 0; i < 400; i++) W.carStep(s, p, 0.016); return { s, p }; };
+      expect(run(3400).s.peak).toBe(0); const m = run(4000).s; expect(m.tore).toBe(true); expect(m.peak).toBeGreaterThan(0.005); expect(m.peak).toBeLessThan(0.2); expect(m.state).toBe("ground");
+      const g = run(7000); expect(g.s.y).toBeCloseTo(3, 1); g.p.on = false; const t0 = g.s.t; while (g.s.state !== "ground") W.carStep(g.s, g.p, 0.002); expect(g.s.t - t0).toBeCloseTo(Math.sqrt(2 * 3 / 9.81), 1); expect(g.s.tore).toBe(false);
+    });
+  });
+
+  describe("5 earth", () => {
+    it("tips 0, 36, 59, 74 and 90° at 0, 20, 40, 60 and 90° of magnetic latitude; 0.03 mT at the equator, 0.06 at the poles", () => {
+      const p = W.magneticPole; for (const [m, tip] of [[0, 0], [20, 36.1], [40, 59.2], [60, 73.9], [90, 90]]) { const e = W.earthField(p.lat - 90 + m, p.lon); expect(e.mlat).toBeCloseTo(m, 6); expect(e.tip).toBeCloseTo(tip, 1); }
+      expect(mT(W.earthField(p.lat - 90, p.lon).B)).toBeCloseTo(0.030, 3); expect(mT(W.earthField(p.lat, p.lon).B)).toBeCloseTo(0.059, 3); expect(W.earthField(-p.lat, p.lon - 180).tip).toBeCloseTo(-90, 6);
+      expect(W.earthField(40, 0, { off: true }).B).toBe(0); expect(W.earthField(40, 0, { turned: true }).tip).toBeCloseTo(-W.earthField(40, 0).tip, 9);
+    });
+    it("leads every walker to the magnetic pole of 2025, 470 km from the North Pole, needle straight down", () => {
+      expect(W.kmBetween(W.magneticPole, { lat: 90, lon: 0 })).toBeCloseTo(471, 0);
+      for (const [a, b] of [[40, -105], [-34, 151], [52, 0]]) { const s = W.walkStart(a, b); while (!s.done && s.t < 100) W.stepWalk(s, 0.05); expect(s.done).toBe(true); expect(s.tip).toBeGreaterThan(89.9); expect(W.kmBetween(W.magneticPole, s)).toBeLessThan(3); }
+    });
+    it("turns the cork boat north but does not sail it: under a millionth of a metre in five minutes; a bar magnet does both", () => {
+      const s = W.boatStart(0.3); for (let i = 0; i < 6000; i++) W.boatStep(s, { magnet: false }, 0.05); expect(s.ang).toBeCloseTo(Math.PI / 2, 3); expect(Math.hypot(s.x, s.y)).toBeGreaterThan(0); expect(Math.hypot(s.x, s.y)).toBeLessThan(1e-6);
+      const b = W.boatStart(Math.PI / 2); for (let i = 0; i < 1200; i++) W.boatStep(b, { magnet: true, mx: 0.2, my: 0 }, 0.016); expect(b.x).toBeGreaterThan(0.03); expect(Math.abs(Math.sin(b.ang))).toBeLessThan(0.5);
+    });
+    it("squeezes the field from 10.4 to 6 Earth radii and brings the lights from 65° to 48°", () => {
+      expect(W.standoff(400)).toBeCloseTo(10.4, 1); expect(W.standoff(900)).toBeCloseTo(5.94, 1); expect(W.standoff(400, 5)).toBeCloseTo(11.0, 1); expect(W.standoff(800, 5) / W.standoff(400, 5)).toBeCloseTo(Math.pow(4, -1 / 6), 6);
+      expect(W.auroraLat(400)).toBeCloseTo(65, 0); expect(W.auroraLat(900)).toBeCloseTo(48, 6);
+    });
+    it("fills space with lines that never end: up at the equator, in at the Arctic, pressed by day, drawn out by night", () => {
+      const f = (x: number, y: number, z: number, wind = 400) => W.spaceField(x, y, z, { wind }); expect(mT(f(1, 0, 0)[2])).toBeCloseTo(0.0297, 3); expect(f(0, 0, 1)[2]).toBeLessThan(0);
+      for (const wind of [400, 900]) for (const q of [[5, 2, 1], [-8, 3, 4], [-20, -5, 2], [-14, 0, 12], [-35, 6, -3]] as V3[]) { const e = 1e-3; let div = 0; for (let k = 0; k < 3; k++) { const a = [...q] as V3, b = [...q] as V3; a[k] += e; b[k] -= e; div += (f(...a, wind)[k] - f(...b, wind)[k]) / (2 * e); } expect(Math.abs(div) / len3(f(...q, wind))).toBeLessThan(0.01); }
+      expect(Math.abs(f(W.standoff(400), 3, 4)[0])).toBeLessThan(1e-9);                                                    // nothing crosses the sunward front
+      expect(f(-30, 0, 5)[0]).toBeGreaterThan(1e-8); expect(f(-30, 0, -5)[0]).toBeLessThan(-1e-8); expect(W.insideField(8, 0, 0, 400)).toBe(true); expect(W.insideField(8, 0, 0, 900)).toBe(false); expect(W.insideField(-40, 0, 0, 900)).toBe(true);
+      expect(len3(W.spaceField(3, 0, 0, { off: true }))).toBe(0);
+      for (const c of W.coreTemps.filter((q) => q.k === "outer" || q.k === "inner")) expect(c.T).toBeGreaterThan(770);
+    });
   });
 });
