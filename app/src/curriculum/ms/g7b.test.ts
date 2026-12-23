@@ -69,6 +69,16 @@ describe("7B-1 The Change Detective — the models", () => {
     expect(M.named(S({ say: "caco3" }, { dissolve: true, density: true })).ok).toBe(true);
     expect(M.named(S({ say: "mgo" }, { dissolve: true, density: true })).ok).toBe(false);
   });
+  it("tab 7: no single test ever leaves one row, all four always do, and the true row is never ruled out", () => {
+    for (const c of [1, 2, 3, 4]) for (let n = 1; n <= 12; n++) {
+      for (const t of ["look", "dissolve", "melt", "density"]) { const r = M.remaining(c, { [t]: n }); expect(r.length).toBeGreaterThan(1); expect(r).toContain(M.CS[c].is); }
+      expect(M.remaining(c, { look: 1, dissolve: n, melt: n, density: n })).toEqual([M.CS[c].is]);
+    }
+  });
+  it("tab 6: sugar turns black while most of its water is still in it, and the lamp cuts out for wax", () => {
+    const s = M.dish.init({ sample: "sugar", N: 16 }); for (let t = 0; t < 600; t += 0.5) M.dish.step(s, { lamp: 1 }, 0.5); expect(s.gone).toBeGreaterThan(0.1); expect(s.gone).toBeLessThan(0.5); near(s.mass_g, 12.5 * (1 - 0.579 * s.gone), 0.01);
+    const w = M.dish.init({ sample: "wax", N: 16 }); let top = 0; for (let t = 0; t < 900; t += 0.5) { M.dish.step(w, { lamp: 1 }, 0.5); top = Math.max(top, w.T); } expect(top).toBeGreaterThan(100); expect(top).toBeLessThan(122);
+  });
   it("keeps every atom in every reaction on the bench", () => {
     for (const k of ["fe_cuso4", "hcl_naoh", "hcl_soda", "cacl_carb", "cuso_carb", "mgoh2_hcl", "mg_o2", "fe_s", "dehyd", "soda_vin"]) expect(M.atoms.balanced(k)).toBe(true);
   });
