@@ -123,3 +123,16 @@ Time: block 1 day in 1.5 s; balloons 3 h in 1 s; gate opens for 10 s, then pushi
 
 ## Notes to self for the play-through
 Does the gate scene ever say "cold front" before the answer? Try left 26, right 4: it must run mirrored, words too. At "stands still" with an H: is it *out*? Swirl words: "against the clock" beats "counter-clockwise" for this age, but print both once. Is a siren scored fairly if the student puts stations 80 km apart? In `warm`, dry air must still show thin cloud but no rain: check that the words allow it.
+
+## 9. The scientist's corrections (they win over sections 4 to 7)
+Models and 22 tests: `6d-4-model.js.txt`, `6d-4-model.test.ts.txt` (kept here until the lab is built, then removed).
+- **masses.** Guided step 1 is wrong: by day 7 about 5 of the block's 12 mm of vapour has fallen as frost and light snow; the air is dry because its water froze out. A fifth answer, "Mild and dry" (Canada in summer, desert in winter). Borders: dry = under 55 % or dew point below −2; cold < 5; hot ≥ 22; cool < 15. Canada in winter after 1 day is "cool and damp".
+- **The lake run** is 2,673 km: 74 h at 36 km/h. The air arrives near −1.5 °C. Shore snow 5 / 10 / 20 cm a day at 15 / 36 / 70 km/h.
+- **highs.** Earth stopped: 12 m/s. "Hardly move" is under 1 m/s: steer the sliders past differences of 1 to 4 hPa. Latitude in steps of 15°. Lowest low 970. Say that L and H are held in place; with the Earth stopped a real low fills in about an hour.
+- **cold.** Even 1 °C slides (26 km/h), so "stay" means equal only. Default 4 | 26: 121 km/h at first, 300 km in 2.6 h, stops at 551 km after 7.2 h. Lean 1:130. Say "a strip mixes, most does not" (at most 10 %). A spread over 24 °C gives no cloud. Rain 12 mm at any speed; only its length changes.
+- **warm.** Rain band 500 km; 1.2 mm/h for 20 h. Problem 6: 500 km at 25 km/h = 20 h, 24 mm. Default 1,300 km and hour 6: ring overhead at 2 pm, rain at 32 h, front at 52 h. Under 500 km ask "When does the rain start?". No rain from a spread of about 14 °C. Warm air from 13 °C up.
+- **occluded.** At steps of 5 km/h, gaps of 250, 500, 700 and 950 km come within 30 km of the border.
+- **track.** Stations at least 200 km apart. Show the trace from hour −12. On time = 2 h early to 10 min late. Town D at 1,100 km; hour 0 is 6 pm.
+- "1 km up for 100 to 200 km" fits cold fronts; a warm front is 1:300 near the ground.
+- **Heights drawn too tall:** cold 25 times, warm and occluded 50 times, each with a true-scale line under it.
+- **Fitted or estimated:** the drag; ground temperatures of the source regions; both rain rates; sizes of L and H; the gate's easing; rain bands; the 5 to 6 hPa trough; town winds; the siren window. The three hidden fronts are invented.
