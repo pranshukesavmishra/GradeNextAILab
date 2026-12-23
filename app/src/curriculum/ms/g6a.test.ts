@@ -1001,7 +1001,7 @@ describe("6A-3 Earth's Four Spheres — every tab, worked as a student would", (
     expect(open({ setup: "hydro", ring: 1500 }).p.ring).toBe(510); expect(open({ setup: "hydro", liftA: "air", liftB: "rivers", ring: 1500 }).p.ring).toBe(60);
     // a new pair of waters asks for a new guess: the old ring is not carried over
     { const q = open({ setup: "hydro" }); q.p.ring = 220; run(q); Object.assign(q.p, { liftA: "air", liftB: "rivers", ring: 150 }); lab.setup(q); expect(q.p.ring).toBe(40); run(q); expect(lab.readouts(q).find((r) => /guess/.test(r.label))!.hint).toMatch(/did not set/);
-      q.p.ring = 50; run(q); Object.assign(q.p, { liftA: "ice", liftB: "lakes" }); lab.setup(q); expect(q.p.ring).toBe(150);
+      q.p.ring = 50; lab.step(q, 0.05); Object.assign(q.p, { liftA: "ice", liftB: "lakes" }); lab.setup(q); expect(q.p.ring).toBe(150);
       Object.assign(q.p, { liftA: "sea", liftB: "ice", ring: 700 }); lab.setup(q); expect(q.p.ring).toBe(700); }
     const W = ["sea", "ice", "ground", "lakes", "soil", "air", "rivers"];
     for (const liftA of W) for (const liftB of W) { const q = open({ setup: "hydro", liftA, liftB, ring: 1500 }); run(q); expect(Number(lab.readouts(q).find((r) => r.label === "Ball B")!.value.replace(",", "")), liftA + liftB).toBeLessThanOrEqual(q.p.ring as number); }
