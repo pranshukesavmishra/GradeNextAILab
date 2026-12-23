@@ -11,6 +11,8 @@ git('checkout', '-q', '--detach', live); git('merge', '-q', '-s', 'ours', '--no-
 const held = JSON.parse(fs.readFileSync('smartlab/held.json', 'utf8')), touched = new Set(['smartlab/index.html']); let html = fs.readFileSync('smartlab/index.html', 'utf8');
 const entry = (src, id) => { const i = src.indexOf('id: "' + id + '"'); if (i < 0) return null; const a = src.lastIndexOf('\n  {', i) + 1, b = src.indexOf('\n  },\n', i) + 6; return [a, b]; };
 const blocks = src => { const out = [], re = /^describe\(/gm; let m; while ((m = re.exec(src))) { const b = src.indexOf('\n});\n', m.index) + 5; out.push({ a: m.index, b, text: src.slice(m.index, b), title: src.slice(m.index, src.indexOf('\n', m.index)) }); } return out; };
+/* a type that only a held lab's tests used is an error to the compiler: out with it, and with any type only it used */
+const tidy = T => { for (;;) { const one = [...T.matchAll(/^type (\w+) = .*;\n/gm)].find(m => (T.match(new RegExp('\\b' + m[1] + '\\b', 'g')) || []).length < 2); if (!one) return T.replace(/\n{3,}/g, '\n\n'); T = T.replace(one[0], ''); } };
 for (const [code, h] of Object.entries(held)) {
   const unit = 'g' + code.split('-')[0].toLowerCase(), list = 'app/src/curriculum/ms/' + unit + '.ts', tests = 'app/src/curriculum/ms/' + unit + '.test.ts', was = show(live, 'smartlab/' + h.file), tag = f => '<script src="' + f + '"></script>\n';
   let L = fs.readFileSync(list, 'utf8'); const at = entry(L, h.id), old = show(live, list) || '', from = entry(old, h.id); if (!at) throw new Error(code + ': no list entry');
@@ -22,7 +24,8 @@ for (const [code, h] of Object.entries(held)) {
   fs.writeFileSync(list, L); touched.add(list);
   /* the tests: whatever speaks of a held lab goes, and the live lab's own tests come back */
   let T = fs.readFileSync(tests, 'utf8'); for (const b of blocks(T).reverse()) if (b.title.includes(code)) T = T.slice(0, b.a) + T.slice(b.b);
-  if (was) for (const b of blocks(show(live, tests) || '')) if (b.title.includes(code) && !T.includes(b.title)) T = T.trimEnd() + '\n\n' + b.text; fs.writeFileSync(tests, T); touched.add(tests);
+  if (was) for (const b of blocks(show(live, tests) || '')) if (b.title.includes(code) && !T.includes(b.title)) T = T.trimEnd() + '\n\n' + b.text; 
+  T = tidy(T); fs.writeFileSync(tests, T); touched.add(tests);
   console.log(code + '  ' + h.id + (was ? '  held: the live version stays' : '  held: not on the site yet'));
 }
 fs.writeFileSync('smartlab/index.html', html); git('add', '--', ...touched);
