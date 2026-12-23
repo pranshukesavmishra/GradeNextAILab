@@ -176,6 +176,13 @@ describe("6A-1 The Living Tank — every prediction, worked as a student would",
     const warm = verdict(begin({ setup: "sealed", clock: 72, roomT: 31, window: 0 }), 25, 8); expect(warm.why).not.toMatch(/too hot/); expect(warm.why).toMatch(/blind/);
   });
 
+  it("names what each globe's shrimp really died of, right up to the limits", { timeout: 90000 }, () => {
+    const go = (o: Record<string, unknown>) => verdict(begin(Object.assign({ setup: "sealed", clock: 72 }, o)), 25, 8);
+    const cool = go({ roomT: 16 }); expect(cool.why).toMatch(/open globe the water was too cold/); expect(cool.why).not.toMatch(/open globe the algae ran out/);
+    expect(go({ roomT: 33 }).why).toMatch(/too hot for shrimp: 3[34]/); expect(go({ roomT: 31 }).why).not.toMatch(/too hot|too cold/);
+    const mild = go({ roomT: 18 }); if (mild.v === "all") expect(mild.why).toMatch(/not run out yet/);
+  });
+
   it("puts the tank's own dot on its own curve in the power-cut graph", { timeout: 60000 }, () => {
     const S = begin({ setup: "unplug", start: 20, roomT: 31, setT: 26, filter: false, pump: false, heater: false, lamp: false }) as unknown as T1 & { land: { res: Record<string, number>; next: number }; low: number };
     for (let i = 0; i < 221; i++) def.step(S, 0.05); for (let i = 0; i < 4000 && S.land.res["20|20"] == null; i++) def.step(S, 1e-7);
@@ -184,7 +191,7 @@ describe("6A-1 The Living Tank — every prediction, worked as a student would",
 
   it("gives the power cut its cause from the flows, not from a guess", { timeout: 60000 }, () => {
     const night = { setup: "unplug", start: 20, roomT: 31, setT: 26, filter: false, pump: false, heater: false, lamp: false }, few = verdict(begin(Object.assign({}, night, { plants: 0, fish: 2 })), 20);
-    expect(few.v).toBe("safe"); expect(few.why).not.toMatch(/the plants [0-9]/); const S = begin(night); S.p.pump = true; expect(verdict(S, 20).why).toMatch(/stirred again by the air pump/);
+    expect(few.v).toBe("safe"); expect(few.why).toMatch(/^By 07:00/); expect(few.why).not.toMatch(/the plants [0-9]/); const S = begin(night); S.p.pump = true; expect(verdict(S, 20).why).toMatch(/stirred again by the air pump/);
     const none = begin(Object.assign({}, night, { fish: 0 })); expect(say(def.predict.unplug.ask, none)).toMatch(/How much oxygen/);
   });
 
