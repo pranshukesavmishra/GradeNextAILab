@@ -319,56 +319,10 @@ describe("6E-1 Climate from Weather — the runs and their predictions", () => {
     }
   });
 
-  it("builds the deck again whenever a choice shows or hides other controls, so none is dead and none is missing", () => {
-    type It = { key: string; type?: string; min?: number; max?: number; options?: { value: unknown }[]; rebuild?: boolean; when?: (s: S) => boolean };
-    type Gr = { when?: (s: S) => boolean; items: It[] };
-    const bad = new Set<string>();
-    for (const id of ["g6e-climate", "g6e-circulation", "g6e-generation", "g6e-nurture", "g6e-heredity"]) {
-      const def = defs.find((d) => d.id === id) as unknown as { presets: { params: Record<string, unknown> }[]; controls: Gr[] }, L = engine.InsightLab.models[id] as unknown as { setup: (s: S) => void };
-      const shown = (p: Record<string, unknown>) => { const s = { p: { ...p } } as unknown as S; L.setup(s); return def.controls.filter((g) => !g.when || g.when(s)).flatMap((g) => g.items.filter((i) => !i.when || i.when(s))); };
-      for (const pr of def.presets) { const base = shown(pr.params), names = base.map((i) => i.key).join();
-        for (const it of base) { if (it.key === "setup" || it.rebuild) continue;
-          for (const v of it.options ? it.options.map((o) => o.value) : it.type === "toggle" ? [true, false] : [it.min, it.max]) if (shown({ ...pr.params, [it.key]: v }).map((i) => i.key).join() !== names) bad.add(id + " " + it.key); } }
-    }
-    expect([...bad]).toEqual([]);
-  }, 60000);
-
-  it("starts afresh on Reset and Predict again: whatever the hand moved is back, and no open question is answered already", () => {
-    type It = { key: string; type?: string; min?: number; max?: number; restructure?: boolean; when?: (s: S) => boolean };
-    const bad = new Set<string>();
-    for (const id of ["g6e-climate", "g6e-circulation", "g6e-generation", "g6e-nurture", "g6e-heredity"]) {
-      const def = defs.find((d) => d.id === id) as unknown as { presets: { name: string; params: Record<string, unknown> }[]; controls: { when?: (s: S) => boolean; items: It[] }[] };
-      const L = engine.InsightLab.models[id] as unknown as { setup: (s: S) => void; step: (s: S, dt: number) => void; PREDICT: Record<string, { done: (s: S) => boolean }> };
-      for (const pr of def.presets) for (const end of ["max", "min"] as const) {
-        const s = { p: { ...pr.params } } as unknown as S, D = L.PREDICT[String(pr.params.setup)]; L.setup(s); if (D.done(s)) bad.add(id + ": " + pr.name + " (at once)");
-        const free = def.controls.filter((g) => !g.when || g.when(s)).flatMap((g) => g.items.filter((i) => !i.type && i.restructure === false && (!i.when || i.when(s))));
-        for (const i of free) (s.p as Record<string, unknown>)[i.key] = i[end]; for (let k = 0; k < 40; k++) L.step(s, 0.05);
-        L.setup(s); L.step(s, 0.02); if (D.done(s)) bad.add(id + ": " + pr.name + " (Reset)");
-      }
-    }
-    expect([...bad]).toEqual([]);
-  }, 90000);
-
   it("keeps the month when a slider is moved after a result, and starts again in January on Predict again", () => {
     const M2 = engine.InsightLab.models["g6e-climate"] as unknown as { setup: (s: S) => void; step: (s: S, dt: number) => void; preset: (o: object) => Record<string, unknown> };
     const s = { p: M2.preset({ setup: "graphs" }), t: 0 } as unknown as S & { t: number }; M2.setup(s); s.p.month = 7.6; for (let i = 0; i < 60; i++) { M2.step(s, 0.05); s.t += 0.05; }
     s.p.depth = 20; M2.setup(s); expect(s.p.month).toBe(7.6); M2.step(s, 0.05); s.t = 0; M2.setup(s); expect(s.p.month).toBe(0); expect(s.p.depth).toBe(20);
-  });
-
-  it("does not always put the right quiz answer in the same place", () => {
-    for (const id of ["g6e-climate", "g6e-circulation", "g6e-generation", "g6e-nurture", "g6e-heredity"]) {
-      const q = (defs.find((d) => d.id === id) as unknown as { quiz: { options: string[]; answer: number }[] }).quiz; expect(new Set(q.map((x) => x.answer)).size, id).toBeGreaterThan(2); for (const x of q) expect(x.options[x.answer], id).toBeDefined();
-    }
-  });
-
-  it("never asks two ready-made experiments of a lab in the same words", () => {
-    for (const id of ["g6e-climate", "g6e-circulation", "g6e-generation", "g6e-nurture", "g6e-heredity"]) {
-      const def = defs.find((d) => d.id === id)!, L = engine.InsightLab.models[id] as unknown as { setup: (s: S) => void; PREDICT: Record<string, { ask: unknown }> }, seen: Record<string, string> = {};
-      for (const pr of (def as unknown as { presets: { name: string; params: Record<string, unknown> }[] }).presets) {
-        const s = { p: { ...pr.params } } as unknown as S; L.setup(s); const ask = L.PREDICT[String(pr.params.setup)].ask, q = String(typeof ask === "function" ? ask(s) : ask);
-        expect(seen[q], id + ": " + pr.name).toBeUndefined(); seen[q] = pr.name;
-      }
-    }
   });
 
   it("moves a town out of its zone at the published dry line, and not before", () => {
@@ -1191,4 +1145,55 @@ describe("6E-5 The Heredity Lab — the runs and their predictions", () => {
     for (const k of ["genes", "sexual", "resemble", "asexual", "compare", "diagrams", "punnett"]) { const S = run({ setup: k }); go(S, 0.5); expect(M.PREDICT[k].done(S), k).toBe(false); go(S, 14); expect(M.PREDICT[k].done(S), k).toBe(true); }
     for (const family of [1, 2, 3, 4]) { const S = run({ setup: "diagrams", family }); expect(M.familyDone(S)).toBe(false); go(S, 10); expect(M.familyDone(S), String(family)).toBe(true); }
   }, 60000);
+});
+
+/* a release leaves this group out while any lab named in its title is still held */
+describe("6E-1, 6E-2, 6E-3, 6E-4 and 6E-5 together — what every lab of the unit keeps to", () => {
+  type S = { p: Record<string, unknown> };
+
+  it("builds the deck again whenever a choice shows or hides other controls, so none is dead and none is missing", () => {
+    type It = { key: string; type?: string; min?: number; max?: number; options?: { value: unknown }[]; rebuild?: boolean; when?: (s: S) => boolean };
+    type Gr = { when?: (s: S) => boolean; items: It[] };
+    const bad = new Set<string>();
+    for (const id of ["g6e-climate", "g6e-circulation", "g6e-generation", "g6e-nurture", "g6e-heredity"]) {
+      const def = defs.find((d) => d.id === id) as unknown as { presets: { params: Record<string, unknown> }[]; controls: Gr[] }, L = engine.InsightLab.models[id] as unknown as { setup: (s: S) => void };
+      const shown = (p: Record<string, unknown>) => { const s = { p: { ...p } } as unknown as S; L.setup(s); return def.controls.filter((g) => !g.when || g.when(s)).flatMap((g) => g.items.filter((i) => !i.when || i.when(s))); };
+      for (const pr of def.presets) { const base = shown(pr.params), names = base.map((i) => i.key).join();
+        for (const it of base) { if (it.key === "setup" || it.rebuild) continue;
+          for (const v of it.options ? it.options.map((o) => o.value) : it.type === "toggle" ? [true, false] : [it.min, it.max]) if (shown({ ...pr.params, [it.key]: v }).map((i) => i.key).join() !== names) bad.add(id + " " + it.key); } }
+    }
+    expect([...bad]).toEqual([]);
+  }, 60000);
+
+  it("starts afresh on Reset and Predict again: whatever the hand moved is back, and no open question is answered already", () => {
+    type It = { key: string; type?: string; min?: number; max?: number; restructure?: boolean; when?: (s: S) => boolean };
+    const bad = new Set<string>();
+    for (const id of ["g6e-climate", "g6e-circulation", "g6e-generation", "g6e-nurture", "g6e-heredity"]) {
+      const def = defs.find((d) => d.id === id) as unknown as { presets: { name: string; params: Record<string, unknown> }[]; controls: { when?: (s: S) => boolean; items: It[] }[] };
+      const L = engine.InsightLab.models[id] as unknown as { setup: (s: S) => void; step: (s: S, dt: number) => void; PREDICT: Record<string, { done: (s: S) => boolean }> };
+      for (const pr of def.presets) for (const end of ["max", "min"] as const) {
+        const s = { p: { ...pr.params } } as unknown as S, D = L.PREDICT[String(pr.params.setup)]; L.setup(s); if (D.done(s)) bad.add(id + ": " + pr.name + " (at once)");
+        const free = def.controls.filter((g) => !g.when || g.when(s)).flatMap((g) => g.items.filter((i) => !i.type && i.restructure === false && (!i.when || i.when(s))));
+        for (const i of free) (s.p as Record<string, unknown>)[i.key] = i[end]; for (let k = 0; k < 40; k++) L.step(s, 0.05);
+        L.setup(s); L.step(s, 0.02); if (D.done(s)) bad.add(id + ": " + pr.name + " (Reset)");
+      }
+    }
+    expect([...bad]).toEqual([]);
+  }, 90000);
+
+  it("does not always put the right quiz answer in the same place", () => {
+    for (const id of ["g6e-climate", "g6e-circulation", "g6e-generation", "g6e-nurture", "g6e-heredity"]) {
+      const q = (defs.find((d) => d.id === id) as unknown as { quiz: { options: string[]; answer: number }[] }).quiz; expect(new Set(q.map((x) => x.answer)).size, id).toBeGreaterThan(2); for (const x of q) expect(x.options[x.answer], id).toBeDefined();
+    }
+  });
+
+  it("never asks two ready-made experiments of a lab in the same words", () => {
+    for (const id of ["g6e-climate", "g6e-circulation", "g6e-generation", "g6e-nurture", "g6e-heredity"]) {
+      const def = defs.find((d) => d.id === id)!, L = engine.InsightLab.models[id] as unknown as { setup: (s: S) => void; PREDICT: Record<string, { ask: unknown }> }, seen: Record<string, string> = {};
+      for (const pr of (def as unknown as { presets: { name: string; params: Record<string, unknown> }[] }).presets) {
+        const s = { p: { ...pr.params } } as unknown as S; L.setup(s); const ask = L.PREDICT[String(pr.params.setup)].ask, q = String(typeof ask === "function" ? ask(s) : ask);
+        expect(seen[q], id + ": " + pr.name).toBeUndefined(); seen[q] = pr.name;
+      }
+    }
+  });
 });
