@@ -1506,7 +1506,7 @@
     const last = n ? effectOf(S.pins[n - 1].bead, S.pins[n - 1].to) : null;
     L2.push({ at: beadAt(b), text: (p.shots <= 1 && p.to && p.to !== aa && S.pins.length ? 'was ' + NAME[aa] + ', now ' + NAME[p.to] : NAME[aa]) + ' · bead ' + b, sub: nar ? null : SITE_SAY(b), side: 'r' });
     /* the honesty flag and the sieve are labels, so they are read at every width instead of printed at four pixels */
-    if (last && last.basis !== 'same') L2.push({ at: [.155, -.165, .004], text: last.basis === 'documented' ? 'measured in people' : 'an estimate from the shape', sub: last.basis === 'documented' && !nar ? (last.source || 'a documented variant') : null, side: 't', key: 5, colour: last.basis === 'documented' ? '#7CF0B0' : '#FFC65C' });
+    if (last && last.basis !== 'same') L2.push({ at: [.155, -.165, .004], text: last.basis === 'documented' ? 'measured in people' : 'an estimate from the shape', sub: last.basis === 'documented' && !nar ? (q2 => q2[0] + (q2.length > 1 ? ' and ' + (q2.length - 1) + ' more' : ''))(String(last.source || 'a documented variant').split('; ')) : null, side: 't', key: 5, colour: last.basis === 'documented' ? '#7CF0B0' : '#FFC65C' });
     if (p.shots > 1 && S.pins.length) L2.push({ at: [MOD.at[0], .10, MOD.at[2] + .20], text: 'all ' + S.pins.length + ' landed on a bead', sub: 'in a whole genome only about one letter in a hundred ever does', side: 't', key: 8, tells: true });
     L2.push({ at: [MOD.at[0] - .335, -.168, .010], text: 'the 444 letters of the gene', sub: nar ? null : S.pins.length === 1 ? 'three to a bead · the gold bracket is the word you fired at' : 'three to a bead · every shot marks its own word', side: 'l', key: 3 });
     G.labels(g, S, L2); G.handle(g, S, beadAt(b), 'bead');
@@ -1541,10 +1541,14 @@
         rail2.paint('r' + s.pins.length + (s.pins.length ? s.pins[s.pins.length - 1].bead : 0), (x, W, H) => {
           for (let i = 1; i <= 444; i++) { x.fillStyle = A.LET[CDS[i - 1]]; x.fillRect((i - 1) / 444 * W, H * .34, W / 444 * .85, H * .32); }
           s.pins.forEach(q => { const i0 = (q.bead - 1) * 3; x.fillStyle = HIT(q.w); x.fillRect(i0 / 444 * W - 1, H * .10, W / 444 * 3 + 2, H * .18); });
+          /* one aimed shot: a gold band through the three letters and a caret above and below, each far wider
+             than the word itself, so the place is found at a glance on a phone as well as a desk */
           if (s.pins.length === 1) { const q = s.pins[0], i0 = (q.bead - 1) * 3, u = (i0 + 1.5) / 444 * W;
-            const bw = Math.max(5, W / 444 * 3.4), th = Math.max(3, H * .045);
-            x.fillStyle = '#F6C64A'; x.fillRect(u - bw / 2, H * .70, bw, th); x.fillRect(u - bw / 2, H * .70, th, H * .28); x.fillRect(u + bw / 2 - th, H * .70, th, H * .28);
-            x.fillRect(u - bw / 2, H * .06, bw, th); x.fillRect(u - bw / 2, H * .06, th, H * .22); x.fillRect(u + bw / 2 - th, H * .06, th, H * .22); }
+            const bw = Math.max(26, W / 444 * 3), cw = Math.max(46, W / 444 * 6);
+            x.fillStyle = 'rgba(246,198,74,.34)'; x.fillRect(u - bw / 2, 0, bw, H);
+            x.fillStyle = '#F6C64A';
+            x.beginPath(); x.moveTo(u - cw / 2, H * .02); x.lineTo(u + cw / 2, H * .02); x.lineTo(u, H * .30); x.closePath(); x.fill();
+            x.beginPath(); x.moveTo(u - cw / 2, H * .98); x.lineTo(u + cw / 2, H * .98); x.lineTo(u, H * .70); x.closePath(); x.fill(); }
         });
         const w = s.pins.length ? s.pins[s.pins.length - 1].w : 1; mtr.show(Math.round(w * 100), '%', w > .8 ? '#7CF0B0' : w > .45 ? '#FFC65C' : '#FF8A7A', null);
       };
@@ -1843,6 +1847,7 @@
       const q = SITEOF(p.bead), n = S.pins.length;
       return [{ label: 'Bead', value: p.bead + ' · ' + NAME[REF[p.bead - 1]] }, { label: 'Where it sits', value: SITE_SAY(p.bead) },
         { label: 'To the iron-holding ring', value: (q.hem / 10).toFixed(2) + ' nanometres' + (q.hem < 4.5 ? ': it touches it' : '') }, { label: 'Oxygen carried after the swap', value: p.to === REF[p.bead - 1] ? 'the same bead' : pct(worksOf(p.bead, p.to)) + (effectOf(p.bead, p.to).basis === 'documented' ? ' (measured in people)' : ' (estimate from the shape)'), later: true },
+        { label: 'Where the number comes from', value: (q2 => q2.basis === 'documented' ? (q2.source || 'reported in people') : 'an estimate from the fold: how deep the bead sits, how near the iron, how different the new bead is')(effectOf(p.bead, p.to)), later: true },
         { label: 'What the gauge cannot see', value: (q2 => q2.basis === 'documented' && q2.otherEffect ? q2.otherEffect.name : q2.caution ? 'stickiness, bad cutting of the message, how long the chain lasts' : '—')(effectOf(p.bead, p.to)), later: true },
         { label: 'Shots fired', value: n + (n ? ': ' + S.pins.filter(q => q.w > .8).length + ' changed little, ' + S.pins.filter(q => q.w <= .45).length + ' wrecked it' : ''), later: true }]; }
     const nf = fitting(p.people, p);
