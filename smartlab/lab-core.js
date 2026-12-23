@@ -158,7 +158,8 @@ window.InsightLab = (function () {
       ctx.fillStyle = theme['text-2'];
       if (cfg.xlabel) { ctx.textAlign = 'right'; ctx.textBaseline = 'bottom'; ctx.fillText(cfg.xlabel, P.x1, h - 2); }
       if (cfg.ylabel) {
-        ctx.save(); ctx.translate(11, P.y1 + 2); ctx.rotate(-Math.PI / 2);
+        const wide = Math.max(0, ...yt.map(v => ctx.measureText(fy(v)).width));   // keep clear of long numbers
+        ctx.save(); ctx.translate(Math.max(1, Math.min(11, P.x0 - 7 - wide - 13)), P.y1 + 2); ctx.rotate(-Math.PI / 2);
         ctx.textAlign = 'right'; ctx.textBaseline = 'top'; ctx.fillText(cfg.ylabel, 0, 0); ctx.restore();
       }
       return P;
@@ -819,6 +820,8 @@ window.InsightLab = (function () {
       });
       if (g.querySelector('.ctl')) host.appendChild(g);
     });
+    // on a phone the tabs scroll sideways: the open one must be in sight
+    const row = tabs && tabs.querySelector('.seg'); if (row) requestAnimationFrame(() => { const on = row.querySelector('button[aria-pressed="true"]'); if (on && row.scrollWidth > row.clientWidth + 2) row.scrollLeft = Math.max(0, on.offsetLeft - row.offsetLeft - (row.clientWidth - on.offsetWidth) / 2); });
   }
 
   function buildControl(it, host) {
@@ -1013,6 +1016,20 @@ window.InsightLab = (function () {
      is put next to it. Getting it wrong and seeing exactly where is worth more
      than reading the solution, which is why the working stays hidden until a
      prediction has been committed. */
+  /* what the apparatus gives for a problem is worked out on the problem's OWN conditions, from a clean start:
+     never on whatever the student has left on the stage, or a right answer would be marked wrong */
+  function probTruth(pr) {
+    if (!pr.measure) return null; const def = R.def, S = { p: Object.assign({}, def.params, pr.params || {}), t: 0, cam: null };
+    try { if (def.setup) def.setup(S); if (def.step) for (let i = 0; i < 28; i++) { def.step(S, 0.05); S.t += 0.05; } const v = +pr.measure(S); if (isFinite(v)) return v; } catch (e) { /* it needs the real stage */ }
+    loadProblem(pr); return pr.measure(R.S);
+  }
+  /* put a problem's conditions on the stage, unless they are already there */
+  function loadProblem(pr) {
+    const def = R.def, S = R.S, want = Object.assign({}, def.params, pr.params || {});
+    if (Object.keys(want).every(k => S.p[k] === want[k])) return;
+    Object.assign(S.p, want); S.t = 0; if (def.setup) def.setup(S);
+    hushAsk(); buildControls(R.nodes.controls); syncUI();
+  }
   function renderProblems() {
     const host = R.nodes.prob, def = R.def;
     const ps = def.problems || [];
@@ -1031,7 +1048,7 @@ window.InsightLab = (function () {
     host.appendChild(body);
 
     if (R.probDone) {
-      const truth = pr.measure ? pr.measure(R.S) : null;
+      const truth = R.probTruth;
       const mine = R.probAnswer;
       const ok = truth != null && isFinite(mine) &&
         Math.abs(mine - truth) <= Math.abs(truth) * (pr.predict.tol == null ? 0.03 : pr.predict.tol);
@@ -1053,7 +1070,7 @@ window.InsightLab = (function () {
       row.appendChild(inp);
       const commit = () => {
         if (inp.value === '') return;
-        R.probAnswer = +inp.value; R.probDone = true; renderProblems();
+        R.probTruth = probTruth(pr); R.probAnswer = +inp.value; R.probDone = true; loadProblem(pr); renderProblems();
       };
       inp.addEventListener('keydown', e => { if (e.key === 'Enter') commit(); });
       const btn = miniBtn('Commit', commit, 'primary');
@@ -1061,12 +1078,7 @@ window.InsightLab = (function () {
       host.appendChild(row);
       const load = el('div', 'prob-input');
       load.appendChild(miniBtn('Set the apparatus to these conditions', () => {
-        if (pr.params) {
-          Object.assign(R.S.p, pr.params);
-          if (def.setup) def.setup(R.S);
-          buildControls(R.nodes.controls);
-          syncUI();
-        }
+        if (pr.params) loadProblem(pr);
         renderProblems();
       }, 'wide'));
       host.appendChild(load);
@@ -1093,7 +1105,7 @@ window.InsightLab = (function () {
     R.probAnswer = null; R.probDone = false;
     const pr = ps[R.probIndex];
     if (apply !== false && pr && pr.params) {
-      Object.assign(S.p, pr.params);
+      Object.assign(S.p, def.params, pr.params);
       if (def.setup) def.setup(S);
       hushAsk();
       buildControls(R.nodes.controls);
@@ -1226,7 +1238,7 @@ window.InsightLab = (function () {
     if (def.weight) et.appendChild(el('span', 'tag', def.weight));
     const ms = !isHS(def); document.documentElement.setAttribute('data-level', ms ? 'ms' : 'hs');
     const lede = el('div', 'expo-lede', def.lede);
-    R.nodes.xtabs = null;
+    R.nodes.xtabs = null; R.nodes.idea = null;
     if (ms) {                      // the name, one line of why, and the experiment: the stage starts near the top of the screen
       expo.appendChild(el('h1', null, def.name)); expo.appendChild(lede);
       const more = el('button', 'lede-more', 'More about this lab'); more.setAttribute('aria-expanded', 'false');
@@ -1311,8 +1323,9 @@ window.InsightLab = (function () {
       const eqw = el('div', 'eqwrap');
       const eq = el('div', 'eq');
       if (def.plain) {
-        const live = typeof def.plain === 'function', pl = el('p', 'plain', live ? def.plain(R.S) : def.plain); ep.body.appendChild(pl);
-        if (live) R.liveTitles.push({ node: pl, fn: def.plain, html: true });
+        /* the idea answers the question, so it waits until the student has seen the result */
+        const say = S => ideaWaits() ? 'You will find the idea here once you have seen what happens.' : typeof def.plain === 'function' ? def.plain(S) : def.plain, pl = el('p', 'plain', say(R.S)); ep.body.appendChild(pl); R.nodes.idea = { pl, say, body: ep.body };
+        R.liveTitles.push({ node: pl, fn: say, html: true });
         const d = document.createElement('details'); d.className = 'deeper'; d.appendChild(el('summary', null, 'Go deeper: the equation')); d.appendChild(eqw); ep.body.appendChild(d);
       }
       eqw.appendChild(eq);
@@ -1488,7 +1501,9 @@ window.InsightLab = (function () {
   }
   function showPlaying(on) { R.playing = on; if (R.nodes.playBtn) R.nodes.playBtn.innerHTML = on ? '❚❚ Pause' : '▶ Play'; }
   function hushAsk() { if (!R.ask) return; R.ask = { key: setupOption(R.def) ? String(R.S.p.setup) : '', P: null, state: 'off' }; showPlaying(true); drawAsk(); }   // a guided step or a problem asks its own question
+  const ideaWaits = () => !!(R.ask && R.ask.P && (R.ask.state === 'ask' || R.ask.state === 'run'));
   function drawAsk() {
+    const I = R.nodes.idea; if (I) { I.body.dataset.wait = ideaWaits() ? '1' : '0'; const h = I.say(R.S); if (I.pl.innerHTML !== h) I.pl.innerHTML = h; }
     const A = R.ask, host = R.nodes.ask, S = R.S; if (!host) return; host.innerHTML = ''; host.dataset.state = A.state; host.hidden = !A.P || A.state === 'skip'; if (host.hidden) return;
     const val = askVal, opts = val(A.P.options), name = v => (opts.find(o => o.v === v) || { label: String(v) }).label;
     if (A.state === 'ask') {
