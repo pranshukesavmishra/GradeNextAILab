@@ -344,6 +344,35 @@ describe("6F-4 The Mitigation Studio — the models", () => {
   });
 });
 
+describe("6F-3 — the numbers on the page agree with each other", () => {
+  const M = engine.InsightLab.models["g6f-living-systems"] as unknown as Record<string, Fn> & { ASK: Record<string, { why: Fn }> };
+  const base = engine.__REG.find((d) => d.id === "g6f-living-systems")!.params;
+  const why = (setup: string, p: P) => M.ASK[setup].why({ p: { ...base, setup, ...p } }) as string;
+
+  it("counts the gap in the same whole days as the two dates: 3 June − 19 May = 15", () => {
+    const Q = M.spring({ w: 2, tcue: 0 });
+    expect([M.cal(Q.need), M.cal(Q.cat), Q.gap]).toEqual(["3 June", "19 May", 15]);
+  });
+
+  it("whitens staghorn from about 4 °C-weeks, not before, and boulder coral later", () => {
+    const min = (o: P) => Math.min(...(M.reef(o).rows as { alg: number }[]).map((r) => r.alg));
+    [1, 2, 4, 6, 10].forEach((weeks) => [0.6, 1.2, 1.5, 2.1, 3].forEach((peak) => ["staghorn", "brain"].forEach((kind) => {
+      const o = { w: 0, peak, weeks, kind, adapt: 0 }, d = M.reef(o).dmax as number, at = kind === "brain" ? 7 : 4;
+      if (d < at) expect(min(o)).toBeGreaterThan(0.35);
+      if (d > at + 2) expect(min(o)).toBeLessThan(0.35);
+    })));
+  });
+
+  it("explains what happened at the ends of the sliders, not the default story", () => {
+    expect(why("growth", { crop: "maize", TA: 10, TB: 10 })).toMatch(/Neither.*too cold/);
+    expect(why("growth", { TA: 40, TB: 40 })).toMatch(/Neither.*too hot/);
+    expect(why("ranges", { rrate: 0.05 })).toMatch(/moved only/);
+    expect(why("lizard", { lshade: 0 })).toMatch(/With no shade/);
+    expect(why("timing", { tcue: 1 })).toMatch(/so do the eggs/);
+    expect(why("coral", { cw: 0, peak: 0 })).toMatch(/never got/);
+  });
+});
+
 describe("6F-1, 6F-3, 6F-4 — every prediction answered from its settings, at both ends of the controls", () => {
   type Ask = Record<string, { answer: unknown; o: unknown; q: unknown; why: unknown; task: unknown; scene: unknown }>;
   const val = (f: unknown, S: { p: P }) => (typeof f === "function" ? (f as Fn)(S) : f);
@@ -401,6 +430,7 @@ describe("6F-1, 6F-3, 6F-4 — every prediction answered from its settings, at b
     [0, 0.2, 0.8].forEach((lshade) => expect(three("lizard", { lshade })).toBe("less"));
     expect(three("coral", { cw: 0, peak: 0 })).toBe("keep");
     expect(three("coral", { cw: 1, peak: 1, weeks: 6 })).toBe("die");
+    expect(three("coral", { cw: 1, peak: 1, weeks: 1 })).toBe("keep");
     expect(three("coral", { cw: 2, peak: 3, weeks: 16, kind: "brain" })).toBe("die");
   });
 
