@@ -1,0 +1,21 @@
+import type { MsLab } from "../msLabs";
+
+/** Grade 8 Unit C labs, in lab order (docs/BATCH_PLAN.md). One file per unit so units can be built in parallel. */
+export const LABS_8C: MsLab[] = [
+  {
+    id: "g8c-electric-force", grade: 8, unit: "C", topics: ["C1", "C2"], subject: "physics",
+    name: "The Electric Force Bench",
+    setups: [
+      { value: "contact", label: "The push that stays behind: contact forces", teaches: ["C1.1"] },
+      { value: "noncontact", label: "A moon the size of a pea: a force across a gap", teaches: ["C1.2"] },
+      { value: "sort", label: "The gap test: touch or no touch?", teaches: ["C1.3"] },
+      { value: "attract", label: "Three sealed balls: attract and repel", teaches: ["C1.4"] },
+      { value: "field", label: "Inside the invisible: the field", teaches: ["C1.5"] },
+      { value: "charge", label: "Rub a rod: where does charge come from?", teaches: ["C2.1"] },
+      { value: "questions", label: "Slice the cloud: ask data a fair question", teaches: ["C2.2"] },
+      { value: "distance", label: "Coulomb’s twisting wire: force and distance", teaches: ["C2.3"] },
+      { value: "magnitude", label: "Make a ball float: force and charge", teaches: ["C2.4"] },
+      { value: "lightning", label: "Ride the bolt: lightning", teaches: ["C2.5"] },
+    ],
+  },
+];
