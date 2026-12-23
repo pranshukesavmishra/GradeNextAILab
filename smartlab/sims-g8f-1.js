@@ -1893,20 +1893,27 @@
   const PLACE_SAY = (k, show) => { const n = PLACE(k, show); return /^-/.test(n) ? (+n.slice(1)).toLocaleString('en') + ' letters before the gene' : n; };
   const NLET_W = 25, COLS_W = [1, 4, 7, 10, 13, 16, 19, 22], NLET_N = 25, COLS_N = [1, 4, 7, 10, 13, 16, 19, 22];   // the letters shown of each strand, and which of them are the places that differ
   function drawTrace(S, g) {
-    const p = S.p, K0 = kit(), G = window.GL3, A = window.A3_8F, nar = S._nar = g.w < K0.NARROW, tall = S._tall = g.h > g.w * .85, RL = tall ? .17 : .60, X0 = .22, CW = tall ? .62 : .38, NLET = nar ? NLET_N : NLET_W, COLS = nar ? COLS_N : COLS_W;
-    const Y = i => (FAM.n / 2 - i - .5) * .0455, colX = j => X0 - RL / 2 + (COLS[j] + .5) * RL / NLET, T0 = TP();
+    const p = S.p, K0 = kit(), G = window.GL3, A = window.A3_8F, nar = S._nar = g.w < K0.NARROW, tall = S._tall = g.h > g.w * .85, X0 = .22, NLET = nar ? NLET_N : NLET_W, COLS = nar ? COLS_N : COLS_W;
+    /* On a tall stage a 25-letter strand a person is three pixels a letter, so the eight places that differ
+       are drawn as eight cells instead: the column that keeps step becomes the picture, which is the point. */
+    const T0 = TP(), NP = T0.places.length, GRID = tall, RL = GRID ? .30 : .60, CW = tall ? .50 : .46;
+    const Y = i => (FAM.n / 2 - i - .5) * .0455;
+    const colX = j => GRID ? X0 - RL / 2 + (j + .5) * RL / NP : X0 - RL / 2 + (COLS[j] + .5) * RL / NLET;
+    S._traceCol = colX; S._traceNP = NP;                         // the drag reads the same geometry the stage draws
     const sc = G.scene(S, 'trace' + nar + (tall ? 'T' : 'W'), K => {
       const T = K.T; K.lab({ w: 1.25, d: .72, top: 'slate', room: .45 });
       const rib = [], card = [], CX = X0 - RL / 2 - .022 - CW / 2;
       for (let i = 0; i < FAM.n; i++) { const y = Y(i);
-        rib.push(A.ribbon(K, { at: [X0, y, .004], len: RL, n: NLET, w: .030 }));
+        rib.push(GRID ? K.screen(RL, .041, { at: [X0, y, .004], px: 1400, lit: false, clear: true })
+          : A.ribbon(K, { at: [X0, y, .004], len: RL, n: NLET, w: .030 }));
         card.push(K.screen(CW, .041, { at: [CX, y, .0024], px: tall ? 1500 : 1200, lit: false, clear: true }));
       }
       const chd = K.screen(CW, tall ? .046 : .040, { at: [CX, Y(0) + (tall ? .047 : .041), .0024], px: 1200, lit: false, clear: true });
-      chd.paint('h' + nar, (x, W2, H) => { x.textBaseline = 'middle'; x.fillStyle = '#8FA0B8'; x.font = '700 ' + H * .50 + 'px ' + A.SANS;
+      chd.paint('h' + nar + tall, (x, W2, H) => { x.textBaseline = 'middle'; x.fillStyle = '#8FA0B8'; x.font = '700 ' + H * .54 + 'px ' + A.SANS;
         x.textAlign = 'left'; x.fillText('age', W2 * .045, H * .5);
-        x.textAlign = 'center'; x.fillStyle = '#8FD6FF'; x.fillText('letter', W2 * .48, H * .5);
-        x.textAlign = 'right'; x.fillStyle = '#8FA0B8'; x.fillText('breath', W2 * .86, H * .5); });
+        x.textAlign = 'center'; x.fillStyle = '#8FD6FF'; x.fillText('letter', W2 * .36, H * .5);
+        x.textAlign = 'right'; x.fillStyle = '#8FA0B8'; x.font = '700 ' + H * .46 + 'px ' + A.SANS; x.fillText('breath, ppm', W2 * .80, H * .5);
+        x.textAlign = 'right'; x.fillText('step?', W2 * .985, H * .5); });
       // the brass frame the student slides along the columns, standing clear of the strands
       const fr = K.group(); const yT = Y(0) + .030, yB = Y(FAM.n - 1) - .030;
       [yT, yB].forEach(q => { K.box([.030, .009, .009], 'brass', { in: fr, at: [0, q, .0045] }); K.cyl(.0055, .013, 'chrome', { in: fr, at: [0, q, .009] }); });
@@ -1916,8 +1923,21 @@
       return s => {
         const p = s.p, n = Math.min(FAM.n, p.people), held = K.veiled && K.veiled(), shown = s.ta > 7, T1 = TP();
         for (let i = 0; i < FAM.n; i++) { const on = i < n;
-          rib[i].paint([on, p.site, held, shown].join(), j => { const c = COLS.indexOf(j); if (c < 0 || c >= T1.places.length) return ['ACGT'[Math.floor(hsh(i * 31 + j, 7, 91) * 4)], null, on ? '#5A6478' : '#3A4454'];
-            const L2 = T1.people[i].letters[c], has = c === 0 ? L2.indexOf('T') >= 0 : L2.indexOf('A') >= 0, ltr = L2[0] === L2[1] ? L2[0] : L2[0] + '/' + L2[1];
+          if (GRID) rib[i].paint([on, p.site, held, shown].join(), (x, W2, H) => { x.clearRect(0, 0, W2, H); x.textBaseline = 'middle'; x.textAlign = 'center';
+            const cw = W2 / NP, dig = T1.people[i].drinksMilk;
+            /* one cell a place: filled where this person carries the letter that place is about, empty where
+               they do not. Eight cells across a phone leave no room for a pair, so the cell carries the one
+               letter that answers the question, and the card beside it spells the pair out for the place
+               the frame is on. The pattern down a column is the picture. */
+            for (let c = 0; c < NP; c++) { const L2 = T1.people[i].letters[c] || '', want = c === 0 ? 'T' : 'A', has = L2.indexOf(want) >= 0;
+              const lit = c === p.site && !held && shown;
+              x.fillStyle = !on ? '#141A22' : lit ? (dig ? '#1B5C40' : '#5A1A24') : has ? '#28445E' : '#171F2A';
+              x.beginPath(); x.roundRect(c * cw + 1.5, 1.5, cw - 3, H - 3, 5); x.fill();
+              if (lit) { x.strokeStyle = dig ? '#2FD27A' : '#FF6A52'; x.lineWidth = 3; x.beginPath(); x.roundRect(c * cw + 2.5, 2.5, cw - 5, H - 5, 5); x.stroke(); }
+              x.fillStyle = !on ? '#39424F' : lit ? '#F2F7FF' : has ? '#9FE0FF' : '#5E6B7E'; x.font = '700 ' + H * .64 + 'px ' + A.MONO;
+              x.fillText(!L2 ? '\u2014' : has ? want : L2[0], c * cw + cw / 2, H * .54); } });
+          else rib[i].paint([on, p.site, held, shown].join(), j => { const c = COLS.indexOf(j); if (c < 0 || c >= T1.places.length) return ['ACGT'[Math.floor(hsh(i * 31 + j, 7, 91) * 4)], null, on ? '#5A6478' : '#3A4454'];
+            const L2 = T1.people[i].letters[c], has = c === 0 ? L2.indexOf('T') >= 0 : L2.indexOf('A') >= 0;
             if (!on) return [L2[0], null, '#3A4454'];
             const lit = c === p.site && !held && shown, dig = T1.people[i].drinksMilk; return [L2[0], lit ? (dig ? '#2FD27A' : '#FF6A52') : '#2A3342', lit ? '#071018' : null, lit && has !== dig ? '#FFE98A' : null]; });
           /* one card a person: how old they are, the letter they carry at this place, what their breath read,
@@ -1928,34 +1948,36 @@
           card[i].paint([ok, shown, held, p.site, p.drink, v.toFixed(0)].join(), (x, W2, H) => { x.clearRect(0, 0, W2, H); x.textBaseline = 'middle';
             x.fillStyle = !ok ? '#141A22' : (shown && !held && !young && !step) ? '#2A1016' : '#131C26'; x.beginPath(); x.roundRect(0, 0, W2, H, 7); x.fill();
             if (ok && shown && !held && !young && !step) { x.strokeStyle = '#FF6A52'; x.lineWidth = 3; x.beginPath(); x.roundRect(1.5, 1.5, W2 - 3, H - 3, 7); x.stroke(); }
-            x.textAlign = 'left'; x.fillStyle = ok ? '#AFC0DC' : '#39424F'; x.font = '700 ' + H * .58 + 'px ' + A.SANS;
-            x.fillText(per.age + (nar ? '' : ' years'), W2 * .045, H * .52);
-            x.textAlign = 'center'; x.fillStyle = !ok ? '#39424F' : young ? '#6E7B90' : has ? '#8FD6FF' : '#7B879B'; x.font = '700 ' + H * .70 + 'px ' + A.MONO;
-            x.fillText(ok ? (pair[0] === pair[1] ? pair[0] : pair) : '\u2014', W2 * .50, H * .52);
-            x.textAlign = 'right'; x.fillStyle = !ok ? '#39424F' : young ? '#6E7B90' : shown && !held ? (v > 20 ? '#FF9A6A' : '#7CF0B0') : '#5E6B7E'; x.font = '700 ' + H * .68 + 'px ' + A.MONO;
-            x.fillText(!ok ? '' : held ? '?' : shown ? v.toFixed(0) : '\u00b7\u00b7\u00b7', W2 * (young ? .66 : say ? .86 : .95), H * .52);
-            if (say) { x.textAlign = 'right'; x.fillStyle = young ? '#8FA0B8' : step ? '#2FD27A' : '#FF6A52'; x.font = '700 ' + H * (young ? .44 : .72) + 'px ' + A.SANS; x.fillText(say, W2 * .985, H * .52); }
+            x.textAlign = 'left'; x.fillStyle = ok ? '#AFC0DC' : '#39424F'; x.font = '700 ' + H * .62 + 'px ' + A.SANS;
+            x.fillText(String(per.age), W2 * .045, H * .52);
+            x.textAlign = 'center'; x.fillStyle = !ok ? '#39424F' : young ? '#6E7B90' : has ? '#8FD6FF' : '#7B879B'; x.font = '700 ' + H * .74 + 'px ' + A.MONO;
+            x.fillText(ok ? (pair[0] === pair[1] ? pair[0] : pair) : '\u2014', W2 * .36, H * .52);
+            /* the breath reading and the verdict stand in columns of their own, so a tick beside 78 ppm
+               cannot be read as "passed the breath test": it says the letter and the breath keep step */
+            x.textAlign = 'right'; x.fillStyle = !ok ? '#39424F' : young ? '#6E7B90' : shown && !held ? (v > 20 ? '#FF9A6A' : '#7CF0B0') : '#5E6B7E'; x.font = '700 ' + H * .72 + 'px ' + A.MONO;
+            x.fillText(!ok ? '' : held ? '?' : shown ? v.toFixed(0) : '\u00b7\u00b7\u00b7', W2 * .78, H * .52);
+            if (say) { x.textAlign = 'right'; x.fillStyle = young ? '#8FA0B8' : step ? '#2FD27A' : '#FF6A52'; x.font = '700 ' + H * (young ? .44 : .76) + 'px ' + A.SANS; x.fillText(say, W2 * .985, H * .52); }
           }); }
         fr.position.x = colX(p.site);
         /* only the place the frame is on and the places that still fit are named; the rest are ticks,
            so nothing on this row is printed smaller than the meters */
         /* names on two lines, odd places under even ones: neighbouring columns are too close to stand side by side */
         mark.paint('m' + p.site + n + held + shown, (x, W2, H) => {
-          COLS.slice(0, T1.places.length).forEach((c, j) => { const u = (c + .5) / NLET * W2, ok = !held && shown && fits(j, p.people, p), me = j === p.site;
+          (GRID ? T1.places.map((_, j) => j) : COLS.slice(0, T1.places.length)).forEach((c, j) => { const u = GRID ? (j + .5) / NP * W2 : (c + .5) / NLET * W2, ok = !held && shown && fits(j, p.people, p), me = j === p.site;
             x.textAlign = 'center'; x.textBaseline = 'middle';
             if (me || (ok && !s._nar)) { x.fillStyle = me ? '#F6C64A' : '#7CF0B0'; x.font = '700 ' + H * .50 + 'px ' + A.SANS; x.fillText(SHORT_PLACE(T1.places[j], j, shown && !held), u, H * (s._nar ? .52 : j % 2 ? .74 : .28)); }
             else { x.fillStyle = ok ? '#7CF0B0' : '#8A97AC'; x.fillRect(u - 2, H * .30, 4, H * .42); } }); });
       };
-    }, { radius: .8, focus: [X0 - RL / 2 - CW * .25, 0, .01], frame: [[X0 - RL / 2 - .030 - CW, Y(FAM.n - 1) - .048, 0], [X0 + RL / 2 + .015, Y(0) + .068, .022]], view: { theta: -1.57, phi: tall ? 1.42 : 1.02 } });
+    }, { radius: .8, focus: [X0 - RL / 2 - CW * .25, 0, .01], frame: [[X0 - RL / 2 - .030 - CW, Y(FAM.n - 1) - .048, 0], [X0 + RL / 2 + (GRID ? .038 : .015), Y(0) + .068, .022]], view: { theta: -1.57, phi: tall ? 1.44 : 1.28 } });
     G.draw(g, S, sc, { bg: '#111822' });
     G.handle(g, S, [colX(p.site), Y(FAM.n - 1) - .030, .014], 'site');
     const nf = fitting(p.people, p), ok = fits(p.site, p.people, p), shown = S.ta > 7;
-    G.labels(g, S, [{ at: [colX(p.site), Y(FAM.n - 1) - .034, .012], text: nar ? 'the place' : 'the place you are reading', side: 'b', key: 7 },
+    G.labels(g, S, [{ at: [colX(p.site), Y(FAM.n - 1) - .034, .012], text: nar ? 'reading here' : 'the place you are reading', side: 'b', key: 7 },
 ]
 );
     const WHERE = (q => /^place /.test(q) ? 'At ' + q : 'At the place ' + q)(PLACE_SAY(p.site));
     const brk = (() => { let c = 0; for (let i = 0; i < Math.min(p.people, FAM.n); i++) { if (AGEOF(i, p) < TESTABLE) continue; if (carries(i, p.site) !== digests(i, p)) c++; } return c; })();
-    K0.header(g, !shown ? Math.min(p.people, FAM.n) + ' of the family drink the milk sugar; their breath is measured three hours later' : ok ? WHERE + ', the letters keep step with every breath meter' + (p.people > FAM.n ? ', in all ' + p.people + ' people tested' : '') : WHERE + ', the letters do not keep step: ' + (brk === 1 ? 'one person breaks it' : brk + ' people break it'),
+    K0.header(g, !shown ? Math.min(p.people, FAM.n) + ' of the family drink the milk sugar; their breath is measured three hours later' : p.drink === 'water' ? (nar ? 'With water nobody’s breath rises' : 'With water nobody’s breath rises, so no place can be told from any other') : ok ? WHERE + ', the letters keep step with every breath meter' + (p.people > FAM.n ? ', in all ' + p.people + ' people tested' : '') : WHERE + ', the letters do not keep step: ' + (brk === 1 ? 'one person breaks it' : brk + ' people break it'),
       (nar ? 'hydrogen, ppm · ' + Math.min(p.people, FAM.n) + ' of ' + p.people + ' drawn · ' + (shown ? nf + ' of ' + FAM.sites + ' places fit' : 'still counting') : 'the meters read hydrogen in the breath, ppm · ' + (p.people > FAM.n ? 'the family of ' + FAM.n + ' is drawn; ' + p.people + ' people were tested' : Math.min(p.people, FAM.n) + ' of the family tested') + ' · ' + (shown ? nf + ' of ' + FAM.sites + ' places still fit' : 'the meters are still counting')) + (p.drink === 'water' ? ' · a check: water, not milk sugar' : ''));
   }
 
@@ -1982,7 +2004,10 @@
         if (S._turn0 == null) S._turn0 = a - p.turn;
         const v = ((Math.round((a - S._turn0) / 15) * 15) % 360 + 360) % 360; if (v !== p.turn) { p.turn = v; setup(S); } } }
     if (p.setup !== 'source' || e.id !== 'velvet') S._turn0 = null;
-    if (p.setup === 'trace' && e.id === 'site') { const RL = S._nar ? .70 : .80, NL = S._nar ? NLET_N : NLET_W, CL = S._nar ? COLS_N : COLS_W, cx = j => (S._nar ? .06 : .02) - RL / 2 + (CL[j] + .5) * RL / NL, v = Math.round(along(S, [cx(0), .26, .014], [cx(7), .26, .014], e) * 7); if (v !== p.site) { p.site = v; setup(S); } }
+    /* the frame is dragged along the very columns the stage drew, read from the geometry the draw stored:
+       this used to carry its own copy of the layout, which had drifted away from it */
+    if (p.setup === 'trace' && e.id === 'site') { const cx = S._traceCol, np = (S._traceNP || 8) - 1; if (!cx) return;
+      const v = Math.round(along(S, [cx(0), .26, .014], [cx(np), .26, .014], e) * np); if (v !== p.site) { p.site = clamp(v, 0, np); setup(S); } }
     if (p.setup === 'neutral' && e.id === 'mark') { const G = window.GL3, g0 = GENL(S._tall); let best = p.mark, d = 1e9;
       for (let i = 0; i <= 400; i++) { const u = i / 400, P = GPOS(u, g0), q = G.at(S, [P.x, P.y, g0.z + .03]); if (!q.ok) continue;
         const r2 = (q.x - e.x) * (q.x - e.x) + (q.y - e.y) * (q.y - e.y); if (r2 < d) { d = r2; best = u; } }
