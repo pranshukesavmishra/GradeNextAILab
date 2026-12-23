@@ -111,6 +111,70 @@ describe("6A-1 The Living Tank — the audit", () => {
   });
 });
 
+describe("6A-1 The Living Tank — every prediction, worked as a student would", () => {
+  type T1 = { p: Record<string, unknown>; ta: number; hours: number; t0h: number; tank: { flux: Record<string, number>; y: ArrayLike<number> }; tr: unknown[]; roomUp: number };
+  type Ask = { options: { v: string }[]; answer: string | ((S: T1) => string); done: (S: T1) => boolean; why: string | ((S: T1) => string) };
+  const def = defs.find((d) => d.id === "g6a-living-tank")! as unknown as { params: Record<string, unknown>; setup: (S: unknown) => void; step: (S: unknown, dt: number) => void; predict: Record<string, Ask> };
+  const M = engine.InsightLab.models["g6a-living-tank"] as unknown as { ledger: (S: T1) => { q: string; inn: number; out: number }[]; flows: (S: T1) => Record<string, { v: number }>; fitOf: (p: Record<string, unknown>) => string };
+  const begin = (o: Record<string, unknown>) => { const S = { p: Object.assign({}, def.params, o), t: 0 } as unknown as T1; def.setup(S); return S; };
+  const say = <T,>(q: T | ((S: T1) => T), S: T1) => (typeof q === "function" ? (q as (S: T1) => T)(S) : q);
+  /** run to the verdict: what the panel would say, and how long it took on screen */
+  const verdict = (S: T1, max: number, fps = 20) => {
+    const A = def.predict[S.p.setup as string];
+    while (!A.done(S) && S.ta < max) def.step(S, 1 / fps);
+    const v = say(A.answer, S);
+    expect(A.options.map((o) => o.v)).toContain(v);
+    return { told: A.done(S), v, why: say(A.why, S), s: S.ta };
+  };
+
+  it("never tells a student that carbon goes one way when the tank has plants", { timeout: 90000 }, () => {
+    for (const fps of [20, 31, 47]) {
+      const r = verdict(begin({ setup: "trace", clock: 24 }), 90, fps);
+      expect(r.told && r.v === "yes" && r.why.includes("Matter cycles")).toBe(true); expect(r.s).toBeLessThan(45);
+    }
+    const bare = verdict(begin({ setup: "trace", clock: 24, plants: 0 }), 60);
+    expect(bare.told).toBe(true); expect(bare.v === "yes" || bare.why.includes("no plants")).toBe(true);
+    const joules = verdict(begin({ setup: "trace", tracer: "energy", clock: 24 }), 60);
+    expect(joules.told && joules.v === "no").toBe(true);
+  });
+
+  it("calls the oxygen dip by its true hour, and says so when it never comes back", { timeout: 60000 }, () => {
+    expect(verdict(begin({ setup: "unplug", clock: 1 }), 40).v).toBe("dawn");
+    const cut = verdict(begin({ setup: "unplug", start: 20, roomT: 31, setT: 26, filter: false, pump: false, heater: false, lamp: false }), 40);
+    expect(cut.v).toBe("fall"); expect(cut.why).toMatch(/fish died/);
+  });
+
+  it("does not blame a missing leader for a school that was already scattered", { timeout: 60000 }, () => {
+    const net = (o: Record<string, unknown>) => { const S = begin(Object.assign({ setup: "shoal" }, o)); for (let i = 0; i < 240; i++) def.step(S, 0.05); S.p.removeTag = true; return verdict(S, 60); };
+    expect(net({}).v).toBe("on"); expect(net({ noise: 4 }).v).toBe("was");
+    expect(verdict(Object.assign(begin({ setup: "shoal", fish: 2, removeTag: true })), 10).told).toBe(false);
+  });
+
+  it("waits for the student to move the boundary, and gives each question one right place", () => {
+    const right: Record<string, string> = { dawn: "whole", ammonia: "filter", level: "whole", food: "fish", warm: "room" };
+    for (const q of Object.keys(right)) {
+      const S = begin({ setup: "boundary", question: q, bound: "fish" }), A = def.predict.boundary; def.step(S, 0.05);
+      expect(A.done(S)).toBe(false); expect(say(A.answer, S)).toBe(right[q]);
+      S.p.bound = "plants"; def.step(S, 0.05); S.p.bound = right[q] === "whole" ? "tank" : right[q]; def.step(S, 0.05);
+      expect(M.fitOf(S.p)).toBe("good"); expect(A.done(S)).toBe(true);
+    }
+  });
+
+  it("weighs ammonia and nitrate as whole molecules, with the nitrogen in them unchanged", () => {
+    const S = begin({ setup: "boundary", bound: "filter" }), L = M.ledger(S), get = (q: string) => L.find((r) => r.q === q)!, f = S.tank.flux;
+    expect((get("ammonia").inn * 14.007) / 17.031).toBeCloseTo(f.r1, 3); expect((get("nitrate").out * 14.007) / 62.004).toBeCloseTo(f.r2, 3);
+    expect(M.flows(S).no3.v).toBeCloseTo(get("nitrate").out, 6);
+  });
+
+  it("lets the room warm hours behind the plug, towards the watts that go in", () => {
+    const S = begin({ setup: "boundary", bound: "room", question: "warm", clock: 1 }); let gap = 0;
+    for (let i = 0; i < 100; i++) { def.step(S, 0.05); const L = M.ledger(S), e = L.find((r) => r.q === "electricity")!.inn, h = L.find((r) => r.q === "heat")!.out; gap = Math.max(gap, Math.abs(e - h)); expect(h).toBeGreaterThan(0); expect(h).toBeLessThan(100); }
+    expect(gap).toBeGreaterThan(3);
+  });
+
+  it("finds a single cell taking in oxygen of its own", () => { const S = begin({ setup: "zoom", level: "cell" }); expect(verdict(S, 1).v).toBe("yes"); });
+});
+
 /* ------------------------------------------------------------------ *
  * 6A-2 The Draining Tank: the apparatus obeys Torricelli, and the lab's claims hold
  * ------------------------------------------------------------------ */

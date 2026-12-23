@@ -508,6 +508,8 @@
   /* ============================================================
      PLOTS
      ============================================================ */
+  /* a graph may show what the prediction asked about only once the run has shown it */
+  const seen = S => !!PREDICT[S.p.setup].done(S);
   function levelPlot(S, g) {
     const K = kit(), p = S.p, t = th(g);
     if (p.setup === 'why') return towerPlot(S, g);
@@ -517,7 +519,7 @@
     const items = [{ c: '#E7EDFB', dot: true, label: 'sensor readings' }];
     if (p.setup === 'leaves') items.push({ c: '#FFD36B', label: 'the model' });
     if (p.setup === 'revise') items.push({ c: '#FFD36B', label: FAMILY[p.fam].name.toLowerCase() });
-    if (p.setup === 'scale') items.push({ c: '#FFD36B', label: '1:' + p.model + ' copy, its times stretched by ' + Math.sqrt(p.model).toFixed(1) });
+    if (p.setup === 'scale') items.push({ c: '#FFD36B', label: '1:' + p.model + ' copy' + (seen(S) ? ', its times stretched by ' + Math.sqrt(p.model).toFixed(1) : ', drawn to the full size’s depth') });
     const Kk = K.plotKey(g, items);
     const P = g.Plot(Object.assign({ xmin: 0, xmax: tEnd, ymin: 0, ymax: 60, pad: { t: Kk.t },
       xlabel: ax.unit === 'min' ? 'time, minutes' : 'time, s', ylabel: 'level on the scale, cm', yfmt: v => v.toFixed(0) }, ax)).frame();
@@ -531,7 +533,7 @@
         else { const pts = []; for (let tt = 0; tt <= tEnd; tt += tEnd / 200) pts.push([tt, (F.pred(tt) + COL.zo) * 100]); P.line(pts, '#FFD36B', 2); }
       }
       if (p.setup === 'scale' && S.mini) {
-        const M = S.mini, s = Math.sqrt(M.s);
+        const M = S.mini, s = seen(S) ? Math.sqrt(M.s) : 1;
         P.line(S.miniData.map(q => [q.t * s, (q.h - M.zo) / M.head0 * (V.head0) * 100 + COL.zo * 100]), '#FFD36B', 2);
       }
       ctx.fillStyle = '#E7EDFB';
@@ -546,10 +548,10 @@
       xticks: [0, 2, 4, 6, 8, 10, 12], xfmt: v => clockOf(v), yfmt: v => v.toFixed(0) }).frame();
     Kk.draw(P);
     P.clip(() => {
-      P.line(m.pts.map(q => [q[0], 100 * q[1] / TOWER_V]), '#9FF0FF', 2, [6, 4]);
+      if (S.ta) P.line(m.pts.map(q => [q[0], 100 * q[1] / TOWER_V]), '#9FF0FF', 2, [6, 4]); else P.tag(6, 50, 'the model’s answer waits for yours', g.theme['text-3'], 'center');
       P.line(tw.hist.map(q => [q[0], 100 * q[1] / TOWER_V]), '#FFD27A', 2.5);
       P.vline(tw.t, g.alpha(g.theme['text-2'], .5), [2, 3]);
-      if (m.dry != null) P.dot(m.dry, 0, 4, '#9FF0FF');
+      if (S.ta && m.dry != null) P.dot(m.dry, 0, 4, '#9FF0FF');
       if (tw.dry != null) P.dot(tw.dry, 0, 5, '#FFD27A', g.alpha('#FFFFFF', .9));
     });
   }
@@ -592,6 +594,7 @@
       const Kk = K.plotKey(g, [{ c: '#FFD36B', dot: true, label: 'measured on each copy' }, { c: '#9FCBFF', label: 'if time shrank like the square root of size', dash: [6, 4] }]);
       const P = g.Plot({ xmin: -1.4, xmax: 0, ymin: 0, ymax: 2.2, pad: { t: Kk.t }, xlabel: 'height of the column, m', ylabel: 'time to half, s',
         xticks: [-1, -0.5, 0], yticks: [0, 1, 2], xfmt: v => (Math.pow(10, v)).toFixed(v < -0.9 ? 2 : 1), yfmt: v => Math.pow(10, v).toFixed(0) }).frame();
+      if (!seen(S)) { P.tag(-0.7, 1.1, 'fills in when both columns are half empty', t['text-3'], 'center'); return; }
       Kk.draw(P);
       const full = SL.pts[0];
       P.clip(() => {
@@ -629,6 +632,7 @@
     const Kk = K.plotKey(g, [{ c: '#E7EDFB', dot: true, label: 'the column, measured' }, { c: '#FFD36B', label: FAMILY[p.fam].name.toLowerCase() + ', fitted' }]);
     const P = g.Plot({ xmin: -1.4, xmax: -0.2, ymin: 1, ymax: 2.6, pad: { t: Kk.t }, xlabel: 'starting depth, m', ylabel: 'time to empty, s',
       xticks: [-1.3, -1, -0.7, -0.3], yticks: [1, 1.5, 2, 2.5], xfmt: v => Math.pow(10, v).toFixed(2), yfmt: v => Math.pow(10, v).toFixed(0) }).frame();
+    if (!seen(S)) { P.tag(-0.8, 1.8, 'fills in when you have tried the models', t['text-3'], 'center'); return; }
     Kk.draw(P);
     P.clip(() => {
       if (F) {
