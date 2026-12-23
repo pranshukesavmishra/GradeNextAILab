@@ -1,4 +1,5 @@
 {
+  "6A-2": { "id": "g6a-draining-tank", "file": "sims-g6a-2.js" },
   "6F-1": { "id": "g6f-energy-balance", "file": "sims-g6f-1.js", "also": ["art-g6f.js"] },
   "6F-3": { "id": "g6f-living-systems", "file": "sims-g6f-3.js" },
   "6F-4": { "id": "g6f-mitigation", "file": "sims-g6f-4.js" }
