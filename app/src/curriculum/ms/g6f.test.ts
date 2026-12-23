@@ -211,6 +211,15 @@ describe("6F-2 — every prediction answered from its settings, at both ends of 
     expect(ans("keeling")).toBe("plants");
   });
 
+  it("draws the trend at its true slope and on the paper, for every record, window and stretch", () => {
+    for (const [series, y0] of [["temp", 1880], ["co2", 1959], ["ice", 1979], ["sea", 1900]] as [string, number][]) for (const zoom of [1, 1.5, 2, 4, 8]) for (const [a, b] of [[y0, 2024], [1998, 2008], [1985, 2024], [2020, 2024]]) {
+      const p = { series, zoom, a, b }, g = D.rulerSeg(p), c = D.chart(p);
+      expect(g).not.toBeNull();
+      expect((g.vb - g.va) / (g.b - g.a) / c.f.b).toBeCloseTo(1, 6);
+      [g.va, g.vb].forEach((v: number) => { expect(v).toBeGreaterThanOrEqual(g.ax[0] - 1e-6); expect(v).toBeLessThanOrEqual(g.ax[1] + 1e-6); });
+    }
+  });
+
   it("keeps the melting tank inside nature at both ends of every slider: no lost ice, no boiling, no frozen sea", () => {
     for (const mice of [200, 1200]) for (const lamp of [0, 250]) for (const dist of [0.08, 0.24]) for (const T0 of [1, 25]) {
       const o = { mice, lamp, dist, T0, salt: 35 }, K = D.tankStart(o) as { ice: number; T: number; t: number };

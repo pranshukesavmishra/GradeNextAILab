@@ -171,7 +171,7 @@
   A3.ask = {
     bar: S => { const R = window.__R; return R && R.S === S && R.ask && R.ask.P ? R.ask : null; },
     state: S => { const b = A3.ask.bar(S); return b ? b.state : 'off'; },
-    held: S => A3.ask.state(S) === 'ask',
+    held: S => A3.ask.state(S) === 'ask' || !!(window.__R && window.__R.S === S && window.__R.wtHeld),      // a guided step's question holds the lab too
     done: S => { const n = S._ans; return !!(n && n.done && n.bar === A3.ask.bar(S)); },
     predict: ASK => { const P = {}; Object.keys(ASK).forEach(k => { const A = ASK[k]; P[k] = { ask: S => val(A.q, S), options: S => val(A.o, S).map(o => ({ v: o[0], label: o[1] })), answer: S => val(A.answer, S), about: S => String(A.about ? val(A.about, S) : ''), now: () => { const S = window.__R.S; return 'Now test it: ' + val(A.task, S) + '.'; }, why: S => val(A.why, S), done: S => A3.ask.follow(S, A) }; }); return P; },
     follow: (S, A) => { const bar = A3.ask.bar(S); if (!S._ans || S._ans.bar !== bar) S._ans = { bar, m: {} }; const N = S._ans; if (!N.done) { const r = A.see(S, N.m); if (r === true) { N.done = 1; if (A.reward) A.reward(S); } else N.got = r || ''; } return !!N.done; },
@@ -179,7 +179,7 @@
     /* a value counts once it has been held still for a moment, not while a ring is being dragged past it */
     still: (S, m, v) => { if (m.lv !== v || S.ta < m.lt) { m.lv = v; m.lt = S.ta; } return S.ta - m.lt > .6; },
     stage: (S, g, ASK, drawIt) => {
-      const K0 = window.KITMS, G = window.GL3, h0 = K0.header, s0 = G.scene, l0 = G.labels, st = A3.ask.state(S), hold = st === 'ask', test = st === 'run', nar = g.w < 560, A = ASK[S.p.setup], pill = document.querySelector('.stage-hint'); VEIL = hold; if (pill) pill.style.display = nar ? 'none' : '';
+      const K0 = window.KITMS, G = window.GL3, h0 = K0.header, s0 = G.scene, l0 = G.labels, st = A3.ask.state(S), hold = A3.ask.held(S), test = st === 'run', nar = g.w < 560, A = ASK[S.p.setup], pill = document.querySelector('.stage-hint'); VEIL = hold; if (pill) pill.style.display = nar ? 'none' : '';
       /* a second line that would be cut with “…” drops its last parts instead */
       K0.header = (g1, t, sub) => { const q = String(sub || '').split(' · ');
         while (q.length > 1 && q.join(' · ').length > g1.w / 7.6) q.pop(); return h0(g1, t, q.join(' · ')); }; const h1 = K0.header;
@@ -189,7 +189,7 @@
       try { drawIt(); } finally { K0.header = h0; G.scene = s0; G.labels = l0; }
     },
     /* the page around the stage says nothing either */
-    late: S => ['ask', 'run'].includes(A3.ask.state(S)),
+    late: S => A3.ask.held(S) || A3.ask.state(S) === 'run',
     /* a readout marked `later` tells the end of the story: it waits for the student's test */
     hush: (S, list) => A3.ask.held(S) ? list.map(r => ({ label: r.label, value: '?' })) : A3.ask.late(S) ? list.map(r => r.later ? { label: r.label, value: '—', hint: 'after your test' } : r) : list,
     plot: (S, g, draw, end) => { const h = A3.ask.held(S); if (!h && !(end && A3.ask.late(S))) return draw(); const c = g.ctx; c.save(); c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = 'rgba(150,170,210,.25)'; c.font = '700 64px ' + SANS; c.fillText('?', g.w / 2, g.h / 2 - 18); c.fillStyle = '#A9B6D3'; c.font = '500 13px ' + SANS; c.fillText(h ? 'Predict first. The graph appears with your answer.' : 'This graph shows the whole answer. It appears when your test is done.', g.w / 2, g.h / 2 + 32, g.w - 20); c.restore(); }
