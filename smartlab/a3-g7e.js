@@ -39,6 +39,11 @@
     float glint(vec3 id, vec3 c){ vec3 r = h3(id + 5.0) - 0.5; return 0.90 + 0.20 * step(0.0, dot(c, r)) * h1(id + 2.0) + 0.06 * h1(id); }
     float bed(float z, float s){ return h1(vec3(floor(z), s, 3.0)); }`;
   const ROCKS = {
+    /* loose, wet and unsorted within their own size: what is poured from a cup */
+    looseSand: `vec3 id, c; vec4 v = vor(p * 13.0, id, c); float k = h1(id); vec3 q = mix(vec3(0.86, 0.74, 0.52), vec3(0.74, 0.60, 0.40), h1(id + 3.0)); q = mix(q, vec3(0.93, 0.92, 0.88), step(0.76, k)); q = mix(q, vec3(0.30, 0.25, 0.22), step(k, 0.06)); q *= mix(0.45, 1.0, smoothstep(0.0, 0.26, v.z)); return vec4(q, 0.2 + 0.7 * smoothstep(0.6, 0.1, v.x));`,
+    looseGravel: `vec3 id, c; vec4 v = vor(p * 1.45, id, c); float k = h1(id + 7.0); vec3 A = vec3(0.60, 0.36, 0.28), B = vec3(0.86, 0.83, 0.77), C = vec3(0.46, 0.49, 0.52), D = vec3(0.68, 0.58, 0.43); vec3 q = k < 0.25 ? A : k < 0.5 ? B : k < 0.75 ? C : D; q *= (0.80 + 0.30 * fb(p * 5.0)) * mix(0.16, 1.0, smoothstep(0.0, 0.20, v.z)); return vec4(q, smoothstep(0.62, 0.1, v.x));`,
+    looseMud: `float n = fb(p * 1.6), f = vn(p * 30.0); return vec4(vec3(0.42, 0.40, 0.38) * (0.84 + 0.24 * n + 0.08 * f), 0.5 + 0.10 * n);`,
+    looseShells: `vec3 id, c; vec4 v = vor(p * 1.7, id, c); vec3 t = turn(c, h3(id + 4.0)); float r = length(t.xy), k = h1(id + 9.0); vec3 q = mix(vec3(0.95, 0.91, 0.83), vec3(0.88, 0.72, 0.62), k) * (0.86 + 0.16 * sin(atan(t.y, t.x + 0.3) * 24.0)); q *= mix(0.30, 1.0, smoothstep(0.0, 0.16, v.z)) * (0.8 + 0.3 * h1(id)); vec3 j, e; vec4 w = vor(p * 11.0, j, e); q = mix(q, vec3(0.90, 0.85, 0.75) * mix(0.6, 1.0, smoothstep(0.0, 0.2, w.z)), step(0.62, h1(id + 2.0))); return vec4(q, 0.2 + 0.7 * smoothstep(0.55, 0.1, v.x));`,
     /* coarse: every crystal several millimetres: grey glassy quartz, pink and white feldspar, black mica */
     granite: `vec3 id, c; vec4 v = vor(p * 2.3 + 0.35 * vn(p * 5.0), id, c); float k = h1(id + 1.0), g = glint(id, c), n = fb(p * 9.0); vec3 q;
       if (k < 0.30) q = vec3(0.50, 0.50, 0.51) * (0.80 + 0.34 * n); else if (k < 0.62) q = vec3(0.82, 0.60, 0.50) * (0.86 + 0.2 * n); else if (k < 0.87) q = vec3(0.90, 0.87, 0.81) * (0.88 + 0.16 * n); else { q = vec3(0.10, 0.09, 0.09) * (0.8 + 0.9 * vn(c * 14.0)); }
@@ -87,7 +92,7 @@
     ore: `vec3 id, c; vec4 v = vor(p * 2.4, id, c); float n = fb(p * 7.0), m = fb(p * 1.2 + 4.0); vec3 q = vec3(0.42, 0.41, 0.40) * (0.8 + 0.4 * n) * (0.85 + 0.3 * h1(id)); float s = smoothstep(0.50, 0.56, m + 0.22 * (h1(id) - 0.5)); q = mix(q, mix(vec3(0.80, 0.68, 0.38), vec3(0.52, 0.42, 0.50), step(0.80, h1(id + 3.0))) * (0.72 + 0.5 * h1(id + 6.0)), s); float qz = smoothstep(0.03, 0.0, abs(fb(p * 0.9 + 12.0) - 0.5)); q = mix(q, vec3(0.90, 0.89, 0.86), qz * (1.0 - s)); return vec4(q, 0.5 + 0.3 * h1(id + 8.0) * s + 0.12 * n);`,
     coal: `float w = p.z + 0.04 * vn(p * 1.5), b = step(0.45, vn(vec3(w * 7.0, 2.0, 5.0))); vec3 id, c; vec4 v = vor(p * vec3(1.6, 1.6, 4.0), id, c); vec3 q = mix(vec3(0.085, 0.085, 0.09), vec3(0.035, 0.035, 0.04), b) * (0.8 + 0.5 * h1(id)); return vec4(q, 0.4 + 0.5 * h1(id + 8.0) * (0.4 + 0.6 * b));`
   };
-  const LOOK = {                                                   // the surface: how it takes the light; bump = depth of the relief in cm
+  const LOOK = { looseSand: { rough: 0.95, bump: 0.06 }, looseGravel: { rough: 0.6, bump: 0.30 }, looseMud: { rough: 0.7, bump: 0.03 }, looseShells: { rough: 0.6, bump: 0.16 },                                                   // the surface: how it takes the light; bump = depth of the relief in cm
     granite: { rough: 0.62, bump: 0.10 }, gabbro: { rough: 0.55, bump: 0.10 }, basalt: { rough: 0.88, bump: 0.09 }, obsidian: { rough: 0.07, bump: 0.10, coat: 1 }, pumice: { rough: 0.95, bump: 0.22 }, porphyry: { rough: 0.78, bump: 0.07 },
     sandstone: { rough: 0.95, bump: 0.05 }, conglomerate: { rough: 0.80, bump: 0.30 }, shale: { rough: 0.85, bump: 0.10 }, limestone: { rough: 0.82, bump: 0.10 }, chalk: { rough: 1, bump: 0.05 },
     slate: { rough: 0.50, bump: 0.07 }, schist: { rough: 0.30, bump: 0.12, metal: 0.18 }, gneiss: { rough: 0.55, bump: 0.08 }, marble: { rough: 0.38, bump: 0.06, coat: 0.25 }, quartzite: { rough: 0.32, bump: 0.05, coat: 0.3 }, peridotite: { rough: 0.40, bump: 0.10 }, ore: { rough: 0.34, bump: 0.10, metal: 0.35 }, coal: { rough: 0.22, bump: 0.12, coat: 0.6 }
@@ -147,7 +152,7 @@
     const U = {}; Object.keys(o.u || {}).forEach(k => { U[k] = { value: o.u[k] }; }); const bake = R => {
       const t = rt || new T.WebGLRenderTarget(pw, ph, { generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter, magFilter: T.LinearFilter, depthBuffer: false }); t.texture.anisotropy = 8;
       const decl = Object.keys(U).map(k => { const v = U[k].value; return 'uniform ' + (Array.isArray(v) ? (v[0].isVector4 ? 'vec4 ' : 'float ') + k + '[' + v.length + ']' : (v.isTexture ? 'sampler2D ' : typeof v === 'number' ? 'float ' : v.isVector4 ? 'vec4 ' : v.isVector3 ? 'vec3 ' : 'vec2 ') + k) + ';'; }).join('\n');
-      const bm = new T.ShaderMaterial({ depthTest: false, depthWrite: false, toneMapped: false, uniforms: U, vertexShader: 'varying vec2 q; void main(){ q = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader: `precision highp float; varying vec2 q; ${COMMON} ${decl} ${o.fn || ''} vec4 rock(vec3 p){ ${o.glsl || ROCKS[type]} } void main(){ vec4 c = rock(vec3((q.x - 0.5) * ${(w * o.scale).toFixed(4)}, ${(o.depth || 0).toFixed(3)}, (q.y - 0.5) * ${(h * o.scale).toFixed(4)}) + vec3(${(o.seed * 3.7).toFixed(2)}, 0.0, ${(o.layer || 0).toFixed(3)})); gl_FragColor = clamp(c, 0.0, 1.0); }` });
+      const bm = new T.ShaderMaterial({ depthTest: false, depthWrite: false, toneMapped: false, uniforms: U, vertexShader: 'varying vec2 q; void main(){ q = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader: `precision highp float; varying vec2 q; ${COMMON} ${decl} ${o.fn || ''} vec4 rock(vec3 p){ ${o.glsl || ROCKS[type]} } void main(){ vec4 c = rock(${o.cyl ? `vec3(cos(q.x * 6.28319), sin(q.x * 6.28319), 0.0) * ${(o.cyl * o.scale).toFixed(3)} + vec3(0.0, 0.0, (q.y - 0.5) * ${(h * o.scale).toFixed(4)})` : o.disc ? `vec3((q - 0.5) * ${(w * o.scale).toFixed(4)}, 0.0)` : `vec3((q.x - 0.5) * ${(w * o.scale).toFixed(4)}, ${(o.depth || 0).toFixed(3)}, (q.y - 0.5) * ${(h * o.scale).toFixed(4)})`} + vec3(${(o.seed * 3.7).toFixed(2)}, 0.0, ${(o.layer || 0).toFixed(3)})); gl_FragColor = clamp(c, 0.0, 1.0); }` });
       const sc = new T.Scene(), qm = new T.Mesh(new T.PlaneGeometry(2, 2), bm); qm.frustumCulled = false; sc.add(qm); const was = R.getRenderTarget(), tm = R.toneMapping, sh = R.shadowMap.autoUpdate; R.toneMapping = T.NoToneMapping; R.shadowMap.autoUpdate = false; R.setRenderTarget(t); R.render(sc, new T.Camera()); R.setRenderTarget(was); R.toneMapping = tm; R.shadowMap.autoUpdate = sh; bm.dispose(); qm.geometry.dispose();
       if (!rt) { rt = t; m.map = t.texture; K.sc.trash.push(t); } };
     q.u = U; q.stale = true; q.repaint = () => { q.stale = true; }; q.onBeforeRender = R => { if (q.stale) { q.stale = false; bake(R); } }; return q;
@@ -172,6 +177,8 @@
       const c = Math.cos(ang * Math.PI), s = Math.sin(ang * Math.PI), j0 = Math.max(0, Math.floor(cy - reach)), j1 = Math.min(n - 1, Math.ceil(cy + reach)), i0 = Math.max(0, Math.floor(cx - reach)), i1 = Math.min(n - 1, Math.ceil(cx + reach)), A = Math.round(((ang % 1) + 1) % 1 * 255), H = Math.round(h * 255); let hit = false;
       for (let j = j0; j <= j1; j++) { const dy = (j - cy) * px; for (let i = i0, q = j * n + i0; i <= i1; i++, q++) { const dx = (i - cx) * px, u = Math.abs(dx * c + dy * s) / ax, v = Math.abs(dy * c - dx * s) / by; const m = u > v ? u : v, d = R0 + (sq > 0 ? sq * Math.max(m, (u + v) * 0.76) + (1 - sq) * Math.sqrt(u * u + v * v) : Math.sqrt(u * u + v * v)); if (d < D[q] && (cap == null || d < cap)) { D[q] = d; const k = q * 4; I[k] = A; I[k + 1] = kind; I[k + 2] = H; I[k + 3] = 255; hit = true; } } }
       if (hit) { P.count++; P.dirty = true; } return hit; };
+    /* the growth distance by which a share f of the disc has been reached */
+    P.reach = f => { const a = []; for (let j = 0; j < n; j += 3) for (let i = 0; i < n; i += 3) { const u = i / n - 0.5, v = j / n - 0.5; if (u * u + v * v < 0.25) a.push(D[j * n + i]); } a.sort((x, y) => x - y); return a[Math.min(a.length - 1, Math.max(0, Math.round(f * a.length)))]; };
     return P.clear();
   };
   /* kinds: 0 quartz, 1 pink feldspar, 2 white feldspar (twinned), 3 black mica, 4 pyroxene, 5 olivine, 6 calcite, 7 clay flake,
@@ -180,9 +187,9 @@
   /* the disc itself: P = a pattern; .set({ R, light, turn, hot, gap, glue, fade }) */
   A3.windowMat = (K, P) => {
     const T = K.T, tD = new T.DataTexture(P.D, P.n, P.n, T.RedFormat, T.FloatType), tI = new T.DataTexture(P.I, P.n, P.n, T.RGBAFormat, T.UnsignedByteType); [tD, tI].forEach(t => { t.minFilter = t.magFilter = T.NearestFilter; t.needsUpdate = true; K.sc.trash.push(t); });
-    const U = { tD: { value: tD }, tI: { value: tI }, N: { value: P.n }, W: { value: P.W }, R: { value: 0 }, light: { value: 1 }, turn: { value: 0 }, hot: { value: 20 }, gap: { value: 0 }, glue: { value: 0 }, fine: { value: 0 }, fz: { value: 0 }, zoom: { value: 1 } };
+    const U = { tD: { value: tD }, tI: { value: tI }, N: { value: P.n }, W: { value: P.W }, R: { value: 0 }, light: { value: 1 }, turn: { value: 0 }, hot: { value: 20 }, Rb: { value: 0 }, gap: { value: 0 }, glue: { value: 0 }, fine: { value: 0 }, fz: { value: 0 }, zoom: { value: 1 } };
     const m = new T.ShaderMaterial({ uniforms: U, toneMapped: false, side: T.DoubleSide, vertexShader: 'varying vec2 q; void main(){ q = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-      fragmentShader: `precision highp float; precision highp sampler2D; varying vec2 q; uniform sampler2D tD, tI; uniform float N, W, R, light, turn, hot, gap, glue, fine, fz, zoom;
+      fragmentShader: `precision highp float; precision highp sampler2D; varying vec2 q; uniform sampler2D tD, tI; uniform float N, W, R, Rb, light, turn, hot, gap, glue, fine, fz, zoom;
         float h1(vec2 p){ vec3 a = fract(vec3(p.xyx) * 0.1031); a += dot(a, a.yzx + 33.33); return fract((a.x + a.y) * a.z); }
         float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h1(i), h1(i + vec2(1, 0)), f.x), mix(h1(i + vec2(0, 1)), h1(i + vec2(1, 1)), f.x), f.y); }
         /* what the eye sees between crossed polarisers: a crystal slows one half of the light by G nanometres; the colours that cancel are missing */
@@ -198,7 +205,7 @@
         vec3 one(vec2 p){ vec2 t = (floor(p * N) + 0.5) / N, x = (p - 0.5) * W; float d = texture2D(tD, t).r; vec4 i = texture2D(tI, t); float k = floor(i.g * 255.0 + 0.5), e = 1.0 / N; vec3 c;
           float edge = 0.0; { vec4 a = texture2D(tI, t + vec2(e, 0.0)), b = texture2D(tI, t + vec2(0.0, e)); edge = step(0.002, abs(a.b - i.b) + abs(a.r - i.r) + abs(b.b - i.b) + abs(b.r - i.r)); }
           if (d <= R && i.a > 0.0) {                                 // solid
-            bool gl = d > 0.0 && gap > 0.5; if (gl) k = glue; float h = gl ? fract(i.b * 7.0 + 0.3) : i.b;
+            bool gl = d > Rb && gap > 0.5; if (gl) k = glue; float h = gl ? fract(i.b * 7.0 + 0.3) : i.b;
             vec3 a = day(k, h, x, i.r) * (1.0 - 0.38 * edge) * (0.94 + 0.10 * vn(x * 70.0 / W + h * 30.0)), b = lit(k, h, gl ? i.r + 0.0 : i.r, x) * (1.0 - 0.30 * edge); if (gl) { a = mix(a, vec3(1.0), glue > 8.5 ? 0.0 : 0.35); }
             c = mix(a, b, light);
             float rim = smoothstep(0.02, 0.0, (R - d) / W); if (gap < 0.5) c += rim * light * 0.25 * c; }
@@ -264,4 +271,8 @@
   };
   /* a crucible of melt: the ladle both batches were poured from */
   A3.crucible = (K, o) => { const g = K.group(o); K.lathe([[0, 0], [0.020, 0], [0.024, 0.004], [0.031, 0.045], [0.032, 0.050], [0.0275, 0.050], [0.0215, 0.008], [0, 0.006]], 'castIron', { in: g, m: { color: '#4A4642', metalness: 0.1, roughness: 0.9 } }); const p = K.cyl(0.0265, 0.001, 'glow', { in: g, at: [0, 0, 0.039], cast: false, m: { color: '#FF8A2E' } }); const l = K.lamp('#FF7A2E', 0.01, { in: g, at: [0, 0, 0.075], range: 0.4 }); K.contact(0.045, { in: g }); g.heat = (c, k) => { p.material.color.set(c); l.intensity = 0.01 * k; }; return g; };
+
+  /* a drum of rock or sediment, r across, h tall, standing on z = 0 of its group: its side and both ends carry one solid pattern */
+  A3.drum = (K, type, r, h, o) => { o = o || {}; const T = K.T, g = K.group(o), sg = new T.CylinderGeometry(r, r, h, 72, 1, true).rotateX(Math.PI / 2).translate(0, 0, h / 2), c = TAU * r; { const uv = sg.attributes.uv, P = sg.attributes.position; for (let i = 0; i < uv.count; i++) { uv.setX(i, i % 73 / 72); } void P; }
+    g.side = A3.slab(K, type, c, h, { in: g, geo: sg, cyl: r, res: 1024, seed: o.seed, layer: o.layer, m: Object.assign({ side: T.FrontSide }, o.m) }); g.top = A3.slab(K, type, 2 * r, 2 * r, { in: g, geo: new T.CircleGeometry(r, 72).translate(0, 0, h), disc: 1, res: 384, seed: o.seed, layer: (o.layer || 0) + h * 50, m: o.m }); g.low = A3.slab(K, type, 2 * r, 2 * r, { in: g, geo: new T.CircleGeometry(r, 72).rotateX(Math.PI), disc: 1, res: 256, seed: o.seed, layer: (o.layer || 0) - h * 50, m: o.m }); g.parts = [g.side, g.top, g.low]; return g; };
 })();
