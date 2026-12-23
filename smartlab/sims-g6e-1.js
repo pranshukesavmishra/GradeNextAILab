@@ -727,14 +727,14 @@
 
   /* ---------------- two hills and their graphs ----------------
      1 unit = 1 m for the tubes: a month with 100 mm of rain stands 100 mm deep. The hills on the terrace are small models. */
-  const HL = { x: [-0.98, 0.98], w: 1.66, step: 0.136, tw: 0.98, top: 1.02, face: 0.20, d: 0.95 };
+  const HL = { x: [-1.06, 1.06], w: 1.66, step: 0.136, tw: 0.98, top: 1.02, face: 0.20, d: 0.95 };
   const TUX = (b, m) => HL.x[b] + (m - 5.5) * HL.step, TZ = t => 0.10 + (clamp(t, -40, 40) + 40) / 80 * 0.76;
   function drawHills(S, g) {
     const p = S.p, G = window.GL3, K0 = kit(), A = A3(), nar = g.w < 640, H = [hillOf(p, 0), hillOf(p, 1)];
     const sc = G.scene(S, 'hills', K => {
       const T = K.T; K.sky({ elevation: 40, azimuth: 205, clouds: .45, haze: .7, r: 40 });
       K.terrain(16, 6, 120, 60, (u, v) => 0, (u, v) => { const X = u * 26, Y = v * 10, n = A.fbm(u * 90, v * 40, 3, 5), k = .84 + .24 * n + 0 * (X + Y); return A.css([206, 202, 192].map(t => t * k)); }, { at: [0, -1.4, -.002], cast: false });
-      K.box([4.1, 1.10, HL.tw - HL.face], 'plaster', { at: [0, .78, (HL.tw - HL.face) / 2], bevel: .012, m: { color: '#EDE7DA' } }); K.box([4.16, 1.16, .03], 'stone', { at: [0, .78, HL.tw - HL.face], bevel: .008 });
+      K.box([4.3, 1.10, HL.tw - HL.face], 'plaster', { at: [0, .78, (HL.tw - HL.face) / 2], bevel: .012, m: { color: '#EDE7DA' } }); K.box([4.36, 1.16, .03], 'stone', { at: [0, .78, HL.tw - HL.face], bevel: .008 });
       D3().backdrop; const far = K.terrain(30, 9, 90, 24, (u, v) => .9 * A.fbm(u * 9, v * 3, 4, 4) * v * 1.6, (u, v, z, s) => A.css(D3().mix3([126, 150, 120], [150, 176, 196], v)), { at: [0, 6.6, -.3], cast: false }); void far;
       const tubes = [], fill = [], ther = K.swarm(24, new T.CylinderGeometry(.0085, .0085, 1, 10).rotateX(PI / 2).translate(0, 0, .5), 'gloss', { m: { color: '#D8262C', roughness: .25, emissive: '#7A0D10', emissiveIntensity: .35 } }), glassT = K.swarm(24, new T.CylinderGeometry(.013, .013, .82, 10, 1, true).rotateX(PI / 2).translate(0, 0, .41), 'glass', { m: { opacity: .20 }, order: 4 }), bulb = K.swarm(24, .017, 'gloss', { m: { color: '#D8262C', roughness: .2 } }), knot = K.swarm(24, .014, 'gloss', { m: { color: '#D8262C', roughness: .25 } }), thr = K.swarm(22, new T.CylinderGeometry(.005, .005, 1, 8).rotateX(PI / 2).translate(0, 0, .5), 'gloss', { m: { color: '#D8262C', roughness: .4 } });
       for (let b = 0; b < 2; b++) for (let m = 0; m < 12; m++) { const t = A.rainTube(K, .046, .90, { at: [TUX(b, m), -.02, 0] }); tubes.push(t); fill.push(-1); glassT.at(b * 12 + m, TUX(b, m), .125, .06); bulb.at(b * 12 + m, TUX(b, m), .125, .07); } glassT.done(); bulb.done();
@@ -763,11 +763,11 @@
         }); first || (window.__FX && window.__FX.pin) ? JB.all() : JB.run(4); first = 0;
         knob.forEach((k, b) => { k.position.x = TUX(b, clamp(s.mf, 0, 12) - .5); }); const m = Math.min(11, Math.floor(s.mf)); [0, 1].forEach(b => pin.at(b, TUX(b, m), -.245, .040)); pin.done();
       };
-    }, { focus: [0, .4, .6], radius: 2.5, light: [-.55, -.85, .95], env: .7, key: 2.3, frame: [[-1.98, -.40, 0], [1.98, .5, 1.86]], view: { theta: -PI / 2 + .01, phi: .15 } });
+    }, { focus: [0, .4, .6], radius: 2.5, light: [-.55, -.85, .95], env: .7, key: 2.3, frame: [[-2.08, -.40, 0], [2.08, .5, 1.86]], view: { theta: -PI / 2 + .01, phi: .15 } });
     G.draw(g, S, sc, {}); const m = Math.min(11, Math.floor(S.mf)), d = dayOf(S.mf), xk = TUX(0, clamp(S.mf, 0, 12) - .5), xk2 = TUX(1, clamp(S.mf, 0, 12) - .5), held = A.held(S);
     G.handle(g, S, [xk, -.34, .05], 'month0'); G.handle(g, S, [xk2, -.34, .05], 'month1'); const nm = b => p.names ? H[b].name || 'Hill ' + 'AB'[b] : 'Hill ' + 'AB'[b], gs = v => v > .66 ? 'green' : v > .33 ? 'fading' : 'brown';
     const st = b => { const y = H[b].y; return y.snow[d] > 6 ? 'under snow' : gs(y.green[d]) + ', soil ' + f0(y.wet[d] * 100) + ' % full of water'; };
-    G.labels(g, S, [0, 1].map(b => ({ at: [HL.x[b] + (b ? .25 : -.25), .8, HL.tw + .80], text: nm(b) + (held ? '' : ': ' + st(b).split(',')[0]), sub: held || nar ? null : f0(H[b].total) + ' mm a year' + (st(b).split(', ')[1] ? ' · ' + st(b).split(', ')[1] : ''), side: 't', colour: b ? '#FFC9A8' : '#B8DCFF' })).concat([{ at: [xk, -.34, .05], r: 12, text: MON[m], side: 'b', colour: '#FFE2A0' }, nar ? null : { at: [xk2, -.34, .05], r: 12, text: MON[m], side: 'b', colour: '#FFE2A0' }, nar ? null : { at: [0, -.13, .28], text: 'boots, 30 cm tall', side: 't' }]));
+    G.labels(g, S, [0, 1].map(b => ({ at: [HL.x[b], .8, HL.tw + .70], text: nm(b) + (held ? '' : ': ' + st(b).split(',')[0]), sub: held || nar ? null : f0(H[b].total) + ' mm a year' + (st(b).split(', ')[1] ? ' · ' + st(b).split(', ')[1] : ''), side: 't', colour: b ? '#FFC9A8' : '#B8DCFF' })).concat([{ at: [xk, -.34, .05], r: 12, text: MON[m], side: 'b', colour: '#FFE2A0' }, nar ? null : { at: [xk2, -.34, .05], r: 12, text: MON[m], side: 'b', colour: '#FFE2A0' }, nar ? null : { at: [0, -.13, .28], text: 'boots, 30 cm tall', side: 't' }]));
     const a = H[0].y.green[d], b = H[1].y.green[d], hi = H.map(h => h.P.indexOf(Math.max(...h.P)));
     K0.header(g, held ? 'Two hills, each with its year of rain and warmth' : S.mf < .4 ? 'January: each tube holds one month of rain, at its true depth' : MON[m] + ': ' + (Math.abs(a - b) < .12 ? 'the two hills are about equally ' + gs((a + b) / 2) : nm(a > b ? 0 : 1) + ' is ' + (gs(Math.max(a, b)) === gs(Math.min(a, b)) ? 'greener' : gs(Math.max(a, b)) + ', ' + nm(a > b ? 1 : 0) + ' is ' + gs(Math.min(a, b)))), 'the rain is true size, the hills are small models · red thread: average temperature · soil ' + f0(p.depth) + ' cm deep'); void hi;
   }
@@ -893,7 +893,7 @@
     const p = S.p, K = kit();
     if (p.setup === 'weathervsclimate') {
       const H = {}, k0 = S.stage === 'pour' ? Math.floor(S.k) : p.n; let mx = 1; S.pile.balls.slice(0, k0).forEach(b => { const k = Math.round((b.T + p.warm) / 2) * 2; H[k] = (H[k] || 0) + 1; mx = Math.max(mx, H[k]); }); const Kk = K.plotKey(g, [{ c: '#7CC8FF', label: 'January days in ' + nameOf(p.town) }, { c: '#E0218A', label: 'freak days' }]);
-      const P = g.Plot({ xmin: -45, xmax: 35, ymin: 0, ymax: mx * 1.15, pad: { t: Kk.t }, xlabel: 'temperature of the day, °C', ylabel: 'number of days', xfmt: v => neg(f0(v)), yfmt: f0 }).frame(); P.clip(() => { Object.keys(H).forEach(k => P.bar(+k, H[k], 1.7, 0, '#7CC8FF')); if ((S.stage === 'fell' || S.stage === 'told') && p.freakN >= 1) P.bar(p.freakT, p.freakN, 1.7, 0, '#E0218A'); if (S.flag0 != null) P.vline(S.flag0 + 0, '#9CCBFF', [4, 3]); }); Kk.draw(P); return;
+      const P = g.Plot({ xmin: -45, xmax: 35, ymin: 0, ymax: mx * 1.15, pad: { t: Kk.t }, xlabel: 'temperature of the day, °' + p.units, ylabel: 'number of days', xfmt: v => neg(f0(p.units === 'F' ? v * 1.8 + 32 : v)), yfmt: f0 }).frame(); P.clip(() => { Object.keys(H).forEach(k => P.bar(+k, H[k], 1.7, 0, '#7CC8FF')); if ((S.stage === 'fell' || S.stage === 'told') && p.freakN >= 1) P.bar(p.freakT, p.freakN, 1.7, 0, '#E0218A'); if (S.flag0 != null) P.vline(S.flag0 + 0, '#9CCBFF', [4, 3]); }); Kk.draw(P); return;
     }
     if (p.setup === 'build') {
       const gi = Math.round(S.gl), Kk = K.plotKey(g, [{ c: '#EAFBFF', label: 'the average of ' + p.nr + ' year' + (p.nr > 1 ? 's' : '') }].concat(gi ? [{ c: '#FFB27A', label: 'the year ' + (1990 + gi) }] : [])), a = [S.R.month].concat(gi ? [S.F.months[gi - 1]] : []).flat(), lo = Math.floor(Math.min(...a) / 5) * 5 - 2, hi = Math.ceil(Math.max(...a) / 5) * 5 + 2;
