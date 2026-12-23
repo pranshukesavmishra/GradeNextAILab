@@ -446,7 +446,7 @@ const M = (function () {
   function onDrag(S, e) {
     const p = S.p, G = window.GL3, on = e.phase !== 'end'; if (e.phase === 'start') { S.held = e.id; S.pull = 0; } if (e.phase === 'move') S.pull += Math.abs(e.dx) + Math.abs(e.dy); const tap = e.phase === 'end' && S.pull < 7;
     if (e.id === 'shake' && e.phase === 'move') S.shake = Math.min(1, S.shake + (Math.abs(e.dx) + Math.abs(e.dy)) / 220);
-    if (e.id === 'cold') S.cold = on ? 1 : 0; if (e.id === 'shutter' && e.phase === 'end') p.snap = true;
+    if (e.id === 'cold') { S.cold = on ? 1 : 0; if (on) S.shake = 0; } if (e.id === 'shutter' && e.phase === 'end') p.snap = true;
     if (/^p[AB]\d/.test(e.id)) { const k = e.id[1], i = +e.id.slice(2), w = S[k], tr = S._tr2[k === 'A' ? 0 : 1]; if (e.phase === 'start') S.pk = { tr: k, i, was: w.nb[i], peak: 0 }; if (on) { const [u, v] = onBoard(S, e, (a, b) => tr.world(a * w.Lx, b * w.Ly, 0.010)); WIN.grab(w, i, u * w.Lx, v * w.Ly); } else WIN.release(w); }
     if (e.id === 'dial') { if (e.phase === 'start') S.dl = p.pull; if (e.phase === 'move') { S.dl = clamp(S.dl + (e.dx - e.dy) / 90, 0.5, 2); const v = st(S.dl, 0.25, 0.5, 2); if (v !== p.pull) { p.pull = v; const ta = S.ta; setup(S); S.ta = ta; S.held = 'dial'; } } }
     if (e.id === 'plate') { if (e.phase === 'move') S.lvh = clamp(S.lvh - e.dy / 60, 0, 1); if (tap) S.lvh = S.lvh > 0.5 ? 0 : 1; }
