@@ -225,6 +225,38 @@
   const GLOBE = 0.10, TEST = { q: 20e-9, m: 0.002, r: 0.015 };
   function globes(p) { const L = p.L || [-0.6, 1.5, 0], R = p.R || [0.6, 1.5, 0]; return [{ x: L[0], y: L[1], z: L[2], q: nC(num(p.qL, 0)), r: GLOBE }, { x: R[0], y: R[1], z: R[2], q: nC(num(p.qR, 0)), r: GLOBE }]; }
   const globeField = (p, x, y, z, out) => E(globes(p), x, y, z, out);
+  /* the lines of that field, as a drawing should show them. As many start or end on a globe as its share of the charge; the ones
+     on the right globe are the mirror image of the ones on the left; most lie in the upright plane through both globes, the rest
+     lean out of it, near and far. Every line is followed until it lands on a globe or leaves the hall, and none is left out.
+     Points run the way a + test ball is pushed. from / to: 0 left, 1 right, null = far away */
+  const HALL = [[-4.4, -4.4, 0.02], [4.4, 4.4, 3.55]];
+  function follow(p, at, back, stop) {                                  // even steps of 8.5 cm along the direction of the force
+    const P = [at.slice()], h = back ? -0.085 : 0.085, e = [0, 0, 0]; let [x, y, z] = at;
+    for (let i = 1; i < 118; i++) {
+      globeField(p, x, y, z, e); let l = Math.hypot(e[0], e[1], e[2]); if (!(l > 1e-6)) break;
+      globeField(p, x + e[0] / l * h / 2, y + e[1] / l * h / 2, z + e[2] / l * h / 2, e); l = Math.hypot(e[0], e[1], e[2]); if (!(l > 1e-6)) break;
+      x += e[0] / l * h; y += e[1] / l * h; z += e[2] / l * h; P.push([x, y, z]);
+      if (stop(x, y, z) || x < HALL[0][0] || x > HALL[1][0] || y < HALL[0][1] || y > HALL[1][1] || z < HALL[0][2] || z > HALL[1][2]) break;
+    }
+    return P;
+  }
+  function fieldLines(p, full) {
+    const Q = globes(p), C = Q.map((o) => [o.x, o.y, o.z]), q = Q.map((o) => o.q), mx = Math.max(Math.abs(q[0]), Math.abs(q[1])), out = []; if (!(mx > nC(0.5))) return out;
+    const N = full || 20, d = C[1].map((v, i) => v - C[0][i]), L = Math.hypot(d[0], d[1], d[2]) || 1, u = d.map((v) => v / L), f = Math.abs(u[2]) > 0.98 ? [1, 0, 0] : [0, 0, 1], k = f[0] * u[0] + f[1] * u[1] + f[2] * u[2];
+    let w = f.map((v, i) => v - k * u[i]); const lw = Math.hypot(w[0], w[1], w[2]); w = w.map((v) => v / lw); const n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]];
+    [0, 1].forEach((g) => {
+      const share = Math.abs(q[g]) / mx, back = q[g] < 0, o = 1 - g, opp = q[0] * q[1] < 0, live = Math.abs(q[o]) > nC(0.5), side = g ? -1 : 1, dirs = []; if (share < 0.01) return;
+      const m = Math.max(2, 2 * Math.round(N * share / 2)), m2 = 2 * Math.round(N * share * 0.2); for (let j = 0; j < m; j++) dirs.push([(j + 0.5) / m * 2 * Math.PI, 0]); [-0.38, 0.38].forEach((t) => { for (let j = 0; j < m2; j++) dirs.push([(j + 0.5) / m2 * 2 * Math.PI, t]); });
+      dirs.forEach(([a, t]) => {
+        const c = Math.sqrt(1 - t * t), D = u.map((v, i) => side * c * Math.cos(a) * v + c * Math.sin(a) * w[i] + t * n[i]), r = GLOBE * 1.02, near = (x, y, z) => live && Math.hypot(x - C[o][0], y - C[o][1], z - C[o][2]) < r + 0.045;
+        const P = follow(p, C[g].map((v, i) => v + D[i] * r), back, near), e = P[P.length - 1], hit = near(e[0], e[1], e[2]);
+        if (hit) { if (back) return; const s = Math.hypot(e[0] - C[o][0], e[1] - C[o][1], e[2] - C[o][2]); if (s < GLOBE * 1.05 && P.length > 1) P.pop(); P.push(C[o].map((v, i) => v + (e[i] - v) / s * GLOBE)); }   // a line between the globes is drawn once, from the + one
+        if (P.length < 5 && !hit) return; if (back) P.reverse();
+        out.push({ P, from: back ? null : g, to: back ? g : hit && opp ? o : null });
+      });
+    });
+    return out;
+  }
   function testForce(p, pos) { const e = globeField(p, pos[0], pos[1], pos[2]); return [e[0] * TEST.q, e[1] * TEST.q, e[2] * TEST.q]; }
   const testStart = (pos) => ({ t: 0, x: pos[0], y: pos[1], z: pos[2], vx: 0, vy: 0, vz: 0, F: 0, state: "fly", trail: [[pos[0], pos[1], pos[2]]] });
   function testStep(s, p, dt) {                                        // state: 'fly' | 'globe' (it has landed, s.on = 0 left, 1 right) | 'away' (6 m off)
@@ -424,7 +456,7 @@
     KE, F, nC, E, QE, EAIR, G, skinField, drag, rng,
     STONE, FLOORS, stoneStart, stoneStep, LAUNCH, ROD, BEAD, WALL, rodE, rodQ, orbitV, beadStart, beadStep, beadEnergy, PAIRS, pairForce,
     BALL, hangOrder, hangStart, hangStep, imageForce, shiftFrac, shiftCharge, shiftDots, surfaceDensity,
-    GLOBE, TEST, globes, globeField, testForce, testStart, testStep, RUB, rubStart, rubStep, rubCharge, leakTime, electrons, atomsPerElectron,
+    GLOBE, TEST, globes, globeField, fieldLines, testForce, testStart, testStep, RUB, rubStart, rubStep, rubCharge, leakTime, electrons, atomsPerElectron,
     COLOURS, cloudData, robotRead, onSheet, judge, ARM, WIRE, COULOMB, twistFor, knobFor, twistStart, twistStep, linesThrough, FRAME,
     FLOAT, floatStart, floatStep, floatAt, pairsOf, scaleReading, STORM, OBJ, groundZ, cloudStart, cloudStep, cloudSpend, cloudQ, strainOf, strike, storms, guardOf, soundDelay, sparkVolts,
   };

@@ -144,6 +144,31 @@
   /* ============================================================
      PLACES AND PIECES OF 8C-1
      ============================================================ */
+  /* ---------------- one living shape ----------------
+     A body made of fingers and bones that melt into each other. parts: { p: [[x,y,z,r]…] a chain of rounded bones, k: how softly it
+     joins what came before it (m) }, box: [[…],[…]] the space it fills, h: size of a cell. Returns the mesh, with .front(x, z), the
+     y of its skin as seen from −y (or null). creases: [x, y, z, reach, depth]… small folds pressed in; blush: [x, y, z, reach]… */
+  A3.flesh = (K, parts, o) => {
+    const T = K.T, h = o.h || 0.0016, [A, B] = o.box, N = [0, 1, 2].map(i => Math.ceil((B[i] - A[i]) / h) + 1), cr = o.creases || [];
+    const seg = (x, y, z, a, b) => { const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2], t = Math.min(1, Math.max(0, ((x - a[0]) * dx + (y - a[1]) * dy + (z - a[2]) * dz) / (dx * dx + dy * dy + dz * dz + 1e-12))); return Math.hypot(x - a[0] - dx * t, y - a[1] - dy * t, z - a[2] - dz * t) - a[3] - (b[3] - a[3]) * t; };
+    const smin = (a, b, k) => { const u = Math.max(0, k - Math.abs(a - b)) / k; return Math.min(a, b) - u * u * k / 4; };
+    const F = (x, y, z) => { let d = 1e9; for (const q of parts) { let e = 1e9; for (let i = 1; i < q.p.length; i++) e = smin(e, seg(x, y, z, q.p[i - 1], q.p[i]), 0.0035); d = d > 1 ? e : smin(d, e, q.k || 0.002); } for (const c of cr) { const r2 = ((x - c[0]) ** 2 + (y - c[1]) ** 2 + (z - c[2]) ** 2) / (c[3] * c[3]); if (r2 < 6) d += c[4] * Math.exp(-r2); } return d; };
+    const [nx, ny, nz] = N, V = new Float32Array(nx * ny * nz), at = (i, j, k) => i + nx * (j + ny * k); for (let k = 0; k < nz; k++) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) V[at(i, j, k)] = F(A[0] + i * h, A[1] + j * h, A[2] + k * h);
+    const id = new Int32Array(nx * ny * nz).fill(-1), P = [], ix = [], CN = [[0, 0, 0], [1, 0, 0], [0, 1, 0], [1, 1, 0], [0, 0, 1], [1, 0, 1], [0, 1, 1], [1, 1, 1]], ED = [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]];
+    for (let k = 0; k < nz - 1; k++) for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) { const v = CN.map(c => V[at(i + c[0], j + c[1], k + c[2])]); let n = 0, s = [0, 0, 0]; for (const [a, b] of ED) if ((v[a] < 0) !== (v[b] < 0)) { const t = v[a] / (v[a] - v[b]); n++; for (let q = 0; q < 3; q++) s[q] += CN[a][q] + (CN[b][q] - CN[a][q]) * t; } if (n) { id[at(i, j, k)] = P.length / 3; P.push(A[0] + (i + s[0] / n) * h, A[1] + (j + s[1] / n) * h, A[2] + (k + s[2] / n) * h); } }
+    const quad = (a, b, c, d, f) => { if (a < 0 || b < 0 || c < 0 || d < 0) return; f ? ix.push(a, b, c, a, c, d) : ix.push(a, c, b, a, d, c); };
+    for (let k = 1; k < nz - 1; k++) for (let j = 1; j < ny - 1; j++) for (let i = 1; i < nx - 1; i++) { const a = V[at(i, j, k)] < 0, X = V[at(i + 1, j, k)] < 0, Y = V[at(i, j + 1, k)] < 0, Z = V[at(i, j, k + 1)] < 0; if (a !== X) quad(id[at(i, j - 1, k - 1)], id[at(i, j, k - 1)], id[at(i, j, k)], id[at(i, j - 1, k)], a); if (a !== Y) quad(id[at(i - 1, j, k - 1)], id[at(i - 1, j, k)], id[at(i, j, k)], id[at(i, j, k - 1)], a); if (a !== Z) quad(id[at(i - 1, j - 1, k)], id[at(i, j - 1, k)], id[at(i, j, k)], id[at(i - 1, j, k)], a); }
+    const n = P.length / 3, nor = new Float32Array(n * 3), uv = new Float32Array(n * 2), col = new Float32Array(n * 3), e = 0.0004, bl = o.blush || [];
+    for (let i = 0; i < n; i++) {
+      let x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2]; for (let q = 0; q < 2; q++) { const f = F(x, y, z), g = [F(x + e, y, z) - F(x - e, y, z), F(x, y + e, z) - F(x, y - e, z), F(x, y, z + e) - F(x, y, z - e)], l = Math.hypot(...g) || 1; if (q === 0) { x -= g[0] / l * f; y -= g[1] / l * f; z -= g[2] / l * f; } else nor.set([g[0] / l, g[1] / l, g[2] / l], i * 3); }
+      P[i * 3] = x; P[i * 3 + 1] = y; P[i * 3 + 2] = z; uv[i * 2] = x / (o.tile || 0.05); uv[i * 2 + 1] = (z + 0.6 * y) / (o.tile || 0.05);
+      let r = 0, c = 0; for (const b of bl) r = Math.max(r, Math.exp(-((x - b[0]) ** 2 + (y - b[1]) ** 2 + (z - b[2]) ** 2) / (b[3] * b[3]))); for (const b of cr) c = Math.max(c, b[4] > 0 ? Math.exp(-((x - b[0]) ** 2 + (y - b[1]) ** 2 + (z - b[2]) ** 2) / (b[3] * b[3])) : 0); col.set([1 - 0.16 * c, 1 - 0.13 * r - 0.30 * c, 1 - 0.15 * r - 0.34 * c], i * 3);
+    }
+    const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(new Float32Array(P), 3)); g.setAttribute('normal', new T.BufferAttribute(nor, 3)); g.setAttribute('uv', new T.BufferAttribute(uv, 2)); g.setAttribute('color', new T.BufferAttribute(col, 3)); g.setIndex(ix);
+    const me = K.mesh(g, o.mat || 'skin', { in: o.in, m: Object.assign({ vertexColors: true }, o.m || {}) });
+    me.front = (x, z) => { for (let y = A[1]; y < B[1]; y += 0.0006) if (F(x, y, z) < 0) return y; return null; }; return me;
+  };
+
   /* a dark hall with a polished floor, for looking at a field: floor, far walls, a truss with small lamps */
   A3.hall = (K, o) => {
     o = Object.assign({ w: 9, d: 9, h: 3.6 }, o); const g = K.group(o), T = K.T, tx = K.tex.slate().clone(); tx.repeat.set(9, 9); tx.needsUpdate = true; K.sc.trash.push(tx);
@@ -221,6 +246,8 @@
     if (ice) K.mesh(new T.PlaneGeometry(L + 6, 60), 'matt', { in: g, at: [x0 + (L + 6) / 2, 0, -0.9], cast: false, receive: false, m: { color: '#B9D3E2' } });
     // the sheets on each side, the dividers between, the hall
     [-1, 1].forEach(k => { K.box([L + 6, 0.09, 0.075], 'gloss', { in: g, at: [x0 + (L + 6) / 2, k * (W / 2 + 0.05), 0.037], m: { color: '#2E4F7A' }, bevel: 0.01 }); K.mesh(new T.PlaneGeometry(L + 6, 9), 'matt', { in: g, at: [x0 + (L + 6) / 2, k * (W / 2 + 4.6), -0.002], cast: false, m: { color: '#DDE9F0', roughness: 0.25, clearcoat: 1 } }); K.box([L + 6, 0.12, 1.0], 'plastic', { in: g, at: [x0 + (L + 6) / 2, k * 11.5, 0.5], m: { color: '#F1F3F5' }, bevel: 0.02, cast: false }); K.box([L + 6, 0.13, 0.22], 'gloss', { in: g, at: [x0 + (L + 6) / 2, k * 11.5, 0.22], m: { color: '#C23A34' }, bevel: 0.01, cast: false }); });
+    // the foam wall at 40 m: five thick blocks in tough blue cloth, strapped together (its face stands where the front of the stone gets to)
+    for (let i = 0; i < 5; i++) K.box([0.50, W / 5 - 0.012, 0.62], 'fabric', { in: g, at: [40.29 + 0.25, (i - 2) * W / 5, 0.31], bevel: 0.05, m: { color: i % 2 ? '#2F6FB4' : '#E9EEF3', roughness: 0.75 } }); [0.17, 0.46].forEach(z => K.box([0.51, W, 0.035], 'fabric', { in: g, at: [40.29 + 0.245, 0, z], bevel: 0.004, m: { color: '#C23A34', roughness: 0.7 } }));
     // stands full of seats, a far wall, roof beams with long lamps
     const seats = K.swarm(1200, new T.RoundedBoxGeometry(0.42, 0.40, 0.42, 1, 0.05), 'plastic', { in: g, cast: false, receive: false, m: { color: '#FFFFFF', roughness: 0.6 } }); let n = 0; [-1, 1].forEach(k => { for (let r = 0; r < 6; r++) for (let i = 0; i < 100; i++) { seats.at(n, x0 + 0.5 + i * 0.5, k * (13 + r * 0.9), 0.75 + r * 0.5); seats.tint(n++, hsh(i, r) > 0.86 ? ['#C96A4A', '#E3E0D8', '#4A7F9E', '#D6B04A'][i % 4] : '#3F5673'); } }); seats.done(n);
     [-1, 1].forEach(k => K.mesh(new T.PlaneGeometry(L + 16, 7).rotateX(k * HP), new T.MeshBasicMaterial({ color: '#5E7486', side: T.DoubleSide }), { in: g, at: [x0 + L / 2 + 3, k * 18.6, 4], cast: false, receive: false })); K.mesh(new T.PlaneGeometry(38, 8).rotateX(HP).rotateZ(-HP), new T.MeshBasicMaterial({ color: '#7C93A4', side: T.DoubleSide }), { in: g, at: [L + 1, 0, 4], cast: false, receive: false }); K.mesh(new T.PlaneGeometry(L + 30, 38).rotateX(Math.PI), new T.MeshBasicMaterial({ color: '#3C4C5B' }), { in: g, at: [L / 2, 0, 6.6], cast: false, receive: false });

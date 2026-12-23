@@ -548,6 +548,21 @@ describe("8C — the labs as a student plays them", () => {
     const v0 = Number(S.p.v); at("start", 300, 200); at("move", 300 - 3 * (40 - v0), 200, -3 * (40 - v0), 0); expect(S.p.v).toBe(40); at("end", 0, 0);
     run(lab, S, 0.6); const b = S.b as { vx: number; vz: number }; expect(Math.hypot(b.vx, b.vz)).toBeCloseTo(0.40, 3);
   });
+  it("8C-1: the field lines drawn are even-handed: as many out of + as into −, mirror images, none lost", () => {
+    type Line = { P: V3[]; from: number | null; to: number | null }; const lines = (qL: number, qR: number) => (M as unknown as { fieldLines: (p: P) => Line[] }).fieldLines({ qL, qR, L: [-0.6, 0, 1.62], R: [0.6, 0, 1.62] });
+    const n = (L: Line[], f: number | null, to: number | null) => L.filter((l) => l.from === f && l.to === to).length;
+    const O = lines(300, -300); expect(n(O, 0, 1)).toBeGreaterThan(10); expect(n(O, 0, null)).toBe(n(O, null, 1)); expect(n(O, 0, null)).toBeGreaterThan(5); expect(n(O, 1, 0)).toBe(0);
+    for (const q of [300, -300]) { const T = lines(q, q); expect(T.length).toBe(72); const [a, b] = q > 0 ? [n(T, 0, null), n(T, 1, null)] : [n(T, null, 0), n(T, null, 1)]; expect(a).toBe(b); for (const l of T) expect(l.P.every((u) => (u[0] < 0.02) === (l.P[q > 0 ? 0 : l.P.length - 1][0] < 0) || Math.abs(u[0]) < 0.02)).toBe(true); }
+    for (const l of O) for (let i = 1; i < l.P.length - 1; i++) { const e = M.E([{ x: -0.6, y: 0, z: 1.62, q: 300e-9, r: 0.1 }, { x: 0.6, y: 0, z: 1.62, q: -300e-9, r: 0.1 }], ...l.P[i]), d = l.P[i + 1].map((v, k) => v - l.P[i][k]); expect(e[0] * d[0] + e[1] * d[1] + e[2] * d[2]).toBeGreaterThan(0); }
+    expect(lines(0, 0).length).toBe(0);
+  });
+  it("8C-1: tags are set by tapping the cards, and the covers come off only when all three are tagged", () => {
+    const lab = labOf("g8c-electric-force"), S = start(lab, { ...lab.params, setup: "attract" }), tap = (id: string) => { lab.onDrag(S, { id, phase: "start", x: 0, y: 0, dx: 0, dy: 0 }); lab.onDrag(S, { id, phase: "end", x: 0, y: 0, dx: 0, dy: 0 }); };
+    tap("tagA"); expect(S.p.tagA).toBe("+"); tap("tagA"); expect(S.p.tagA).toBe("-"); tap("tagA"); expect(S.p.tagA).toBe("0"); tap("tagA"); expect(S.p.tagA).toBe("+"); tap("covers"); expect(S.p.covers).toBe("on"); tap("tagB"); tap("tagC"); tap("covers"); expect(S.p.covers).toBe("off");
+  });
+  it("8C-1: the leap onto the wand is slowed, and still ends stuck", () => {
+    const lab = labOf("g8c-electric-force"), S = start(lab, { ...lab.params, setup: "attract", wd: 4 }); let slow = 0; for (let i = 0; i < 300; i++) { lab.step(S, 1 / 30); if (S.slow4) slow++; } expect((S.hg as Hang).stuck).toBe(true); expect(slow).toBeGreaterThan(8); expect(slow).toBeLessThan(90);
+  });
   it("8C-1: the slow parting never shows a gap below nothing, and the push ends as the gap opens", () => {
     const s = M.stoneStart({}); let end = -1; while (s.t < 3) { M.stoneStep(s, { push: 40, floor: "ice" }, 1e-4, null); expect(s.gap).toBeGreaterThanOrEqual(0); if (end < 0 && s.left !== null && s.left > 0 && s.touches === 1 && s.t > 1.7) end = s.gap; }
     expect(end).toBeGreaterThanOrEqual(0); expect(end).toBeLessThan(2e-5);
