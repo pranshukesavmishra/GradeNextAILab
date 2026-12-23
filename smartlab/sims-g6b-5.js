@@ -21,7 +21,7 @@
      exercise — rest → ride → recover, every system on one timeline.
      break    — anaemia, asthma, a blocked leg artery, dehydration, heart failure:
                 watch the other systems compensate.
-   Registration and every model load without a page; only drawing uses G6B, R3.
+   Registration and every model load without a page; only drawing uses GL3 and A3.
    ============================================================ */
 (function (L) {
   'use strict';
