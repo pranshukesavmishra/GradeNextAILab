@@ -172,7 +172,7 @@ cd app && (npx tsc -b --noEmit & npx vitest run & wait) && npm run build && cd .
 | `./sheet.sh <id>` | every set-up in one picture, in about 25 s — the working loop |
 | `node glshot.mjs <id> --setup a,b --p '{"key":1}' --t 6 --orbit --w 390` | chosen set-ups, settings, moments, angles, phone width |
 | `node ship.mjs <id> [--no-live]` | problems, controls, every preset, phone; contact sheets |
-| `node studentchk.mjs [id]` | every tab opens its own controls; every prediction keeps the student's words ; every problem is marked the same from every tab (`ship` runs it) |
+| `node studentchk.mjs [id]` | every tab opens its own controls; every prediction keeps the student's words ; every problem is marked the same from every tab; every ring on the stage is pulled before and after a run, and nothing breaks (`ship` runs it) |
 | `node pageshot.mjs <id>/<setup> out.png 1440 900` | the whole page |
 | `node gl3-demo.mjs` | every kind of place GL3 can draw |
 

@@ -92,6 +92,8 @@ relation in words and folds the equation behind "Go deeper".
 they line up in one column at the right, top to bottom in stage order. A label with no free place becomes a
 number on the stage, named in a line under it, so nothing is lost on a phone. On a 390 px stage
 (`g.w < 560`) leave out any label that repeats a readout: no label may cover a meter.
+The narrow layout starts below **640 px of stage** (`o.frameN`): use that same number for your own narrow layout, never 560.
+A small laptop (1280 px window) has a stage of 636 px, so it gets the narrow frame; `ship` takes a picture of every set-up there.
 
 **`refit: true`** in a scene's options: when a slider can make the apparatus bigger, the new `frame` is fitted at the
 angle the student has chosen. Without it the view is fitted once per tab, and a grown block runs off a phone.

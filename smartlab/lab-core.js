@@ -1573,12 +1573,13 @@ window.InsightLab = (function () {
   }
   function drawAsk() {
     drawIdea();
-    const A = R.ask, host = R.nodes.ask, S = R.S; if (!host) return; host.innerHTML = ''; host.dataset.state = A.state; host.hidden = !A.P || A.state === 'skip'; if (host.hidden) return;
+    const A = R.ask, host = R.nodes.ask, S = R.S; if (!host) return; host.innerHTML = ''; host.dataset.state = A.state; delete host.dataset.ok; host.hidden = !A.P || A.state === 'skip'; if (host.hidden) return;
+    if (A.state === 'ask') host.style.minHeight = ''; else if (A.high) host.style.minHeight = A.high + 'px';      // the stage must not jump just as the student starts it
     const val = askVal, opts = val(A.P.options), name = v => (opts.find(o => o.v === v) || { label: String(v) }).label;
     if (A.state === 'ask') {
       host.appendChild(el('p', 'ask-q', '<b>Predict first.</b> ' + val(A.P.ask)));
       const row = el('div', 'ask-row');
-      opts.forEach(o => row.appendChild(miniBtn(o.label, () => { A.guess = o.v; A.said = o.label; A.state = 'run'; showPlaying(true); drawAsk(); }, 'ask-opt')));
+      opts.forEach(o => row.appendChild(miniBtn(o.label, () => { A.high = innerWidth > 760 ? host.offsetHeight : 0; A.q = val(A.P.ask); A.guess = o.v; A.said = o.label; A.state = 'run'; showPlaying(true); drawAsk(); }, 'ask-opt')));
       row.appendChild(miniBtn(askVal(R.def.skipWord) || 'Just run it', () => setPlaying(true), 'ask-skip')); host.appendChild(row);
     } else if (A.state === 'again') {
       const row = el('div', 'ask-row'); row.appendChild(el('p', 'ask-q', 'You changed the experiment.'));
@@ -1588,6 +1589,8 @@ window.InsightLab = (function () {
       const right = val(A.P.answer), ok = right === A.guess; host.dataset.ok = ok ? '1' : '0';
       host.appendChild(el('p', 'ask-q', (ok ? '<b>✓ Your prediction held: ' + name(right) + '.</b> ' : '<b>You predicted ' + A.said + '. The lab shows: ' + name(right) + '.</b> ') + (val(A.P.why) || '')));
     }
+    /* the room the choices leave keeps the question in view while the student watches for its answer */
+    if (A.high && A.q && (A.state === 'run' || A.state === 'told')) { const q = el('p', 'ask-q ask-was', A.q); host.insertBefore(q, host.firstChild); if (host.offsetHeight > A.high + 1) q.remove(); }
   }
   function followAsk() {                                     // each frame: has the set-up changed, has the result shown?
     if (R.wtOn && setupOption(R.def) && String(R.S.p.setup) !== R.wtKey) askNow();
