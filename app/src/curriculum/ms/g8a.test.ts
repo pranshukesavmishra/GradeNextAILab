@@ -419,3 +419,159 @@ describe.skipIf(!engine.InsightLab.models["g8a-newton-bench"])("8A-2 Newton's La
     expect(0.45359237 * 9.80665).toBeCloseTo(4.448, 3);                                       // one pound of force, the 4.45 of Mars Climate Orbiter
   });
 });
+
+describe.skipIf(!engine.InsightLab.models["g8a-collisions"])("8A-3 Collisions and the Third Law — the models", () => {
+  type Shot = { t: number; x: number; v: number; M: number; left: number; shot: boolean; F: number; Fb: number; rail: number; end: boolean; balls: { x: number; z: number; vx: number; vl: number | null; land: boolean; m: number }[] };
+  type Arrow = { on: string; by: string; F: number };
+  type Pair = { kind: string; a: Arrow; b: Arrow };
+  type Lasso = { inside: string[]; list: Arrow[]; within: Pair[]; net: number; mass: number; a: number };
+  type Side = { x: number; v: number; a: number; F: number; g: number };
+  type Ram = { t: number; met: boolean; done: boolean; F: number; J: number; c: number; L: Side; R: Side };
+  type RamEnd = { met: boolean; t: number[]; F: number[]; peak: number; mean: number; time: number; J: number; dvL: number; dvR: number; vL: number; vR: number; gL: number; gR: number; crush: number };
+  type Crash = { t: number; x: number; v: number; F: number; g: number; J: number; peak: number; used: number; left: number; folds: number[]; bottomed: boolean; stop: boolean; tStop: number };
+  type Run = { t: number[]; x: number[]; v: number[]; F: number[]; fold: number[]; peak: number; clip: number; used: number; left: number; total: number; tStop: number; bottomed: boolean; J: number };
+  type Front = string | { strength: number; length: number };
+  const M = engine.InsightLab.models["g8a-collisions"] as unknown as {
+    JOB: { P: string; Q: string; R: string }; BLOCK: Record<string, { F: number }>; SUM: Record<string, (...a: number[]) => number>;
+    throwStart: (p: P) => Shot; throwStep: (S: Shot, p: P, dt: number) => Shot; throwEnd: (p: P) => { v: number; gains: number[]; ball: number; first: number }; throwStroke: (p: P) => number;
+    trainForces: (p: P) => { F: number; a: number; grip: number; slip: boolean; pull: number[] }; trainPairs: (p: P) => Pair[]; lassoOf: (p: P, which?: string) => Lasso;
+    coupleStart: (p: P) => { t: number; x: number; v: number; rim: number }; coupleStep: (S: { t: number; x: number; v: number; rim: number }, p: P, dt: number) => { t: number; x: number; v: number; rim: number };
+    ramStart: (p: P) => Ram; ramStep: (S: Ram, p: P, dt: number) => Ram; ramEnd: (p: P) => RamEnd;
+    crashRun: (d: Front, mph: number) => Run; crashStart: (d: Front, mph: number, gap?: number) => Crash; crashStep: (C: Crash, dt: number) => Crash; fastestSafe: (d: Front, dial?: number) => number; gentlest: (len: number, mph: number) => number;
+    press: (d: string, squeeze: number) => { F: number; fold: number[]; order: number[]; now: number; flat: boolean; len: number }; legform: (d: string) => { F: number; ok: boolean }; bill: (d: string) => number; mass: (d: string) => number; lengthOf: (d: string) => number; foldOf: (d: string) => number;
+    limits: (p: P, d: string, mph?: number) => { what: string; ok: boolean; value: number }[]; marks: (p: P) => { rows: { k: string; total: number; ok: boolean; marks: Record<string, number> }[]; winner: string | null }; trialCount: (p: P, mph: number) => number;
+    mapOf: (d: string[], mph?: number) => { design: string; edge: boolean; len: number; g: number }[]; promiseEnd: (p: P) => { signed: boolean; checks: { what: string; ok: boolean }[]; fastest: number };
+    ANSWER: (p: P, which: string) => string; WAIT: (p: P, which: string) => string | null;
+  };
+  const gun = { tF: 1000, tm: 5, tn: 10, tc: 100, tair: false, taim: 0 };
+  const train = { cF: 120, cw: 1, oil: false, lasso: "loco" };
+  const ram = { mL: 10, mR: 1, vL: 10, vR: 10 };
+  const nose = { sA: 800, lA: 0.8, sB: 100, lB: 0.8, cv: 35 };
+  const stack = { b1: "alu", b2: "tube", b3: "foam", b4: "alu", b5: "none", b6: "none" };
+  const job = { door: 1.2, purse: 700, needle: 40, bv: 35, tv: 35, wG: 1, wS: 1, wC: 1, wL: 1 };
+  const word = { ...job, pick: "P", who: "long", say: 40, evid: 35, gave: "none" };
+  const clean = (o: unknown): boolean => typeof o === "number" ? !Number.isNaN(o) : o && typeof o === "object" ? Object.values(o).every(clean) : true;
+  const mps = (mph: number) => mph * 0.44704;
+  const area = (t: number[], F: number[]) => t.reduce((s, q, i) => i ? s + (F[i] + F[i - 1]) / 2 * (q - t[i - 1]) : 0, 0);
+
+  it("drives the cart to 8.3 m/s with ten balls and no air: every ball and the cart push each other equally, and the pushes sum to nought", () => {
+    const e = M.throwEnd(gun); expect(e.v).toBeCloseTo(8.28, 2); expect(e.gains[0]).toBeCloseTo(100 / 145, 9); expect(e.gains[9]).toBe(1); expect(e.ball).toBe(20); expect(e.first).toBe(145);
+    for (const o of [{}, { tF: 0 }, { tF: 2000, tm: 1 }, { tm: 10, tc: 400 }, { tn: 1 }, { taim: 60 }, { taim: 90 }]) {
+      const p = { ...gun, ...o }, S = M.throwStart(p), all = p.tc + p.tn * p.tm; let worst = 0, pair = true, low = 0;
+      for (let i = 0; i < 500 && !S.end; i++) {
+        M.throwStep(S, p, 0.0137);
+        const sum = S.end ? 0 : S.M * S.v + S.balls.reduce((s, b) => s + b.m * (b.land ? b.vl as number : b.vx), 0);
+        worst = Math.max(worst, Math.abs(sum)); pair = pair && S.F === S.Fb && (S.F === 0 || S.F === p.tF); low = Math.min(low, S.v, ...S.balls.map((b) => b.z));
+        pair = pair && Math.abs(S.M + S.balls.length * p.tm - all) < 1e-9;
+      }
+      expect(worst).toBeLessThan(1e-6 * 1000); expect(pair).toBe(true); expect(low).toBeGreaterThanOrEqual(-1e-9); expect(clean(S)).toBe(true);
+      if (!S.end) expect(S.v).toBeCloseTo(M.throwEnd(p).v, 9);
+    }
+    expect(M.throwEnd({ ...gun, taim: 90 }).v).toBeCloseTo(0, 9); expect(M.throwEnd({ ...gun, tF: 0 }).v).toBe(0);
+    const S = M.throwStep(M.throwStart({ ...gun, taim: 90 }), { ...gun, taim: 90 }, 0.45); expect(S.rail).toBe(1000);       // aimed down, the ball still pushes back just as hard: the rail holds the cart
+  });
+
+  it("gains nothing from the air: with air in, the cart ends a little slower, at any step", () => {
+    for (const o of [{}, { tm: 1 }, { tc: 400 }, { tF: 2000 }]) { const p = { ...gun, ...o }, dry = M.throwEnd(p).v, wet = M.throwEnd({ ...p, tair: true }).v; expect(wet).toBeLessThan(dry); expect(wet).toBeGreaterThan(0.85 * dry); }
+    const p = { ...gun, tair: true }, a = M.throwStep(M.throwStart(p), p, 3), b = M.throwStart(p); for (let i = 0; i < 180; i++) M.throwStep(b, p, 1 / 60);
+    expect(a.x).toBeCloseTo(b.x, 2); expect(a.v).toBeCloseTo(b.v, 3);
+    const h = M.throwEnd({ ...gun, tm: 10, tn: 1 }).gains[0], l = M.throwEnd({ ...gun, tm: 1, tn: 1 }).gains[0]; expect(h).toBe(l);          // the same push for the same time, whatever the ball
+  });
+
+  it("pulls 40 and 40 kN in the coupling, and every lasso gives the same 1 m/s each second", () => {
+    const L = ["loco", "wagons", "all"].map((w) => M.lassoOf(train, w));
+    expect(L.map((l) => l.net)).toEqual([80000, 40000, 120000]); expect(L.map((l) => l.a)).toEqual([1, 1, 1]); expect(L[2].within.length).toBe(1);
+    expect(M.trainForces({ ...train, oil: true }).F).toBeCloseTo(39240, 6); expect(M.trainForces({ ...train, oil: true }).slip).toBe(true); expect(M.trainForces({ ...train, cF: 200 }).slip).toBe(true); expect(M.trainForces({ ...train, cF: 190 }).slip).toBe(false);
+    for (const cF of [0, 30, 120, 200]) for (const cw of [1, 2, 3, 4]) for (const oil of [true, false]) {
+      const p = { ...train, cF, cw, oil }, f = M.trainForces(p); let ok = true;
+      for (const q of M.trainPairs(p)) ok = ok && q.a.F === -q.b.F && q.a.on === q.b.by && q.a.by === q.b.on;
+      for (const w of ["loco", "wagons", "all"]) { const l = M.lassoOf(p, w); ok = ok && Math.abs(l.a - f.a) < 1e-12 && l.list.every((r) => l.inside.includes(r.on) && !l.inside.includes(r.by)); }
+      const S = M.coupleStart(p); for (let i = 0; i < 40; i++) M.coupleStep(S, p, 0.25); expect(S.v).toBeCloseTo(f.a * 10, 9); expect(S.x).toBeCloseTo(f.a * 50, 6); expect(S.rim > 0).toBe(f.slip); expect(ok).toBe(true);
+    }
+  });
+
+  it("gives truck and car one force curve, about 180 kN for 0.1 s: 1.8 m/s for the truck, 18.2 for the car, dials ten to one", () => {
+    const e = M.ramEnd(ram);
+    expect(Math.abs(e.mean / 180e3 - 1)).toBeLessThan(0.05); expect(e.time).toBeCloseTo(0.1, 1); expect(e.peak).toBeLessThan(215e3); expect(e.vL).toBeCloseTo(8.18, 2); expect(e.vR).toBeCloseTo(8.18, 2);
+    expect(e.dvL).toBeCloseTo(-1.82, 2); expect(e.dvR).toBeCloseTo(18.18, 2); expect(e.gR / e.gL).toBeCloseTo(10, 6); expect(e.J).toBeCloseTo(18182, -1);
+    for (const o of [{}, { vR: 0 }, { mR: 10 }, { mL: 20, mR: 20, vL: 20, vR: 20 }, { mL: 1, mR: 20, vL: 0 }, { vL: 0.2, vR: 0.2 }, { mR: 0.00006 }, { mR: 0.00006, vL: 20, vR: 20 }, { mR: 0.5, mL: 20, vL: 20, vR: 20 }]) {
+      const p = { ...ram, ...o }, mL = p.mL * 1000, mR = p.mR * 1000, S = M.ramStart(p), p0 = mL * p.vL - mR * p.vR, size = mL * p.vL + mR * p.vR, q = M.ramEnd(p); let ok = true;
+      for (let i = 0; i < 900; i++) { M.ramStep(S, p, 0.00037); ok = ok && S.L.F === -S.R.F + 0 && S.F >= 0 && Math.abs(mL * S.L.v + mR * S.R.v - p0) <= 1e-9 * size; }
+      expect(ok && clean(S)).toBe(true); expect(S.done).toBe(true); expect(S.L.v).toBeCloseTo(q.vL, 3); expect(Math.abs(S.R.v - q.vR)).toBeLessThan(0.05); expect(q.vL).toBeLessThanOrEqual(q.vR + 1e-9);
+      if (p.mR > 0.01) { expect(q.vL).toBe(q.vR); expect(Math.abs(area(q.t, q.F) / q.J - 1)).toBeLessThan(0.02); }
+    }
+    const ball = M.ramEnd({ ...ram, mR: 0.00006 }); expect((ball.vR - ball.vL) / 20).toBeCloseTo(0.75, 2); expect(ball.time).toBeLessThan(0.006);
+    expect(M.ramEnd({ ...ram, vL: 0, vR: 0 }).met).toBe(false); expect(M.ramStep(M.ramStart({ ...ram, vL: 0, vR: 0 }), { ...ram, vL: 0, vR: 0 }, 5).F).toBe(0);
+  });
+
+  it("holds the same slab of force × time, 21,900 N·s at 35 mph, for every front", () => {
+    const fronts: Front[] = [{ strength: 800, length: 0.8 }, { strength: 100, length: 0.8 }, { strength: 290, length: 0.8 }, { strength: 50, length: 0.2 }, { strength: 1000, length: 1.2 }, M.JOB.P, M.JOB.Q, M.JOB.R, "solid", ""];
+    for (const d of fronts) for (const mph of [10, 35, 50]) {
+      const c = M.crashRun(d, mph); expect(c.J).toBeCloseTo(1400 * mps(mph), 6); expect(area(c.t, c.F) / c.J).toBeCloseTo(1, 2);
+      expect(c.used + c.left).toBeCloseTo(c.total, 9); expect(c.left).toBeGreaterThanOrEqual(0); expect(c.fold.reduce((s, x) => s + x, 0)).toBeCloseTo(c.used, 9); expect(c.v[c.v.length - 1]).toBe(0); expect(clean(c)).toBe(true); expect(c.peak).toBeLessThan(219);
+    }
+    expect(1400 * mps(35)).toBeCloseTo(21905, 0);
+    const A = M.crashRun(fronts[0], 35), B = M.crashRun(fronts[1], 35), good = M.crashRun(fronts[2], 35);
+    expect(A.tStop * 1000).toBeCloseTo(27.4, 1); expect(A.peak).toBeCloseTo(58.2, 1); expect(B.bottomed).toBe(true); expect(B.peak).toBeGreaterThan(200);
+    expect(good.bottomed).toBe(false); expect(good.peak).toBeCloseTo(21.1, 1); expect(good.tStop * 1000).toBeCloseTo(75.5, 1); expect(M.gentlest(0.8, 35)).toBeCloseTo(285.6, 1);
+    expect(M.crashRun({ strength: 280, length: 0.8 }, 35).bottomed).toBe(true);                       // just too weak for 60 cm: the cabin touches the wall
+    expect(M.crashRun({ strength: 280, length: 0.9 }, 35).tStop * 1000).toBeCloseTo(78.2, 1);
+  });
+
+  it("reproduces the hand numbers of P, Q and R, near real cars: 96 ms and 0.81 m against 117 ms (Glass 2002) and 0.56 m", () => {
+    const at = (d: string, mph: number) => M.crashRun(d, mph), P35 = at(M.JOB.P, 35), P40 = at(M.JOB.P, 40);
+    expect(P35.used).toBeCloseTo(0.81, 2); expect(P35.peak).toBeCloseTo(18.2, 1); expect(P35.clip).toBe(P35.peak); expect(P35.tStop * 1000).toBeCloseTo(95.7, 1); expect(P40.bottomed).toBe(true); expect(P40.clip).toBeGreaterThan(200);
+    expect(P40.v[P40.F.findIndex((f) => f > 2e6)] / 0.44704).toBeCloseTo(14.7, 1);                      // the speed left when the front is gone
+    expect(at(M.JOB.Q, 35).used).toBeCloseTo(0.34, 2); expect(at(M.JOB.Q, 40).used).toBeCloseTo(0.45, 2); expect(at(M.JOB.Q, 40).peak).toBeCloseTo(36.4, 1);
+    expect(at(M.JOB.R, 35).used).toBeCloseTo(0.48, 2); expect(at(M.JOB.R, 40).used).toBeCloseTo(0.59, 2); expect(at(M.JOB.R, 40).bottomed).toBe(false);
+    expect([M.JOB.P, M.JOB.Q, M.JOB.R].map((d) => Math.round(M.fastestSafe(d) * 10) / 10)).toEqual([37.2, 40.1, 40.6]); expect(M.fastestSafe("solid")).toBe(0);
+    for (const d of [M.JOB.P, M.JOB.Q, M.JOB.R]) { const v = M.fastestSafe(d); expect(at(d, v - 0.05).bottomed).toBe(false); expect(at(d, v + 0.05).bottomed).toBe(true); }
+    for (const d of [M.JOB.P, M.JOB.R, "solid", "foam,solid,alu"]) for (const dt of [0.25, 0.0007]) {        // the live crash ends as the finished one, at any step
+      const C = M.crashStart(d, 40, 3), e = at(d, 40); for (let i = 0; i < 3000 && !C.stop; i++) M.crashStep(C, dt); expect(C.tStop).toBeCloseTo(e.tStop, 9); expect(C.used).toBeCloseTo(e.used, 9); expect(C.peak).toBe(e.peak); expect(C.J).toBeCloseTo(e.J, 5);
+    }
+  });
+
+  it("folds the weakest block first wherever it sits, with one force through the whole stack", () => {
+    const d = "alu,tube,foam,alu", q = M.press(d, 0.1); expect(q.order).toEqual([2, 0, 3, 1]); expect(q.fold).toEqual([0, 0, 0.1, 0]); expect(q.F).toBe(40e3); expect(q.now).toBe(2);
+    expect(M.press("tube,alu,alu,foam", 0.01).now).toBe(3); expect(M.press(d, 9)).toMatchObject({ flat: true, F: 3000e3 }); expect(M.press(d, 0).F).toBe(0); expect(M.press("solid", 0.1)).toMatchObject({ flat: true, now: -1 });
+    let last = 0, up = true; for (let s = 0.001; s < 0.7; s += 0.001) { const r = M.press(d, s); up = up && r.F >= last && Math.abs(r.fold.reduce((a, b) => a + b, 0) - Math.min(s, 0.6)) < 1e-9; last = r.F; } expect(up).toBe(true);
+    expect(["foam,tube", "paper", "alu", "solid,foam", ""].map((s) => M.legform(s).ok)).toEqual([true, true, false, false, false]);
+    expect([M.JOB.P, M.JOB.Q, M.JOB.R].map((s) => [M.lengthOf(s).toFixed(1), M.bill(s), M.mass(s)])).toEqual([["1.2", 620, 16], ["0.6", 180, 24], ["0.8", 200, 25]]);
+    expect(M.lengthOf("none,foam,none,alu")).toBeCloseTo(0.4, 9);
+  });
+
+  it("flags every line crossed, and tips the beam as the weights move", () => {
+    const bad = (d: string, o: P = {}) => M.limits({ ...job, ...o }, d).filter((q) => !q.ok).map((q) => q.what);
+    expect(bad(M.JOB.P)).toEqual([]); expect(bad(M.JOB.Q)).toEqual(["leg"]); expect(bad(M.JOB.R)).toEqual([]); expect(bad(M.JOB.P, { door: 1 })).toEqual(["length"]);        // the sheet's first problem: R only
+    expect(bad("alu,alu,alu,alu,alu,alu")).toEqual(["cost", "leg"]); expect(bad("tube,tube,tube,tube,tube,tube", { door: 1 })).toEqual(["length", "leg"]); expect(bad("solid")).toEqual(["dial", "leg"]); expect(bad("")).toContain("dial");
+    const m = M.marks(job); expect(m.winner).toBe("R"); expect(m.rows[1].total).toBeGreaterThan(m.rows[2].total);                                // Q has the most marks, but a red flag
+    expect(M.marks({ ...job, wG: 3 }).winner).toBe("P"); expect(M.marks({ ...job, wS: 3 }).winner).toBe("R"); expect(M.marks({ ...job, wG: 0, wS: 0, wC: 0, wL: 0 }).winner).toBe("tie"); expect(M.marks({ ...job, needle: 5 }).winner).toBeNull();
+    for (const r of m.rows) for (const v of Object.values(r.marks)) { expect(v).toBeGreaterThanOrEqual(0); expect(v).toBeLessThanOrEqual(10); }
+    const map = M.mapOf([M.JOB.P, M.JOB.Q, M.JOB.R, "tube,tube,tube,tube", "alu,alu,alu"]); expect(map.map((a) => a.edge)).toEqual([true, true, false, false, false]);
+  });
+
+  it("signs an honest promise and sends the others back", () => {
+    const why = (o: P) => M.promiseEnd({ ...word, ...o }).checks.filter((c) => !c.ok).map((c) => c.what);
+    expect(M.promiseEnd({ ...word, say: 35, gave: "cost" }).signed).toBe(true); expect(M.promiseEnd({ ...word, pick: "R", who: "rescue", evid: 40, gave: "gentle" }).signed).toBe(true); expect(M.promiseEnd({ ...word, pick: "R", who: "city", say: 35, gave: "gentle" }).signed).toBe(true);
+    expect(why({ gave: "length" })).toEqual(["held", "evidence"]); expect(why({ say: 36, gave: "length" })).toEqual(["evidence"]); expect(why({ say: 35, evid: 0, gave: "length" })).toEqual(["evidence"]);
+    expect(why({ say: 35 })).toEqual(["price"]); expect(why({ say: 35, gave: "gentle" })).toEqual(["price"]); expect(why({ pick: "Q", who: "city", say: 35, gave: "gentle" })).toEqual(["leg"]); expect(why({ who: "city", say: 35, gave: "cost" })).toEqual(["length"]);
+  });
+
+  it("answers every prediction from the state, not from the preset", () => {
+    const ask = (which: string, b: P, table: [P, string][]) => { for (const [o, a] of table) expect(M.ANSWER({ ...b, ...o }, which), which + JSON.stringify(o)).toBe(a); };
+    ask("throw", gun, [[{}, "same"], [{ tair: true }, "same"], [{ taim: 90 }, "same"]]); ask("couple", train, [[{}, "same"], [{ oil: true, cw: 4 }, "same"]]); ask("ram", ram, [[{}, "same"], [{ vR: 0 }, "same"], [{ mR: 0.00006 }, "same"]]);
+    ask("crumple", nose, [[{}, "A"], [{ sB: 290 }, "B"], [{ sB: 800, lB: 1.2 }, "same"], [{ cv: 15 }, "B"], [{ sA: 50, lA: 0.2 }, "same"], [{ sA: 100, sB: 800 }, "B"]]);
+    ask("build", stack, [[{}, "weakest"], [{ b1: "solid", b2: "solid", b3: "none", b4: "none" }, "none"], [{ b1: "none", b2: "none", b3: "none", b4: "none" }, "none"]]);
+    ask("trial", job, [[{}, "two"], [{ tv: 20 }, "all"], [{ tv: 40 }, "none"], [{ tv: 45 }, "none"], [{ needle: 30 }, "none"], [{ needle: 30, tv: 30 }, "one"], [{ dQ: "alu" }, "one"]]);
+    ask("promise", word, [[{}, "many"], [{ say: 37 }, "same"], [{ say: 15 }, "same"], [{ pick: "R" }, "same"], [{ pick: "R", say: 50 }, "many"], [{ evid: 45, say: 30 }, "less"], [{ dP: "foam,paper,paper,paper,paper,alu", evid: 15, say: 28 }, "many"]]);
+    expect([M.WAIT({ ...gun, tF: 0 }, "throw"), M.WAIT({ ...train, cF: 0 }, "couple"), M.WAIT({ ...ram, vL: 0, vR: 0 }, "ram"), M.WAIT({ ...word, say: 35 }, "promise")]).toEqual(["push", "throttle", "meet", "speed"]);
+    expect([gun, train, ram, stack, word].map((b, i) => M.WAIT(b, ["throw", "couple", "ram", "build", "promise"][i]))).toEqual([null, null, null, null, null]);
+    expect([{ b1: "foam", b3: "tube" }, { b3: "tube", b4: "foam" }, { b2: "alu", b3: "alu" }, { b1: "none", b2: "none", b3: "none", b4: "solid" }].map((o) => M.WAIT({ ...stack, ...o }, "build"))).toEqual(["outer", "inner", "equal", "nofold"]);
+  });
+
+  it("holds the sheet's problems to the numbers", () => {
+    expect(M.SUM.change(1000, 0.1, 5) / M.SUM.change(1000, 0.1, 100)).toBeCloseTo(20, 9); expect(M.SUM.change(180e3, 0.1, 10e3)).toBeCloseTo(1.8, 9); expect(M.SUM.change(180e3, 0.1, 1e3)).toBeCloseTo(18, 9);
+    expect(M.SUM.accel(40e3, 40e3)).toBe(1); expect(M.SUM.accel(80e3, 80e3)).toBe(1); expect(M.SUM.together(10, 10, 1, -10)).toBeCloseTo(8.18, 2);
+    expect(15.6 / 0.078 / 9.81).toBeCloseTo(20.4, 1); expect(15.6 / 0.027 / 9.81).toBeCloseTo(58.9, 1); expect(36.4 / 18.2).toBe(2);
+  });
+});
