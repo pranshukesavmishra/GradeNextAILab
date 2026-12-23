@@ -30,7 +30,7 @@ export const LABS_7D: MsLab[] = [
     setups: [
       { value: "cycling", label: "Corked since 1972", teaches: ["D3.1"] },
       { value: "decomposers", label: "Who eats a dead leaf?", teaches: ["D3.2"] },
-      { value: "carbon", label: "Where did the ground go?", teaches: ["D3.3"] },
+      { value: "carbon", label: "The farm behind the levee", teaches: ["D3.3"] },
       { value: "nitrogen", label: "Can a tree eat a fish?", teaches: ["D3.4"] },
       { value: "together", label: "Eight people, one sealed world", teaches: ["D3.5"] },
     ],
@@ -55,6 +55,17 @@ export const LABS_7D: MsLab[] = [
       { value: "argue", label: "Who is killing the foxes?", teaches: ["D5.3"] },
       { value: "succession", label: "An island is born", teaches: ["D5.4"] },
       { value: "timescales", label: "One stone, many dates", teaches: ["D5.5"] },
+    ],
+  },
+  {
+    id: "g7d-biodiversity", grade: 7, unit: "D", topics: ["D6"], subject: "biology",
+    name: "Biodiversity and Ecosystem Services",
+    setups: [
+      { value: "services", label: "If nature sent a bill", teaches: ["D6.1"] },
+      { value: "threats", label: "Two ways to cut a canyon", teaches: ["D6.2"] },
+      { value: "solutions", label: "Fifty-five foxes", teaches: ["D6.3"] },
+      { value: "evaluate", label: "Lions and ten lanes", teaches: ["D6.4"] },
+      { value: "real", label: "Rice in summer, birds in winter", teaches: ["D6.5"] },
     ],
   },
 ];

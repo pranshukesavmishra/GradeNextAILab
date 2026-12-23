@@ -303,3 +303,47 @@ describe("7D-5 Disruption and Succession — the models", () => {
     sets.forEach((o) => { const S = { p: p(o) }, q = M.PREDICT[S.p.setup], ids = val(q.options, S).map((x: Any) => x.v); expect(ids).toContain(q.answer(S)); expect(val(q.ask, S)).not.toMatch(/undefined|NaN|null/); expect(q.why(S)).not.toMatch(/undefined|NaN|null/); });
   }, 20000);
 });
+
+describe("7D-6 Biodiversity and Ecosystem Services — the models", () => {
+  const M = engine.InsightLab.models["g7d-biodiversity"] as Any;
+  const p = (o: Any) => M.preset(o);
+  const none = { pens: null, eagles: null, pigs: null, bald: null, vaccine: null, land: null };
+
+  it("almonds: without bees under half a crop; by hand it costs many times what the crop is worth", () => {
+    expect(M.svcAnswer({ bees: false, owls: true, roots: true, workers: 0, days: 21 })).toBe("less");
+    expect(M.svcAnswer({ bees: true, owls: true, roots: true, workers: 0, days: 21 })).toBe("same");
+    const hand = M.svcAfter({ bees: false, owls: true, roots: true, workers: 200, days: 28 }, 6);
+    expect(hand.total).toBeGreaterThan(20 * hand.crop);
+  });
+  it("Soulé 1988: one piece keeps more kinds than eight, strips close the gap, and nothing is lost on the first day", () => {
+    expect(M.thrAnswer({ blocks: 8, strips: false, cats: false })).toBe("A");
+    expect(M.thrAnswer({ blocks: 8, strips: true, cats: false })).toBe("same");
+    expect(M.thrAfter({ blocks: 8, strips: false, cats: false }, 0).kinds).toBe(8);
+    [0, 5, 20, 50].forEach((t) => expect(M.thrAfter({ blocks: 8, cats: false }, t).kinds).toBeLessThanOrEqual(M.thrAfter({ blocks: 1, cats: false }, t).kinds));
+  });
+  it("the foxes: release alone fails, pigs first is worse, and the real order brings back over a thousand", () => {
+    expect(M.solAnswer({ ...none, pens: 2000 }, 2012)).toBe("none");
+    expect(M.solAfter({ ...none, pigs: 2000 }, 2006).foxes).toBeLessThan(M.solAfter({ ...none }, 2006).foxes + 1);
+    expect(M.solAnswer({ land: 2000, eagles: 2000, pens: 2002, bald: 2002, vaccine: 2004, pigs: 2005 }, 2012)).toBe("many");
+  });
+  it("Benson 2016: cut off, nearly every run ends without lions; one newcomer every two years saves nearly every run", () => {
+    expect(M.evlMany({ choice: "none", every: 0, harm: "grows", seed: 25 }, 20).alive).toBeLessThan(5);
+    expect(M.evlMany({ choice: "truck", every: 2, harm: "grows", seed: 25 }, 20).alive).toBeGreaterThan(15);
+    expect(M.evlMany({ choice: "bridge", every: 0, harm: "grows", seed: 25 }, 20).alive).toBe(M.evlMany({ choice: "none", every: 0, harm: "grows", seed: 25 }, 20).alive);
+  });
+  it("rice: the same water brings sandpipers when it is spread thin, and none when it is deep; a late drain costs the planting", () => {
+    expect(M.ricAnswer({ split: 8, deep: 40 })).toBe("shallow");
+    expect(M.ricFill(4, 1)).toBe(400);
+    expect(M.ricPlan({ fields: 8, depth: 5, start: 26, end: 40, water: null, money: null }).planting).toBe("too late");
+    expect(M.ricPlan({ fields: 20, depth: 50, start: 20, end: 30, water: 200000, money: null }).fields).toBeLessThan(2);
+  });
+  it("every prediction has its answer among the options, at the ends of the controls", () => {
+    const val = (f: Any, S: Any) => (typeof f === "function" ? f(S) : f), sets: Any[] = [];
+    [true, false].forEach((bees) => [0, 5, 100, 200].forEach((workers) => [14, 28].forEach((bloomDays) => sets.push({ bees, workers, bloomDays }))));
+    [1, 2, 5, 10].forEach((blocks) => [true, false].forEach((strips) => [true, false].forEach((cats) => sets.push({ setup: "threats", blocks, strips, cats }))));
+    [1999, 2000, 2008].forEach((pens) => [1999, 2000, 2008].forEach((eagles) => [1999, 2000, 2008].forEach((pigs) => sets.push({ setup: "solutions", pens, eagles, pigs }))));
+    ["none", "bridge", "truck"].forEach((choice) => [0, 5, 0.2].forEach((every) => sets.push({ setup: "evaluate", choice, every })));
+    [0, 20].forEach((fields) => [0, 5, 50].forEach((depth) => [[0, 1], [20, 30], [42, 43]].forEach(([start, end]) => sets.push({ setup: "real", fields, depth, start, end }))));
+    sets.forEach((o) => { const S = { p: p(o) }, q = M.PREDICT[S.p.setup], ids = val(q.options, S).map((x: Any) => x.v); expect(ids).toContain(q.answer(S)); expect(val(q.ask, S)).not.toMatch(/undefined|NaN|null/); expect(q.why(S)).not.toMatch(/undefined|NaN|null/); });
+  }, 30000);
+});
