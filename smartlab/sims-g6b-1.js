@@ -336,7 +336,7 @@
     const p = S.p, first = S._lastSetup === undefined;
     // a new set-up chosen from the list, from the tabs or from a link opens with its own microscope settings;
     // a preset, a problem or a walkthrough step brings its own
-    if (first ? p.setup !== BASE.setup : (!p.pre && S._lastSetup !== p.setup)) setupDefaults(S);
+    if (first ? !p.pre && p.setup !== BASE.setup : (!p.pre && S._lastSetup !== p.setup)) setupDefaults(S);
     p.pre = 0; S._lastSetup = p.setup;
     const r = rng(1000 + p.seed * 7919 + SETUPS.findIndex(s => s.value === p.setup) * 131);
     S.t = 0; S.ts = 0; S.hist = []; S.msd = null; S._key = null; S._rng = null; S._lastTrack = 0; S._root = null; S._cork = null; S.shrink = 0;

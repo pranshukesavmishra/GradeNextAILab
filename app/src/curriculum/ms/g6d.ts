@@ -18,11 +18,11 @@ export const LABS_6D: MsLab[] = [
     id: "g6d-atmosphere", grade: 6, unit: "D", topics: ["D2"], subject: "earth",
     name: "The Atmosphere Column",
     setups: [
-      { value: "composition", label: "Take a sample of air apart", teaches: ["D2.1"] },
-      { value: "layers", label: "A rocket through the layers", teaches: ["D2.2"] },
-      { value: "pressure", label: "The weight of the air: Torricelli’s barometer", teaches: ["D2.3"] },
-      { value: "ptrho", label: "Squeeze, heat, seal: a syringe of gas", teaches: ["D2.4"] },
-      { value: "rise", label: "Will the balloon fly?", teaches: ["D2.5"] },
+      { value: "composition", label: "A jar of air: what is in it?", teaches: ["D2.1"] },
+      { value: "layers", label: "Ride a probe to the edge of space", teaches: ["D2.2"] },
+      { value: "pressure", label: "Does air weigh and push?", teaches: ["D2.3"] },
+      { value: "ptrho", label: "Heat it, squeeze it: air under a piston", teaches: ["D2.4"] },
+      { value: "rise", label: "Fly a hot-air balloon", teaches: ["D2.5"] },
     ],
   },
   {
