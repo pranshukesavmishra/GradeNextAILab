@@ -234,3 +234,59 @@ describe("7F-1 Hazards and Their Reach — the models", () => {
     for (const p of sets) { const S = run(p, 0.1), q = M.PREDICT[S.p ? String((S.p as P).setup) : ""], o = (typeof q.options === "function" ? (q.options as Any)(S) : q.options) as { v: unknown }[]; expect(o.map((x) => x.v), JSON.stringify(p)).toContain(q.answer(S)); for (const t of [q.ask(S), q.why(S)]) expect(String(t)).not.toMatch(/undefined|NaN|null/); }
   });
 });
+
+/* 7F-2 — sources are listed in docs/labs/7f.md under "Sources of 7F-2" by the marks S1, S2 … */
+describe("7F-2 Forecasting and Early Warning", () => {
+  type Pred = { ask: Any; options: unknown; answer: Any; done: Any; why: Any };
+  type W = { tSensor: number; tAlert: number; tTown: number; lead: number; warned: boolean };
+  type FC = {
+    count: (a: number, b: number) => { n: Record<number, number>; perYear: Record<number, number> }; bValue: () => { b: number; ratio: number }; shareEmpty: (y: number, k: number) => number;
+    chance: (g: number, y: number) => number; futures: (o: P) => number[][]; sideNote: () => { steady: number; renewal: number; low: number; high: number };
+    fault: (o: P) => P; howOften: (p: P, f: P[]) => { per5000: number }; runYears: (f: P[], s: number, y: number) => P[]; tally: (r: P[], f: P[], p: P) => number[];
+    warn: (o: P) => W; noWarningKm: (s: number) => number; HELENS: { erupts: number; quakes: number[] };
+    rainChance: (mm: number) => number; rainMm: (p: number) => number; heightFor: (p: number, b?: number) => number; topInWinters: (m: number, n: number, f: boolean) => number; play: (m: number, o: P) => { over: number[] }; winters: () => { m: number }[];
+  };
+  const M = engine.InsightLab.models["g7f-forecast"] as unknown as { FC: FC; PREDICT: Record<string, Pred>; SAY: Record<string, Any>; warnOf: (p: P) => W; wallOf: (p: P) => { over: number[]; chance: number }; mapOf: (p: P) => { hits: number[][] }; litAt: (p: P, y: number) => number; countOf: (a: number, b: number) => { n: Record<number, number> }; equation: Any; sayClose: Any; worstOf: (p: P) => { m: number } };
+  const F = M.FC, def = defs.find((d) => d.id === "g7f-forecast")! as unknown as { params: P; setup: (S: P) => void; step: (S: P, dt: number) => void; readouts: (S: P) => { label: string; value: string }[] };
+  const words = /NaN|undefined|null|Infinity|\s[-−]\d/, seen = { n: 0, bad: [] as string[] };
+  /* one full run: every sentence at every moment is read, and the run must end within 30 s */
+  const play = (p: P) => {
+    const S: P = { p: { ...def.params, ...p }, t: 0 }; def.setup(S); const k = (S.p as P).setup as string, Q = M.PREDICT[k], say = M.SAY[k], L = [Q.ask(S), Q.why(S), say(S, true)] as string[]; let i = 0;
+    while (!Q.done(S) && i < 640) { def.step(S, 0.05); i++; L.push(say(S, false) as string); }
+    L.push(M.equation(S) as string, ...def.readouts(S).map((r) => r.label + " " + r.value)); L.forEach((q) => { seen.n++; if (words.test(q)) seen.bad.push(JSON.stringify(p) + " " + q); });
+    const opt = (typeof Q.options === "function" ? (Q.options as Any)(S) : Q.options) as { v: unknown }[], a = Q.answer(S); if (!opt.some((o) => o.v === a) || opt.length < 3) seen.bad.push(JSON.stringify(p) + " answer " + a + " is not offered"); if (i * 0.05 > 30) seen.bad.push(JSON.stringify(p) + " runs " + i * 0.05 + " s");
+    return { S, a, end: say(S, false) as string };
+  };
+
+  it("the record: the real list of the USGS, and the law of tenths comes out of it", () => {
+    const c = F.count(1957, 2027).n; expect([c[5], c[6], c[7]]).toEqual([353, 39, 7]); near(F.bValue().ratio, 10.5, 0.24); expect(F.count(2025, 2027).n[6]).toBe(0); near(F.shareEmpty(2, 6), 0.35, 0.3); expect(1 / F.count(1850, 1e9).perYear[7]).toBeGreaterThan(8);
+  });
+  it("chance: 18 % in 30 years at a gap of 150, 63 % in 150, never certain; the other model is named beside it", () => {
+    near(F.chance(150, 30), 0.1813, 0.002); near(F.chance(150, 150), 0.632, 0.002); expect(F.chance(50, 300)).toBeLessThan(1);
+    let lit = 0; for (let s = 1; s <= 100; s++) lit += F.futures({ gap: 150, n: 1000, seed: s, span: 30 }).filter((t) => t.length).length; near(lit / 100, 181.3, 0.03); const q = F.sideNote(); near(q.renewal, 0.3355, 0.05); expect(q.low).toBeLessThan(q.renewal); expect(q.high).toBeGreaterThan(q.renewal);
+  });
+  it("maps: the farther school by the busy fault shakes hard more often, and mud adds to it", () => {
+    const f = [{ x: -60, y: 0, M: 7.5, gap: 3000 }, { x: 60, y: 0, M: 7.5, gap: 150 }].map(F.fault), A = { x: -65, y: 0, site: "rock" }, B = { x: 30, y: 0, site: "rock" }; near(F.howOften(A, f).per5000, 1.62, 0.1); near(F.howOften(B, f).per5000, 8.9, 0.1); expect(F.howOften({ ...B, site: "mud" }, f).per5000).toBeGreaterThan(2 * F.howOften(B, f).per5000);
+    let n = 0; for (let s = 1; s <= 200; s++) n += F.tally(F.runYears(f, s, 5000), f, B).length; near(n / 200, 8.9, 0.08);
+  });
+  it("warning: 11.6 s at 60 km, none within 18 km, 20 s for San Francisco in 1989; the volcano gave weeks of signs", () => {
+    near(F.warn({ sensorKm: 5, townKm: 60 }).lead, 11.62, 0.01); near(F.noWarningKm(5), 17.9, 0.02); near(F.warn({ sensorKm: 5, townKm: 90 }).lead, 21, 0.15); expect(F.HELENS.quakes[10]).toBe(46); near(F.HELENS.erupts, 63.6, 0.01);
+  });
+  it("wall: the rain law of NOAA Atlas 14, and 26 % in 30 winters for a 1 in 100 height", () => {
+    near(F.rainMm(0.01), 187, 0.01); near(F.rainChance(F.rainMm(0.01)), 0.01, 0.01); const h = F.heightFor(0.01); near(h, 3.81, 0.03); near(F.topInWinters(h, 30, false), 0.26, 0.02); expect(F.topInWinters(h, 30, true)).toBeGreaterThan(0.3); expect(F.winters().filter((w) => w.m > 3).length).toBe(6);
+    let top = 0; for (let s = 1; s <= 600; s++) if (F.play(h, { n: 30, seed: s }).over.length) top++; near(top / 600, 0.26, 0.2);
+  });
+
+  it("every sentence is true and whole at every setting, every answer is offered, every run ends in time: past and futures", () => {
+    for (const [y0, y1] of [[1932, 2027], [1957, 2027], [1997, 2027], [2024, 2026], [2025, 2027], [2025, 2026], [1994, 1995], [2016, 2027]]) for (const sieve of [4, 5, 6, 7]) { const r = play({ y0, y1, sieve }), n = [4, 5, 6, 7].filter((k) => k >= sieve).reduce((a, k) => a + M.countOf(y0, y1).n[k], 0); expect(r.end.startsWith(n ? n.toLocaleString("en-US") + " earthquake" : "Not one")).toBe(true); }
+    for (const gap of [50, 150, 500]) for (const ahead of [1, 10, 30, 150, 300]) for (const pull of [-1, 0, 7, 999]) { const r = play({ setup: "probability", gap, ahead, pull }); if (pull < 0) expect(r.end).toContain(M.litAt(r.S.p as P, ahead).toLocaleString("en-US") + " of 1,000"); }
+    expect(seen.bad).toEqual([]);
+  });
+  it("… maps, warnings and walls", () => {
+    for (const g1 of [100, 3000, 0]) for (const g2 of [150, 1000, 0]) for (const [ax, bx] of [[-65, 30], [30, 30], [-100, -20]]) for (const sb of ["rock", "mud"]) { const r = play({ setup: "maps", g1, g2, ax, bx, sb }), h = M.mapOf(r.S.p as P).hits.map((q) => q.length); if (h[0] !== h[1]) expect(r.end).toContain("School " + (h[0] > h[1] ? "A" : "B") + " shook hard"); }
+    for (const sen of [0, 5, 20, 40, 60]) for (const town of [5, 15, 18, 20, 40, 60, 80]) { const r = play({ setup: "warning", sen, town }), w = M.warnOf(r.S.p as P); expect(/warning came/.test(r.end)).toBe(w.lead >= 0.45); }
+    for (const close of [1, 40, 62, 63, 64, 70]) { play({ setup: "warning", what: "volcano", close }); expect(M.sayClose({ close })).not.toMatch(words); }
+    for (const top of [3.2, 3.5, 3.8, 4.2, 5.5]) for (const fire of [false, true]) for (const set of [1, 2, 3, 5]) { const r = play({ setup: "inform", top, fire, play: set }), q = M.wallOf(r.S.p as P); expect(/topped/.test(r.end)).toBe(q.over.length > 0); expect(M.worstOf(r.S.p as P).m > top).toBe(q.over.length > 0); }
+    expect(seen.bad).toEqual([]); expect(seen.n).toBeGreaterThan(20000);
+  });
+});
