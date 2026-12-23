@@ -874,10 +874,13 @@
     flower: 'pollen on the sticky tip → a tube grows down the pillar → it joins an ovule → a seed begins.',
     pollinate: 'seeds = pollen that arrives from another plant of the same kind. Something has to carry it.',
     seeds: 'how far a seed goes = how fast the wind blows × how long the seed stays in the air.' };
-  function equation(S) {
+  /* the numbers in the equation wait for the result */
+  const GENERAL = { care: 'share = food ÷ chicks', flower: 'time = length ÷ speed', seeds: 'distance ≈ wind × height ÷ falling speed' };
+  function equation(S) { return late(S) && GENERAL[S.p.setup] ? GENERAL[S.p.setup] : equationNow(S); }
+  function equationNow(S) {
     const p = S.p;
     if (p.setup === 'courtship') return 'distance he is seen from ∝ √(tail above the grass) → chance of being chosen; chance of being caught grows with it too';
-    if (p.setup === 'care') { const D = [S.box[0].day(S.dayN), S.box[1].day(S.dayN)]; return 'share = food ÷ chicks: A ' + f0(D[0].per * D[0].n) + ' ÷ ' + D[0].n + ' = ' + f0(D[0].per) + ', B ' + f0(D[1].per * D[1].n) + ' ÷ ' + D[1].n + ' = ' + f0(D[1].per); }
+    if (p.setup === 'care') { const D = [S.box[0].day(S.dayN), S.box[1].day(S.dayN)]; return 'share = food ÷ chicks: A ' + f0(D[0].per * D[0].n) + ' ÷ ' + D[0].n + ' = ' + f1(D[0].per) + ', B ' + f0(D[1].per * D[1].n) + ' ÷ ' + D[1].n + ' = ' + f1(D[1].per); }
     if (p.setup === 'flower') return 'time = length ÷ speed ≈ 90 mm ÷ 2.4 mm an hour ≈ 38 hours';
     if (p.setup === 'pollinate') return 'seeds = 100 × (1 − e<sup>−grains from other plants ÷ 300</sup>)';
     return 'distance ≈ wind × height ÷ falling speed = ' + f1(p.wind) + ' × ' + f0(p.tree) + ' ÷ ' + f1(S.D.speed) + ' ≈ ' + f0(p.wind * p.tree / S.D.speed) + ' m from the very top';

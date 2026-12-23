@@ -724,7 +724,10 @@
     compare: 'copies share every strength and every weakness. A mixture has some plants the disease cannot get into.',
     diagrams: 'a dog has two genes for this. It gets one from each parent, and gives one to each pup.',
     punnett: 'the square shows what can happen and how often on average. It does not say what the next seed will be.' };
-  function equation(S) {
+  /* the numbers in the equation wait for the result */
+  const GENERAL = { genes: 'signal = what the first gene makes + what the second one makes', compare: 'plants the disease can open ≈ plants ÷ kinds of lock', punnett: 'chance = quarters that show it ÷ 4' };
+  function equation(S) { return late(S) && GENERAL[S.p.setup] ? GENERAL[S.p.setup] : equationNow(S); }
+  function equationNow(S) {
     const p = S.p;
     if (p.setup === 'genes') { const Q = M.genes(beadsOf(p, S.now)); return 'signal = ' + f0(Q.signal[0]) + ' + ' + f0(Q.signal[1]) + ' = ' + f0(Q.total) + '; needed: ' + f0(Q.need); }
     if (p.setup === 'sexual') return late(S) && S.open < .9 ? 'kinds = 2 × 2 × …, once for each pair' : p.alike ? 'both rods alike: 1 kind only' : '2<sup>' + p.n + '</sup> = ' + num(Math.pow(2, p.n)) + ' kinds of grain; with the egg ' + num(Math.pow(2, p.n)) + ' × ' + num(Math.pow(2, p.n)) + ' = ' + num(Math.pow(4, p.n));

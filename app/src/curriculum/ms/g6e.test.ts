@@ -378,6 +378,13 @@ describe("6E-2 Circulation of Air and Ocean — the models", () => {
   const sum = (a: A) => { let s = 0; for (let i = 0; i < a.length; i++) s += a[i]; return s; };
   const runTank = (p: TP, secs: number) => { const K = M.tankStart(p); for (let t = 0; t < secs; t += 0.5) M.tankStep(K, p, 0.5); return K; };
 
+  it("bends every stream of air on its way into a storm: anticlockwise in the north, clockwise in the south, hardly at the equator, in a day or more", () => {
+    const st = (engine.InsightLab.models["g6e-circulation"] as unknown as { streamIn: (lat: number) => { path: number[][]; hours: number; turned: number } }).streamIn;
+    for (const lat of [15, 25, 45, 60]) { const n = st(lat), z = st(-lat); expect(n.turned).toBeGreaterThan(150); expect(z.turned).toBeCloseTo(-n.turned, 6); expect(n.hours).toBeGreaterThan(20); }
+    const a = st(25).path; expect(a[0]).toEqual([330, 0]); expect(a[40][1]).toBeGreaterThan(0);                // aimed along −x, it bends to its right, which is +y
+    expect(Math.abs(st(0).turned)).toBeLessThan(1e-6); expect(st(5).turned).toBeLessThan(60);
+  });
+
   it("turns two wheels with the burner in the middle, and the floor water creeps TOWARD the burner", () => {
     const p = { burner: 0.5, power: 200, ice: "ends" }, K = runTank(p, 150);
     expect(M.tankLoops(K)).toBe(2);
