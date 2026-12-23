@@ -103,10 +103,10 @@
   const SETUPS = [
     { value: 'material', label: 'Same energy, five materials', teaches: ['C4.1'] },
     { value: 'mass', label: 'Same energy, a little or a lot', teaches: ['C4.2'] },
-    { value: 'plan', label: 'Mend a spoiled test', teaches: ['C4.3'] },
+    { value: 'plan', label: 'Can you trust this test?', teaches: ['C4.3'] },
     { value: 'collect', label: 'Read it, write it down', teaches: ['C4.4'] },
     { value: 'analyze', label: 'What is in the sealed can?', teaches: ['C4.5'] },
-    { value: 'explain', label: 'Why sand burns and the sea does not', teaches: ['C4.6'] }
+    { value: 'explain', label: 'A day at the beach', teaches: ['C4.6'] }
   ];
   const BASE = {
     setup: 'material', look: 'eye', m: 0.5, E: 10,
@@ -160,14 +160,17 @@
   const nearest = p => known(p).reduce((a, b) => Math.abs(b.slope - rulerSlope(p)) < Math.abs(a.slope - rulerSlope(p)) ? b : a).k;
 /* does the line really follow the readings? Its steepness first, then its height: nothing is named until both are right */
   const slack = b => Math.max(0.2, 0.06 * b);
-  function rulerState(S) { const p = S.p, L1 = canReads(S).filter(q => q.t >= STEADY), b = fit(L1).slope, d = rulerSlope(p) - b, off = L1.reduce((a, q) => a + q.T - (p.r0 + (p.r1 - p.r0) * q.t / FIT_T), 0) / L1.length; return Math.abs(d) > slack(b) ? (d < 0 ? 'shallow' : 'steep') : Math.abs(off) > 0.6 ? (off > 0 ? 'low' : 'high') : 'fits'; }
+  function rulerState(S) { const p = S.p, L1 = canReads(S).filter(q => q.t >= STEADY), b = fit(L1).slope, d = rulerSlope(p) - b, off = L1.reduce((a, q) => a + q.T - (p.r0 + (p.r1 - p.r0) * q.t / FIT_T), 0) / L1.length; return Math.abs(d) > slack(b) ? (d < 0 ? 'shallow' : 'steep') : Math.abs(off) > 0.5 ? (off > 0 ? 'low' : 'high') : 'fits'; }
+  const sides = S => { const p = S.p, L1 = canReads(S).filter(q => q.t >= STEADY), up = L1.filter(q => q.T > p.r0 + (p.r1 - p.r0) * q.t / FIT_T).length; return [up, L1.length - up]; };
   const rulerFits = S => S.ts >= FIT_T - 1 && rulerState(S) === 'fits';
 
   function beachOf(S) { const p = S.p, key = [p.S, p.mix, p.sand].join('|'); if (!S._bd || S._bd.key !== key) S._bd = { key, B: beachDay({ S: p.S, mix: p.mix, sand: p.sand }) }; return S._bd.B; }
 
+  /* a reading that was crossed out stays on the paper, struck through, and counts for nothing */
+  const kept = S => S.book.filter(q => !q.x);
   function setup(S) {
     const p = S.p, first = !S.t;
-    S.ts = 0; S.ta = 0; S.E0 = p.E; S.h = p.hr; S.book = [{ t: 0, T: ROOM }]; S.ptr = ROOM; S.held = false; S.handed = null;
+    S.ts = 0; S.ta = 0; S.E0 = p.E; S.h = p.hr; S.book = [{ t: 0, T: ROOM }]; S.ptr = ROOM; S.held = false; S.handed = null; S.away = false;
     // cups already tried stay on the graph while only the amount in B changes
     const cond = [p.setup, p.liq, p.Em].join(); if (first || S.cond !== cond) { S.cond = cond; S.tried = []; }
     // readings pinned on this beach stay until the beach itself is changed
@@ -197,13 +200,16 @@
 
   /* the atoms of one tiny equal mass (2540 atomic mass units) of each sample, at one magnification: copper 40, iron 45, aluminium 94,
      water 141 molecules (423 atoms), oil 181 links of its long chains. The same scale fits each sample's own volume. */
-  const TINY = 2540, ATOMS = { copper: { n: 40, u: 63.5, r: 0.0051, c: '#D98352' }, iron: { n: 45, u: 55.8, r: 0.0050, c: '#8E97A3' }, alu: { n: 94, u: 27, r: 0.0057, c: '#C6CDD5' }, water: { n: 141, u: 18, r: 0.0058, c: '#D8382F' }, oil: { n: 181, u: 14, r: 0.0058, c: '#3C4148' } };
+  const TINY = 2540, ATOMS = { copper: { n: 40, u: 63.5, r: 0.0051, c: '#D98352' }, iron: { n: 45, u: 55.8, r: 0.0050, c: '#8E97A3' }, alu: { n: 94, u: 27, r: 0.0057, c: '#C6CDD5' }, water: { n: 141, u: 18, r: 0.0058, c: '#D8382F' }, oil: { n: 181, u: 14, r: 0.0044, c: '#C98A1E' } };
   const COUNT = { water: '141 molecules', oil: '3 long molecules', alu: '94 atoms', iron: '45 atoms', copper: '40 atoms' }, zoomOf = m => Math.round(Math.cbrt(m / (TINY * 1.66054e-27)) / 1e6);
+  /* three long molecules, each of three arms joined in the middle: a wandering chain that stays inside the oil */
+  function oilChains(n, R, H, step) { const P = []; for (let c = 0; c < 9; c++) { const mol = Math.floor(c / 3), hub = [0.42 * R * Math.cos(mol * 2.094 + 0.5), 0.42 * R * Math.sin(mol * 2.094 + 0.5), H * (0.3 + 0.2 * mol)]; let q = hub.slice(), a = mol * 1.3 + c * 2.094, b = (hsh(c, 50) - 0.5) * 1.4; for (let i = 0; i < Math.ceil(n / 9); i++) { a += (hsh(i, 51 + c) - 0.5) * 1.1; b += (hsh(i, 71 + c) - 0.5) * 1.1; b *= 0.93; let d = [Math.cos(a) * Math.cos(b), Math.sin(a) * Math.cos(b), Math.sin(b)]; const nx = q[0] + d[0] * step, ny = q[1] + d[1] * step, nz = q[2] + d[2] * step; if (Math.hypot(nx, ny) > R - step) { a = Math.atan2(-q[1], -q[0]) + (hsh(i, 91 + c) - 0.5) * 1.6; d = [Math.cos(a) * Math.cos(b), Math.sin(a) * Math.cos(b), d[2]]; } if (nz > H - step || nz < step) { b = -b; d[2] = -d[2]; } q = [q[0] + d[0] * step, q[1] + d[1] * step, clamp(q[2] + d[2] * step, step * 0.7, H - step * 0.7)]; P.push(q); } } return P.slice(0, n); }
   function atomsIn(K, mat, m, r, z0) {
     const A = ATOMS[mat], V = m / MATS[mat].rho, liquid = MATS[mat].liquid, R = liquid ? r * 0.97 : RM, H = V / (Math.PI * R * R), P = [], a = Math.cbrt(V / A.n) * (liquid ? 1 : 1.0);
     // a close-packed stack for the metals; for the liquids the same number of places, shaken loose
     const nz = Math.max(1, Math.round(H / (a * 0.9))), per = Math.ceil(A.n / nz); let left = A.n;
     for (let k = 0; k < nz; k++) { const n = k === nz - 1 ? left : Math.min(left, per); left -= n; for (let i = 0; i < n; i++) { const rr = (R - A.r * 0.9) * Math.sqrt((i + 0.5) / n), th = i * 2.39996 + k * 1.9, w = liquid ? a * 0.22 : 0; P.push([rr * Math.cos(th) + (hsh(i, k) - 0.5) * w, rr * Math.sin(th) + (hsh(i, k + 9) - 0.5) * w, z0 + A.r + (H - 2 * A.r) * (nz > 1 ? k / (nz - 1) : 0.5) + (hsh(i, k + 5) - 0.5) * w]); } }
+    if (mat === 'oil') oilChains(A.n, R, H, A.r * 1.25).forEach((q, i) => { P[i] = [q[0], q[1], z0 + q[2]]; });
     const sw = K.swarm(A.n, A.r, 'gloss', { m: { color: A.c, roughness: 0.35 }, seg: 18 }), h = mat === 'water' ? K.swarm(A.n * 2, A.r * 0.62, 'gloss', { m: { color: '#F4F4F2', roughness: 0.35 }, seg: 12 }) : null;
     return (x, T, t) => { const s = 0.0004 + 0.000075 * clamp(T - 10, 0, 90); P.forEach((q, i) => { const d = [0, 1, 2].map(j => s * Math.sin(t * (9 + 4 * hsh(i, j + 20)) + 6.28 * hsh(i, j + 30))); sw.at(i, x + q[0] + d[0], q[1] + d[1], q[2] + d[2]); if (h) { const a0 = 6.28 * hsh(i, 40) + 0.35 * Math.sin(t * 5 + i); [0, 1.82].forEach((b, j) => h.at(i * 2 + j, x + q[0] + d[0] + Math.cos(a0 + b) * A.r * 0.92, q[1] + d[1] + Math.sin(a0 + b) * A.r * 0.55, q[2] + d[2] + Math.sin(a0 * 1.7 + b) * A.r * 0.72)); } }); sw.done(); if (h) h.done(); };
   }
@@ -263,7 +269,7 @@
           // each grain is 250 J: it leaves the heater when that energy has been given, spreads out, and a few leave with the heat that leaks
           const n = Math.min(N, Math.round((r.E - r.lost) / GRAIN)); for (let j = 0; j < n; j++) { const age = clamp((r.E - j * GRAIN) / PWR / RATE.mass / 1.6, 0, 1), e = age * age * (3 - 2 * age), a = 6.28 * hsh(j, 1) + s.ta * (0.18 + 0.2 * hsh(j, 4)), R = (MR - 0.008) * Math.sqrt(hsh(j, 2)), z = 0.012 + (lv - 0.008) * ((j * 0.618 + 0.05 * Math.sin(s.ta * 0.7 + j)) % 1); gr[i].at(j, xs[i] - 0.012 + (R * Math.cos(a) + 0.012) * e, R * Math.sin(a) * e - 0.006 * (1 - e), 0.014 + (z - 0.014) * e); } gr[i].done(n); });
       };
-    }, { focus: [0, 0, 0.11], radius: 0.42, frame: [[-0.232, -0.14, 0.005], [0.232, 0.03, 0.340]], view: { theta: -Math.PI / 2, phi: 0.24 } });
+    }, { focus: [0, 0, 0.11], radius: 0.42, frame: [[-0.232, -0.155, -0.012], [0.232, 0.03, 0.340]], view: { theta: -Math.PI / 2, phi: 0.24 } });
     G.draw(g, S, sc, { bg: BG }); if (!sc) return; G.handle(g, S, [MX + MR * 0.82, -MR * 0.62, mLevel(p.liq, p.mB)], 'level', { r: 14 });
     const a = now(S, 'A'), b = now(S, 'B'), dA = a.Tp - ROOM, dB = b.Tp - ROOM, done = S.ts >= tOn, liq = p.liq === 'oil' ? 'oil' : 'water', zT = T => 0.142 + 0.007 + (T - 15) / (mHi(p) - 15) * 0.186;
     G.labels(g, S, [{ at: [-MX + 0.012, 0, zT(a.Tp)], text: 'A: ' + T1(a.Tp), sub: nar ? null : 'up ' + dA.toFixed(1) + ' °C', side: 'r' }, { at: [MX + 0.012, 0, zT(b.Tp)], text: 'B: ' + T1(b.Tp), sub: nar ? null : 'up ' + dB.toFixed(1) + ' °C', side: nar ? 'l' : 'r' }, S.ts > 20 && !nar && { at: [-MX - MR * 0.8, -0.02, 0.03], text: 'one orange grain', sub: '250 J added by the heater', side: 'l', colour: '#FFC08A' }]);
@@ -292,7 +298,7 @@
     G.labels(g, S, [{ at: [-PX - 0.018, 0, zT(a.Tp)], text: 'A: ' + T1(a.Tp), sub: S.ts > 0 ? 'up ' + dA.toFixed(1) + ' °C' : null, side: 'l' }, { at: [PX + (nar ? -0.018 : 0.030), 0, zT(b.Tp)], text: 'B: ' + T1(b.Tp), sub: S.ts > 0 ? 'up ' + dB.toFixed(1) + ' °C' : null, side: nar ? 'l' : 'r' }, !nar && { at: [PX - PR * 0.72, -PR * 0.75, 0.100], text: 'tap: change the cup', side: 'l', r: 14 }]);
     const more = Math.abs(dA - dB) < 0.4 ? 'A and B warmed by the same amount' : (dB > dA ? 'B' : 'A') + ' warmed more: A by ' + dA.toFixed(1) + ' °C, B by ' + dB.toFixed(1) + ' °C';
     K0.header(g, !done ? (S.ts > 0 ? 'Heating: A is up ' + dA.toFixed(1) + ' °C and B is up ' + dB.toFixed(1) + ' °C' : 'The question: ' + QUEST[p.quest].toLowerCase().replace(/^d/, 'd')) : v === 'fair' ? 'A fair test. ' + more : v === 'none' ? 'A and B are the same in every way, so this only shows the test repeats' : v === 'other' ? more + '. But only ' + VARS[D[0]].name + ' was different' : more + '. But ' + D.length + ' things were different',
-      done ? (v === 'fair' ? 'only ' + VARS[D[0]].name + ' was different, so it must be the reason' : v === 'mixed' ? 'different: ' + D.map(k => VARS[k].name.replace('the ', '')).join(', ') + ' · nobody can say which one did it' : v === 'other' ? 'you asked: ' + QUEST[p.quest].toLowerCase() : 'change one thing, the thing you are asking about') : (S.ts > 0 ? 'you asked: ' + QUEST[p.quest].toLowerCase() : 'change B until the test is fair') + ' · leave A alone · both heat for 5 minutes');
+      done ? (v === 'fair' ? 'only ' + VARS[D[0]].name + ' was different, so it must be the reason' : v === 'mixed' ? 'different: ' + D.map(k => VARS[k].name.replace('the ', '')).join(', ') + ' · nobody can say which one did it' : v === 'other' ? 'you asked: ' + QUEST[p.quest].toLowerCase() : 'change one thing, the thing you are asking about') : (S.ts > 0 ? 'you asked: ' + QUEST[p.quest].toLowerCase() : 'both heat for 5 minutes') + ' · A stays as it is · change B as you like');
   }
 
   /* ---- read it, write it down ---- */
@@ -302,7 +308,7 @@
     x.font = '700 ' + H * 0.044 + 'px "IBM Plex Sans",sans-serif'; x.fillText(Cap(MATS[p.cMat].name) + ', ' + g0(p.cM) + ', ' + p.cP + ' W', m, H * 0.085); x.font = '500 ' + H * 0.034 + 'px "IBM Plex Sans",sans-serif'; x.fillText('Heater off at ' + clock(p.cOn * 60), m, H * 0.135);
     const y0 = H * 0.175, rh = (H * 0.95 - y0) / (rows + 1), cw = (W - 2 * m) / (two ? 4 : 2); x.strokeStyle = '#8C97A6'; x.lineWidth = 2; for (let i = 0; i <= rows + 1; i++) { x.beginPath(); x.moveTo(m, y0 + i * rh); x.lineTo(W - m, y0 + i * rh); x.stroke(); } for (let i = 0; i <= (two ? 4 : 2); i++) { x.beginPath(); x.moveTo(m + i * cw, y0); x.lineTo(m + i * cw, y0 + (rows + 1) * rh); x.stroke(); }
     x.textAlign = 'center'; for (let c = 0; c < (two ? 2 : 1); c++) { x.font = '700 ' + H * (two ? 0.031 : 0.043) + 'px "IBM Plex Sans",sans-serif'; x.fillText('Time (min)', m + (c * 2 + 0.5) * cw, y0 + rh / 2, cw * 0.92); x.fillText('Temp. (°C)', m + (c * 2 + 1.5) * cw, y0 + rh / 2, cw * 0.92); }
-    x.font = '600 ' + H * (two ? 0.044 : 0.056) + 'px "IBM Plex Mono",monospace'; x.fillStyle = '#1F3FA8'; B.slice(0, rows * 2).forEach((q, i) => { const c = Math.floor(i / rows), y = y0 + (i % rows + 1.52) * rh; x.fillText(clock(q.t), m + (c * 2 + 0.5) * cw, y); x.fillText(q.T.toFixed(1), m + (c * 2 + 1.5) * cw, y); });
+    x.font = '600 ' + H * (two ? 0.044 : 0.056) + 'px "IBM Plex Mono",monospace'; x.fillStyle = '#1F3FA8'; B.slice(0, rows * 2).forEach((q, i) => { const c = Math.floor(i / rows), y = y0 + (i % rows + 1.52) * rh; x.globalAlpha = q.x ? 0.45 : 1; x.fillText(clock(q.t), m + (c * 2 + 0.5) * cw, y); x.fillText(q.T.toFixed(1), m + (c * 2 + 1.5) * cw, y); if (q.x) { x.strokeStyle = '#B3261E'; x.lineWidth = 4; x.beginPath(); x.moveTo(m + (c * 2 + 0.12) * cw, y); x.lineTo(m + (c * 2 + 1.88) * cw, y); x.stroke(); } x.globalAlpha = 1; });
     if (p.who === 'you' && B.length < rows * 2) { const i = B.length, c = Math.floor(i / rows); if (two || c === 0) { x.fillStyle = 'rgba(255,196,64,.30)'; x.fillRect(m + c * 2 * cw, y0 + (i % rows + 1) * rh, 2 * cw, rh); } }
   }
   function drawCollect(S, g) {
@@ -314,15 +320,25 @@
       if (!you) K.cable([[CX + 0.03, 0.004, 0.115], [CX + 0.055, 0.03, 0.10], [CX + 0.09, 0.02, 0.02], [CX + 0.10, -0.02, 0.02]], '#2A2F38');
       // the pointer: a brass collar that slides up the plate, with a fine wire across the scale
       const pt = K.group({ at: [CX + 0.006, 0, 0] }); K.box([0.018, 0.012, 0.0075], 'brass', { in: pt, at: [CTH.w / 2 + 0.007, 0.004, 0], bevel: 0.0015 }); K.rod([CTH.w / 2, -0.0062, 0], [-CTH.w / 2 + 0.004, -0.0062, 0], 0.00055, 'brass', { in: pt }); K.rod([CTH.w / 2, -0.0062, 0], [CTH.w / 2, 0.004, 0], 0.00055, 'brass', { in: pt }); pt.visible = you;
-      return s => { const r = now(s), on = s.ts > 0 && s.ts < s.p.cOn * 60; st.update(r.T, r.Tp, on, s.ta); d.set(s.p.cP, on); w.show(you ? clock(s.ts) : r.Tp.toFixed(1), you ? 'min' : '°C', '#7CF0B0', you ? null : 'at ' + clock(s.ts) + ' min'); pt.position.z = cz(s.ptr); cb.paint([s.book.length, s.book[s.book.length - 1].t, s.book[s.book.length - 1].T, s.p.cP, s.p.cOn].join(), (x, W, H) => table(x, W, H, s)); };
+      return s => { const r = now(s), on = s.ts > 0 && s.ts < s.p.cOn * 60; st.update(r.T, r.Tp, on, s.ta); d.set(s.p.cP, on); w.show(you ? clock(s.ts) : r.Tp.toFixed(1), you ? 'min' : '°C', '#7CF0B0', you ? null : 'at ' + clock(s.ts) + ' min'); pt.position.z = cz(s.ptr); cb.paint([s.book.filter(q => q.x).length, s.book.length, s.book[s.book.length - 1].t, s.book[s.book.length - 1].T, s.p.cP, s.p.cOn].join(), (x, W, H) => table(x, W, H, s)); };
     }, { focus: [0, 0, 0.13], radius: 0.45, frame: [[-0.300, -0.075, 0], [0.308, 0.05, 0.395]], frameN: [[-0.286, -0.06, 0.02], [0.300, 0.05, 0.38]], view: { theta: -Math.PI / 2, phi: 0.16 } });
     G.draw(g, S, sc, { bg: BG }); if (!sc) return; if (you) G.handle(g, S, [CX + 0.006 + CTH.w / 2 + 0.012, 0, cz(S.ptr)], 'pointer', { r: 14 });
-    const Rr = runOf(S).rows, off = p.cOn * 60, n = S.book.length - 1, end = S.ts >= COL_T, gap = Math.max(...S.book.slice(1).map((q, i) => q.t - S.book[i].t), COL_T - S.book[n].t);
-    G.labels(g, S, [you && !nar && { at: [CX + 0.006 - CTH.w / 2, 0, cz(S.ptr)], text: 'pointer ' + T1(S.ptr), sub: 'let go to write it down', side: 'l', colour: '#FFE0A0' }]);
+    const Rr = runOf(S).rows, off = p.cOn * 60, bk = kept(S), n = bk.length - 1, end = S.ts >= COL_T, gap = Math.max(...bk.slice(1).map((q, i) => q.t - bk[i].t), COL_T - bk[n].t), CLIP = [0.180 + 0.098, 0.050, 0.312];
+    if (you && n > 0) G.handle(g, S, CLIP, 'cross', { r: 11 });
+    G.labels(g, S, [you && !nar && { at: [CX + 0.006 - CTH.w / 2, 0, cz(S.ptr)], text: 'pointer ' + T1(S.ptr), sub: 'let go to write it down', side: 'l', colour: '#FFE0A0' }, you && n > 0 && !nar && { at: CLIP, text: 'tap: cross out', sub: 'the last reading', side: 't', r: 12, colour: '#FFE0A0' }]);
+    if (you && S.held) lens(g, S, now(S).Tp, nar);
     // the finding is told once it has happened: how far the column went on climbing after the heater was switched off
     const peak = Math.max(...Rr.filter(r => r.t >= off && r.t <= S.ts).map(r => r.Tp), 0), more = peak - rowAt(Rr, off).Tp, past = S.ts > off + 45;
     K0.header(g, S.ts <= 0 ? 'The heater is about to go on for ' + p.cOn + (p.cOn > 1 ? ' minutes' : ' minute') : S.ts < off ? 'Heater on: the red column is climbing' : !past ? 'Heater off. Watch the top of the red column' : 'It climbed ' + more.toFixed(1) + ' °C more after switch-off, then began to cool slowly',
       (nar && you ? 'pointer ' + T1(S.ptr) + ' · ' : '') + (S.held && you ? 'time slows while you hold the pointer · let go when it is level with the top of the red column' : end && you ? (n ? 'you wrote ' + n + (n === 1 ? ' reading' : ' readings') + ' · the longest gap is ' + clock(gap) + ' minutes' : 'no readings of your own yet · press Reset and slide the pointer about once a minute') : (you ? 'slide the pointer to the top of the red, then let go · aim for one reading a minute' : 'the logger reads every ' + p.every + ' s, to a tenth of a degree') + ' · ' + clock(S.ts) + ' min'));
+  }
+
+  /* while the pointer is held, a hand lens over the scale: five times larger, so half a degree can be judged by eye */
+  function lens(g, S, T, nar) {
+    const q = window.GL3.at(S, [CX + 0.006 + CTH.w / 2, 0, cz(S.ptr)]), c = g.ctx, r = nar ? 58 : 78, x = Math.min(g.w - r - 8, q.x + (nar ? 34 : 40) + r), y = clamp(q.y, 70 + r, g.h - r - 40), px = nar ? 11 : 15, Y = t => y - (t - S.ptr) * px; c.save();
+    c.beginPath(); c.arc(x, y, r, 0, TAU); c.fillStyle = '#F4F3EE'; c.fill(); c.save(); c.clip(); c.fillStyle = '#CFE0E8'; c.fillRect(x + 6, y - r, 26, 2 * r); c.fillStyle = '#F6FAFB'; c.fillRect(x + 9, y - r, 20, 2 * r); c.fillStyle = '#D81E2C'; c.fillRect(x + 12, Y(T), 14, 2 * r + 400);
+    c.strokeStyle = c.fillStyle = '#1D2530'; c.textAlign = 'right'; c.textBaseline = 'middle'; for (let t = Math.ceil(S.ptr - 8); t <= S.ptr + 8; t++) { const b = t % 5 === 0; c.lineWidth = b ? 2.4 : 1.3; c.beginPath(); c.moveTo(x + 4, Y(t)); c.lineTo(x - (b ? 16 : 9), Y(t)); c.moveTo(x + 34, Y(t)); c.lineTo(x + (b ? 48 : 42), Y(t)); c.stroke(); if (b) { c.font = '700 ' + (nar ? 15 : 19) + 'px "IBM Plex Sans",sans-serif'; c.fillText(String(t), x - 20, Y(t)); } }
+    c.strokeStyle = '#A9781C'; c.lineWidth = 2; c.beginPath(); c.moveTo(x - r, y); c.lineTo(x + r, y); c.stroke(); c.restore(); c.strokeStyle = '#2B3340'; c.lineWidth = 7; c.beginPath(); c.arc(x, y, r + 2, 0, TAU); c.stroke(); c.strokeStyle = '#9AA6B5'; c.lineWidth = 1.5; c.stroke(); c.restore();
   }
 
   /* ---- the sealed can ---- */
@@ -352,12 +368,12 @@
     }, { focus: [0, 0, 0.13], radius: 0.45, frame: [[-0.318, -0.08, 0], [0.325, 0.06, 0.330]], view: { theta: -Math.PI / 2 - 0.05, phi: 0.18 } });
     G.draw(g, S, sc, { bg: BG }); if (!sc) return; G.handle(g, S, S._r0, 'r0', { r: 12 }); G.handle(g, S, S._r1, 'r1', { r: 12 });
     const sl = rulerSlope(p), all = S.ts >= FIT_T, Q = all ? rulerState(S) : '', near = nearest(p);
-    K0.header(g, S.ts <= 0 ? 'A sealed can, ' + g0(p.aM) + ' of something, on a 50 W heater' : !all ? 'A reading every 10 seconds: ' + canReads(S).filter(q => q.t <= S.ts + 1e-6).length + ' points so far' : Q === 'fits' ? 'Your line fits. It climbs ' + sl.toFixed(1) + ' °C each minute, like ' + MATS[near].name + ' (' + KN.find(q => q.k === near).slope.toFixed(1) + ')' : ({ shallow: 'The points climb more steeply than your line', steep: 'Your line climbs more steeply than the points', low: 'The points lie above your line', high: 'The points lie below your line' })[Q],
-      !all ? 'drag the two gold rings · leave out the first half minute, while the heater itself warms up' : Q === 'fits' ? 'the line leaves about as many points above it as below' : ({ shallow: 'raise the right-hand ring, or lower the left one', steep: 'lower the right-hand ring, or raise the left one', low: 'move both rings up', high: 'move both rings down' })[Q] + ' · the line now climbs ' + sl.toFixed(1) + ' °C each minute');
+    K0.header(g, S.ts <= 0 ? 'A sealed can, ' + g0(p.aM) + ' of something, on a 50 W heater' : !all ? 'A reading every 10 seconds: ' + canReads(S).filter(q => q.t <= S.ts + 1e-6).length + ' points so far' : Q === 'fits' ? 'Your line follows the points. It climbs ' + sl.toFixed(1) + ' °C each minute, like ' + MATS[near].name + ' (' + KN.find(q => q.k === near).slope.toFixed(1) + ')' : ({ shallow: 'The points climb more steeply than your line', steep: 'Your line climbs more steeply than the points', low: 'The points lie above your line', high: 'The points lie below your line' })[Q],
+      !all ? 'drag the two gold rings · leave out the first half minute, while the heater itself warms up' : Q === 'fits' ? sides(S)[0] + ' points above the line, ' + sides(S)[1] + ' below' + (Math.min(...sides(S)) < 6 ? ' · for a better line, nudge it ' + (sides(S)[0] > 11 ? 'up' : 'down') : ' · well balanced') : ({ shallow: 'raise the right-hand ring, or lower the left one', steep: 'lower the right-hand ring, or raise the left one', low: 'move both rings up', high: 'move both rings down' })[Q] + ' · the line now climbs ' + sl.toFixed(1) + ' °C each minute');
   }
 
   /* ---- the beach, cut open ---- */
-  const FX = 7, GX = 1.25, GY = 0.95, GB = -0.62, SX0 = 0.10;                 // half width, depth back, foot of the block, shoreline
+  const FX = 7, GX = 1.25, GY = 0.95, GB = -1.0, SX0 = 0.10;                 // half width, depth back, foot of the block, shoreline
   const landAt = (x, y) => { const u = clamp((x + GX) / (SX0 + GX), 0, 1), v = clamp((x - SX0) / (GX - SX0), 0, 1); if (x < -GX) return 0.20 + 0.03 * (1 - Math.cos((x + GX) * 1.3)) + 0.006 * Math.sin(x * 23 + (y || 0) * 7); if (x > GX) return -0.46; return x <= SX0 ? 0.20 * Math.pow(1 - u, 0.8) + 0.006 * Math.sin(x * 23 + (y || 0) * 7) * (1 - u) : -0.46 * Math.pow(v, 0.85); };
   /* the sun's path is drawn far behind the beach, from the left horizon to the right */
   const sunPos = h => { const a = Math.PI * (h - 6) / 12; return [-4.0 * Math.cos(a), 9, 0.62 + 1.42 * Math.sin(a)]; };
@@ -367,6 +383,12 @@
   const GRJ = 25000, RHOC = p => SANDS[p.sand].rho * SANDS[p.sand].c;
   function storedSand(B, p, h) { const a = beachAt(B, 6), b = beachAt(B, h), w = []; let E = 0; for (let j = 0; j < 40; j++) { const d = (j + 0.5) / 100, e = Math.max(0, b.at(d) - a.at(d)) * RHOC(p) * 0.01; E += e; w.push(E); } return { E, w }; }
   const storedSea = (B, p, h) => Math.max(0, beachAt(B, h).sea - beachAt(B, 6).sea) * 1025 * 3990 * p.mix;
+  /* sunshine that has fallen on each square metre since dawn, and the rate at which each side gives energy back: what falls less what is kept */
+  const fallen = (p, h) => p.S * 3600 * 12 / Math.PI * (1 - Math.cos(Math.PI * (clamp(h, 6, 18) - 6) / 12));
+  const leaving = (B, p, h, f) => { const a = Math.max(6, h - 0.15), b = Math.min(24, h + 0.15); return Math.max(0, beachAt(B, h).sun - (f(B, p, b) - f(B, p, a)) / ((b - a) * 3600)); };
+  const sandE = (B, p, h) => storedSand(B, p, h).E;
+  /* how deep the day's warmth reaches into the sand: the depth where the daily change has fallen to about a third */
+  const dayDepth = k => Math.sqrt(2 * SANDS[k].k / (SANDS[k].rho * SANDS[k].c * TAU / 86400));
   const sunWords = (q, h) => q.sun <= 0 ? (h < 7 ? 'the sun is just rising' : 'the sun has set') : (q.sun < 250 ? 'low sun' : q.sun < 600 ? 'bright sun' : 'strong midday sun') + ', the same on both';
   const DEPTHS = [0, 0.005, 0.01, 0.02, 0.03, 0.04, 0.06, 0.08, 0.10, 0.13, 0.16, 0.20, 0.25, 0.30, 0.40, 0.50], THUE = [[18, '#2F62C9'], [24, '#3FA7D6'], [29, '#F3D9A2'], [36, '#F59B3A'], [44, '#E4502B'], [54, '#A8152A']];
   const hotRGB = T => { let i = 1; while (i < THUE.length - 1 && T > THUE[i][0]) i++; const a = THUE[i - 1], b = THUE[i], f = clamp((T - a[0]) / (b[0] - a[0]), 0, 1), q = s => [1, 3, 5].map(j => parseInt(s.slice(j, j + 2), 16)); const A = q(a[1]), B = q(b[1]); return A.map((v, j) => v + (B[j] - v) * f); };
@@ -376,12 +398,12 @@
     const sc = G.scene(S, 'beach' + p.sand, K => {
       const T = K.T, sky = K.sky({ clouds: 0.30, haze: 0.4 }); const dry = p.sand === 'dry', c1 = dry ? ['#E2C793', '#D8BA82', '#EBD5A8'] : ['#A98B5E', '#9C7F54', '#B4966A'];
       // the far sea, and the beach bending away along it into the haze
-      K.plane(40, 14, 'matt', { at: [0, -7, GB - 0.004], m: { color: '#3B4048', roughness: 1 }, cast: false });
+      K.plane(40, 14, 'matt', { at: [0, -7, GB - 0.004], m: { color: '#A08A66', roughness: 1 }, cast: false });
       const hazeA = new T.Color('#B9CEDA'), cA = new T.Color(), haze = (hex, y, k) => '#' + cA.set(hex).lerp(hazeA, k * Math.pow(clamp(y / 38, 0, 1), 0.65)).getHexString(), YF = v => 38 * v * v;
       const farM = { color: '#FFFFFF', vertexColors: true, roughness: 0.95 }, far = K.terrain(56, 1, 240, 70, () => 0, null, { cast: false, m: farM }), Pf = far.geometry.attributes.position, Cf = far.geometry.attributes.color, ck0 = new T.Color();
       for (let n = 0; n < Pf.count; n++) { const x = Pf.getX(n), y = YF(Pf.getY(n) + 0.5), d = coast(GY + y) - x, in2 = clamp((d - 1.6) / 3, 0, 1), z = d < 0 ? -0.06 : landAt(Math.max(-GX, SX0 - d), 0) + in2 * 0.24 * (1 + 0.6 * Math.sin(x * 0.8 + y * 0.35) + 0.4 * Math.sin(x * 1.9 - y * 0.8)) * Math.min(1, y / 3); Pf.setXYZ(n, x, GY - 0.01 + y, z); const w = clamp((0.04 - z) / 0.05, 0, 1); ck0.set(haze(c1[Math.floor(hsh(n, 3) * 3)], y, 0.55)); if (w > 0) ck0.lerp(new T.Color('#A78A5C'), 0.7 * w); Cf.setXYZ(n, ck0.r, ck0.g, ck0.b); }
       Pf.needsUpdate = Cf.needsUpdate = true; far.geometry.computeVertexNormals(); far.geometry.computeBoundingSphere();
-      const sw = K.terrain(80, 1, 8, 60, () => 0, null, { cast: false, m: { color: '#FFFFFF', vertexColors: true, roughness: 0.35 } }), Ps = sw.geometry.attributes.position, Cs = sw.geometry.attributes.color; for (let n = 0; n < Ps.count; n++) { const y = 60 * Math.pow(Ps.getY(n) + 0.5, 2); Ps.setXYZ(n, Ps.getX(n), GY - 0.01 + y, 0); ck0.set(haze('#3E9CBE', y, 0.8)); Cs.setXYZ(n, ck0.r, ck0.g, ck0.b); } Ps.needsUpdate = Cs.needsUpdate = true; sw.geometry.computeBoundingSphere();
+      const sw = K.terrain(70, 1, 260, 80, () => 0, null, { cast: false, m: { color: '#FFFFFF', vertexColors: true, roughness: 0.85 } }), Ps = sw.geometry.attributes.position, Cs = sw.geometry.attributes.color; for (let n = 0; n < Ps.count; n++) { const y = 60 * Math.pow(Ps.getY(n) + 0.5, 2.2), x = Ps.getX(n), sh = clamp(1 - (x - coast(y)) / (0.35 + y * 0.12), 0, 1); Ps.setXYZ(n, x, y, x < coast(y) - 0.10 - y * 0.02 ? -0.4 : 0.001); ck0.set(haze('#3390B4', y, 0.8)).lerp(cA.set('#8CCFD8'), 0.55 * sh * sh).multiplyScalar(0.965 + 0.05 * hsh(n, 6)); Cs.setXYZ(n, ck0.r, ck0.g, ck0.b); } Ps.needsUpdate = Cs.needsUpdate = true; sw.geometry.computeVertexNormals(); { const N = sw.geometry.attributes.normal; for (let n = 0; n < N.count; n++) N.setXYZ(n, 0, 0, 1); } sw.geometry.computeBoundingSphere();
       // marram grass on the dunes
       { const bl = new T.ConeGeometry(0.010, 0.34, 4).rotateX(Math.PI / 2).translate(0, 0, 0.17), gr = K.swarm(520, bl, 'leaf', { cast: false, m: { color: '#FFFFFF' } }), qa = new T.Quaternion(), up = new T.Vector3(0, 0, 1), dr = new T.Vector3(); for (let n = 0; n < 520; n++) { const t = Math.floor(n / 13), y = 3.0 + 11 * hsh(t, 1), x = coast(GY + y) - 3.0 - 5 * hsh(t, 2), a = 6.28 * hsh(n, 3); dr.set(0.55 * Math.cos(a) * hsh(n, 4), 0.55 * Math.sin(a) * hsh(n, 4), 1).normalize(); qa.setFromUnitVectors(up, dr); gr.at(n, x + 0.10 * Math.cos(a), GY + y + 0.10 * Math.sin(a), 0.30, 0.8 + 0.7 * hsh(n, 5), qa); gr.tint(n, ['#7F9A55', '#93A862', '#6C8748'][n % 3]); } gr.done(520); }
       const ter = K.terrain(2 * FX, GY, 420, 50, (u, v) => { const x = -FX + 2 * FX * u, y = GY * v; return landAt(x, y) + (x < SX0 - 0.08 ? 0.0055 * Math.sin(x * 41 + 5 * Math.sin(y * 9)) * Math.min(1, v * 8) : 0); }, (u, v, z) => { const w = clamp((0.045 - z) / 0.05, 0, 1); const a = c1[Math.floor(hsh(Math.floor(u * 900), Math.floor(v * 400)) * 3)]; return w > 0 ? '#' + new T.Color(a).lerp(new T.Color('#A78A5C'), w * 0.8).getHexString() : a; }, { at: [0, GY / 2, 0] }); void ter;
@@ -391,9 +413,10 @@
       geo.setAttribute('position', new T.BufferAttribute(P, 3)); geo.setAttribute('color', C); geo.setIndex(I); const face = K.mesh(geo, new T.MeshBasicMaterial({ vertexColors: true, toneMapped: false, side: T.DoubleSide }), { cast: false });
       const grit = K.swarm(900, 0.0022, new T.MeshBasicMaterial({ color: '#5A3C1C', transparent: true, opacity: 0.35 }), { cast: false, seg: 6 }); let ng = 0; for (let i = 0; i < 900; i++) { const x = -1.6 + 3.2 * hsh(i, 1), z = GB + (landAt(x, 0) - GB) * hsh(i, 2); grit.at(ng++, x, -0.002, z, 0.5 + hsh(i, 3)); } grit.done(ng);
       const sg = new T.Shape(); sg.moveTo(SX0, 0); for (let i = 0; i <= 40; i++) { const x = SX0 + (GX - SX0) * i / 40; sg.lineTo(x, landAt(x, 0)); } sg.lineTo(FX, landAt(FX, 0)); sg.lineTo(FX, 0); const sea = K.mesh(new T.ShapeGeometry(sg).rotateX(Math.PI / 2), new T.MeshBasicMaterial({ color: '#3FA7D6', transparent: true, opacity: 0.86, toneMapped: false, side: T.DoubleSide }), { at: [0, -0.004, 0], cast: false, order: 3 });
-      const W = K.water(FX - SX0 + 0.03, GY, { at: [(FX + SX0) / 2 - 0.01, GY / 2, 0.002], ripple: 0.0016, m: { color: '#2C8FB4', opacity: 0.80 } });
-      const FN = 160, fg = new T.BufferGeometry(), fp = new Float32Array((FN + 1) * 6), fi = []; for (let n = 0; n <= FN; n++) { const y = n < 60 ? GY * n / 60 : GY + 26 * Math.pow((n - 60) / 100, 1.7), x = coast(y), k = 1 + (y - GY > 0 ? (y - GY) * 0.35 : 0), a = 0.010 * k * Math.sin(n * 0.9) + 0.006 * k * Math.sin(n * 2.3); fp.set([x - 0.020 * k + a, y, 0.010, x + 0.034 * k + a * 0.4 + 0.008 * k * Math.sin(n * 1.7), y, 0.006], n * 6); if (n < FN) fi.push(n * 2, n * 2 + 1, n * 2 + 2, n * 2 + 1, n * 2 + 3, n * 2 + 2); } fg.setAttribute('position', new T.BufferAttribute(fp, 3)); fg.setIndex(fi); const foam = K.mesh(fg, new T.MeshBasicMaterial({ color: '#F6FBFC', transparent: true, opacity: 0.85, side: T.DoubleSide, depthWrite: false }), { cast: false, order: 6 });
-      const GN = 1500, grains = K.swarm(GN, 0.0075, new T.MeshBasicMaterial({ color: '#FFF3A6', toneMapped: false }), { cast: false, seg: 10 }), rain = K.swarm(60, 0.0075, new T.MeshBasicMaterial({ color: '#FFF3A6', toneMapped: false }), { cast: false, seg: 10 });
+
+      const FN = 260, fg = new T.BufferGeometry(), fp = new Float32Array((FN + 1) * 6), fi = []; for (let n = 0; n <= FN; n++) { const y = n < 110 ? GY * n / 110 : GY + 28 * Math.pow((n - 110) / 150, 1.8), x = coast(y), k = 1 + (y - GY > 0 ? (y - GY) * 0.55 : 0), a = k * (0.012 * Math.sin(y * 7 + 0.6) + 0.006 * Math.sin(y * 17 + 2)); fp.set([x - 0.040 * k + a, y, 0.013, x + 0.050 * k + a * 0.5 + 0.006 * k * Math.sin(y * 23), y, 0.004], n * 6); if (n < FN) fi.push(n * 2, n * 2 + 1, n * 2 + 2, n * 2 + 1, n * 2 + 3, n * 2 + 2); } fg.setAttribute('position', new T.BufferAttribute(fp, 3)); fg.setIndex(fi); const foam = K.mesh(fg, new T.MeshBasicMaterial({ color: '#F6FBFC', transparent: true, opacity: 0.85, side: T.DoubleSide, depthWrite: false }), { cast: false, order: 6 });
+      const GN = 1500, grains = K.swarm(GN, 0.0075, new T.MeshBasicMaterial({ color: '#FFF3A6', toneMapped: false }), { cast: false, seg: 10 }), rain = K.swarm(70, 0.0075, new T.MeshBasicMaterial({ color: '#FFF3A6', toneMapped: false }), { cast: false, seg: 10 }), back = K.swarm(80, 0.0068, new T.MeshBasicMaterial({ color: '#FF9A5C', toneMapped: false }), { cast: false, seg: 10 });
+      const glit = K.glow('#FFE6B0', 1, { at: [0, 8, 0.03], alpha: 0, order: 4 }), hc = window.A3.clipboard(K, { at: [-0.20, 0.80, landAt(-0.20, 0.80) - 0.02], w: 0.26, h: 0.30, lean: 0.25, px: 512 });
       // the sea bed: a line of shell and pebble between the water and the sand below it
       K.tube(Array.from({ length: 30 }, (_, i) => { const x = SX0 + (GX + 0.6 - SX0) * i / 29; return [x, -0.006, landAt(x, 0)]; }), 0.0055, 'matt', { steps: 90, seg: 6, m: { color: '#7A5F3C' }, cast: false });
       // things people leave on a beach
@@ -414,27 +437,41 @@
         const q = beachAt(beachOf(s), s.h), day = clamp(q.sun / 250, 0, 1), dim = 0.42 + 0.58 * clamp(q.sun / 150, 0, 1); sky.sun(90 * clamp(Math.sin(Math.PI * (s.h - 6) / 12), -0.3, 1) * 0.72, s.h < 12 ? 262 : 98);
         const sp = sunPos(clamp(s.h, 6, 18)); sc_sun(K, s.h, day); sun.position.set(sp[0], sp[1], sp[2]); sun.visible = s.h > 5.99 && s.h < 18.01; halo.material.opacity = 0.35 + 0.35 * day; void ball;
         const A = C.array; for (let i = 0; i <= nx; i++) { const x = -FX + 2 * FX * i / nx, wet = clamp((x - SX0 + 0.10) / 0.10, 0, 1); for (let j = 0; j <= nd; j++) { const d = j < nd ? DEPTHS[j] : 0.5, Td = q.at(d) * (1 - wet) + q.sea * wet, c0 = hotRGB(Td), m0 = 0.22 + 0.5 * wet, c = [c0[0] * (1 - m0) + 190 * m0, c0[1] * (1 - m0) + 150 * m0, c0[2] * (1 - m0) + 95 * m0], k = (i * (nd + 1) + j) * 3; for (let u = 0; u < 3; u++) A[k + u] = Math.pow(c[u] / 255, 2.2) * dim; } } C.needsUpdate = true;
-        sea.material.color.setRGB(...hotRGB(q.sea).map(v => Math.pow(v / 255, 2.2) * dim)); W.step(s.ta * 0.8); foam.position.x = 0.012 * Math.sin(s.ta * 0.9); fl.position.z = 0.004 * Math.sin(s.ta * 1.4);
+        sea.material.color.setRGB(...hotRGB(q.sea).map(v => Math.pow(v / 255, 2.2) * dim)); foam.position.x = 0.012 * Math.sin(s.ta * 0.9); fl.position.z = 0.004 * Math.sin(s.ta * 1.4);
         const z0 = landAt(px, 0), dz = z0 - s.p.dp / 100; pr.position.z = dz + 0.012; const key = s.p.dp; if (ck !== key) { ck = key; const a = [px, -0.010, dz + 0.70]; cab.geometry.dispose(); cab.geometry = new T.TubeGeometry(new T.CatmullRomCurve3([a, [px - 0.05, 0.02, a[2] + 0.05], [px - 0.16, 0.12, Math.max(0.24, a[2] * 0.6)], [px - 0.28, 0.17, landAt(px - 0.3, 0.1) + 0.06]].map(v => new T.Vector3(...v))), 40, 0.004, 8); }
         const Ts = q.at(s.p.dp / 100); m1.show(Ts.toFixed(1), '°C', '#FFB27A', s.p.dp === 0 ? 'at the surface' : s.p.dp.toFixed(0) + ' cm down'); m2.show(q.sea.toFixed(1), '°C', '#8FD0FF', s.p.mix > 1 ? 'stirred by waves' : 'calm water'); st.emit = clamp((q.at(0) - 36) / 12, 0, 1); st.step(s.ta);
         // grains: as many as the energy stored since dawn, lying where the model says that energy is. The sea's are spread through the whole stirred depth, so most lie deeper than the picture
         const BB = beachOf(s), sd = storedSand(BB, s.p, s.h), LS = SX0 + 1.95, LW = 1.95 - SX0, n1 = Math.round(sd.E / GRJ * LS), n2 = Math.round(storedSea(BB, s.p, s.h) / GRJ * LW); let gi = 0;
         for (let n = 0; n < n1 && gi < GN; n++) { const e = hsh(n, 7) * sd.E; let j = 0; while (j < 39 && sd.w[j] < e) j++; const x = SX0 - 0.06 - (LS - 0.06) * hsh(n, 8); grains.at(gi++, x, -0.006, landAt(x, 0) - (j + 0.3 + 0.6 * hsh(n, 9)) / 100, 0.85 + 0.15 * Math.sin(s.ta * 3 + n)); }
         for (let n = 0; n < n2 && gi < GN; n++) { const d = hsh(n, 11) * s.p.mix, x = SX0 + 0.03 + (LW - 0.03) * ((hsh(n, 12) + s.ta * 0.006 * (0.5 + hsh(n, 13))) % 1), z = -d - 0.008; if (z > landAt(x, 0) + 0.012) grains.at(gi++, x, -0.009, z, 0.9); } grains.done(gi);
-        const n3 = Math.round(60 * clamp(q.sun / 1100, 0, 1)); for (let n = 0; n < n3; n++) { const u = (hsh(n, 21) + s.ta * 0.45) % 1, left = n % 2, x = left ? SX0 - 0.1 - 1.7 * hsh(n, 22) : SX0 + 0.1 + 1.7 * hsh(n, 22), z0 = left ? landAt(x, 0) : 0; rain.at(n, x, -0.02, z0 + 0.75 * (1 - u), Math.min(1, 6 * (1 - u), 6 * u) * 0.9); } rain.done(n3);
+        const up1 = leaving(BB, s.p, s.h, sandE), up2 = leaving(BB, s.p, s.h, storedSea), nb = [up1, up2].map(v => Math.round(32 * clamp(v / 1100, 0, 1))); let bi = 0; [0, 1].forEach(k => { for (let n = 0; n < nb[k]; n++) { const u = (hsh(n, 31 + k) + s.ta * 0.30) % 1, x = k ? SX0 + 0.12 + 1.7 * hsh(n, 33) : SX0 - 0.12 - 1.7 * hsh(n, 34), z0 = k ? 0 : landAt(x, 0); back.at(bi++, x + 0.02 * Math.sin(s.ta * 2 + n), -0.018, z0 + 0.42 * u, Math.min(1, 6 * u, 3 * (1 - u))); } }); back.done(bi);
+        const xg = sp[0] * 0.9, over = clamp((xg - coast(8)) / 1.2, 0, 1); glit.position.set(xg, 8, 0.06); glit.scale.set(1.7, 0.55, 1); glit.material.opacity = 0.55 * day * over;
+        const pt = [s.p.claim, s.p.evid, s.p.why].map(v => v !== 'none'), ok = s.p.hand ? judge(s).ok : null; hc.paint([pt.join(), ok, s.p.hand].join(), (x, W, H) => { x.fillStyle = '#FBFAF4'; x.fillRect(0, 0, W, H); x.fillStyle = '#1D2530'; x.textBaseline = 'middle'; x.textAlign = 'left'; x.font = '700 ' + H * 0.095 + 'px "IBM Plex Sans",sans-serif'; x.fillText('My explanation', W * 0.08, H * 0.17); ['Claim', 'Evidence', 'Reasoning'].forEach((t, i) => { x.font = '600 ' + H * 0.095 + 'px "IBM Plex Sans",sans-serif'; x.fillStyle = pt[i] ? '#1F3FA8' : '#8C97A6'; x.fillText((pt[i] ? '✓ ' : '… ') + t, W * 0.08, H * (0.36 + 0.15 * i)); }); if (ok != null) { x.fillStyle = ok ? '#1E7B3A' : '#B3261E'; x.font = '700 ' + H * 0.10 + 'px "IBM Plex Sans",sans-serif'; x.fillText(ok ? 'holds together' : 'not yet', W * 0.08, H * 0.86); } });
+        const n3 = Math.round(64 * clamp(q.sun / 1100, 0, 1)); for (let n = 0; n < n3; n++) { const u = (hsh(n, 21) + s.ta * 0.45) % 1, left = n % 2, x = left ? SX0 - 0.1 - 1.7 * hsh(n, 22) : SX0 + 0.1 + 1.7 * hsh(n, 22), z0 = left ? landAt(x, 0) : 0; rain.at(n, x, -0.02, z0 + 0.75 * (1 - u), Math.min(1, 6 * (1 - u), 6 * u) * 0.9); } rain.done(n3);
         s._tip = [px, -0.02, dz + 0.69];
       };
-    }, { focus: [0, 0.4, 0], radius: 1.7, env: 0.45, frame: [[-GX, -0.02, GB + 0.02], [GX, GY * 0.4, 0.93]], frameN: [[-1.02, -0.02, GB + 0.02], [1.02, GY * 0.4, 0.93]], view: { theta: -Math.PI / 2, phi: 0.13 } });
+    }, { focus: [0, 0.4, 0], radius: 1.7, env: 0.45, rim: 0, frame: [[-GX, -0.02, -0.60], [GX, GY * 0.4, 0.93]], frameN: [[-1.02, -0.02, -0.60], [1.02, GY * 0.4, 0.93]], view: { theta: -Math.PI / 2, phi: 0.13 } });
     // this view is of a cut: the student may lean round it, not walk behind it
     { const c = S.cam, t0 = -Math.PI / 2, d = Math.atan2(Math.sin(c.theta - t0), Math.cos(c.theta - t0)); c.theta = t0 + clamp(d, -0.5, 0.5); c.phi = clamp(c.phi, 0.05, 0.6); }
     G.draw(g, S, sc, { bg: BG }); if (!sc) return; const q = beachAt(B, S.h), top = q.at(0), day = S.h >= 6 && S.h <= 18, pinAt = [px - 0.30 + 0.150, 0.06, landAt(px - 0.3, 0.1) + 0.180];
     if (day) G.handle(g, S, sunPos(S.h), 'sun', { r: nar ? 14 : 18 }); G.handle(g, S, S._tip, 'dig', { r: 13 }); G.handle(g, S, pinAt, 'pin', { r: 12 });
-    const lw = nar ? 132 : 178, lx = nar ? 14 : g.w - lw - 14, ly = g.h - (nar ? 88 : 50), c = g.ctx;
-    G.labels(g, S, [day && { at: sunPos(S.h), text: hour(S.h), sub: nar ? null : 'pull the sun', side: S.h > 15 ? 'l' : 'r', r: 20, colour: '#FFE3A0' }, { at: pinAt, text: S.pins.length ? S.pins.length + ' pinned' : 'tap to pin', sub: nar || S.pins.length ? null : 'this reading', side: 'l', r: 13, colour: '#FFE3A0' }, { at: [0.98, 0, -0.16], text: 'sea ' + T1(q.sea), sub: nar ? null : 'the same from top to bottom', side: 'b' }, !nar && { at: [-0.12, 0, landAt(-0.12, 0) - 0.30], text: 'sand 30 cm down ' + T1(q.at(0.3)), side: 'b' }], { avoid: [{ x: lx - 10, y: ly - 18, w: lw + 20, h: 62 }] });
-    { // the colour scale of the cut face, and what a grain is
-      c.save(); c.fillStyle = 'rgba(9,13,23,.84)'; c.beginPath(); c.roundRect(lx - 8, ly - 16, lw + 16, 58, 7); c.fill(); for (let i = 0; i < lw; i++) { c.fillStyle = cssRGB(hotRGB(18 + 36 * i / lw)); c.fillRect(lx + i, ly, 1.5, 8); } c.fillStyle = '#E7EDFB'; c.font = '600 10.5px "IBM Plex Sans",sans-serif'; c.textBaseline = 'middle'; c.textAlign = 'left'; c.fillText('colour of the cut: temperature', lx, ly - 8, lw); [18, 36, 54].forEach((T, i) => { c.textAlign = ['left', 'center', 'right'][i]; c.fillText(T + (i === 2 ? ' °C' : ''), lx + lw * i / 2, ly + 16); });
-      c.textAlign = 'left'; c.fillStyle = '#FFF3A6'; c.beginPath(); c.arc(lx + 5, ly + 32, 3.5, 0, TAU); c.fill(); c.fillStyle = '#E7EDFB'; c.fillText('a grain: energy stored since dawn', lx + 13, ly + 32, lw - 13); c.restore(); }
-    K0.header(g, hour(S.h) + ': the sand’s surface is at ' + T1(top) + ', the sea at ' + T1(q.sea), sunWords(q, S.h) + ' · the water is stirred ' + (p.mix < 1 ? (p.mix * 100).toFixed(0) + ' cm' : p.mix + ' m') + ' deep' + (p.mix > 0.5 ? ', so most of its grains lie deeper than this picture' : ', about as deep as this picture'));
+    const HAND = [-0.20 + 0.085, 0.74, landAt(-0.20, 0.80) + 0.265], full = p.claim !== 'none' && p.evid !== 'none' && p.why !== 'none'; if (full || p.hand) G.handle(g, S, HAND, 'hand', { r: 12 });
+    const c = g.ctx, iw = nar ? 118 : 196, ih = nar ? 112 : 142, ix = g.w - iw - 8, iy = g.h - ih - 8, lw = nar ? 96 : 210, lx = 14, ly = K0.HDR + (nar ? 20 : 18);
+    G.labels(g, S, [day && { at: sunPos(S.h), text: hour(S.h), sub: nar ? null : 'pull the sun', side: S.h > 15 ? 'l' : 'r', r: 20, colour: '#FFE3A0' }, { at: pinAt, text: S.pins.length ? S.pins.length + ' pinned' : 'tap to pin', sub: nar || S.pins.length ? null : 'this reading', side: 'l', r: 13, colour: '#FFE3A0' }, (full || p.hand) && { at: HAND, text: p.hand ? 'tap: take it back' : 'tap: hand it in', side: 'r', r: 12, colour: '#FFE3A0' }, { at: [0.52, 0, -0.10], text: 'sea ' + T1(q.sea), sub: nar ? null : 'the same from top to bottom', side: 'b' }, !nar && { at: [-0.42, 0, landAt(-0.42, 0) - 0.30], text: 'sand 30 cm down ' + T1(q.at(0.3)), side: 'b' }], { avoid: [{ x: ix - 4, y: iy - 4, w: iw + 12, h: ih + 12 }, { x: 0, y: ly - 14, w: lw + 90, h: 30 }] });
+    { // the colour scale of the cut face, one line under the headline
+      c.save(); c.font = '600 11px "IBM Plex Sans",sans-serif'; c.fillStyle = 'rgba(9,13,23,.80)'; c.beginPath(); c.roundRect(lx - 6, ly - 11, nar ? 122 : 270, 22, 6); c.fill(); c.textBaseline = 'middle'; c.textAlign = 'left'; c.fillStyle = '#E7EDFB'; const x0 = nar ? 20 : 76, bw = lw - 66 + (nar ? 26 : 0); if (!nar) c.fillText('cut face', lx, ly, 48); for (let i = 0; i < bw; i++) { c.fillStyle = cssRGB(hotRGB(18 + 36 * i / bw)); c.fillRect(lx + x0 + i, ly - 4, 1.5, 8); } c.fillStyle = '#E7EDFB'; c.textAlign = 'right'; c.fillText('18', lx + x0 - 5, ly); c.textAlign = 'left'; c.fillText('54 °C', lx + x0 + bw + 6, ly); c.restore(); }
+    wholeDepth(g, B, p, S.h, ix, iy, iw, ih, nar);
+    const J = p.hand ? judge(S) : null, kept1 = sandE(B, p, S.h), fell = fallen(p, S.h), part = fell > 1e6 ? 'of all the sunshine since dawn, the sand has kept about 1 part in ' + Math.max(1, Math.round(fell / Math.max(1, kept1))) + '; the rest went back to the air and sky' : '';
+    if (J) K0.header(g, J.line, J.text.replace(/\.$/, '').replace(/(\.|;) (?=[a-zA-Z])/g, ' · ')); else K0.header(g, hour(S.h) + ': the sand’s surface is at ' + T1(top) + ', the sea at ' + T1(q.sea), sunWords(q, S.h) + (part ? ' · ' + part : ' · the water is stirred ' + mixWords(p) + ' deep'));
+  }
+  const mixWords = p => p.mix < 1 ? (p.mix * 100).toFixed(0) + ' cm' : p.mix + ' m';
+  /* the same square metre of sand and of sea, both drawn to the full stirred depth at one scale, with every grain that is still there */
+  function wholeDepth(g, B, p, h, x, y, w, H, nar) {
+    const c = g.ctx, sd = storedSand(B, p, h), n1 = Math.round(sd.E / GRJ), n2 = Math.round(storedSea(B, p, h) / GRJ), nf = Math.round(fallen(p, h) / GRJ), D = p.mix, t = nar ? 16 : 20, b = nar ? 28 : 44, cw = (w - (nar ? 34 : 46)) / 2 - 4, ch = H - t - b, X = k => x + (nar ? 30 : 40) + k * (cw + 6), Y = d => y + t + ch * d / D; c.save();
+    c.fillStyle = 'rgba(9,13,23,.90)'; c.strokeStyle = 'rgba(150,170,210,.35)'; c.lineWidth = 1; c.beginPath(); c.roundRect(x, y, w, H, 8); c.fill(); c.stroke(); c.textBaseline = 'middle'; c.fillStyle = '#E7EDFB'; c.textAlign = 'center'; c.font = '600 ' + (nar ? 10.5 : 11.5) + 'px "IBM Plex Sans",sans-serif'; c.fillText(nar ? 'the whole depth' : 'the whole depth, side by side', x + w / 2, y + (nar ? 9 : 11), w - 8);
+    const q = beachAt(B, h); for (let i = 0; i < ch; i++) { c.fillStyle = cssRGB(hotRGB(q.at(Math.min(0.5, D * i / ch)))); c.fillRect(X(0), y + t + i, cw, 1.3); } c.fillStyle = cssRGB(hotRGB(q.sea)); c.fillRect(X(1), y + t, cw, ch);
+    c.fillStyle = '#FFF3A6'; for (let n = 0; n < n1; n++) { const e = hsh(n, 7) * sd.E; let j = 0; while (j < 39 && sd.w[j] < e) j++; c.fillRect(X(0) + 1 + (cw - 3) * hsh(n, 41), Y((j + hsh(n, 42)) / 100), 1.7, 1.7); } for (let n = 0; n < Math.min(1500, n2); n++) c.fillRect(X(1) + 1 + (cw - 3) * hsh(n, 43), Y(D * hsh(n, 11)), 1.7, 1.7);
+    c.fillStyle = '#A9B6D3'; c.font = '600 10.5px "IBM Plex Sans",sans-serif'; c.textAlign = 'right'; c.fillText('0', X(0) - 5, y + t + 4); c.fillText(mixWords(p), X(0) - 5, y + t + ch - 4, nar ? 26 : 34); c.textAlign = 'center'; c.fillStyle = '#FFFFFF'; const l1 = y + t + ch + (nar ? 8 : 9); c.fillText('sand: ' + n1, X(0) + cw / 2, l1, cw + 4); c.fillText('sea: ' + n2, X(1) + cw / 2, l1, cw + 4); c.fillStyle = '#FFF3A6'; c.fillText(nar ? 'grains kept, of ' + nf : 'grains kept, of the ' + nf + ' that fell', x + w / 2, l1 + 13, w - 8); if (!nar) { c.fillStyle = '#A9B6D3'; c.fillText('1 grain = 25 kJ on each square metre', x + w / 2, l1 + 26, w - 8); } c.restore();
   }
   /* the scene's light comes from the drawn sun; at night a little moonlight is left */
   function sc_sun(K, h, day) { const s = K.sc.sun, c = s.target.position, a = Math.PI * (clamp(h, 6, 18) - 6) / 12, sp = [0, 0, Math.sin(a)]; s.position.set(c.x - 3.3 * Math.cos(a), c.y - 0.9, c.z + 3.2 * Math.sin(a) + 1.0); s.intensity = 0.35 + 2.7 * day; s.color.set('#FFB070').lerp(new K.T.Color('#FFF4E4'), clamp(sp[2] * 1.6, 0, 1)); }
@@ -452,9 +489,11 @@
     if (e.id === 'bCup') { if (e.phase === 'start') S.pull = 0; if (e.phase === 'move') S.pull += Math.abs(e.dx) + Math.abs(e.dy); if (e.phase === 'end' && S.pull < 12) { p.bCup = p.bCup === 'double' ? 'glass' : 'double'; setup(S); } }
     if (e.id === 'pointer' || e.id === 'sun') S.held = e.phase !== 'end';                          // the clock waits while the student is taking a reading or moving the sun
     if (e.id === 'pin') { if (e.phase === 'start') S.pull = 0; if (e.phase === 'move') S.pull += Math.abs(e.dx) + Math.abs(e.dy); if (e.phase === 'end' && S.pull < 14) { const q = beachAt(beachOf(S), S.h); S.pins.push({ h: S.h, d: p.dp, T: q.at(p.dp / 100), sea: q.sea }); if (S.pins.length > 6) S.pins.shift(); } }
-    if (e.id === 'pointer') { if (e.phase === 'move') { S.ptr = st(CTH.lo + (CTH.hi - CTH.lo) * along(S, e, [CX + 0.05, 0, cz(CTH.lo)], [CX + 0.05, 0, cz(CTH.hi)]), 0.5, CTH.lo, CTH.hi); S.moved = true; } if (e.phase === 'end' && S.moved && p.who === 'you' && S.ts > 0) { S.moved = false; const L1 = S.book, l = L1[L1.length - 1]; if (S.ts - l.t < 5) l.T = S.ptr; else if (L1.length < 20) L1.push({ t: Math.round(S.ts), T: S.ptr }); } }
-    if ((e.id === 'r0' || e.id === 'r1') && e.phase === 'move') { const u = e.id === 'r0' ? 0 : FIT_T, f = along(S, e, S._ezAt(u, AX.T0), S._ezAt(u, AX.T1)); p[e.id] = st(AX.T0 + (AX.T1 - AX.T0) * f, 0.5, AX.T0, AX.T1); }
-    if (e.id === 'sun' && e.phase === 'move') { const G = window.GL3; let b = 1e9, h = S.h; for (let q = 6; q <= 18; q += 1 / 6) { const z = G.at(S, sunPos(q)), d = Math.hypot(z.x - e.x, z.y - e.y); if (d < b) { b = d; h = q; } } S.h = h; p.hr = Math.round(h * 2) / 2; }
+    // the pointer slides on its plate; let go beside the thermometer and it is only put back, nothing is written
+    if (e.id === 'pointer') { const a = [CX + 0.006 + CTH.w / 2, -0.0062, cz(CTH.lo)], b = [CX + 0.006 + CTH.w / 2, -0.0062, cz(CTH.hi)], f = along(S, e, a, b); if (e.phase === 'start') { S.was = S.ptr; S.moved = false; S.away = false; } if (e.phase === 'move') { S.ptr = st(CTH.lo + (CTH.hi - CTH.lo) * f, 0.5, CTH.lo, CTH.hi); S.moved = true; const q = window.GL3.at(S, [CX + 0.006 + CTH.w / 2 + 0.012, 0, cz(S.ptr)]); S.away = Math.abs(e.x - q.x) > 90 || f < -0.06 || f > 1.06; } if (e.phase === 'end' && S.moved && p.who === 'you' && S.ts > 0) { S.moved = false; if (S.away) S.ptr = S.was; else { const L1 = S.book, l = L1[L1.length - 1]; if (S.ts - l.t < 5 && !l.x && L1.length > 1) l.T = S.ptr; else if (L1.length < 18) L1.push({ t: Math.round(S.ts), T: S.ptr }); } S.away = false; } }
+    if (e.id === 'cross' || e.id === 'hand') { if (e.phase === 'start') S.pull = 0; if (e.phase === 'move') S.pull += Math.abs(e.dx) + Math.abs(e.dy); if (e.phase === 'end' && S.pull < 14) { if (e.id === 'cross') { const l = kept(S); if (l.length > 1) l[l.length - 1].x = true; } else if (p.hand && S.handed !== handSig(S)) S.handed = handSig(S); else { p.hand = !p.hand; S.handed = null; } } }
+    if ((e.id === 'r0' || e.id === 'r1') && e.phase === 'move') { const u = e.id === 'r0' ? 0 : FIT_T, f = along(S, e, S._ezAt(u, AX.T0), S._ezAt(u, AX.T1)); p[e.id] = +st(AX.T0 + (AX.T1 - AX.T0) * f, 0.1, AX.T0, AX.T1).toFixed(1); }
+    if (e.id === 'sun' && e.phase === 'move') { const G = window.GL3; let b = 1e9, h = S.h; for (let q = 6; q <= 18; q += 1 / 6) { const z = G.at(S, sunPos(q)), d = Math.hypot(z.x - e.x, z.y - e.y); if (d < b) { b = d; h = q; } } S.h = h; }
     if (e.id === 'dig' && e.phase === 'move') { const z = landAt(-0.52, 0) + 0.69, f = along(S, e, [-0.52, -0.02, z], [-0.52, -0.02, z - 0.4]); p.dp = st(f * 40, 1, 0, 40); }
   }
 
@@ -467,18 +506,18 @@
   function plot1(S, g) {
     const p = S.p, K = kit(), T = g.theme; sync(S);
     if (p.setup === 'explain') {
-      const B = beachOf(S), Kk = K.plotKey(g, [{ c: '#FF8A5A', label: 'sand surface' }, { c: '#D8B06A', label: 'sand at your probe, ' + p.dp + ' cm' }, { c: '#5FA8E8', label: 'sea' }]), rows = B.rows.filter(r => r.h <= S.h + 1e-6 && r.h >= Math.min(p.hr, S.h) - 1e-6);
+      const B = beachOf(S), Kk = K.plotKey(g, [{ c: '#FF8A5A', label: 'sand surface' }].concat(p.dp ? [{ c: '#D8B06A', label: 'sand at your probe, ' + p.dp + ' cm' }] : [], [{ c: '#5FA8E8', label: 'sea' }])), rows = B.rows.filter(r => r.h <= S.h + 1e-6 && r.h >= 6 - 1e-6);
       const P = g.Plot({ xmin: 0, xmax: 24, ymin: 15, ymax: 60, pad: { t: Kk.t }, xlabel: 'hour of the day', ylabel: 'temperature (°C)', xticks: [0, 6, 12, 18, 24], xfmt: f0, yfmt: f0 }).frame();
-      const q = beachAt(B, S.h); P.clip(() => { P.line(rows.map(r => [r.h, r.sand[0]]).concat([[S.h, q.at(0)]]), '#FF8A5A', 2.4); P.line(rows.map(r => [r.h, r.sand[Math.min(50, p.dp)]]).concat([[S.h, q.at(p.dp / 100)]]), '#D8B06A', 2, p.dp ? null : [4, 4]); P.line(rows.map(r => [r.h, r.sea]).concat([[S.h, q.sea]]), '#5FA8E8', 2.4); [[q.at(0), '#FF8A5A'], [q.at(p.dp / 100), '#D8B06A'], [q.sea, '#5FA8E8']].forEach(([v, c]) => P.dot(S.h, v, 4, c)); S.pins.forEach(k => { P.vline(k.h, g.alpha('#FFE3A0', 0.35), [2, 3]); P.dot(k.h, k.T, 5, '#FFE3A0', '#05080F'); }); }); Kk.draw(P); return;
+      const q = beachAt(B, S.h); P.clip(() => { P.line(rows.map(r => [r.h, r.sand[0]]).concat([[S.h, q.at(0)]]), '#FF8A5A', 2.4); if (p.dp) P.line(rows.map(r => [r.h, r.sand[Math.min(50, p.dp)]]).concat([[S.h, q.at(p.dp / 100)]]), '#D8B06A', 2); P.line(rows.map(r => [r.h, r.sea]).concat([[S.h, q.sea]]), '#5FA8E8', 2.4); [[q.at(0), '#FF8A5A'], ...(p.dp ? [[q.at(p.dp / 100), '#D8B06A']] : []), [q.sea, '#5FA8E8']].forEach(([v, c]) => P.dot(S.h, v, 4, c)); S.pins.forEach(k => { P.vline(k.h, g.alpha('#FFE3A0', 0.35), [2, 3]); P.dot(k.h, k.T, 5, '#FFE3A0', '#05080F'); }); }); Kk.draw(P); return;
     }
     if (p.setup === 'analyze') {
       const L1 = canReads(S).filter(q => q.t >= STEADY && q.t <= S.ts + 1e-6), Kk = K.plotKey(g, [{ c: '#FFD36B', label: 'the ruler', dash: [4, 3] }, { c: '#FF8A7A', label: 'a reading: above or below it', dot: true }]), d = L1.map(q => [q.t / 60, q.T - (p.r0 + (p.r1 - p.r0) * q.t / FIT_T)]), m = Math.max(2, Math.ceil(Math.max(0, ...d.map(q => Math.abs(q[1]))) * 1.15));
       const P = g.Plot({ xmin: 0, xmax: 4, ymin: -m, ymax: m, pad: { t: Kk.t, l: 60 }, xlabel: 'time (minutes)', ylabel: '°C from the ruler', xticks: [0, 1, 2, 3, 4], xfmt: f0, yfmt: v => (v > 0 ? '+' : '') + v.toFixed(m < 4 ? 1 : 0) }).frame(); P.clip(() => { P.hline(0, '#FFD36B', [4, 3]); d.forEach(q => { P.line([[q[0], 0], q], g.alpha('#FF8A7A', 0.5), 1.2); P.dot(q[0], q[1], 3, '#FF8A7A'); }); }); Kk.draw(P); return;
     }
     if (p.setup === 'collect') {
-      const end = S.ts >= COL_T, off = p.cOn * 60, ymax = Math.ceil((Math.max(...runOf(S).rows.map(r => r.Tp), ...S.book.map(q => q.T)) + 3) / 5) * 5, Kk = K.plotKey(g, [{ c: '#FFB27A', label: p.who === 'you' ? 'your readings' : 'the logger’s readings', dot: true }].concat(end && p.who === 'you' ? [{ c: '#E8EEF8', label: 'what a logger saw', dash: [4, 3] }] : []));
+      const end = S.ts >= COL_T, off = p.cOn * 60, ymax = Math.ceil((Math.max(...runOf(S).rows.map(r => r.Tp), ...kept(S).map(q => q.T)) + 3) / 5) * 5, Kk = K.plotKey(g, [{ c: '#FFB27A', label: p.who === 'you' ? 'your readings' : 'the logger’s readings', dot: true }].concat(end && p.who === 'you' ? [{ c: '#E8EEF8', label: 'what a logger saw', dash: [4, 3] }] : []));
       const P = g.Plot({ xmin: 0, xmax: 8, ymin: 15, ymax, pad: { t: Kk.t }, xlabel: 'time (minutes)', ylabel: 'temperature (°C)', xticks: [0, 1, 2, 3, 4, 5, 6, 7, 8], xfmt: f0, yfmt: f0 }).frame();
-      P.clip(() => { P.area([[0, ymax], [Math.min(off, S.ts) / 60, ymax]], 15, g.alpha('#FF8A5A', 0.07)); if (end && p.who === 'you') P.line(runOf(S).rows.map(r => [r.t / 60, r.Tp]), '#E8EEF8', 1.3, [4, 3]); P.line(S.book.map(q => [q.t / 60, q.T]), g.alpha('#FFB27A', 0.45), 1.4); S.book.forEach(q => P.dot(q.t / 60, q.T, 4, '#FFB27A')); P.vline(S.ts / 60, g.alpha(T['text-2'], 0.5), [2, 3]); }); if (S.ts > 20) P.tag(0.1, ymax - (ymax - 15) * 0.06, 'heater on', T['text-3']); Kk.draw(P); return;
+      P.clip(() => { P.area([[0, ymax], [Math.min(off, S.ts) / 60, ymax]], 15, g.alpha('#FF8A5A', 0.07)); if (end && p.who === 'you') P.line(runOf(S).rows.map(r => [r.t / 60, r.Tp]), '#E8EEF8', 1.3, [4, 3]); P.line(kept(S).map(q => [q.t / 60, q.T]), g.alpha('#FFB27A', 0.45), 1.4); kept(S).forEach(q => P.dot(q.t / 60, q.T, 4, '#FFB27A')); P.vline(S.ts / 60, g.alpha(T['text-2'], 0.5), [2, 3]); }); if (S.ts > 20) P.tag(0.1, ymax - (ymax - 15) * 0.06, 'heater on', T['text-3']); Kk.draw(P); return;
     }
     if (p.setup === 'material') {
       const E = Math.min(S.ts * PWR / 1000, p.E), Kk = K.plotKey(g, FIVE.map(k => ({ c: COL[k], label: MATS[k].name.replace('sunflower ', '') }))), P = g.Plot({ xmin: 0, xmax: 12, ymin: 10, ymax: 100, pad: { t: Kk.t }, xlabel: 'energy given to each cup (kJ)', ylabel: 'temperature (°C)', xticks: [0, 2, 4, 6, 8, 10, 12], xfmt: f0, yfmt: f0 }).frame();
@@ -496,7 +535,7 @@
       const J = judge(S), w = g.w - 28, pin = S.pins.map(k => hour(k.h) + ', ' + (k.d ? k.d + ' cm down' : 'surface') + ' ' + k.T.toFixed(1) + ', sea ' + k.sea.toFixed(1)).join(' · '); c.save(); c.textAlign = 'left'; c.textBaseline = 'top'; let y = 10;
       [['Claim', CLAIMS[p.claim]], ['Evidence', EVIDS[p.evid]], ['Reasoning', WHYS[p.why]]].forEach(([n, t]) => { y = wordsRow(c, 14, y, w, [{ t: n, b: 1, s: 14, c: T.accent, gap: 2 }, { t, s: 15, c: T.text, n: 3, gap: 9 }], g); });
       if (pin) y = wordsRow(c, 14, y, w, [{ t: 'Pinned (°C): ' + pin, s: 13.5, n: 4, gap: 8 }], g);
-      wordsRow(c, 14, y, w, [{ t: J.text, b: 1, s: 15, c: J.ok == null ? T['text-2'] : J.ok ? '#9FE0A8' : '#FFB0A8', n: 6 }], g); c.restore(); return;
+      wordsRow(c, 14, y, w, [{ t: (J.line ? J.line + '. ' : '') + J.text, b: 1, s: 15, c: J.ok == null ? T['text-2'] : J.ok ? '#9FE0A8' : '#FFB0A8', n: 6 }], g); c.restore(); return;
     }
     if (p.setup === 'plan') {
       const told = S.ts >= PLAN_T, D = differ(p), rows = Object.keys(VARS), x0 = 12, w = g.w - 24, cw = [w * 0.44, w * 0.20, w * 0.22, w * 0.14], rh = Math.min(30, (g.h - 40) / 6.6); c.save(); c.textBaseline = 'middle'; let y = 8 + rh / 2; c.font = '600 12.5px "IBM Plex Sans",sans-serif'; c.fillStyle = T.accent; ['What a scientist checks', 'A', 'B', 'same?'].forEach((t, i) => { c.textAlign = i ? 'center' : 'left'; c.fillText(t, x0 + cw.slice(0, i).reduce((a, b) => a + b, 0) + (i ? cw[i] / 2 : 0), y, cw[i] - 4); });
@@ -508,38 +547,41 @@
       P.clip(() => { if (pts.length > 1) P.line(pts.map(q => [q.m * 1000, q.rise]), g.alpha('#FFD36B', 0.45), 1.5); pts.forEach(q => P.dot(q.m * 1000, q.rise, 5, '#FFD36B', '#05080F')); }); P.tag(450, ymax * 0.93, !pts.length ? 'each amount you test becomes a point' : pts.length < 4 ? 'pull the level and run again: ' + pts.length + ' amounts tested' : 'twice the mass, about half the warming', T['text-3'], 'center'); return;
     }
     if (p.setup === 'collect') {
-      const R = runOf(S), e = S.book.slice(1).map(q => [q.t / 60, q.T - rowAt(R.rows, q.t).Tp]), m = Math.max(1, Math.ceil(Math.max(0, ...e.map(q => Math.abs(q[1]))) * 1.2)), P = g.Plot({ xmin: 0, xmax: 8, ymin: -m, ymax: m, pad: { t: 16, l: 60 }, xlabel: 'time (minutes)', ylabel: 'too low / too high (°C)', xticks: [0, 1, 2, 3, 4, 5, 6, 7, 8], xfmt: f0, yfmt: v => (v > 0 ? '+' : '') + v.toFixed(m < 3 ? 1 : 0) }).frame();
+      const R = runOf(S), e = kept(S).slice(1).map(q => [q.t / 60, q.T - rowAt(R.rows, q.t).Tp]), m = Math.max(1, Math.ceil(Math.max(0, ...e.map(q => Math.abs(q[1]))) * 1.2)), P = g.Plot({ xmin: 0, xmax: 8, ymin: -m, ymax: m, pad: { t: 16, l: 60 }, xlabel: 'time (minutes)', ylabel: 'too low / too high (°C)', xticks: [0, 1, 2, 3, 4, 5, 6, 7, 8], xfmt: f0, yfmt: v => (v > 0 ? '+' : '') + v.toFixed(m < 3 ? 1 : 0) }).frame();
       P.clip(() => { P.area([[0, 0.5], [8, 0.5]], -0.5, g.alpha('#9FE0A8', 0.12)); P.hline(0, '#9FE0A8', [4, 3]); e.forEach(q => { P.line([[q[0], 0], q], g.alpha('#FFB27A', 0.5), 1.2); P.dot(q[0], q[1], 4, '#FFB27A'); }); }); P.tag(4, m * 0.88, e.length ? 'green band: read to within half a degree' : 'each reading you take is checked here', T['text-3'], 'center'); return;
     }
     if (p.setup === 'analyze') {
       const KN = known(p), sl = rulerSlope(p), P = g.Plot({ xmin: -0.6, xmax: 4.6, ymin: 0, ymax: Math.max(15, ...KN.map(q => q.slope * 1.25)), pad: { t: 16 }, xlabel: g0(p.aM) + ' of a known material, same heater', ylabel: '°C each minute', xticks: [0, 1, 2, 3, 4], xfmt: v => (['water', 'oil', 'aluminium', 'iron', 'copper'])[v] || '', yfmt: f0 }).frame();
-      P.clip(() => { KN.forEach((q, i) => P.area([[i - 0.32, q.slope], [i + 0.32, q.slope]], 0, g.alpha(COL[q.k], 0.75))); P.hline(sl, '#FFD36B', [5, 3]); }); KN.forEach((q, i) => P.tag(i, q.slope + 0.6, q.slope.toFixed(1), T.text, 'center')); P.tag(-0.5, P.cfg.ymax * 0.93, 'dashed: your line, ' + sl.toFixed(1), '#FFD36B'); return;
+      P.clip(() => { KN.forEach((q, i) => P.area([[i - 0.32, q.slope], [i + 0.32, q.slope]], 0, g.alpha(COL[q.k], 0.75))); P.hline(sl, '#FFD36B', [5, 3]); }); KN.forEach((q, i) => P.tag(i, 0.55, q.slope.toFixed(1), '#05080F', 'center')); P.tag(-0.5, P.cfg.ymax * 0.93, 'dashed: your line, ' + sl.toFixed(1), '#FFD36B'); return;
     }
     const E = Math.min(S.ts * PWR, p.E * 1000), P = g.Plot({ xmin: 0, xmax: 110, ymin: 0, ymax: 1.2, pad: { t: 16, l: 56 }, xlabel: 'atoms in the same tiny piece of each metal', ylabel: 'J to warm 1 g by 1 °C', xticks: [0, 20, 40, 60, 80, 100], xfmt: f0, yfmt: v => v.toFixed(1) }).frame();
     P.clip(() => { P.line([[0, 0], [110, 110 * 24.94 / TINY]], g.alpha('#E8EEF8', 0.45), 1.2, [4, 3]); if (E > 1500) METALS.forEach(k => { const r = now(S, k), q = (r.E - r.lost - (r.Th - 20) * HEATER.C - (r.T - 20) * CUPS.double.C) / (r.T - 20) / (p.m * 1000); P.dot(ATOMS[k].n, q, 6, COL[k], '#05080F'); P.tag(ATOMS[k].n + 3, q + (k === 'copper' ? -0.07 : k === 'iron' ? 0.03 : 0), MATS[k].name + ' ' + q.toFixed(2), T.text); }); });
-    P.tag(3, 1.12, E > 1500 ? 'metals: more atoms to shake, more energy for each degree' : 'the points appear once the cups have warmed', T['text-3']); if (E > 1500) P.tag(3, 1.02, 'water needs 4.2: its molecules also cling to each other', T['text-3']);
+    P.tag(3, 1.12, E > 1500 ? 'metals: more atoms to shake, more energy for each degree' : 'the points appear once the cups have warmed', T['text-3']); if (E > 1500) P.tag(3, 1.02, 'water needs 4.2: its molecules also cling to each other', T['text-3']); if (E > 1500) P.tag(3, 0.92, 'oil needs 2.0: its long chains bend and twist as well', T['text-3']);
   }
 
   /* ============================================================
      AN EXPLANATION — claim, evidence and reasoning, judged together against this beach, and only when handed in
      ============================================================ */
   const CLAIMS = { none: 'Choose a claim', depth: 'The sand keeps its energy in a thin top layer; the sea shares it through metres of water', needs: 'Water needs more energy than sand for each degree', takes: 'The sand takes in more of the sunshine than the sea does', conduct: 'Sand carries the heat down better than the sea does' };
-  const EVIDS = { none: 'Choose evidence', pins: 'My pinned readings, near the surface and deep down', cups: 'The five cups: with the same energy, water warmed least', light: 'A light meter: how much sunshine each one takes in' };
-  const WHYS = { none: 'Choose the reasoning', less: 'The same energy in less matter makes a bigger change', kind: 'The same energy changes some materials more than others', more: 'Whatever takes in more energy must get hotter' };
-  const FITS = { depth: ['pins', 'less'], needs: ['cups', 'kind'] }, ABOUT = { pins: 'how deep the heat goes', cups: 'how much energy a material needs', light: 'how much sunshine goes in' };
-  const goodPins = S => { const L1 = S.pins.filter(k => k.h >= 10 && k.h <= 17), a = L1.filter(k => k.d <= 3), b = L1.filter(k => k.d >= 15); return a.length > 0 && b.length > 0 && Math.max(...a.map(k => k.T)) - Math.min(...b.map(k => k.T)) > 3; };
+  const EVIDS = { none: 'Choose evidence', pins: 'My pinned readings, near the surface and deep down', table: 'A data table: to warm 1 kg by 1 °C, water takes 4186 J and dry sand 830 J', cups: 'The five cups: with the same energy, water warmed least', light: 'A light meter: how much sunshine each one takes in' };
+  const WHYS = { none: 'Choose the reasoning', less: 'Energy kept in less matter makes a bigger change', kind: 'The same energy changes some materials more than others', more: 'Whatever takes in more energy must get hotter' };
+  const FITS = { depth: ['pins', 'less'], needs: ['table', 'kind'] }, ABOUT = { pins: 'how deep the heat goes', table: 'how much energy a material needs', cups: 'how much energy a material needs', light: 'how much sunshine goes in' };
+  /* pins that show it: taken in the warm part of the day, one near the surface, one deep, and clearly different */
+  function pinState(S) { const L1 = S.pins.filter(k => k.h >= 10 && k.h <= 17), a = L1.filter(k => k.d <= 3), b = L1.filter(k => k.d >= 15); return !a.length || !b.length ? 'missing' : Math.max(...a.map(k => k.T)) - Math.min(...b.map(k => k.T)) > 3 ? 'good' : 'alike'; }
+  const handSig = S => { const p = S.p; return [p.claim, p.evid, p.why, S.pins.length, p.sand, p.mix].join(); };
   function judge(S) {
-    const p = S.p, sig = [p.claim, p.evid, p.why, S.pins.length, p.sand, p.mix].join(); if (!p.hand) { S.handed = null; return { ok: null, text: 'Choose all three, then hand it in. It is judged as a whole.' }; }
-    if (S.handed == null) S.handed = sig; if (S.handed !== sig) return { ok: null, text: 'You have changed it since you handed it in. Take it back, then hand it in again.' };
-    if (p.claim === 'none' || p.evid === 'none' || p.why === 'none') return { ok: false, text: 'An explanation needs all three parts: a claim, evidence and reasoning.' };
-    const B = beachOf(S), sw = d => swing(B.rows.map(r => r.sand[d])), sea = swing(B.rows.map(r => r.sea)), D = SANDS[p.sand], times = sw(0) / sea, litre = 1025 * 3990 / (D.rho * D.c);
-    if (p.claim === 'takes') return { ok: false, text: 'The claim does not hold. The light meter says the sea takes in 93 % of the sunshine and this sand ' + (D.a * 100).toFixed(0) + ' %.' };
-    if (p.claim === 'conduct') return { ok: false, text: 'The claim does not hold. Over the day the sand 30 cm down changed by only ' + sw(30).toFixed(1) + ' °C, while waves carry the sea’s share down through all ' + p.mix + ' m.' };
-    const [ev, wy] = FITS[p.claim]; if (p.evid !== ev) return { ok: false, text: 'The claim may be right, but this evidence is about ' + ABOUT[p.evid] + '. Your claim is about ' + ABOUT[ev] + '.' };
-    if (ev === 'pins' && !goodPins(S)) return { ok: false, text: 'You need readings that show it. Between 10 am and 5 pm, pin one near the surface and one at least 15 cm down.' };
-    if (p.why !== wy) return { ok: false, text: 'Claim and evidence fit each other. But this reasoning does not say why that evidence leads to that claim.' };
-    if (p.claim === 'depth') return { ok: true, text: 'It holds together. The sand’s heat stays in about the top 10 cm; the water is stirred ' + (p.mix < 1 ? (p.mix * 100).toFixed(0) + ' cm' : p.mix + ' m') + ' deep, ' + Math.round(p.mix / 0.1) + ' times as much. ' + (times > 3 * litre ? 'This is the biggest reason here.' : 'In water this calm it is only part of the reason: what else differs?') };
-    return { ok: true, text: 'It holds together. Bucket for bucket, water needs about ' + litre.toFixed(0) + ' times as much energy as this sand for each degree. ' + (times > 3 * litre ? 'But the sand changed ' + times.toFixed(0) + ' times as much as the sea, so there must be a bigger reason too.' : 'That is a large part of the difference in water this calm.') };
+    const p = S.p, no = (line, text) => ({ ok: false, line, text }); if (!p.hand) { S.handed = null; return { ok: null, line: '', text: 'Choose all three, then hand it in. It is judged as a whole.' }; }
+    if (S.handed == null) S.handed = handSig(S); if (S.handed !== handSig(S)) return { ok: null, line: 'You have changed your explanation', text: 'Tap the clipboard to hand in the new one.' };
+    if (p.claim === 'none' || p.evid === 'none' || p.why === 'none') return no('Not yet: an explanation has three parts', 'Choose a claim, the evidence for it and the reasoning.');
+    const B = beachOf(S), sw = d => swing(B.rows.map(r => r.sand[d])), sea = swing(B.rows.map(r => r.sea)), D = SANDS[p.sand], times = sw(0) / sea, litre = 1025 * 3990 / (D.rho * D.c), dd = dayDepth(p.sand);
+    if (p.claim === 'takes') return no('The claim fails: the sea takes in more sunshine', 'The light meter says the sea takes in 93 % of it and this sand ' + (D.a * 100).toFixed(0) + ' %.');
+    if (p.claim === 'conduct') return no('The claim fails: deep sand hardly warmed', 'Over the day the sand 30 cm down changed by only ' + sw(30).toFixed(1) + ' °C. Waves carry the sea’s share down through all ' + mixWords(p) + '.');
+    const [ev, wy] = FITS[p.claim]; if (p.claim === 'needs' && p.evid === 'cups') return no('Not yet: there was no sand in the five cups', 'They say a lot about water and nothing about sand. Which evidence has both?');
+    if (p.evid !== ev) return no('Not yet: the evidence does not test the claim', 'This evidence is about ' + ABOUT[p.evid] + '. Your claim is about ' + ABOUT[ev] + '.');
+    if (ev === 'pins') { const s = pinState(S); if (s === 'missing') return no('Not yet: your pins do not show it', 'Between 10 am and 5 pm, pin one reading near the surface and one at least 15 cm down.'); if (s === 'alike') return no('Not yet: your two pins are too alike', 'At that hour the surface and the deep sand differ by less than 3 °C. Try nearer 1 pm.'); }
+    if (p.why !== wy) return no('Not yet: the reasoning does not join them', 'Claim and evidence fit each other, but this reasoning does not say why one leads to the other.');
+    if (p.claim === 'depth') return { ok: true, line: 'Your explanation holds together', text: 'The day’s warmth stays in about the top ' + (dd * 100).toFixed(0) + ' cm of this sand; the water is stirred ' + mixWords(p) + ' deep, about ' + (p.mix / dd > 20 ? Math.round(p.mix / dd / 5) * 5 : Math.round(p.mix / dd)) + ' times as much. ' + (times > 3 * litre ? 'This is the biggest reason here.' : 'In water this calm it is only part of the reason: what else differs?') };
+    return { ok: true, line: 'Your explanation holds together', text: 'Bucket for bucket, water needs about ' + litre.toFixed(litre < 2 ? 1 : 0) + ' times as much energy as this sand for each degree. ' + (times > 3 * litre ? 'But the sand changed ' + times.toFixed(0) + ' times as much as the sea, so there must be a bigger reason too.' : 'That is a large part of the difference in water this calm.') };
   }
 
   /* ============================================================
@@ -550,7 +592,7 @@
     if (p.setup === 'explain') { const q = beachAt(beachOf(S), S.h), J = judge(S); return [{ label: 'Time', value: hour(S.h), flag: 'accent' }, { label: 'Sand, ' + (p.dp ? p.dp + ' cm down' : 'surface'), value: q.at(p.dp / 100).toFixed(1), unit: '°C' }, { label: 'Sea', value: q.sea.toFixed(1), unit: '°C' }, { label: 'Sunshine taken in', value: (SANDS[p.sand].a * 100).toFixed(0) + ' · 93', unit: '%', hint: 'sand · sea' }, { label: 'Readings pinned', value: String(S.pins.length), hint: 'explanation: ' + (J.ok == null ? 'not handed in' : J.ok ? 'holds together' : 'needs work'), flag: J.ok ? 'ok' : '' }]; }
     if (p.setup === 'material') return FIVE.map(k => ({ label: Cap(MATS[k].name), value: now(S, k).Tp.toFixed(1), unit: '°C', hint: 'up ' + (now(S, k).Tp - 20).toFixed(1) }));
     if (p.setup === 'mass' || p.setup === 'plan') { const a = now(S, 'A'), b = now(S, 'B'), tb = p.setup === 'plan' ? p.bT : 20, out = [{ label: 'Time', value: clock(S.ts), unit: 'min', flag: 'accent' }, { label: 'Cup A warmed by', value: (a.Tp - 20).toFixed(1), unit: '°C' }, { label: 'Cup B warmed by', value: (b.Tp - tb).toFixed(1), unit: '°C' }, { label: 'Energy to A · B', value: (a.E / 1000).toFixed(1) + ' · ' + (b.E / 1000).toFixed(1), unit: 'kJ' }]; if (p.setup === 'plan') { const d = differ(p); const told = S.ts >= PLAN_T; out.push({ label: 'Things that differ', value: told ? String(d.length) : '?', hint: told ? '' : 'you check', flag: told ? (verdict(p) === 'fair' ? 'ok' : 'warn') : '' }); } else out.push({ label: 'Amounts tested', value: String(S.tried.length) }); return out; }
-    if (p.setup === 'collect') { const e = S.book.slice(1).map(q => Math.abs(q.T - rowAt(runOf(S).rows, q.t).Tp)); return [{ label: 'Time', value: clock(S.ts), unit: 'min', flag: 'accent' }, { label: 'Readings written', value: String(S.book.length - 1), hint: 'after the first, at 0:00' }, { label: 'Last reading', value: S.book[S.book.length - 1].T.toFixed(1), unit: '°C', hint: 'at ' + clock(S.book[S.book.length - 1].t) }, { label: 'Heater', value: S.ts > 0 && S.ts < p.cOn * 60 ? 'on' : 'off' }, { label: 'Usual reading error', value: e.length ? (e.reduce((a, b) => a + b, 0) / e.length).toFixed(1) : '–', unit: e.length ? '°C' : '' }]; }
+    if (p.setup === 'collect') { const e = kept(S).slice(1).map(q => Math.abs(q.T - rowAt(runOf(S).rows, q.t).Tp)); return [{ label: 'Time', value: clock(S.ts), unit: 'min', flag: 'accent' }, { label: 'Readings written', value: String(kept(S).length - 1), hint: 'after the first, at 0:00' }, { label: 'Last reading', value: S.book[S.book.length - 1].T.toFixed(1), unit: '°C', hint: 'at ' + clock(S.book[S.book.length - 1].t) }, { label: 'Heater', value: S.ts > 0 && S.ts < p.cOn * 60 ? 'on' : 'off' }, { label: 'Usual reading error', value: e.length ? (e.reduce((a, b) => a + b, 0) / e.length).toFixed(1) : '–', unit: e.length ? '°C' : '' }]; }
     const m = rulerMiss(S), v = canReads(S).filter(q => q.t <= S.ts + 1e-6); return [{ label: 'Probe', value: v[v.length - 1].T.toFixed(1), unit: '°C', flag: 'accent' }, { label: 'Points on the graph', value: String(v.length) }, { label: 'Your line climbs', value: rulerSlope(p).toFixed(1), unit: '°C each minute' }, { label: 'Points miss it by', value: m > 90 ? '–' : m.toFixed(1), unit: m > 90 ? '' : '°C', hint: 'on average', flag: rulerFits(S) ? 'ok' : '' }];
   }
   const PLAIN = {
@@ -565,12 +607,12 @@
     if (S.p.setup === 'analyze') return 'steepness of the line' + eq + E.frac('heater’s power', E.v('m') + ' × ' + E.v('c')); if (S.p.setup === 'plan' || S.p.setup === 'collect') return 'warming' + eq + E.frac('energy given', E.v('m') + ' × ' + E.v('c')); return 'warming' + eq + E.frac('energy given', 'mass × specific heat') + eq + E.frac(E.v('Q'), E.v('m') + E.v('c')); }
   const NOTE0 = 'The specific heat, c, is the energy that warms 1 kg by 1 °C: water 4186 J, sunflower oil 1970, aluminium 897, iron 450, copper 385.';
   const EQ_NOTE = {
-    material: NOTE0 + ' Why so different? In a metal, each atom takes about the same share of energy to shake a little harder. Copper’s atoms are heavy, so 500 g has fewer of them than 500 g of aluminium, and each gets a bigger share. Liquids are different: water’s molecules also cling to each other, and loosening them takes a lot of extra energy.',
+    material: NOTE0 + ' Why so different? In a metal, each atom takes about the same share of energy to shake a little harder. Copper’s atoms are heavy, so 500 g has fewer of them than 500 g of aluminium, and each gets a bigger share. Liquids are different: water’s molecules also cling to each other, and loosening them takes a lot of extra energy. Oil’s long chains bend and twist, which takes energy too (each ball in the picture is one link of a chain).',
     mass: NOTE0 + ' The grains count only the energy the heaters added. Water at 20 °C already holds a great deal. The cup and the heater need a little energy too, so half the mass warms slightly less than twice as much.',
     plan: 'Cup A is never touched, so it is the control. If two things differ and the result changes, either could be the reason, or both.',
     collect: 'Why does the column keep climbing after switch-off? The heater’s steel is still hotter than the water, and the thermometer needs about 7 s to catch up.',
     analyze: NOTE0 + ' The readings jump about by a few tenths of a degree. A line through all of them is a better witness than any one point.',
-    explain: NOTE0 + ' Dry sand needs about 830 J, and a bucket of it about a third of what a bucket of water needs. Sand also passes energy down very slowly, so the day’s sunshine stays in the top few centimetres. Waves stir the sea’s share through metres of water, and some leaves again as the water evaporates.'
+    explain: NOTE0 + ' Dry sand needs about 830 J, and a bucket of it about a third of what a bucket of water needs. Sand also passes energy down very slowly, so what it keeps stays in the top few centimetres. That skin gets so hot that it gives most of the day’s energy straight back to the air and the sky. Waves stir the sea’s share through metres of water, and some leaves again as the water evaporates.'
   };
 
   /* what each set-up asks before it runs */
@@ -616,13 +658,13 @@
       { name: 'More energy, less in each cup', params: preset({ m: 0.4, E: 12 }) },
       { name: '300 g against 600 g of water', params: preset({ setup: 'mass' }) },
       { name: '200 g against 800 g of oil', params: preset({ setup: 'mass', liq: 'oil', mA: 0.2, mB: 0.8 }) },
-      { name: 'The spoiled test', params: preset({ setup: 'plan' }) },
-      { name: 'A fair test of the liquid', params: preset({ setup: 'plan', bM: 0.3, bP: 50 }) },
-      { name: 'A fair test of the mass', params: preset({ setup: 'plan', quest: 'mass', bMat: 'water', bM: 0.6, bP: 50 }) },
+      { name: 'The test somebody left on the bench', params: preset({ setup: 'plan' }) },
+      { name: 'Water against oil, 300 g and 50 W each', params: preset({ setup: 'plan', bM: 0.3, bP: 50 }) },
+      { name: '300 g of water against 600 g', params: preset({ setup: 'plan', quest: 'mass', bMat: 'water', bM: 0.6, bP: 50 }) },
       { name: 'Read it yourself', params: preset({ setup: 'collect' }) },
       { name: 'Let a data logger read it', params: preset({ setup: 'collect', who: 'logger' }) },
       { name: 'Sealed can X', params: preset({ setup: 'analyze' }) },
-      { name: 'Sealed can Z, with a good line', params: preset({ setup: 'analyze', can: 'Z', r0: 19.5, r1: 62.5 }) },
+      { name: 'Sealed can Z, ruler in place', params: preset({ setup: 'analyze', can: 'Z', r0: 19.5, r1: 62.5 }) },
       { name: 'A day at the beach', params: preset({ setup: 'explain' }) },
       { name: 'Mid-afternoon, the probe 10 cm down', params: preset({ setup: 'explain', hr: 13, dp: 10 }) },
       { name: 'A calm day: water stirred only half a metre', params: preset({ setup: 'explain', mix: 0.5 }) }
@@ -657,8 +699,8 @@
         { key: 'can', type: 'select', label: 'Which can', restructure: true, options: ['X', 'Y', 'Z'].map(k => ({ value: k, label: 'Can ' + k })) },
         { key: 'aM', label: 'Mass inside', min: 0.4, max: 0.8, step: 0.1, fmt: kg, restructure: true }] },
       { group: 'The ruler', when: is('analyze'), items: [
-        { key: 'r0', label: 'Left end, at 0 minutes', min: 15, max: 75, step: 0.5, unit: '°C', fmt: v => v.toFixed(1), restructure: false },
-        { key: 'r1', label: 'Right end, at 4 minutes', min: 15, max: 75, step: 0.5, unit: '°C', fmt: v => v.toFixed(1), restructure: false }] },
+        { key: 'r0', label: 'Left end, at 0 minutes', min: 15, max: 75, step: 0.1, unit: '°C', fmt: v => v.toFixed(1), restructure: false },
+        { key: 'r1', label: 'Right end, at 4 minutes', min: 15, max: 75, step: 0.1, unit: '°C', fmt: v => v.toFixed(1), restructure: false }] },
       { group: 'The day', when: is('explain'), items: [
         { key: 'hr', label: 'Start the clock at', min: 6, max: 18, step: 0.5, fmt: hour, restructure: true },
         { key: 'S', label: 'Midday sunshine', min: 300, max: 1100, step: 50, unit: 'W/m²', fmt: f0, restructure: true }] },
@@ -670,7 +712,7 @@
         { key: 'claim', type: 'select', label: 'Claim', restructure: false, options: pick(CLAIMS) },
         { key: 'evid', type: 'select', label: 'Evidence', restructure: false, options: pick(EVIDS) },
         { key: 'why', type: 'select', label: 'Reasoning', restructure: false, options: pick(WHYS) },
-        { key: 'hand', type: 'toggle', label: 'Hand it in', restructure: false }] }
+        { key: 'hand', type: 'toggle', label: 'Hand it in (the answer is on the stage)', restructure: false }] }
     ],
     setup,
     step,
@@ -741,7 +783,7 @@
       { title: 'Name the metal', ask: 'Lay the ruler through can X’s readings. Which known material climbs as steeply?',
         reveal: '<b>Aluminium, about 6 °C each minute.</b> Copper and iron would be twice as steep, oil half as steep. The line named what you could not see.', params: preset({ setup: 'analyze', r0: 19, r1: 43.5 }) },
       { title: 'Explain the beach', ask: 'It is 1 pm. Push the probe down into the sand. How deep has the day’s heat gone?',
-        reveal: '<b>Only a few centimetres.</b> The sand’s share of the sunshine stays in a thin layer; waves spread the sea’s share through metres of water, and water needs more energy for each degree. Pin a reading at the surface and one deep down. Then choose a claim, the evidence for it and the reasoning, and hand it in.', params: preset({ setup: 'explain', hr: 13 }) }
+        reveal: '<b>Only a few centimetres.</b> What the sand keeps stays in a thin layer; waves spread the sea’s share through metres of water, and water needs more energy for each degree. Pin a reading at the surface and one deep down. Then choose a claim, the evidence for it and the reasoning, and hand it in.', params: preset({ setup: 'explain', hr: 13 }) }
     ],
     quiz: [
       { q: 'The same energy goes into 500 g of water and 500 g of copper. Why does the copper get hotter?', options: ['Copper takes in more energy', 'Copper needs less energy for each degree', 'Copper is harder', 'Metals make their own heat'], answer: 1,
@@ -763,7 +805,7 @@
       '<div class="pyq"><em>Misconception to catch</em> “Hotter means more heat went in,” and “the sand takes in more sunshine.” The same energy makes different changes in different materials and amounts. The sea takes in more of the sunshine than the sand does, and hardly warms.</div>'
   });
 
-  const MODEL = { MATS, FIVE, CUPS, HEATER, SANDS, cupRun, rowAt, riseOf, fit, beachDay, beachAt, swing, known, differ, verdict, ATOMS, goodPins, FITS, judge, rulerState, nearest, CANS, canReads, slack, runOf, CTH, mHi, BASE: () => preset({}), SETUPS, CLAIMS };
+  const MODEL = { MATS, FIVE, CUPS, HEATER, SANDS, cupRun, rowAt, riseOf, fit, beachDay, beachAt, swing, known, differ, verdict, ATOMS, pinState, FITS, dayDepth, fallen, storedSand, storedSea, sides, judge, rulerState, nearest, CANS, canReads, slack, runOf, CTH, mHi, BASE: () => preset({}), SETUPS, CLAIMS };
   L.models = L.models || {};
   L.models['g6c-specific-heat'] = MODEL;
 })(window.InsightLab);

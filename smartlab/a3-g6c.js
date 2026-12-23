@@ -24,14 +24,14 @@
     const g = K.group({ at: [o.at[0], o.at[1], 0] }), w = o.w || 0.040, L = o.len, tx = w * 0.17, r = o.r || 0.0040, pad = 0.007, span = L - 2 * pad;
     const zOf = g.z = T => o.z0 + pad + clamp((T - o.lo) / (o.hi - o.lo), -0.02, 1.02) * span;
     K.box([w, 0.005, L], 'plastic', { in: g, at: [0, 0.0072, o.z0 + L / 2], m: { color: '#F4F3EE', roughness: 0.4 }, bevel: 0.0022 });
-    [0.0035, L - 0.0035].forEach(z => K.cyl(0.0014, 0.0014, 'steel', { in: g, at: [-w * 0.36, 0.0042, o.z0 + z], dir: [0, -1, 0], seg: 16 }));
+    [0.0035, L - 0.0035].forEach(z => K.cyl(0.0010, 0.0014, 'steel', { in: g, at: [w * 0.445, 0.0042, o.z0 + z], dir: [0, -1, 0], seg: 16 }));
     const s = K.screen(w * 0.96, L * 0.985, { in: g, at: [0, 0.0045, o.z0 + L / 2], rot: [Math.PI / 2, 0, 0], px: 320, lit: false, clear: true, rough: 0.6 });
     s.paint('scale', (x, W, H) => {
       const Y = T => H - ((zOf(T) - o.z0) - L * 0.0075) / (L * 0.985) * H, cx = W * (0.5 + 0.17 / 0.96), fs = o.font || W * 0.30; x.strokeStyle = x.fillStyle = INK; x.textBaseline = 'middle'; x.textAlign = 'right';
       for (let T = Math.ceil(o.lo / o.small) * o.small; T <= o.hi + 1e-9; T += o.small) { const b = Math.abs(T / o.big - Math.round(T / o.big)) < 1e-6; x.lineWidth = b ? 5 : 2.6; const l = b ? W * 0.145 : W * 0.08; [-1, 1].forEach(q => { x.beginPath(); x.moveTo(cx + q * W * 0.10, Y(T)); x.lineTo(cx + q * (W * 0.10 + l), Y(T)); x.stroke(); }); if (b) { x.font = '700 ' + fs + 'px ' + F; x.fillText(String(Math.round(T)), cx - W * 0.10 - l - W * 0.02, Y(T) + fs * 0.05, cx - W * 0.10 - l - W * 0.05); } }
     });
     const top = o.z0 + L - 0.002;
-    K.lathe([[0, o.tip - 0.0045], [r * 0.9, o.tip - 0.002], [r * 1.15, o.tip + 0.003], [r * 0.95, o.tip + 0.008], [r, o.tip + 0.012], [r, top - r], [r * 0.6, top], [0, top]], 'glass', { in: g, at: [tx, 0, 0], order: 6, m: { opacity: 0.20, color: '#EAF6FA', userData: { rim: 0.95 } }, seg: 28 });
+    K.lathe([[0, o.tip - 0.0045], [r * 0.9, o.tip - 0.002], [r * 1.15, o.tip + 0.003], [r * 0.95, o.tip + 0.008], [r, o.tip + 0.012], [r, top - r], [r * 0.6, top], [0, top]], 'glass', { in: g, at: [tx, 0, 0], order: 6, m: { opacity: 0.30, color: '#DCEBF2', userData: { rim: 1.0 } }, seg: 28 });
     const red = { color: '#D81E2C', emissive: '#C01020', emissiveIntensity: 0.55, roughness: 0.3 };
     K.sphere(r * 0.86, 'gloss', { in: g, at: [tx, 0, o.tip + 0.001], m: red, seg: 20 });
     const c = K.cyl(r * 0.40, 1, 'gloss', { in: g, at: [tx, 0, o.tip], bevel: 0, m: red, seg: 20 });

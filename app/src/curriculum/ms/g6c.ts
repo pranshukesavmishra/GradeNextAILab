@@ -44,10 +44,10 @@ export const LABS_6C: MsLab[] = [
     setups: [
       { value: "material", label: "Same energy, five materials", teaches: ["C4.1"] },
       { value: "mass", label: "Same energy, a little or a lot", teaches: ["C4.2"] },
-      { value: "plan", label: "Mend a spoiled test", teaches: ["C4.3"] },
+      { value: "plan", label: "Can you trust this test?", teaches: ["C4.3"] },
       { value: "collect", label: "Read it, write it down", teaches: ["C4.4"] },
       { value: "analyze", label: "What is in the sealed can?", teaches: ["C4.5"] },
-      { value: "explain", label: "Why sand burns and the sea does not", teaches: ["C4.6"] },
+      { value: "explain", label: "A day at the beach", teaches: ["C4.6"] },
     ],
   },
   {

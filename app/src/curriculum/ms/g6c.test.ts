@@ -289,6 +289,7 @@ describe("6C-4 The Specific Heat Investigation — the models", () => {
     known: (p: P) => { k: string; slope: number }[]; verdict: (p: P) => string; BASE: () => P;
     judge: (S: unknown) => { ok: boolean | null; text: string }; rulerState: (S: unknown) => string; nearest: (p: P) => string;
     fit: (L: { t: number; T: number }[]) => { slope: number; a: number }; slack: (b: number) => number; canReads: (S: unknown) => { t: number; T: number }[]; CANS: Record<string, string>;
+    fallen: (p: P, h: number) => number; storedSand: (B: Beach, p: P, h: number) => { E: number }; storedSea: (B: Beach, p: P, h: number) => number;
     runOf: (S: unknown, k?: string) => Cup; CTH: { lo: number; hi: number }; mHi: (p: P) => number;
     beachDay: (o: P) => Beach; swing: (v: number[]) => number;
   };
@@ -387,10 +388,18 @@ describe("6C-4 The Specific Heat Investigation — the models", () => {
     expect(hand({ claim: "depth", evid: "pins", why: "less" }, good).ok).toBe(true);
     expect(hand({ claim: "depth", evid: "pins", why: "less" }).ok).toBe(false);
     expect(hand({ claim: "needs", evid: "pins", why: "kind" }, good).ok).toBe(false);                     // depth evidence says nothing about energy for each degree
-    const deep = hand({ claim: "needs", evid: "cups", why: "kind" }); expect(deep.ok).toBe(true); expect(deep.text).toMatch(/bigger reason/);
-    expect(hand({ claim: "needs", evid: "cups", why: "kind", mix: 0.5 }).text).not.toMatch(/bigger reason/);
-    ["takes", "conduct"].forEach((claim) => ["pins", "cups", "light"].forEach((evid) => ["less", "kind", "more"].forEach((why) => expect(hand({ claim, evid, why }, good).ok).toBe(false))));
-    let right = 0; ["depth", "needs", "takes", "conduct"].forEach((claim) => ["pins", "cups", "light"].forEach((evid) => ["less", "kind", "more"].forEach((why) => { if (hand({ claim, evid, why }, good).ok) right++; }))); expect(right).toBe(2);
+    expect(hand({ claim: "needs", evid: "cups", why: "kind" }).ok).toBe(false);                          // nobody tested sand in the five cups
+    const deep = hand({ claim: "needs", evid: "table", why: "kind" }); expect(deep.ok).toBe(true); expect(deep.text).toMatch(/bigger reason/);
+    expect(hand({ claim: "needs", evid: "table", why: "kind", mix: 0.5 }).text).not.toMatch(/bigger reason/);
+    expect(hand({ claim: "depth", evid: "pins", why: "less" }, good).text).toMatch(/top 8 cm/); expect(hand({ claim: "depth", evid: "pins", why: "less", sand: "wet" }, good).text).toMatch(/top 13 cm/);
+    expect(hand({ claim: "depth", evid: "pins", why: "less" }, [{ h: 17, d: 3, T: 27, sea: 22 }, { h: 17, d: 15, T: 25.5, sea: 22 }]).text).toMatch(/nearer 1 pm/);
+    ["takes", "conduct"].forEach((claim) => ["pins", "cups", "table", "light"].forEach((evid) => ["less", "kind", "more"].forEach((why) => expect(hand({ claim, evid, why }, good).ok).toBe(false))));
+    let right = 0; ["depth", "needs", "takes", "conduct"].forEach((claim) => ["pins", "cups", "table", "light"].forEach((evid) => ["less", "kind", "more"].forEach((why) => { if (hand({ claim, evid, why }, good).ok) right++; }))); expect(right).toBe(2);
+  });
+
+  it("never keeps more grains than fell, on sand or sea, at any hour and setting; by 1 pm the dry sand has kept 1 part in 7", () => {
+    for (const S of [300, 900, 1100]) for (const mix of [0.5, 5, 10]) for (const sand of ["dry", "wet"]) { const p = { S, mix, sand }, B = M.beachDay(p); for (let h = 7; h <= 24; h++) { const f = M.fallen(p, h); expect(M.storedSand(B, p, h).E).toBeLessThan(f); expect(M.storedSea(B, p, h)).toBeLessThan(0.93 * f); } }
+    const p = { S: 900, mix: 5, sand: "dry" }, B = M.beachDay(p); expect(M.fallen(p, 13) / M.storedSand(B, p, 13).E).toBeGreaterThan(6); expect(M.fallen(p, 13) / M.storedSand(B, p, 13).E).toBeLessThan(8);
   });
 
   it("keeps every red column on its printed scale, with the strongest heater in the least liquid", () => {
