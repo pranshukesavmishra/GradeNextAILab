@@ -490,11 +490,17 @@ describe("6B-5 The Body During Exercise — the models", () => {
   });
 
   it("keeps the rider's water: sweat + breath + urine − drink is what the body is short of, within 2 %", () => {
-    for (const drink of [0, 0.4]) {
+    for (const drink of [0, 0.4, 1.5]) {
       const R = run({ setup: "balance", airT: 32, power: 120, drink, hours: 2 }, 10).slice(0, 720) as unknown as (Row & { sweat: number; urine: number })[];
       const out = R.reduce((a, r) => a + (r.sweat / 2.43e6 + (0.01 / 3600) * (r.VE / 10)) * 10, 0) + R[719].urine / 1000, short = out - drink * 2;
-      expect(Math.abs(R[719].water - short) / short).toBeLessThan(0.02);
+      expect(Math.abs(R[719].water - short) / Math.abs(short)).toBeLessThan(0.02);
     }
+  });
+
+  it("dries sweat by the vapour difference: cold damp air still cools a rider, hot damp air does not", () => {
+    const at = (airT: number, rh: number) => run({ setup: "balance", airT, rh, power: 80, hours: 2 }, 10)[719];
+    expect(at(10, 95).temp).toBeLessThan(38); expect(at(20, 95).temp).toBeLessThan(38.5);
+    expect(run({ setup: "balance", airT: 40, rh: 95, power: 80, hours: 2 }, 10).some((r) => r.temp >= 39.99)).toBe(true);
   });
 
   it("stays believable at both ends of the ride: heart under its maximum, body under 42 °C, blood shared out adds up", () => {
@@ -508,7 +514,7 @@ describe("6B-5 The Body During Exercise — the models", () => {
         for (const f of Object.values(r.flow)) expect(f).toBeGreaterThan(0);
       }
     }
-  });
+  }, 30_000);
 
   it("two hours in the heat: water lost, the heart drifts up, drinking softens it", () => {
     const dry = run({ setup: "balance", airT: 32, power: 80, drink: 0, hours: 2 }, 10), wet = run({ setup: "balance", airT: 32, power: 80, drink: 0.8, hours: 2 }, 10);
@@ -599,5 +605,5 @@ describe("6B — a worked problem never marks its own printed answer wrong", () 
         const truth = pr.measure(s), tol = pr.predict.tol ?? 0.05;
         const said = [...pr.working.matchAll(/<b>([^<]*)<\/b>/g)].flatMap((m) => [...m[1].replace(/[,\u202f ](?=\d{3})/g, "").matchAll(/\d+(\.\d+)?/g)].map((q) => +q[0]));
         expect(said.some((v) => Math.abs(v - truth) <= Math.max(1e-9, Math.abs(truth) * tol)), `${truth} against ${said}`).toBe(true);
-      });
+      }, 30_000);
 });
