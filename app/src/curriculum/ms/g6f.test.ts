@@ -29,6 +29,14 @@ describe("6F-1 Earth's Energy Balance — the models", () => {
     expect(M.budgetEq(today) - Tn).toBeLessThan(34);
   });
 
+  it("keeps CO₂ at work on a cold planet: the vapour freezes out of the air, the CO₂ does not", () => {
+    for (const S0 of [500, 586, 1000, 1361, 2700]) for (const wv of [true, false]) for (const cloud of [0, 0.67, 1]) {
+      const T = [100, 280, 560, 2000].map((co2) => M.budgetEq({ ...today, S0, wv, cloud, co2 }));
+      for (let i = 1; i < T.length; i++) expect(T[i]).toBeGreaterThan(T[i - 1] + 0.3);
+      expect(T[0]).toBeGreaterThan(M.budgetEq({ ...today, S0, cloud, air: "none" }) + 1);
+    }
+  });
+
   it("warms 1.1–1.2 K for doubled CO₂ without feedbacks (3.71 ÷ 3.22) and within AR6's likely 2.5–4 K with them", () => {
     const base = { transport: true, ice: true, wv: true, clouds: true, sun: 100, co2: 280 };
     expect(M.ecsOf({ ...base, ice: false, wv: false, clouds: false })).toBeCloseTo(3.708 / 3.22, 2);
