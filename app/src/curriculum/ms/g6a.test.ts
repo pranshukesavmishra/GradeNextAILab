@@ -47,12 +47,12 @@ describe("6A-1 The Living Tank — the model", () => {
     expect(Math.abs(measure(2) - 52.171)).toBeLessThan(5e-4);
   });
 
-  it("gives one neon at 25 °C about 0.18 mg of O₂ an hour, as the boundary problem's working says", () => {
+  it("gives one neon at 25 °C about 4.3 mg of O₂ a day (0.18 an hour), as the boundary problem's working says", () => {
     const pr = def.problems![3];
     const S: Record<string, unknown> & { p: Record<string, unknown> } = { p: Object.assign({}, def.params, pr.params ?? {}), t: 0, cam: null };
     (def as unknown as { setup: (S: unknown) => void }).setup(S);
-    expect(pr.measure(S)).toBeGreaterThan(0.16);
-    expect(pr.measure(S)).toBeLessThan(0.20);
+    expect(pr.measure(S)).toBeGreaterThan(24 * 0.16);
+    expect(pr.measure(S)).toBeLessThan(24 * 0.20);
   });
 
   it("orders the shoal when turning is small and loses it when turning is large", () => {
@@ -114,7 +114,7 @@ describe("6A-1 The Living Tank — the audit", () => {
 describe("6A-1 The Living Tank — every prediction, worked as a student would", () => {
   type T1 = { p: Record<string, unknown>; ta: number; hours: number; t0h: number; tank: { flux: Record<string, number>; y: ArrayLike<number> }; tr: unknown[]; roomUp: number };
   type Opt = { v: string }[];
-  type Ask = { options: Opt | ((S: T1) => Opt); answer: string | ((S: T1) => string); done: (S: T1) => boolean; why: string | ((S: T1) => string) };
+  type Ask = { ask: string | ((S: T1) => string); options: Opt | ((S: T1) => Opt); answer: string | ((S: T1) => string); done: (S: T1) => boolean; why: string | ((S: T1) => string) };
   const def = defs.find((d) => d.id === "g6a-living-tank")! as unknown as { params: Record<string, unknown>; setup: (S: unknown) => void; step: (S: unknown, dt: number) => void; predict: Record<string, Ask> };
   const M = engine.InsightLab.models["g6a-living-tank"] as unknown as { ledger: (S: T1) => { q: string; inn: number; out: number }[]; flows: (S: T1) => Record<string, { v: number }>; fitOf: (p: Record<string, unknown>) => string };
   const begin = (o: Record<string, unknown>) => { const S = { p: Object.assign({}, def.params, o), t: 0 } as unknown as T1; def.setup(S); return S; };
@@ -144,6 +144,19 @@ describe("6A-1 The Living Tank — every prediction, worked as a student would",
     const filter = pull("filter"); expect(filter.v).toBe("nh3"); expect(filter.why).toMatch(/twin tank has 0\.0/); expect(filter.s).toBeGreaterThan(20);
     expect(pull("pump").v).toBe("o2"); const lamp = pull("lamp"); expect(lamp.v).toBe("o2"); expect(lamp.why).toMatch(/less light/); expect(pull("heater").v).toBe("cold"); expect(pull("heater", { roomT: 25, setT: 25 }).v).toBe("none");
     const two = begin({ setup: "unplug", test: "filter", filter: false, pump: false }); for (let i = 0; i < 560; i++) def.step(two, 0.05); expect(def.predict.unplug.done(two)).toBe(false);
+  });
+
+  it("keeps a verdict once it is reached, whatever the student looks at next", { timeout: 60000 }, () => {
+    const Z = begin({ setup: "zoom", level: "tank" }), z = def.predict.zoom; Z.p.level = "cell"; expect(z.done(Z)).toBe(true); Z.p.level = "planet"; expect(z.done(Z)).toBe(true); expect(say(z.answer, Z)).toBe("far");
+    const U = begin({ setup: "unplug" }); U.p.filter = false; const r = verdict(U, 30); U.p.filter = true; for (let i = 0; i < 40; i++) def.step(U, 0.05);
+    expect(def.predict.unplug.done(U)).toBe(true); expect(say(def.predict.unplug.why, U)).toBe(r.why);
+    def.setup(U); expect(def.predict.unplug.done(U)).toBe(false);
+  });
+
+  it("asks the power cut its own question, and says what heat, cold and a new filter do", { timeout: 60000 }, () => {
+    const cut = begin({ setup: "unplug", start: 20, roomT: 31, setT: 26, filter: false, pump: false, heater: false, lamp: false }); expect(say(def.predict.unplug.ask, cut)).toMatch(/20:00 and the power has failed/); expect(verdict(cut, 20).v).toBe("gasp");
+    const hot = verdict(begin({ setup: "sealed", clock: 72, roomT: 35 }), 25), cold = verdict(begin({ setup: "sealed", clock: 72, roomT: 10 }), 25); expect(hot.why).toMatch(/too hot/); expect(cold.why).toMatch(/too cold/);
+    const fresh = begin({ setup: "unplug", media: "new", plants: 0 }); fresh.p.filter = false; expect(verdict(fresh, 30).why).toMatch(/brand new too/);
   });
 
   it("never changes the question under a student who has touched nothing", { timeout: 60000 }, () => {
