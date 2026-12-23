@@ -23,7 +23,7 @@
     mw: 'four', fit: 18, stuff: 'foam', wall: 0.03, np: 4, basket: 0.10, seam: 'taped', lid: 'white',
     box: 'A', pk: 'ice', on: 'wood', rest: 0, place: 'middle', step: 1, open: 0,
     road: 'desert', b1: 'C', b2: 'D', pk2: 'ice', want: 'hours',
-    rbox: 'B', fix: 'seams', view: 'ir'
+    rbox: 'B', fix: 'none', view: 'eye', lamps: true
   };
   function preset(o) { return Object.assign({}, BASE, o); }
   const is = (...v) => S => v.indexOf(S.p.setup) >= 0;
@@ -48,8 +48,12 @@
   const OPENS = { 0: 0, 1: 20, 2: 600, 3: 3600 };                     // how long the lid is up at each of three villages, seconds
   const walkOf = (b, p) => once('walk' + JSON.stringify([spec(b), p.pk, p.on, p.rest, p.open]), () => PD.first(Object.assign({}, spec(b), { state: packState(p), open: OPENS[p.open] ? [3, 6, 9].map(at => ({ at, sec: OPENS[p.open] })) : [] })));
   const pairOf = S => { const p = S.p, s = p.pk2 === 'ice' ? RD.RESTED : 'cool'; return once('pair' + JSON.stringify([spec(boxOf(S, p.b1)), spec(boxOf(S, p.b2)), p.road, p.pk2]), () => PD.compare(Object.assign({}, spec(boxOf(S, p.b1)), { state: s, rows: true }), Object.assign({}, spec(boxOf(S, p.b2)), { state: s, rows: true }), p.road)); };
-  const repairOf = b => once('fix' + JSON.stringify(spec(b)), () => PD.repair(Object.assign({}, spec(b), { state: RD.RESTED })));
-  const fixed = (b, fix) => { const R = repairOf(b), g = R.gains[fix]; if (!g || !g.fits) return null; return Object.assign({}, b, fix === 'seams' ? { seam: 'taped' } : fix === 'wall' ? { wall: +(b.wall + 0.01).toFixed(3) } : fix === 'packs' ? { np: b.np + 2 } : { lid: 'white' }, { lent: false }); };
+  /* one repair: the hot room again, with sun lamps over the lids (600 W on each square metre) or without them */
+  const SUNLAMP = 600, FIXES = ['seams', 'wall', 'packs', 'white'], FIXN = { none: 'nothing', seams: 'seams taped', wall: '1 cm more wall', packs: '2 more packs', white: 'a white lid' };
+  const labRun = (b, lamps) => lamps ? once('sun' + JSON.stringify(spec(b)), () => BX.run(Object.assign({}, RD.HOT, spec(b), { sun: SUNLAMP, state: RD.RESTED, hours: 60, stop: 14 }))) : hotRun(b), labHours = (b, lamps) => { const h = labRun(b, lamps).hours; return h == null ? 60 : h; };
+  const fits = (b, k) => k === 'seams' ? b.seam !== 'taped' : k === 'white' ? b.lid !== 'white' : k === 'packs' ? PK.most(b.wall, { basket: b.basket }) >= b.np + 2 : k === 'wall' ? b.wall + 0.01 <= 0.0801 && PK.most(b.wall + 0.01, { basket: b.basket }) >= b.np : true;
+  const fixed = (b, k) => k === 'none' || !fits(b, k) ? Object.assign({}, b) : Object.assign({}, b, k === 'seams' ? { seam: 'taped' } : k === 'wall' ? { wall: +(b.wall + 0.01).toFixed(3) } : k === 'packs' ? { np: b.np + 2 } : { lid: 'white' }, { lent: false });
+  const repairOf = (b, lamps) => once('fix' + !!lamps + JSON.stringify(spec(b)), () => PD.repair(Object.assign({}, spec(b), { state: RD.RESTED }, lamps ? { sun: SUNLAMP } : {})));
   const rowAt = (rows, t, k) => { k = k || 'h'; let lo = 0, hi = rows.length - 1; if (t >= rows[hi][k]) return rows[hi]; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (rows[m][k] <= t) lo = m; else hi = m; } const a = rows[lo], b = rows[hi], f = clamp((t - a[k]) / Math.max(1e-9, b[k] - a[k]), 0, 1), o = {}; Object.keys(a).forEach(q => { o[q] = typeof a[q] === 'number' && typeof b[q] === 'number' ? a[q] + (b[q] - a[q]) * f : a[q]; }); return o; };
 
   /* the brief: 15 hours in the hot room, 8 kg on one back, 40 coins */
@@ -73,14 +77,16 @@
   STEP.build = (S, dt) => {
     if (S.p.mw === 'four') { const L4 = fourOf(S.p), H4 = Math.max(...L4.map(hotHours)), e4 = H4 * 1.05; S.ts = Math.min(e4, S.ts + dt * e4 / 11); if (S.ts >= H4 && !S.done) { S.done = true; L4.forEach(b => { S.log.hot[JSON.stringify(spec(b))] = hotHours(b); }); S.log.races = (S.log.races || []).filter(r => !(r.stuff === S.p.stuff && r.fit === S.p.fit)).concat([{ stuff: S.p.stuff, fit: S.p.fit, h: L4.map(hotHours), n: L4.map(b => b.np) }]).slice(-5); } return; }
     const b = mine(S.p), H = hotHours(b), end = H * 1.06 + 0.05; S.ts = Math.min(end, S.ts + dt * Math.max(end / WATCH, 0.12));
-    if (S.ts >= H && !S.done) { S.done = true; const own = S.log.own; let q = own.concat(LENT).find(x => same(x, b)); if (!q) { q = Object.assign({}, b, { id: String.fromCharCode(69 + (S.log.n = (S.log.n || 0) + 1) - 1) }); own.push(q); if (own.length > 5) own.shift(); } S.log.hot[JSON.stringify(spec(b))] = H; S.log.last = q.id; S.p.box = S.p.rbox = S.p.b1 = q.id; if (S.p.b2 === q.id) S.p.b2 = 'D'; }
+    if (S.ts >= H && !S.done) { S.done = true; const q = shelf(S).find(x => same(x, b)); S.log.last = q ? q.id : keep(S, b); S.log.hot[JSON.stringify(spec(b))] = H; }
   };
   STEP.test = (S, dt) => { S.ts = Math.min(12, S.ts + dt * (S.ts < 1 ? 0.25 : 1.2)); if (S.ts >= 12) { S.shk = Math.min(1, (S.shk || 0) + dt / 2.5); if (S.shk >= 1 && !S.done) { S.done = true; const p = S.p, W = walkOf(boxOf(S, p.box), p), r = W.run, lo = Math.min(...['touch', 'middle', 'lid'].map(k => r.bottles[k].min)); S.log.walks = S.log.walks.concat([{ box: p.box, rest: p.rest, on: p.on, pk: p.pk, min: lo, ans: W.answer }]).slice(-12); } } };
   START.test = S => { S.shk = 0; };
   STEP.redesign = (S, dt) => {
-    const b = boxOf(S, S.p.rbox), n = fixed(b, S.p.fix) || b, H = Math.max(hotHours(b), hotHours(n)), end = H * 1.05; S.ts = Math.min(end, S.ts + dt * end / WATCH);
-    if (S.ts >= H && !S.done) { S.done = true; S.log.hot[JSON.stringify(spec(b))] = hotHours(b); S.log.hot[JSON.stringify(spec(n))] = hotHours(n); let q = shelf(S).find(x => same(x, n)); if (!q) { q = Object.assign({}, n, { id: String.fromCharCode(69 + (S.log.n = (S.log.n || 0) + 1) - 1), from: b.id }); S.log.own.push(q); if (S.log.own.length > 5) S.log.own.shift(); } S.log.fixes = S.log.fixes.concat([{ from: b.id, to: q.id, fix: S.p.fix, a: hotHours(b), b: hotHours(n) }]).slice(-6); S.log.next = q.id; }
+    const p = S.p, b = boxOf(S, p.rbox), n = fixed(b, p.fix), a = labHours(b, p.lamps), c = labHours(n, p.lamps), H = Math.max(a, c), end = H * 1.05; S.ts = Math.min(end, S.ts + dt * end / WATCH);
+    if (S.ts >= H && !S.done) { S.done = true; let to = b.id; if (!same(b, n)) { const q = shelf(S).find(x => same(x, n)); to = q ? q.id : keep(S, Object.assign({}, n, { from: b.id })); } S.log.fixes = S.log.fixes.filter(x => !(x.from === b.id && x.fix === p.fix && x.lamps === p.lamps)).concat([{ from: b.id, to, fix: p.fix, a, b: c, lamps: p.lamps }]).slice(-7); S.log.next = to; }
   };
+  /* a new box gets the next letter and a place on the shelf; the shelf holds the student's last five */
+  const keep = (S, b) => { const L = S.log; L.n = (L.n || 0) + 1; const id = String.fromCharCode(68 + L.n); L.own.push(Object.assign({}, b, { id, lent: false })); if (L.own.length > 5) { const i = L.own.findIndex(q => [S.p.box, S.p.rbox, S.p.b1, S.p.b2].indexOf(q.id) < 0); L.own.splice(i < 0 ? 0 : i, 1); } return id; };
   const testedHours = (S, b) => S.log ? S.log.hot[JSON.stringify(spec(b))] : null;
 
   /* ============================================================
