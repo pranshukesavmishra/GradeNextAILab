@@ -16,7 +16,7 @@
 (function (L) {
   'use strict';
   const { TAU, Camera } = L;
-  const kit = () => window.KITMS, A3 = () => window.A3_6E, D3 = () => window.A3_6D;
+  const kit = () => window.KITMS, A3 = () => window.A3_6E, D3 = () => window.A3_6E;                             // the scenery: a3-g6e-air.js
   const clamp = (v, a, b) => v < a ? a : v > b ? b : v, lerp = (a, b, t) => a + (b - a) * t;
 
   /* ============================================================

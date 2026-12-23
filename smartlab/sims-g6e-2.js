@@ -11,12 +11,12 @@
    coasts; salt and cold sink it; and together, wind and sea keep the planet
    liveable. The model (first part) runs without a page: the tests load it in a
    bare VM. The stages (second part) are drawn in GL3 with a3-g6e.js and the
-   sky, sea and clouds of a3-g6d.js.
+   sky, sea and clouds of a3-g6e-air.js.
    ============================================================ */
 (function (L) {
   'use strict';
   const { TAU, Camera } = L;
-  const kit = () => window.KITMS, A3 = () => window.A3_6E, D3 = () => window.A3_6D;
+  const kit = () => window.KITMS, A3 = () => window.A3_6E, D3 = () => window.A3_6E;                             // the scenery: a3-g6e-air.js
   const clamp = (v, a, b) => v < a ? a : v > b ? b : v, lerp = (a, b, t) => a + (b - a) * t;
 
   /* ============================================================
