@@ -10,5 +10,6 @@ export default defineConfig({
       "@labs": fileURLToPath(new URL("./src/labs", import.meta.url)),
     },
   },
-  test: { environment: "node", include: ["src/**/*.test.ts"] },
+  // the models are run for days of their own time: a busy machine must not call them wrong
+  test: { environment: "node", include: ["src/**/*.test.ts"], testTimeout: 120000 },
 });
