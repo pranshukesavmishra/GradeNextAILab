@@ -451,7 +451,13 @@ describe("8E-4 The Scale of the Solar System — the models", () => {
     const c = go(30, day(2026, 3, 3)); expect(c.over).toBe(true); near(c.roll, 98, 1);
   });
   it("lets the rover go over the edge while the screen still shows ground ahead, if nobody presses STOP", () => {
-    const S = run(lab({ setup: "rover" }), 60, (q) => q.rv.over); expect(S.rv.over).toBe(true); near(S.rv.seen0 - VR * S.rv.t, S.rv.late, 0.3); expect(run(S, 5).done).toBe(true);
+    const S = run(lab({ setup: "rover" }), 60, (q) => q.rv.over); expect(S.rv.over).toBe(true); near(S.rv.seen0 - VR * S.rv.t, S.rv.late, 0.3); expect(run(S, 9).done).toBe(true);
+  });
+  it("says what really happened when the rover is lost, and lets the screen show the fall one light time later", () => {
+    const q = def.predict.rover, a = run(lab({ setup: "rover", go: true, edge: 20 }), 60, (x) => x.done), b = run(lab({ setup: "rover" }), 60, (x) => x.done); expect(a.done && b.done).toBe(true); expect(val(q.why, a)).toContain("You pressed at 20 m, and it needed 28 m"); expect(val(q.why, b)).toContain("Nobody pressed STOP"); near(b.rv.t - b.rv.overT, b.rv.h.down, 1);
+  });
+  it("jumps 40 cm on the Earth, 106 cm on Mars and 17 cm on Jupiter at the same take-off speed of 2.8 m/s", () => {
+    const h = (n: string) => (2 * 9.8 * 0.4) / 2 / M.W[n].pull; near(h("mars"), 1.06, 0.01); near(h("jupiter"), 0.17, 0.005); near(Math.sqrt(2 * 9.8 * 0.4), 2.8, 0.001);
   });
   it("offers four different distances for the rover on every date, and the true one is among them", () => {
     for (let d = 0; d <= 4016; d += 73) { const S = lab({ setup: "rover", day: d }), q = def.predict.rover, o = val(q.options, S); expect(new Set(o.map((x: Any) => x.label)).size).toBe(4); expect(val(q.answer, S)).toBe("two"); near(S.rv.roll, (S.rv.h.up + S.rv.h.down) * VR, 1e-9); }
