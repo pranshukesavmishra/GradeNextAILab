@@ -27,7 +27,8 @@ for (const id of ids) {
       if (String(P) !== String(su.options[k].value)) out.push('TABS     tab ' + (k + 1) + ' did not open its experiment');
       { let cur = def.params.setup; const own = (def.walkthrough || []).map(st => (cur = st.params && st.params.setup != null ? st.params.setup : cur)), po = (def.problems || []).map(q => q.params && q.params.setup != null ? q.params.setup : def.params.setup);      // nothing begun yet: the panels follow the tab
         if (R.nodes.wt && own.some(v => String(v) === String(P)) && String(own[R.wtIndex]) !== String(P)) out.push('TABS     tab ' + (k + 1) + ' shows a guided step of another experiment');
-        if (R.nodes.prob && po.some(v => String(v) === String(P)) && String(po[R.probIndex]) !== String(P)) out.push('TABS     tab ' + (k + 1) + ' shows a problem of another experiment'); }
+        if (R.nodes.prob && po.some(v => String(v) === String(P)) && String(po[R.probIndex]) !== String(P)) out.push('TABS     tab ' + (k + 1) + ' shows a problem of another experiment');
+        if (R.nodes.prob && po.length && !po.some(v => String(v) === String(P)) && R.nodes.prob.querySelector('.prob-q')) out.push('TABS     tab ' + (k + 1) + ' has no problem, yet shows one of another experiment'); }
       if (want !== got) out.push('TABS     "' + P + '" shows the controls [' + got + '], should be [' + want + ']');
       if (!R.ask || !R.ask.P) continue;
       if (R.nodes.prob && !R.probBegun && R.ask.state === 'ask' && R.nodes.prob.dataset.wait !== '1') out.push('PREDICT  "' + P + '" asks, but the problem beside it could tell');
@@ -57,7 +58,7 @@ for (const id of ids) {
     /* the problems, from wherever the student happens to be */
     const box = R.nodes.prob, ps = def.problems || []; let sums = 0;
     if (box && ps.length) {
-      const nav = k => [...box.querySelectorAll('.wt-nav button')][k].click(), commit = () => { box.querySelector('.prob-num').value = '1'; [...box.querySelectorAll('.prob-input button')].find(b => b.textContent === 'Commit').click(); const u = box.querySelectorAll('.prob-cell u')[1]; return u ? u.textContent.trim() : 'nothing at all'; };
+      const nav = k => { const go = [...box.querySelectorAll('button')].find(q => q.textContent === 'Go to the problems'); if (go) go.click(); [...box.querySelectorAll('.wt-nav button')][k].click(); }, commit = () => { box.querySelector('.prob-num').value = '1'; [...box.querySelectorAll('.prob-input button')].find(b => b.textContent === 'Commit').click(); const u = box.querySelectorAll('.prob-cell u')[1]; return u ? u.textContent.trim() : 'nothing at all'; };
       const push = () => { const rg = [...document.querySelectorAll('.ctl input[type=range]')][0]; if (rg) { rg.value = rg.max; rg.dispatchEvent(new Event('input', { bubbles: true })); } };
       for (let k = 0; k < ps.length; k++) {
         nav(1); if (ps.length > 1) nav(0); const at = R.probIndex, want = commit(); sums++;      // Next, then Back: problem `at`, on its own conditions
