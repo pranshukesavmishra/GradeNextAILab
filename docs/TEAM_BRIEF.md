@@ -62,7 +62,8 @@ Play your lab from the first tab to the last with this list, at 1300, 1280 and 3
    student does it. If the lab does the thinking (sorts, crosses out, names), give that job to the student.
 3. **Every sentence is true at every setting.** One rule feeds the headline, the verdict, the picture, the meter and the graph; two rules for one
    thing always disagree somewhere. Try zero, equal, too weak, reversed, and the last second of the run.
-4. **Every prediction can finish, in under 30 s, and each option can be the right one** at some setting the student can reach.
+4. **Every prediction can finish, in under 30 s, and each option can be the right one** at some setting the student can reach. One exception: the well-known wrong idea that
+   the tab exists to test ("the tree is made of soil") stays, right or not; the verdict then answers that idea by name.
 5. **The comparison is fair.** Change one thing, with its untouched twin beside it, starting alike. Say what was kept the same.
 6. **The number is checked against the world, not against your own model.** One published number for each set-up, with its source, in the tests.
    Name the place a value belongs to (deep sea or shelf, today or the peak).

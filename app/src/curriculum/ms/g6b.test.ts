@@ -620,3 +620,57 @@ describe("6B — every quiz question explains itself, and its right answer is no
       expect(new Set(d.quiz.map((q) => q.answer)).size).toBeGreaterThan(2);
     });
 });
+
+describe("6B-1 — slides, and what they do left alone", () => {
+  type R = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+  const lab = (defs as unknown as R[]).find((x) => x.id === "g6b-microscope")!;
+  const open = (o: R) => { const s: R = { p: { ...lab.params, ...o }, t: 0, cam: null }; lab.setup(s); return s; };
+  const run = (s: R, sec: number) => { for (let i = 0; i < sec * 20; i++) { lab.step(s, 0.05); s.t += 0.05; } return s; };
+  const pick = (s: R, o: R) => { Object.assign(s.p, o); lab.setup(s); return s; };
+
+  it("a slide picked from the list is mounted with its own lens, speed and an undivided colony", () => {
+    const s = pick(run(open({ setup: "living" }), 1), { lspec: "salt" });
+    expect([s.p.obj, s.p.lapse]).toEqual([10, 60]);
+    const b = pick(run(open({ setup: "scale" }), 1), { sspec: "bacteria" });
+    expect([b.p.obj, b.p.grat, b.p.sx]).toEqual([100, true, 0]);
+    const v = run(open({ setup: "multicellular" }), 1); v.p.divide = true; run(v, 1);
+    expect(pick(v, { colony: "gonium" }).p.divide).toBe(false);
+    const c = run(open({ setup: "theory" }), 1); pick(c, { tspec: "elodea" }); c.p.cut = 1; run(c, 1);
+    expect(pick(c, { tspec: "cheek" }).p.cut).toBeLessThan(0.8);
+  });
+
+  it("in damp air the salt drop takes in water only until it is as damp as the air, and loses no salt", () => {
+    const s = open({ setup: "living" }); pick(run(s, 1), { lspec: "salt" }); s.p.rh = 95; s.p.lapse = 600;
+    const all = () => s.salt.dissolved + s.salt.xs.reduce((u: number, c: R) => u + c.m, 0), a0 = all();
+    run(s, 240); const w1 = s.salt.water; run(s, 60);
+    expect(s.salt.water).toBeLessThan(6 * 88e-6); expect(s.salt.water).toBeGreaterThan(2 * 88e-6);
+    expect(s.salt.water / w1).toBeLessThan(1.02);
+    s.p.rh = 30; run(s, 240);
+    expect(s.salt.water).toBeLessThan(5e-6); expect(all() / a0).toBeCloseTo(1, 2);
+  });
+
+  it("yeast stops growing when its sugar is used up", () => {
+    const s = run(open({ setup: "living" }), 120), n = s.live.yeastN; run(s, 40);
+    expect(n).toBeGreaterThan(400); expect(s.live.yeastN).toBeLessThan(760);
+  }, 60_000);
+
+  it("a dividing Volvox falls at its measured speed, and climbs again when it swims", () => {
+    const s = run(open({ setup: "multicellular" }), 0.5); s.p.divide = true; run(s, 4);
+    expect(s.sunk).toBeGreaterThan(740); expect(s.sunk).toBeLessThan(780);
+    s.p.divide = false; run(s, 2); expect(s.sunk).toBeLessThan(500);
+  });
+
+  it("the pollen question can be finished: boiling answers its line and keeps the others", () => {
+    const s = pick(run(open({ setup: "living" }), 1), { lspec: "pollen" }); run(s, 1);
+    [0, 1, 2, 3, 4].forEach((i) => { s.ob.tst[i] = 1; }); run(s, 30);
+    pick(s, { boil: true }); run(s, 30); s.p.temp = 45; run(s, 1);
+    expect(s.ob.told).toBe(true);
+  });
+
+  it("a wrong count is told only too many or too few; the number comes on the second try", () => {
+    const s = run(open({ setup: "hooke" }), 0.2), done = () => !!s.ob.told;
+    s.p.guess = 40; s.p.check = true; run(s, 0.1); expect(done()).toBe(false);
+    s.p.guess = 60; run(s, 0.1); expect(s.p.check).toBe(false);
+    s.p.check = true; run(s, 0.1); expect(done()).toBe(true);
+  });
+});
