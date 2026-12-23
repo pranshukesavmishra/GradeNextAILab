@@ -385,10 +385,11 @@
       };
     }, { focus: [0, 0, 0.05], radius: 0.4, frame: [[-wA - 0.040 - (wA - 0.132) * 0.45, -0.11, 0], [wB + 0.040 + (wB - 0.132) * 0.45, 0.04, Math.max(0.115, zb + Math.max(sA, sB) + 0.03)]], refit: true, view: { theta: -1.5, phi: 0.36 } });
     G.draw(g, S, sc, { ir, bg: ir ? '#0B0524' : BG });
-    // the arrow is the answer and the meters are the readings: no label may stand on any of them
+    // the arrow is the answer and the meters are the readings: no label may stand on any of them. The arrow's
+    // place is kept at its longest from the start, so no label has to jump when it appears
     const keepOff = [{ x: 0, y: 0, w: g.w, h: K0.HDR }], off = pts => { const q = pts.map(c => G.at(S, c)), x0 = Math.min(...q.map(c => c.x)) - 3, y0 = Math.min(...q.map(c => c.y)) - 2; keepOff.push({ x: x0, y: y0, w: Math.max(...q.map(c => c.x)) + 3 - x0, h: Math.max(...q.map(c => c.y)) + 2 - y0 }); };
     [[-wA, 0.30], [wB, -0.30]].forEach(([x, a]) => off([[-1, 0], [1, 0], [-1, 1], [1, 1]].map(([i, k]) => [x + i * 0.046 * Math.cos(a), -0.050 + i * 0.046 * Math.sin(a) + k * 0.016, 0.004 + k * 0.056])));
-    if (S.ta >= JOIN && Math.abs(r.q) > 0.05) { const l = 0.012 + 0.078 * clamp(Math.abs(r.q) / 280, 0, 1), za = zb + Math.max(sA, sB) + 0.013; off([[-l, -0.012, za - 0.011], [l, -0.012, za - 0.011], [-l, -0.012, za + 0.011], [l, -0.012, za + 0.011]]); }
+    { const l = 0.012 + 0.078 * clamp(R.rows.reduce((m, q) => Math.max(m, Math.abs(q.q)), 0) / 280, 0, 1), za = zb + Math.max(sA, sB) + 0.013; off([[-l, -0.012, za - 0.011], [l, -0.012, za - 0.011], [-l, -0.012, za + 0.011], [l, -0.012, za + 0.011]]); }
     G.labels(g, S, [{ at: [xA - sA * 0.32 - apart(S), -sA / 2, zb + sA * 0.88], text: MAT[p.matA].name, sub: p.mA + ' kg · ' + r.TA.toFixed(1) + ' °C', side: sA < 0.045 ? -2.1 : 'l' }, { at: [xB + sB * 0.32 + apart(S), -sB / 2, zb + sB * 0.88], text: MAT[p.matB].name, sub: p.mB + ' kg · ' + r.TB.toFixed(1) + ' °C', side: sB < 0.045 ? -1.0 : 'r' }], { avoid: keepOff });
     const hot = r.TA > r.TB ? MAT[p.matA].name : MAT[p.matB].name, cold = r.TA > r.TB ? MAT[p.matB].name : MAT[p.matA].name;
     const P = Math.abs(r.q), gap = Math.abs(r.TA - r.TB), mid = ((r.TA + r.TB) / 2).toFixed(1), tm = metAt(S), after = tm != null && S.ts > tm + 1, rm = after ? rowNear(R.rows, tm) : r, mm = (rm.TA + rm.TB) / 2;
@@ -704,7 +705,7 @@
       const P = g.Plot({ xmin: 0, xmax: 28, ymin: 0, ymax: Math.max(5, (R.copper.frames[R.copper.frames.length - 1].x - ROD.dip) * 115), pad: { t: Kk.t }, xlabel: 'how well it conducts (steel = 1)', ylabel: 'wax melted (cm)', xfmt: v => v.toFixed(0), yfmt: v => v.toFixed(0) }).frame();
       const rel = k => MAT[k].k / MAT.steel.k; if (S.ts < 45) { P.tag(14, P.cfg.ymax * 0.5, 'fills in as the wax melts', T['text-3'], 'center'); Kk.draw(P); return; }
       P.clip(() => RODS.forEach(k => P.dot(rel(k), x(k), 5.5, ROD_COL[k], '#05080F')));
-      RODS.slice(0, 5).forEach(k => k === 'iron' ? P.tag(rel(k) - 0.5, x(k), 'iron', T['text-2'], 'right', 0) : P.tag(rel(k) + 0.5, x(k), MAT[k].name.replace('stainless ', ''), T['text-2'], 'left', 0)); P.tag(0.6, (x('glass') + x('wood')) / 2, 'glass, wood', T['text-2'], 'left', 0);
+      RODS.slice(0, 5).forEach(k => P.tag(rel(k), x(k), MAT[k].name.replace('stainless ', ''), T['text-2'], k === 'iron' ? 'right' : 'left', 0, 5)); P.tag(0.6, (x('glass') + x('wood')) / 2, 'glass, wood', T['text-2'], 'left', 0);
       Kk.draw(P); return;
     }
     if (p.setup === 'convection') {
@@ -923,6 +924,12 @@
         predict: { label: 'melted length', unit: 'cm', tol: 0.06 },
         measure: S => { const f = runOf(S).steel.frames; return (f[f.length - 1].x - ROD.dip) * 100; },
         working: '17.3 ÷ 5 = <b>3.5 cm</b>. The lab’s steel rod reads 3.3 cm: the far end of the copper rod holds in a little extra heat, so copper runs slightly long.' },
+      { source: 'NGSS MS-PS3-3 · CAST pattern: using a model',
+        q: 'The tank holds 2.7 kg of water, and its heater gives 30 J of energy every second. The current carries the warm water round until the warmth is shared by the whole tank. If none of it leaks out, by how much does the water warm in 10 minutes? Each kilogram needs 4,186 J to warm by 1 °C.',
+        params: preset({ setup: 'convection' }),
+        predict: { label: 'rise in temperature', unit: '°C', tol: 0.03 },
+        measure: S => S.p.P * 600 / tankStats(S.tank).C,
+        working: 'Energy: 30 × 600 = 18,000 J. The water needs 2.7 × 4,186 = 11,300 J for each degree. 18,000 ÷ 11,300 = <b>1.6 °C</b>. Without a current all of that energy would stay in the water next to the heater, which would become far hotter while the rest stayed cold.' },
       { source: 'NGSS MS-PS3-3 · CAST pattern: analysing data',
         q: 'Leslie’s cube holds water at 90 °C in a 20 °C room. The thermopile, 10 cm away, reads 5.73 mV from the matt black face. White paint sends out 96 % as much infrared as matt black. What does it read from the white face?',
         params: preset({ setup: 'radiation', face: 'white' }),
