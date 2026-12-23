@@ -92,3 +92,69 @@ describe("7E-1 The Rock Cycle Machine — the models", () => {
     const l = M.igEnd({ ...M.BASE, lift: 50 }, "B"); expect(l.glass).toBe(false);
   });
 });
+
+describe("7E-2 The Stream Table — the models", () => {
+  type Crack = { opened: number; split: boolean; day: number | null; turns: number; mass: number; pieces: number[]; ice: number[]; T: number[] };
+  type Hill = { room: number; spring: number; gone: number; carried: number; skin: number };
+  type Table = { pots: { gravel: number; sand: number; mud: number; total: number }[]; z: number[]; t: number };
+  type Strip = { mid: number; foot: number; trough: number; gap: number; made: number; lost: number; cells: { cm: number; dark: number; clay: number; broken: number }[] };
+  const M = engine.InsightLab.models["g7e-stream-table"] as unknown as {
+    phy: { run: (p: P, h: P, d?: number) => Crack; pushes: (f: number) => boolean };
+    che: { run: (p: P, h: P, y?: number) => Hill };
+    age: { startWater: (d: number) => number; startWind: (d: number) => number; movers: (s: number, h: P) => string[]; start: (p: P) => { lanes: Record<string, { x: number; arrived: number | null; how: string }[]> }; step: (a: unknown, h: P, dt: number) => unknown };
+    dep: { run: (p: P, k: P, m: number) => Table; books: (d: Table) => Record<string, { fed: number; stored: number; out: number; moving: number }>; where: (d: Table) => { newLand: number; pond: number }; section: (d: Table, a: number, b: number, c: number, e: number, n: number) => { z0: number; z1: number; gravel: number; sand: number; mud: number }[][] };
+    soi: { run: (p: P, k: P, y: number) => { wild: Strip; yours: Strip }; yearsToMake: (cm: number, under: number) => number };
+    LAYS: Record<string, number[][]>; cutsSay: (a: number[][]) => string; cutsOf: (p: P) => unknown[];
+    PREDICT: Record<string, { answer: (S: { p: P }) => string }>; BASE: P;
+  };
+  const say = (setup: string, o: P) => M.PREDICT[setup].answer({ p: { ...M.BASE, setup, ...o } });
+  const full = { rock: "granite", fill: 100, topup: true, agent: "water" }, mild = { day: 6, night: -4 }, bitter = { day: -5, night: -20 };
+
+  it("splits the boulder that keeps crossing 0 °C, not the colder one, and loses no rock", () => {
+    const A = M.phy.run(full, bitter), B = M.phy.run(full, mild);
+    expect(A.split).toBe(false); expect(A.turns).toBe(0); expect(A.opened).toBeLessThan(0.1);
+    expect(B.split).toBe(true); expect(B.day!).toBeLessThan(150); expect(B.pieces.reduce((s, v) => s + v, 0)).toBeCloseTo(B.mass, 6);
+    expect(B.mass / 1000).toBeCloseTo(4.7, 1);                                             // 1.5 m of granite
+    B.ice.forEach((v) => { expect(v).toBeGreaterThanOrEqual(0); expect(v).toBeLessThanOrEqual(1); });
+  });
+
+  it("pushes only when the crack is more than about 92 % full, and not when dry or never frozen", () => {
+    expect(M.phy.pushes(91)).toBe(false); expect(M.phy.pushes(93)).toBe(true);
+    for (const o of [{ fill: 80 }, { fill: 0 }]) expect(M.phy.run({ ...full, ...o }, mild).opened).toBeLessThan(0.02);
+    expect(M.phy.run(full, { day: 10, night: 2 }).opened).toBeLessThan(0.02);
+    expect(M.phy.run({ ...full, agent: "root" }, { day: 15, night: 5 }, 5 * 365).split).toBe(true);
+    expect(say("physical", {})).toBe("B"); expect(say("physical", { dayB: -5, nightB: -20 })).toBe("none"); expect(say("physical", { dayA: 6, nightA: -4 })).toBe("same"); expect(say("physical", { fillA: 0, fillB: 0 })).toBe("none");
+  });
+
+  it("grows a cave only in limestone, carries out exactly what the hill loses, and more under a forest", () => {
+    const run = (o: P, rain = 1000) => M.che.run({ rock: "limestone", cover: "grass", cracks: M.cutsOf(M.BASE), ...o }, { rain }, 100000), g = run({}), b = run({ cover: "bare" }), f = run({ cover: "forest" });
+    for (const h of [g, b, f, run({ rock: "granite" })]) expect(Math.abs(h.gone / h.carried - 1)).toBeLessThan(0.01);
+    expect(g.room).toBeGreaterThan(3); expect(g.room).toBeLessThan(8); expect(f.room).toBeGreaterThan(g.room); expect(b.room).toBeLessThan(g.room);
+    expect(g.spring).toBeGreaterThan(150); expect(g.spring).toBeLessThan(300);                 // limestone springs: 150 to 300 mg a litre
+    expect(f.spring / b.spring).toBeGreaterThan(4); expect(run({ rock: "granite" }).room).toBeLessThan(0.001); expect(run({ rock: "granite" }).skin).toBeGreaterThan(1); expect(run({}, 0).gone).toBe(0);
+    expect(say("chemical", {})).toBe("water"); expect(say("chemical", { hill: "granite" })).toBe("little"); expect(say("chemical", { rain: 0 })).toBe("empty");
+  }, 30000);
+
+  it("starts grains at the measured speeds, and lets only ice bring the big stone at the lab's settings", () => {
+    expect(M.age.startWater(0.0003)).toBeGreaterThan(0.2); expect(M.age.startWater(0.0003)).toBeLessThan(0.4); expect(M.age.startWater(0.01)).toBeCloseTo(1.05, 1);   // Hjulström
+    expect(M.age.startWater(2)).toBeCloseTo(0.18 * Math.pow(2000, 0.487), 1);                 // Costa 1983
+    expect(M.age.startWater(1e-5)).toBeGreaterThan(M.age.startWater(0.0003));                 // settled mud clings
+    expect(say("agents", {})).toBe("ice"); expect(say("agents", { ice: 0 })).toBe("none"); expect(say("agents", { river: 8 })).toBe("many");
+    const A = M.age.start({ stone: 2 }); for (let k = 0; k < 125; k++) M.age.step(A, { river: 3, wind: 30, ice: 0.5 }, 86400); expect(A.lanes.ice[4].arrived! / 86400).toBeCloseTo(120, 0); expect(A.lanes.river[4].x).toBe(0);
+  });
+
+  it("builds a delta out of nothing but running water: every gram accounted for, gravel near, mud far", () => {
+    const D = M.dep.run({ nx: 96, ny: 48, channel: [[0, 0.5], [0.55, 0.5]], tilt: 1, sea: 5, mix: { gravel: 1, sand: 1, mud: 1 } }, { flow: 1.5, feed: 60 }, 60), b = M.dep.books(D);
+    Object.values(b).forEach((q) => expect(Math.abs(q.fed - q.stored - q.out - q.moving) / q.fed).toBeLessThan(0.002));
+    const share = (k: number) => D.pots[k].mud / Math.max(1e-6, D.pots[k].total); expect(share(2)).toBeGreaterThan(share(0)); expect(M.dep.where(D).newLand).toBeGreaterThan(300);
+    const dry = M.dep.run({ nx: 96, ny: 48, tilt: 1, sea: 5 }, { flow: 0, feed: 60 }, 20); expect(dry.pots.every((q) => q.total < 0.01)).toBe(true);
+    M.dep.section(D, 0, 0.5, 1, 0.5, 40).forEach((c) => c.forEach((l) => { expect(l.z1).toBeGreaterThanOrEqual(l.z0); expect(l.gravel + l.sand + l.mud).toBeCloseTo(1, 6); }));
+  }, 60000);
+
+  it("makes soil from below at the measured speed, and keeps the books of both strips", () => {
+    expect(M.soi.yearsToMake(2.5, 0)).toBeGreaterThan(140); expect(M.soi.yearsToMake(2.5, 0)).toBeLessThan(200); expect(M.soi.yearsToMake(2.5, 40)).toBeCloseTo(470, -1);   // Heimsath 1997
+    for (const o of [{}, { slope: 25 }, { slope: 0 }, { rock: "basalt" }, { rain: 0 }]) for (const cover of [0, 95]) { const Q = M.soi.run({ slope: 8, rock: "granite", rain: 1000, soil: 40, cover, ...o }, {}, 300); [Q.wild, Q.yours].forEach((s) => { expect(Math.abs(s.gap)).toBeLessThan(1); s.cells.forEach((c) => { expect(c.cm).toBeGreaterThanOrEqual(0); expect(c.dark + c.clay + c.broken).toBeCloseTo(c.cm, 4); }); }); }
+    const Q = M.soi.run({ slope: 8, rock: "granite", rain: 1000, soil: 40, cover: 0 }, {}, 300); expect(Q.wild.mid).toBeGreaterThan(38); expect(Q.yours.mid).toBeLessThan(10);
+    expect(say("soil", {})).toBe("cent"); expect(say("soil", { begin: "bare" })).toBe("below"); expect(say("soil", { begin: "bare", wet: 0 })).toBe("none");
+  });
+});

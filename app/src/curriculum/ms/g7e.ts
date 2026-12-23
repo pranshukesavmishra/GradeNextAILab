@@ -13,4 +13,15 @@ export const LABS_7E: MsLab[] = [
       { value: "energy", label: "One crystal, two engines", teaches: ["E1.5"] },
     ],
   },
+  {
+    id: "g7e-stream-table", grade: 7, unit: "E", topics: ["E2"], subject: "earth",
+    name: "The Stream Table",
+    setups: [
+      { value: "physical", label: "Two boulders, one winter", teaches: ["E2.1"] },
+      { value: "chemical", label: "Where did the rock go?", teaches: ["E2.2"] },
+      { value: "agents", label: "River, wind, ice: one race", teaches: ["E2.3"] },
+      { value: "deposit", label: "Carve a river, cut a delta", teaches: ["E2.4"] },
+      { value: "soil", label: "Dig on both sides of the fence", teaches: ["E2.5"] },
+    ],
+  },
 ];
