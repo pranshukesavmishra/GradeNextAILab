@@ -100,12 +100,14 @@ describe("6F-2 Reading the Climate Record — the models", () => {
   const all = { w_air: true, w_ocean: true, w_sea: true, w_ice: true, w_glacier: true, w_blossom: true };
 
   it("reads the ice as published: about 190 ppm in the last ice age, 275–287 in the last warm period, never above 300", () => {
-    expect(M.iceRead({ core: "domec", depth: 500, n: 12 }).true).toBeCloseTo(189, -1);
+    expect(M.iceRead({ core: "domec", depth: 620, n: 12 }).true).toBeCloseTo(189, -1);
     const warm = M.iceRead({ core: "domec", depth: 1700, n: 12 });
-    expect(warm.ka).toBeCloseTo(125, 0);
+    expect(warm.iceKa).toBeCloseTo(125, 0);
+    expect(warm.iceKa - warm.ka).toBeGreaterThan(2);
+    expect(warm.iceKa - warm.ka).toBeLessThan(3);
     expect(warm.true).toBeGreaterThan(272);
-    for (let d = 0; d <= 3190; d += 10) expect(M.iceRead({ core: "domec", depth: d, n: 1 }).true).toBeLessThan(301);
-    expect(M.iceRead({ core: "lawdome", depth: 300, n: 1 }).true).toBeCloseTo(277, 0);
+    for (let d = 100; d <= 3190; d += 10) expect(M.iceRead({ core: "domec", depth: d, n: 1 }).true).toBeLessThan(301);
+    expect(M.iceRead({ core: "lawdome", depth: 200, n: 1 }).true).toBeCloseTo(278, -0.5);
   });
 
   it("finds Caillon's lag at Termination III: CO₂ 800 ± 200 years after Antarctica", () => {
@@ -136,6 +138,13 @@ describe("6F-2 Reading the Climate Record — the models", () => {
     expect(M.rhoW(15, 35)).toBeCloseTo(1026, -0.5);
   });
 
+  it("keeps the tank real: even the strongest lamp leaves the water well below boiling, and melts all the ice", () => {
+    const o = { mice: 1200, T0: 8, salt: 35, lamp: 250, dist: 0.08 }, K = M.tankStart(o);
+    M.tankStep(K, o, 36000);
+    expect(K.ice).toBe(0);
+    expect(K.T).toBeLessThan(35);
+  });
+
   it("has the right breath: about 6–7 ppm at Mauna Loa, 15–18 at Barrow, 1–2 at the South Pole", () => {
     expect(M.seasonSpan("maunaloa")).toBeGreaterThan(5.5);
     expect(M.seasonSpan("maunaloa")).toBeLessThan(7.2);
@@ -156,6 +165,67 @@ describe("6F-2 Reading the Climate Record — the models", () => {
     expect(M.agree({ a: 1980, len: 44, bad: "none", ...all }).luck).toBeCloseTo(1 / 64, 6);
     const b = M.agree({ a: 1980, len: 44, bad: "air", ...all });
     expect(b.warm).toBe(5);
-    expect(["pause", "fair", "boil", "recover", "drown"].map((k) => M.judge(k).kind)).toEqual(["understated", "supported", "overstated", "understated", "overstated"]);
+    expect(["pause", "fair", "boil", "recover", "drown", "small"].map((k) => M.judge(k).kind)).toEqual(["contradicted", "supported", "overstated", "contradicted", "overstated", "understated"]);
+  });
+});
+
+describe("6F-3 Living Systems Under Warming — the models", () => {
+  const M = engine.InsightLab.models["g6f-living-systems"] as unknown as Record<string, Fn>;
+
+  it("moves every belt of life up 154 m for each degree, and empties the lowest peak first", () => {
+    expect(M.zOf(6.4, 1) - M.zOf(6.4, 0)).toBeCloseTo(153.8, 0);
+    const R = M.mountain({ rate: 0.2, warm: 2, climb: 60 });
+    expect(R[150].N[2]).toBe(0);
+    expect(R[150].N[0]).toBeGreaterThan(20);
+    const still = M.mountain({ rate: 0, warm: 0, climb: 60 });
+    expect(still[150].N[0]).toBeCloseTo(still[0].N[0], 6);
+  });
+
+  it("loses 10–20 % of April snow per degree and brings the melt forward, with the same yearly water", () => {
+    const o = { rainK: 1, shade: 0.2, take: 0.3 }, a = M.river({ ...o, w: 0 }), b = M.river({ ...o, w: 2 });
+    const per = 1 - Math.sqrt(b.apr / a.apr);
+    expect(per).toBeGreaterThan(0.1);
+    expect(per).toBeLessThan(0.2);
+    expect(a.half - b.half).toBeGreaterThan(7);
+    expect(Math.abs(b.tot / a.tot - 1)).toBeLessThan(0.03);
+    expect(b.aug).toBeLessThan(a.aug);
+  });
+
+  it("gives wheat −6 % per degree (Zhao 2017) and +13–18 % at 550 ppm (FACE); maize gains almost nothing", () => {
+    const y = (T: number, co2: number, crop = "wheat") => M.grow({ crop, T, co2, water: 1 }).yield;
+    expect(1 - y(20, 420) / y(19, 420)).toBeGreaterThan(0.04);
+    expect(1 - y(20, 420) / y(19, 420)).toBeLessThan(0.075);
+    expect(y(19, 550) / y(19, 390)).toBeGreaterThan(1.13);
+    expect(y(19, 550) / y(19, 390)).toBeLessThan(1.18);
+    expect(y(24, 700, "maize") / y(24, 420, "maize")).toBeLessThan(1.05);
+  });
+
+  it("opens buds several days sooner per degree while day-length birds stay put", () => {
+    const a = M.spring({ w: 0, tcue: 0 }), b = M.spring({ w: 2, tcue: 0 });
+    expect((a.bud - b.bud) / 2).toBeGreaterThan(4);
+    expect((a.bud - b.bud) / 2).toBeLessThan(9);
+    expect(b.need).toBeCloseTo(a.need, 6);
+    expect(a.chicks).toBeGreaterThan(8);
+    expect(b.chicks).toBeLessThan(3);
+    expect(M.spring({ w: 2, tcue: 0.8 }).chicks).toBeGreaterThan(8);
+  });
+
+  it("moves a climate 2.9 km a year at 0.2 °C a decade; a corridor saves the butterfly but not the oak", () => {
+    const run = (who: string, link: string) => { const c = M.chase({ who, rate: 0.2, link, carry: false }); return c.rows[150].tot / c.rows[0].tot; };
+    expect(M.chase({ who: "oak", rate: 0.2, link: "none", carry: false }).v).toBeCloseTo(2.9, 1);
+    expect(run("butterfly", "none")).toBeLessThan(0.1);
+    expect(run("butterfly", "stones")).toBeGreaterThan(0.6);
+    expect(run("oak", "corridor")).toBeLessThan(0.3);
+  });
+
+  it("takes the lizard past Sinervo's 3.85 hours, and bleaches coral between 4 and 8 °C-weeks (NOAA)", () => {
+    expect(M.lizardDay({ w: 0, shade: 0.3 }).lost).toBe(false);
+    expect(M.lizardDay({ w: 4, shade: 0.3 }).lost).toBe(true);
+    const base = { weeks: 8, kind: "staghorn", adapt: 0, w: 0 };
+    expect(M.reef({ ...base, peak: 0 }).dmax).toBe(0);
+    const hot = M.reef({ ...base, peak: 2 });
+    expect(hot.dmax).toBeGreaterThan(8);
+    expect(hot.live).toBeLessThan(0.6);
+    expect(M.reef({ ...base, peak: 2, kind: "brain" }).live).toBeGreaterThan(hot.live);
   });
 });

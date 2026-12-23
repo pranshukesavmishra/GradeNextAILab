@@ -29,4 +29,17 @@ export const LABS_6F: MsLab[] = [
       { value: "agree", label: "Six instruments, one question", teaches: ["F2.6", "F4.4"] },
     ],
   },
+  {
+    id: "g6f-living-systems", grade: 6, unit: "F", topics: ["F5"], subject: "earth",
+    name: "Living Systems Under Warming",
+    setups: [
+      { value: "habitat", label: "A mountain warms: the pika", teaches: ["F5.1"] },
+      { value: "resources", label: "Snow, river and trout", teaches: ["F5.2"] },
+      { value: "growth", label: "Two growth chambers", teaches: ["F5.3"] },
+      { value: "timing", label: "Oak, caterpillar, chick", teaches: ["F5.3"] },
+      { value: "ranges", label: "Chasing a moving climate", teaches: ["F5.4"] },
+      { value: "lizard", label: "A lizard’s working day", teaches: ["F5.4", "F5.5"] },
+      { value: "coral", label: "A reef in a heatwave", teaches: ["F5.5"] },
+    ],
+  },
 ];
