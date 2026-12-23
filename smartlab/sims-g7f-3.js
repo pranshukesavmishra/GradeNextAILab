@@ -3,7 +3,10 @@
    7F-3  The Shake-Table Engineering Studio
    (F3.1-F3.5, F4.1-F4.5, F5.1-F5.5; MS-ETS1-1 to 1-4)
 
-   IN WORK: the audited model only. It lives here, not in smartlab/, because every script there is shipped to students.
+   One idea: "safe" is not one thing. Say what must be protected, measure it,
+   change one thing, and name what the change cost. Every building is solved
+   storey by storey; the ground is lab 1's own two records and two of 1994.
+   The drawing uses window.GL3, A3_7F, G7F1 and KITMS.
    ============================================================ */
 (function (L) {
   'use strict';

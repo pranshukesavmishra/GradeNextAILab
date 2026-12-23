@@ -246,7 +246,7 @@ describe("7F-2 Forecasting and Early Warning", () => {
     warn: (o: P) => W; noWarningKm: (s: number) => number; HELENS: { erupts: number; quakes: number[] };
     rainChance: (mm: number) => number; rainMm: (p: number) => number; heightFor: (p: number, b?: number) => number; topInWinters: (m: number, n: number, f: boolean) => number; play: (m: number, o: P) => { over: number[] }; winters: () => { m: number }[];
   };
-  const M = engine.InsightLab.models["g7f-forecast"] as unknown as { FC: FC; PREDICT: Record<string, Pred>; SAY: Record<string, Any>; warnOf: (p: P) => W; wallOf: (p: P) => { over: number[]; chance: number }; mapOf: (p: P) => { hits: number[][] }; litAt: (p: P, y: number) => number; countOf: (a: number, b: number) => { n: Record<number, number> }; equation: Any; sayClose: Any; worstOf: (p: P) => { m: number } };
+  const M = engine.InsightLab.models["g7f-forecast"] as unknown as { FC: FC; PREDICT: Record<string, Pred>; SAY: Record<string, Any>; warnOf: (p: P) => W; wallOf: (p: P) => { over: number[]; chance: number }; mapOf: (p: P) => { hits: number[][] }; litAt: (p: P, y: number) => number; countOf: (a: number, b: number) => { n: Record<number, number> }; equation: Any; sayClose: Any; worstOf: (p: P) => { m: number }; hundred: (p: P) => { n: number }; leastWall: (f: boolean) => number; rateAt: (x: number, y: number) => number; realOf: (p: P) => { name: string; n: number }[]; realAnswer: Any; HAZ20: number[][]; faultLines: () => number[][][] };
   const F = M.FC, def = defs.find((d) => d.id === "g7f-forecast")! as unknown as { params: P; setup: (S: P) => void; step: (S: P, dt: number) => void; readouts: (S: P) => { label: string; value: string }[] };
   const words = /NaN|undefined|null|Infinity|\s[-−]\d/, seen = { n: 0, bad: [] as string[] };
   /* one full run: every sentence at every moment is read, and the run must end within 30 s */
@@ -277,16 +277,62 @@ describe("7F-2 Forecasting and Early Warning", () => {
     let top = 0; for (let s = 1; s <= 600; s++) if (F.play(h, { n: 30, seed: s }).over.length) top++; near(top / 600, 0.26, 0.2);
   });
 
+  it("the town's rule: 4.1 m is the lowest wall that keeps it, in every deal of a hundred towns; 4.0 m is not enough", () => {
+    expect(M.leastWall(false)).toBe(4.1); expect(M.leastWall(true)).toBe(4.2);
+    for (let set = 1; set <= 20; set++) { expect(M.hundred({ ...def.params, setup: "inform", top: 4.1, play: set }).n).toBeLessThanOrEqual(10); near(M.hundred({ ...def.params, setup: "inform", top: 3.8, play: set }).n, 26.8, 0.2); }
+  });
+  it("the bands: a tenth of the map holds over 8 in 10 of the beads, and 8 in 10 lie within 15 km of a State fault", () => {
+    const Q = (F as unknown as { Q: { rows: number[][] } }).Q.rows.filter((q) => q[0] >= 1957), km = (a: number, b: number) => [(a + 119.5) * 111.32 * Math.cos((b * Math.PI) / 180), (b - 37.2) * 111.13], C: Record<string, number> = {}, at = Q.map((q) => km(q[1], q[2])).filter((q) => Math.abs(q[1]) < 566);
+    at.forEach((q) => { const k = Math.floor(q[0] / 20) + "|" + Math.floor(q[1] / 20); C[k] = (C[k] || 0) + 1; }); const top = Object.values(C).sort((a, b) => b - a).slice(0, 245).reduce((a, b) => a + b, 0) / at.length; expect(top).toBeGreaterThan(0.8);
+    const L = M.faultLines().map((l) => l.map((a) => km(a[0], a[1]))), d = (p: number[], a: number[], b: number[]) => { const x = b[0] - a[0], y = b[1] - a[1], u = Math.max(0, Math.min(1, ((p[0] - a[0]) * x + (p[1] - a[1]) * y) / (x * x + y * y || 1))); return Math.hypot(p[0] - a[0] - u * x, p[1] - a[1] - u * y); };
+    near(at.filter((q) => L.some((l) => l.some((a, i) => i > 0 && d(q, l[i - 1], a) < 15))).length / at.length, 0.82, 0.04);
+  });
+
   it("every sentence is true and whole at every setting, every answer is offered, every run ends in time: past and futures", () => {
     for (const [y0, y1] of [[1932, 2027], [1957, 2027], [1997, 2027], [2024, 2026], [2025, 2027], [2025, 2026], [1994, 1995], [2016, 2027]]) for (const sieve of [4, 5, 6, 7]) { const r = play({ y0, y1, sieve }), n = [4, 5, 6, 7].filter((k) => k >= sieve).reduce((a, k) => a + M.countOf(y0, y1).n[k], 0); expect(r.end.startsWith(n ? n.toLocaleString("en-US") + " earthquake" : "Not one")).toBe(true); }
-    for (const gap of [50, 150, 500]) for (const ahead of [1, 10, 30, 150, 300]) for (const pull of [-1, 0, 7, 999]) { const r = play({ setup: "probability", gap, ahead, pull }); if (pull < 0) expect(r.end).toContain(M.litAt(r.S.p as P, ahead).toLocaleString("en-US") + " of 1,000"); }
+    for (const gap of [50, 150, 500]) for (const ahead of [1, 10, 30, 150, 300]) for (const pull of [0, 412, 999]) { const r = play({ setup: "probability", gap, ahead, pull }); expect(r.end).toContain(M.litAt(r.S.p as P, ahead).toLocaleString("en-US") + " of 1,000"); }
     expect(seen.bad).toEqual([]);
   });
   it("… maps, warnings and walls", () => {
     for (const g1 of [100, 3000, 0]) for (const g2 of [150, 1000, 0]) for (const [ax, bx] of [[-65, 30], [30, 30], [-100, -20]]) for (const sb of ["rock", "mud"]) { const r = play({ setup: "maps", g1, g2, ax, bx, sb }), h = M.mapOf(r.S.p as P).hits.map((q) => q.length); if (h[0] !== h[1]) expect(r.end).toContain("School " + (h[0] > h[1] ? "A" : "B") + " shook hard"); }
-    for (const sen of [0, 5, 20, 40, 60]) for (const town of [5, 15, 18, 20, 40, 60, 80]) { const r = play({ setup: "warning", sen, town }), w = M.warnOf(r.S.p as P); expect(/warning came/.test(r.end)).toBe(w.lead >= 0.45); }
+    for (const sen of [0, 5, 20, 40, 60]) for (const town of [5, 15, 18, 20, 40, 60, 80]) { const r = play({ setup: "warning", sen, town }), w = M.warnOf(r.S.p as P); expect(/warning came/.test(r.end)).toBe(w.lead >= 0.45); if (w.lead < 0.45) expect(/sensor stands too far/.test(r.end)).toBe(sen > 5 && F.warn({ sensorKm: 5, townKm: town }).lead >= 0.95); }
+    for (const [ax, ay, bx, by, sa, sb, why] of [[30, 0, 90, 0, "rock", "mud", "mud makes"], [-65, 0, 30, 0, "rock", "rock", "not only how near"], [50, 0, 20, 0, "rock", "rock", "stands nearer"]]) { const r = play({ setup: "maps", ax, ay, bx, by, sa, sb }); expect(M.PREDICT.maps.why(r.S)).toContain(why); }
     for (const close of [1, 40, 62, 63, 64, 70]) { play({ setup: "warning", what: "volcano", close }); expect(M.sayClose({ close })).not.toMatch(words); }
-    for (const top of [3.2, 3.5, 3.8, 4.2, 5.5]) for (const fire of [false, true]) for (const set of [1, 2, 3, 5]) { const r = play({ setup: "inform", top, fire, play: set }), q = M.wallOf(r.S.p as P); expect(/topped/.test(r.end)).toBe(q.over.length > 0); expect(M.worstOf(r.S.p as P).m > top).toBe(q.over.length > 0); }
+    for (const top of [3.2, 3.5, 3.8, 4.1, 4.2, 5.5]) for (const fire of [false, true]) for (const set of [1, 2, 3, 5]) { const r = play({ setup: "inform", top, fire, play: set }), q = M.wallOf(r.S.p as P), n = M.hundred(r.S.p as P).n; expect(M.worstOf(r.S.p as P).m > top).toBe(q.over.length > 0); expect(r.end.startsWith("Topped in " + n + " of 100")).toBe(true); expect(/more than the 10/.test(r.end)).toBe(n > 10); }
     expect(seen.bad).toEqual([]); expect(seen.n).toBeGreaterThan(20000);
+  });
+});
+
+/* 7F-3 — sources are listed in docs/labs/7f.md under "Sources of 7F-3" */
+describe("7F-3 The Shake-Table Engineering Studio", () => {
+  type Pred = { ask: Any; options: unknown; answer: Any; done: Any; why: Any };
+  type Mo = { leanMax: number; joltMax: number; joltTop: number; hits: number; footCm: number; cost: number; leanBy: Float64Array };
+  const M = engine.InsightLab.models["g7f-shake-table"] as unknown as { Q: { run: Any; quake: Any; jan1994: Any; swayTimes: (a: number, b: number, z: number) => number; MEASURED: unknown[][]; live: Any }; SAY: Record<string, Any>; PREDICT: Record<string, Pred>; preset: (o: P) => P; motionOf: (d: P, g: string, s: number) => Mo; groundOf: (g: string) => { pk: number; kept: number }; CAND: (p: P) => Record<string, P>; threeOf: (p: P) => Mo[]; netAt: (p: P) => { green: number; best: { o: { i: number; j: number }; M: Mo } | null }; roundOf: (a: P, b: P) => { lean: number; top: number }; markSay: (p: P) => { v: string; text: string }; orderOf: (p: P) => { key: string; dial: number }[]; mostOf: (t: number, l: number[]) => { n: number; by: number }; winOf: (p: P) => { key: string; v: number[] }; OPEN: P; equation: Any };
+  const def = defs.find((d) => d.id === "g7f-shake-table")! as unknown as { params: P; setup: (S: P) => void; step: (S: P, dt: number) => void; readouts: (S: P) => { label: string; value: string; hint?: string }[] };
+  const words = /NaN|undefined|null|Infinity|(^|\s)[-−]\d/, bad: string[] = []; let count = 0; const met: Record<string, Set<unknown>> = {};
+  const play = (p: P, prev?: P) => {
+    const S: P = { p: { ...def.params, ...p }, t: 0 }; def.setup(S); if (prev) S.prev = { ...def.params, ...p, ...prev }; const k = (S.p as P).setup as string, Q = M.PREDICT[k], L = [Q.ask(S), Q.why(S), M.SAY[k](S, true)] as string[], a = Q.answer(S); (met[k] ||= new Set()).add(a); if (!(Q.options as { v: unknown }[]).some((o) => o.v === a)) bad.push(k + " " + a);
+    let i = 0; while (!Q.done(S) && i < 640) { def.step(S, 0.05); i++; if (i % 5 === 0) L.push(M.SAY[k](S, false) as string); } if (i * 0.05 > 30) bad.push(JSON.stringify(p) + " runs too long"); L.push(M.SAY[k](S, false) as string, M.equation(S) as string, ...def.readouts(S).map((r) => r.label + " " + r.value + " " + (r.hint || ""))); if (k === "problem") L.push(M.markSay(S.p as P).text); L.forEach((q) => { count++; if (words.test(q) && !/≈|jolt on top/.test(q)) bad.push(q); }); return M.SAY[k](S, false) as string;
+  };
+
+  it("the grounds: 18 s that hold nearly all of the shaking; the 1994 records reach their measured peaks", () => { near(M.groundOf("usc").pk, 0.49, 0.03); near(M.groundOf("sylmar").pk, 0.843, 0.03); expect(M.groundOf("rock").kept).toBeGreaterThan(0.95); expect(M.groundOf("mud").kept).toBeGreaterThan(0.6); });
+  it("the beat: 6 storeys dance at 0.6 s, 12 at 1.2 s, and hardly the others", () => { expect(M.mostOf(0.6, [3, 6, 12])).toMatchObject({ n: 6 }); expect(M.mostOf(0.6, [3, 6, 12]).by).toBeGreaterThan(10); expect(M.mostOf(1.2, [3, 6, 12]).n).toBe(12); near(M.Q.swayTimes(0.6, 0.6, 0.03), 1 / 0.06, 0.001); });
+  it("three designs: braces cut the lean and raise the jolt, on rock and on mud; feet cut both while they have room", () => {
+    for (const ground of ["rock", "mud"]) { const [a, b, c] = M.threeOf(M.preset({ ground, gap: 40 })); expect(b.leanMax).toBeLessThan(0.7 * a.leanMax); expect(b.joltTop).toBeGreaterThan(1.15 * a.joltTop); expect(c.joltTop).toBeLessThan(0.3 * a.joltTop); expect(c.hits).toBe(0); }
+    expect(M.threeOf(M.preset({ ground: "mud", cd: 5, gap: 20 }))[2].hits).toBeGreaterThan(0);
+  });
+  it("the hall: braces move the trouble upstairs, braces upstairs do not help it, the oil brake helps both", () => { const P0 = M.preset({ setup: "rounds", ground: "mud", cd: 1, ...M.OPEN }), r = (o: P) => M.roundOf(M.OPEN, { ...P0, ...o }); expect(r({ hallB: true }).lean).toBeLessThan(-0.6); expect(r({ hallB: true }).top).toBeGreaterThan(0.2); expect(r({ upB: true }).lean).toBeGreaterThan(0); expect(r({ oil: true }).lean).toBeLessThan(-0.6); expect(r({ oil: true }).top).toBeLessThan(0); });
+  it("twenty-five: the best lies inside the field for every gap, and each finer net gains less or nothing", () => {
+    for (const ground of ["rock", "mud"]) for (const gap of [20, 30, 40]) { const B = [1, 2, 3].map((net) => M.netAt(M.preset({ setup: "optimize", ground, gap, net })).best!), one = B[0].o; expect(one.i).toBeGreaterThan(0); expect(one.i).toBeLessThan(4); expect(one.j).toBeLessThan(4); expect(B[1].M.joltMax).toBeLessThanOrEqual(B[0].M.joltMax + 1e-9); expect(B[2].M.joltMax).toBeLessThanOrEqual(B[1].M.joltMax + 1e-9); expect(B[0].M.joltMax - B[1].M.joltMax + 0.012).toBeGreaterThan(B[1].M.joltMax - B[2].M.joltMax); }
+  });
+  it("marks: 0.5 and 0.6 g fit a hospital, let pipes part when looser, and are too strict for a shed", () => { const v = (who: string, markL: number, markJ: number) => M.markSay(M.preset({ who, markL, markJ })).v; expect(v("hospital", 0.5, 0.6)).toBe("fit"); expect(v("hospital", 1, 1.2)).toBe("loose"); expect(v("shed", 0.5, 0.6)).toBe("strict"); expect(M.orderOf(M.preset({}))[0].key).toBe("tiles"); });
+  it("every sentence is whole at every setting, every answer is offered, every run ends in time", () => {
+    for (const who of ["hospital", "school", "shed", "hall"]) for (const ground of ["rock", "mud"]) for (const dial of [0.5, 2.25, 5]) for (const [markL, markJ] of [[0.1, 0.1], [0.5, 0.6], [2.5, 2.5]]) play({ who, ground, dial, markL, markJ });
+    for (let i = 0; i <= 36; i++) play({ setup: "beat", tg: +(0.2 + i * 0.05).toFixed(2), build: 2 + (i % 19) });
+    for (const ground of ["rock", "mud"]) for (const cd of [1, 3, 5]) for (const brace of [0, 3, 6]) for (const foot of [1, 3.5]) for (const gap of [10, 30, 60]) play({ setup: "candidates", ground, cd, brace, foot, gap });
+    for (const test of ["usc", "sylmar"]) for (const pick of ["plain", "braced", "feet"]) for (const gap of [10, 60]) for (const wO of [0, 3]) play({ setup: "recommend", test, pick, gap, wO });
+    for (const ground of ["rock", "mud"]) for (const hallB of [false, true]) for (const oil of [false, true]) for (const feet of [false, true]) for (const prev of [undefined, { hallB: !hallB }, { feet: !feet }]) play({ setup: "rounds", ground, cd: 1, hallB, oil, feet }, prev);
+    for (const ground of ["rock", "mud"]) for (const gap of [10, 30, 60]) for (const net of [1, 2, 3]) play({ setup: "optimize", ground, gap, net });
+    expect(bad).toEqual([]); expect(count).toBeGreaterThan(10000); expect(met.candidates.size).toBe(4); expect(met.beat.size).toBe(4); expect(met.rounds.size).toBe(3); expect(met.problem.has("walls")).toBe(true);
   });
 });

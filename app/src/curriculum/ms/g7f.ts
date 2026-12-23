@@ -24,4 +24,16 @@ export const LABS_7F: MsLab[] = [
       { value: "inform", label: "How high a wall?", teaches: ["F2.5"] },
     ],
   },
+  {
+    id: "g7f-shake-table", grade: 7, unit: "F", topics: ["F3", "F4", "F5"], subject: "engineering",
+    name: "The Shake-Table Engineering Studio",
+    setups: [
+      { value: "problem", label: "What does “safe” mean?", teaches: ["F3.1", "F3.2", "F3.3", "F3.5"] },
+      { value: "beat", label: "The beat of a building", teaches: ["F5.1"] },
+      { value: "candidates", label: "Three ways to protect it", teaches: ["F3.4", "F4.1", "F4.3"] },
+      { value: "recommend", label: "Choose, and be tested", teaches: ["F4.2", "F4.5"] },
+      { value: "rounds", label: "One change at a time", teaches: ["F5.2", "F5.3", "F5.4"] },
+      { value: "optimize", label: "Twenty-five at once", teaches: ["F4.4", "F5.5"] },
+    ],
+  },
 ];
