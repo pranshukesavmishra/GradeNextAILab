@@ -86,3 +86,8 @@ of S. The lab waits, asks above the stage, starts on the student's choice (or "J
 the guess with the result when `done`. It asks again on Reset, a new set-up or a "Try this". The
 harness switches it off; look at it with `pageshot.mjs`. `plain` (text, or a function of S) shows the
 relation in words and folds the equation behind "Go deeper".
+
+**Labels that crowd.** Give a set of parallel things (rods, tubes, plants) `col: true` on each label and
+they line up in one column at the right, top to bottom in stage order. A label with no free place becomes a
+number on the stage, named in a line under it, so nothing is lost on a phone. On a 390 px stage
+(`g.w < 560`) leave out any label that repeats a readout: no label may cover a meter.
