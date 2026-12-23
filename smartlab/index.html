@@ -441,11 +441,13 @@ input[type=range]:hover::-webkit-slider-thumb{transform:scale(1.2);}
   .xtabs .seg button,.xtabs .seg.seg-wrap button{flex:0 0 auto;max-width:62vw;}
 }
 /* predict first: the question stands above the stage, never over the apparatus */
-.askbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:10px 14px;min-height:52px;border-bottom:1px solid var(--line);
+.askbar{display:flex;flex-wrap:wrap;align-items:center;align-content:center;gap:8px 14px;padding:10px 14px;min-height:52px;border-bottom:1px solid var(--line);
   background:color-mix(in oklab,var(--accent) 9%,var(--ink-850,var(--ink-900)));border-radius:var(--r3) var(--r3) 0 0;}
 .askbar[hidden]{display:none;}
 .askbar + .stage{border-radius:0 !important;}
 .ask-q{margin:0;font-family:var(--sans);font-size:14.5px;line-height:1.45;color:var(--text);flex:1 1 280px;}
+.ask-was{flex-basis:100%;color:var(--text-2);}
+.ask-was + .ask-q{flex-basis:100%;}
 .ask-row{display:flex;flex-wrap:wrap;gap:7px;}
 .mbtn.ask-opt{font-size:13.5px !important;padding:8px 14px;border-radius:9px;color:var(--text);border:1px solid var(--accent);background:color-mix(in oklab,var(--accent) 16%,var(--ink-800));}
 .mbtn.ask-opt:hover{background:color-mix(in oklab,var(--accent) 32%,var(--ink-800));}
