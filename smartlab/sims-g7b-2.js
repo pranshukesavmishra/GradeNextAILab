@@ -509,7 +509,7 @@ const M = (function () {
   function drawClosed(S, g) {
     const p = S.p, G = window.GL3, nar = g.w < 640, c = cur(S), bal = p.top === 'balloon';
     const sc = G.scene(S, ['closed', p.mix, bal].join(), K => {
-      const A = window.A3_7B; K.lab({ w: 1.7, d: 0.95 }); const B = A.scale(K, { pan: 0.24 }), W = A.wall(K, 0.214, { at: [0, 0, PT], h: 0.236 }), bead = timeRail(K, RX[0], RX[1], RY);
+      const A = window.A3_7B; K.lab({ w: 1.7, d: 0.95 }); A.mat(K, 0.74, 0.42, { at: [0, 0.01, -0.0055], colour: '#5E6B78' }); const B = A.scale(K, { pan: 0.24 }), W = A.wall(K, 0.214, { at: [0, 0, PT], h: 0.236 }), bead = timeRail(K, RX[0], RX[1], RY);
       // the vessel stands on the pan; the powder waits in a paper boat until the student tips it in
       const ves = K.group({ at: [0, 0.0, PT] }), body = K.group({ in: ves }); let v, neck, pet = null; if (bal) { v = K.conical(0.041, 0.128, { in: body }); neck = 0.128; } else { pet = A.pet(K, { in: body }); v = pet.v; neck = 0.212; }
       const bl = bal ? A.balloon(K, { in: body, at: [0, 0, neck], neck: 0.0142, colour: '#E8453C' }) : null, rI = z => v.rAt(z), fz = A.fizz(K, 170, { in: body, r: bal ? 0.034 : 0.028, size: 0.0013, speed: 0.05, z0: 0.006 }), fm = A.foam(K, 560, { in: body, size: 0.0022 }), fl = A.flakes(K, 420, { in: body, r: bal ? 0.036 : 0.030, z0: 0.006, size: 0.0010 });
@@ -658,7 +658,7 @@ const M = (function () {
   function drawWhy(S, g) {
     const p = S.p, G = window.GL3, nar = g.w < 640, w = S.w, W = M.why.world(w.p), dg = DG[p.bal];
     const sc = G.scene(S, 'why', K => {
-      const A = window.A3_7B; K.lab({ w: 1.7, d: 0.95 }); const B = A.scale(K, { pan: 0.20, at: [SX, 0, 0] }), b = A.pet(K, { at: [SX, 0, PT] }); b.cap(0); b.v.fill(0.0355, '#F0E6C4', 0.42); const fz = A.fizz(K, 150, { at: [SX, 0, PT], r: 0.028, size: 0.0013, speed: 0.05, z0: 0.006 }), fm = A.foam(K, 460, { at: [SX, 0, PT], size: 0.0022 }), gas = K.puffs(16, { at: [SX, 0, PT + 0.05], spread: 0.018, rise: 0.11, size: 0.028, alpha: 0.26, life: 4, color: VIO });
+      const A = window.A3_7B; K.lab({ w: 1.7, d: 0.95 }); A.mat(K, 0.74, 0.42, { at: [0, 0.01, -0.0055], colour: '#5E6B78' }); const B = A.scale(K, { pan: 0.20, at: [SX, 0, 0] }), b = A.pet(K, { at: [SX, 0, PT] }); b.cap(0); b.v.fill(0.0355, '#F0E6C4', 0.42); const fz = A.fizz(K, 150, { at: [SX, 0, PT], r: 0.028, size: 0.0013, speed: 0.05, z0: 0.006 }), fm = A.foam(K, 460, { at: [SX, 0, PT], size: 0.0022 }), gas = K.puffs(16, { at: [SX, 0, PT + 0.05], spread: 0.018, rise: 0.11, size: 0.028, alpha: 0.26, life: 4, color: VIO });
       // the what-if machine: an oak box with a brass lever and a plate that says what it is
       const L = K.group({ at: LB }); K.box([0.170, 0.095, 0.050], 'wood', { in: L, at: [0, 0, 0.025], bevel: 0.004, m: { color: '#A9743F' } }); K.box([0.150, 0.010, 0.003], 'brass', { in: L, at: [0, 0.012, 0.0515] }); const pv = K.group({ in: L, at: [0, 0.012, 0.050] }); K.rod([0, 0, 0], [0, -0.004, 0.058], 0.0030, 'chrome', { in: pv }); K.sphere(0.0085, 'gloss', { in: pv, at: [0, -0.004, 0.062], m: { color: '#C8322C' } });
       const pl = K.screen(0.156, 0.040, { in: L, at: [0, -0.0482, 0.0265], rot: [Math.PI / 2, 0, 0], px: 1000, lit: false }), plate = rule => pl.paint('p' + rule, (x, X, H) => { x.fillStyle = '#F6D64A'; x.fillRect(0, 0, X, H); x.fillStyle = '#1D2530'; for (let i = -1; i < 26; i++) { x.save(); x.beginPath(); x.rect(0, 0, X, H * 0.13); x.rect(0, H * 0.87, X, H * 0.13); x.clip(); x.beginPath(); x.moveTo(i * 44, 0); x.lineTo(i * 44 + 22, 0); x.lineTo(i * 44 + 22 - 50, H); x.lineTo(i * 44 - 50, H); x.fill(); x.restore(); } x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = '800 ' + H * 0.40 + 'px ' + SANS; x.fillText('NOT REAL', X / 2, H * 0.36); x.font = '700 ' + H * 0.24 + 'px ' + SANS; x.fillText(rule === 'vanish' ? 'how many atoms vanish?' : 'how much lighter do they get?', X / 2, H * 0.68, X * 0.94); });
@@ -689,7 +689,7 @@ const M = (function () {
   function drawApply(S, g) {
     const p = S.p, G = window.GL3, nar = g.w < 640, a = S.a, bk = a.book, told = S.swing >= 1 && S.beam.done, load = S.locked == null ? p.guess : S.locked;
     const sc = G.scene(S, ['apply', p.kind, p.hidD, p.hidG, p.hidC, nar].join(), K => {
-      const A = window.A3_7B, T = K.T; K.lab({ w: 1.7, d: 0.95 }); const B = A.beam(K, { at: [B5, 0, 0], arm: BA, h: BH, drop: BD, pan: 0.066 });
+      const A = window.A3_7B, T = K.T; K.lab({ w: 1.7, d: 0.95 }); A.mat(K, 0.74, 0.42, { at: [0, 0.01, -0.0055], colour: '#5E6B78' }); const B = A.beam(K, { at: [B5, 0, 0], arm: BA, h: BH, drop: BD, pan: 0.066 });
       K.box([0.385, 0.052, 0.010], 'wood', { at: [B5 + 0.004, WY, 0.005], bevel: 0.002, m: { color: '#8A5B32' } }); WTS.forEach((m, i) => A.brassWeight(K, m, { at: [wtX(i), WY + 0.004, 0.010] }));
       const pool = {}; WTS.forEach(m => { pool[m] = [0, 1, 2].map(() => { const w = A.brassWeight(K, m, { in: B.right }); w.visible = false; return w; }); });
       // the catcher: a stiff steel trap that keeps whatever would have been missed
