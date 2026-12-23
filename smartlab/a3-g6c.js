@@ -53,7 +53,7 @@
 
   /* a steel rod with a black cap: tip at o.tip [x, y, z], up through the lid; .on(bool) lights its lamp; .end is where its lead leaves */
   A3.heater = (K, o) => {
-    const g = K.group({ at: [o.tip[0], o.tip[1], 0] }), z = o.tip[2], h = o.h, r = 0.0052;
+    const g = K.group({ in: o.in, at: [o.tip[0], o.tip[1], 0] }), z = o.tip[2], h = o.h, r = 0.0052;
     K.lathe([[0, z], [r * 0.7, z + 0.0008], [r, z + 0.004], [r, z + h], [0, z + h]], 'steel', { in: g, seg: 28 });
     K.lathe([[0, 0], [r * 1.5, 0], [r * 1.9, 0.003], [r * 1.9, 0.020], [r * 1.5, 0.026], [r * 0.8, 0.028], [0, 0.028]], 'plastic', { in: g, at: [0, 0, z + h], m: { color: '#1F242C' }, seg: 32 });
     const l = K.sphere(0.0026, 'gloss', { in: g, at: [0, -r * 1.75, z + h + 0.012], m: { color: '#5A1512', emissive: '#FF3A1E', emissiveIntensity: 0 }, seg: 16 }), gl = K.glow('#FF5A33', 0.022, { in: g, at: [0, -r * 2.2, z + h + 0.012], alpha: 0.0 });

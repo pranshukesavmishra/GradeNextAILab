@@ -398,7 +398,9 @@ describe("6C-4 The Specific Heat Investigation — the models", () => {
     expect(hand({ claim: "depth", evid: "pins", why: "less" }, [{ h: 17, d: 3, T: 27, ds: 3, sea: 22 }, { h: 17, d: 15, T: 25.5, ds: 15, sea: 22 }]).text).toMatch(/nearer 1 pm/);
     ["takes", "conduct"].forEach((claim) => ["pins", "cups", "table", "light"].forEach((evid) => ["less", "kind", "more"].forEach((why) => expect(hand({ claim, evid, why }, good).ok).toBe(false))));
     expect(hand({ claim: "depth", evid: "pins", why: "less" }, good.map((k) => ({ ...k, ds: 5 }))).text).toMatch(/blue probe/); expect(hand({ claim: "depth", evid: "pins", why: "less" }, good.map((k) => ({ ...k, ds: 30 }))).ok).toBe(false);
-    expect(hand({ claim: "depth", evid: "pins", why: "less", mix: 0.5 }, good.map((k, i) => ({ ...k, ds: i ? 70 : 5 }))).text).toMatch(/inside the stirred water/);      // a pin in the still water below shows no sharing      // half the claim is about the water
+    expect(hand({ claim: "depth", evid: "pins", why: "less", mix: 0.5 }, good.map((k, i) => ({ ...k, ds: i ? 70 : 5 }))).text).toMatch(/inside the stirred water/);
+    const far = [{ h: 10, d: 0, T: 43, ds: 5, sea: 20.6 }, { h: 17, d: 30, T: 28, ds: 40, sea: 25.1 }]; expect(hand({ claim: "depth", evid: "pins", why: "less", mix: 0.5 }, far).text).toMatch(/The clock waits/);      // readings seven hours apart compare nothing
+         // a pin in the still water below shows no sharing      // half the claim is about the water
     expect(deep.text).toMatch(/water needs 5 times/); expect(hand({ claim: "needs", evid: "table", why: "kind", sand: "wet" }).text).toMatch(/water needs 3 times/);   // 4186 ÷ 830 and 4186 ÷ 1300, as in the table
     let right = 0; ["depth", "needs", "takes", "conduct"].forEach((claim) => ["pins", "cups", "table", "light"].forEach((evid) => ["less", "kind", "more"].forEach((why) => { if (hand({ claim, evid, why }, good).ok) right++; }))); expect(right).toBe(2);
   });
