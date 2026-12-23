@@ -364,6 +364,42 @@ describe("6F-4 The Mitigation Studio — the models", () => {
   });
 });
 
+describe("6F-4 — the island's score board is honest", () => {
+  const M = engine.InsightLab.models["g6f-mitigation"] as unknown as Record<string, Fn>;
+  const base = engine.__REG.find((d) => d.id === "g6f-mitigation")!.params;
+  type Row = { me?: number; key: string; pts: number; ok: boolean; win: boolean };
+  const table = (p: P) => M.table({ ...base, setup: "compare", ...p }) as Row[] & { tie: boolean; none: boolean };
+
+  it("has no winner when nothing counts, and calls equal scores a tie", () => {
+    const none = table({ wco2: 0, wcost: 0, wland: 0 });
+    expect(none.none).toBe(true);
+    expect(none.some((q) => q.win)).toBe(false);
+    for (let a = 0; a <= 5; a++) for (let b = 0; b <= 5; b++) for (let c = 0; c <= 5; c++) {
+      if (!(a + b + c)) continue;
+      const t = table({ wco2: a, wcost: b, wland: c, wind: 1, sun: 0, batt: 0 }), top = t.filter((q) => q.win);
+      expect(top.length).toBeGreaterThan(0);
+      expect(t.tie).toBe(top.length > 1);
+      top.forEach((q) => expect(q.pts).toBe(t[0].pts));
+    }
+  });
+
+  it("never lists the student's plan twice, and lets a plan of the student's own win at equal weights", () => {
+    const twin = table({ wind: 3, sun: 20, batt: 12, diesel: true });
+    expect(twin.length).toBe(5);
+    expect(new Set(twin.map((q) => q.key)).size).toBe(5);
+    const own = table({ wind: 2, sun: 15, batt: 4, diesel: true, wco2: 1, wcost: 1, wland: 1 });
+    expect(own[0].me).toBe(1);
+    expect(own.tie).toBe(false);
+    expect(table({ wind: 1, sun: 0, batt: 0, wco2: 1, wcost: 1, wland: 1 })[0].me).toBeUndefined();
+  });
+
+  it("puts a plan that leaves the island dark last, without points", () => {
+    const t = table({ wind: 2, sun: 20, batt: 4, diesel: false });
+    expect(t[t.length - 1].me).toBe(1);
+    expect(t[t.length - 1].ok).toBe(false);
+  });
+});
+
 describe("6F-3 — the numbers on the page agree with each other", () => {
   const M = engine.InsightLab.models["g6f-living-systems"] as unknown as Record<string, Fn> & { ASK: Record<string, { why: Fn }> };
   const base = engine.__REG.find((d) => d.id === "g6f-living-systems")!.params;

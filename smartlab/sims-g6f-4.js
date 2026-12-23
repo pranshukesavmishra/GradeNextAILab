@@ -418,5 +418,5 @@
       '<div class="pyq"><em>Misconception to catch</em> “Science tells us what to do”, and “it is all just opinion.” Tests can tell you what a plan will do. People must still decide what they want.</div>'
   });
   L.models = L.models || {};
-  L.models['g6f-mitigation'] = Object.assign({}, MODEL, { SETUPS, ASK });
+  L.models['g6f-mitigation'] = Object.assign({}, MODEL, { SETUPS, ASK, table });
 })(window.InsightLab);
