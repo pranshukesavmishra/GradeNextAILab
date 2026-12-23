@@ -737,7 +737,7 @@
       { label: 'Out: the hole', value: (q.dr.Q * 1e6).toFixed(1), unit: 'mL/s', hint: 'jet at ' + q.dr.v.toFixed(2) + ' m/s' },
       { label: 'Out: the leak', value: (q.lk.Q * 1e6).toFixed(2), unit: 'mL/s', hint: p.leak ? (V.h > COL.leakZ ? q.lk.Q > 0 ? 'water above the leak' : 'the water’s skin holds it back' : 'water below it: nothing') : 'taped over' },
       { label: 'Evaporation', value: (q.ev * 3.6e9).toFixed(1), unit: 'mL/h', hint: p.evap ? 'off the surface' : 'lid on' },
-      { label: 'Level changes', value: !S.ta ? '—' : (q.dhdt * 1000).toFixed(2), unit: 'mm/s', flag: q.dhdt > 0 ? 'ok' : '', hint: q.over > 0 ? 'full: it spills as fast as it fills' : '(in − out) ÷ area' }
+      { label: 'Level changes', value: !S.ta ? '—' : (Math.abs(q.dhdt) < 5e-6 ? 0 : q.dhdt * 1000).toFixed(2), unit: 'mm/s', flag: q.dhdt > 0 ? 'ok' : '', hint: q.over > 0 ? 'full: it spills as fast as it fills' : '(in − out) ÷ area' }
     ]);
     if (p.setup === 'scale') {
       const M = S.mini;
