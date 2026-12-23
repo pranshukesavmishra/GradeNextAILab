@@ -211,7 +211,7 @@ describe("8D-1 Waves on a Rope, a Spring and a Tank — the models", () => {
 type RGB = number[];
 type Share = { back: number; thru: number; kept: number };
 type Sea = { depth: number; lamp?: boolean; near?: number; dist?: number };
-type Shot = { result: string; hit: boolean; miss: number; above: number; beyond: number };
+type Shot = { result: string; end: number[]; hit: boolean; miss: number; above: number; beyond: number };
 type Scan = { reach: number; ground: number; diff: number; shows: boolean; onGround: Record<string, number>; onCharcoal: Record<string, number> };
 
 describe("8D-2 Light Meets Matter — the models", () => {
@@ -219,7 +219,7 @@ describe("8D-2 Light Meets Matter — the models", () => {
     tally: (p: number[], q?: number) => number[]; shares: (s: string, tilt: number) => Share; meter: (phi: number, s: string, tilt: number) => { units: number; part: string; blocked: number };
     roomLight: (s: string, tilt: number) => { front: number; behind: number }; warm: (s: string, tilt: number, t: number) => { W: number; rise: number }; spill: (tilt: number, beam?: number) => number;
     skinRays: (s: string, tilt: number, n?: number) => { pts: number[][]; end: string }[];
-    waterLeft: (d: number) => RGB; halfDistance: RGB; sponge: (o: Sea) => { look: string; byShare: string; q: number }; OBJ: Record<string, RGB>; seaLook: (c: RGB, o: Sea) => RGB; seaGain: (o: Sea) => number; veil: (depth: number, d: number) => RGB; seaChain: (c: RGB, o: Sea) => Record<string, number>[];
+    waterLeft: (d: number) => RGB; halfDistance: RGB; sponge: (o: Sea) => { look: string; byShare: string; q: number }; OBJ: Record<string, RGB>; seaLook: (c: RGB, o: Sea) => RGB; seaParts: (c: RGB, o: Sea) => { sky: number; lamp: number; all: number }[]; seaGain: (o: Sea) => number; veil: (depth: number, d: number) => RGB; seaChain: (c: RGB, o: Sea) => Record<string, number>[];
     THINGS: Record<string, RGB>; patch: (c: RGB, l: RGB) => { total: number; name: string }; colourAnswer: (t: string, l: RGB) => string; secretCard: (l: RGB) => { reads: string; left: number; right: number }; lookGap: (a: RGB, b: RGB, l: RGB) => number;
     snell: (deg: number, n1: number, n2: number) => number | null; criticalAngle: (n1: number, n2: number) => number | null; shoot: (o: object) => Shot; aimLower: (l: string, a: number) => number;
     scan: (s: string, coats: number, l: string) => Scan; bestLight: (s: string, coats: number) => string;
@@ -275,11 +275,21 @@ describe("8D-2 Light Meets Matter — the models", () => {
     expect(100 * M.waterLeft(8)[0]).toBeCloseTo(6.6, 1);
   });
 
-  it("dulls the sponge below 2.7 m and turns it dark below 8.3 m, just as the share of red says", () => {
+  it("dulls the sponge below 2.7 m and turns it dark below 7.2 m, where red is no longer the strongest, just as the share of red says", () => {
     for (let d = 0; d <= 40; d += 0.25) { const s = M.sponge({ depth: d }); expect(s.look).toBe(s.byShare); }
     expect(M.sponge({ depth: 2 }).look).toBe("red");
     expect(M.sponge({ depth: 5 }).look).toBe("dull");
     expect(M.sponge({ depth: 25 }).look).toBe("grey");
+    const c7 = M.seaChain(M.OBJ.sponge, { depth: 7 }), c8 = M.seaChain(M.OBJ.sponge, { depth: 8 }); // the words and the bars must agree
+    expect(c7[0].camera).toBeGreaterThan(Math.max(c7[1].camera, c7[2].camera));
+    expect(c8[0].camera).toBeLessThan(Math.max(c8[1].camera, c8[2].camera));
+  });
+
+  it("splits the light at the camera into the lamp's share and the sky's", () => {
+    for (const near of [1, 3, 5]) M.seaParts(M.OBJ.sponge, { depth: 25, lamp: true, near }).forEach((q) => expect(q.lamp + q.sky).toBeCloseTo(q.all, 9));
+    const far = M.seaParts(M.OBJ.sponge, { depth: 25, lamp: true, near: 3 }), by = M.seaParts(M.OBJ.sponge, { depth: 25, lamp: true, near: 1 });
+    expect(far[2].all).toBeGreaterThan(far[0].all); // 3 m away blue still wins, so the sponge looks blue-black
+    expect(by[0].all).toBeGreaterThan(4 * by[2].all); // 1 m away red wins
   });
 
   it("brings the red back with a lamp 1 m away at any depth, and not with one 5 m away", () => {
@@ -331,6 +341,7 @@ describe("8D-2 Light Meets Matter — the models", () => {
       expect(at("spear", "syrup", a).miss).toBeGreaterThanOrEqual(at("spear", "water", a).miss);
       if (a) expect(at("spear", "water", a, M.aimLower("water", a)).miss).toBeLessThan(1e-9);
     }
+    for (const [a, l] of [[36, 0], [50, 0.14], [20, 0], [0, 0]]) { const s = at("spear", "water", a, l); expect(s.hit).toBe(true); expect((s.end[0] / 0.15) ** 2 + ((s.end[1] + 0.6) / 0.04) ** 2).toBeLessThan(1); } // a hit ends inside the fish
     expect(at("spear", "water", 50, 0.6).result).toBe("under");
     expect(at("laser", "water", 50, 0.25).result).toBe("under");
   });
