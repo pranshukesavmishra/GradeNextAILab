@@ -107,4 +107,28 @@
     const st = K.sphere(1, 'ceramic', { in: g, at: [a * 0.70, 0, -c * 0.1], m: { color: '#F1EFDF' }, seg: 28 }); st.scale.set(r * 0.10, r * 0.07, r * 0.06); g.starch = st;
     g.half = [a, b, c]; return g;
   };
+
+  /* ============================================================
+     A WILLOW THAT GROWS. .grow(year 0…5, leaf 0…1): every twig has its own birthday; the stem's height and
+     thickness are given by the lab (H(year), R(year) in scene units), so the drawing follows the weighed mass
+     ============================================================ */
+  A3.willow = (K, o) => {
+    const T = K.T, g = K.group(o), V = (x, y, z) => new T.Vector3(x, y, z), B = [], add = b => { B.push(b); return B.length - 1; };
+    /* a branch: parent, how far along it (0…1), its share of the tree's height, year of birth, direction, bend */
+    add({ p: -1, u: 0, l: 1, t0: -2, d: V(0.03, 0.01, 1).normalize(), droop: 0, r: 1 });
+    const N1 = o.n1 || 17, N2 = o.n2 || 6; for (let i = 0; i < N1; i++) { const u = lerp(0.24, 0.98, Math.pow(i / (N1 - 1), 0.85)), az = i * 2.39996 + hash(i, 1, 21) * 0.5, el = lerp(0.55, 1.15, u) + (hash(i, 2, 21) - 0.5) * 0.25, d = V(Math.cos(az) * Math.cos(el), Math.sin(az) * Math.cos(el), Math.sin(el)), k = add({ p: 0, u, l: lerp(0.50, 0.24, u) * (0.85 + 0.3 * hash(i, 3, 21)), t0: lerp(-1.6, 2.4, u) + hash(i, 4, 21) * 0.7, d, droop: 0.55, r: 0.42 });
+      for (let j = 0; j < N2; j++) { const v = lerp(0.25, 0.98, j / (N2 - 1)), side = j % 2 ? 1 : -1, a2 = az + side * (0.55 + 0.4 * hash(i, j, 22)), e2 = el - 0.35 + 0.5 * hash(i, j, 23); add({ p: k, u: v, l: 0.40 * B[k].l * (0.7 + 0.6 * hash(i, j, 24)) + 0.04, t0: B[k].t0 + 0.5 + v * 1.1 + hash(i, j, 25) * 0.6, d: V(Math.cos(a2) * Math.cos(e2), Math.sin(a2) * Math.cos(e2), Math.sin(e2)), droop: 1.1, r: 0.36 }); } }
+    const SEG = 5, seg = K.swarm(B.length * SEG, new T.CylinderGeometry(0.86, 1, 1, 9, 1).rotateX(Math.PI / 2), 'matt', { in: g, m: { color: '#7D6A50', roughness: 0.92, bumpMap: K.tex.grainBump(), bumpScale: 1.2 } }), LV = o.leaves || 26, leaf = K.swarm(B.length * LV, A3.leafGeo(T, 'lance', 1, 0.5, 8, 2), 'leaf', { in: g, m: { color: '#FFFFFF', map: A3.leafTex(T, 'willow'), roughness: 0.55, envMapIntensity: 0.7 } });
+    const q = new T.Quaternion(), q2 = new T.Quaternion(), z = V(0, 0, 1), X = V(1, 0, 0), a = V(), c = V(), dd = V(), w = V(), M = new T.Matrix4(), PT = B.map(() => Array.from({ length: SEG + 1 }, () => V())); let last = ''; for (let i = 0; i < B.length * LV; i++) leaf.tint(i, ['#C9E3A0', '#A8CF7C', '#DDEBB4', '#B9D88C'][Math.floor(hash(i, 9, 26) * 4)]);
+    g.grow = (yr, lf, H, R) => {
+      const key = [yr.toFixed(2), lf.toFixed(2), H.toFixed(3), R.toFixed(4)].join(); if (key === last) return; last = key; let n = 0, m = 0;
+      B.forEach((b, i) => {
+        const age = b.p < 0 ? 1 : 1 - Math.exp(-Math.max(0, yr - b.t0) / 1.5); b.len = b.p < 0 ? H : b.l * H * age; b.rad = b.p < 0 ? R : Math.min(B[b.p].rad * 0.62, b.r * (b.p ? B[b.p].rad : R) * (0.25 + 0.75 * age)); const P = PT[i]; if (b.len < H * 0.012 || b.p > 0 && B[b.p].len < H * 0.012) { b.len = 0; P.forEach(v => v.copy(b.p < 0 ? w.set(0, 0, 0) : PT[b.p][0])); return; }
+        if (b.p < 0) P[0].set(0, 0, 0); else { const f = b.u * SEG, k = Math.min(SEG - 1, Math.floor(f)); P[0].lerpVectors(PT[b.p][k], PT[b.p][k + 1], f - k); }
+        dd.copy(b.d); for (let s = 0; s < SEG; s++) { if (b.p < 0) { dd.set(0.03 + 0.05 * Math.sin(s * 1.9), 0.04 * Math.cos(s * 2.3), 1).normalize(); } else { dd.z -= b.droop * 0.16 * (s / SEG) * 1.6; dd.normalize(); } P[s + 1].copy(P[s]).addScaledVector(dd, b.len / SEG);
+          const r0 = b.rad * (1 - 0.72 * s / SEG); a.addVectors(P[s], P[s + 1]).multiplyScalar(0.5); q.setFromUnitVectors(z, dd); seg.at(n++, a.x, a.y, a.z, [r0, r0, b.len / SEG * 1.03], q); }
+        if (b.p < 0) return; const nl = Math.round(LV * clamp(b.len / (0.10 * H), 0.15, 1)); if (lf > 0.02) for (let k = 0; k < nl; k++) { const f = lerp(b.p ? 0.10 : 0.35, 1, (k + 0.5) / nl) * SEG, s = Math.min(SEG - 1, Math.floor(f)); a.lerpVectors(P[s], P[s + 1], f - s); dd.subVectors(P[s + 1], P[s]).normalize(); const az = k * 2.4 + i, el = 0.2 - 0.9 * hash(i, k, 27); c.set(Math.cos(az), Math.sin(az), el).addScaledVector(dd, 0.75).normalize(); q.setFromUnitVectors(X, c); q2.setFromAxisAngle(X, (hash(i, k, 28) - 0.5) * 1.6); q.multiply(q2); const L = lf * (o.leaf || 0.11) * (0.7 + 0.6 * hash(i, k, 29)); leaf.at(m++, a.x, a.y, a.z, L, q); }
+      }); seg.done(n); leaf.done(m);
+    }; g.leafMesh = leaf; return g;
+  };
 })();
