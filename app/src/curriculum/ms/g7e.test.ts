@@ -84,7 +84,7 @@ describe("7E-1 The Rock Cycle Machine — the models", () => {
     expect(dead.mean).toBeLessThan(0.55 * 861); expect(dark.mean).toBeGreaterThan(1.3 * 861); expect(dark.passport.map((q) => q.home)).toEqual(["peak"]);
     expect(now.passport.some((q) => q.home === "melted")).toBe(true);
     const near = run(430, 100, 100, 60); expect(near.passport.some((q) => q.home === "melted")).toBe(false); expect(near.passport.some((q) => q.home === "scraped on to land")).toBe(true);
-    expect(say("energy", { cut: "heat" })).toBe("low"); expect(say("energy", { cut: "sun" })).toBe("up"); expect(say("energy", { cut: "none", px: 530 })).toBe("melts");
+    expect(say("energy", { cut: "heat" })).toBe("low"); expect(say("energy", { cut: "sun" })).toBe("up"); expect(say("energy", { cut: "none", px: 530 })).toBe("melts"); expect(say("energy", { cut: "none", px: 530, pz: 5 })).toBe("melts"); expect(say("energy", { cut: "none", px: 530, pz: 15 })).toBe("down");
   }, 30000);
 
   it("lets time decide crystal size for one melt in one kind of place, however thick; pale melt in the open dries out and stays fine; a batch that breaks out half set has two sizes", () => {
