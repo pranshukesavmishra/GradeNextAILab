@@ -12,18 +12,18 @@
    is swept once.
 
    node live.mjs [labId] [-v] [--presets]     prints LIVE-CLEAN, or one DEAD line per control that moves nothing */
-import { chromium } from 'playwright'; import fs from 'fs';
-const args = process.argv.slice(2), verbose = args.includes('-v'), withPresets = args.includes('--presets'), only = args.find(a => !a.startsWith('-')) || null;
-const body = fs.readFileSync('index.html', 'utf8');
-fs.writeFileSync('_preview.html', '<!doctype html><html><head><meta charset="utf-8"></head><body>' + body + '</body></html>');
-const b = await chromium.launch({ executablePath: '/opt/pw-browsers/chromium-1194/chrome-linux/chrome' });
+import { launch, preview } from './harness.mjs';
+const args = process.argv.slice(2), verbose = args.includes('-v'), withPresets = args.includes('--presets'), only = args.find(a => !/^-|^\d+\/\d+$/.test(a)) || null;
+const [shard, shards] = (args[args.indexOf('--shard') + 1 || 1e9] || '0/1').split('/').map(Number);   // --shard k/n: every n-th control, so n of these can run at once
+const url = preview(), b = await launch();
 const page = await b.newPage({ viewport: { width: 1500, height: 1050 } });
 const errs = [];
 page.on('pageerror', e => errs.push('PAGEERROR ' + e.message));
-await page.goto('file://' + process.cwd() + '/_preview.html?grade=6');
-await page.waitForTimeout(1500);
-const ids = await page.evaluate(only => (window.__REG || []).filter(d => d.grade >= 6 && d.grade <= 8 && (!only || d.id === only)).map(d => d.id), only);
-if (!ids.length) { console.log('no Grades 6–8 labs' + (only ? ' called ' + only : '')); await b.close(); process.exit(only ? 1 : 0); }
+await page.goto(url + '?grade=6');
+await page.waitForFunction(() => window.__R && window.__R.def, null, { timeout: 30000 }); await page.waitForTimeout(500);
+await page.evaluate(() => window.GL3 && window.GL3.low(true));
+const ids = await page.evaluate(only => (window.__REG || []).filter(d => d.grade >= 3 && d.grade <= 8 && (!only || d.id === only)).map(d => d.id), only);
+if (!ids.length) { console.log('no Grades 3–8 labs' + (only ? ' called ' + only : '')); await b.close(); process.exit(only ? 1 : 0); }
 
 let dead = 0, checked = 0;
 for (const id of ids) {
@@ -31,7 +31,7 @@ for (const id of ids) {
   // a busy machine can take longer than a moment to mount a lab: wait for it, up to ten seconds
   await page.waitForFunction(id => window.__R && window.__R.def && window.__R.def.id === id, id, { timeout: 10000 }).catch(() => {});
   await page.waitForTimeout(400);
-  const res = await page.evaluate(async ({ id, withPresets }) => {
+  const res = await page.evaluate(async ({ id, withPresets, shard, shards }) => {
     const R = window.__R, def = R.def, S = R.S;
     if (!def || def.id !== id) return { error: 'did not mount ' + id + ' (showing ' + (def && def.id) + ', hash ' + location.hash + ', playing ' + R.playing + ')' };
     R.playing = false;
@@ -68,7 +68,7 @@ for (const id of ids) {
       : [it.min, (it.min + it.max) / 2, it.max];
     const found = [], starts = setups.map(su => Object.assign({}, base, su != null ? { setup: su } : {}, hasClock ? { clock: 24 } : {}));
     if (withPresets) (def.presets || []).forEach(pr => starts.push(Object.assign({}, base, pr.params, hasClock ? { clock: 24 } : {})));
-    const swept = new Set();
+    const swept = new Set(); let turn = 0;
     for (const p0 of starts) {
       const su = p0.setup != null ? p0.setup : null;
       Object.keys(S.p).forEach(k => delete S.p[k]); Object.assign(S.p, p0);
@@ -77,7 +77,7 @@ for (const id of ids) {
       const ctx = su + '|' + shown.map(x => x.it.key).join(',');
       for (const { it } of shown) {
         if (swept.has(ctx + '#' + it.key)) continue;
-        swept.add(ctx + '#' + it.key);
+        swept.add(ctx + '#' + it.key); if (turn++ % shards !== shard) continue;
         const vals = valuesOf(it);
         const runs = [];
         for (const v of vals) runs.push(await run(Object.assign({}, p0, { [it.key]: v })));
@@ -92,7 +92,7 @@ for (const id of ids) {
     Object.keys(S.p).forEach(k => delete S.p[k]); Object.assign(S.p, base);
     if (def.setup) def.setup(S);
     return { found };
-  }, { id, withPresets });
+  }, { id, withPresets, shard, shards });
   if (res.error) { console.log('ERROR    ' + res.error); dead++; continue; }
   for (const f of res.found) {
     checked++;

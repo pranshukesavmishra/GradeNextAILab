@@ -1,0 +1,127 @@
+# The pipeline — how every Smart Lab is built or rebuilt (Grades 3–8)
+
+*Written 2026-12-23 on the founder's instruction: build the best procedure first, then follow it —
+efficient, flexible, and the quality of the experiments the best. This file replaces
+`FAST_BUILD_PLAN.md` where they differ. `GL3_GUIDE.md` is how to draw; `memory.md` §2 is still the
+mandate; `docs/insightvis/memory.md` §14 is still the field-by-field lab specification.*
+
+**The gold standard is `g6c-heat-transfer` (`smartlab/sims-g6c-3.js`).** Open it, turn it, read its
+stage functions before you draw anything. Nothing ships that looks or plays worse than that lab.
+
+## 0. What went wrong before, and what this fixes
+
+| Old fault | Now |
+|---|---|
+| Good physics under a poor picture: flat polygons, no light, shadow or glass | Every stage is drawn in **GL3** (real-time 3D, physically based materials) |
+| The builder judged its own work | **An independent critic scores every lab** (§3, stage 6); below the bar it goes back |
+| Labels over apparatus, cards over the thing being taught | `GL3.labels` keeps off instruments, handles, the scale and each other; `frame` fills the stage |
+| Six lanes ran, a usage window ended, nothing was finished | One lab at a time, **committed and pushed as soon as it passes** |
+| Checks were slow, so they were skipped | `ship.mjs` runs its parts side by side: about a minute and a half, live sweep included |
+
+## 1. Route — choose one per lab
+
+- **REBUILD** (the 31 built labs still on the old drawing). The model, its tests, the problems and
+  the curriculum codes are proven: keep them. Replace the whole drawing layer with GL3 stages,
+  add drag handles, and fix what §3 stage 1 finds weak in the experiment itself. A lab whose
+  experiment is dull is redesigned, not repainted.
+- **NEW** (the labs not built yet). All eight stages.
+- **TOUCH** (a fault in a lab that already passed). Fix, `ship.mjs`, critic on the affected set-ups only.
+
+## 2. Archetype — what kind of place is it? (decides the scene, camera and time)
+
+| Archetype | Scene | Typical labs | Watch for |
+|---|---|---|---|
+| **Bench** | `K.lab` + apparatus + instruments | heat, forces, circuits, chemistry, optics | the reading must be on an instrument in the scene |
+| **Particle** | `K.swarm` inside a real vessel, or a magnified inset beside the bench | states of matter, reactions, diffusion | say the magnification; the macroscopic thing stays visible |
+| **Landscape** | `K.terrain` + `K.water` + `K.sky` | weather, erosion, rock cycle, watersheds, tides | true vertical exaggeration stated; the section face shows what is underground |
+| **Space** | `K.space` + `K.planet` + `K.track` | seasons, phases, eclipses, orbits, gravity | sizes and distances cannot both be to scale: say which is not; a second view from the ground |
+| **Living thing** | `K.blob`, `K.lathe`, `K.tube`, `K.cut` in `K.fluid` or on a bench | cells, organs, senses, organisms | anatomy from a real reference, never a cartoon; cutaway rather than X-ray |
+| **Population / data** | the real habitat or sample, with the graph as the second witness | selection, inheritance, ecosystems, resources | individuals must be countable; never a page of charts |
+| **Machine** | the real device, cut open where it matters | engines, generators, collision rigs, designs | parts move by the solved equations, not by a tween |
+
+A lab may use different archetypes in different set-ups.
+
+## 3. The eight stages
+
+**1 · Design sheet** (in `docs/labs/<unit>.md`, 25 lines at most, *before code*). For each set-up:
+the question a student would really ask; what they **do** with their hands (drag, pour, cut, aim);
+what they see change; the wrong idea it catches; the subtopic codes it teaches; the archetype; the
+one picture that would make someone stop and look. If a set-up has no good answer to "what does the
+student do?", replace it. For a REBUILD, first play the old lab (`sheet.sh`) and write what is weak.
+
+**2 · Model.** SI units, real constants, solved every step; three or more published numbers
+reproduced in `app/src/curriculum/ms/g<unit>.test.ts`. A REBUILD does not touch passing tests.
+
+**3 · Assets.** Build each piece of apparatus as a function in `smartlab/a3-<unit>.js`
+(`window.A3.<name> = (K, o) => group`), at its real size in metres. Look for an existing one first:
+`grep -n "A3\.\w* =" smartlab/a3-*.js`. Look at it from four sides (`glshot.mjs … --orbit`).
+Detail that makes it real: bevels, seams, screws, feet, cables, a printed scale, liquid meniscus.
+
+**4 · Experiment.** One `G.scene` per set-up, `frame` and `view` set, every number that matters on
+an instrument or a label, at least one gold-ring handle on the primary variable, controls grouped
+by apparatus. The headline states the *finding with its number*, not the title of the topic.
+
+**5 · Self-check.** `node ship.mjs <id>` → SHIP-CLEAN; look at **every tile** of every sheet; the
+orbit shots; then the type-check, tests and app build (§5). Then ask once, seriously: *what would
+make this extraordinary?* — do that, and check again.
+
+**6 · Independent critic.** The builder never grades its own work. Start a fresh agent with the
+prompt in §4, the lab id and the sheet paths — not your opinion of it. Every line must score
+**9 or 10**. Fix everything it lists, re-ship, send it back (same agent). Three rounds without a
+pass: the design is wrong — return to stage 1.
+
+**7 · Land.** Exact files in one commit (`Grade 7 Unit A, lab 2: … (GL3)`), pushed at once. Update
+the lab's lines in `docs/labs/<unit>.md`: critic scores, bugs found, what is left.
+
+**8 · Integrate.** The lead merges the lanes, runs the whole gate, looks at a contact sheet of
+every lab touched, and only then asks the founder about release.
+
+## 4. The critic's prompt (copy it, fill in the blanks)
+
+> You are the quality critic for a school-science 3D lab used by students of Grade N. Be severe: you
+> are paid to find faults, and "good enough" fails. Lab `<id>`, topics `<codes and names>`. Read the
+> design sheet in `docs/labs/<unit>.md` and the topic's subtopics in `app/src/curriculum/grade<N>.ts`.
+> Open every contact sheet `smartlab/sheet-<id>-*.png`. Also run, from `smartlab/`,
+> `node glshot.mjs <id> --orbit` and one `--p` of your own choosing at an extreme setting, and look.
+> The standard to compare with: `node sheet.sh g6c-heat-transfer`. Score each 1–10 with the evidence:
+> 1. **Realism** — would a scientist recognise every object as the real thing? Light, material, scale, detail.
+> 2. **Composition** — apparatus fills the stage; nothing covered, clipped, floating or empty, wide and at 390 px.
+> 3. **Legibility** — every number and label readable; the headline states the finding.
+> 4. **Agency** — the student does a real experiment: can predict, act, fail, measure. Not a film.
+> 5. **Science** — numbers, units, directions and orders of magnitude right; simplifications stated. Check three by hand.
+> 6. **Teaching** — each claimed subtopic is truly taught; the misconception is confronted; words fit the grade.
+> 7. **Wonder** — would a student call a friend over to look? 9 means yes.
+> Reply: seven scores, then a numbered list of faults, worst first, each with set-up, what is seen, and the fix. No praise.
+
+## 5. The gate (run the independent parts at the same time)
+
+```bash
+cd smartlab && node ship.mjs <labId>
+```
+```bash
+cd app && (npx tsc -b --noEmit & npx vitest run & wait) && npm run build
+```
+
+`tsc` and `vitest` must both be green, then the build. After a change to `gl3.js`, `lab-core.js`,
+`kit-ms.js` or `index.html` also run `node gl3-demo.mjs` and look at the picture.
+
+## 6. Tools
+
+| Command (from `smartlab/`) | What it gives |
+|---|---|
+| `./sheet.sh <id>` | every set-up in one picture, in about 25 s — the working loop |
+| `node glshot.mjs <id> --setup a,b --p '{"key":1}' --t 6 --orbit --w 390` | chosen set-ups, settings, moments, angles, phone width |
+| `node ship.mjs <id> [--no-live]` | problems, controls, every preset, phone; contact sheets |
+| `node pageshot.mjs <id>/<setup> out.png 1440 900` | the whole page |
+| `node gl3-demo.mjs` | every kind of place GL3 can draw |
+
+## 7. Lanes — many chats at once
+
+- One lane = one unit = one branch. It edits only: `smartlab/sims-g<u>-*.js`, `smartlab/art-g<u>*.js`,
+  `smartlab/a3-g<u>.js`, its own block in `smartlab/index.html`, `app/src/curriculum/ms/g<u>.ts` and
+  `.test.ts`, `docs/labs/<u>.md`.
+- **Shared files** (`gl3.js`, `lab-core.js`, `kit-ms.js`, the harness) are the lead's. A lane that
+  needs something puts it in its own `a3-` file and writes the wish in its report.
+- One lab at a time, to the end of stage 7, nearest-to-done first. Pushed work survives anything.
+- At most one critic agent at a time per lane; no other sub-agents. Read with `grep` and ranges.
+- Report at the end: labs passed with critic scores, labs left, engine wishes.

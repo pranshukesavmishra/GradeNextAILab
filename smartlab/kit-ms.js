@@ -56,11 +56,15 @@
     ctx.fillStyle = hg; ctx.fillRect(0, 0, g.w, hb);
     ctx.textAlign = 'left'; ctx.textBaseline = 'top';
     const narrow = g.w < NARROW, mw = g.w - 28;
-    ctx.font = '700 ' + (narrow ? 14 : 17) + 'px "IBM Plex Sans Condensed","IBM Plex Sans",sans-serif';
-    ctx.fillStyle = th.text; ctx.fillText(fitText(ctx, line, mw), 14, 9);
-    ctx.font = '500 ' + (narrow ? 9 : 10) + 'px "IBM Plex Mono",monospace'; ctx.fillStyle = th['text-2'];
+    const shrink = (px, min, face, t) => { do { ctx.font = face.replace('#', px); } while (ctx.measureText(t).width > mw && (px -= 0.5) >= min); };   // smaller before shorter
+    shrink(narrow ? 15 : 18, narrow ? 11.5 : 14, '700 #px "IBM Plex Sans Condensed","IBM Plex Sans",sans-serif', line);
+    ctx.fillStyle = th.text;
+    if (narrow && ctx.measureText(line).width > mw) { ctx.font = '700 13px "IBM Plex Sans Condensed","IBM Plex Sans",sans-serif'; wrapText(ctx, line, 14, 8, mw, 16, 2); ctx.restore(); return; }   // a phone: the whole finding on two lines rather than half of it on one
+    ctx.fillText(fitText(ctx, line, mw), 14, 9);
+    ctx.fillStyle = '#B4C0DC';
+    if (sub1) shrink(narrow ? 11 : 12.5, narrow ? 9.5 : 10.5, '500 #px "IBM Plex Sans",sans-serif', sub1);
     if (sub1) ctx.fillText(fitText(ctx, sub1, mw), 14, 31);
-    if (sub2) { ctx.fillStyle = th['text-3']; ctx.fillText(fitText(ctx, sub2, mw), 14, 44); }
+    if (sub2) { shrink(narrow ? 10.5 : 11.5, 9.5, '500 #px "IBM Plex Sans",sans-serif', sub2); ctx.fillStyle = '#8E9CC0'; ctx.fillText(fitText(ctx, sub2, mw), 14, 44); }
     ctx.restore();
   }
   /* on a wide stage a card sits where the lab puts it; on a phone it folds into a chip under the

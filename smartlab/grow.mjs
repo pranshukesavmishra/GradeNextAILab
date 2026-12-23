@@ -1,7 +1,7 @@
 import { chromium } from 'playwright'; import fs from 'fs';
 const body = fs.readFileSync('index.html','utf8');
 fs.writeFileSync('_preview.html','<!doctype html><html><head><meta charset="utf-8"></head><body>'+body+'</body></html>');
-const b = await chromium.launch({executablePath:'/opt/pw-browsers/chromium-1194/chrome-linux/chrome'});
+const b = await chromium.launch({executablePath:'/opt/pw-browsers/chromium'});
 const p = await b.newPage({viewport:{width:1500,height:1000}});
 p.on('pageerror',e=>console.log('PAGEERROR',e.message));
 await p.goto('file://'+process.cwd()+'/_preview.html'); await p.waitForTimeout(2000);

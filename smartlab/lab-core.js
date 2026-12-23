@@ -765,18 +765,24 @@ window.InsightLab = (function () {
     R.ctlSync = [];
     if (def.presets && def.presets.length) {
       const grp = el('div', 'ctlgroup');
-      grp.appendChild(el('div', 'ctlgroup-name', 'Preset scenarios'));
-      const pr = el('div', 'presets');
+      grp.appendChild(el('div', 'ctlgroup-name', isHS(def) ? 'Preset scenarios' : 'Try this'));
+      const pr = el('div', 'presets'), su = setupOption(def);
       def.presets.forEach(p => {
-        pr.appendChild(miniBtn(p.name, () => {
+        const b = miniBtn(p.name, () => {
           Object.assign(S.p, p.params);
           if (def.setup) def.setup(S);
           buildControls(host); syncUI();
-        }, 'preset'));
+        }, 'preset');
+        pr.appendChild(b);
+        // Grades 3–8: only the ideas that belong to the experiment on the stage
+        if (su && !isHS(def) && p.params && p.params.setup != null) R.ctlSync.push(() => { b.hidden = p.params.setup !== S.p.setup; });
       });
+      if (su && !isHS(def)) R.ctlSync.push(() => { grp.hidden = ![...pr.children].some(b => !b.hidden); });
       grp.appendChild(pr);
       host.appendChild(grp);
     }
+    // Grades 3–8: the experiments of a lab are tabs above the stage, not one more box in the deck
+    const tabs = R.nodes.xtabs; if (tabs) tabs.innerHTML = '';
     (def.controls || []).forEach(group => {
       // a group whose every item is hidden for this mode is left out whole
       if (group.when && !group.when(S)) return;
@@ -785,9 +791,9 @@ window.InsightLab = (function () {
       if (group.group) g.appendChild(el('div', 'ctlgroup-name', group.group));
       group.items.forEach(it => {
         if (it.when && !it.when(S)) return;
-        g.appendChild(buildControl(it, host));
+        (tabs && it.key === 'setup' ? tabs : g).appendChild(buildControl(it, host));
       });
-      host.appendChild(g);
+      if (g.querySelector('.ctl')) host.appendChild(g);
     });
   }
 
@@ -1180,6 +1186,7 @@ window.InsightLab = (function () {
 
     const main = document.getElementById('main');
     main.innerHTML = '';
+    { const rl = document.getElementById('rail'), rb = document.getElementById('railBtn'); if (rl) rl.classList.remove('open'); if (rb) rb.setAttribute('aria-expanded', 'false'); }
 
     /* exposition */
     const expo = el('div', 'expo');
@@ -1187,10 +1194,17 @@ window.InsightLab = (function () {
     et.appendChild(el('span', 'tag', def.chapter));
     (def.exams || []).forEach(x => et.appendChild(el('span', 'tag', x)));
     if (def.weight) et.appendChild(el('span', 'tag', def.weight));
-    expo.appendChild(et);
-    expo.appendChild(el('h1', null, def.name));
-    expo.appendChild(el('div', 'expo-lede', def.lede));
+    const ms = !isHS(def); document.documentElement.setAttribute('data-level', ms ? 'ms' : 'hs');
+    const lede = el('div', 'expo-lede', def.lede);
+    R.nodes.xtabs = null;
+    if (ms) {                      // the name, one line of why, and the experiment: the stage starts near the top of the screen
+      expo.appendChild(el('h1', null, def.name)); expo.appendChild(lede);
+      const more = el('button', 'lede-more', 'More about this lab'); more.setAttribute('aria-expanded', 'false');
+      more.addEventListener('click', () => { const o = expo.classList.toggle('open'); more.textContent = o ? 'Show less' : 'More about this lab'; more.setAttribute('aria-expanded', String(o)); });
+      expo.appendChild(more); expo.appendChild(et);
+    } else { expo.appendChild(et); expo.appendChild(el('h1', null, def.name)); expo.appendChild(lede); }
     main.appendChild(expo);
+    if (ms && setupOption(def)) { const xt = el('div', 'xtabs'); xt.setAttribute('aria-label', 'Experiments in this lab'); main.appendChild(xt); R.nodes.xtabs = xt; }
 
     const con = el('div', 'console');
     const left = el('div', 'col'), right = el('div', 'col col-side');
@@ -1202,7 +1216,11 @@ window.InsightLab = (function () {
     sp.dataset.d3 = def.is3D ? '1' : '0';
     const stageBox = el('div', 'stage');
     sp.appendChild(stageBox);
-    if (def.stageHint) stageBox.appendChild(el('div', 'stage-hint', def.stageHint));
+    if (def.stageHint) {
+      const hint = el('div', 'stage-hint', def.stageHint); stageBox.appendChild(hint);
+      // it has done its job once the student takes hold of the stage
+      stageBox.addEventListener('pointerdown', () => hint.classList.add('done'), { once: true });
+    }
 
     const tp = el('div', 'transport');
     const playBtn = miniBtn('❚❚ Pause', () => {
