@@ -354,6 +354,10 @@ describe("7F-3 The Shake-Table Engineering Studio", () => {
   it("two rounds are compared over the same seconds: a school that is lost at 3.7 s is not set against 18 s of the next", () => {
     const P0 = M.preset({ setup: "rounds", rcd: 3, ...M.OPEN }), R = M.roundOf(M.OPEN, { ...P0, hallB: true }) as unknown as { first: number | null; lostA: number | null; A: Mo; B: Mo; C: Mo; top: number }; expect(R.lostA).not.toBeNull(); near(R.first!, 3.7, 0.1); expect(R.C.joltTop).toBeLessThan(R.B.joltTop); near(R.top, (+R.C.joltTop.toFixed(2) - +R.A.joltTop.toFixed(2)) / +R.A.joltTop.toFixed(2), 1e-9);
   });
+  it("a lost school gets a reason of its own, no percentage and no gain", () => {
+    const S = (o: P): P => { const q: P = { p: M.preset({ setup: "rounds", rcd: 3, ...M.OPEN, ...o }), t: 0 }; def.setup(q); return q; }, Q = M.PREDICT.rounds, a = S({ hallB: true }), b = S({ upB: true });
+    expect(Q.answer(a)).toBe("lost"); expect(Q.why(a)).toMatch(/gave way after 3\.7 s: too little to compare/); expect(Q.why(a)).not.toMatch(/upstairs/); expect(M.gainsOf(M.roundOf(M.OPEN, a.p as P)).gain).toEqual(["lean"]); expect(Q.why(b)).toMatch(/has gained nothing/); expect(M.gainsOf(M.roundOf(M.OPEN, b.p as P)).gain).toEqual([]);
+  });
   it("the rounds open on a task that can be won, and the lab knows where it cannot", () => { const m = (rg: string, rcd: number) => M.mixes(M.preset({ setup: "rounds", rg, rcd })); expect(m("mud", 1)).toMatchObject({ any: true, asBuilt: false }); expect(m("rock", 1).asBuilt).toBe(true); expect(m("rock", 3).any).toBe(false); });
   it("a peg is the student's word: refused while an old swing dies away and for a tower that does not dance", () => {
     const S: P = { p: M.preset({ setup: "beat", tg: 0.6 }), t: 0 }, run = (n: number) => { for (let i = 0; i < n; i++) { def.step(S, 0.02); S.t = (S.t as number) + 0.02; } }; def.setup(S); run(600); M.dropPeg(S, 0); expect(S.pegs).toEqual([]);
