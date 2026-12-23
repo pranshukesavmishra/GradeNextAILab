@@ -556,7 +556,7 @@ function popAnswer(p) { const c = popCrash(popSquare(p)), a = POP.hares[popSquar
     }
     if (p.setup === 'symbiosis') {
       const r = symRead(S.M, symP(p)), done = S.M.t >= 10 - 1e-6, d = r.tapeLeft - r.tapeRight, nm = GUEST.find(q => q.k === p.guest).name, v = Object.assign(r, { done, off: clamp(S.M.t / .5, 0, 1), tone: [symGrowth(symP(p), false), symGrowth(symP(p), true)].map(q => clamp(1 - (1 - q) * clamp(S.M.t / 5, 0, 1), .4, 1)) });
-      v.head = S.M.t < .01 ? 'Twin pines, each ' + f1(r.tapeLeft) + ' cm round, each with ' + nm : (done ? 'Ten years on' : 'Year ' + f0(S.M.t)) + ': without ' + nm + ' ' + f0(r.tapeLeft) + ' cm round, with it ' + f0(r.tapeRight) + ' cm' + (done ? Math.abs(d) < 1 ? '. No difference' : '. ' + f0(Math.abs(d)) + ' cm ' + (d > 0 ? 'more' : 'less') : '');
+      v.head = S.M.t < .01 ? 'Twin pines, each ' + f1(r.tapeLeft) + ' cm round, each with ' + nm : (done ? 'Ten years on' : 'Year ' + f0(S.M.t)) + ': without ' + nm + ' ' + f1(r.tapeLeft) + ' cm round, with it ' + f1(r.tapeRight) + ' cm' + (done ? Math.abs(d) < .05 ? '. No difference' : Math.abs(d) < 1 ? '. Too close to tell' : '. ' + f1(Math.abs(d)) + ' cm ' + (d > 0 ? 'more' : 'less') : '');
       v.sub = 'guests drawn large · young pines of the Sierra Nevada, California · poor, dry soil · growth from measured pines, averaged'; return v;
     }
     if (p.setup === 'pattern') {
@@ -570,7 +570,7 @@ function popAnswer(p) { const c = popCrash(popSquare(p)), a = POP.hares[popSquar
       v.sub = 'saguaro and paloverde, Arizona · person for size · heights measured in Saguaro National Park' + (r.t >= 100 ? ' · the rate of branch loss is an estimate' : ''); return v;
     }
     const r = popRead(S.M, popP(p)), y = Math.floor(r.year + 1e-6), u = r.year - y, v = Object.assign(r, { t: S.M.t, done: S.M.t >= +p.yto - 1e-6 }); v.sq = {}; [1, 2, 3, 4].forEach(k => { v.sq[k] = r[p['a' + k]]; }); v.season = u < .12 || u > .92 ? 'spring' : u < .42 ? 'summer' : u < .58 ? 'autumn' : 'winter';
-    v.head = S.M.t < POP.from + .01 ? 'Spring 1987. Four squares of forest. Every hare is drawn' : v.done && !squaresOf(p, 'none').length ? 'Spring ' + p.yto + '. Compared with what? You left no square alone' : v.done ? 'Spring ' + p.yto + ': ' + v.sq[p.mine] + ' hares in your square. Was it the lynx?' : v.season[0].toUpperCase() + v.season.slice(1) + ' ' + (v.season === 'spring' && u > .9 ? y + 1 : y) + ': ' + v.sq[p.mine] + (v.sq[p.mine] === 1 ? ' hare' : ' hares') + ' in your square, ' + r.lynx + ' lynx in the valley';
+    v.head = S.M.t < POP.from + .01 ? 'Spring 1987. Four squares of forest. Every hare is drawn' : v.done && !squaresOf(p, 'none').length ? 'Spring ' + p.yto + '. Compared with what? You left no square alone' : v.done ? 'Spring ' + p.yto + ': ' + v.sq[p.mine] + ' hares in your square' + (+p.yto > 1993 ? ', after ' + POP.hares[p['a' + p.mine]][6] + ' in 1993' : '') + '. Was it the lynx?' : v.season[0].toUpperCase() + v.season.slice(1) + ' ' + (v.season === 'spring' && u > .9 ? y + 1 : y) + ': ' + v.sq[p.mine] + (v.sq[p.mine] === 1 ? ' hare' : ' hares') + ' in your square, ' + r.lynx + ' lynx in the valley';
     v.sub = 'animals drawn large · Kluane, Yukon · real spring counts, read from a graph · squares treated alike show one count twice'; return v;
   }
   function onDrag(S, e) {

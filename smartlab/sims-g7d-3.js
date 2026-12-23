@@ -644,10 +644,10 @@ function togAnswer(p, months) { const r = togAfter(p, months == null ? 16 : mont
     if (p.setup === 'decomposers') { const d = Math.min(p.months - S.ts, dt * p.months / 12); if (d > 0) { S.D.forEach((s, b) => decStep(s, decP(p, b), d)); S.ts += d; } }
     if (p.setup === 'carbon') { const d = Math.min(p.years - S.ts, dt * p.years / 22); if (d > 0) { carStep(S.K, carP(p), d); S.ts += d; S.rows.push([S.ts, carGround(S.K)]); if (S.rows.length > 900) S.rows.splice(1, 1); } }
     if (p.setup === 'nitrogen') { const d = Math.min(p.nyears - S.ts, dt * p.nyears / 14); if (d > 0) { ['L', 'R'].forEach(k => nitStep(S.N[k], nitP(p, k), d)); S.ts += d; } }
-    if (p.setup === 'together') { if (!p.cooling) S.hot = Math.min(1, S.hot + dt / 12); if (p.cooling || S.hot >= 1) { const d = Math.min(24 - S.ts, dt * .95); if (d > 0 && !S.B.stop) { togStep(S.B, togP(p), d); S.ts = S.B.stop ? S.B.t : S.ts + d; if (S.ts - S.rows[S.rows.length - 1].t > .2) S.rows.push(togRead(S.B, togP(p))); } } }
+    if (p.setup === 'together') { if (!p.cooling) S.hot = Math.min(1, S.hot + dt / 12); if (p.cooling || S.hot >= 1) { const d = Math.min((S.ts < 16 - 1e-9 ? 16 : 24) - S.ts, dt * .95); if (d > 0 && !S.B.stop) { togStep(S.B, togP(p), d); S.ts = S.B.stop ? S.B.t : S.ts + d; if (S.ts - S.rows[S.rows.length - 1].t > .2) S.rows.push(togRead(S.B, togP(p))); } } }
     S.v = view(S);
   }
-  const lenM = g => Math.abs(g) < .095 ? f0(Math.abs(g) * 100) + ' cm' : f1(Math.abs(g)) + ' m', feet = g => { if (Math.abs(g) < .1524) { const i = f0(Math.abs(g) / .0254); return i + (i === '1' ? ' inch' : ' inches'); } const n = f0(Math.abs(g) / .3048); return n + (n === '1' ? ' foot' : ' feet'); };
+  const lenM = g => Math.abs(g) < .995 ? f0(Math.abs(g) * 100) + ' cm' : f1(Math.abs(g)) + ' m', feet = g => { if (Math.abs(g) < .60) { const i = f0(Math.abs(g) / .0254); return i + (i === '1' ? ' inch' : ' inches'); } const n = f0(Math.abs(g) / .3048); return n + (n === '1' ? ' foot' : ' feet'); };
   function view(S) {
     const p = S.p;
     if (p.setup === 'cycling') {
