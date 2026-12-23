@@ -1163,6 +1163,17 @@ describe("6A-4 One Event, Four Spheres — the models", () => {
     expect([...seen].sort()).toEqual(["mine", "same"]);
   });
 
+  it("asks what the creek will carry, and answers from the two tanks for every line, day and storm", { timeout: 60000 }, () => {
+    const lab = defs.find((d) => d.id === "g6a-one-event")! as unknown as { predict: Record<string, { answer: (S: unknown) => string; why: (S: unknown) => string; ask: (S: unknown) => string; done: (S: unknown) => boolean }>; setup: (S: unknown) => void; step: (S: unknown, dt: number) => void };
+    const X = engine.InsightLab.models["g6a-one-event"] as unknown as { wfVerdict: (p: object) => { pools: number; pools0: number; share: number; ha: number; none: number }; DAYS: Record<string, object> }, seen = new Set<string>(), P = lab.predict.wildfire;
+    for (const day of ["mild", "hot", "black"]) for (const line of [-3, -1.5, 0, 2, 3]) for (const storm of [10, 50, 150]) {
+      const S = { p: { ...M.BASE(), ...X.DAYS[day], day, setup: "wildfire", line, storm }, t: 0 }, tag = [day, line, storm].join(); lab.setup(S); expect(P.done(S)).toBe(false); let t = 0; for (; t < 40 && !P.done(S); t += 0.05) lab.step(S, 0.05);
+      const v = X.wfVerdict(S.p), a = P.answer(S), w = P.why(S), k = v.pools / v.pools0; seen.add(a); expect(t, tag).toBeLessThan(20); expect(w + P.ask(S), tag).not.toMatch(/NaN|undefined|null|Infinity/); expect(v.ha, tag).toBeLessThanOrEqual(v.none);
+      expect(a, tag).toBe(storm === 10 ? "same" : k <= 1.1 ? "same" : k <= 20 ? "more" : "many"); if (storm === 10) expect(w, tag).toMatch(/soak up all/);
+    }
+    expect([...seen].sort()).toEqual(["many", "more", "same"]);
+  });
+
   it("puts Fresno's yearly evaporation demand near the CIMIS figure, and sinks the land for good when a drought is pumped through", () => {
     let e0 = 0; for (let m = 0; m < 12; m++) e0 += M.et0Month(m, 0);
     expect(e0).toBeGreaterThan(1350);
