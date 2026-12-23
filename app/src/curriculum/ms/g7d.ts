@@ -6,10 +6,10 @@ export const LABS_7D: MsLab[] = [
     id: "g7d-populations", grade: 7, unit: "D", topics: ["D1"], subject: "biology",
     name: "Populations and Limits",
     setups: [
-      { value: "limits", label: "Half a lake turned green", teaches: ["D1.1"] },
+      { value: "limits", label: "One lake, cut in two", teaches: ["D1.1"] },
       { value: "capacity", label: "Start with 2, start with 200", teaches: ["D1.2"] },
       { value: "data", label: "Forty years of elk", teaches: ["D1.3"] },
-      { value: "scarcity", label: "The island that was eaten", teaches: ["D1.4"] },
+      { value: "scarcity", label: "Reindeer on an island", teaches: ["D1.4"] },
       { value: "competition", label: "Two kinds, one food", teaches: ["D1.5"] },
     ],
   },
@@ -33,6 +33,17 @@ export const LABS_7D: MsLab[] = [
       { value: "carbon", label: "Where did the ground go?", teaches: ["D3.3"] },
       { value: "nitrogen", label: "Can a tree eat a fish?", teaches: ["D3.4"] },
       { value: "together", label: "Eight people, one sealed world", teaches: ["D3.5"] },
+    ],
+  },
+  {
+    id: "g7d-interactions", grade: 7, unit: "D", topics: ["D4"], subject: "biology",
+    name: "Interactions Among Organisms",
+    setups: [
+      { value: "compete", label: "The crowded rock", teaches: ["D4.1"] },
+      { value: "symbiosis", label: "Three guests on a pine", teaches: ["D4.2"] },
+      { value: "pattern", label: "A thorn tree and a coral", teaches: ["D4.3"] },
+      { value: "shift", label: "The tree that sheltered a cactus", teaches: ["D4.4"] },
+      { value: "populations", label: "Is it the lynx?", teaches: ["D4.5"] },
     ],
   },
 ];

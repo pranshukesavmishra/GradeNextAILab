@@ -205,3 +205,52 @@ describe("7D-3 Decomposers and Nutrient Cycles — the models", () => {
     sets.forEach((o) => { const S = { p: p(o) }, q = M.PREDICT[S.p.setup], ids = val(q.options, S).map((x: Any) => x.v); expect(ids).toContain(q.answer(S)); expect(val(q.ask, S)).not.toMatch(/undefined|NaN|null/); expect(q.why(S)).not.toMatch(/undefined|NaN|null/); });
   });
 });
+
+describe("7D-4 Interactions Among Organisms — the models", () => {
+  const M = engine.InsightLab.models["g7d-interactions"] as Any;
+  const p = (o: Any) => M.preset(o);
+
+  it("Connell 1961: a quarter of the little barnacles die alone, about four in five beside the big ones, and roofs let the big ones win higher up", () => {
+    const alone = M.cmpAfter({ height: 0.8, scraped: true }), beside = M.cmpAfter({ height: 0.8 });
+    expect(1 - alone.littleShare).toBeCloseTo(0.25, 1);
+    expect(1 - beside.littleShare).toBeCloseTo(0.79, 1);
+    expect(M.cmpAnswer({ height: 2.7 })).toBe("alive");
+    expect(M.cmpAnswer({ height: 2.7, shade: true })).toBe("crowded");
+    const d = beside.died;
+    expect(beside.littles + d.over + d.lifted + d.crushed + d.other).toBe(40); // every one is accounted for
+  });
+  it("three guests on a pine: no change, a thief that needs a heavy load to show, and a partner", () => {
+    expect(M.symAnswer({ guest: "lichen" })).toBe("same");
+    expect(M.symAnswer({ guest: "mistletoe", load: 2 })).toBe("same");
+    expect(M.symAnswer({ guest: "mistletoe", load: 6 })).toBe("bigger");
+    expect(M.symAnswer({ guest: "fungus" })).toBe("smaller");
+  });
+  it("McKeon and Moore 2014: 8 of 45 corals with crabs attacked, 29 without; no enemy, no attack", () => {
+    expect(M.patCount({ side: "coral", guards: 1, enemy: true }).hit).toBe(8);
+    expect(M.patCount({ side: "coral", guards: 0, enemy: true }).hit).toBe(29);
+    expect(M.patCount({ side: "tree", guards: 0, enemy: false }).hit).toBe(0);
+    [0, 0.2, 0.4, 0.6, 0.8, 1].forEach((g) => { const r = M.patRead({ t: 1 }, { side: "coral", guards: g, enemy: true }); expect(r.hosts).toHaveLength(45); expect(r.hit).toBe(M.patCount({ side: "coral", guards: g, enemy: true }).hit); });
+  });
+  it("the saguaro needs shade while it is small and harms the tree when it is big", () => {
+    const u = { where: "under", cut: "none", rain: "usual" };
+    expect(M.shiAfter({ where: "open", cut: "none", rain: "usual" }, 1).cactusUp).toBe(false); // Turner 1966: none of 1,200 lived a year
+    expect(M.shiAfter(u, 100).cactus).toBeCloseTo(9.4, 1);
+    expect(M.shiAnswer(u)).toBe("worse");
+    expect(M.shiAnswer({ where: "open", cut: "none", rain: "usual" })).toBe("same");
+    expect(M.shiAfter({ where: "under", cut: "tree", cutYear: 5, rain: "usual" }, 100).cactusUp).toBe(false);
+    expect(M.shiAfter({ where: "under", cut: "tree", cutYear: 60, rain: "usual" }, 100).cactusUp).toBe(true);
+  });
+  it("Kluane: the hares crash in every square, with or without fence and food", () => {
+    [[false, false], [true, false], [false, true], [true, true]].forEach(([fence, food]) => expect(M.popAnswer({ fence, food })).toBe("crash"));
+    expect(M.popCrash("none").times).toBeCloseTo(19, 0);
+  });
+  it("every prediction has its answer among the options, at the ends of the controls", () => {
+    const val = (f: Any, S: Any) => (typeof f === "function" ? f(S) : f), sets: Any[] = [];
+    [0, 1.5, 2.7, 3].forEach((height) => [true, false].forEach((scraped) => [true, false].forEach((shade) => [true, false].forEach((snails) => sets.push({ height, scraped, shade, snails })))));
+    ["lichen", "mistletoe", "fungus"].forEach((guest) => [0, 3, 6].forEach((load) => sets.push({ setup: "symbiosis", guest, load })));
+    ["tree", "coral"].forEach((side) => [0, 0.4, 1].forEach((guards) => [true, false].forEach((enemy) => sets.push({ setup: "pattern", side, guards, enemy }))));
+    ["open", "under"].forEach((where) => ["none", "tree", "cactus"].forEach((cut) => [0, 60, 120].forEach((cutYear) => ["dry", "usual", "wet"].forEach((rainy) => sets.push({ setup: "shift", where, cut, cutYear, rainy })))));
+    [true, false].forEach((fence) => [true, false].forEach((food) => sets.push({ setup: "populations", fence, food })));
+    sets.forEach((o) => { const S = { p: p(o) }, q = M.PREDICT[S.p.setup], ids = val(q.options, S).map((x: Any) => x.v); expect(ids).toContain(q.answer(S)); expect(val(q.ask, S)).not.toMatch(/undefined|NaN|null/); expect(q.why(S)).not.toMatch(/undefined|NaN|null/); });
+  });
+});
