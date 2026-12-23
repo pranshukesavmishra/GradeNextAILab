@@ -37,6 +37,16 @@ describe("6F-1 Earth's Energy Balance — the models", () => {
     }
   });
 
+  it("says of an eruption what its curve does: coldest after about two years, nearly gone within twenty", () => {
+    const K = M.kickRun({ kick: "volcano", aod: 0.15, tsi: 1, gtc: 1000, rate: 10, years: 100, orb: 1, slow: false, ecs: 3 });
+    expect(K.peakT).toBeGreaterThan(1);
+    expect(K.peakT).toBeLessThan(3);
+    const left = (t: number) => M.kickAt(K, t)[1] / K.peak;
+    expect(left(4)).toBeGreaterThan(0.5);
+    expect(left(10)).toBeLessThan(0.3);
+    expect(left(20)).toBeLessThan(0.06);
+  });
+
   it("warms 1.1–1.2 K for doubled CO₂ without feedbacks (3.71 ÷ 3.22) and within AR6's likely 2.5–4 K with them", () => {
     const base = { transport: true, ice: true, wv: true, clouds: true, sun: 100, co2: 280 };
     expect(M.ecsOf({ ...base, ice: false, wv: false, clouds: false })).toBeCloseTo(3.708 / 3.22, 2);
