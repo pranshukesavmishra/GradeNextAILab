@@ -481,7 +481,7 @@
     if (first ? p.setup !== BASE.setup : (!p.pre && S._lastSetup !== p.setup)) Object.assign(p, SETUP_DEFAULTS[p.setup] || {});
     if (p._su && p._su !== p.setup && !p.pre) Object.assign(p, ENTER[p.setup]); p._su = p.setup; p.pre = 0; S._lastSetup = p.setup;
     S.t = 0; S.ts = 0; S.hist = []; S._lastRec = -1; S.anim = 0;
-    if (p.setup === 'budget') { S.B = { T: BUD.T0, t: 0 }; S.bk = ''; S.pk = 0; S.Teq = budgetEq(budgetOpts(p)); record(S, true); }
+    if (p.setup === 'budget') { S.B = { T: BUD.T0, t: 0 }; S.bk = ''; S.pk = 0; S.Tch = BUD.T0; S.Teq = budgetEq(budgetOpts(p)); record(S, true); }
     if (p.setup === 'tyndall') { S.tube = thermopile(tubeOpts(p)); S.needle = 0; }
     if (p.setup === 'jars') { S.JA = jarStart(); S.JB = jarStart(); record(S, true); }
     if (p.setup === 'feedback') {
@@ -505,7 +505,7 @@
   function step(S, dt) {
     const p = S.p, pace = +p.pace || 1;
     S.t += dt; S.anim += dt; S.ta = S.anim;
-    if (p.setup === 'budget') { if (S.B.t < 60) { const bk = JSON.stringify(budgetOpts(p)), n0 = fluxes(budgetOpts(p), S.B.T).N; if (S.bk !== bk || Math.abs(n0) > Math.abs(S.pk)) { S.bk = bk; S.pk = n0; } budgetStep(S.B, budgetOpts(p), Math.min(dt * (S.B.t < 1.2 && Math.abs(S.Teq - S.B.T) > .3 ? Math.min(pace, .35) : pace), 0.5)); record(S);      /* the first year runs slowly: the gap is widest then */ } }
+    if (p.setup === 'budget') { if (S.B.t < 60) { const bk = JSON.stringify(budgetOpts(p)), n0 = fluxes(budgetOpts(p), S.B.T).N; if (S.bk !== bk) S.Tch = S.B.T; if (S.bk !== bk || Math.abs(n0) > Math.abs(S.pk)) { S.bk = bk; S.pk = n0; }      /* Tch: the temperature when a setting last changed */ budgetStep(S.B, budgetOpts(p), Math.min(dt * (S.B.t < 1.2 && Math.abs(S.Teq - S.B.T) > .3 ? Math.min(pace, .35) : pace), 0.5)); record(S);      /* the first year runs slowly: the gap is widest then */ } }
     else if (p.setup === 'tyndall') { const want = S.tube.deflect; S.needle += (want - S.needle) * (1 - Math.exp(-dt / 0.6)); S.ts += dt; }
     else if (p.setup === 'jars') { if (S.JA.t < 3600) { const h = Math.min(dt * pace, 60); jarStep(S.JA, jarOpts(p), sideA(p), h); jarStep(S.JB, jarOpts(p), sideB(p), h); record(S); } }
     else if (p.setup === 'feedback') { if (S.year < 200) { const h = Math.min(dt * pace, 2); ebmStep(S.Tlat, fbOpts(p), S.base, h); S.year += h; record(S); } }
@@ -988,7 +988,7 @@
      REGISTRATION
      ============================================================ */
   const PLAIN = {
-    budget: S => { const T = S.B ? S.B.T : BUD.T0, N = fluxes(budgetOpts(S.p), T).N, d = T - BUD.T0, none = S.p.air === 'none'; return 'The Earth is in balance when as much heat leaves as sunlight is kept. ' + (Math.abs(N) < .25
+    budget: S => { const T = S.B ? S.B.T : BUD.T0, N = fluxes(budgetOpts(S.p), T).N, d = T - (S.Tch || BUD.T0), none = S.p.air === 'none'; return 'The Earth is in balance when as much heat leaves as sunlight is kept. ' + (Math.abs(N) < .25
       ? Math.abs(d) < .3 ? 'Air, water, ice, land and living things all take part: each sends back, holds or moves some of the energy.' : d > 0 ? 'Here more was kept than left, so the surface warmed until the two matched again.' : (none ? 'With no heat-trapping gases the heat escaped at once' : 'Here more left than was kept') + ', so the surface cooled until the two matched again.'
       : N > 0 ? 'Here more is kept than leaves, so the surface warms until the two match.' : (none ? 'With no heat-trapping gases the heat escapes at once' : 'Here more leaves than is kept') + ', so the surface cools until the two match.'); },
     tyndall: 'Some gases let heat rays straight through, and some catch them. Nitrogen and oxygen let them through. CO₂, water vapour and methane catch some, and pass part of the heat back down.',
@@ -1183,7 +1183,7 @@
       { title: 'Which gases?', ask: 'The air is 78 % nitrogen and 21 % oxygen. Do they stop heat rays?', reveal: '<b>No.</b> Tyndall found them as clear as an empty tube. Now put CO₂ in. Gases with three or more atoms in each molecule do the work.', params: preset({ setup: 'tyndall', gas: 'N2', lp: 1.476 }) },
       { title: 'What the jar shows', ask: 'Two closed jars, one of air and one of CO₂, under a lamp. After an hour the CO₂ jar is about 1 °C warmer. Does that prove how the greenhouse effect works?', reveal: '<b>Not on its own.</b> Now take the lid off one jar: that matters far more than the gas. Most of a jar’s warming comes from stopping warm air from rising away.', params: preset({ setup: 'jars' }) },
       { title: 'A feedback', ask: 'Ice sends sunlight back. If the planet warms and ice melts, what happens next?', reveal: '<b>The darker sea and land soak up more sunlight, and the planet warms more: a feedback.</b> Water vapour does the same. Now switch all three off: doubled CO₂ then warms it by only 1.15 °C, not nearly 3.', params: preset({ setup: 'feedback', fco2: 560 }) },
-      { title: 'A tipping point', ask: 'This planet froze over when the Sun was dimmed. The Sun is now back up to 92 %. Will the planet thaw?', reveal: '<b>No.</b> The white planet sends so much light back that it stays frozen until the Sun is at about 95 %. Now start it from “today” at the same 92 %: a mild climate. The history decides.', params: preset({ setup: 'feedback', start: 'snowball', sun: 92, pace: 10 }) },
+      { title: 'A tipping point', ask: 'This planet froze over when the Sun was dimmed. The Sun is now back up to 92 %. Will the planet thaw?', reveal: '<b>No.</b> The white planet sends so much light back that it stays frozen until the Sun is at about 95 %. Now start it from “today” at the same 92 %: cold, but with open sea and land around the equator. The history decides.', params: preset({ setup: 'feedback', start: 'snowball', sun: 92, pace: 10 }) },
       { title: 'Is it the Sun?', ask: 'Every human cause is switched off. Will the Sun and volcanoes alone explain the warming since 1950?', reveal: '<b>No.</b> The model stays near zero while the thermometers rise by about a degree. The Sun’s output has been flat or slightly falling since the 1980s.', params: preset({ setup: 'causes', fossil: false, cement: false, farming: false, clearing: false, haze: false, other: false }) },
       { title: 'How long it lasts', ask: 'People release a thousand billion tonnes of carbon at once. After a thousand years, will the warming be gone?', reveal: '<b>No. More than half of it is still there.</b> Now choose the volcano: its veil falls out in about two years, and the sea warms back within about twenty. CO₂ stays: a fifth of it for thousands of years.', params: preset({ setup: 'timescales', kick: 'pulse', gtc: 1000 }) }
     ],
