@@ -159,7 +159,7 @@
   }
   const firstLast = k => { let lo = null, hi = null; BEDS.forEach(b => { if (b.f[k]) { hi = hi == null ? b.a[0] : Math.max(hi, b.a[0]); lo = lo == null ? b.a[1] : Math.min(lo, b.a[1]); } }); return [hi, lo]; };
 
-  const CL = { w: .52, d: .26, H: 1.05, tray: .085 };
+  const CL = { w: 1.20, d: .34, H: .72, tray: .075, step: .012 };   // a wide face that steps back as it climbs: the staircase it really is
   function drawOrder(S, g) {
     const p = S.p, K0 = kit(), G = window.GL3, A = window.A3_8F, nar = S._nar = g.w < K0.NARROW, i = clamp(Math.round(p.layer), 0, BEDS.length - 1);
     const tT = BEDS.reduce((a2, b) => a2 + Math.pow(b.t, .45), 0), hOf = b => Math.pow(b.t, .45) / tT * CL.H;
@@ -167,30 +167,41 @@
     const sc = G.scene(S, 'cliff' + nar, K => {
       const T = K.T; K.sky({ elevation: 28, azimuth: 140, clouds: .2 });
       K.terrain(6, 5, 60, 50, (u, v) => .02 * Math.sin(u * 9) + .04 * Math.max(0, v - .7), () => '#8C7F66', { at: [0, 1.6, -.004], skirt: -.4 });
-      BEDS.forEach((b, k) => { const h = hOf(b), z = zOf(k), inset = k * .0035, tex = K.tex.stone();
-        K.box([CL.w - inset, CL.d, h], 'matt', { at: [0, 0, z + h / 2], m: { color: ROCKC[k % ROCKC.length], roughness: .97, map: tex, bumpMap: tex, bumpScale: 2.2 }, bevel: Math.min(.004, h * .25) });
-        K.box([CL.w - inset + .004, .012, Math.max(.002, h * .10)], 'matt', { at: [0, -CL.d / 2 - .004, z + h], m: { color: '#9A907C', roughness: 1 }, bevel: 0 }); });
+      /* the face is eaten back: a hard bed stands out, a soft one is cut in, and every bed is notched where it has weathered */
+      BEDS.forEach((b, k) => { const h = hOf(b), z = zOf(k), hard = (k * 7 % 5) / 5, back = k * CL.step, tex = K.tex.stone();
+        const n = 3, step = h / n; for (let j = 0; j < n; j++) { const jag = .004 * (1 - hard) + .006 * (hsh(k, j, 9) - .5);
+          K.box([CL.w, CL.d, step * 1.03], 'matt', { at: [0, back + jag, z + (j + .5) * step], m: { color: ROCKC[k % ROCKC.length], roughness: .97, map: tex, bumpMap: tex, bumpScale: 2.2 }, bevel: .0012 }); }
+        K.box([CL.w + .004, CL.step * 1.2, Math.max(.0025, h * .06)], 'matt', { at: [0, back - CL.d / 2 + CL.step * .6, z + h], m: { color: '#A99C84', roughness: 1 }, bevel: 0 }); });
+      // scree below the face, and two distant mesas for a horizon
+      const scree = K.swarm(200, new T.DodecahedronGeometry(.009, 0), 'matt', { m: { color: '#9C8E76', roughness: 1 } });
+      for (let i2 = 0; i2 < 200; i2++) { const u = hsh(i2, 1, 7), v = hsh(i2, 2, 7), x = (u - .5) * CL.w * 1.04, y = -CL.d / 2 - .01 - v * .12, sc2 = .3 + .8 * hsh(i2, 3, 7); scree.at(i2, x, y, .003 + .016 * (1 - v) * hsh(i2, 4, 7), sc2); } scree.done(200);
+      
       // the trays: one ledge for every layer, on the right, oldest at the bottom
-      const trays = BEDS.map((b, k) => { const z = zOf(k) + hOf(b) / 2, gq = K.group({ at: [CL.w / 2 + .085, -.03, z] });
-        K.box([CL.tray, .058, .004], 'wood', { in: gq, at: [0, 0, 0], m: { color: '#6E5538' }, bevel: .001 });
-        [[-1, 0], [1, 0], [0, -1], [0, 1]].forEach(([a2, b2]) => K.box([a2 ? .003 : CL.tray, b2 ? .003 : .058, .008], 'wood', { in: gq, at: [a2 * CL.tray / 2, b2 * .029, .005], m: { color: '#7A5F3F' }, bevel: .0008 }));
+      /* the trays stand on a rack beside the cliff, tilted toward the student so the finds show */
+      /* the trays stand on a bench in front of the cliff, in the order the rock holds them: oldest at the left */
+      const BY = -CL.d / 2 - .30, TW = CL.w * 1.02 / 18;
+      K.box([CL.w * 1.06, .16, .018], 'wood', { at: [0, BY, -.009], m: { color: '#6B5235' }, bevel: .003 });
+      const trays = BEDS.map((b, k) => { const gq = K.group({ at: [-CL.w * .51 + (k + .5) * TW, BY, .004], rot: [-.14, 0, 0] });
+        K.box([TW * .88, .095, .0035], 'wood', { in: gq, at: [0, 0, 0], m: { color: '#C9B48E' }, bevel: .001 });
+        [[-1, 0], [1, 0], [0, -1], [0, 1]].forEach(([a2, b2]) => K.box([a2 ? .0030 : TW * .88, b2 ? .0030 : .095, .008], 'wood', { in: gq, at: [a2 * TW * .44, b2 * .0475, .005], m: { color: '#8A6B46' }, bevel: .0008 }));
+        const lb = K.screen(TW * .86, .018, { in: gq, at: [0, -.0565, .0012], px: 384, lit: false, clear: true }); lb.paint('t', (x, W, H) => { x.fillStyle = '#20262E'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = '700 ' + H * .50 + 'px ' + A.SANS; x.fillText(b.a[0] + '–' + b.a[1], W / 2, H * .30); x.font = '600 ' + H * .38 + 'px ' + A.SANS; x.fillText('million years', W / 2, H * .74); });
         return gq; });
       const finds = [], cap = 26;
-      Object.keys(KIND).forEach(k => { finds.push({ k, sw: K.swarm(cap, k === 'trilo' ? new T.SphereGeometry(.004, 10, 7) : new T.SphereGeometry(.0035, 10, 7), 'matt', { m: { color: KIND[k].c, roughness: .9 } }) }); });
-      const ham = A.hammer(K, { at: [-CL.w / 2 - .05, -.10, .04], rot: [1.2, 0, .5], len: .22 });
+      Object.keys(KIND).forEach(k => { finds.push({ k, sw: K.swarm(cap, new T.SphereGeometry(.0075, 12, 8), 'matt', { m: { color: KIND[k].c, roughness: .9 } }) }); });
+      const ham = A.hammer(K, { at: [-CL.w * .30, -.10, .04], rot: [1.15, 0, .4], len: .20 });
       return s => {
         const p = s.p, i2 = clamp(Math.round(p.layer), 0, BEDS.length - 1), done = sm(1, 9, s.ta), R = dig(i2, p.hours * done, p.sieve, p.hunt);
-        ham.position.set(-CL.w / 2 - .05 + .012 * Math.sin(s.ta * 7) * (done < 1 ? 1 : 0), -.10, zOf(i2) + hOf(BEDS[i2]) / 2 + .02);
+        ham.position.set(-CL.w * .28 + .012 * Math.sin(s.ta * 7) * (done < 1 ? 1 : 0), i2 * CL.step - CL.d / 2 - .004, zOf(i2) + hOf(BEDS[i2]) + .012);
         const seen2 = {}; finds.forEach(q => { let n = 0; BEDS.forEach((b, k) => { const got = k === i2 ? (R.out[q.k] || 0) : (s.dug[k] && s.dug[k][q.k]) || 0, m = Math.min(8, got);
-            for (let j = 0; j < m && n < 26; j++) { const t2 = trays[k]; n++; q.sw.at(n - 1, t2.position.x + ((j % 4) - 1.5) * .018 + (hsh(k, j, 5) - .5) * .004, t2.position.y + (Math.floor(j / 4) - .5) * .022, t2.position.z + .006, k === i2 ? 1 : .9); } }); q.sw.done(n); });
+            for (let j = 0; j < m && n < 26; j++) { const t2 = trays[k], dx = ((j % 3) - 1) * (TW * .26) + (hsh(k, j, 5) - .5) * .004, dy = (Math.floor(j / 3) - 1.1) * .021; n++; q.sw.at(n - 1, t2.position.x + dx, t2.position.y + dy * Math.cos(.14) + .002, t2.position.z + dy * Math.sin(.14) + .005, k === i2 ? [1.5, 1.5, .75] : [1.1, 1.1, .55]); } }); q.sw.done(n); });
         if (done >= 1) s.dug[i2] = R.out;
       };
-    }, { radius: 1.1, focus: [.05, 0, CL.H * .45], light: [-.5, -.8, .9], frame: [[-CL.w / 2 - .09, -.14, 0], [CL.w / 2 + .17, .14, CL.H]], view: { theta: -1.54, phi: .14 } });
+    }, { radius: 1.1, focus: [0, -.22, CL.H * .34], light: [-.5, -.8, .9], frame: [[-CL.w / 2 - .04, -CL.d / 2 - .40, 0], [CL.w / 2 + .04, 18 * CL.step - CL.d / 2 + .06, CL.H + .05]], view: { theta: -1.50, phi: .30 } });
     G.draw(g, S, sc, { bg: '#20262E' });
     const b = BEDS[i], R = dig(i, p.hours, p.sieve, p.hunt), kinds = Object.keys(R.out);
-    const L2 = [{ at: [0, -CL.d / 2, zOf(i) + hOf(b) / 2], text: b.n, sub: b.a[0] + '–' + b.a[1] + ' million years ago', side: 'l' }];
-    if (!nar) L2.push({ at: [CL.w / 2 + .085, -.03, zOf(i) + hOf(b) / 2 + .02], text: 'this layer’s tray', side: 'r', tells: true });
-    G.labels(g, S, L2); G.handle(g, S, [-CL.w / 2 - .012, -CL.d / 2, zOf(i) + hOf(b) / 2], 'layer');
+    const L2 = [{ at: [-CL.w * .40, i * CL.step - CL.d / 2, zOf(i) + hOf(b) * .5], text: b.n, sub: b.a[0] + '–' + b.a[1] + ' million years ago', side: 'l' }];
+    if (!nar) L2.push({ at: [-CL.w * .51 + (i + .5) * (CL.w * 1.02 / 18), -CL.d / 2 - .30, .03], text: 'what this layer held', side: 'b', tells: true });
+    G.labels(g, S, L2); G.handle(g, S, [-CL.w * .28, i * CL.step - CL.d / 2 - .004, zOf(i) + hOf(b) + .012], 'layer');
     K0.header(g, S.ta < 1.2 ? 'The hammer goes to the ' + b.n + ', ' + b.a[0] + ' to ' + b.a[1] + ' million years old' : kinds.length ? p.hours + ' hours in the ' + b.n + ': ' + kinds.map(k => say(k, R.out[k])).join(', ') : p.hours + ' hours in the ' + b.n + ' and the tray is empty — nothing found is not the same as nothing there',
       '18 rock units in their real order · thicknesses drawn to a scale that keeps thin beds visible · ' + (p.sieve === 'big' ? 'big bones only' : 'everything down to teeth'));
   }
