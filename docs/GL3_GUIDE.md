@@ -96,3 +96,8 @@ number on the stage, named in a line under it, so nothing is lost on a phone. On
 **`refit: true`** in a scene's options: when a slider can make the apparatus bigger, the new `frame` is fitted at the
 angle the student has chosen. Without it the view is fitted once per tab, and a grown block runs off a phone.
 A label's `side` may also be an angle in radians (−1.57 is up).
+
+**Labels hold still.** A label keeps the place it has while that place is free, and moves to a better one only when that
+has been free for 2.5 seconds. If something will appear later (an arrow, a flame), give its largest box to `avoid` from the start.
+**`P.tag(x, y, text, colour, align, dy, off)`**: `off` is the radius of the dot being named, so the gap is the same on either side.
+**Names under bars** (`xticks` + `xfmt`) break into lines or rows by themselves on a phone; never shorten them by hand.
