@@ -236,7 +236,7 @@
     }
     if (p.setup === 'kinetic' || p.setup === 'potential') {
       if (S.ta < HOLD) return; const T = RUNT(S); S.ts = Math.min(T + 0.4, S.ts + dt * SLOW[p.setup]);
-      if (S.ts >= T + 0.02 && !S.done) { S.done = true; if (p.setup === 'kinetic') { const d = gliderRun({ m: p.m, v: p.v }).dent; S.shots = S.shots.filter(q => q.v !== p.v || q.m !== p.m).concat([{ v: p.v, m: p.m, d }]); } else { const d = nailOf(p).d, id = [p.way, p.w, p.h, p.x, p.g].join(); S.nails = S.nails.filter(q => q.id !== id).concat([{ id, way: p.way, m: p.w, h: p.h, x: p.x, g: p.g, d }]); } }
+      if (S.ts >= T && !S.done) { S.done = true; if (p.setup === 'kinetic') { const d = gliderRun({ m: p.m, v: p.v }).dent; S.shots = S.shots.filter(q => q.v !== p.v || q.m !== p.m).concat([{ v: p.v, m: p.m, d }]); } else { const d = nailOf(p).d, id = [p.way, p.w, p.h, p.x, p.g].join(); S.nails = S.nails.filter(q => q.id !== id).concat([{ id, way: p.way, m: p.w, h: p.h, x: p.x, g: p.g, d }]); } }
       return;
     }
     if (p.setup === 'chain') { S.ts = Math.min(DAYT + NIGHTT, S.ts + dt); return; }
