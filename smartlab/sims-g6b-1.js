@@ -487,6 +487,7 @@
         else if (r() < dt * 0.08 || Math.hypot(it.x, it.y) > 1500) it.back = 0.35;
       }
       if (Math.hypot(it.x, it.y) > 1600) da += 2 * dt * Math.sign(Math.sin(Math.atan2(-it.y, -it.x) - it.a) || 1);
+      if (p.split && p.setup === 'multicellular' && Math.hypot(it.x, it.y) > COLONY[p.colony].R * 2.4 + 10) da = 5 * dt * Math.sign(Math.sin(Math.atan2(-it.y, -it.x) - it.a) || 1);     // they turn back at the edge of the drop, so they can be watched
       it.a += da;
       it.x += Math.cos(it.a) * v * dt; it.y += Math.sin(it.a) * v * dt;
       it.z = it === S.main ? 0 : it.z + normal(r) * Math.sqrt(2 * 0.6 * dt) - it.z * 0.05 * dt;   // the one watched keeps to the focal plane, as a watcher would keep it
