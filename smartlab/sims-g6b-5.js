@@ -231,7 +231,7 @@
   /* ============================================================
      THE QUESTION — asked first; the body waits at rest until it is answered
      ============================================================ */
-  const g3 = () => window.GL3, a3 = () => window.A3, GOLD = '#FFD36B', BAD = '#FF9A8A';
+  const g3 = () => window.A3 ? window.A3.GL() : null, a3 = () => window.A3, GOLD = '#FFD36B', BAD = '#FF9A8A';
   const askKey = p => [p.setup].concat({ meal: [p.carbs, p.food, p.diab, p.insulin, p.walkW, p.walkAt, p.walkMin], oxygen: [p.gas, p.power, p.fit, p.age, p.mass], move: [p.force, p.mus, p.fatigue, p.loss, p.reinn, p.seed], balance: [p.airT, p.rh, p.drink, p.hours, p.power, p.fit, p.age, p.mass], exercise: [p.power, p.fit, p.age, p.mass, p.ride], break: [p.power, p.fit, p.age, p.mass, p.ride, p.fault] }[p.setup]).join('|');
   const said = S => S.p.say !== '' && S.p.say != null ? +S.p.say : -1;
   const ready = S => S._lastS === S.p.setup && !!({ meal: S.meal, move: S.hold }[S.p.setup] || S.R), Q = S => a3() && ready(S) ? a3().quiz.get(S, question, evidence) : null, wait = S => { const A = Q(S); return !!A && said(S) < 0; }, early = S => !!Q(S) && !S._done;
@@ -404,10 +404,11 @@
   /* ============================================================
      READOUTS, EQUATION
      ============================================================ */
+  const PACE = { 0.25: 'shown slowly', 1: 'speeded up', 4: 'speeded up a lot' };
   function readouts(S) {
     const p = S.p, A = Q(S), k = !A || S._done, h = v => k ? v : '?', live = said(S) >= 0 || !A;
     if (p.setup === 'meal') { const M = S.meal, r = M.at(S.ts / 60); return [
-      { label: 'Sugar in the blood', value: r.G.toFixed(1), unit: 'mmol a litre', flag: 'accent', hint: (S.ts / 60).toFixed(0) + ' min after eating' },
+      { label: 'Sugar in the blood', value: r.G.toFixed(1), unit: 'mmol a litre', flag: 'accent', hint: (S.ts / 60).toFixed(0) + ' min after eating, ' + PACE[p.lapse] },
       { label: 'The highest it gets', value: h(M.peak.G.toFixed(1)), hint: k ? 'after ' + M.peak.m.toFixed(0) + ' min' : 'predict first' },
       { label: 'At 2 hours', value: h(M.g2h.toFixed(1)), flag: k ? M.g2h >= 11.1 ? 'crit' : M.g2h >= 7.8 ? 'warn' : 'ok' : '', hint: 'under 7.8 is healthy; 11.1 is diabetes' },
       { label: 'Taken in by the gut', value: String(Math.round(r.eaten)), unit: 'g', hint: 'of ' + p.carbs + ' g, as ' + FOOD[p.food].name.replace(/^a /, '') },
@@ -416,7 +417,7 @@
       { label: 'Walk', value: p.walkW > 0 ? p.walkW + ' W' : 'none', hint: p.walkW > 0 ? p.walkMin + ' min, starting at ' + p.walkAt + ' min' : 'sitting still' } ]; }
     if (p.setup === 'move') { const H = S.hold, r = holdNow(S); return [
       { label: 'Holding', value: live ? r.F.toFixed(0) : '0', unit: '%', flag: 'accent', hint: 'of the most it can; asked for ' + p.force },
-      { label: 'Held for', value: fmtClock(S.ts), hint: '' },
+      { label: 'Held for', value: fmtClock(S.ts), hint: PACE[p.lapse] + (p.fatigue ? ', fibres that tire' : ', fibres that never tire') },
       { label: 'Nerve cells firing', value: live ? String(r.n) : '0', unit: 'of ' + MU.N, hint: 'each works its own fibres' },
       { label: 'Effort from the brain', value: live ? String(Math.round(r.E * 100)) : '0', unit: '%', flag: live && r.E > 0.98 ? 'crit' : '', hint: 'rises as fibres tire' },
       { label: 'Gives way after', value: h(H.fail == null ? 'over 5 min' : fmtClock(H.fail)), hint: k ? p.fatigue ? '' : 'these fibres never tire' : 'predict first' },
@@ -427,9 +428,9 @@
       { label: 'Blood pumped', value: r.CO.toFixed(1), unit: 'L a minute', hint: r.SV.toFixed(0) + ' mL each beat' },
       { label: 'Oxygen used', value: r.vo2.toFixed(2), unit: 'L a minute', hint: Math.round(r.frac * 100) + ' % of the most this body can' },
       { label: 'Breathing', value: r.VE.toFixed(1), unit: 'L a minute', hint: '' }];
-    if (p.setup === 'oxygen') return [{ label: 'Time', value: fmtClock(S.ts), hint: S.ts < GAS0 ? 'room air first' : 'breathing ' + GN[p.gas] }, Object.assign(L0[3], { flag: 'accent', hint: 'at rest, about 5' }), { label: 'CO₂ in the blood', value: r.paco2.toFixed(1), hint: 'healthy: 40' }, { label: 'Oxygen in the blood', value: r.pao2.toFixed(0), hint: 'healthy: 100' }, { label: 'Red cells loaded', value: (r.sat * 100).toFixed(0), unit: '%', flag: r.sat < 0.9 ? 'warn' : 'ok', hint: 'with oxygen' }, Object.assign(L0[0], { flag: '' }), Object.assign(L0[2], {}), { label: 'Next gas', value: { co2: 'CO₂ added', hypox: 'thin air', o2: 'pure oxygen', air: 'room air' }[p.gas], hint: 'from 20 seconds on' }];
-    if (p.setup === 'balance') return [{ label: 'Time', value: fmtClock(S.ts), hint: 'of ' + p.hours + ' h' }, { label: 'Water short', value: r.water.toFixed(2), unit: 'L', flag: r.water / p.mass > 0.02 ? 'warn' : 'accent', hint: (r.water / p.mass * 100).toFixed(1) + ' % of ' + p.mass + ' kg' }, { label: 'Sweating', value: lph(r).toFixed(2), unit: 'L an hour', hint: 'air at ' + p.rh + ' % humidity' }, { label: 'Drinking', value: p.drink.toFixed(1), unit: 'L an hour', hint: '' }, { label: 'Urine so far', value: r.urine.toFixed(0), unit: 'mL', hint: 'the kidneys can save water' }, { label: 'Inside the body', value: r.temp.toFixed(1), unit: '°C', flag: r.temp > 39 ? 'crit' : '', hint: 'heat stroke at 41' }, Object.assign(L0[0], { flag: '' }), Object.assign(L0[2], {})];
-    const out = [{ label: 'Time', value: fmtClock(S.ts), hint: S.ts < RIDE0 ? 'resting; then ' + p.ride + ' min at ' + p.power + ' W' : r.P > 0 ? 'riding at ' + r.P + ' W' : 'recovering' }].concat(L0, [{ label: 'Muscle burn', value: r.L.toFixed(1), unit: 'mmol a litre', flag: r.L > 4 ? 'warn' : '', hint: 'lactate: made when oxygen runs short' }]);
+    if (p.setup === 'oxygen') return [{ label: 'Time', value: fmtClock(S.ts), hint: S.ts < GAS0 ? 'room air first, ' + PACE[p.lapse] : 'breathing ' + GN[p.gas] }, Object.assign(L0[3], { flag: 'accent', hint: 'at rest, about 5' }), { label: 'CO₂ in the blood', value: r.paco2.toFixed(1), hint: 'healthy: 40' }, { label: 'Oxygen in the blood', value: r.pao2.toFixed(0), hint: 'healthy: 100' }, { label: 'Red cells loaded', value: (r.sat * 100).toFixed(0), unit: '%', flag: r.sat < 0.9 ? 'warn' : 'ok', hint: 'with oxygen' }, Object.assign(L0[0], { flag: '' }), Object.assign(L0[2], {}), { label: 'Next gas', value: { co2: 'CO₂ added', hypox: 'thin air', o2: 'pure oxygen', air: 'room air' }[p.gas], hint: 'from 20 seconds on' }];
+    if (p.setup === 'balance') return [{ label: 'Time', value: fmtClock(S.ts), hint: 'of ' + p.hours + ' h, ' + PACE[p.lapse] }, { label: 'Water short', value: r.water.toFixed(2), unit: 'L', flag: r.water / p.mass > 0.02 ? 'warn' : 'accent', hint: (r.water / p.mass * 100).toFixed(1) + ' % of ' + p.mass + ' kg' }, { label: 'Sweating', value: lph(r).toFixed(2), unit: 'L an hour', hint: 'air at ' + p.rh + ' % humidity' }, { label: 'Drinking', value: p.drink.toFixed(1), unit: 'L an hour', hint: 'the rider: age ' + p.age + ', ' + FIT[p.fit].name + ', ' + p.power + ' W' }, { label: 'Urine so far', value: r.urine.toFixed(0), unit: 'mL', hint: 'the kidneys can save water' }, { label: 'Inside the body', value: r.temp.toFixed(1), unit: '°C', flag: r.temp > 39 ? 'crit' : '', hint: 'heat stroke at 41' }, Object.assign(L0[0], { flag: '' }), Object.assign(L0[2], {})];
+    const out = [{ label: 'Time', value: fmtClock(S.ts), hint: S.ts < RIDE0 ? 'resting, then ' + p.ride + ' min at ' + p.power + ' W, ' + PACE[p.lapse] : r.P > 0 ? 'riding at ' + r.P + ' W' : 'recovering' }].concat(L0, [{ label: 'Muscle burn', value: r.L.toFixed(1), unit: 'mmol a litre', flag: r.L > 4 ? 'warn' : '', hint: 'lactate: made when oxygen runs short' }]);
     if (p.setup === 'break') { const q = rowAt(S.Rh, S.ts); out[1].hint = 'healthy rider: ' + q.HR.toFixed(0); out[2].hint = 'healthy: ' + q.CO.toFixed(1); out[4].hint = 'healthy: ' + q.VE.toFixed(0); out[5].hint = 'healthy: ' + q.L.toFixed(1); out.push({ label: 'CO₂ in the blood', value: r.paco2.toFixed(0), flag: r.paco2 > 45 ? 'warn' : '', hint: 'healthy: 40' }, { label: 'The trouble', value: TAPT[p.fault], hint: 'age ' + p.age + ', ' + p.mass + ' kg, ' + FIT[p.fit].name }); }
     else out.push({ label: 'Inside the body', value: r.temp.toFixed(1), unit: '°C', hint: 'the skin sweats to cool it' }, { label: 'The rider', value: p.mass + ' kg', hint: 'age ' + p.age + ', ' + FIT[p.fit].name });
     return out;
