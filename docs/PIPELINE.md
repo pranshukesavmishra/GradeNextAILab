@@ -212,3 +212,15 @@ What took the three labs of Unit 8A from 5s and 6s to 9s in four or five rounds:
 - **Look at the middle and the end of every run**, at 1500, 1280 and 390 px, not only the start. The contact sheets show the start; the faults sit at the end.
 - **On a phone, write small captions on the picture** (canvas text at 11 px or more); words painted on an object 50 px wide are a blur.
 - **One heavy browser check at a time.** Three "not deterministic" failures were only a busy machine.
+
+## More that worked (23 December 2026)
+
+- **Open every "Try this" and every slide while the question is open**, and compare headline, readouts, labels and names with the
+  right option (a unit test can do it: lane 6B). Lane 8C found answers told in four of 35, lane 6B in four slides.
+- **When a label is reported missing or wrong, find out why before you move it.** Lane 8F spent three rounds rewording a label layer
+  that threw an error on every frame. Look for an error, a dead branch, an empty `if`, an anchor set in one of two branches.
+- **A readout must agree with the stage in the very first picture**, before the lab has run a step: start eased values at their target.
+- **The critic scores these seven lines and no others**: realism, composition, legibility, agency, science, teaching, wonder.
+- **Verdicts are at most three short sentences**: what happened, why, what to try next. No papers named on the stage, in labels or in
+  readouts; sources live in the notes and under "Go deeper". A readout is a number with a unit, or two or three words.
+- **A tab's title must not answer its own question.**

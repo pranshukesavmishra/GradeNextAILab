@@ -26,12 +26,12 @@
      multicellular — from Chlamydomonas to Volvox: cells that share the work.
      scale        — how small is small: calibrate, measure, and find the limit.
    Registration and every model load without a page (the tests run them in a
-   bare VM); only the drawing uses window.MICRO, MEAS, R3 and KITMS.
+   bare VM); only the drawing uses GL3, A3 (a3-g6b.js) and KITMS.
    ============================================================ */
 (function (L) {
   'use strict';
   const { clamp, TAU, Camera } = L;
-  const kit = () => window.KITMS, MI = () => window.MICRO;
+  const kit = () => window.KITMS;
 
   /* ============================================================
      THE MICROSCOPE — a standard school instrument
@@ -157,10 +157,10 @@
   const yeastRate = (Tc, sugar) => YEAST_MU * cardinal(Tc, 5, 32, 45) * sugar / (0.2 + sugar);   // per hour
   const yeastDeath = Tc => Tc < 50 ? 0 : Math.pow(10, (Tc - 60) / 5) * 0.4;   // per second: D(60 °C) ≈ 6 s
   const AW_NACL = 0.753, SOL_NACL = 0.359, RHO_NACL = 2.165;
-  function evapRate(Rmm, RH, Tc) {                                  // g/s of water from a sessile brine drop, contact angle 35°
+  function evapRate(Rmm, RH, Tc, aw) {                                  // g/s of water from a sessile brine drop, contact angle 35°
     const Dv = 2.42e-5 * Math.pow((Tc + 273.15) / 293.15, 1.75), psat = 610.94 * Math.exp(17.625 * Tc / (Tc + 243.04));
     const cs = psat * 0.018015 / (8.314 * (Tc + 273.15)), th = 0.61;
-    return Math.PI * Rmm * 1e-3 * Dv * cs * (AW_NACL - RH / 100) * (0.27 * th * th + 1.30) * 1000;
+    return Math.PI * Rmm * 1e-3 * Dv * cs * ((aw == null ? AW_NACL : aw) - RH / 100) * (0.27 * th * th + 1.30) * 1000;
   }
 
   /* ============================================================
@@ -192,9 +192,8 @@
   /* ============================================================
      FROM ONE CELL TO MANY — the volvocine algae
      Each colony is a ball (or plate) of Chlamydomonas-like cells in jelly.
-     Sinking by Stokes: 2Δρ g R² ÷ 9η, the excess density that of the cells
-     (1.05 g/cm³) spread through the jelly; swimming speeds are measured
-     values (about). Chlamydomonas, Gonium, Pandorina and Eudorina: every
+     Sinking and swimming speeds are measured values (sources beside the numbers).
+     Chlamydomonas, Gonium, Pandorina and Eudorina: every
      cell can divide into a new colony. Pleodorina: the front half cannot.
      Volvox: about 2000 somatic cells that only swim, 16 gonidia that only
      divide — and a cell that stops to divide loses its flagella, so a colony
@@ -206,13 +205,11 @@
     pandorina: { name: 'Pandorina', N: 16, R: 25, cellD: 12, germ: 1, swim: 75, shape: 'a tight ball of 16' },
     eudorina: { name: 'Eudorina', N: 32, R: 50, cellD: 13, germ: 1, swim: 100, shape: 'a hollow ball of 32' },
     pleodorina: { name: 'Pleodorina', N: 128, R: 100, cellD: 12, germ: 0.5, swim: 150, shape: 'a hollow ball of 128' },
-    volvox: { name: 'Volvox', N: 2016, R: 250, cellD: 5, germ: 16 / 2016, swim: 220, shape: 'a hollow ball of about 2000' }
+    volvox: { name: 'Volvox', N: 2016, R: 200, cellD: 5, germ: 16 / 2016, swim: 160, shape: 'a hollow ball of about 2000' }
   };
-  function sinkSpeed(c, eta) {
-    const C = COLONY[c], Vc = C.N * Math.PI / 6 * Math.pow(C.cellD, 3) + (c === 'volvox' ? 16 * Math.PI / 6 * Math.pow(30, 3) : 0), Vcol = 4 / 3 * Math.PI * Math.pow(C.R, 3);
-    const drho = 50 * Math.min(1, Vc / Vcol);
-    return 2 * drho * 9.81 * Math.pow(C.R * 1e-6, 2) / (9 * (eta || 1e-3)) * 1e6;   // µm/s
-  }
+  /* measured, not guessed. Volvox carteri 400 µm wide sinks at about 190 µm/s once its flagella stop, and swims up at about 160
+     (Drescher et al. 2009, replotted in Pedley, Brumley & Goldstein 2016, fig. 2). Smaller kinds: sinking ∝ N^0.6 (Solari & Kessler 2006, table 4) */
+  function sinkSpeed(c, eta) { return 190 * Math.pow(COLONY[c].N / 2016, 0.6) * 1e-3 / (eta || 1e-3); }
 
   /* ============================================================
      THE COUNTABLE SLIDES — built here, so the counts are the model's own
@@ -236,18 +233,21 @@
   function rootCells(seed) {
     const r = rng(seed), cells = [];
     const pick = u => { let acc = 0; for (const k of PHASES) { acc += PHASE_FRAC[k]; if (u < acc) return k; } return 'I'; };
-    let y = -520;
-    while (y < 520) {
-      const h = 15 + r() * 4; let x = -900 + r() * 10;
+    // files of cells that bend and narrow towards the tip (at the left); behind the tip the cells grow longer
+    const half = x => 500 * Math.sqrt(clamp((x + 900) / 700, 0, 1)), bend = x => 16 * Math.sin(x / 210 + seed), nar = x => 0.72 + 0.28 * clamp((x + 900) / 900, 0, 1), map = (x, y) => [x, y * nar(x) + bend(x)];
+    const wob = (x, k) => 1.9 * Math.sin(x / 21 + k * 2.3 + seed) + 1.1 * Math.sin(x / 8.3 + k * 5.1);      // the wall between two files bends, and both files share it
+    let y = -620, row = 0;
+    while (y < 620) {
+      const h = 13.5 + r() * 8; let x = -900 + r() * 20, tilt = 0; const at = (a, b, k) => map(a, b + wob(a, k));
       while (x < 900) {
-        const w = 16 + r() * 12, cx = x + w / 2, cy = y + h / 2;
-        if (blobIn(cx, cy, 880, 500, seed)) {
-          const j = 2.6, v = [[x + (r() - 0.5) * j, y + (r() - 0.5) * j], [x + w + (r() - 0.5) * j, y + (r() - 0.5) * j], [x + w + (r() - 0.5) * j, y + h + (r() - 0.5) * j], [x + (r() - 0.5) * j, y + h + (r() - 0.5) * j]];
-          cells.push({ cx, cy, w, h, v, a: (r() - 0.5) * 0.12, phase: pick(r()), f: r(), seed: Math.floor(r() * 1e6) });
+        const w = (14 + r() * 14) * (1 + 0.35 * clamp((x + 200) / 1100, 0, 1)), t0 = tilt, t1 = tilt = (r() - 0.5) * 5, cx = x + w / 2, m = map(cx, y + h / 2);
+        if (Math.abs(m[1] - bend(cx)) < half(cx)) {
+          const v = [at(x - t0, y, row), at(cx, y, row), at(x + w - t1, y, row), at(x + w + t1, y + h, row + 1), at(cx, y + h, row + 1), at(x + t0, y + h, row + 1)];
+          cells.push({ cx, cy: m[1], w, h: h * nar(cx), v, a: (r() - 0.5) * 0.2, phase: pick(r()), f: r(), seed: Math.floor(r() * 1e6) });
         }
         x += w;
       }
-      y += h;
+      y += h; row++;
     }
     return cells;
   }
@@ -269,24 +269,40 @@
     setup: 'hooke', seed: 1,
     obj: 10, eye: 10, zoom: 1, filter: 'white', cond: 0.18, lamp: 0.5, oil: true, focus: 0, sx: 0, sy: 0, grat: false, follow: true,
     instr: 'hooke', hspec: 'cork', countLine: true,
-    tspec: 'root', tempR: 20, fields: 4, orcein: true, mark: true,
+    tspec: 'root', tempR: 20, fields: 4, orcein: true, mark: false, line: 0.8, near: 1, cyc: 0.56, run: true, cut: 0.62, check: false, guess: 0, verdict: '', auto: 0, both: false, quiet: false,
     lspec: 'yeast', temp: 25, sugar: 20, boil: false, mb: false, rh: 45, lapse: 60,
     org: 'paramecium', salt: 0, food: true, light: 'off', visc: 'thin',
     colony: 'volvox', divide: false, split: false,
-    sspec: 'micrometer'
+    sspec: 'diatoms'
   };
   /* the lamp setting that gives a comfortable image for an objective and an iris (exposure 1) */
   function lampFor(q) { const NAo = (OBJ[q.obj] || OBJ[10]).NA, NAc = Math.min(NAo, Math.max(0.02, q.cond)), e = Math.pow(NAc / (q.obj * (q.eye || 10)), 2) / Math.pow(0.175 / 100, 2) * (q.filter && q.filter !== 'white' ? 0.5 : 1); return clamp(0.5 - Math.log2(e) / 8, 0.05, 1); }
-  function preset(o) { const q = Object.assign({}, BASE, o, { pre: 1 }); if (o.lamp == null) q.lamp = +lampFor(q).toFixed(2); return q; }   // pre: set by a preset, so setup keeps its settings
+  function preset(o) { const q = Object.assign({}, BASE, o, { pre: 1, auto: 0 }); if (o.lamp == null) q.lamp = +lampFor(q).toFixed(2); return q; }   // pre: set by a preset, so setup keeps its settings
   const SETUP_DEFAULTS = {
-    hooke: { instr: 'hooke', hspec: 'cork', obj: 10, cond: 0.18, lamp: 0.5, zoom: 1, eye: 10, grat: false },
-    theory: { tspec: 'root', obj: 40, cond: 0.45, lamp: 0.62, zoom: 1, eye: 10, grat: false },
-    living: { lspec: 'yeast', obj: 100, cond: 0.6, lamp: 0.8, zoom: 1, eye: 10, oil: true, lapse: 600, temp: 30, grat: false },
-    unicellular: { org: 'paramecium', obj: 40, cond: 0.4, lamp: 0.62, zoom: 1, eye: 10, follow: true, grat: false },
-    multicellular: { colony: 'volvox', obj: 10, cond: 0.18, lamp: 0.5, zoom: 1, eye: 10, follow: true, grat: false },
-    scale: { sspec: 'micrometer', obj: 10, cond: 0.18, lamp: 0.5, zoom: 1, eye: 10, grat: true }
+    hooke: { instr: 'hooke', hspec: 'cork', near: 4, line: 0.8, obj: 10, cond: 0.18, zoom: 1, eye: 10, grat: false },
+    theory: { tspec: 'root', obj: 100, cond: 0.6, zoom: 1, eye: 10, grat: false, mark: false },
+    living: { lspec: 'yeast', obj: 100, cond: 0.6, zoom: 1, eye: 10, oil: true, lapse: 600, temp: 30, grat: false },
+    unicellular: { org: 'paramecium', obj: 40, cond: 0.4, zoom: 1, eye: 10, follow: true, grat: false },
+    multicellular: { colony: 'volvox', obj: 10, cond: 0.18, zoom: 1, eye: 10, follow: true, grat: false },
+    scale: { sspec: 'diatoms', obj: 10, cond: 0.2, zoom: 8, eye: 10, grat: false, sx: 200 }
   };
-  const setupDefaults = S => { Object.assign(S.p, SETUP_DEFAULTS[S.p.setup] || {}, { focus: 0, sx: 0, sy: 0 }); S.p.lamp = +lampFor(S.p).toFixed(2); };
+  /* a slide picked from the list is mounted as its button would mount it: its own lens, iris, speed, ruler and cut */
+  const SLIDE = {
+    theory: { root: { obj: 100, cond: 0.6 }, elodea: { obj: 40, cond: 0.35 }, cheek: { obj: 40, cond: 0.45, cut: 0.4 } },
+    living: { yeast: { obj: 100, cond: 0.6, lapse: 600, temp: 30 }, pollen: { obj: 40, cond: 0.3, lapse: 1, temp: 25 }, rock: { obj: 40, cond: 0.3, lapse: 1, temp: 25 }, salt: { obj: 10, cond: 0.18, lapse: 60, temp: 25, rh: 45 } },
+    unicellular: { paramecium: { obj: 40, cond: 0.4, visc: 'thin' }, euglena: { obj: 10, cond: 0.18, light: 'dim', follow: false, visc: 'thin' }, amoeba: { obj: 40, cond: 0.4, visc: 'water' }, chlamy: { obj: 40, cond: 0.4, visc: 'thin' } },
+    multicellular: { volvox: { obj: 10, cond: 0.18 }, pleodorina: { obj: 10, cond: 0.18 }, eudorina: { obj: 40, cond: 0.4 }, pandorina: { obj: 40, cond: 0.4 }, gonium: { obj: 40, cond: 0.4 }, chlamy: { obj: 40, cond: 0.4 }, leaf: { obj: 40, cond: 0.4, cut: 0.04 } },
+    scale: { micrometer: { obj: 10, cond: 0.2, grat: true }, letter: { obj: 4, cond: 0.06, grat: true }, hair: { obj: 10, cond: 0.2, grat: true }, cheek: { obj: 40, cond: 0.45, grat: true }, blood: { obj: 100, cond: 0.9, grat: true, zoom: 4 }, bacteria: { obj: 100, cond: 0.9, grat: true, zoom: 8 }, diatoms: { obj: 10, cond: 0.2, zoom: 8, sx: 200 }, virus: { obj: 100, cond: 0.9 } }
+  };
+  const slideKey = p => p.setup === 'unicellular' ? p.org : p.setup === 'multicellular' ? p.colony : specOf(p);
+  const mountSlide = S => { const p = S.p, d = (SLIDE[p.setup] || {})[slideKey(p)]; if (!d) return; Object.assign(p, { focus: 0, sx: 0, sy: 0, zoom: 1, grat: false, oil: true, cut: BASE.cut, boil: false, mb: false, divide: false, split: false, light: 'off', follow: true }, d); p.lamp = +lampFor(p).toFixed(2); };
+  /* a lens turned in: the iris is opened to suit it, the lamp with it, and a camera zoomed far past the lens comes back */
+  const IRIS = { 4: 0.06, 10: 0.2, 40: 0.52, 100: 0.9 }, IRIS2 = { 4: 0.06, 10: 0.18, 40: 0.4, 100: 0.6 };
+  const lensTurned = S => { const p = S.p; p.cond = (p.setup === 'scale' ? IRIS : IRIS2)[p.obj] || p.cond; if (p.obj >= 40 && p.zoom > 4) p.zoom = p.obj === 40 && p.sspec === 'diatoms' ? 10 : 4; p.lamp = +lampFor(p).toFixed(2); };
+  const setupDefaults = S => { Object.assign(S.p, { focus: 0, sx: 0, sy: 0, check: false, guess: 0, verdict: '' }, SETUP_DEFAULTS[S.p.setup] || {}); S.p.lamp = +lampFor(S.p).toFixed(2); };
+  /* the lab's opening parameters know no set-up: a setting still as it was dealt takes the set-up's own value */
+  const DEALT = Object.assign(preset({ hspec: 'cork', near: 4 }), { auto: 1 });
+  const dealt = p => { const d = SETUP_DEFAULTS[p.setup] || {}, lamp = p.lamp === DEALT.lamp; Object.keys(d).forEach(k => { if (p[k] === DEALT[k]) p[k] = d[k]; }); if (lamp) p.lamp = +lampFor(p).toFixed(2); };
 
   /* where each slide is worth looking first, and how it is prepared */
   const SPEC = {
@@ -333,25 +349,28 @@
     return out;
   }
   function setup(S) {
+    const ob0 = S.t > 0 ? S.ob : null; S.ob = null; S.nag = 0;
+    S._places = null;                                   // a fresh start: the labels find their places again
     const p = S.p, first = S._lastSetup === undefined;
     // a new set-up chosen from the list, from the tabs or from a link opens with its own microscope settings;
     // a preset, a problem or a walkthrough step brings its own
-    if (first ? !p.pre && p.setup !== BASE.setup : (!p.pre && S._lastSetup !== p.setup)) setupDefaults(S);
-    p.pre = 0; S._lastSetup = p.setup;
+    if (first ? p.auto && p.setup !== BASE.setup : (!p.pre && S._lastSetup !== p.setup)) setupDefaults(S);
+    if (p.auto) dealt(p); const slideNow = p.setup + specOf(p) + p.instr + p.org + p.colony + p.seed, mount = p.setup + slideKey(p); if (!p.pre && S._mount && S._mount !== mount && S._lastSetup === p.setup) mountSlide(S); S._mount = mount; if (!p.pre && ob0 && ob0.k === askKey1(p) && S._lastSlide === slideNow) S.ob = ob0;       /* the same question goes on */ if (!p.pre && S._lastSlide && S._lastSlide !== slideNow) { p.check = false; p.verdict = ''; p.guess = 0; p.mark = false; } if (S._lastSlide && !p.pre && !(S.t > 0)) { p.check = false; p.verdict = ''; p.guess = 0; p.mark = false; S.ringed = {}; } /* Reset: the student's own work starts again */ if (S._lastSlide !== slideNow || p.pre) S.ringed = {}; S._lastSlide = slideNow; S.ringed = S.ringed || {};
+    p.pre = 0; p.auto = 0; S._lastSetup = p.setup;
     const r = rng(1000 + p.seed * 7919 + SETUPS.findIndex(s => s.value === p.setup) * 131);
-    S.t = 0; S.ts = 0; S.hist = []; S.msd = null; S._key = null; S._rng = null; S._lastTrack = 0; S._root = null; S._cork = null; S.shrink = 0;
-    const M = MI(), k = specOf(p);
+    S.t = 0; S.ts = 0; S.hist = []; S.msd = null; S._key = null; S._rng = null; S._lastTrack = 0; S._root = null; S._cork = null; S.shrink = 0; S.sunk = 0; S._obj = p.obj; S.grow = {}; S._pk = null;
+    const k = specOf(p);
     S.dyn = []; S.slide = null; S.main = null; S.cells = null;
     // the countable slides are the model's own; the rest are mounts for what lives in them
     if (k === 'cork') S.cells = corkCells(p.seed);
     if (k === 'root') S.cells = rootCells(p.seed);
-    if (M) S.slide = M.slide(k, p.seed, { cells: S.cells });
     if (p.setup === 'hooke' && k === 'pepper') S.dyn = pondLife(S, r, { para: 5, eug: 10, chl: 24, vort: 4, diat: 6, bact: 260, bactR: 700, R: 420 });
     if (p.setup === 'hooke' && k === 'plaque') S.dyn = pondLife(S, r, { bact: 900, bactR: 420, spiral: 0.12 });
     if (p.setup === 'living') livingSetup(S, r);
     if (p.setup === 'unicellular') protistSetup(S, r);
     if (p.setup === 'multicellular') colonySetup(S, r);
-    if (!S.cam || S.camFor !== p.setup) { const h = HOMES[p.setup === 'hooke' ? 'hooke' : 'scope']; S.cam = Camera({ theta: h.theta, phi: h.phi, dist: h.dist, target: h.target.slice(), fov: h.fov }); S.cam.minDist = h.min; S.cam.maxDist = h.max; S.camFor = p.setup; }
+    S._sig = S.dyn.reduce((m, d) => { m[d.kind] = (m[d.kind] || 0) + 1; return m; }, {}); S._sig = Object.keys(S._sig).map(a => a + S._sig[a]).join() + (p.split ? 'S' : '');
+    if (!S.cam || S.camFor !== p.setup) { S.cam = Camera({ theta: -1.4, phi: 0.25, dist: 2, target: [0, 0, 0], fov: 0.62 }); S.cam.minDist = 0.05; S.cam.maxDist = 12; S.camFor = p.setup; }
   }
 
   /* ---------- alive or not ---------- */
@@ -359,7 +378,7 @@
     const p = S.p, k = p.lspec;
     S.live = { yeastN: 0, dead: 0, co2: 0, water: 0, salt: 0, crystals: 0, grew: 0, t0: 0 };
     if (k === 'yeast') {
-      for (let i = 0; i < 70; i++) { const a = r() * TAU, d = Math.sqrt(r()) * 110; S.dyn.push({ kind: 'yeast', x: Math.cos(a) * d, y: Math.sin(a) * d, z: -2, h: 6, a: r() * TAU, rx: 2.4 + r() * 0.6, ry: 2 + r() * 0.4, bud: 0, ba: r() * TAU, prog: r(), dead: p.boil || r() < 0.04, track: [] }); }
+      for (let i = 0; i < 70; i++) { const a = r() * TAU, d = Math.sqrt(r()) * 110; S.dyn.push({ kind: 'yeast', x: Math.cos(a) * d, y: Math.sin(a) * d, z: -2, h: 6, a: r() * TAU, rx: 2.4 + r() * 0.6, ry: 2 + r() * 0.4, bud: 0, ba: r() * TAU, prog: -Math.log2(1 - r() / 2), dead: p.boil || r() < 0.04, track: [] }); }
     } else if (k === 'pollen') {
       for (let i = 0; i < 5; i++) { const a = r() * TAU, d = 60 + r() * 380; S.dyn.push({ kind: 'pollen', x: Math.cos(a) * d, y: Math.sin(a) * d, z: -30, h: 70, a: r() * TAU, s: 95 + r() * 15, seed: i + 1, burst: r() < 0.6, fixed: true }); }
       for (let i = 0; i < 160; i++) { const g = S.dyn[i % 5], a = r() * TAU, d = 55 + r() * 120; S.dyn.push({ kind: 'particle', x: g.x + Math.cos(a) * d, y: g.y + Math.sin(a) * d, z: (r() - 0.5) * 20, h: 3, d: r() < 0.7 ? 1 + r() * 1.5 : 3.5 + r() * 2.5, el: 1 + r() * 0.9, a: r() * TAU, track: [] }); }
@@ -407,7 +426,7 @@
     for (let i = 0; i < n; i++) {
       const a = r() * TAU, d = i === 0 ? 0 : 200 + Math.sqrt(r()) * 900;
       const it = { kind: c === 'chlamy' ? 'chlamy' : c, x: Math.cos(a) * d, y: Math.sin(a) * d, z: i === 0 ? 0 : (r() - 0.5) * 60, h: c === 'gonium' ? 12 : 2 * C.R, a: r() * TAU, seed: i + 3, spin: r() * TAU, R: C.R, r: c === 'chlamy' ? 5 : undefined, v0: C.swim, n: 1800, turn: 0, back: 0 };
-      if (c === 'volvox') it.daughters = Array.from({ length: 10 }, (_, j) => ({ p: [Math.cos(j * 2.39) * 0.55, Math.sin(j * 2.39) * 0.55, 0.2 + 0.5 * (j % 3) / 2], r: 30 + 4 * (j % 4), g: 1 }));
+      if (c === 'volvox') it.daughters = Array.from({ length: 16 }, (_, j) => ({ p: [Math.cos(j * 2.39) * 0.55, Math.sin(j * 2.39) * 0.55, 0.2 + 0.5 * (j % 3) / 2], r: 30 + 4 * (j % 4), g: 1 }));
       S.dyn.push(it);
     }
     S.main = S.dyn[0];
@@ -418,9 +437,9 @@
     const cells = [];
     const N = Math.min(C.N, 90);
     for (let i = 0; i < N; i++) {
-      const a = r() * TAU, d = C.R * (0.6 + r() * 1.8);
+      const a = r() * TAU, d = C.R * (0.35 + r() * 1.15);
       const germ = c === 'volvox' ? i < 16 : c === 'pleodorina' ? i % 2 === 0 : true;
-      cells.push({ kind: germ && c === 'volvox' ? 'gonidium' : 'chlamy', x: m.x + Math.cos(a) * d, y: m.y + Math.sin(a) * d, z: (r() - 0.5) * 20, h: 10, a: r() * TAU, r: germ && c === 'volvox' ? 14 : c === 'volvox' ? 2.5 : C.cellD / 2, v0: germ && c === 'volvox' ? 0 : c === 'volvox' ? 40 : 80, seed: i, soma: !germ, turn: 0, back: 0 });
+      cells.push({ kind: germ && c === 'volvox' ? 'gonidium' : 'chlamy', x: m.x + Math.cos(a) * d, y: m.y + Math.sin(a) * d, z: (r() - 0.5) * 20, h: 10, a: r() * TAU, r: germ && c === 'volvox' ? 14 : c === 'volvox' ? 2.5 : C.cellD / 2, v0: germ && c === 'volvox' ? 0 : 40, seed: i, soma: !germ, turn: 0, back: 0 });
     }
     S.dyn.splice(S.dyn.indexOf(m), 1, ...cells);
     S.main = cells[0];
@@ -432,14 +451,14 @@
      ============================================================ */
   const DT_TRACK = 0.5;
   function step(S, dt) {
-    const p = S.p;
-    S.t += dt;
+    const p = S.p; watch1(S, dt);
+    S.t += dt; if (p.both && S.t > 0.2) { p.both = false; p.check = true; }     // a guided step shows both old lenses once its answer is out
     const r = S._rng || (S._rng = rng(99 + p.seed));
     if (p.setup === 'living') { const ds = dt * p.lapse; S.ts += ds; livingStep(S, ds, r); }
     else { S.ts += dt; if (p.setup === 'hooke' || p.setup === 'unicellular' || p.setup === 'multicellular') swimStep(S, dt, r); }
-    if (p.setup === 'unicellular') protistStep(S, dt, r);
+    if (p.setup === 'unicellular') protistStep(S, dt, r); if (S.grow) Object.values(S.grow).forEach(q => { q.t += dt; });
     // the stage follows the one being watched, as a student's hand on the knobs would
-    if (p.follow && S.main && (p.setup === 'unicellular' || p.setup === 'multicellular')) { p.sx = clamp(S.main.x, -2500, 2500); p.sy = clamp(S.main.y, -2500, 2500); }
+    if (p.follow && S.main && (p.setup === 'unicellular' || (p.setup === 'multicellular' && !p.divide))) { p.sx = clamp(S.main.x, -2500, 2500); p.sy = clamp(S.main.y, -2500, 2500); }
   }
   const normal = r => { const u = Math.max(1e-12, r()), v = r(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(TAU * v); };
   function brown(it, D, dt, r) {
@@ -447,7 +466,7 @@
     it.x += s * normal(r); it.y += s * normal(r); it.z = clamp(it.z + s * normal(r), -40, 40);
   }
   function swimStep(S, dt, r) {
-    const p = S.p, eta = (VISC[p.visc] || 1) * 1e-3, rel = eta / 1e-3, T = 20;
+    const p = S.p, eta = (p.setup === 'unicellular' && VISC[p.visc] || 1) * 1e-3, rel = eta / 1e-3, T = 20;
     const lightOn = p.setup === 'unicellular' && p.light !== 'off', bright = p.light === 'bright';
     S.dyn.forEach(it => {
       if (it.fixed) { if (it.kind === 'vorticella') { const ph = (S.t + it.t0) % 14; it.snap = ph < 0.25 ? ph / 0.25 : ph < 2.5 ? 1 - (ph - 0.25) / 2.25 : 0; } return; }
@@ -457,10 +476,10 @@
       const colony = COLONY[it.kind] && it.kind !== 'chlamy';
       let v = (it.v0 || 0) / rel;
       if (p.setup === 'multicellular' && p.divide) {                // flagella drawn in to divide: it sinks
-        it.stop = true; it.z -= sinkSpeed(it.kind in COLONY ? it.kind : 'chlamy', eta) * dt;
+        const vs = sinkSpeed(it.kind in COLONY ? it.kind : 'chlamy', eta) * dt, O = optics(p), dn = O.invert ? 1 : -1, H = O.field / 2 + (it.R || it.r || 5) * 1.3; it.stop = true; if (it === S.main) S.sunk = (S.sunk || 0) + vs; it.y += dn * vs; if (dn * (it.y - p.sy) > H) { it.y -= dn * 2 * H; it.x = p.sx + (r() - 0.5) * O.field * 0.8; }      // the microscope lies on its side, so down is down
         return;
       }
-      it.stop = false;
+      it.stop = false; if (p.setup === 'multicellular' && it === S.main && S.sunk > 0) S.sunk = Math.max(0, S.sunk - (it.v0 || 0) * dt);     // swimming, it climbs back
       // turning: a random walk of heading, a turn toward (or away from) the light for those with an eyespot
       let da = normal(r) * Math.sqrt(2 * (it.kind === 'swimmer' ? 1.2 : 0.35) * dt);
       if (lightOn && (it.kind === 'euglena' || it.kind === 'chlamy')) { const want = bright ? Math.PI : 0; da += 1.6 * Math.sin(want - it.a) * dt; }
@@ -469,6 +488,7 @@
         else if (r() < dt * 0.08 || Math.hypot(it.x, it.y) > 1500) it.back = 0.35;
       }
       if (Math.hypot(it.x, it.y) > 1600) da += 2 * dt * Math.sign(Math.sin(Math.atan2(-it.y, -it.x) - it.a) || 1);
+      if (p.split && p.setup === 'multicellular' && Math.hypot(it.x, it.y) > COLONY[p.colony].R * 1.4) da = 9 * dt * Math.sign(Math.sin(Math.atan2(-it.y, -it.x) - it.a) || 1);     // they turn back at the edge of the drop, so they can be watched
       it.a += da;
       it.x += Math.cos(it.a) * v * dt; it.y += Math.sin(it.a) * v * dt;
       it.z = it === S.main ? 0 : it.z + normal(r) * Math.sqrt(2 * 0.6 * dt) - it.z * 0.05 * dt;   // the one watched keeps to the focal plane, as a watcher would keep it
@@ -487,8 +507,8 @@
     const over = osmOf(p.salt) - C_IN;
     // the cell loses water until inside matches outside (Boyle–van ’t Hoff, a third of it solids): it shrinks over minutes
     const target = over > 0 ? clamp(0.67 * (1 - C_IN / osmOf(p.salt)), 0, 0.6) : 0;
-    S.shrink = (S.shrink || 0) + (target - (S.shrink || 0)) * Math.min(1, dt / 90);
-    if (org === 'paramecium' || org === 'euglena') m.shrink = S.shrink * 0.6;
+    S.shrink = (S.shrink || 0) + (target - (S.shrink || 0)) * Math.min(1, dt / 6);   // minutes in life; shown 15 times faster
+    if (org === 'paramecium' || org === 'euglena') m.shrink = 1 - Math.pow(1 - S.shrink, 0.44);
     // food vacuoles: one forms at the mouth every 75 s while food lasts, carried round, acidified, emptied
     if (m.fv) {
       if (p.food && (org === 'paramecium' || org === 'amoeba')) { S.fvClock += dt; if (S.fvClock >= FV_EVERY) { S.fvClock -= FV_EVERY; m.fv.push(fvAt(m, 0, r)); } }
@@ -510,10 +530,12 @@
     if (r() < dt * 0.02) m.pods.push({ a: r() * TAU, len: 8, w: 0.3 + r() * 0.15, g: 1 });
     if (m.pods.length > 5) m.pods = m.pods.filter(q => q.len > 9 || q.g > 0).slice(-5);
   }
+  /* the film of sugar water over the view: each g/L of sugar feeds about 32 more cells (0.1 g of yeast from 1 g of sugar, 25 pg a cell, 8 nL) */
+  const PER_SUGAR = 32, sugarLeft = S => Math.max(0, S.p.sugar - Math.max(0, S.live.yeastN - 70) / PER_SUGAR);
   function livingStep(S, ds, r) {
     const p = S.p, k = p.lspec, T = p.temp, eta = viscosity(T);
     if (k === 'yeast') {
-      const mu = yeastRate(T, p.sugar) / 3600, die = yeastDeath(T);    // per second
+      const left = sugarLeft(S), mu = yeastRate(T, left) / 3600, die = yeastDeath(T);    // per second
       const born = [];
       S.dyn.forEach(c => {
         if (c.kind !== 'yeast') return;
@@ -521,24 +543,25 @@
         if (!c.dead && mu > 0) {
           c.prog += ds * mu / Math.LN2;
           c.bud = clamp((c.prog - 0.3) / 0.7, 0, 1);
-          if (c.prog >= 1) { c.prog = 0; c.bud = 0; if (S.dyn.length < 700) born.push({ kind: 'yeast', x: c.x + Math.cos(c.ba) * 5.2, y: c.y + Math.sin(c.ba) * 5.2, z: c.z, h: 6, a: r() * TAU, rx: c.rx * 0.92, ry: c.ry * 0.92, bud: 0, ba: c.ba + (r() - 0.5) * 1.4, prog: 0, dead: false, track: [] }); c.ba += 2.2 + r(); }
+          if (c.prog >= 1) { c.prog = 0; c.bud = 0; if (S.dyn.length + born.length >= 700) S.live.extra = (S.live.extra || 0) + 1; else born.push({ kind: 'yeast', x: c.x + Math.cos(c.ba) * 5.2, y: c.y + Math.sin(c.ba) * 5.2, z: c.z, h: 6, a: r() * TAU, rx: c.rx * 0.92, ry: c.ry * 0.92, bud: 0, ba: c.ba + (r() - 0.5) * 1.4, prog: 0, dead: false, track: [] }); c.ba += 2.2 + r(); }
         }
         brown(c, diffusion(5, T, eta) * 0.3, ds, r);          // resting on the glass: hindered to about a third
       });
-      S.dyn.push(...born);
+      S.dyn.push(...born); if (S.live.extra) S.live.extra *= Math.exp(mu * ds);     // those pushed out of the view go on dividing
       const live = S.dyn.filter(c => c.kind === 'yeast' && !c.dead).length;
       if (live && mu > 0) { S.live.co2 += live * ds * mu * 0.02; while (S.live.co2 > 1) { S.live.co2 -= 1; const a = r() * TAU, d = Math.sqrt(r()) * 240; S.dyn.push({ kind: 'co2', x: Math.cos(a) * d, y: Math.sin(a) * d, z: 4, h: 30, r: 3, grow: 1, fixed: true }); } }
       S.dyn.forEach(b => { if (b.kind === 'co2' && b.r < 45 && live && mu > 0) b.r += ds * mu * 30; });
-      S.live.yeastN = S.dyn.filter(c => c.kind === 'yeast').length; S.live.dead = S.dyn.filter(c => c.kind === 'yeast' && c.dead).length;
+      S.live.yeastN = S.dyn.filter(c => c.kind === 'yeast').length + Math.round(S.live.extra || 0); S.live.dead = S.dyn.filter(c => c.kind === 'yeast' && c.dead).length;
     } else if (k === 'pollen' || k === 'rock') {
       S.dyn.forEach(it => { if (it.kind === 'particle') brown(it, diffusion(it.d, T, eta), ds, r); });
     } else if (k === 'salt') {
-      const s = S.salt, big = s.xs.reduce((u, c) => Math.max(u, c.e), 0), ew = evapRate(Math.max(s.R, big) / 1000, p.rh, T) * ds;   // grams of water lost (+) or taken from damp air (−)
+      const s = S.salt, big = s.xs.reduce((u, c) => Math.max(u, c.e), 0), all = s.dissolved + s.xs.reduce((u, c) => u + c.m, 0), aw = 1 - (1 - AW_NACL) * clamp(s.water > 0 ? s.dissolved / s.water / SOL_NACL : 1, 0, 1), most = p.rh / 100 > AW_NACL ? all / (SOL_NACL * (1 - p.rh / 100) / (1 - AW_NACL)) : 0, ew = clamp(evapRate(Math.max(s.R, big) / 1000, p.rh, T, aw) * ds, s.water - Math.max(s.water, most), Math.max(0, s.water - most));   // it stops where the brine is as damp as the air
+         // grams of water lost (+) or taken from damp air (−)
       let dW = Math.min(s.water, ew);
       if (dW > 0) {                                                      // drying: salt comes out of solution onto the crystals
-        s.water -= dW; const out = Math.min(s.dissolved, dW * SOL_NACL); s.dissolved -= out; s.grew += out;
+        s.water -= dW; const out = clamp(s.dissolved - s.water * SOL_NACL, 0, s.dissolved); s.dissolved -= out; s.grew += out;
         const area = s.xs.reduce((u, c) => u + c.e * c.e, 0) || 1;
-        s.xs.forEach(c => { c.m += out * c.e * c.e / area; c.e = 1e4 * Math.cbrt(c.m / RHO_NACL); });
+        const none = !s.xs.some(c => c.e > 0); s.xs.forEach(c => { c.m += none ? out / s.xs.length : out * c.e * c.e / area; c.e = 1e4 * Math.cbrt(c.m / RHO_NACL); });
         if (r() < ds * 0.05 && s.water > 0) { const a = r() * TAU; const c = { kind: 'salt', x: Math.cos(a) * s.R * 0.9, y: Math.sin(a) * s.R * 0.9, z: -2, h: 20, a: (r() - 0.5) * 0.6, m: 1e-10, e: 0 }; c.e = 1e4 * Math.cbrt(c.m / RHO_NACL); s.xs.push(c); S.dyn.push(c); }
       } else if (dW < 0) {                                              // humid air: the brine takes water in and the crystals dissolve
         const take = -dW; s.water += take; const back = Math.min(take * SOL_NACL, s.xs.reduce((u, c) => u + c.m, 0));
@@ -559,271 +582,326 @@
   }
 
   /* ============================================================
-     THE STAGE — the bench on the left, the eyepiece on the right
+     THE STAGE, in GL3 — two windows on one thing: the eyepiece (the specimen as a solid
+     that light goes through) and beside it the instrument, or the same living thing cut open
      ============================================================ */
-  const HOMES = {
-    hooke: { theta: -1.3, phi: 0.2, dist: 1.3, target: [-0.12, 0.0, 0.07], fov: 0.72, min: 0.3, max: 3 },
-    scope: { theta: -0.78, phi: 0.2, dist: 1.02, target: [0.0, 0.0, 0.1], fov: 0.72, min: 0.3, max: 3 }
-  };
-  const mono = (s, w) => (w || 500) + ' ' + s + 'px "IBM Plex Mono",monospace';
-  const sans = (s, w) => (w || 600) + ' ' + s + 'px "IBM Plex Sans","Source Sans 3",sans-serif';
   const fmtUm = v => v >= 1000 ? (v / 1000).toFixed(v >= 10000 ? 0 : 2) + ' mm' : v >= 10 ? v.toFixed(0) + ' µm' : v >= 1 ? v.toFixed(v < 2 ? 2 : 1) + ' µm' : (v * 1000).toFixed(0) + ' nm';
-  const fmtN = v => Math.round(v).toLocaleString('en-US');
-  function lay(g) {
-    const W = g.w, H = g.h, HD = 58, FT = 26, narrow = W < 640;
-    if (narrow) { const R = Math.max(70, Math.min((W - 34) / 2, (H - HD - 44 - 64) / 2)); return { narrow, R, cx: W / 2, cy: HD + 40 + R, W, H }; }   // a phone: the hint takes two lines
-    const R = Math.max(90, Math.min((H - HD - FT - 58) / 2, W * 0.28));
-    return { narrow, R, cx: W - R - 22, cy: HD + 18 + R, W, H, bw: W - 2 * R - 60 };
-  }
-  function viewOf(S, O) {
-    const p = S.p, stain = stainOf(p);
-    return {
-      slide: S.slide, dyn: S.dyn, at: [p.sx, p.sy], fov: O.field, invert: O.invert, focus: p.focus, sigma: O.sigma,
-      lamp: O.historic ? O.historic.lamp : LAMP_COL[p.filter] || LAMP_COL.white, bright: O.bright, haze: O.haze, pc: O.pc, stain,
-      t: S.t, mount: MOUNT[stain] || '#FFFFFF', grat: p.grat && scopeIs(S) ? { n: 100 } : null, pointer: p.setup === 'scale',
-      optKey: [p.obj, p.cond, p.filter, p.zoom, p.eye, p.oil, p.instr, p.setup].join(',')
-    };
+  const fmtN = n => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  const mono = (s, w) => (w || 500) + ' ' + s + 'px "IBM Plex Mono",monospace';
+  const g3 = () => window.GL3, a3 = () => window.A3_6B;
+  const BIG = { hooke: 1, theory: 1, living: 1, scale: 1 };           // set-ups where the eyepiece is the larger window
+  const cycOf = S => S.p.run ? (S.t * 0.045 + 0.30) % 1 : S.p.cyc;
+  const STAGE_T = [[0, 'interphase', 'I'], [0.06, 'prophase', 'P'], [0.51, 'metaphase', 'M'], [0.645, 'anaphase', 'A'], [0.735, 'telophase', 'T'], [0.96, 'two new cells', 'I']];   // the clock of one division: prophase half of it, metaphase 15 %, anaphase 10 %, telophase 25 %
+  const stageAt = u => STAGE_T.reduce((a, s) => u >= s[0] ? s : a, STAGE_T[0]);
+  const warp = u => { const K = [[0, 0], [0.06, 0.09], [0.51, 0.40], [0.645, 0.57], [0.735, 0.71], [0.96, 0.95], [1, 1]]; for (let i = 1; i < K.length; i++) if (u <= K[i][0]) return K[i - 1][1] + (u - K[i - 1][0]) / (K[i][0] - K[i - 1][0]) * (K[i][1] - K[i - 1][1]); return 1; };
+  const PCOL = { I: '#C9D4EA', P: '#FFB35C', M: '#6FE0A0', A: '#62C8FF', T: '#D69BFF' };
+
+  const wide = (f, Ly) => a3().wide(f, Ly), clear = Ly => Ly.c.map(([x, y]) => ({ x: x - Ly.R - 8, y: y - Ly.R - 34, w: 2 * Ly.R + 16, h: 2 * Ly.R + 72 })).concat([{ x: 0, y: 56, w: Ly.th ? Ly.nar ? 160 : 312 : Ly.nar ? 170 : 200, h: Ly.th && !Ly.nar ? 106 : 42 }]), plate = (ctx, x, y, w, h) => { ctx.fillStyle = 'rgba(8,11,19,.80)'; ctx.beginPath(); ctx.roundRect(x - w / 2, y, w, h, 7); ctx.fill(); };   // the scene fills the stage; the eyepiece floats on it, its words on dark plates
+  function lay(g, S) {
+    const W = g.w, H = g.h, nar = W < 640, big = BIG[S.p.setup], top = nar ? 74 : 84, bot = nar ? (S.p.setup === 'theory' && S.p.tspec === 'root' ? 92 : 62) : S.p.setup === 'theory' && S.p.tspec === 'root' ? 92 : 62;
+    const R = nar ? Math.min(big ? W * 0.25 : W * 0.2, (H - top - bot) / 2) : Math.min((H - top - bot) / 2, W * (big ? 0.22 : 0.145));
+    const pad = nar ? 17 : 20, cx = W - R - pad;
+    return { nar, mid: !nar && W < 760, R, th: S.p.setup === 'theory', cx, cy: top + (H - top - bot) / 2, c: [[cx, top + (H - top - bot) / 2]], W, H, bw: Math.round(W - 2 * R - pad - (nar ? 4 : 12)) };
   }
 
-  /* ---------- the bench ---------- */
-  function drawBench(S, g, Ly, O) {
-    const p = S.p, ctx = g.ctx, cam = S.cam, M = MI(), bw = Ly.bw;
-    if (!cam || bw < 160) return;
-    cam.setViewport(bw, g.h); cam.update();
-    ctx.save(); ctx.beginPath(); ctx.rect(0, 0, bw + 20, g.h); ctx.clip();
-    const F = R3.Frame(ctx, cam, { floorZ: 0, ambient: 0.3 });
-    MEAS.bench(F, -0.75, 0.55, -0.34, 0.36, { cabinet: '#A9B2BC' });
-    MEAS.tileWall(F, -0.75, 0.55, 0.36, 0, 0.75);
-    const spec = specOf(p), tint = (SPEC[spec] || SPEC.pond).tint;
-    const pts = {};
-    if (p.setup === 'hooke') {
-      pts.hooke = M.hookeScope(F, [-0.38, 0.08, 0], { lamp: 1, tint });
-      pts.leeu = M.leeuwenhoek(F, [-0.14, -0.1, 0], {});
-      pts.modern = M.compound(F, [0.16, 0.04, 0], { obj: p.obj, cond: p.cond, iris: p.cond / 0.9, lamp: p.lamp, focus: p.focus, stage: [p.sx, p.sy], slide: { tint }, oil: p.oil });
-      M.pondDish(F, [0.0, -0.22, 0]);
-    } else {
-      pts.modern = M.compound(F, [0, 0.03, 0], { obj: p.obj, iris: p.cond / 0.9, lamp: p.lamp, focus: p.focus, stage: [p.sx, p.sy], slide: { tint, r: spec === 'leaf' ? 0.007 : 0.005 }, oil: p.oil });
-      M.slideBox(F, [0.2, 0.14, 0]);
-      const st = stainOf(p);
-      if (st === 'orcein') M.dropper(F, [0.17, -0.1, 0], 'Acetic orcein', '#A0325E', { glass: '#4A1830' });
-      else if (st === 'mb' || p.setup === 'living') M.dropper(F, [0.17, -0.1, 0], 'Methylene blue', '#2E5AB8', { glass: '#23294A' });
-      else M.dropper(F, [0.17, -0.1, 0], 'Iodine', '#A86A1C');
-      if (p.setup === 'unicellular' || p.setup === 'multicellular' || spec === 'pond') M.pondDish(F, [-0.19, -0.13, 0]);
-      if (p.setup === 'unicellular' && p.light !== 'off') { const L0 = [-0.13, 0.02, 0.13]; R3.cylinder(F, [L0[0], L0[1], 0], L0, 0.004, '#3A3E46', { segments: 8, shadow: false }); R3.sphere(F, L0, 0.018, '#E8E4D8', { shadow: false }); M.glow(F, L0, p.light === 'bright' ? 0.12 : 0.07, '#FFF4D0', 0.8); }
+  /* ---------- the eyepiece ---------- */
+  /* Hooke's eye could dwell on a part of his field: `near` draws that part larger, no sharper */
+  const shown = p => { const O = opticsOf(p); return p.setup === 'hooke' && p.near > 1 ? Object.assign({}, O, { field: O.field / p.near }) : O; };
+  const THICK = { cork: 8, root: 4, elodea: 12, cheek: 2, yeast: 4, pollen: 30, rock: 12, salt: 20, pepper: 14, plaque: 4, micrometer: 1, letter: 30, hair: 40, blood: 3, bacteria: 1, diatoms: 2, virus: 2, leaf: 3, pond: 12 };
+  function fieldScene(S) {
+    const p = S.p, k = specOf(p), stain = stainOf(p);
+    return g3().scene(S, 'field|' + [p.setup, k, p.seed, stain, S._sig].join('|'), K => {
+      const st = K.group(), F = a3().FIELD, d = { cells: S.cells || [], seed: p.seed, stained: stain === 'orcein' }; st.matrixAutoUpdate = false;
+      const spec = F[k] ? F[k](K, st, d) : F.pond(K, st, d), life = S.dyn.length ? a3().fieldLife(K, st, S) : null, mats = K.sc.transM || [];
+      return s => { const v = s._fv, q = 1 / v.field; st.matrix.set(q, 0, q * v.a, -q * (v.sx + v.a * v.f), 0, 0, -q, q * v.f, 0, q, q * v.b, -q * (v.sy + v.b * v.f), 0, 0, 0, 1); st.matrixWorldNeedsUpdate = true; if (v.first) { if (spec && spec.step) spec.step(s, v); if (life) life.step(s); mats.forEach(m => { m.uniforms.edge.value = m.userData.edge * v.pc; }); } };
+    }, { env: 0, key: 0, rim: 0, radius: 1 });
+  }
+  const canv = n => { const c = document.createElement('canvas'); c.width = c.height = n; return c; };
+  function drawField(S, g, Ly, O) {
+    const p = S.p, k = specOf(p), G = g3(), st = stainOf(p), sc = fieldScene(S), ctx = g.ctx, { cx, cy, R } = Ly; if (!sc) return;
+    const dpr = Math.min(2, window.devicePixelRatio || 1), n0 = Math.round(2 * R * dpr), px = n0 / O.field, sd = O.sigma(0), tan = 2 * Math.sqrt(Math.max(0, Math.pow(O.sigma(100), 2) - sd * sd)) / 100, thick = THICK[k] || 6;
+    const cone = tan * (Math.abs(p.focus) + thick) * px, N = cone < 1.5 ? 1 : cone < 5 ? 5 : cone < 16 ? 9 : 15, own = tan * Math.abs(p.focus) * px;
+    const blur = Math.sqrt(Math.pow(sd * px, 2) + Math.pow(own * 0.5 / Math.sqrt(N), 2) * 1.6), n = Math.max(48, Math.round(n0 * clamp(1.15 / Math.max(0.01, Math.sqrt(blur * blur + own * own * 0.1)), 0.16, 1)));
+    const live = S.dyn.length || k === 'elodea', key = [sc.key, n, N, p.focus, p.sx, p.sy, O.field, O.r, O.pc, O.NAc, live ? S.t : 0].join('|');
+    const B = S._fb || (S._fb = [canv(8), canv(8), canv(8)]);
+    if (B.key !== key) {
+      B.key = key; B.forEach(c => { if (c.width !== n) c.width = c.height = n; });
+      const cam = B.cam || (B.cam = Camera({ theta: -Math.PI / 2, phi: 0, dist: 0.5 / Math.tan(0.05), target: [0, 0, 0], fov: 0.1 })), x = B[0].getContext('2d'), fg = { ctx: x, w: n / dpr, h: n / dpr, theme: g.theme, quality: 1 }, lamp = O.historic ? O.historic.lamp || '#FFE2B0' : LAMP_COL[p.filter] || LAMP_COL.white, bg = a3().mixHex(lamp, MOUNT[st] || '#FFFFFF', 0.55);
+      for (let i = 0; i < N; i++) { const q = Math.sqrt((i + (N > 1 ? 0.5 : 0)) / N) * tan, a = i * 2.39996; S._fv = { field: O.field, sx: p.sx, sy: p.sy, f: p.focus, a: N > 1 ? q * Math.cos(a) : 0, b: N > 1 ? q * Math.sin(a) : 0, first: i === 0, pc: 0.35 + 0.65 * O.pc, r: O.r, px: n / O.field }; x.setTransform(dpr, 0, 0, dpr, 0, 0); x.globalAlpha = 1 / (i + 1); G.draw(fg, S, sc, { cam, bg }); }
+      x.globalAlpha = 1; const s = blur * n / n0; B.out = B[0];
+      if (s > 0.3) [[1, 0], [0, 1]].forEach(([ux, uy], j) => { const y = B[1 + j].getContext('2d'); y.setTransform(1, 0, 0, 1, 0, 0); let w = 0; [[0, 6], [-1, 4], [1, 4], [-2, 1], [2, 1]].forEach(([o, a]) => { w += a; y.globalAlpha = a / w; if (!o) { y.globalAlpha = 1; } y.drawImage(B[j], o * s * ux, o * s * uy); }); y.globalAlpha = 1; B.out = B[1 + j]; });
     }
-    F.render();
-    // the names of the instruments, and the handles that work them
-    const lab = (at, text, col) => { const q = cam.project(at); if (!q.ok) return; ctx.font = sans(11, 700); ctx.textAlign = 'center'; ctx.textBaseline = 'bottom'; ctx.lineWidth = 3.5; ctx.strokeStyle = 'rgba(5,8,15,.85)'; ctx.strokeText(text, q.x, q.y - 6); ctx.fillStyle = col || '#EAF1FF'; ctx.fillText(text, q.x, q.y - 6); };
-    if (p.setup === 'hooke') {
-      const sel = p.instr, col = k => sel === k ? '#FFD66B' : 'rgba(220,228,242,.7)';
-      lab([-0.38, 0.08, 0.34], 'Hooke 1665', col('hooke'));
-      lab([-0.14, -0.1, 0.13], 'Leeuwenhoek 1670s', col('leeu'));
-      lab([0.16, 0.04, 0.37], 'today', col('modern'));
-    }
-    const Pm = pts.modern;
-    if (Pm && (p.setup !== 'hooke' || p.instr === 'modern')) {
-      const hq = (at, id, r) => { const q = cam.project(at); if (q.ok) g.handle(q.x, q.y, r || 14, id); return q; };
-      hq(Pm.knob, 'focus', 16); hq(Pm.objective, 'turret', 14); hq(Pm.iris, 'iris', 12); hq(Pm.dimmer, 'lamp', 12);
-      if (g.labels && bw > 260) {
-        const tag = (at, text, dx, dy) => { const q = cam.project(at); if (!q.ok || q.y + dy < 70 || q.y + dy > g.h - 30) return; /* never under the header or the hint */ ctx.save(); ctx.strokeStyle = 'rgba(210,222,240,.55)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(q.x, q.y); ctx.lineTo(q.x + dx, q.y + dy); ctx.stroke(); ctx.font = mono(10, 600); ctx.textAlign = dx < 0 ? 'right' : 'left'; ctx.textBaseline = 'middle'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(5,8,15,.85)'; ctx.strokeText(text, q.x + dx + (dx < 0 ? -3 : 3), q.y + dy); ctx.fillStyle = '#DCE6F6'; ctx.fillText(text, q.x + dx + (dx < 0 ? -3 : 3), q.y + dy); ctx.restore(); };
-        tag(Pm.eyepiece, 'eyepiece ' + p.eye + '×', -34, -8);
-        tag(Pm.objective, 'objective ' + p.obj + '×', -46, 4);
-        tag(Pm.iris, 'iris NA ' + O.NAc.toFixed(2), -58, 16);
-        tag(Pm.knob, 'focus', 34, -14);
-      }
-    }
-    ctx.restore();
+    ctx.save(); ctx.beginPath(); ctx.arc(cx, cy, R, 0, TAU); ctx.clip(); ctx.translate(cx, cy); if (O.invert) ctx.rotate(Math.PI); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'; ctx.drawImage(B.out, -R, -R, 2 * R, 2 * R);
+    if (O.historic && p.instr === 'hooke') { ctx.globalCompositeOperation = 'multiply'; [['rgba(255,214,170,1)', 1.012], ['rgba(190,214,255,1)', 0.99]].forEach(([c, s]) => { ctx.globalAlpha = 0.18; ctx.drawImage(B.out, -R * s, -R * s, 2 * R * s, 2 * R * s); }); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; }
+    if (O.haze) { ctx.fillStyle = 'rgba(236,226,206,' + (O.haze * 0.7) + ')'; ctx.fillRect(-R, -R, 2 * R, 2 * R); }
+    if (O.bright < 1) { ctx.fillStyle = 'rgba(8,6,4,' + (1 - O.bright) + ')'; ctx.fillRect(-R, -R, 2 * R, 2 * R); } else if (O.bright > 1) { ctx.fillStyle = 'rgba(255,255,255,' + Math.min(0.92, (O.bright - 1) * 1.5) + ')'; ctx.fillRect(-R, -R, 2 * R, 2 * R); }
+    const v = ctx.createRadialGradient(0, 0, R * 0.55, 0, 0, R); v.addColorStop(0, 'rgba(20,12,4,0)'); v.addColorStop(0.86, 'rgba(20,12,4,' + (O.historic ? 0.30 : 0.12) + ')'); v.addColorStop(1, 'rgba(4,3,2,.75)'); ctx.fillStyle = v; ctx.fillRect(-R, -R, 2 * R, 2 * R); ctx.restore();
+    // the eyepiece's own ring, and the focus wheel's mark on it
+    ctx.save(); const rg = ctx.createLinearGradient(cx - R, cy - R, cx + R, cy + R); rg.addColorStop(0, '#6C7482'); rg.addColorStop(0.35, '#20252E'); rg.addColorStop(0.7, '#0E1117'); rg.addColorStop(1, '#4A515E'); ctx.strokeStyle = rg; ctx.lineWidth = Ly.nar ? 4 : 7; ctx.beginPath(); ctx.arc(cx, cy, R + ctx.lineWidth / 2, 0, TAU); ctx.stroke(); ctx.restore();
+    S._view = { Ly, O, toScreen: (x, y) => { const s = O.invert ? -1 : 1, q = 2 * R / O.field; return [cx + (x - p.sx) * q * s, cy - (y - p.sy) * q * s]; }, pxPerUm: 2 * R / O.field };
+    g.handle(cx, cy, R - 14, 'view');
   }
-
-  /* ---------- round the eyepiece: power, field, which way up, a scale bar ---------- */
-  function rimLabels(S, g, Ly, O) {
-    const p = S.p, ctx = g.ctx, { cx, cy, R } = Ly, T = g.theme;
-    ctx.save();
-    ctx.font = mono(Ly.narrow ? 10 : 11, 600); ctx.textBaseline = 'middle';
-    const mag = Math.round(O.M) + '×';
-    ctx.textAlign = 'left'; ctx.fillStyle = O.empty ? '#FFB35C' : '#EAF1FF';
-    ctx.fillText(mag + (O.empty ? '  empty magnification' : ''), cx - R, cy - R - 6);
-    ctx.textAlign = 'right'; ctx.fillStyle = T['text-2'];
-    ctx.fillText('field ' + fmtUm(O.field), cx + R, cy - R - 6);
-    // a scale bar of a round length, drawn at the image's own scale
-    const pxPer = 2 * R / O.field, want = O.field * 0.22, steps = [0.5, 1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000];
-    const len = steps.reduce((u, v) => Math.abs(v - want) < Math.abs(u - want) ? v : u, steps[0]), Lpx = len * pxPer;
-    const by = cy + R + 13, bx = cx - Lpx / 2;
-    ctx.strokeStyle = '#EAF1FF'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(bx + Lpx, by); ctx.moveTo(bx, by - 4); ctx.lineTo(bx, by + 4); ctx.moveTo(bx + Lpx, by - 4); ctx.lineTo(bx + Lpx, by + 4); ctx.stroke();
-    ctx.textAlign = 'center'; ctx.fillStyle = '#EAF1FF'; ctx.font = mono(10, 600); ctx.fillText(fmtUm(len), cx, by + 11);
-    ctx.textAlign = 'left'; ctx.fillStyle = T['text-3'];
-    if (!Ly.narrow) { ctx.textAlign = 'right'; ctx.fillText(O.invert ? 'image turned round' : 'image the right way up', cx + R, by + 1); }
-    ctx.restore();
+  const focA = f => clamp(f / 120, -1, 1) * 0.9;                       // the wheel's mark, round the right of the ring
+  function drawRim(S, g, Ly, O) {
+    const p = S.p, ctx = g.ctx, { cx, cy, R, nar } = Ly; ctx.save(); ctx.textBaseline = 'alphabetic';
+    ctx.font = mono(nar ? 11 : 13, 700); ctx.textAlign = 'center'; const tt = Math.round(O.M) + '×' + (nar ? '' : ' · ' + (p.setup === 'hooke' && p.near > 1 ? 'looking at ' : 'field ') + fmtUm(O.field)); plate(ctx, cx, cy - R - (nar ? 19 : 27), ctx.measureText(tt).width + 16, nar ? 16 : 21); ctx.fillStyle = O.empty ? '#FFB35C' : '#EAF1FF'; ctx.fillText(tt, cx, cy - R - (nar ? 7 : 12));
+    const pxPer = 2 * R / O.field, want = O.field * 0.24, len = [0.5, 1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000].reduce((u, v) => Math.abs(v - want) < Math.abs(u - want) ? v : u, 1), Lp = len * pxPer, by = cy + R + (nar ? 14 : 18); plate(ctx, cx, by - 8, Math.max(Lp, 60) + 18, 28);
+    ctx.strokeStyle = '#EAF1FF'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(cx - Lp / 2, by); ctx.lineTo(cx + Lp / 2, by); ctx.moveTo(cx - Lp / 2, by - 4); ctx.lineTo(cx - Lp / 2, by + 4); ctx.moveTo(cx + Lp / 2, by - 4); ctx.lineTo(cx + Lp / 2, by + 4); ctx.stroke(); ctx.font = mono(11.5, 600); ctx.fillStyle = '#EAF1FF'; ctx.fillText(fmtUm(len), cx, by + 15); ctx.restore();
+    const a = -focA(p.focus), fx = cx + Math.cos(a) * (R + 3), fy = cy + Math.sin(a) * (R + 3); ctx.save(); ctx.strokeStyle = 'rgba(255,211,107,.35)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(cx, cy, R + (nar ? 2 : 3.5), -0.9, 0.9); ctx.stroke(); ctx.fillStyle = 'rgba(5,8,15,.7)'; ctx.beginPath(); ctx.arc(fx, fy, 9, 0, TAU); ctx.fill(); ctx.strokeStyle = '#FFD36B'; ctx.lineWidth = 2.2; ctx.stroke(); ctx.restore(); g.handle(fx, fy, 15, 'focus');
+    if (!nar && g.labels !== false) { ctx.save(); ctx.fillStyle = '#FFD36B'; ctx.font = '600 11.5px "IBM Plex Sans",sans-serif'; ctx.textAlign = 'right'; ctx.textBaseline = 'bottom'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(5,8,15,.85)'; const tx = Math.min(g.w - 4, fx + 18); ctx.strokeText('focus', tx, fy - 12); ctx.fillText('focus', tx, fy - 12); ctx.restore(); }
   }
-
-  /* the parts of the watched organism, named with leaders, when it is big enough to see them */
-  const PARTS = {
-    paramecium: it => [['oral groove', it.L * 0.25, -it.W * 0.25], ['macronucleus', -it.L * 0.02, it.W * 0.04], ['contractile vacuole', it.L * 0.29, it.W * 0.2], ['food vacuole', -it.L * 0.2, -it.W * 0.12], ['cilia', -it.L * 0.48, it.W * 0.12]],
-    euglena: it => [['eyespot', it.L * 0.36, it.W * 0.16], ['chloroplasts', -it.L * 0.1, 0], ['flagellum', it.L * 0.75, 0]],
-    chlamy: it => [['eyespot', 1.5, 3.1], ['chloroplast', -2.5, 0], ['flagella', 8, 5]],
-    amoeba: it => [['nucleus', it.nuc[0], it.nuc[1]], ['contractile vacuole', it.cvp[0], it.cvp[1]], ['pseudopod', Math.cos(it.pods[0].a) * (it.R * 0.62 + it.pods[0].len * 0.8), Math.sin(it.pods[0].a) * (it.R * 0.62 + it.pods[0].len * 0.8)]]
-  };
-  function partLabels(S, g, Ly, res) {
-    const it = S.main, f = it && PARTS[it.kind];
-    if (!f || !g.labels) return;
-    const size = (it.L || it.R * 2 || 10) * res.pxPerUm;
-    if (size < 90) return;
-    const ctx = g.ctx, ca = Math.cos(it.a || 0), sa = Math.sin(it.a || 0), [OX, OY] = res.toScreen(it.x, it.y);
-    const pts = f(it).map(([name, lx, ly]) => { const [X, Y] = res.toScreen(it.x + lx * ca - ly * sa, it.y + lx * sa + ly * ca); return { name, X, Y }; });
-    ctx.save(); ctx.beginPath(); ctx.arc(Ly.cx, Ly.cy, Ly.R, 0, TAU); ctx.clip();
-    ctx.font = mono(10, 600); ctx.textBaseline = 'middle';
-    [-1, 1].forEach(side => {
-      const col = pts.filter(q => side < 0 ? q.X < OX : q.X >= OX).sort((u, v) => u.Y - v.Y);
-      if (!col.length) return;
-      const tw = Math.max(...col.map(q => ctx.measureText(q.name).width)), want = OX + side * (size * 0.42 + 16);
-      const colX = side < 0 ? Math.max(want, Ly.cx - Ly.R + tw + 18) : Math.min(want, Ly.cx + Ly.R - tw - 18);   // the names stay inside the field
-      let y = -1e9;
-      col.forEach(q => {
-        y = clamp(Math.max(q.Y, y + 14), Ly.cy - Ly.R * 0.8, Ly.cy + Ly.R * 0.8);   // where the round field is wide enough for a name
-        ctx.strokeStyle = 'rgba(16,20,28,.75)'; ctx.lineWidth = 1.1;
-        ctx.beginPath(); ctx.arc(q.X, q.Y, 2.2, 0, TAU); ctx.moveTo(q.X, q.Y); ctx.lineTo(colX, y); ctx.stroke();
-        ctx.textAlign = side < 0 ? 'right' : 'left';
-        ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(255,255,255,.88)'; ctx.strokeText(q.name, colX + side * 4, y);
-        ctx.fillStyle = '#10141C'; ctx.fillText(q.name, colX + side * 4, y);
-      });
-    });
-    ctx.restore();
-  }
-
-  /* ---------- the stage ---------- */
-  function drawStage(S, g) {
-    const p = S.p, ctx = g.ctx, K = kit(), M = MI();
-    if (!M || !K) return;
-    const Ly = lay(g), O = opticsOf(p);
-    if (!Ly.narrow) drawBench(S, g, Ly, O);
-    const res = M.view(ctx, Ly.cx, Ly.cy, Ly.R, viewOf(S, O));
-    S._view = { Ly, res, O };
-    g.handle(Ly.cx, Ly.cy, Ly.R - 12, 'view');
-    rimLabels(S, g, Ly, O);
-    overlays(S, g, Ly, res, O);
-    partLabels(S, g, Ly, res);
-    cards(S, g, Ly, O);
-    const H = headerOf(S, O);
-    K.header(g, H[0], H[1], H[2]);
-  }
-
-  /* what the lab marks on the field: Hooke's line, the cells counted, the pointer's target */
-  function overlays(S, g, Ly, res, O) {
-    const p = S.p, ctx = g.ctx;
-    ctx.save(); ctx.beginPath(); ctx.arc(Ly.cx, Ly.cy, Ly.R, 0, TAU); ctx.clip();
+  /* what is marked on the field: Hooke's line, the dividing cells, the graticule */
+  function overlays(S, g, Ly, O) {
+    const p = S.p, ctx = g.ctx, V = S._view, { cx, cy, R } = Ly; ctx.save(); ctx.beginPath(); ctx.arc(cx, cy, R, 0, TAU); ctx.clip(); let end = null;
     if (p.setup === 'hooke' && p.hspec === 'cork' && p.countLine) {
-      const C = corkCountView(S, O);
-      const [x0, y0] = res.toScreen(p.sx - C.len / 2, C.y), [x1] = res.toScreen(p.sx + C.len / 2, C.y);
-      ctx.strokeStyle = 'rgba(255,208,80,.95)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y0); ctx.stroke();
-      ctx.fillStyle = 'rgba(255,208,80,.95)';
-      C.walls.forEach(x => { const [X] = res.toScreen(x, C.y); ctx.fillRect(X - 1, y0 - 5, 2, 10); });
+      const C = corkCountView(S, O), [x0, y0] = V.toScreen(p.sx - C.len / 2, C.y), [x1] = V.toScreen(p.sx + C.len / 2, C.y); ctx.strokeStyle = 'rgba(40,20,0,.7)'; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y0); ctx.stroke(); ctx.strokeStyle = '#FFD050'; ctx.lineWidth = 2.4; ctx.stroke(); ctx.fillStyle = '#FFD050'; if (p.check) C.walls.forEach(x => { const [X] = V.toScreen(x, C.y); ctx.fillRect(X - 0.8, y0 - 6, 1.6, 12); }); end = [Math.max(x0, x1), y0];
     }
-    if (p.setup === 'theory' && p.tspec === 'root' && p.mark && S.cells) {
-      const Rf = O.field / 2, col = { P: '#FFB35C', M: '#6FE0A0', A: '#62C8FF', T: '#D69BFF' };
-      S.cells.forEach(cl => {
-        if (cl.phase === 'I') return;
-        if ((cl.cx - p.sx) ** 2 + (cl.cy - p.sy) ** 2 > Rf * Rf) return;
-        const [X, Y] = res.toScreen(cl.cx, cl.cy), rr = Math.max(3.5, cl.w * 0.5 * res.pxPerUm);
-        ctx.strokeStyle = col[cl.phase]; ctx.lineWidth = 1.1; ctx.beginPath(); ctx.arc(X, Y, rr, 0, TAU); ctx.stroke();
-      });
-    }
+    if (p.setup === 'theory' && p.tspec === 'root' && S.cells) { if (!p.mark) drawTaps(S, ctx, V); else { const Rf = O.field / 2, now = stageAt(cycOf(S))[2]; S.cells.forEach(c => { if (c.phase === 'I' || (c.cx - p.sx) ** 2 + (c.cy - p.sy) ** 2 > Rf * Rf) return; const [X, Y] = V.toScreen(c.cx, c.cy), on = c.phase === now; ctx.strokeStyle = 'rgba(20,8,20,.55)'; ctx.lineWidth = on ? 5 : 3; ctx.beginPath(); ctx.arc(X, Y, Math.max(4, c.w * 0.58 * V.pxPerUm), 0, TAU); ctx.stroke(); ctx.strokeStyle = PCOL[c.phase]; ctx.lineWidth = on ? 3.2 : 1.6; ctx.stroke(); }); drawTaps(S, ctx, V); } }
+    if (p.grat && scopeIs(S)) { const d = 100 / p.obj * V.pxPerUm * 1, L = d * 100, x0 = cx - (R / d * 0.8 < 9 ? Math.floor(R / d * 0.8) : Math.round(Math.min(50, R / d * 0.8) / 10) * 10) * d, s = d < 2.2 ? 5 : 1; ctx.strokeStyle = 'rgba(10,14,22,.85)'; ctx.fillStyle = 'rgba(10,14,22,.95)'; ctx.lineWidth = 1; ctx.beginPath(); const gy = cy - (p.sspec === 'micrometer' ? 16 : 0); ctx.moveTo(x0, gy); ctx.lineTo(x0 + L, gy); for (let i = 0; i <= 100; i += s) { const h = i % 10 ? i % 5 ? 5 : 8 : 12; ctx.moveTo(x0 + i * d, gy); ctx.lineTo(x0 + i * d, gy - h); } ctx.stroke(); ctx.font = mono(10.5, 700); ctx.textAlign = 'center'; ctx.lineWidth = 3.5; ctx.strokeStyle = 'rgba(255,255,255,.88)'; for (let i = 0; i <= 100; i += 10 * d < 24 ? 20 : 10) { ctx.strokeText(String(i), x0 + i * d, cy - (p.sspec === 'micrometer' ? 34 : -13)); ctx.fillText(String(i), x0 + i * d, cy - (p.sspec === 'micrometer' ? 34 : -13)); } }
     ctx.restore();
+    if (end) { ctx.save(); ctx.fillStyle = 'rgba(5,8,15,.45)'; ctx.beginPath(); ctx.arc(end[0], end[1], 11, 0, TAU); ctx.fill(); ctx.strokeStyle = '#FFD36B'; ctx.lineWidth = 2.4; ctx.stroke(); ctx.restore(); g.handle(end[0], end[1], 15, 'line'); }
+  }
+  /* the student's own rings, and which cells of this field they are */
+  function drawTaps(S, ctx, V) { Object.keys(S.ringed || {}).forEach(k => { const c = S.cells[k]; if (!c) return; const [X, Y] = V.toScreen(c.cx, c.cy), R = Math.max(6, c.w * 0.74 * V.pxPerUm); ctx.strokeStyle = 'rgba(5,8,15,.75)'; ctx.lineWidth = 4.5; ctx.beginPath(); ctx.arc(X, Y, R, 0, TAU); ctx.stroke(); ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 2; ctx.stroke(); }); }
+  function tapScore(S) { const p = S.p, Rf = optics(p).field / 2, inF = c => (c.cx - p.sx) ** 2 + (c.cy - p.sy) ** 2 < Rf * Rf, here = (S.cells || []).filter(inF), mine = Object.keys(S.ringed || {}).map(k => S.cells[k]).filter(c => c && inF(c)); return { n: mine.length, right: mine.filter(c => c.phase !== 'I').length, all: here.filter(c => c.phase !== 'I').length, cells: here.length }; }
+  /* ---------- the student answers first: buttons on the stage ---------- */
+  const EVERY = { micrometer: ['The ruler on this slide is marked in hundredths of a millimetre. How long is the whole ruler?', ['1 mm', '1 cm', '1 inch'], 0, 'its 100 small steps of 10 µm make 1 mm'], letter: ['How wide is a printed e in a newspaper?', ['about a tenth of a millimetre', 'about a millimetre', 'about a centimetre'], 1, 'it is 1.2 mm wide'], hair: ['How wide is a hair?', ['about 70 µm', 'about 7 µm', 'about 1 mm'], 0, 'about 72 µm: 14 would fit in a millimetre'], cheek: ['How wide is one cell from inside your cheek?', ['about 6 µm', 'about 600 µm', 'about 60 µm'], 2, 'about 60 µm: 17 would fit in a millimetre'], blood: ['How wide is a red blood cell?', ['about 80 µm', 'about 30 µm', 'about 8 µm'], 2, 'about 7.5 µm: 130 would fit in a millimetre'], bacteria: ['How long is one yoghurt bacterium?', ['about 3 µm', 'about 30 µm', 'about 300 µm'], 0, 'about 3 µm: 300 would fit in a millimetre'] };
+  const LIVEQ = { yeast: 'Yeast looks like beige dust. Is the yeast on this slide alive?', pollen: 'Specks from inside pollen jiggle about in water. Are the specks alive?', rock: 'Specks of rock jiggle about in water too. Are they alive?', salt: 'Salt crystals grow in this drop. Are they alive?' };
+  const aliveNow = S => S.p.lspec === 'yeast' && S.live && S.live.yeastN > S.live.dead;
+  function ask1(S) {
+    const p = S.p, O = S.ob || {}, mk = (q, o, a, done, now, why) => ({ q, o, a, done, now, why });
+    if (p.setup === 'hooke') { if (p.hspec === 'cork') return p.countLine ? mk('In 1665 Robert Hooke looked at a thin slice of cork and saw little boxes. About how many of them fit along one inch?', ['about 10', 'about 100', 'about 1,000'], 2, settled(S), 'Count the boxes the gold line crosses, set “My count”, then press check.', 'Hooke counted 1,080 to the inch, and named the boxes cells') : null; const who = p.instr === 'hooke' ? 'Hooke’s microscope' : p.instr === 'leeu' ? 'Leeuwenhoek’s one tiny lens' : 'a school microscope', v = seenAs(p.hspec === 'pepper' ? 2 : 3, opticsOf(p).r)[0]; return mk('Bacteria are about ' + (p.hspec === 'pepper' ? 2 : 3) + ' µm long: 500 would fit across a pinhead. What will ' + who + ' show of them?', ['their shape', 'only specks', 'nothing at all'], { yes: 0, dot: 1, no: 2 }[v], !!p.check, 'Look into the round view, then press “what could be seen?”.', 'the finest detail it shows is ' + fmtUm(opticsOf(p).r)); }
+    if (p.setup === 'theory') { if (p.tspec === 'root') return mk('Look at 100 cells in the tip of a growing root. About how many are dividing at any moment?', ['about 1', 'about 10', 'about half'], 1, !!p.mark, 'Tap the cells that are dividing, then check your rings.', 'a cell spends about a tenth of its life dividing and the rest growing'); return p.tspec === 'elodea' ? mk('This is one single cell of a pondweed. Is it alive on its own?', ['alive', 'not alive'], 0, !!O.look, 'Drag the knife to open the cell, and watch the green discs.', 'its green discs keep streaming: the cell is the smallest thing that is alive') : mk('Plants are made of cells. Are you?', ['yes', 'no'], 0, !!O.look, 'Drag the knife to open the cell, and look for its parts.', 'every blue patch is a cell from the inside of someone’s cheek'); }
+    if (p.setup === 'living') { const V = testedRows(S), open = V.filter(q => !q[3] || q[1] === '?').length, a = aliveNow(S) ? 0 : 1; return mk(LIVEQ[p.lspec], ['alive', 'not alive'], a, open === 0, 'Tap each line of the checklist to test it: ' + (V.length - open) + ' of ' + V.length + ' answered.', a ? { yeast: 'these cells were killed: they do not grow, feed or clear the dye', pollen: 'water pushes the specks about; boiled ones jiggle the same', rock: 'water pushes small specks about, and rock was never alive', salt: 'crystals only gain or lose salt as the water dries: no cells, no food, no young' }[p.lspec] : 'it is made of cells that feed, grow, bud and keep the dye out'); }
+    if (p.setup === 'unicellular') return mk('Water leaks into this ' + PROTIST[p.org].name + ' all the time, and a tiny pump bails it out. Add ' + (O.salt0 > 0 ? 'more ' : 'a little ') + 'salt to the water. What will the pump do?', ['work faster', 'stay the same', 'work slower'], 2, !!O.salt, 'Drag the brine pipette, then time the pump.', 'in saltier water less leaks in, so there is less to bail out');
+    if (p.setup === 'multicellular') {
+      if (p.colony === 'leaf') return mk('This is a slice of a leaf. How many kinds of cell build it?', ['1', 'about 6', 'about 100'], 1, !!O.look, 'Drag the gold ring to lift its layers apart.', 'skin, guard, sugar-making, spongy and two kinds of pipe cell each do one job');
+      const C = COLONY[p.colony]; if (C.N < 2) return mk('Chlamydomonas is one single cell. Can it swim, feed and make young all by itself?', ['yes', 'no'], 0, !!O.look, 'Watch it swim, and drag the knife to look inside.', 'one cell can be a whole living thing');
+      if (p.split) return mk(C.name + ' is broken into single cells. Which of them can start a new colony?', ['all of them', 'only some', 'none'], C.germ >= 1 ? 0 : 1, !!O.split, C.germ >= 1 ? 'Tap a gold ring: can that cell divide?' : 'Tap a big cell and a small one: which can divide?', C.germ >= 1 ? 'every cell can still do every job' : 'the swimming cells can only swim; the big ones make the young');
+      return mk('A cell cannot swim while it divides. What will happen to ' + C.name + ' if all its cells divide at once?', ['it swims on', 'it breaks apart', 'it sinks'], 2, (O.div || 0) > 2.5, p.divide ? 'Watch it.' : 'Press “make every cell divide” on the stage.', C.germ < 1 ? 'so most of its cells only swim, and a few big ones make the young' : 'a small colony sinks slowly, so it can stop swimming for a while');
+    }
+    if (p.sspec === 'virus') return mk('A virus here is 0.3 µm long and 0.02 µm wide. Will the strongest light microscope show it?', ['yes, its shape', 'no'], 1, (O.t || 0) > 5, '', 'light cannot show anything finer than about 0.2 µm');
+    if (EVERY[p.sspec]) { const e = EVERY[p.sspec]; return mk(e[0], e[1], e[2], settled(S), 'Line it up with the ruler in the round view, set “My count”, then press check.', e[3]); }
+    return O.seen0 ? mk('This lens shows the tiny pores of Pleurosigma. Zoom the camera in further. Will finer detail appear?', ['yes', 'no'], 1, !!O.zoom, 'Move the camera zoom, and watch “finest detail”.', 'the zoom makes the picture bigger, never sharper') : mk('Pleurosigma, a tiny alga in a glass shell, has rows of pores. They do not show here. What will make them show?', ['more zoom', 'a brighter lamp', 'a better objective lens'], 2, opticsOf(p).r <= 0.65, 'Try them: the zoom, the lamp, and the gold ring on the lens.', 'the better lens takes in a wider cone of light, with the iris opened to fill it: that sets the finest detail');
+  }
+  const askKey1 = p => [p.setup, specOf(p), p.setup === 'hooke' ? p.instr + p.countLine : '', p.setup === 'multicellular' && p.split ? 's' : '', p.setup === 'living' && p.lspec === 'yeast' && p.boil ? 'b' : ''].join('|');
+  /* what the student has done with this slide, and whether its question has been answered by it */
+  function watch1(S, dt) {
+    const p = S.p, k = askKey1(p); let O = S.ob; if (!O || O.k !== k) O = S.ob = { k, t: 0, cut0: p.cut, zoom0: p.zoom, salt0: p.salt, seen0: p.setup === 'scale' && opticsOf(p).r <= 0.65, tst: {}, told: false, tries: 0, chk: false, g: p.guess };
+    if (p.check && O.chk && p.guess !== O.g && !settled(S)) p.check = false; O.g = p.guess; if (p.check && !O.chk && p.guess) O.tries++; O.chk = !!p.check;
+    if (dt > 0) { O.t += dt; if (Math.abs(p.cut - O.cut0) > 0.12) O.look = 1; if (p.zoom !== O.zoom0) O.zoom = 1; if (Math.abs(p.salt - O.salt0) > 0.03) O.saltT = (O.saltT || 0) + dt; if (O.saltT > 2.5) O.salt = 1; O.div = p.divide ? (O.div || 0) + dt : O.div; }
+    if (p.split && S.grow) { const q = Object.values(S.grow).filter(v => v.t > 3.4); if (q.some(v => v.germ) && (COLONY[p.colony].germ >= 1 || q.some(v => !v.germ))) O.split = 1; } const Q = ask1(S); if (Q && Q.done) O.told = true; return O;
+  }
+  /* the student's count against the lab's; its number is told when it is right, or on the second try */
+  function countOf(S) { const p = S.p; if (p.setup === 'hooke') { const n = Math.round(corkCountView(S, shown(p)).n); return { n, gap: p.guess - n, ok: Math.abs(p.guess - n) <= Math.max(1, n * 0.06), seen: true }; } const T = THING[p.sspec], n = (p.sspec === 'micrometer' ? 1000 : T[1]) / (100 / p.obj); return { n, gap: p.guess - n, ok: Math.abs(p.guess - n) <= n * 0.08 + 1e-9, seen: T[1] >= opticsOf(p).r }; }
+  function settled(S) { const p = S.p; if (!p.check || !p.guess) return false; const c = countOf(S); return c.seen && (c.ok || ((S.ob || {}).tries || 0) >= 2); }
+  const hush = S => !!S.p.quiet && !(S.t > 0);      // a guided step has asked, and its answer is still hidden
+  const told1 = S => !ask1(S) || !!(S.ob && S.ob.told && S.ob.k === askKey1(S.p));
+  const testedRows = S => aliveOf(S).rows.map((q0, i) => { const t = !!(S.ob && S.ob.tst[i]), A = t ? S.ob.ans || (S.ob.ans = {}) : null; if (t && q0[1] !== '?') A[i] = q0; const q = t && q0[1] === '?' && A[i] ? A[i] : q0;      /* what has been seen stays seen */ return t ? [q[0], q[1], q[2], 1] : [q[0], '?', 'tap to test it', 0]; });
+  const MEASURE = { micrometer: 1, letter: 1, hair: 1, cheek: 1, blood: 1, bacteria: 1 };
+  const asks = p => p.setup === 'hooke' ? p.hspec !== 'cork' || p.countLine : p.setup === 'theory' ? p.tspec === 'root' : p.setup === 'living' ? false : p.setup === 'scale' ? !!MEASURE[p.sspec] : p.setup === 'multicellular' ? p.colony !== 'leaf' && !p.split : false;
+  const told = p => p.setup === 'theory' ? (p.tspec === 'root' ? p.mark : true) : p.setup === 'living' ? false : p.check;
+  function pill(g, x, y, text, id, on) { const ctx = g.ctx; ctx.save(); ctx.font = '700 12.5px "IBM Plex Sans",sans-serif'; const w = ctx.measureText(text).width + 24, h = 28; ctx.fillStyle = on ? '#FFD36B' : 'rgba(9,13,23,.88)'; ctx.strokeStyle = '#FFD36B'; ctx.lineWidth = 1.8; ctx.beginPath(); ctx.roundRect(x, y, w, h, 14); ctx.fill(); ctx.stroke(); ctx.fillStyle = on ? '#141A24' : '#FFE7A8'; ctx.textBaseline = 'middle'; ctx.fillText(text, x + 12, y + h / 2 + 0.5); ctx.restore(); g.handle(x + w / 2, y + h / 2, w / 2 - 6, id); return w; }
+  function answerBar(S, g, Ly) {
+    const p = S.p; if (!asks(p)) return; const y = Ly.nar ? 60 : 64; let x = Ly.nar ? 8 : 14;
+    if (p.setup === 'multicellular') { pill(g, x, y, p.divide ? (Ly.nar ? 'swim' : 'let them swim again') : (Ly.nar ? 'divide' : 'make every cell divide'), 'divide', p.divide); return; }
+    pill(g, x, y, told(p) ? (MEASURE[p.sspec] && p.setup === 'scale' || p.setup === 'hooke' && p.hspec === 'cork') && !settled(S) ? 'count again' : (Ly.nar ? 'hide' : 'hide the answer') : (Ly.nar ? 'check' : p.setup === 'theory' ? 'check my rings' : p.setup === 'hooke' && p.hspec !== 'cork' ? 'what could be seen?' : 'check my count'), 'check', told(p));
+  }
+  /* the three statements of the cell theory, ticked by the slides that show them */
+  const CLAIMS = [['Living things are made of cells', c => c.cheek && (c.elodea || c.root), c => [c.elodea && 'pondweed', c.root && 'onion', 'you'].filter(Boolean).join(', ')], ['The cell is the basic unit of life', c => c.elodea, () => 'one alone lives'], ['Every cell comes from a cell', c => c.root, () => 'seen dividing']];
+  function claims(S, g, Ly) { const p = S.p, c = S._claims || (S._claims = {}); if (p.tspec === 'root' ? p.mark && tapScore(S).right >= 3 : S.ob && S.ob.look) c[p.tspec] = 1; if (Ly.nar) return; const ctx = g.ctx, x0 = 14, y0 = 96; ctx.save(); ctx.fillStyle = 'rgba(9,13,23,.72)'; ctx.beginPath(); ctx.roundRect(x0, y0, 292, 60, 8); ctx.fill(); ctx.textBaseline = 'middle'; CLAIMS.forEach(([t0, f, ev], i) => { const y = y0 + 12 + i * 18, on = f(c); ctx.strokeStyle = on ? '#6FE0A0' : '#7C89A6'; ctx.lineWidth = 1.6; ctx.strokeRect(x0 + 9, y - 5.5, 11, 11); if (on) { ctx.lineWidth = 2.4; ctx.beginPath(); ctx.moveTo(x0 + 11, y); ctx.lineTo(x0 + 14, y + 3.5); ctx.lineTo(x0 + 19.5, y - 4); ctx.stroke(); } ctx.font = '600 11.5px "IBM Plex Sans",sans-serif'; ctx.fillStyle = on ? '#EAF1FF' : '#A9B6D3'; ctx.fillText(on ? t0 + ': ' + ev(c) : t0, x0 + 27, y + 0.5); }); ctx.restore(); }
+  /* the tally of the root tip, drawn as one bar of all the cells counted: its lengths are times */
+  function tallyBar(S, g, Ly) {
+    const ctx = g.ctx, T = rootOf(S), E = rootEstimate(T.tally, T.N, S.p.tempR), { cx, cy, R, nar } = Ly, w = nar ? 2 * R : 2 * R + 6, x0 = cx - w / 2, y = nar ? cy + R + 42 : Ly.H - 30, ks = ['P', 'M', 'A', 'T'], nd = T.N - T.tally.I; ctx.save(); ctx.font = '600 11.5px "IBM Plex Sans",sans-serif'; ctx.textBaseline = 'middle'; ctx.textAlign = 'left'; const cw = w / 4;
+    if (!nar && cw > 84) ks.forEach((k, i) => { ctx.fillStyle = PCOL[k]; ctx.beginPath(); ctx.arc(x0 + i * cw + 5, y - 1, 4, 0, TAU); ctx.fill(); ctx.fillStyle = '#DCE6F6'; ctx.fillText(PHASE_NAME[k].slice(0, 5) + '. ' + T.tally[k], x0 + i * cw + 12, y); });
+    else { ctx.textAlign = 'center'; ctx.font = '600 11px "IBM Plex Sans",sans-serif'; ks.forEach((k, i) => { ctx.fillStyle = PCOL[k]; ctx.fillText(k + ' ' + T.tally[k], x0 + (i + 0.5) * cw, y + 2); }); }
+    let x = x0; const yb = y + 10; ctx.fillStyle = '#4A5670'; ctx.fillRect(x0, yb, w, 7); ks.forEach(k => { const q = w * T.tally[k] / Math.max(1, T.N); ctx.fillStyle = PCOL[k]; ctx.fillRect(x, yb, Math.max(1, q), 7); x += q; }); ctx.restore(); return { nd, E };
   }
   /* Hooke counted cells "placed end-ways": along a row, so the line runs through the middle of the nearest row */
   const corkRow = y => { const h = 25400 / HOOKE.perInch * Math.sqrt(3) / 2; return Math.round(y / h) * h; };
   function corkCountView(S, O) {
-    const p = S.p, len = O.field * 0.8, y = corkRow(p.sy);
-    const key = [p.seed, p.sx.toFixed(1), y.toFixed(1), len.toFixed(1)].join(',');
-    if (S._cork && S._cork.key === key) return S._cork;
-    const xs = [];
-    if (S.cells) S.cells.forEach(cl => { if (Math.abs(cl.cy - y) > 30) return; const v = cl.v; for (let i = 0; i < v.length; i++) { const a = v[i], b = v[(i + 1) % v.length]; if ((a[1] - y) * (b[1] - y) < 0) { const x = a[0] + (y - a[1]) * (b[0] - a[0]) / (b[1] - a[1]); if (Math.abs(x - p.sx) < len / 2) xs.push(x); } } });
-    xs.sort((u, v) => u - v);
-    const walls = xs.filter((x, i) => !i || x - xs[i - 1] > 1.5);
-    const C = corkCount(S.cells ? { cells: S.cells } : null, p.sx, y, len);
-    S._cork = Object.assign(C, { walls, y, key });
-    return S._cork;
+    const p = S.p, len = O.field * (p.line == null ? 0.8 : p.line), y = corkRow(p.sy), key = [p.seed, p.sx.toFixed(1), y.toFixed(1), len.toFixed(1)].join(','); if (S._cork && S._cork.key === key) return S._cork;
+    const xs = []; if (S.cells) S.cells.forEach(cl => { if (Math.abs(cl.cy - y) > 30) return; const v = cl.v; for (let i = 0; i < v.length; i++) { const a = v[i], b = v[(i + 1) % v.length]; if ((a[1] - y) * (b[1] - y) <= 0 && a[1] !== b[1]) { const x = a[0] + (y - a[1]) * (b[0] - a[0]) / (b[1] - a[1]); if (x > p.sx - len / 2 && x < p.sx + len / 2) xs.push(x); } } });
+    xs.sort((u, v) => u - v); const walls = xs.filter((x, i) => !i || x - xs[i - 1] > 1.5), C = corkCount(S.cells ? { cells: S.cells } : null, p.sx, y, len); S._cork = Object.assign(C, { walls, y, key }); return S._cork;
+  }
+  const SEE = { pepper: [['Paramecium', 200], ['Vorticella', 60], ['Euglena', 50], ['Chlamydomonas', 10], ['a bacterium', 2]], plaque: [['a cheek cell', 50], ['a rod bacterium', 3], ['a round bacterium', 1], ['a spiral’s width', 0.8]], cork: [['a cork cell', 23.5], ['a cell wall', 1.5]] };
+  const seenAs = (size, r) => size >= 4 * r ? ['yes', 'its shape is clear'] : size >= 0.7 * r ? ['dot', 'a speck, no shape'] : ['no', 'finer than the lens can show'];   // a speck is seen before its shape is
+
+  /* ---------- the bench with the three instruments ---------- */
+  function mainHooke(S, g, Ly, O) {
+    const p = S.p, G = g3(), rect = { x: 0, y: 0, w: g.w, h: g.h }, k = specOf(p), at = { hooke: [0, 0.05, 0], leeu: [0.17, -0.10, 0], modern: [0.46, 0.09, 0] };
+    const FR = { hooke: [[-0.27, -0.09, 0], [0.24, 0.09, 0.365]], leeu: [[0.055, -0.15, 0], [0.285, -0.06, 0.206]], modern: [[0.26, -0.12, 0], [0.57, 0.2, 0.375]] }[p.instr];
+    const sc = G.scene(S, 'instr|' + p.instr + p.obj, K => {
+      K.lab({ w: 1.5, d: 0.75, top: 'wood', at: [0.05, 0.02, 0], turn: 0.6, tint: '#E8DCC8' }); const A = a3(), h = A.hookeScope(K, { at: at.hooke }), l = A.leeuwenhoek(K, { at: at.leeu, rot: [0, 0, 2.78], k: 2.6 }), m = A.compound(K, { at: at.modern, rot: [0, 0, -0.35], obj: p.obj, tint: '#C08A50' });
+      K.box([0.05, 0.034, 0.026], 'wood', { at: [0.075, -0.075, 0.013], rot: [0, 0, 0.4], m: { color: '#C48E56' } }); K.box([0.048, 0.0006, 0.024], 'wood', { at: [0.062, -0.104, 0.0135], rot: [0.25, 0, 0.3], bevel: 0, m: { color: '#D8A76A' } }); const cp = K.group({ at: [0.02, -0.075, 0.003], rot: [0, 0, -0.6] }); K.box([0.055, 0.010, 0.0012], 'steel', { in: cp, bevel: 0.0004 }); K.box([0.045, 0.011, 0.005], 'wood', { in: cp, at: [-0.05, 0, 0], m: { color: '#3C2214' } });
+      return s => { h.step(s.t); const q = s.p; m.set({ focus: q.instr === 'modern' ? q.focus : 0, sx: q.sx, sy: q.sy, cond: q.cond, lamp: q.instr === 'modern' ? q.lamp : 0.1, oil: q.oil }); };
+    }, { id: 'hooke' + p.instr, focus: [0.05, 0, 0.12], radius: 0.55, frame: wide(FR, Ly), view: { theta: -1.42, phi: 0.20 } });
+    G.draw(g, S, sc, { rect, bg: '#2A221A' });
+    const pick = { hooke: [0.0, -0.01, 0.335], leeu: p.instr === 'leeu' ? [0.17, -0.10, 0.198] : [0.17, -0.105, 0.162], modern: [0.46, 0.06, 0.385] }, nm = { hooke: ['Hooke, 1665', 'two lenses, 50×'], leeu: ['Leeuwenhoek, 1670s', 'one bead of glass, 270×' + (Ly.nar ? '' : ' · drawn 2.6× life')], modern: ['a school microscope', 'today, ' + p.obj * 10 + '×'] };
+    if (p.instr === 'modern') knobs(S, g, sc, at.modern, -0.35);
+    ['hooke', 'leeu', 'modern'].forEach(i => { if (i !== p.instr) { const q = G.at(S, pick[i]); if (q.ok && q.x > 16 && q.x < Ly.bw - 14 && q.y > 74) G.handle(g, S, pick[i], 'pick-' + i, { r: 11 }); } });
+    const LB = [{ at: pick[p.instr], text: nm[p.instr][0], sub: nm[p.instr][1], side: 't', colour: '#FFD36B', r: 4 }]; Object.keys(nm).forEach(i => { if (i !== p.instr && !Ly.nar) LB.push({ at: pick[i], text: nm[i][0], sub: 'tap the ring to look through it', side: 'r', r: 10 }); });
+    if (p.instr === 'hooke' && !Ly.nar) LB.push({ at: [-0.135, 0.05, 0.125], text: 'globe of water', sub: 'gathers the lamplight', side: 't', r: 14 }, { at: [0, 0.038, 0.045], text: 'the specimen on a pin', side: 'l' }); if (p.instr === 'leeu') LB.push({ at: [0.166, -0.111, 0.1610], text: 'the drop, on a pin', sub: 'the lens, a 1 mm bead, is behind it', side: 'l' }, !Ly.nar && { at: [0.17, -0.12, 0.05], text: 'three screws', sub: 'move the pin and focus it', side: 'r' });
+    if (!(p.check && p.hspec !== 'cork' && !Ly.nar)) G.labels(g, S, LB, { rect, avoid: clear(Ly) });
+  }
+  /* the working microscope's own rings */
+  function knobs(S, g, sc, o, rz) {
+    const p = S.p, G = g3(), r = v => { const c = Math.cos(rz || 0), s = Math.sin(rz || 0); return [o[0] + v[0] * c - v[1] * s, o[1] + v[0] * s + v[1] * c, o[2] + v[2]]; };
+    const lv = -0.75 + 1.5 * clamp(p.cond / 0.9, 0, 1); S._iris = G.handle(g, S, r([Math.sin(lv) * 0.036, -0.012 - Math.cos(lv) * 0.036, 0.1105]), 'iris', { r: 10 }); G.handle(g, S, r([0, -0.026, 0.185]), 'turret', { r: 11 }); return r;
+  }
+
+  /* the student's checklist, held up flat: its lines big enough to read and to tap */
+  function checklist(S, g, Ly, V) {
+    const ctx = g.ctx, x = Ly.nar ? 8 : 14, y0 = Ly.nar ? 60 : 68, w = Ly.nar ? Ly.bw - 14 : clamp(Ly.bw * 0.47, 178, 250), rh = clamp((Ly.H - y0 - 26 - 142) / V.length, 27, 42), two = rh >= 31, col = { yes: '#17743F', no: '#B02525', '?': '#8A5A08' }, left = V.filter(q => q[1] === '?').length; ctx.save(); ctx.fillStyle = '#FBF8EE'; ctx.strokeStyle = '#9A6A3C'; ctx.lineWidth = 3; ctx.beginPath(); ctx.roundRect(x, y0, w, 24 + rh * V.length, 8); ctx.fill(); ctx.stroke(); ctx.textBaseline = 'middle'; ctx.fillStyle = '#1D2A44'; ctx.font = '700 12.5px "IBM Plex Sans",sans-serif'; ctx.fillText(left ? 'Is it alive?' : aliveNow(S) ? 'So: alive' : 'So: not alive', x + 9, y0 + 13);
+    V.forEach((q, i) => { const y = y0 + 24 + i * rh, m = y + rh / 2; ctx.strokeStyle = 'rgba(70,120,190,.35)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x + 4, y); ctx.lineTo(x + w - 4, y); ctx.stroke(); ctx.textAlign = 'left'; ctx.fillStyle = '#1D2A44'; ctx.font = '700 12.5px "IBM Plex Sans",sans-serif'; ctx.fillText(q[0], x + 9, two && q[3] ? m - 7 : m, w - 62); if (two && q[3]) { ctx.fillStyle = '#3E4A63'; ctx.font = '500 11px "IBM Plex Sans",sans-serif'; ctx.fillText(q[2], x + 9, m + 8, w - 18); }
+      ctx.textAlign = 'right'; if (q[3]) { ctx.fillStyle = col[q[1]] || '#1D2A44'; ctx.font = '700 13px "IBM Plex Sans",sans-serif'; ctx.fillText(q[1], x + w - 9, two ? m - 7 : m); } else { ctx.fillStyle = '#1D2A44'; ctx.beginPath(); ctx.roundRect(x + w - 47, m - 11, 40, 22, 11); ctx.fill(); ctx.fillStyle = '#FFE7A8'; ctx.font = '700 12px "IBM Plex Sans",sans-serif'; ctx.textAlign = 'center'; ctx.fillText('test', x + w - 27, m); [w - 27, w - 64, 26].forEach(d => g.handle(x + d, m, rh / 2, 'row-' + i)); } });
+    ctx.restore();
+  }
+  /* ---------- alive or not: the microscope with its warm stage, and the clipboard ---------- */
+  function mainLiving(S, g, Ly, O) {
+    const p = S.p, G = g3(), rect = { x: 0, y: 0, w: g.w, h: g.h }, salt = p.lspec === 'salt', V = testedRows(S), small = g.w < 480, MP = [0.135, 0.10, 0], tw = [-0.045, -0.095, 0];
+    const dy = Ly.nar ? [0.062, -0.10] : [0.195, -0.055];
+    const sc = G.scene(S, 'living|' + p.obj + p.lspec + (Ly.nar ? 'n' : ''), K => {
+      K.lab({ w: 1.3, d: 0.8, turn: 1.0 }); const A = a3(), m = A.compound(K, { at: MP, rot: [0, 0, -0.30], obj: p.obj, tint: (SPEC[p.lspec] || SPEC.pond).tint });
+      const wb = K.group({ at: tw, rot: [0, 0, 0.05] }); K.box([0.135, 0.062, 0.044], 'plastic', { in: wb, at: [0, 0, 0.024], bevel: 0.008, m: { color: '#E8E6DF' } }); const lcd = K.screen(0.070, 0.030, { in: wb, at: [-0.024, -0.0316, 0.025], rot: [Math.PI / 2, 0, 0], px: 320 }), dial = K.group({ in: wb, at: [0.042, -0.031, 0.025] }); K.cyl(0.0145, 0.012, 'plastic', { in: dial, dir: [0, -1, 0], m: { color: '#22262D' } }); K.box([0.0022, 0.002, 0.010], 'matt', { in: dial, at: [0, -0.0125, 0.007], m: { color: '#FFB27A' } }); K.keep(wb, 0.14, 0.07, 0.05);
+      K.cable([[0.01, -0.07, 0.03], [0.05, -0.05, 0.006], [0.09, 0.02, 0.05], [0.115, 0.062, 0.139]], '#C2502E', { r: 0.0022 });
+      const dr = p.lspec === 'yeast' ? A.dropper(K, { at: [dy[0], dy[1], 0], rot: [0, 0, 0.25], label: 'METHYLENE|BLUE', ink: '#2E5AB8', glass: '#23294A' }) : null, hy = salt ? K.meter('HUMIDITY', { at: [0.115, -0.115, 0], rot: [0, 0, 0.2], w: 0.085, h: 0.055 }) : null;
+      return s => { const q = s.p, W = 0; void W; m.set({ focus: q.focus, sx: q.sx, sy: q.sy, cond: q.cond, lamp: q.lamp, oil: q.oil }); lcd.paint(q.temp, (x, w, h) => { x.fillStyle = '#0B0F0E'; x.fillRect(0, 0, w, h); x.fillStyle = q.temp > 45 ? '#FF8A6A' : '#FFB27A'; x.font = '600 ' + h * 0.62 + 'px "IBM Plex Mono",monospace'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(q.temp + ' °C', w / 2, h * 0.52); }); dial.rotation.y = -2.2 + (q.temp - 4) / 56 * 4.4; if (hy) hy.show(q.rh.toFixed(0), '%', '#8FD0FF');
+      };
+    }, { id: 'living', focus: [0, 0, 0.12], radius: 0.45, frame: wide(Ly.nar ? [[-0.135, -0.13, -0.045], [0.10, -0.04, 0.35]] : [[-0.265, -0.12, 0], [0.235, 0.10, 0.39]], Ly), view: { theta: -1.52, phi: 0.24 } });
+    G.draw(g, S, sc, { rect, bg: '#141A24' }); const a = -2.2 + (p.temp - 4) / 56 * 4.4, c = [tw[0] + 0.044, tw[1] - 0.045, 0.025]; G.handle(g, S, [c[0] + Math.sin(a) * 0.012, c[1], c[2] + Math.cos(a) * 0.012], 'temp', { r: 12 });
+    if (p.lspec === 'yeast') G.handle(g, S, [dy[0], dy[1] - 0.005, 0.084], 'mb', { r: 11 }); checklist(S, g, Ly, V);
+    G.labels(g, S, [!Ly.nar && { at: [c[0], c[1], c[2] + 0.02], text: 'warm stage', sub: 'turn the dial', side: 'r', r: 12 }, p.lspec === 'yeast' && !Ly.nar && { at: [0.195, -0.06, 0.084], text: p.mb ? 'dye added' : 'add the dye', sub: p.mb ? 'dead cells stay blue' : 'tap the ring', side: 't', r: 11 }, null], { rect, avoid: clear(Ly) });
+  }
+
+  /* ---------- the lens cut open: the two cones of light at their true angles ---------- */
+  function mainScale(S, g, Ly, O) {
+    const p = S.p, G = g3(), rect = { x: 0, y: 0, w: g.w, h: g.h }, zs = 0.142, z0 = zs + 0.0012, OB = OBJ[p.obj], wd = a3().OBJV[p.obj][2] / 1000, n = p.obj === 100 && p.oil ? 1.515 : 1;
+    const sc = G.scene(S, 'scale|' + p.obj + p.sspec, K => {
+      K.lab({ w: 1.2, d: 0.8, top: 'slate', room: 0.5, turn: 1.0 }); const T = K.T, pl = new T.Plane(new T.Vector3(0, 1, 0), 0.012), m = a3().compound(K, { obj: p.obj, near: true, open: pl, tint: (SPEC[p.sspec] || SPEC.pond).tint });
+      const cone = (c, op) => { const q = new T.Mesh(new T.CylinderGeometry(1, 0.0001, 1, 64, 1, true).rotateX(Math.PI / 2).translate(0, 0, 0.5), new T.MeshBasicMaterial({ color: c, transparent: true, opacity: op, side: T.DoubleSide, depthWrite: false, toneMapped: false })); q.renderOrder = 5; K.root.add(q); q.position.set(0, -0.012, z0); return q; }, lo = cone('#FFDf8A', 0.42), up = cone('#FFE9B0', 0.42), acc = cone('#6FC8FF', 0.20), inn = new T.Mesh(new T.CylinderGeometry(1, 1, 1, 48, 1, true).rotateX(Math.PI / 2).translate(0, 0, 0.5), new T.MeshBasicMaterial({ color: '#FFE9B0', transparent: true, opacity: 0.22, side: T.DoubleSide, depthWrite: false, toneMapped: false })); inn.renderOrder = 5; K.root.add(inn); const col = new T.Mesh(inn.geometry, inn.material.clone()); K.root.add(col); col.renderOrder = 5; const gl = K.glow('#FFE2A0', 0.012, { at: [0, -0.013, z0], alpha: 0.9 });
+      const d1 = K.meter('FINEST DETAIL', { at: [-0.034, 0.002, zs + 0.0002], rot: [0, 0, 0.1], w: 0.030, h: 0.019 }), d2 = K.meter('MAGNIFICATION', { at: [0.034, 0.002, zs + 0.0002], rot: [0, 0, -0.1], w: 0.030, h: 0.019 });
+      return s => { const q = s.p, o = optics(q), N1 = q.obj === 100 && q.oil ? 1.515 : 1; m.set({ focus: 0, sx: q.sx, sy: q.sy, cond: q.cond, lamp: q.lamp, oil: q.oil }); const tc = Math.tan(Math.asin(Math.min(0.96, o.NAc / Math.max(1, N1)))), to = Math.tan(Math.asin(Math.min(0.96, o.NAo / N1))), h = 0.0040; lo.rotation.x = Math.PI; const rl = Math.min(0.0082, h * tc); lo.scale.set(rl, rl, Math.min(h, rl / tc)); up.scale.set(wd * Math.min(tc, to), wd * Math.min(tc, to), wd); acc.scale.set(wd * to, wd * to, wd); const ri = Math.max(0.0007, wd * to) ; inn.position.set(0, -0.012, z0 + wd); inn.scale.set(Math.min(0.0062, ri * 1.4), Math.min(0.0062, ri * 1.4), 0.036); const rb = Math.max(0.0012, 0.0138 * Math.sqrt(clamp(q.cond / 0.9, 0.004, 1)) * 0.95); col.position.set(0, -0.012, zs - 0.045); col.scale.set(rb, rb, 0.041); const b = clamp(0.25 + q.lamp, 0.2, 1.1), t = { white: '#FFE6A8', blue: '#8FB4FF', green: '#A8F0A0', red: '#FF9A86' }[q.filter]; [lo, up, inn, col].forEach(x => { x.material.color.set(t); }); lo.material.opacity = up.material.opacity = 0.42 * b; inn.material.opacity = col.material.opacity = 0.2 * b; gl.material.opacity = 0.8 * b;
+        d1.show(o.r < 1 ? (o.r * 1000).toFixed(0) : o.r.toFixed(2), o.r < 1 ? 'nm' : 'µm', '#7CF0B0'); d2.show(Math.round(o.M), '×', o.empty ? '#FFB35C' : '#EAF1FF'); };
+    }, { id: 'scale', focus: [0, -0.01, 0.15], radius: 0.11, light: [-0.4, -0.9, 0.9], env: 0.5, key: 2.0, frame: wide([[-0.050, -0.048, 0.110], [0.050, 0.0, 0.186]], Ly), view: { theta: -1.5708, phi: 0.16 } });
+    G.draw(g, S, sc, { rect, bg: '#10151E' }); const lv = -0.75 + 1.5 * clamp(p.cond / 0.9, 0, 1); G.handle(g, S, [Math.sin(lv) * 0.036, -0.012 - Math.cos(lv) * 0.036, zs - 0.0258], 'iris', { r: 13 }); G.handle(g, S, [0.012, -0.0135, z0 + wd + 0.021], 'turret', { r: 11 });
+    const deg = a => (2 * Math.asin(Math.min(0.99, a / n)) * 180 / Math.PI).toFixed(0) + '°'; G.labels(g, S, [{ at: [0.012, -0.0135, z0 + wd + 0.021], text: p.obj + '× objective, cut open', sub: Ly.nar || Ly.mid ? '' : 'takes in a ' + deg(O.NAo) + ' cone · tap to change', side: p.obj === 4 ? 't' : 'r', r: 11 }, { at: [-0.004, -0.013, zs - 0.004], text: 'light cone ' + deg(O.NAc), sub: Ly.nar ? '' : 'its width sets the detail', side: 'l', colour: '#FFE6A8' }, { at: [Math.sin(lv) * 0.036, -0.012 - Math.cos(lv) * 0.036, zs - 0.0258], text: Ly.nar ? 'iris' : 'iris lever', sub: Ly.nar ? '' : 'drag to open', side: 'b', r: 13 }, !Ly.nar && { at: [0.026, -0.02, zs + 0.0014], text: 'the slide', side: 'r' }], { rect, avoid: clear(Ly) });
+  }
+
+  /* ---------- living things opened: scene units chosen so the body is about 1 across; `cut` slides the knife ---------- */
+  const CUTN = [0.22, -0.90, 0.38], cutAt = (cut, R) => R * (1.02 - 1.10 * cut);
+  const knife = (K, plane, R, n) => { const T = K.T, t = new T.Mesh(new T.TorusGeometry(1, 0.006, 8, 90), new T.MeshBasicMaterial({ color: '#FFD36B', transparent: true, opacity: 0.55, toneMapped: false })); t.quaternion.copy(a3().quatTo(K, n)); K.root.add(t); return d => { const r = Math.sqrt(Math.max(0, R * R - d * d)) * 1.03; t.visible = r > 0.02; t.scale.setScalar(Math.max(0.001, r)); t.position.set(n[0] * d, n[1] * d, n[2] * d); }; };
+  const nrm = n => { const l = Math.hypot(...n); return n.map(x => x / l); };
+  function mainTheory(S, g, Ly, O) {
+    const p = S.p, G = g3(), rect = { x: 0, y: 0, w: g.w, h: g.h };
+    if (p.tspec === 'root') {
+      const q = 1 / 15, zr = -1.02, X = u => -0.9 + 1.8 * u, u = cycOf(S), sN = stageAt(u);
+      const sc = G.scene(S, 'theory|onion' + (Ly.nar ? 'n' : ''), K => {
+        K.fluid('#35525E', '#0D171E'); const pl = new K.T.Plane(new K.T.Vector3(0, 1, 0), 2.4 * q), w = K.group(); w.scale.setScalar(q); const c = a3().onionCell(K, { in: w, plane: pl, n: [0, -1, 0] }); c.cutter.at(2.4 * q);
+        K.tube([[X(0) - 0.03, 0, zr], [X(1) + 0.03, 0, zr]], 0.020, 'steel', {}); STAGE_T.forEach((s, i) => { const a = s[0], b = i < 5 ? STAGE_T[i + 1][0] : 1; K.rod([X(a) + 0.006, 0, zr], [X(b) - 0.006, 0, zr], 0.034, 'gloss', { m: { color: PCOL[s[2]] }, bevel: 0.004 }); }); const bead = K.sphere(0.062, 'brass', { at: [0, 0, zr] });
+        return s => { const t = cycOf(s); c.pose(warp(t)); bead.position.x = X(t); };
+      }, { id: 'root', focus: [0, 0, 0], radius: 1.5, env: 0.55, key: 2.3, frame: wide([[-0.98, -0.2, Ly.nar ? -1.32 : Ly.mid ? -1.66 : -1.40], [0.98, 0.1, Ly.nar ? 0.66 : (Ly.mid ? 1.72 : 1.46) * clamp(470 / g.h, 1, 1.4)]], Ly), view: { theta: -1.42, phi: 0.16 } });
+      G.draw(g, S, sc, { rect, bg: '#0D171E' }); G.handle(g, S, [X(u), 0, zr], 'cyc', { r: 14 }); const v = warp(u), pt = { I: [[0.06, -0.12, 0.2], u < 0.5 ? 'nucleus' : 'two nuclei', 'the DNA is spread out in it'], P: [[0.05, -0.2, 0.16], '16 chromosomes', 'coiling up, each already doubled'], M: [[0.02, -0.2, 0.28], 'chromosomes in line', 'fibres hold both halves of each'], A: [[0.34, -0.12, 0.16], 'halves pulled apart', '16 go to each end'], T: [[0, -0.1, 0.34], 'a new wall grows', 'two nuclei form, one each side'] }[sN[2]];
+      if (sN[2] === 'I' && u > 0.5) pt[0] = [0.5, -0.12, 0.2]; G.labels(g, S, [!Ly.nar && { at: [-0.97, -0.16, -0.30], text: 'cell wall', side: 'l' }, !Ly.nar && { at: [-0.90, -0.16, 0.12], text: 'membrane', side: 'l' }, { at: [X(u), 0, zr], sub: Ly.nar || Ly.mid ? '' : pt[2], text: sN[1] + (Ly.nar ? '' : (p.mark ? ', ' + (rootEstimate(rootOf(S).tally, rootOf(S).N, p.tempR).mitosis * u).toFixed(1) + ' h in: ' : ': ') + pt[1]), side: 'b', r: 14, colour: PCOL[sN[2]] }], { rect, avoid: clear(Ly) }); return;
+    }
+    const pla = p.tspec === 'elodea', q = pla ? 1 / 37 : 1 / 31, n = nrm(pla ? [0, -1, 0] : [0.12, -0.9, 0.3]), R = pla ? 0.42 : 1.0, d = pla ? 0.46 - 0.55 * p.cut : 0.85 - 0.88 * p.cut;
+    const tall = clamp(470 / g.h, 1, 1.4), sc = G.scene(S, 'theory|' + p.tspec, K => { K.fluid('#3A6470', '#0E1B22'); const w = K.group(); w.scale.setScalar(q); const pl = new K.T.Plane(new K.T.Vector3(...n).negate(), d), c = a3()[pla ? 'elodeaCell' : 'cheekCell'](K, { in: w, plane: pl, n }); const caps = []; K.root.traverse(o => { if (o.material && o.material.uniforms && o.material.uniforms.d) caps.push(o.material); });
+      return s => { const k = pla ? 0.46 - 0.55 * s.p.cut : 0.85 - 0.88 * s.p.cut; pl.constant = k; caps.forEach(m => { m.uniforms.d.value = k; }); c.pose({ t: s.t }); }; }, { id: p.tspec, focus: [0, 0, 0], radius: 1.4, env: 0.55, key: 2.4, frame: wide(pla ? [[-1.02, -0.4, -0.56], [1.02, 0.3, Ly.nar ? 0.56 : 1.36 * tall]] : [[-1.02, -0.3, -0.25], [1.16, 0.95, Ly.nar ? 0.35 : 0.80 * tall * tall]], Ly), view: pla ? { theta: -1.40, phi: 0.36 } : { theta: -1.35, phi: 0.72 } });
+    G.draw(g, S, sc, { rect, bg: '#0E1B22' }); const hx = pla ? [0.76, -d, 0.47] : [0.62 + n[0] * d, n[1] * d, 0.14 + n[2] * d * 0.3]; G.handle(g, S, hx, 'cut'); const P = pla ? { wall: ['cell wall', 'stiff cellulose, outside'], chl: ['chloroplasts', 'streaming; make sugar from light'], vac: ['vacuole: mostly water', ''], nuc: ['nucleus', ''], memb: ['membrane', 'pressed against the wall'] } : { memb: ['membrane', 'the only skin: no wall'], nuc: ['nucleus', 'takes up the blue dye'], cyt: ['cytoplasm', ''], bact: ['bacteria', 'living on your cheek'] };
+    const pts = pla ? { wall: [-1.0, -d, -0.25], chl: [-0.62, -d, -0.32], vac: [-0.1, -d, 0], nuc: [0.41, -d - 0.04, 0.25], memb: [-0.35, -d, 0.405] } : { memb: [-0.72, n[1] * d * 0.95, 0.05], nuc: [0.02, -d * 0.98, 0.09], cyt: [0.42, -d, 0.03], bact: [0.3, 0.62, 0.1] };
+    G.labels(g, S, Object.keys(P).filter(k => !Ly.nar || k === 'nuc' || k === 'wall' || k === 'chl').map(k => ({ at: pts[k], text: P[k][0], sub: Ly.nar ? '' : P[k][1], side: { wall: 'l', chl: 'b', vac: 'b', nuc: 't', memb: pla ? 't' : 'l', cyt: 'b', bact: 't' }[k] })).concat([{ at: hx, text: 'cut', sub: Ly.nar || pla ? '' : 'drag the knife', side: 'r', r: 13, colour: '#FFD36B' }]), { rect, avoid: clear(Ly) });
+  }
+
+  const UNI = { paramecium: { u: 200, R: 0.56, cut: [0.5, 0.32] }, euglena: { u: 52, R: 0.56 }, amoeba: { u: 215, R: 0.7 }, chlamy: { u: 11, R: 0.48 } };
+  const PIP = [[-0.72, -0.28, 0.66], [-0.30, -0.10, 0.23]], pipAt = u => PIP[0].map((v, i) => v + (PIP[1][i] - v) * (0.10 + 0.62 * u));
+  function mainUni(S, g, Ly, O) {
+    const p = S.p, G = g3(), org = p.org, U = UNI[org], q = 1 / U.u, rect = { x: 0, y: 0, w: g.w, h: g.h }, half = { paramecium: 0.14, euglena: 0.115, amoeba: 0.14, chlamy: 0.47 }[org], n = nrm(org === 'amoeba' ? [0, -0.12, 0.99] : [0, -0.94, 0.34]), dOf = c => half * (1.05 - 1.10 * c), T = cvPeriod(org, p.salt), PP = org === 'amoeba' ? PIP.map(v => [v[0] + 0.05, v[1], v[2] + 0.12]) : PIP;
+    const sc = G.scene(S, 'uni|' + org + p.light, K => {
+      K.fluid('#3E7C86', '#0A1D26'); const th = K.T, w = K.group(); w.scale.setScalar(q); const pl = new th.Plane(new th.Vector3(...n).negate(), 0.1), A = a3(), c = A[org](K, { in: w, plane: pl, n, L: org === 'paramecium' ? 205 : 55, W: org === 'paramecium' ? 56 : 12 }), caps = []; K.root.traverse(o => { if (o.material && o.material.uniforms && o.material.uniforms.d) caps.push(o.material); });
+      // the brine pipette: glass drawn to a point, its salt crystals of dye showing how strong it is
+      const a = PP[0], b = PP[1], dir = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], L = Math.hypot(...dir); K.lathe([[0.075, -0.1], [0.075, L * 0.45], [0.052, L * 0.66], [0.022, L * 0.88], [0.012, L]], 'glass', { at: a, dir, order: 5, m: { opacity: 0.16, userData: { rim: 0.75 } } }); const br = K.lathe([[0, 0], [0.066, 0], [0.066, L * 0.45], [0.045, L * 0.66], [0.016, L * 0.88], [0.006, L * 0.99], [0, L * 0.99]], 'liquid', { at: a, dir, order: 4, m: { color: '#F6A6C8', opacity: 0.35 } });
+      const ion = K.swarm(90, new th.BoxGeometry(0.012, 0.012, 0.012), 'gloss', { cast: false, m: { color: '#FFD0E4' } }), food = K.swarm(170, 1, 'gloss', { m: { color: '#D8483C' } }), mote = K.swarm(90, 0.006, 'gloss', { cast: false, m: { color: '#BFD8D2' } }), r = A.rng6b(7), M = Array.from({ length: 90 }, () => [r(), r(), r()]);
+      const bar = K.group({ at: [0.05, org === 'amoeba' ? -0.8 : -0.3, org === 'amoeba' ? -0.12 : org === 'chlamy' ? -0.62 : -0.37] }); const bl = { paramecium: 100, euglena: 20, amoeba: 100, chlamy: 5 }[org] * q; K.box([bl, 0.014, 0.014], 'gloss', { in: bar, m: { color: '#F2F6FF' } }); [-1, 1].forEach(s => K.box([0.01, 0.014, 0.05], 'gloss', { in: bar, at: [s * bl / 2, 0, 0], m: { color: '#F2F6FF' } }));
+      let lamp = null, gl = null; if (p.light !== 'off') { lamp = K.lamp('#FFE9B8', p.light === 'bright' ? 6 : 2.2, { at: [1.6, 0, 0.2] }); gl = K.glow('#FFE9B8', p.light === 'bright' ? 1.6 : 0.9, { at: [1.6, 0, 0.2], alpha: 0.85 }); }
+      return s => { const m = s.main, k = dOf(s.p.cut), sa = s.p.salt; pl.constant = k; caps.forEach(x => { x.uniforms.d.value = k; }); if (!m) return; const ca = Math.cos(m.a || 0), sn = Math.sin(m.a || 0);
+        c.pose(org === 'amoeba' ? { m, t: s.t, shrink: s.shrink } : { cv: m.cv || [0.3, 0.3], fv: m.fv, shrink: org === 'chlamy' ? 0 : m.shrink, beat: s.t }); if (org === 'chlamy') w.scale.setScalar(q);
+        let fi = 0; if (org === 'paramecium' || org === 'amoeba') s.dyn.forEach((f, i) => { if (f.kind !== 'yeast' || fi >= 170) return; const x = f.x - m.x, y = f.y - m.y, X = (x * ca + y * sn) * q, Y = (-x * sn + y * ca) * q, Z = ((i * 37) % 100 / 100 - 0.5) * 1.3; if (Math.abs(X) > 1.7 || Math.abs(Y) > 1.4 || Math.hypot(X / 0.62, Y / 0.3, Z / 0.3) < 1 || Y < -0.7) return; food.at(fi++, X, Y, Z, 2.4 * q); }); food.done(fi);
+        const dx = org === 'amoeba' ? 0 : (m.x * ca + m.y * sn) * q; M.forEach((v, i) => { mote.at(i, (((v[0] * 3.4 - dx * 0.8) % 3.4) + 3.4) % 3.4 - 1.7, 0.4 + v[1] * 1.6, (v[2] - 0.5) * 2, 0.5 + v[0]); }); mote.done();
+        const N = Math.round(sa / 0.5 * 90); for (let i = 0; i < 90; i++) { const t = (M[i][0] + s.t * 0.09) % 1, e = t < 0.35 ? t / 0.35 : 1, f = Math.max(0, (t - 0.35) / 0.65), x = [0, 1, 2].map(j => a[j] + dir[j] * (0.3 + 0.7 * e) + (j === 0 ? 0.55 : j === 2 ? -0.25 : 0.05) * f + (M[i][j] - 0.5) * (0.07 * (1 - e) + 0.75 * f)); ion.at(i, x[0], x[1], x[2], 1 - f * 0.4); } ion.done(N); br.material.opacity = 0.12 + 0.8 * sa / 0.5 * 0.6; };
+    }, { id: org, focus: [0, 0, 0], radius: 1.3, env: 0.5, key: 2.6, light: [-0.5, -0.8, 1.0], frame: wide(org === 'amoeba' ? [[-0.85, -0.7, -0.25], [0.85, 0.7, 0.45]] : org === 'chlamy' ? [[-0.72, -0.4, -0.62], [1.0, 0.3, 0.95]] : [[-0.60, -0.35, -0.40], [org === 'euglena' ? 1.0 : 0.58, 0.25, 0.62]], Ly), view: { theta: -1.42, phi: org === 'amoeba' ? 0.80 : 0.24 } });
+    G.draw(g, S, sc, { rect, bg: '#0A1D26' }); const hp = PP[0].map((v, i) => v + (PP[1][i] - v) * (0.30 + 0.54 * p.salt / 0.5)); G.handle(g, S, hp, 'salt'); const d = dOf(p.cut), hc = org === 'amoeba' ? [0.45, n[1] * d - 0.2, n[2] * d + 0.02] : [org === 'chlamy' ? -0.2 : -0.33, n[1] * d * 0.9, n[2] * d * 0.9 - half * 0.75]; G.handle(g, S, hc, 'cut', { r: 11 });
+    if (org === 'paramecium' && S.shrink > 0.02) {                    // where its outline was before the water left
+      const f = a3().PARA.paraS(205, 56), ctx = g.ctx, P = []; for (let i = 0; i <= 40; i++) P.push(f(i / 40, 0.25)); for (let i = 40; i >= 0; i--) P.push(f(i / 40, 0.75)); ctx.save(); [['rgba(5,8,15,.75)', 5], ['#FFF0B0', 2.4]].forEach(([c, w]) => { ctx.strokeStyle = c; ctx.lineWidth = w; ctx.setLineDash([9, 6]); ctx.beginPath(); P.forEach((v, i) => { const e = G.at(S, v.map(x => x * q * 1.04)); i ? ctx.lineTo(e.x, e.y) : ctx.moveTo(e.x, e.y); }); ctx.closePath(); ctx.stroke(); }); ctx.restore();
+    }
+    const cvT = isFinite(T) ? 'empties every ' + T.toFixed(T < 20 ? 1 : 0) + ' s' : 'stopped: no water leaks in', L = [{ at: hp, text: 'brine pipette', sub: 'salt ' + p.salt.toFixed(2) + ' %', side: 'r', r: 13, colour: '#FFB4D2' }], add = (v, t, s, sd) => L.push({ at: v.map(x => x * q), text: t, sub: Ly.nar || Ly.mid ? '' : s, side: sd, r: sd === 'b' || sd === 't' ? 20 : undefined });
+    if (org === 'paramecium') { add([58, 0, 9], 'contractile vacuole', cvT, 't'); add([2, -2, 0], 'big nucleus', 'runs the cell', 'b'); if (p.food) add([a3().congo && -60, -2, -9], 'food vacuoles', 'red, then blue as acid digests', 'b'); if (!Ly.nar) { add([-92, -6, 10], 'cilia', 'beat in waves: it swims', 'l'); if (!Ly.mid) add([30, -2, 18], 'mouth groove', '', 't'); } }
+    else if (org === 'euglena') { add([19, -1.5, 2.1], 'eyespot', p.light === 'off' ? 'finds the light' : p.light === 'dim' ? 'turning to the light' : 'turning away: too bright', 't'); add([-12, -2, -2], 'chloroplasts', 'make its food', 'b'); add([50, 0, 0], 'flagellum', 'pulls it along', 'r'); if (!Ly.nar) { add([18, 0, -1.4], 'contractile vacuole', cvT, 'b'); add([-6, -1, 0], 'nucleus', '', 't'); } }
+    else if (org === 'chlamy') { add([1.1, -1.4, 4.35], 'eyespot', p.light === 'off' ? 'finds the light' : p.light === 'dim' ? 'turning to the light' : 'turning away: too bright', 't'); add([-4, -1, -1.6], 'chloroplast', 'one, shaped like a cup', 'l'); add([8.6, 0, 7.5], 'flagella', 'two, in breast-stroke', 'r'); add([3.7, 0, 0.9], 'contractile vacuoles', cvT, 'r'); if (!Ly.nar) add([0.4, -1, 0], 'nucleus', '', 'b'); }
+    else if (S.main) { const m = S.main, f = m.pods.reduce((u, v) => v.len > u.len ? v : u, m.pods[0]); add([m.nuc[0], m.nuc[1], 6], 'nucleus', 'runs the cell', 't'); add([m.cvp[0], m.cvp[1], 8], 'contractile vacuole', cvT, 'l'); add([Math.cos(f.a) * (m.R * 0.5 + f.len * 0.8), Math.sin(f.a) * (m.R * 0.5 + f.len * 0.8), 6], 'false foot', 'it flows into it and creeps', 'r'); }
+    if (org === 'paramecium' && S.shrink > 0.02) L.push({ at: [70, 0, -20].map(x => x * q), text: 'its size before', side: Ly.mid ? 'r' : 'b', r: Ly.mid ? 14 : 30, colour: '#FFF0B0' }); if (!Ly.nar) L.push({ at: [0.05, org === 'amoeba' ? -0.8 : -0.3, org === 'amoeba' ? -0.12 : org === 'chlamy' ? -0.62 : -0.37], text: { paramecium: '0.1 mm', euglena: '20 µm', amoeba: '0.1 mm', chlamy: '5 µm' }[org], side: 'r', r: 40 }, { at: hc, text: 'cut', side: org === 'paramecium' && !Ly.mid ? 'b' : 'l', r: 11, colour: '#FFD36B' }); G.labels(g, S, L, { rect, avoid: clear(Ly) });
+  }
+
+  /* the way down: a measuring line runs past the falling colony */
+  function depthScale(S, g, Ly, q) {
+    const ctx = g.ctx, G = g3(), z0 = 0.50, inMm = C0 => C0 >= 100, st = [5, 10, 20, 50, 100, 200, 500, 1000].find(v => v * q >= 0.26) || 1000; ctx.save();
+    const at = z => G.at(S, [Ly.nar ? 0.70 : 0.80, -0.1, z]), a = at(z0), b = at(-z0); ctx.strokeStyle = 'rgba(234,241,255,.85)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); ctx.font = mono(Ly.nar ? 10 : 11.5, 600); ctx.textBaseline = 'middle'; ctx.textAlign = 'left'; ctx.lineJoin = 'round';
+    for (let d = Math.max(0, Math.ceil((S.sunk - z0 / q) / (st / 5)) * st / 5); d <= S.sunk + z0 / q; d += st / 5) { const e = at((S.sunk - d) * q), big = Math.abs(d / st - Math.round(d / st)) < 0.01; ctx.beginPath(); ctx.moveTo(e.x, e.y); ctx.lineTo(e.x + (big ? 11 : 5), e.y); ctx.stroke(); if (big) { const t = d < 1 ? '0' : inMm(st) ? (d / 1000).toFixed(1) : d.toFixed(0), off = 14; ctx.strokeStyle = 'rgba(5,8,15,.9)'; ctx.lineWidth = 3.5; ctx.strokeText(t, e.x + off, e.y); ctx.fillStyle = '#EAF1FF'; ctx.fillText(t, e.x + off, e.y); ctx.strokeStyle = 'rgba(234,241,255,.85)'; ctx.lineWidth = 2; } }
+    ctx.textAlign = 'center'; ctx.strokeStyle = 'rgba(5,8,15,.9)'; ctx.lineWidth = 3.5; const u = inMm(st) ? 'mm' : 'µm'; ctx.strokeText(u, a.x + 4, a.y - 10); ctx.fillStyle = '#EAF1FF'; ctx.fillText(u, a.x + 4, a.y - 10); ctx.restore();
+  }
+  /* colonies broken into single cells: where each one is, and what a tapped one has become (hours pass in seconds) */
+  const freed = (i, j, s, c, RR) => [(i.x - (s._mx || 0)) * 0.9, i.y - (s._my || 0), (((j * 61) % 97) / 97 - 0.5) * (COLONY[c].N <= 16 ? 1.1 : 1.3) * RR], offspring = G1 => Math.pow(2, clamp(Math.floor(G1.t / 0.85), 0, 4));
+  function testCells(S, g, Ly, q, C) {
+    const G = g3(), c = S.p.colony, L = S.dyn.filter(i => i.kind === 'chlamy' || i.kind === 'gonidium').slice(0, 100), at = j => freed(L[j], j, S, c, C.R).map(x => x * q), ok = j => { const v = at(j), e = L[j] && !S.grow[j] && Math.abs(v[0]) < 0.62 && Math.abs(v[2]) < 0.52 ? G.at(S, v) : null; return e && e.x > 24 && e.x < Ly.bw - 26 && e.y > 78 && e.y < g.h - 60; }, pk = S._pk || (S._pk = {}), out = [];
+    [['a', i => C.germ >= 1 || !i.soma], ['b', i => C.germ >= 1 || i.soma]].forEach(([k, f]) => { let j = pk[k]; if (j == null || !L[j] || !ok(j)) { j = L.findIndex((i, n) => f(i) && n !== pk.a && n !== pk.b && ok(n)); pk[k] = j < 0 ? null : j; } if (pk[k] != null) G.handle(g, S, at(pk[k]), 'cell-' + pk[k], { r: 12 }); });
+    Object.keys(S.grow).slice(-3).forEach(j => { const G1 = S.grow[j], n = offspring(G1); if (L[j]) out.push({ at: at(j), text: G1.germ ? n >= 16 ? 'a new colony' : n > 1 ? n + ' cells' : 'growing…' : G1.t > 2.4 ? 'it never divides' : 'waiting…', sub: Ly.nar ? '' : G1.germ ? 'it can still do every job' : G1.t > 2.4 ? 'it could only swim' : '', side: 't', r: 16, colour: G1.germ ? '#9BE28A' : '#FFC9A0' }); }); return out;
+  }
+  const TWIN = 0.20, twinAt = up => [-1.2, 0.15, -0.70 + up * TWIN];      // smaller because it is further off, and slower across the view for the same reason
+  function mainMulti(S, g, Ly, O) {
+    const p = S.p, G = g3(), c = p.colony, rect = { x: 0, y: 0, w: g.w, h: g.h };
+    if (c === 'leaf') {
+      const q = 1 / 230; const sc = G.scene(S, 'multi|leaf', K => { K.fluid('#7FA6A0', '#274048'); const w = K.group(); w.scale.setScalar(q); const b = a3().leafBlock(K, { in: w }); return s => b.pose({ lift: s.p.cut }); }, { id: 'leaf', focus: [0, 0, 0.1], radius: 1.5, env: 0.7, key: 2.6, frame: wide([[-0.98, -0.45, -0.66], [0.98, 0.45, 1.06]], Ly), view: { theta: -1.18, phi: 0.30 } });
+      G.draw(g, S, sc, { rect, bg: '#274048' }); const lf = [150, 82, 4, 4, -58].map(x => x * p.cut), P = [[[-150, -95, 95 + lf[0]], 'upper epidermis', 'a clear, waxy skin', 't'], [[-70, -95, 50 + lf[1]], 'palisade tissue', 'packed with chloroplasts', 'l'], [[95, -95, 8 + lf[2]], 'vein', 'red xylem brings water', 'r'], [[-140, -95, -20 + lf[3]], 'spongy tissue', 'air between the cells', 'l'], [[-70, -70, -88 + lf[4]], 'stoma', 'a pore, two guard cells', 'b']], h = [210 * q, -95 * q, (106 + lf[0]) * q]; G.handle(g, S, h, 'cut'); G.labels(g, S, P.filter((_, i) => !Ly.nar || i === 1 || i === 2).map(a => ({ at: a[0].map(x => x * q), text: a[1], sub: Ly.nar ? '' : a[2], side: a[3] })).concat([{ at: h, text: 'lift', sub: Ly.nar ? '' : 'the tissues apart', side: 't', r: 13, colour: '#FFD36B' }]), { rect, avoid: clear(Ly) }); return;
+    }
+    const C = COLONY[c], one = c === 'chlamy', RR = one ? 5 : C.R, q = (one ? 0.46 : 0.62) / RR, Rs = RR * q, n = nrm(CUTN), dOf = k => one ? 0.46 * (1.05 - 1.1 * k) : cutAt(k, Rs);
+    const sc = G.scene(S, 'multi|' + c + (p.split ? 'S' : ''), K => {
+      K.fluid('#3F7F78', '#0B2226'); const T = K.T, w = K.group(), pl = new T.Plane(new T.Vector3(...n).negate(), 0.3), A = a3(), r = A.rng6b(7), M = Array.from({ length: 130 }, () => [r(), r(), r()]), caps = [], mote = K.swarm(130, 0.007, 'gloss', { cast: false, m: { color: '#CFE4DA' } }); w.scale.setScalar(q); let col = null, ch = null, bits = null, solo = null;
+      if (one) ch = A.chlamy(K, { in: w, plane: pl, n }); else if (p.split && C.N <= 16) solo = Array.from({ length: C.N }, () => { const h = K.group({ in: w }), q0 = A.chlamy(K, { in: h, plane: new T.Plane(new T.Vector3(0, 0, 1), 99), n: [0, 0, -1] }); return [h, q0]; }); else if (p.split) { const g1 = new T.SphereGeometry(1, 16, 12), cells = K.swarm(100, g1, 'gloss', { in: w, m: { color: '#4FAF3E' } }), eye = K.swarm(100, g1, 'gloss', { in: w, m: { color: '#F0441C' } }), fl = K.swarm(100, A.merge(K, [[A.flagGeo(K, 1, 0.3)], [A.flagGeo(K, -1, 0.3)]]), 'plastic', { in: w, m: { color: '#EEF6CF' } }), Q = new T.Quaternion(), Z = new T.Vector3(0, 0, 1); bits = s => { const L = s.dyn.filter(i => i.kind === 'chlamy' || i.kind === 'gonidium').slice(0, 100), x0 = 0; L.forEach((i, k) => { const v = c === 'volvox' ? 2.2 : 1, G1 = s.grow && s.grow[k], gone = G1 && G1.germ && G1.t > 0.9; Q.setFromAxisAngle(Z, i.a); const [X, Y, zz] = freed(i, k, s, c, RR); cells.at(k, X, Y, zz, gone ? 0 : i.r * v, null); cells.tint(k, G1 && !G1.germ && G1.t > 2.4 ? '#A89A78' : i.kind === 'gonidium' || !i.soma ? '#2F8F2C' : '#8CCB62'); eye.at(k, X + Math.cos(i.a + 1.2) * i.r * v * 0.8, Y - i.r * v * 0.3, zz + i.r * v * 0.5, gone ? 0 : i.r * v * 0.17); fl.at(k, X, Y, zz, G1 || i.kind === 'gonidium' || s.p.divide ? 0 : i.r * v / 5, Q); }); cells.done(L.length); eye.done(L.length); fl.done(L.length); }; } else { col = A.colony(K, c, { in: w, plane: pl, n }); if (c !== 'gonium') { const m1 = K.group({ in: w, at: [RR * 1.02 + 14, -RR * 0.3, -RR * 0.86] }); if (RR < 120) A.chlamy(K, { in: m1, plane: new T.Plane(new T.Vector3(0, 0, 1), 99), n: [0, 0, -1] }); else K.sphere(5, 'gloss', { in: m1, m: { color: '#4FAF3E' } }); } }
+      const young = p.split ? K.swarm(64, new T.SphereGeometry(1, 18, 14), 'gloss', { in: w, m: { color: '#4FB83E', roughness: 0.35 } }) : null;
+      /* a twin that goes on swimming, left behind above as the other falls */
+      let twin = null; if (!one && !p.split) { twin = K.group({ in: w }); K.sphere(RR, 'liquid', { in: twin, cast: false, order: 3, m: { color: '#8FD07A', opacity: 0.16, userData: { rim: 0.9 } } }); const nt = Math.min(C.N, 420), ts = K.swarm(nt, new T.SphereGeometry(1, 8, 6), 'gloss', { in: twin, cast: false, m: { color: '#5DB548' } }); A.fib(nt).forEach((v, i) => ts.at(i, v[0] * RR * 0.96, v[1] * RR * 0.96, v[2] * RR * 0.96, C.N > 200 ? 4.2 : C.cellD / 2)); ts.done(); if (c === 'volvox') A.fib(9).forEach(v => K.sphere(34, 'gloss', { in: twin, at: [v[0] * 110, v[1] * 110, v[2] * 110], m: { color: '#2E7F2A' } })); }
+      const kn = p.split ? null : knife(K, pl, one ? 0.50 : Rs, n); K.root.traverse(o => { if (o.material && o.material.uniforms && o.material.uniforms.d) caps.push(o.material); });
+      return s => { const k = dOf(s.p.cut), m = s.main; pl.constant = k; caps.forEach(x => { x.uniforms.d.value = k; }); if (kn) { kn(k); } const z = m ? m.z : 0; if (ch) ch.pose({ beat: s.p.divide ? 0 : s.t, stop: s.p.divide }); if (bits || solo) { if (s._mt !== s.dyn) { s._mt = s.dyn; let X = 0, Y = 0, L = s.dyn.filter(i => i.kind === 'chlamy' || i.kind === 'gonidium'); L.forEach(i => { X += i.x; Y += i.y; }); s._mx = X / L.length; s._my = Y / L.length; } if (bits) bits(s); else s.dyn.filter(i => i.kind === 'chlamy').slice(0, solo.length).forEach((i, j) => { const [h, o] = solo[j]; const P = freed(i, j, s, c, RR), G1 = s.grow && s.grow[j]; h.position.set(P[0], P[1], P[2]); h.visible = !(G1 && G1.germ && G1.t > 0.9); h.rotation.set(0.5 * Math.sin(j * 5), 0, i.a); h.scale.setScalar(i.r / 5); o.pose({ beat: s.p.divide ? 0 : s.t + j }); }); } if (col) { const t = s.t * (s.p.divide ? 0 : 1); col.pose({ spin: 0, roll: c === 'gonium' ? 0.4 : 0, stop: s.p.divide, beat: s.t }); col.spin.rotation.z = c === 'gonium' ? s.t * 0.25 : 0; col.spin.rotation.x = c === 'gonium' ? -0.9 : t * 0.12; if (c === 'gonium') { col.spin.rotation.set(0.95, 0, s.t * 0.2); } }
+        if (twin) { const up2 = (s.sunk || 0) * (1 + C.swim / sinkSpeed(c)) * q; const v = twinAt(up2); twin.visible = !!s.p.divide && !Ly.nar && v[2] < 0.42; twin.scale.setScalar(TWIN); twin.position.set(v[0] / q, v[1] / q, v[2] / q); } if (young) { let n1 = 0; const L1 = s.dyn.filter(i => i.kind === 'chlamy' || i.kind === 'gonidium'); Object.keys(s.grow || {}).forEach(j => { const G1 = s.grow[j], i = L1[j]; if (!G1.germ || !i || G1.t <= 0.9 || n1 > 48) return; const n = offspring(G1), P = freed(i, +j, s, c, RR), r1 = i.r * (c === 'volvox' ? 2.2 : 1), k1 = Math.cbrt(1 / n) * 1.12; const side = Math.ceil(Math.sqrt(n)), plate4 = Array.from({ length: n }, (_, m) => [((m % side) - (side - 1) / 2) * 0.9 * Math.cbrt(16 / n) * 0.7, 0.15, (Math.floor(m / side) - (Math.ceil(n / side) - 1) / 2) * 0.9 * Math.cbrt(16 / n) * 0.7]); (c === 'gonium' ? plate4 : A.fib(n)).forEach(v => young.at(n1++, P[0] + v[0] * r1 * 0.72, P[1] + v[1] * r1 * 0.72, P[2] + v[2] * r1 * 0.72, r1 * k1)); }); young.done(n1); }
+        const up = s.p.divide || s.sunk > 0 ? (s.sunk || 0) * q : -(s.t * 0.05), H = 2.6; M.forEach((v, i) => { mote.at(i, (v[0] - 0.5) * 3.2, -0.6 + v[1] * 2.4, (((v[2] * H + up) % H) + H) % H - H / 2, 0.5 + v[0] * 1.2); }); mote.done(); };
+    }, { id: c + (p.split ? 'S' : ''), focus: [0, 0, 0], radius: 1.2, env: 0.55, key: 2.6, frame: wide([[-0.74, -0.6, -0.72], [Ly.nar && !p.split ? 1.02 : 0.84, 0.5, 0.70]], Ly), view: { theta: -1.35, phi: 0.22 } });
+    G.draw(g, S, sc, { rect, bg: '#0B2226' }); if (S.sunk > 0) depthScale(S, g, Ly, q); const L = [], d = dOf(p.cut), hk = [n[0] * d + 0.34 * Rs, n[1] * d, n[2] * d + Math.sqrt(Math.max(0, Rs * Rs - d * d)) * 0.86]; if (!p.split) { G.handle(g, S, hk, 'cut'); if (!p.divide && !(S.sunk > 0)) L.push({ at: hk, text: 'cut it open', sub: Ly.nar ? '' : 'drag the knife', side: 't', r: 13, colour: '#FFD36B' }); }
+    const u = v => v.map(x => x * q), add = (v, t, s, sd, cl) => L.push({ at: v, text: t, sub: Ly.nar || Ly.mid ? '' : s, side: sd, colour: cl });
+    if (p.split) L.push(...testCells(S, g, Ly, q, C)); else if (one) { add(u([-4, -1.2, -1.4]), 'one cell', told1(S) ? 'swims, feeds and divides' : '', 'l'); add(u(p.divide ? [4.9, -0.6, 0] : [5.6, -0.4, 0.9]), p.divide ? 'flagella drawn in' : 'two flagella', p.divide ? 'it is dividing' : '', p.divide ? 't' : 'b'); }
+    else if (p.divide && C.N > 1) { /* the fall is the thing to watch */ }
+    else if (c === 'volvox') { const H = hush(S); if (Ly.nar) L.push({ at: [-0.34, 0, -0.50], text: H ? 'small cells' : '2,000 swimmers', side: 'b', r: 16 }, { at: [0.10, -0.16, -0.36], text: H ? 'big cells' : 'the next generation', side: 'b', r: 62, colour: '#9BE28A' }); else { add([-0.585, 0, 0.14], H ? '2,000 small cells' : '2,000 swimmers', H ? 'two flagella each' : 'two flagella each; never divide', 'l'); add([-0.02, -0.16, -0.22], H ? '16 big cells' : 'the next generation', H ? '' : '16 big cells grow into daughters', 'l', '#9BE28A'); } }
+    else if (c === 'pleodorina') { add([0.36, -0.3, 0.3], 'small cells in front', 'only swim', 'r'); add([-0.38, -0.3, -0.26], 'big cells behind', 'divide: make new colonies', 'l', '#9BE28A'); } else add([-0.4, -0.2, 0.2], fmtN(C.N) + ' cells, all alike', 'every one can start a colony', 'l');
+    if (!p.split && !one && c !== 'gonium' && !Ly.nar) add([Rs * 1.02 + 14 * q, -Rs * 0.3, -Rs * 0.86], 'one Chlamydomonas', 'at the same scale', 'b'); if (p.divide) { add([0, 0, -Rs], Ly.nar ? 'sunk ' + fmtUm(Math.max(1, S.sunk || 0)) : 'sinking', fmtUm(Math.max(1, S.sunk || 0)) + ' so far', 'b', '#FF8A80'); const v = twinAt((S.sunk || 0) * (1 + C.swim / sinkSpeed(c)) * q); if (!one && !p.split && !Ly.nar && v[2] < 0.42) L.push({ at: v, text: Ly.mid ? 'its twin swims on' : 'its twin, further off', sub: Ly.mid ? '' : 'keeps swimming, and climbs', side: v[2] < -0.3 ? 't' : 'b', r: 26, colour: '#9BE28A' }); } G.labels(g, S, L, { rect, avoid: clear(Ly) });
+  }
+
+  /* once the student has judged one instrument, the same drop through the other stands beside it */
+  function otherEye(S, g, Ly) {
+    const p = S.p, was = p.instr, ctx = g.ctx, o = was === 'leeu' ? 'hooke' : 'leeu', R = Math.min(Ly.R * 0.72, (Ly.bw - 40) / 2), cx = R + 22, cy = Ly.cy + (Ly.R - R) - 4, A = S._fb, h = g.handle; p.instr = o; S._fb = S._fb2; g.handle = () => {}; const O = shown(p);
+    try { drawField(S, g, Object.assign({}, Ly, { cx, cy, R }), O); } finally { S._fb2 = S._fb; S._fb = A; g.handle = h; p.instr = was; }
+    ctx.save(); ctx.font = '600 12.5px "IBM Plex Sans",sans-serif'; ctx.textAlign = 'center'; const t = (o === 'leeu' ? 'the same drop, Leeuwenhoek’s lens, ' : 'the same drop, Hooke’s microscope, ') + Math.round(O.M) + '×'; const tw = ctx.measureText(t).width + 16, tx = Math.max(cx, tw / 2 + 6); plate(ctx, tx, cy - R - 27, tw, 21); ctx.fillStyle = '#EAF1FF'; ctx.textBaseline = 'alphabetic'; ctx.fillText(t, tx, cy - R - 12); ctx.restore();
+  }
+  /* ---------- the stage ---------- */
+  function drawStage(S, g) {
+    const p = S.p, ctx = g.ctx, K = kit(); if (!g3() || !a3() || !K || g.w < 160 || g.h < 160) return;
+    if (S._obj && S._obj !== p.obj) { S._obj = p.obj; lensTurned(S); } watch1(S, 0); const Ly = lay(g, S), O = shown(p); ctx.fillStyle = '#07090E'; ctx.fillRect(0, 0, g.w, g.h);
+    ({ hooke: mainHooke, theory: mainTheory, living: mainLiving, unicellular: mainUni, multicellular: mainMulti, scale: mainScale })[p.setup](S, g, Ly, O);
+    const main = S._gl3; if (p.setup === 'hooke' && p.hspec !== 'cork' && p.check && !Ly.nar) otherEye(S, g, Ly); drawField(S, g, Ly, O); S._gl3 = main; overlays(S, g, Ly, O);
+    drawRim(S, g, Ly, O); if (p.setup === 'theory') { if (p.tspec === 'root' && p.mark) tallyBar(S, g, Ly); claims(S, g, Ly); } answerBar(S, g, Ly);
+    const H = headerOf(S, O); K.header(g, H[0], H[1]);
   }
 
   /* ============================================================
-     CARDS — what the lab has worked out, next to what it shows
+     WHAT THE LAB HAS WORKED OUT
      ============================================================ */
-  const SEE = {
-    pepper: [['Paramecium', 200], ['Vorticella', 60], ['Euglena', 50], ['Chlamydomonas', 10], ['a bacterium', 2]],
-    plaque: [['a scrap of cheek', 50], ['a rod bacterium', 3], ['a round bacterium', 1], ['a spiral, its width', 0.8]],
-    cork: [['a cork cell', 23.5], ['a cell wall', 1.5]]
-  };
-  const seenAs = (size, r) => size >= 4 * r ? ['clearly', '#6FE0A0'] : size >= 0.7 * r ? ['a speck', '#FFD66B'] : ['no', '#FF8A80'];   // a speck is seen before its shape is
-  function drawRows(ctx, x, y, w, rows, o) {
-    o = o || {};
-    rows.forEach((row, i) => {
-      const yy = y + i * (o.lh || 15);
-      row.forEach((cell, j) => {
-        const c = typeof cell === 'object' ? cell : { t: String(cell) };
-        const cx = x + (o.cols ? o.cols[j] * w : 0);
-        ctx.fillStyle = c.col || (j === 0 ? '#DCE6F6' : '#AFC0D8'); ctx.font = c.bold ? mono(10.5, 700) : mono(10, 500);
-        ctx.textAlign = o.align && o.align[j] || 'left';
-        ctx.fillText(kit().fitText(ctx, c.t, (o.widths ? o.widths[j] : w) - 4), cx, yy);
-      });
-    });
-  }
-  function cards(S, g, Ly, O) {
-    const p = S.p, K = kit(), ctx = g.ctx;
-    const wideW = Ly.narrow ? 0 : Math.min(p.setup === 'living' || p.setup === 'multicellular' ? 340 : 300, Ly.bw - 10);
-    const at = h => ({ x: 10, y: g.h - 26 - h - 6 });
-    const box = (title, h, fill) => {
-      const r = K.cardSlot(g, S, title, wideW, at(h));
-      if (!r) return null;
-      const H = h; K.card(ctx, r.x, r.y, r.w, H);
-      ctx.save(); ctx.textBaseline = 'top'; ctx.font = sans(11.5, 700); ctx.fillStyle = '#EAF1FF'; ctx.textAlign = 'left';
-      ctx.fillText(K.fitText(ctx, title, r.w - 20), r.x + 10, r.y + 8);
-      fill(r.x + 10, r.y + 28, r.w - 20);
-      ctx.restore();
-      return r;
-    };
-    if (p.setup === 'hooke') {
-      if (p.hspec === 'cork') {
-        const C = corkCountView(S, O);
-        box('Counting cells, as Hooke did', 133, (x, y, w) => drawRows(ctx, x, y, w, [
-          [{ t: 'Hooke, 1665', bold: true }], ['"about threescore … in the eighteenth', ''], ['part of an Inch": 1,080 an inch', ''],
-          [{ t: 'Along the gold line: ' + C.n.toFixed(0) + ' cells in ' + fmtUm(C.len), bold: true, col: '#FFD66B' }],
-          ['= ' + fmtN(C.perInch) + ' an inch', ''], ['= ' + (C.perCu / 1e9).toFixed(2) + ' billion in a cubic inch (Hooke: 1.26)', '']
-        ], { lh: 15 }));
-      } else {
-        const list = SEE[p.hspec] || [];
-        box('What ' + (p.instr === 'modern' ? 'today’s microscope' : INSTR[p.instr].name.split(',')[0]) + ' can show', 30 + list.length * 15 + 16, (x, y, w) => {
-          drawRows(ctx, x, y, w, list.map(([n, s]) => { const v = seenAs(s, O.r); return [n, fmtUm(s), { t: v[0], col: v[1], bold: true }]; }), { cols: [0, 0.6, 0.83], widths: [0.6 * w, 0.23 * w, 0.2 * w].map(v => v + 4) });
-          ctx.fillStyle = '#8FA3C0'; ctx.font = mono(9.5, 500); ctx.fillText('finest detail it shows: ' + fmtUm(O.r), x, y + list.length * 15 + 2);
-        });
-      }
-    } else if (p.setup === 'theory') {
-      if (p.tspec === 'root') {
-        const R = rootOf(S), E = rootEstimate(R.tally, R.N, p.tempR), col = { P: '#FFB35C', M: '#6FE0A0', A: '#62C8FF', T: '#D69BFF', I: '#AFC0D8' };
-        box('Counting the phases (' + p.fields + ' field' + (p.fields > 1 ? 's' : '') + ')', 30 + 6 * 15 + 18, (x, y, w) => {
-          drawRows(ctx, x, y, w, [[{ t: 'phase', bold: true }, { t: 'cells', bold: true }, { t: 'share', bold: true }, { t: 'hours', bold: true }]].concat(PHASES.map(k => [{ t: PHASE_NAME[k], col: col[k] }, String(R.tally[k]), (R.N ? R.tally[k] / R.N * 100 : 0).toFixed(1) + '%', E.est[k].toFixed(k === 'I' ? 1 : 2)])), { cols: [0, 0.42, 0.6, 0.8], widths: [0.42 * w, 0.18 * w, 0.2 * w, 0.2 * w] });
-          ctx.fillStyle = '#8FA3C0'; ctx.font = mono(9.5, 500); ctx.fillText(R.N + ' cells · cycle ' + E.T.toFixed(0) + ' h at ' + p.tempR + ' °C · mitosis ≈ ' + E.mitosis.toFixed(1) + ' h', x, y + 6 * 15 + 2);
-        });
-      } else {
-        const rows = [['cell membrane', '✓', '✓'], ['cytoplasm', '✓', '✓'], ['nucleus', '✓', '✓'], ['cell wall', '✓', '—'], ['chloroplasts', '✓', '—'], ['one big vacuole', '✓', '—']];
-        box('A plant cell and an animal cell', 30 + 7 * 15 + 4, (x, y, w) => drawRows(ctx, x, y, w, [[{ t: '', bold: true }, { t: 'Elodea', bold: true, col: '#9FE0A0' }, { t: 'cheek', bold: true, col: '#8FB4FF' }]].concat(rows.map(r => [r[0], { t: r[1], col: '#6FE0A0' }, { t: r[2], col: r[2] === '✓' ? '#6FE0A0' : '#FF8A80' }])), { cols: [0, 0.6, 0.82], widths: [0.6 * w, 0.22 * w, 0.18 * w] }));
-      }
-    } else if (p.setup === 'living') {
-      const V = aliveOf(S);
-      box('Is it alive? — ' + V.name, 30 + V.rows.length * 15 + 18, (x, y, w) => {
-        drawRows(ctx, x, y, w, V.rows.map(r => [r[0], { t: r[1], col: r[1] === 'yes' ? '#6FE0A0' : r[1] === 'no' ? '#FF8A80' : '#FFD66B', bold: true }, r[2]]), { cols: [0, 0.3, 0.41], widths: [0.3 * w, 0.11 * w, 0.59 * w] });
-        ctx.fillStyle = V.verdict.col; ctx.font = mono(10, 700); ctx.fillText(K.fitText(ctx, V.verdict.t, w), x, y + V.rows.length * 15 + 2);
-      });
-    } else if (p.setup === 'unicellular') {
-      const J = jobsOf(S);
-      box('One cell, every job — ' + PROTIST[p.org].name, 30 + J.length * 15 + 4, (x, y, w) => drawRows(ctx, x, y, w, J.map(r => [{ t: r[0], bold: true }, r[1]]), { cols: [0, 0.27], widths: [0.27 * w, 0.73 * w] }));
-    } else if (p.setup === 'multicellular') {
-      const J = shareOf(S);
-      box(J.title, 30 + J.rows.length * 15 + 4, (x, y, w) => drawRows(ctx, x, y, w, J.rows.map(r => [{ t: r[0], bold: true }, { t: r[1], col: r[2] || '#AFC0D8' }]), { cols: [0, 0.34], widths: [0.34 * w, 0.66 * w] }));
-    } else if (p.setup === 'scale') {
-      const Mz = measureOf(S, O);
-      box('Measuring with the graticule', 30 + Mz.rows.length * 15 + 4, (x, y, w) => drawRows(ctx, x, y, w, Mz.rows.map(r => [{ t: r[0], bold: true }, { t: r[1], col: r[2] || '#AFC0D8' }]), { cols: [0, 0.36], widths: [0.36 * w, 0.64 * w] }));
-    }
-  }
-
   /* ---------- the root tip, counted field by field ---------- */
   function rootOf(S) {
     const p = S.p, O = optics(p), nf = clamp(Math.round(p.fields), 1, 12), key = [p.seed, nf, p.obj, p.eye, p.zoom].join(',');
@@ -843,9 +921,9 @@
       return {
         name: 'yeast', rows: [
           ['made of cells', 'yes', 'ovals 5 µm long'],
-          ['grows, breeds', grew ? 'yes' : allDead ? 'no' : '?', grew ? 'budded: ' + n0 + ' → ' + L.yeastN : allDead ? 'no buds: dead' : mu > 0 ? 'wait — a bud takes hours' : p.sugar <= 0 ? 'no sugar, no growth' : 'too cold or hot'],
+          ['grows, breeds', grew ? 'yes' : allDead ? 'no' : '?', grew ? 'budded: ' + n0 + ' → ' + fmtN(L.yeastN) : allDead ? 'no buds: dead' : mu > 0 ? 'wait — a bud takes hours' : p.sugar <= 0 ? 'no sugar, no growth' : 'too cold or hot'],
           ['uses energy', gas ? 'yes' : allDead ? 'no' : '?', gas ? 'sugar in, CO₂ bubbles out' : p.sugar <= 0 ? 'nothing to feed on' : allDead ? 'no bubbles' : 'no bubbles yet'],
-          ['keeps order', p.mb ? (live > 0 ? 'yes' : 'no') : '?', p.mb ? (live > 0 ? (L.yeastN - L.dead) + ' clear it, ' + L.dead + ' stay blue' : 'all stay blue') : 'test: add methylene blue'],
+          ['keeps order', p.mb ? (live > 0 ? 'yes' : 'no') : '?', p.mb ? (live > 0 ? (L.yeastN - L.dead) + ' clear it, ' + L.dead + ' stay blue' : 'all stay blue') : 'add the blue dye to find out'],
           ['moves itself', 'no', 'only jiggles — not needed']
         ], verdict: allDead ? { t: p.boil ? 'Was alive — boiling killed it.' : 'Dead: too hot to live.', col: '#FF8A80' } : { t: grew || gas ? 'Alive: cells that feed, grow and bud.' : 'Cells — watch for buds and gas.', col: grew || gas ? '#6FE0A0' : '#FFD66B' }
       };
@@ -854,11 +932,11 @@
       const D1 = diffusion(1, p.temp);
       return {
         name: k === 'pollen' ? 'the specks from pollen' : 'specks of rock', rows: [
-          ['made of cells', 'no', k === 'pollen' ? 'specks from inside grains' : 'bits of quartz and clay'],
-          ['moves', 'yes', 'jiggles ' + Math.sqrt(4 * D1).toFixed(1) + ' µm a second'],
-          ['by itself?', 'no', p.boil ? 'boiled: jiggles the same' : k === 'rock' ? 'rock does it too' : 'boil it, or try rock'],
-          ['grows', 'no', 'the specks stay as they are'],
-          ['uses energy', 'no', 'the water’s heat pushes them']
+          ['made of cells', p.obj >= 40 && S.ts > 4 ? 'no' : '?', !(p.obj >= 40 && S.ts > 4) ? 'look with the 40× lens' : k === 'pollen' ? 'specks from inside grains' : 'bits of quartz and clay'],
+          ['moves', S.ts > 2 ? 'yes' : '?', S.ts <= 2 ? 'watch one speck' : 'jiggles ' + Math.sqrt(4 * D1).toFixed(1) + ' µm a second'],
+          ['by itself?', p.boil || k === 'rock' ? 'no' : '?', p.boil ? 'boiled: jiggles the same' : k === 'rock' ? 'rock does it too' : 'boil it, or try rock'],
+          ['grows', S.ts > 25 ? 'no' : '?', S.ts > 25 ? 'the specks stay as they are' : 'wait, and watch their size'],
+          ['uses energy', Math.abs(p.temp - 25) >= 10 ? 'no' : '?', Math.abs(p.temp - 25) >= 10 ? 'the water’s heat pushes them' : 'warm or cool the stage']
         ], verdict: { t: 'Not alive: water molecules push small things.', col: '#FF8A80' }
       };
     }
@@ -866,10 +944,10 @@
     return {
       name: 'salt', rows: [
         ['made of cells', 'no', 'cubes of sodium and chloride'],
-        ['grows', big > 15 ? 'yes' : '?', 'largest cube ' + big.toFixed(0) + ' µm' + (p.rh > 75 ? ' — dissolving' : '')],
-        ['by feeding?', 'no', p.rh > 75 ? 'damp air: shrinks back' : 'salt leaves the drying brine'],
-        ['breeds', 'no', 'new cubes start in the brine'],
-        ['uses energy', 'no', 'the air dries it']
+        ['grows', p.rh > 75 ? (S.ts > 60 ? 'no' : '?') : big > 15 ? 'yes' : '?', p.rh > 75 ? 'damp air: it melts away' : 'largest cube ' + big.toFixed(0) + ' µm'],
+        ['by feeding?', s.water < 0.7 * 0.0883e-3 || p.rh > 75 ? 'no' : '?', p.rh > 75 ? 'damp air: shrinks back' : s.water < 0.7 * 0.0883e-3 ? 'salt leaves the drying brine' : 'see what the drop loses'],
+        ['breeds', s.xs.length > 12 || S.ts > 180 ? 'no' : '?', s.xs.length > 12 ? 'new cubes start in the brine' : S.ts > 180 ? 'no cube makes a cube' : 'watch where new cubes start'],
+        ['uses energy', Math.abs(p.rh - 45) >= 15 || Math.abs(p.temp - 25) >= 10 ? 'no' : '?', Math.abs(p.rh - 45) >= 15 || Math.abs(p.temp - 25) >= 10 ? 'only the air dries it' : 'change the humidity']
       ], verdict: { t: 'Not alive: it grows only as the water leaves.', col: '#FF8A80' }
     };
   }
@@ -897,7 +975,7 @@
   }
   /* ---------- measuring ---------- */
   const THING = {
-    micrometer: ['one division of the micrometer', 10], letter: ['the letter e, top to bottom', 1500], hair: ['the hair, across', 72], cheek: ['a cheek cell, across', 60],
+    micrometer: ['one division of the micrometer', 10], letter: ['the letter e, across', 1200], hair: ['the hair, across', 72], cheek: ['a cheek cell, across', 60],
     blood: ['a red blood cell', 7.5], bacteria: ['a rod bacterium, long', 3], diatoms: ['Pleurosigma’s pores, apart', 0.65], virus: ['a tobacco mosaic virus, long', 0.3]
   };
   function measureOf(S, O) {
@@ -913,37 +991,40 @@
   /* ============================================================
      THE HEADER — what is happening, and its numbers
      ============================================================ */
+  const p0 = (S, O) => S.p.setup === 'hooke' ? shown(S.p) : O;
   function headerOf(S, O) {
-    const p = S.p, mag = Math.round(O.M) + '×', det = 'finest detail ' + fmtUm(O.r), fld = 'field ' + fmtUm(O.field);
+    O = p0(S, O); const p = S.p, mag = Math.round(O.M) + '×', r = fmtUm(O.r), join = (...a) => a.filter(Boolean).join(' · '), turned = O.invert ? 'the image is turned round' : 'one lens: the image is the right way up';
     if (p.setup === 'hooke') {
-      const who = p.instr === 'hooke' ? "Hooke's microscope" : p.instr === 'leeu' ? "Leeuwenhoek's lens" : 'Today’s microscope';
-      const line = p.hspec === 'cork' ? who + ' on cork: little boxes Hooke called cells' : p.hspec === 'pepper' ? who + ' on pepper water: Leeuwenhoek’s “animalcules”' : who + ' on scrapings from teeth: bacteria, 1683';
-      const C = p.hspec === 'cork' ? corkCountView(S, O) : null;
-      return [line, mag + ' · ' + det + ' · ' + fld + ' · ' + (O.invert ? 'image turned round' : 'image the right way up'), C ? 'the gold line crosses ' + C.n.toFixed(0) + ' cells: ' + fmtN(C.perInch) + ' an inch — Hooke counted 1,080' : (p.instr === 'hooke' ? 'Hooke saw nothing smaller than his finest detail — no bacteria' : 'focus up and down: they swim in and out of view')];
+      const who = p.instr === 'hooke' ? 'Hooke’s microscope' : p.instr === 'leeu' ? 'Leeuwenhoek’s lens' : 'Today’s microscope';
+      if (p.hspec === 'cork') { const C = corkCountView(S, O); if (p.countLine && !p.check) return [S.nag ? 'Count first: set “My count” to the boxes the gold line crosses' : 'Count the cork boxes the gold line crosses', join(who, mag, p.near > 1 ? 'looking closer at ' + fmtUm(O.field) + ' of it' : 'use “look closer” to see them', 'put your count in “My count”')]; const nC = Math.round(C.n), gap = p.guess - nC, okC = Math.abs(gap) <= Math.max(1, nC * 0.06), cells = n => n + (n === 1 ? ' box' : ' boxes'); return p.countLine ? [okC ? 'Right: the line crosses ' + cells(nC) + ', so ' + fmtN(C.perInch) + ' fit along an inch' : 'You counted ' + p.guess + ': ' + (gap > 0 ? 'too many' : 'too few') + (settled(S) ? '. The line crosses ' + nC : '. Try again'), join(okC ? 'Hooke counted 1,080 to the inch' : 'the gold marks show each wall: count the boxes between them', 'empty and dead: only their walls are left')] : [who + ' at ' + mag + ' shows cork is made of little boxes: Hooke called them cells', join('finest detail ' + r, turned)]; }
+      if (!p.check) return [(p.hspec === 'pepper' ? 'What can ' : 'Look at scrapings from teeth. What can ') + (p.instr === 'modern' ? 'today’s microscope' : who) + ' make out' + (p.hspec === 'pepper' ? ' in a drop of pepper water?' : '?'), join('look for ' + SEE[p.hspec].map(q => q[0].replace(/^an? /, '')).join(', '), mag)];
+      const seen = SEE[p.hspec].filter(q => seenAs(q[1], O.r)[0] === 'yes').length, n = SEE[p.hspec].length, last = SEE[p.hspec].filter(q => seenAs(q[1], O.r)[0] !== 'yes')[0];
+      return [who + ' shows the shape of ' + (seen === n ? 'all ' + n : seen ? seen + ' of the ' + n : 'none of the ' + n) + ' things in ' + (p.hspec === 'pepper' ? 'the pepper water' : 'the scrapings from teeth'), join(mag, 'finest detail ' + r, last ? last[0] + ' (' + fmtUm(last[1]) + ') is ' + (seenAs(last[1], O.r)[0] === 'dot' ? 'only a speck' : 'too small for it') : turned)];
     }
     if (p.setup === 'theory') {
-      if (p.tspec === 'root') { const R = rootOf(S), E = rootEstimate(R.tally, R.N, p.tempR), div = R.N - R.tally.I; return ['An onion root tip: ' + div + ' of ' + R.N + ' cells caught dividing', 'every new cell comes from a cell that split · the cycle takes about ' + E.T.toFixed(0) + ' h at ' + p.tempR + ' °C', 'prophase ' + R.tally.P + ' · metaphase ' + R.tally.M + ' · anaphase ' + R.tally.A + ' · telophase ' + R.tally.T + ' — share of cells = share of time']; }
-      if (p.tspec === 'elodea') return ['Elodea, a pondweed leaf: plant cells, alive', mag + ' · ' + det + ' · a wall round every cell; chloroplasts carried round it', 'the green discs stream at about 5–9 µm a second — the cell is working'];
-      return ['Cheek cells, stained blue: animal cells', mag + ' · ' + det + ' · no wall, a nucleus in each', 'Schwann, 1839: animals are made of cells too — the same plan as plants'];
+      if (p.tspec === 'root') { const R = rootOf(S), E = rootEstimate(R.tally, R.N, p.tempR), div = R.N - R.tally.I, Q = tapScore(S); if (!p.mark) return [S.nag ? 'Ring at least one dividing cell first: tap it in the round view' : 'Tap every dividing cell in the round view, then check your rings', Q.n ? 'you have ringed ' + Q.n + ' of the ' + Q.cells + ' cells in view · compare them with the big cell' : 'drag the bead under the big cell to see what each stage looks like']; const own = Q.right / Math.max(1, Q.cells) * E.T, all = Q.all / Math.max(1, Q.cells); if (Q.n) return [Q.right >= Q.all && Q.n === Q.right ? 'You found all ' + Q.all + ' dividing cells among ' + Q.cells + ': about 1 in ' + Math.round(1 / Math.max(0.01, all)) : 'You found ' + Q.right + ' of the ' + Q.all + ' dividing cells here' + (Q.n > Q.right ? ', and ringed ' + (Q.n - Q.right) + ' that ' + (Q.n - Q.right > 1 ? 'are' : 'is') + ' resting' : ''), join('your count: dividing takes ' + own.toFixed(1) + ' h of a ' + E.T.toFixed(0) + ' h life', 'the lab’s bigger count, ' + fmtN(R.N) + ' cells: ' + E.mitosis.toFixed(1) + ' h')]; return [div + ' of ' + fmtN(R.N) + ' cells are dividing: ' + (E.mi * 100).toFixed(1) + ' %, so a division takes ' + E.mitosis.toFixed(1) + ' h', 'whole cycle ' + E.T.toFixed(0) + ' h at ' + p.tempR + ' °C · share of cells = share of time']; }
+      if (!told1(S)) return p.tspec === 'elodea' ? ['One single cell of a pondweed, opened', 'cut it with the knife, and watch what its parts do'] : ['Cells rubbed off the inside of a cheek, dyed blue', 'cut one open with the knife, and look for its parts']; if (p.tspec === 'elodea') return ['Yes, one cell alone is alive: the cell is the basic unit of life', 'its green chloroplasts stream round at 7 µm a second'];
+      return ['Yes, you are made of cells too: a nucleus and a membrane, but no wall', 'no wall and no chloroplasts: animals eat'];
     }
     if (p.setup === 'living') {
-      const hrs = S.ts / 3600;
-      if (p.lspec === 'yeast') { const L = S.live; return ['Yeast in ' + (p.sugar > 0 ? p.sugar + ' g/L sugar' : 'plain water') + ' at ' + p.temp + ' °C: ' + L.yeastN + ' cells after ' + (hrs < 1 ? (S.ts / 60).toFixed(0) + ' min' : hrs.toFixed(1) + ' h'), mag + ' · time-lapse ×' + p.lapse + ' · doubling ' + (yeastRate(p.temp, p.sugar) > 0 ? (Math.LN2 / yeastRate(p.temp, p.sugar)).toFixed(1) + ' h' : 'never'), p.mb ? L.dead + ' stained blue (dead) · ' + (L.yeastN - L.dead) + ' clear (alive)' : 'add methylene blue: living cells clear it, dead ones stay blue']; }
-      if (p.lspec === 'pollen' || p.lspec === 'rock') { const D1 = diffusion(1, p.temp); return [p.lspec === 'pollen' ? 'Pollen in water: its specks jiggle, as Brown saw in 1827' : 'Rock dust jiggles too — Brown’s test, 1828', mag + ' · a 1 µm speck: D = ' + D1.toFixed(2) + ' µm²/s · wanders ' + Math.sqrt(4 * D1).toFixed(1) + ' µm a second at ' + p.temp + ' °C', 'water molecules strike from every side — warm water, faster; living or not, the same']; }
-      const s = S.salt, big = s ? s.xs.reduce((u, c) => Math.max(u, c.e), 0) : 0;
-      return ['Salt drying on a slide: the cubes grow, nothing is alive', mag + ' · ' + p.rh + ' % humidity · time-lapse ×' + p.lapse + ' · largest cube ' + big.toFixed(0) + ' µm', p.rh > 75 ? 'above 75 % humidity brine takes water from the air: the salt dissolves' : 'every gram of water that leaves drops 0.36 g of salt out of the brine'];
+      const hrs = S.ts / 3600, tm = hrs < 1 ? (S.ts / 60).toFixed(S.ts < 600 ? 1 : 0) + ' min' : hrs.toFixed(1) + ' h';
+      const V = testedRows(S), left = V.filter(q => q[1] === '?').length, live = aliveNow(S), L = S.live, name = { yeast: 'Yeast in sugar water', pollen: 'Specks from inside pollen', rock: 'Specks of rock', salt: 'Crystals in a drop of salt water' }[p.lspec];
+      const now = p.lspec === 'yeast' ? join('after ' + tm, p.temp + ' °C', p.sugar > 0 ? sugarLeft(S) < 0.05 * p.sugar ? 'the sugar is used up' : 'sugar in the water' : 'no sugar', p.boil ? 'boiled first' : '') : p.lspec === 'salt' ? join('after ' + tm, p.rh > 75 ? 'damp air, ' + p.rh + ' % humidity' : 'dry air, ' + p.rh + ' % humidity') : join(p.temp + ' °C', p.boil ? 'boiled first' : 'not boiled');
+      if (left) return [name + ': ' + (V.length - left) + ' of ' + V.length + ' tests answered', join(now, V.some(q => !q[3]) ? 'tap a line of the checklist to test it' : 'some tests need time, food or dye')];
+      if (p.lspec === 'yeast') return live ? ['Alive: 70 cells became ' + fmtN(L.yeastN) + ', they give off gas and clear the dye', now] : ['Dead: these ' + L.yeastN + ' cells do not bud, feed or clear the dye', join(now, p.boil ? 'boiling killed them' : 'too hot to live')];
+      return [p.lspec === 'salt' ? p.rh > 75 ? 'Not alive: in damp air the crystals melt back into the water' : 'Not alive: the crystals grow only because the water dries' : 'Not alive: water pushes small things about' + (p.lspec === 'rock' ? ', rock too' : p.boil ? ', boiled or not' : ''), now];
     }
     if (p.setup === 'unicellular') {
-      const P = PROTIST[p.org], T = cvPeriod(p.org, p.salt), v = P.v / (VISC[p.visc] || 1);
-      return [P.name + ': one cell ' + ({ paramecium: 'swimming, eating, bailing water', euglena: 'swimming to the light, making its own food', amoeba: 'creeping, engulfing, bailing water', chlamy: 'rowing to the light with two flagella' })[p.org], mag + ' · ' + (p.visc === 'water' ? 'plain water' : p.visc === 'thin' ? 'thin methyl cellulose' : 'thick methyl cellulose') + ' · speed ' + (v >= 100 ? (v / 1000).toFixed(2) + ' mm/s' : v.toFixed(1) + ' µm/s') + ' · salt ' + p.salt.toFixed(2) + ' %', isFinite(T) ? 'water leaks in; the contractile vacuole empties every ' + T.toFixed(1) + ' s' : 'salty water: nothing leaks in, the vacuole stops, the cell shrinks'];
+      const P = PROTIST[p.org], T = cvPeriod(p.org, p.salt), v = P.v / (VISC[p.visc] || 1); if (p.salt < 0.005) return ['Its pump empties every ' + T.toFixed(0) + ' seconds', join(P.name + ' in pond water', 'drag the brine pipette to add salt')]; return [isFinite(T) ? 'Water leaks into ' + (p.org === 'amoeba' ? 'an Amoeba' : p.org === 'euglena' ? 'a Euglena' : 'a ' + P.name) + ': its pump empties every ' + T.toFixed(T < 20 ? 1 : 0) + ' s' : 'No water leaks in now: the pump stops, and the cell ' + (S.shrink > 0.03 ? 'has shrunk to ' + Math.round(100 - S.shrink * 100) + ' % of its volume' : 'begins to shrink'), join('one cell doing every job', 'moves ' + (v >= 100 ? (v / 1000).toFixed(2) + ' mm/s' : v.toFixed(1) + ' µm/s') + (p.visc === 'water' ? '' : ' in thickened water'), 'salt ' + p.salt.toFixed(2) + ' %')];
     }
     if (p.setup === 'multicellular') {
-      if (p.colony === 'leaf') return ['A privet leaf in section: tissues of different cells', mag + ' · stained: lignified walls red, the rest green', 'each tissue a team of alike cells; together, an organ'];
-      const C = COLONY[p.colony];
-      return [C.name + ': ' + fmtN(C.N) + ' cell' + (C.N > 1 ? 's' : '') + (C.germ < 1 ? ', ' + (C.germ < 0.1 ? '16' : 'half') + ' that make the next generation' : C.N > 1 ? ', every one able to start a colony' : ' that is the whole organism'), mag + ' · ' + C.shape + ' · swims ' + C.swim + ' µm/s', p.divide ? 'every cell stopped to divide: no flagella beat, and it sinks ' + sinkSpeed(p.colony).toFixed(0) + ' µm a second' : p.split ? 'broken apart: which cells can carry on alone?' : 'turn on "every cell divides" and watch it sink out of focus'];
+      if (!told1(S) && p.colony === 'leaf') return ['A slice of a leaf, its layers stacked as they grew', 'drag the gold ring to lift them apart, and look for different cells']; if (!told1(S) && p.colony === 'chlamy') return p.divide ? ['Chlamydomonas has drawn in its flagella to divide: it sinks', 'let it swim again, or cut it open'] : ['Chlamydomonas, alone in the water', 'a hundredth of a millimetre across · watch it swim, and cut it open']; if (p.colony === 'leaf') return ['A leaf is an organ: six kinds of cell in tissues, 0.21 mm thick', 'skin, sugar-makers, air spaces and pipes · lift them apart'];
+      const C = COLONY[p.colony], vs = sinkSpeed(p.colony); if (!p.divide && !p.split && C.N > 1) return [C.germ < 0.1 ? 'Volvox: 2,000 small cells and 16 big ones' : C.germ < 1 ? 'Pleodorina: 64 small cells and 64 big ones' : C.name + ': ' + C.N + ' cells that all look alike', join(C.shape, 'swims up ' + C.swim + ' µm a second', 'its cells are swimming now')]; if (p.split && !told1(S)) return [C.name + ' is broken into single cells', join('tap a gold ring to see whether that cell can divide', 'hours pass in seconds')]; if (p.divide) S._sank = p.colony; return [p.divide ? 'All ' + (C.N > 1 ? fmtN(C.N) + ' cells stop' : 'of it stops') + ' to divide: ' + C.name + ' sinks ' + vs.toFixed(C.R > 20 ? 0 : 1) + ' µm a second' : C.germ < 0.1 ? 'Volvox: 2,000 cells only swim, 16 only reproduce: they share the work' : C.germ < 1 ? 'Pleodorina: the front 64 cells only swim, the back 64 make new colonies' : C.N > 1 ? C.name + ': ' + C.N + ' cells, and every one can start a new colony' : 'Chlamydomonas: one cell is the whole organism', join(C.shape, p.divide ? 'its flagella are gone' : 'swims ' + C.swim + ' µm/s', p.divide ? (vs * 3600 / 1e4).toFixed(0) + ' cm in an hour' : p.split ? 'broken apart' : 'without swimming it would sink ' + vs.toFixed(C.R > 20 ? 0 : 1) + ' µm/s')];
     }
-    const T = THING[p.sspec] || THING.micrometer;
-    return [({ micrometer: 'The stage micrometer: 1 mm in hundredths', letter: 'A newspaper e: upside down and back to front', hair: 'A human hair', cheek: 'Cheek cells, measured', blood: 'Blood: red cells, a few white', bacteria: 'Bacteria from yoghurt', diatoms: 'The diatom test: rows of pores finer than a micrometre', virus: 'A drop with viruses in it: nothing to see' })[p.sspec], mag + ' · ' + det + ' · ' + fld + ' · useful ' + Math.round(O.useful[0]) + '–' + Math.round(O.useful[1]) + '×', O.empty ? 'empty magnification: past 1000 × NA it grows bigger but no sharper' : T[0] + ': ' + fmtUm(T[1])];
+    if (MEASURE[p.sspec] && !p.check) return [S.nag ? 'Count first: set “My count” to the divisions it covers' : ({ micrometer: 'How many divisions of the eyepiece scale fit the whole ruler?', letter: 'How wide is the printed e? Count the divisions', hair: 'How wide is a hair? Count the divisions', cheek: 'How wide is a cheek cell? Count the divisions', blood: 'How wide is a red blood cell? Count the divisions', bacteria: 'How long is one bacterium? Count the divisions' })[p.sspec], join('one division is ' + fmtUm(100 / p.obj) + ' at ' + mag, p.grat ? 'drag the slide to line it up' : 'switch on the eyepiece ruler to measure', 'put it in “My count”, then check')];
+    if (p.sspec === 'virus' && !told1(S)) return ['A drop full of viruses, through the strongest lens', join(mag, 'look hard, turn the focus, move the slide')];
+    const T = THING[p.sspec] || THING.micrometer, big = T[1] >= O.r, d = 'useful up to ' + Math.round(O.useful[1]) + '×'; if (O.noOil) return ['Without oil the 100× blurs: finest detail ' + r + ', three times worse', join(mag, 'light bends away in the air gap, so the picture is dim and milky')]; if (p.sspec === 'diatoms' && big) return [S._view && 0.65 * S._view.pxPerUm < 2.6 ? 'This lens can show the pores: zoom in to see them' : p.obj === 40 ? 'You did it: this lens just shows the pores, 0.65 µm apart' : 'You did it: this lens shows the pores, 0.65 µm apart', join('finest detail ' + r, 'the ' + p.obj + '× lens takes in a wider cone of light, and the iris was opened to fill it', O.empty ? 'zooming past ' + Math.round(O.useful[1]) + '× adds nothing' : mag)]; if (big && MEASURE[p.sspec] && p.guess) { const { n: nd, ok, gap } = countOf(S); if (!settled(S)) return ['You read ' + p.guess + ': ' + (gap > 0 ? 'too many' : 'too few') + '. Try again', join('drag the slide until one end sits on a mark', 'then change “My count”')]; const what = { micrometer: 'The whole ruler is 1 mm long', letter: 'The printed e is 1.2 mm wide', hair: 'A hair is 72 µm across', cheek: 'A cheek cell is 60 µm across', blood: 'A red blood cell is 7.5 µm across', bacteria: 'A yoghurt bacterium is 3 µm long' }[p.sspec]; return [what + (ok ? ': your ' : ': you read ') + p.guess + ' divisions' + (ok ? (p.guess === 1 ? ' is' : ' are') + ' right' : ', it is ' + nd.toFixed(1)), join('one division is ' + fmtUm(100 / p.obj), p.sspec === 'letter' ? 'two lenses turn the image upside down and back to front' : '', O.empty ? 'past ' + Math.round(O.useful[1]) + '× the picture only grows, no sharper' : mag)]; } if (O.empty && big) return [T[0].charAt(0).toUpperCase() + T[0].split(',')[0].slice(1) + ' can be seen, but past ' + Math.round(O.useful[1]) + '× the picture only grows, no sharper', join(mag, 'finest detail ' + r, 'empty magnification')]; if (O.empty && p.sspec === 'diatoms') return ['Pleurosigma has rows of pores 0.65 µm apart. This lens shows nothing finer than ' + r, join('zoomed to ' + mag, 'change something and look again')]; if (O.empty) return ['At ' + mag + ' the picture is bigger but no sharper: still ' + r + ', empty magnification', join('NA ' + O.NAo.toFixed(2), d, T[0] + ' ' + fmtUm(T[1]) + ': not seen')];
+    return [big ? ({ micrometer: 'Each small division is 10 µm: the whole scale is 1 mm', letter: 'The printed e is upside down and back to front: two lenses turn the image round', hair: 'A hair is 72 µm across', cheek: 'A cheek cell is 60 µm across', blood: 'A red blood cell is 7.5 µm across', bacteria: 'A yoghurt bacterium is 3 µm long', diatoms: 'Pleurosigma’s pores, 0.65 µm apart, are resolved' }[p.sspec] || T[0]) : p.sspec === 'virus' ? 'No virus to be seen: 0.3 µm long, 0.02 wide, and no light microscope beats 0.2 µm' : p.sspec === 'diatoms' ? 'Pleurosigma has rows of pores 0.65 µm apart. This lens shows nothing finer than ' + r : 'Too fine to see: ' + T[0].replace(',', '') + ' ' + fmtUm(T[1]) + ', and this lens shows ' + r, join(p.guess && MEASURE[p.sspec] ? 'you read ' + p.guess + ' divisions; it is ' + (p.sspec === 'micrometer' ? 1000 / (100 / p.obj) : T[1] / (100 / p.obj)).toFixed(1) : '', mag, 'finest detail ' + r, d)];
   }
 
   /* ============================================================
@@ -961,6 +1042,7 @@
 
   function plot1(S, g) {
     const p = S.p, K = kit(), O = opticsOf(p);
+    if (!told1(S) && p.setup !== 'living' && window.A3_6B) return window.A3_6B.quiz.hold(g, 'answer the question and try it');
     if (p.setup === 'hooke') {
       const items = [{ c: '#FFD66B', dot: true, label: 'the one in use' }, { c: 'rgba(201,212,234,.7)', dot: true, label: 'other instruments' }, { c: 'rgba(111,224,160,.5)', label: 'sizes of things', dash: [4, 3] }];
       const Kk = K.plotKey(g, items);
@@ -977,7 +1059,7 @@
     if (p.setup === 'theory') {
       if (p.tspec === 'root') {
         const R = rootOf(S), keys = ['P', 'M', 'A', 'T'], col = { P: '#FFB35C', M: '#6FE0A0', A: '#62C8FF', T: '#D69BFF' };
-        const items = [{ c: '#FFB35C', box: true, label: 'cells counted' }, { c: 'rgba(201,212,234,.8)', label: 'expected, ± 2 standard errors', w: 2 }];
+        const items = [{ c: '#FFB35C', box: true, label: 'cells counted' }, { c: 'rgba(201,212,234,.8)', label: 'what to expect, give or take', w: 2 }];
         const Kk = K.plotKey(g, items);
         const exp = keys.map(k => PHASE_FRAC[k] * R.N), top = Math.max(4, ...keys.map(k => R.tally[k]), ...exp.map(e => e + 2 * Math.sqrt(e))) * 1.15;
         const P = g.Plot({ xmin: -0.6, xmax: 3.6, ymin: 0, ymax: top, pad: { t: Kk.t }, xticks: [0, 1, 2, 3], xfmt: v => PHASE_NAME[keys[Math.round(v)]] || '', ylabel: 'cells', yfmt: v => v.toFixed(0) }).frame();
@@ -1034,6 +1116,10 @@
       Kk.draw(P);
       return;
     }
+    if (p.setup === 'multicellular' && p.colony === 'leaf') {
+      const L4 = [['upper skin', 18], ['palisade', 67], ['spongy', 109], ['lower skin', 16]], items = [{ c: '#9FE0A0', box: true, label: 'how thick each layer is' }], Kk = K.plotKey(g, items), P = g.Plot({ xmin: -0.6, xmax: 3.6, ymin: 0, ymax: 130, pad: { t: Kk.t }, xticks: [0, 1, 2, 3], xfmt: v => (L4[Math.round(v)] || [''])[0], yfmt: v => v.toFixed(0), ylabel: 'µm' }).frame();
+      L4.forEach(([, h], i) => { P.bar(i, h, 0.3, 0, i === 1 || i === 2 ? '#6FCB6A' : '#BFDDB8'); P.tag(i, h, String(h), '#DCE6F6', 'center', -8); }); Kk.draw(P); return;
+    }
     if (p.setup === 'multicellular') {
       const items = [{ c: '#9FE0A0', label: 'swims (measured, about)' }, { c: '#FF8A80', label: 'would sink, if it stopped' }, { c: '#FFD66B', dot: true, label: 'this one' }];
       const Kk = K.plotKey(g, items);
@@ -1061,6 +1147,7 @@
 
   function plot2(S, g) {
     const p = S.p, K = kit(), O = opticsOf(p);
+    if (!told1(S) && p.setup !== 'living' && window.A3_6B) return window.A3_6B.quiz.hold(g, 'answer the question and try it');
     if (p.setup === 'hooke') {
       const items = [{ c: '#FFD66B', dot: true, label: 'finest detail anyone could see' }];
       const Kk = K.plotKey(g, items);
@@ -1071,7 +1158,7 @@
     }
     if (p.setup === 'theory') {
       if (p.tspec === 'root') {
-        const O2 = optics(p), items = [{ c: '#FFD66B', label: 'mitosis, from the count' }, { c: 'rgba(255,214,107,.25)', box: true, label: '± 2 standard errors' }, { c: 'rgba(111,224,160,.8)', label: 'the time it truly takes', dash: [4, 3] }];
+        const O2 = optics(p), items = [{ c: '#FFD66B', label: 'time to divide, from the count' }, { c: 'rgba(255,214,107,.25)', box: true, label: 'give or take' }, { c: 'rgba(111,224,160,.8)', label: 'the time it truly takes', dash: [4, 3] }];
         const Kk = K.plotKey(g, items);
         const pts = [], band = [], T = cycleHours(p.tempR), truth = (1 - PHASE_FRAC.I) * T;
         for (let n = 1; n <= 12; n++) { const F = fieldsOf(n, O2.field), R = rootCount({ cells: S.cells || rootCells(p.seed) }, F, O2.field), E = rootEstimate(R.tally, R.N, p.tempR), f = R.N ? 1 - R.tally.I / R.N : 0, se = R.N ? Math.sqrt(f * (1 - f) / R.N) * T : 0; pts.push([R.N, E.mitosis]); band.push([R.N, E.mitosis - 2 * se, E.mitosis + 2 * se]); }
@@ -1115,10 +1202,10 @@
       }
       // mean squared distance against time: a straight line is a random walk
       const D1 = diffusion(1, p.temp), D3 = diffusion(3, p.temp), ms = msdOf(S);
-      const items = [{ c: '#FFD66B', dot: true, label: 'measured, from the tracks' }, { c: 'rgba(111,224,160,.8)', label: '4Dt, 1 µm specks', dash: [4, 3] }, { c: 'rgba(98,200,255,.8)', label: '4Dt, 3 µm specks', dash: [4, 3] }];
+      const items = [{ c: '#FFD66B', dot: true, label: 'measured, from the tracks' }, { c: 'rgba(111,224,160,.8)', label: '1 µm specks, worked out', dash: [4, 3] }, { c: 'rgba(98,200,255,.8)', label: '3 µm specks, worked out', dash: [4, 3] }];
       const Kk = K.plotKey(g, items);
       const tmax = Math.max(5, ...ms.map(q => q[0])), ymax = Math.max(4 * D1 * tmax, ...ms.map(q => q[1])) * 1.1;
-      const P = g.Plot({ xmin: 0, xmax: tmax, ymin: 0, ymax, pad: { t: Kk.t }, xlabel: 'seconds', ylabel: 'mean square, µm²', xfmt: v => v.toFixed(0), yfmt: v => v.toFixed(0) }).frame();
+      const P = g.Plot({ xmin: 0, xmax: tmax, ymin: 0, ymax, pad: { t: Kk.t }, xlabel: 'seconds', ylabel: 'distance squared, µm²', xfmt: v => v.toFixed(0), yfmt: v => v.toFixed(0) }).frame();
       P.clip(() => { P.line([[0, 0], [tmax, 4 * D1 * tmax]], 'rgba(111,224,160,.8)', 1.6, [4, 3]); P.line([[0, 0], [tmax, 4 * D3 * tmax]], 'rgba(98,200,255,.8)', 1.6, [4, 3]); ms.forEach(q => P.dot(q[0], q[1], 4, '#FFD66B')); });
       Kk.draw(P);
       return;
@@ -1133,7 +1220,7 @@
         Kk.draw(P);
         return;
       }
-      const items = [{ c: '#EAF1FF', label: 'pH inside a food vacuole, by its age' }, { c: '#FFD66B', dot: true, label: 'the vacuoles in this cell' }];
+      const items = [{ c: '#EAF1FF', label: 'how acid a food bubble is (pH)' }, { c: '#FFD66B', dot: true, label: 'the vacuoles in this cell' }];
       const Kk = K.plotKey(g, items);
       const pts = []; for (let a = 0; a <= FV_LIFE; a += 10) pts.push([a / 60, fvPH(a)]);
       const P = g.Plot({ xmin: 0, xmax: 25, ymin: 2.5, ymax: 7.5, pad: { t: Kk.t }, xlabel: 'minutes since it was swallowed', ylabel: 'pH', xfmt: v => v.toFixed(0), yfmt: v => v.toFixed(0) }).frame();
@@ -1145,6 +1232,10 @@
       Kk.draw(P);
       return;
     }
+    if (p.setup === 'multicellular' && p.colony === 'leaf') {
+      const L4 = [['skin cell', 18], ['palisade', 67], ['spongy', 20], ['guard cell', 11]], items = [{ c: '#9FE0A0', box: true, label: 'how tall one cell is' }], Kk = K.plotKey(g, items), P = g.Plot({ xmin: -0.6, xmax: 3.6, ymin: 0, ymax: 80, pad: { t: Kk.t }, xticks: [0, 1, 2, 3], xfmt: v => (L4[Math.round(v)] || [''])[0], yfmt: v => v.toFixed(0), ylabel: 'µm' }).frame();
+      L4.forEach(([, h], i) => { P.bar(i, h, 0.3, 0, i === 1 || i === 2 ? '#6FCB6A' : '#BFDDB8'); P.tag(i, h, String(h), '#DCE6F6', 'center', -8); }); Kk.draw(P); return;
+    }
     if (p.setup === 'multicellular') {
       const items = [{ c: '#FFD66B', dot: true, label: 'share of cells that can make offspring' }];
       const Kk = K.plotKey(g, items);
@@ -1155,7 +1246,7 @@
       return;
     }
     // scale: detail seen against magnification — flat past 1000 × NA
-    const items = [{ c: '#62C8FF', label: 'finest detail seen, this objective' }, { c: '#FFD66B', dot: true, label: 'now' }, { c: 'rgba(111,224,160,.25)', box: true, label: 'useful: 500–1000 × NA' }];
+    const items = [{ c: '#62C8FF', label: 'finest detail seen, this objective' }, { c: '#FFD66B', dot: true, label: 'now' }, { c: 'rgba(111,224,160,.25)', box: true, label: 'power worth using' }];
     const Kk = K.plotKey(g, items);
     const P = g.Plot({ xmin: 1, xmax: 4.3, ymin: -0.7, ymax: 1.3, pad: { t: Kk.t }, xticks: [1, 2, 3, 4], yticks: [-0.5, 0, 1], xfmt: logFmt, yfmt: umFmt, xlabel: 'total magnification, ×', ylabel: 'finest detail' }).frame();
     const pts = []; for (let x = 1; x <= 4.3; x += 0.02) { const Mx = Math.pow(10, x); pts.push([x, lg(Math.max(O.r, EYE_RES / Mx * 1.5))]); }
@@ -1181,91 +1272,80 @@
      ============================================================ */
   function scopeReadouts(O, p) {
     return [
-      { label: 'Magnification', value: Math.round(O.M) + '×', flag: O.empty ? 'warn' : '', hint: p.obj + '× objective × ' + p.eye + '× eyepiece' + (p.zoom > 1 ? ' × ' + p.zoom + ' zoom' : '') },
-      { label: 'Finest detail', value: fmtUm(O.r), flag: 'accent', hint: '1.22λ ÷ (NA obj + NA cond)' },
-      { label: 'Field of view', value: fmtUm(O.field), hint: 'field stop ' + (EYEPIECE[p.eye] || 18) + ' mm ÷ ' + (p.obj * p.zoom) }
+      { label: 'Magnification', value: Math.round(O.M) + '×', flag: O.empty ? 'warn' : '', hint: p.obj + '× objective, ' + p.eye + '× eyepiece' + (p.zoom > 1 ? ', ' + p.zoom + '× zoom' : '') },
+      { label: 'Finest detail', value: fmtUm(O.r), flag: 'accent', hint: O.noOil ? 'much blur from the missing oil' : 'smaller things blur' },
+      { label: 'Field of view', value: fmtUm(O.field), hint: 'how wide the round view is' }
     ];
   }
   function readouts(S) {
-    const p = S.p, O = opticsOf(p);
+    const p = S.p, O = shown(p), hide = '?';
     if (p.setup === 'hooke') {
-      const out = [
+      const F = opticsOf(p), out = [
         { label: 'Instrument', value: p.instr === 'hooke' ? 'Hooke' : p.instr === 'leeu' ? 'Leeuwenhoek' : 'today', hint: p.instr === 'modern' ? p.obj + '× objective' : INSTR[p.instr].name },
-        { label: 'Magnification', value: Math.round(O.M) + '×', hint: p.instr === 'leeu' ? '250 mm ÷ a 0.9 mm focal length' : p.instr === 'hooke' ? 'about' : 'objective × eyepiece' },
-        { label: 'Finest detail', value: fmtUm(O.r), flag: 'accent', hint: p.instr === 'hooke' ? 'an estimate' : p.instr === 'leeu' ? 'his best lens, measured 1981' : '1.22λ ÷ (NA + NA)' },
-        { label: 'Field of view', value: fmtUm(O.field) },
-        { label: 'Image', value: O.invert ? 'turned round' : 'upright', hint: O.invert ? 'two lenses: the image crosses over' : 'one lens: no crossing' }
+        { label: 'Magnification', value: Math.round(F.M) + '×', hint: p.instr === 'leeu' ? 'one tiny bead of glass' : p.instr === 'hooke' ? 'about, with two lenses' : 'objective × eyepiece' },
+        { label: 'Finest detail', value: fmtUm(F.r), flag: 'accent', hint: p.instr === 'hooke' ? 'an estimate' : p.instr === 'leeu' ? 'his best lens, measured in 1981' : 'smaller things blur' }
       ];
-      if (p.hspec === 'cork') { const C = corkCountView(S, O); out.push({ label: 'Cells an inch', value: fmtN(C.perInch), flag: 'accent', hint: C.n.toFixed(0) + ' along ' + fmtUm(C.len) + ' · Hooke 1,080' }, { label: 'In a cubic inch', value: (C.perCu / 1e9).toFixed(2) + ' billion', hint: 'Hooke: 1,259,712,000' }); }
+      if (p.hspec === 'cork' && p.countLine) { const C = corkCountView(S, O); out.push({ label: 'Length of the line', value: fmtUm(C.len) }, { label: 'My count', value: p.guess ? String(p.guess) : '—', hint: settled(S) ? 'the line crosses ' + C.n.toFixed(0) : 'then check it' }, { label: 'Cells in an inch', value: settled(S) ? fmtN(C.perInch) : hide, flag: 'accent', hint: settled(S) ? 'Hooke counted 1,080' : 'count first' }); }
+      if (p.hspec !== 'cork') SEE[p.hspec].forEach(q => { const v = seenAs(q[1], F.r); out.push({ label: q[0].replace(/^./, c => c.toUpperCase()), value: p.check ? { yes: 'clear', dot: 'a speck', no: 'not seen' }[v[0]] : hide, hint: fmtUm(q[1]) + (p.check ? '' : ' across') }); });
       return out;
     }
     if (p.setup === 'theory') {
       if (p.tspec === 'root') {
-        const R = rootOf(S), E = rootEstimate(R.tally, R.N, p.tempR);
+        const R = rootOf(S), E = rootEstimate(R.tally, R.N, p.tempR), Q = tapScore(S), k = p.mark, h = v => k ? v : hide;
         return [
-          { label: 'Cells counted', value: String(R.N), hint: p.fields + ' field' + (p.fields > 1 ? 's' : '') + ' at ' + Math.round(O.M) + '×' },
-          { label: 'Dividing', value: (E.mi * 100).toFixed(1), unit: '%', flag: 'accent', hint: 'the mitotic index' },
-          { label: 'Cell cycle', value: E.T.toFixed(0), unit: 'h', hint: 'about 20 h at 20 °C, Q10 = 2' },
-          { label: 'Mitosis', value: E.mitosis.toFixed(2), unit: 'h', flag: 'accent', hint: 'dividing share × cycle' },
-          { label: 'Prophase', value: E.est.P.toFixed(2), unit: 'h' }, { label: 'Metaphase', value: E.est.M.toFixed(2), unit: 'h' },
-          { label: 'Anaphase', value: E.est.A.toFixed(2), unit: 'h' }, { label: 'Telophase', value: E.est.T.toFixed(2), unit: 'h' }
+          { label: 'Cells in view', value: String(Q.cells), hint: 'in the round view' },
+          { label: 'Cell theory', value: CLAIMS.filter(q => q[1](S._claims || {})).length + ' of 3', hint: 'claims you have shown' },
+          { label: 'You ringed', value: String(Q.n), hint: k ? Q.right + ' right, of ' + Q.all + ' in view' : 'tap cells that are dividing' },
+          { label: 'Dividing', value: h((E.mi * 100).toFixed(1)), unit: k ? '%' : '', flag: 'accent', hint: k ? 'of all the cells counted' : 'check your rings first' },
+          { label: 'Whole cycle', value: E.T.toFixed(0), unit: 'h', hint: 'one cell to two, at ' + p.tempR + ' °C' },
+          { label: 'The division itself', value: h(E.mitosis.toFixed(1)), unit: k ? 'h' : '', flag: 'accent', hint: k ? 'the same share of the cycle' : '' }
         ];
       }
-      return scopeReadouts(O, p).concat([{ label: 'Depth in focus', value: fmtUm(O.dof), hint: 'λn ÷ NA²' }, { label: 'Stain', value: p.tspec === 'cheek' ? 'methylene blue' : 'none', hint: p.tspec === 'cheek' ? 'the nucleus takes it up' : 'the chloroplasts are green of themselves' }]);
+      return scopeReadouts(O, p).slice(0, 1).concat([{ label: 'Cell theory', value: CLAIMS.filter(q => q[1](S._claims || {})).length + ' of 3', hint: 'claims you have shown' }, { label: 'Wall', value: p.tspec === 'elodea' ? 'yes' : 'none', hint: p.tspec === 'elodea' ? 'plants have one' : 'animals never do' }, { label: 'Chloroplasts', value: p.tspec === 'elodea' ? 'many' : 'none', hint: p.tspec === 'elodea' ? 'green: they make food' : 'animals eat' }, { label: 'Dye', value: p.tspec === 'cheek' ? 'methylene blue' : 'none', hint: p.tspec === 'cheek' ? 'the nucleus takes it up' : 'its green is its own' }]);
     }
     if (p.setup === 'living') {
-      const k = p.lspec, base = [{ label: 'Magnification', value: Math.round(O.M) + '×', hint: 'finest detail ' + fmtUm(O.r) }, { label: 'Time', value: S.ts < 3600 ? (S.ts / 60).toFixed(1) : (S.ts / 3600).toFixed(2), unit: S.ts < 3600 ? 'min' : 'h', hint: 'time-lapse ×' + p.lapse }];
-      if (k === 'yeast') { const L = S.live, mu = yeastRate(p.temp, p.sugar); return base.concat([{ label: 'Yeast cells', value: String(L.yeastN), flag: 'accent', hint: 'from 70' }, { label: 'Doubling time', value: mu > 0 ? (Math.LN2 / mu).toFixed(2) : '—', unit: mu > 0 ? 'h' : '', hint: 'at ' + p.temp + ' °C, ' + p.sugar + ' g/L sugar' }, { label: 'Stained dead', value: p.mb ? String(L.dead) : '—', hint: p.mb ? 'methylene blue' : 'no stain added' }, { label: 'CO₂ bubbles', value: String(S.dyn.filter(b => b.kind === 'co2').length), hint: 'fermenting sugar' }]); }
-      if (k === 'salt') { const s = S.salt, big = s.xs.reduce((u, c) => Math.max(u, c.e), 0); return base.concat([{ label: 'Water left', value: (s.water * 1e6).toFixed(1), unit: 'µg', hint: 'of 88' }, { label: 'Largest cube', value: big.toFixed(0), unit: 'µm', flag: 'accent' }, { label: 'Crystals', value: String(s.xs.filter(c => c.e > 2).length) }, { label: 'Drying rate', value: (evapRate(Math.max(0.05, s.R / 1000), p.rh, p.temp) * 60e6).toFixed(1), unit: 'µg/min', hint: p.rh > 75 ? 'negative: taking water in' : 'Hu and Larson' }]); }
-      const D1 = diffusion(1, p.temp), eta = viscosity(p.temp);
-      return base.concat([{ label: 'D, a 1 µm speck', value: D1.toFixed(3), unit: 'µm²/s', flag: 'accent', hint: 'kT ÷ 6πηa' }, { label: 'Wanders in 1 s', value: Math.sqrt(4 * D1).toFixed(2), unit: 'µm', hint: '√(4Dt)' }, { label: 'Water viscosity', value: (eta * 1000).toFixed(2), unit: 'mPa·s', hint: 'at ' + p.temp + ' °C' }, { label: 'Boiled first?', value: p.boil ? 'yes' : 'no', hint: 'makes no difference to the jiggling' }]);
+      const V = { rows: testedRows(S) }, L = S.live, mu = yeastRate(p.temp, L ? sugarLeft(S) : p.sugar), t = { label: 'Time passed', value: S.ts < 3600 ? (S.ts / 60).toFixed(1) : (S.ts / 3600).toFixed(1), unit: S.ts < 3600 ? 'min' : 'h', hint: p.lapse > 1 ? p.lapse + ' times faster than life' : 'real time' };
+      const more = p.lspec === 'yeast' ? [{ label: 'Doubling time', value: !(S.ob && S.ob.tst[1]) ? '?' : mu > 0 && L.yeastN > L.dead ? mu < 0.05 ? 'stopped' : (Math.LN2 / mu).toFixed(1) : p.sugar > 0 && yeastRate(p.temp, p.sugar) > 0 && L.yeastN > L.dead ? 'stopped' : 'never', unit: S.ob && S.ob.tst[1] && mu >= 0.05 && L.yeastN > L.dead ? 'h' : '', hint: p.sugar > 0 && mu < 0.05 ? 'no sugar left' : 'at ' + p.temp + ' °C' }] : p.lspec === 'salt' ? [{ label: 'Water left', value: (S.salt.water * 1e6).toFixed(0), unit: 'µg', hint: 'of 88' }] : [{ label: 'Wanders in 1 s', value: Math.sqrt(4 * diffusion(1, p.temp)).toFixed(2), unit: 'µm', hint: 'warmer water, further' }];
+      return V.rows.map(q => ({ label: q[0].replace(/^./, c => c.toUpperCase()), value: q[1], flag: q[1] === 'yes' ? 'accent' : '', hint: q[2] })).concat(t, more);
     }
     if (p.setup === 'unicellular') {
-      const P = PROTIST[p.org], v = P.v / (VISC[p.visc] || 1), T = cvPeriod(p.org, p.salt), Re = 1000 * v * 1e-6 * P.L * 1e-6 / (1e-3 * (VISC[p.visc] || 1));
-      const m = S.main, nf = m && m.fv ? m.fv.length : 0;
+      const P = PROTIST[p.org], v = P.v / (VISC[p.visc] || 1), T = cvPeriod(p.org, p.salt), m = S.main, eats = p.org === 'paramecium' || p.org === 'amoeba';
       return [
-        { label: 'Magnification', value: Math.round(O.M) + '×', hint: 'finest detail ' + fmtUm(O.r) + ' · field ' + fmtUm(O.field) },
-        { label: 'Swimming speed', value: v >= 100 ? (v / 1000).toFixed(2) : v.toFixed(1), unit: v >= 100 ? 'mm/s' : 'µm/s', hint: 'slowed by the methyl cellulose ' + (VISC[p.visc] || 1) + '×' },
-        { label: 'Body lengths a second', value: (v / P.L).toFixed(1) },
-        { label: 'Reynolds number', value: Re < 0.01 ? Re.toExponential(1) : Re.toFixed(2), hint: 'stops dead when it stops beating' },
-        { label: 'Vacuole empties every', value: isFinite(T) ? T.toFixed(1) : 'never', unit: isFinite(T) ? 's' : '', flag: isFinite(T) ? 'accent' : 'crit', hint: 'water leaks in: 64 mOsm inside' },
-        { label: 'Outside water', value: osmOf(p.salt).toFixed(0), unit: 'mOsm', hint: p.salt.toFixed(2) + ' % salt' },
-        { label: 'Food vacuoles', value: String(nf), hint: p.food ? 'fed Congo-red yeast' : 'unfed' }
+        { label: 'Pump empties every', value: isFinite(T) ? T.toFixed(T < 20 ? 1 : 0) : 'never', unit: isFinite(T) ? 's' : '', flag: isFinite(T) ? 'accent' : 'crit', hint: isFinite(T) ? 'bailing out the water that leaks in' : 'no water leaks in' },
+        { label: 'Salt in the water', value: p.salt.toFixed(2), unit: '%', hint: osmOf(p.salt) < C_IN ? 'less salty than the cell' : 'saltier than the cell' },
+        { label: 'Volume of the cell', value: String(Math.round(100 - (S.shrink || 0) * 100)), unit: '%', flag: S.shrink > 0.03 ? 'crit' : '', hint: S.shrink > 0.03 ? 'water has left it (shown sped up)' : 'as it started' },
+        { label: 'Food', value: eats ? String(m && m.fv ? m.fv.length : 0) + ' vacuoles' : 'makes its own', hint: eats ? (p.food ? 'yeast stained red' : 'unfed') : 'with chloroplasts, from light' }
       ];
     }
     if (p.setup === 'multicellular') {
-      if (p.colony === 'leaf') return scopeReadouts(O, p).concat([{ label: 'Leaf thickness', value: '210', unit: 'µm' }, { label: 'Kinds of cell', value: '6', hint: 'epidermis, guard, palisade, spongy, xylem, phloem' }]);
-      const C = COLONY[p.colony], vs = sinkSpeed(p.colony), sunk = S.main ? Math.max(0, -S.main.z) : 0;
+      if (p.colony === 'leaf') return scopeReadouts(O, p).concat([{ label: 'Leaf thickness', value: '0.21', unit: 'mm' }, told1(S) ? { label: 'Kinds of cell', value: '6', hint: 'skin, guard, palisade, spongy, and two kinds of pipe' } : { label: 'Kinds of cell', value: '?', hint: 'lift the layers and look' }]);
+      const C = COLONY[p.colony], vs = sinkSpeed(p.colony), sunk = S.sunk || 0, sank = p.divide || told1(S);
       return [
-        { label: 'Magnification', value: Math.round(O.M) + '×', hint: 'finest detail ' + fmtUm(O.r) + ' · field ' + fmtUm(O.field) },
         { label: 'Cells', value: fmtN(C.N), hint: C.shape },
-        { label: 'Can reproduce', value: C.germ >= 1 ? 'all' : C.germ >= 0.5 ? 'half' : '16', flag: C.germ < 1 ? 'accent' : '', hint: C.germ < 1 ? 'the rest only swim' : 'every cell can start a colony' },
-        { label: 'Radius', value: String(C.R), unit: 'µm' },
-        { label: 'Swims', value: String(C.swim), unit: 'µm/s', hint: 'measured, about' },
-        { label: 'Would sink', value: vs.toFixed(C.R > 20 ? 0 : 1), unit: 'µm/s', flag: p.divide ? 'crit' : '', hint: '2Δρ g R² ÷ 9η' },
-        { label: 'In 6 hours', value: (vs * 6 * 3600 / 1e4).toFixed(0), unit: 'cm', hint: 'if every cell stopped to divide' },
-        { label: 'Sunk so far', value: sunk.toFixed(0), unit: 'µm', flag: sunk > 20 ? 'crit' : '', hint: sunk > 20 ? 'below the focal plane: blurred' : 'swimming keeps it up' }
+        hush(S) || (p.split || C.N < 2) && !told1(S) ? { label: 'Can reproduce', value: '?', hint: p.split ? 'tap a cell and see' : 'you decide' } : { label: 'Can reproduce', value: C.germ >= 1 ? 'all' : C.germ >= 0.5 ? 'half' : '16', flag: C.germ < 1 ? 'accent' : '', hint: C.germ < 1 ? 'the rest only swim' : 'every cell can start a colony' },
+        { label: 'Swims', value: p.divide ? '0' : String(C.swim), unit: 'µm/s', flag: p.divide ? 'crit' : '', hint: p.divide ? 'no flagella while it divides' : 'about' },
+        { label: p.divide ? 'Sinks' : 'Would sink', value: sank ? vs.toFixed(C.R > 20 ? 0 : 1) : '?', unit: sank ? 'µm/s' : '', flag: p.divide ? 'crit' : '', hint: p.divide ? 'dividing cells lose their tails' : 'if it stopped swimming' },
+        { label: 'In 1 hour', value: sank ? (vs * 3600 / 1e4).toFixed(vs > 20 ? 0 : 1) : '?', unit: sank ? 'cm' : '', hint: sank ? 'down into the dark' : 'try it first' },
+        { label: 'Sunk so far', value: sunk.toFixed(0), unit: 'µm', flag: sunk > 20 ? 'crit' : '', hint: p.divide ? 'and still sinking' : 'swimming keeps it up' }
       ];
     }
-    const Th = THING[p.sspec] || THING.micrometer, dv = 100 / (p.obj * p.zoom);
-    return scopeReadouts(O, p).concat([
-      { label: 'Measured', value: (Th[1] / dv >= 10 ? (Th[1] / dv).toFixed(0) : (Th[1] / dv).toFixed(1)), unit: 'divisions', flag: Th[1] < O.r ? 'crit' : 'accent', hint: Th[0].split(',')[0] + ', ' + fmtUm(Th[1]) + (Th[1] < O.r ? ' — too fine to see' : '') },
-      { label: 'Useful up to', value: Math.round(O.useful[1]) + '×', flag: O.empty ? 'warn' : '', hint: '1000 × NA ' + O.NAo.toFixed(2) + (O.empty ? ' — beyond it, empty' : '') },
-      { label: 'Graticule division', value: fmtUm(100 / (p.obj * p.zoom)), hint: '100 µm ÷ objective' },
-      { label: 'Depth in focus', value: fmtUm(O.dof), hint: 'λn ÷ NA²' },
-      { label: 'Brightness', value: (O.bright * 100 / 1).toFixed(0), unit: '%', flag: O.bright < 0.4 ? 'warn' : '', hint: 'falls as (NA ÷ M)²' }
-    ]);
+    const Th = THING[p.sspec] || THING.micrometer, dv = 100 / p.obj, ask = !!MEASURE[p.sspec];
+    return scopeReadouts(O, p).slice(0, 2).concat(!ask ? [] : [
+      { label: 'One division is', value: fmtUm(dv), hint: 'of the scale in the eyepiece' }].concat(ask ? [{ label: 'My count', value: p.guess ? String(p.guess) : '—', unit: p.guess ? 'divisions' : '', hint: p.check ? '' : 'then check it' }] : []).concat([
+      { label: Th[0].split(',')[0].replace(/^./, c => c.toUpperCase()), value: ask && !settled(S) ? hide : fmtUm(Th[1]), flag: Th[1] < O.r ? 'crit' : 'accent', hint: ask && p.check && Th[1] < O.r ? 'too fine for this lens' : ask && !settled(S) ? 'measure it' : Th[1] < O.r ? 'too fine for this lens' : (Th[1] / dv).toFixed(1) + ' divisions' },
+      { label: 'Useful up to', value: Math.round(O.useful[1]) + '×', flag: O.empty ? 'warn' : '', hint: O.empty ? 'past that, bigger but no sharper' : 'then the picture only grows' }
+    ]));
   }
   function equation(S) {
-    const p = S.p, E = L.E, O = opticsOf(p);
+    const p = S.p, E = L.E, O = shown(p), told_ = told(p);
     if (p.setup === 'hooke' && p.instr === 'leeu') return E.v('M') + ' ' + E.op('=') + ' ' + E.frac('250 mm', E.v('f')) + ' ' + E.op('=') + ' ' + E.frac('250 mm', E.n(0.93, 'mm')) + ' ' + E.op('≈') + ' ' + E.n(270, '×') + '  (a glass bead of a lens, about 1.2 mm across)';
-    if (p.setup === 'hooke' && p.hspec === 'cork') { const C = corkCountView(S, O); return E.v('N') + E.sub('inch') + ' ' + E.op('=') + ' ' + E.frac(E.n(Math.round(C.n), 'cells'), E.n(C.len.toFixed(0), 'µm')) + ' × 25 400 ' + E.op('=') + ' ' + E.n(fmtN(C.perInch), '') + '   ·   ' + E.v('N') + E.sub('cubic inch') + ' ' + E.op('=') + ' ' + E.v('N') + E.sub('inch') + '³ ' + E.op('=') + ' ' + E.n((C.perCu / 1e9).toFixed(2), 'billion'); }
-    if (p.setup === 'theory' && p.tspec === 'root') { const R = rootOf(S), E2 = rootEstimate(R.tally, R.N, p.tempR); return E.v('t') + E.sub('mitosis') + ' ' + E.op('=') + ' ' + E.frac(E.v('n') + E.sub('dividing'), E.v('N')) + ' × ' + E.v('T') + E.sub('cycle') + ' ' + E.op('=') + ' ' + E.frac(E.n(R.N - R.tally.I, ''), E.n(R.N, '')) + ' × ' + E.n(E2.T.toFixed(0), 'h') + ' ' + E.op('=') + ' ' + E.n(E2.mitosis.toFixed(2), 'h'); }
-    if (p.setup === 'living' && (p.lspec === 'pollen' || p.lspec === 'rock')) { const D1 = diffusion(1, p.temp); return E.v('D') + ' ' + E.op('=') + ' ' + E.frac(E.v('k') + E.v('T'), '6π' + E.v('η') + E.v('a')) + ' ' + E.op('=') + ' ' + E.frac('1.38×10⁻²³ × ' + E.n(p.temp + 273, 'K'), '6π × ' + E.n((viscosity(p.temp) * 1000).toFixed(2), 'mPa·s') + ' × 0.5 µm') + ' ' + E.op('=') + ' ' + E.n(D1.toFixed(3), 'µm²/s') + '   ·   ' + E.v('r') + E.sub('rms') + ' ' + E.op('=') + ' √(4' + E.v('D') + E.v('t') + ')'; }
+    if (p.setup === 'hooke' && p.hspec === 'cork') { if (!told_) return E.v('cells in an inch') + ' ' + E.op('=') + ' ' + E.frac('cells you count', 'length of the line') + ' × 25.4 mm'; const C = corkCountView(S, O); return E.v('N') + E.sub('inch') + ' ' + E.op('=') + ' ' + E.frac(E.n(Math.round(C.n), 'cells'), E.n(C.len.toFixed(0), 'µm')) + ' × 25 400 ' + E.op('=') + ' ' + E.n(fmtN(C.perInch), '') + '   ·   ' + E.v('N') + E.sub('cubic inch') + ' ' + E.op('=') + ' ' + E.v('N') + E.sub('inch') + '³ ' + E.op('=') + ' ' + E.n((C.perCu / 1e9).toFixed(2), 'billion'); }
+    if (p.setup === 'theory' && p.tspec === 'root') { if (!told_) return E.v('time to divide') + ' ' + E.op('=') + ' ' + E.frac('cells dividing', 'cells counted') + ' × ' + E.v('whole cycle'); const R = rootOf(S), E2 = rootEstimate(R.tally, R.N, p.tempR); return E.v('t') + E.sub('mitosis') + ' ' + E.op('=') + ' ' + E.frac(E.v('n') + E.sub('dividing'), E.v('N')) + ' × ' + E.v('T') + E.sub('cycle') + ' ' + E.op('=') + ' ' + E.frac(E.n(R.N - R.tally.I, ''), E.n(R.N, '')) + ' × ' + E.n(E2.T.toFixed(0), 'h') + ' ' + E.op('=') + ' ' + E.n(E2.mitosis.toFixed(2), 'h'); }
+    if (p.setup === 'living' && (p.lspec === 'pollen' || p.lspec === 'rock')) { const w = Math.sqrt(4 * diffusion(1, p.temp)); return E.v('distance wandered') + ' ' + E.op('=') + ' ' + E.n(w.toFixed(2), 'µm') + ' × √' + E.v('seconds') + '   ·   at ' + E.n(p.temp, '°C') + ': 4 times as long, twice as far'; }
     if (p.setup === 'living' && p.lspec === 'yeast') { const mu = yeastRate(p.temp, p.sugar); return E.v('N') + ' ' + E.op('=') + ' ' + E.v('N') + E.sub('0') + ' × 2' + '<sup>' + E.v('t') + '/' + E.v('T') + '<sub>d</sub></sup>  ' + E.op('·') + '  ' + E.v('T') + E.sub('d') + ' ' + E.op('=') + ' ' + E.n(mu > 0 ? (Math.LN2 / mu).toFixed(2) : '∞', 'h') + ' at ' + E.n(p.temp, '°C') + ', ' + E.n(p.sugar, 'g/L') + ' sugar'; }
     if (p.setup === 'living') return E.v('m') + E.sub('salt') + ' ' + E.op('=') + ' 0.359 × ' + E.v('m') + E.sub('water lost') + '   ·   drying stops when the air is damper than the brine (75 %)';
-    if (p.setup === 'unicellular') { const T = cvPeriod(p.org, p.salt), P = PROTIST[p.org]; return E.v('T') + E.sub('vacuole') + ' ' + E.op('=') + ' ' + E.frac(E.v('T') + E.sub('pond') + ' (' + E.v('C') + E.sub('in') + ' − ' + E.v('C') + E.sub('pond') + ')', E.v('C') + E.sub('in') + ' − ' + E.v('C') + E.sub('out')) + ' ' + E.op('=') + ' ' + E.frac(E.n(P.cvT0, 's') + ' × (64 − 5)', '64 − ' + E.n(osmOf(p.salt).toFixed(0), 'mOsm')) + ' ' + E.op('=') + ' ' + (isFinite(T) ? E.n(T.toFixed(1), 's') : 'never: no water leaks in'); }
-    if (p.setup === 'multicellular' && p.colony !== 'leaf') { const C = COLONY[p.colony]; return E.v('v') + E.sub('sink') + ' ' + E.op('=') + ' ' + E.frac('2' + E.v('Δρ') + E.v('g') + E.v('R') + '²', '9' + E.v('η')) + ' ' + E.op('=') + ' ' + E.n(sinkSpeed(p.colony).toFixed(1), 'µm/s') + '  (R = ' + C.R + ' µm; the cells, 5 % denser than water, spread through the jelly)'; }
+    if (p.setup === 'unicellular') { const T = cvPeriod(p.org, p.salt), P = PROTIST[p.org]; return E.v('T') + E.sub('vacuole') + ' ' + E.op('=') + ' ' + E.frac(E.v('T') + E.sub('pond') + ' (' + E.v('C') + E.sub('in') + ' − ' + E.v('C') + E.sub('pond') + ')', E.v('C') + E.sub('in') + ' − ' + E.v('C') + E.sub('out')) + ' ' + E.op('=') + ' ' + E.frac(E.n(P.cvT0, 's') + ' × (64 − 5)', '64 − ' + E.n(osmOf(p.salt).toFixed(0), '')) + ' ' + E.op('=') + ' ' + (isFinite(T) ? E.n(T.toFixed(1), 's') : 'never: no water leaks in'); }
+    if (p.setup === 'multicellular' && p.colony !== 'leaf') { const C = COLONY[p.colony]; return E.v('sinking speed') + ' ' + E.op('=') + ' ' + E.n(sinkSpeed(p.colony).toFixed(1), 'µm/s') + ' for a ball ' + E.n(2 * C.R, 'µm') + ' wide   ·   more cells, faster sinking'; }
     return E.v('d') + ' ' + E.op('=') + ' ' + E.frac('1.22 ' + E.v('λ'), E.v('NA') + E.sub('obj') + ' + ' + E.v('NA') + E.sub('cond')) + ' ' + E.op('=') + ' ' + E.frac('1.22 × ' + E.n(O.lam.toFixed(3), 'µm'), E.n(O.NAo.toFixed(2), '') + ' + ' + E.n(O.NAc.toFixed(2), '')) + ' ' + E.op('=') + ' ' + E.n(O.r < 1 ? (O.r * 1000).toFixed(0) : O.r.toFixed(2), O.r < 1 ? 'nm' : 'µm');
   }
   const EQ_NOTE = S => {
@@ -1273,8 +1353,8 @@
     if (p.setup === 'hooke') return p.instr === 'leeu' ? 'A single bead of glass: the smaller the bead, the shorter its focal length and the more it magnifies. Leeuwenhoek ground and blew beads so small that his best lens magnified about 270 times — enough to see bacteria in 1683, a detail Hooke’s compound microscope could not show.' : 'Hooke looked at a thin slice of cork and saw little boxes, "much like a Honey-comb", and called them cells. He counted about 60 along an eighteenth of an inch — 1,080 an inch — and cubed that for a cubic inch: 1,259,712,000.';
     if (p.setup === 'theory') return p.tspec === 'root' ? 'If the cells of a root tip are spread evenly through their cycle, the share caught in a phase is the share of time spent in it. Count enough of them and the estimate settles: the ± shrinks as one over the square root of the number counted.' : 'Schleiden (1838) found every plant made of cells; Schwann (1839) found animals made of cells too, each with a nucleus. Virchow (1855) added the third part: every cell comes from a cell.';
     if (p.setup === 'living') return p.lspec === 'yeast' ? 'A living thing takes in energy and uses it to grow, to make more of itself and to keep itself in order. Yeast does all of it: it ferments sugar, buds, and keeps methylene blue out of its working cells.' : p.lspec === 'salt' ? 'A crystal grows because the water it sits in is leaving: salt must come out of the brine and settle on what is already solid. Nothing in it feeds, and in damp air it goes back into solution.' : 'Molecules of water, moving faster the warmer it is, strike a small speck unevenly from every side. It wanders, the square of its distance growing in step with time — whether it came from a flower or a rock.';
-    if (p.setup === 'unicellular') return 'Pond water holds fewer dissolved particles than the cell, so water leaks in all the time; the contractile vacuole collects it and pumps it out. Salt in the water makes the difference smaller, the leak slower — and past about 0.19 % the leak turns round and the cell shrinks.';
-    if (p.setup === 'multicellular') return 'A cell that divides draws in its flagella. A small colony can stop swimming for a while; a big one sinks faster (as the radius squared), so Volvox keeps swimmer cells that never divide and a few big cells that only divide.';
+    if (p.setup === 'unicellular') return 'Pond water holds fewer dissolved particles than the cell, so water leaks in all the time; the contractile vacuole collects it and pumps it out. Salt in the water makes the difference smaller, the leak slower. The numbers count dissolved particles: 64 inside the cell, 5 in pond water. Past about 0.19 % salt the leak turns round and the cell shrinks.';
+    if (p.setup === 'multicellular') return 'A cell that divides draws in its flagella. A small colony can stop swimming for a while; a big one sinks fast, so Volvox keeps swimmer cells that never divide and a few big cells that only divide.';
     return 'Light cannot show detail much finer than about half its wavelength. The objective’s NA sets the limit; the eyepiece and the camera only make the image bigger. Past about 1000 × NA the image grows without anything new to show.';
   };
 
@@ -1282,18 +1362,34 @@
      DRAGGING — the eyepiece view moves the slide, the knobs work
      ============================================================ */
   const OBJS = [4, 10, 40, 100];
+  /* a ring that slides along a straight rail in the scene: how far e.x, e.y is along it, 0…1 */
+  const along = (S, e, a, b) => { const A = g3().at(S, a), B = g3().at(S, b), dx = B.x - A.x, dy = B.y - A.y, l = dx * dx + dy * dy; return l > 4 ? clamp(((e.x - A.x) * dx + (e.y - A.y) * dy) / l, 0, 1) : null; };
   function onDrag(S, e) {
-    const p = S.p, v = S._view;
-    if (e.id === 'view' && v) {
+    const p = S.p, v = S._view; if (!v) return; const id = e.id, set = (k, x, lo, hi, d) => { if (x != null) p[k] = +clamp(x, lo, hi).toFixed(d); };
+    if (id === 'view') {
       // drag the image and it follows the hand: the slide moves the other way when the image is turned round
-      const k = v.O.field / (2 * v.Ly.R), sx = v.O.invert ? -1 : 1, sy = v.O.invert ? 1 : -1;
-      p.sx = clamp(p.sx - e.dx * k * sx, -2500, 2500); p.sy = clamp(p.sy - e.dy * k * sy, -2500, 2500); p.follow = false;
-    } else if (e.id === 'focus') p.focus = clamp(p.focus - e.dy * 0.8, -120, 120);
-    else if (e.id === 'iris') p.cond = clamp(p.cond + e.dx * 0.006, 0.02, 0.9);
-    else if (e.id === 'lamp') p.lamp = clamp(p.lamp - e.dy * 0.008, 0, 1);
-    else if (e.id === 'turret' && e.phase === 'start') p.obj = OBJS[(OBJS.indexOf(p.obj) + 1) % OBJS.length];
+      const k = v.O.field / (2 * v.Ly.R), sx = v.O.invert ? -1 : 1;
+      p.sx = clamp(p.sx - e.dx * k * sx, -2500, 2500); p.sy = clamp(p.sy + e.dy * k * sx, -2500, 2500); p.follow = false;
+    } else if (id === 'focus') { const a = Math.atan2(v.Ly.cy - e.y, e.x - v.Ly.cx); set('focus', clamp(a / 0.9, -1, 1) * 120, -120, 120, 0); if (Math.abs(p.focus) < 3) p.focus = 0; }
+    else if (id.indexOf('row-') === 0) { if (e.phase === 'start' && S.ob) S.ob.tst[+id.slice(4)] = 1; }
+    else if (id === 'line') { p.check = false; set('line', Math.abs(e.x - v.Ly.cx) / v.Ly.R, 0.1, 0.95, 2); }
+    else if (id === 'iris') p.cond = +clamp(p.cond + e.dx * 0.006, 0.02, 0.9).toFixed(3);
+    else if (id === 'turret') { if (e.phase === 'start') { p.obj = OBJS[(OBJS.indexOf(+p.obj) + 1) % OBJS.length]; p.lamp = +lampFor(p).toFixed(2); } }
+    else if (id.indexOf('pick-') === 0) { if (e.phase === 'start') p.instr = id.slice(5); }
+    else if (id === 'check') { if (e.phase === 'start') { S.nag = 0; if (p.setup === 'theory') { if (!p.mark && !tapScore(S).n) S.nag = 1; else p.mark = !p.mark; } else if (!p.check && !p.guess && (p.setup === 'scale' || p.hspec === 'cork')) S.nag = 1; else p.check = !p.check; } }
+    else if (id.indexOf('cell-') === 0) { if (e.phase === 'start') { const j = +id.slice(5), i = S.dyn.filter(d => d.kind === 'chlamy' || d.kind === 'gonidium')[j]; if (i && !S.grow[j]) { S.grow[j] = { t: 0, germ: !i.soma }; i.v0 = 0; } } }
+    else if (id === 'divide') { if (e.phase === 'start') p.divide = !p.divide; }
+    else if (id === 'mb') { if (e.phase === 'start') p.mb = !p.mb; }
+    else if (id === 'temp') p.temp = Math.round(clamp((S._td = (e.phase === 'start' || S._td == null ? p.temp : S._td) + (e.dx - e.dy) * 0.25), 4, 60));
+    else if (id === 'cyc') { p.run = false; set('cyc', along(S, e, [-0.9, 0, -1.02], [0.9, 0, -1.02]), 0, 1, 3); }
+    else if (id === 'salt') { const u = along(S, e, ...[0.30, 0.84].map(k => PIP[0].map((q, i) => q + (PIP[1][i] - q) * k + (p.org === 'amoeba' ? [0.05, 0, 0.12][i] : 0)))); if (u != null) set('salt', u * 0.5, 0, 0.5, 2); }
+    else if (id === 'cut') p.cut = clamp(p.cut + (p.setup === 'multicellular' ? (p.colony === 'leaf' ? -e.dy * 0.006 : (e.dy * 0.6 - e.dx * 0.8) * 0.005) : p.tspec === 'cheek' && p.setup === 'theory' ? -e.dy * 0.006 : (e.dx - e.dy) * 0.006), 0, 1);
   }
-  function onPointer(S, x, y, down, type) { if (type === 'pointerdown' && kit() && kit().chipHit(S, x, y)) return true; return false; }
+  function onPointer(S, x, y, down, type) {                          // a tap on the root tip rings the cell under it, or unrings it
+    const p = S.p, v = S._view; if (!v || p.setup !== 'theory' || p.tspec !== 'root' || !S.cells) return false;
+    if (type === 'pointerdown') S._pd = [x, y]; if (type !== 'pointerup' || !S._pd || Math.hypot(x - S._pd[0], y - S._pd[1]) > 5 || Math.hypot(x - v.Ly.cx, y - v.Ly.cy) > v.Ly.R - 6) return false;
+    const s = v.O.invert ? -1 : 1, X = p.sx + (x - v.Ly.cx) / v.pxPerUm * s, Y = p.sy - (y - v.Ly.cy) / v.pxPerUm * s; let b = -1, bd = 1e9; S.cells.forEach((c, i) => { const d = Math.hypot(c.cx - X, c.cy - Y); if (d < bd) { bd = d; b = i; } }); if (b >= 0 && bd < 22) { if (S.ringed[b]) delete S.ringed[b]; else S.ringed[b] = 1; } return false;
+  }
 
   /* ============================================================
      REGISTRATION
@@ -1311,24 +1407,24 @@
     weight: 'Cells',
     is3D: true,
     autoplay: true,
-    bloom: 0.08,
-    stageHint: 'Drag the eyepiece view to move the slide · drag the knobs on the microscope · every image is computed',
+    bloom: false,
+    stageHint: 'Drag the gold rings · drag the round view to move the slide',
     lede: 'A microscope on a bench, and what its eyepiece shows — worked out from the optics, not painted. Look at <b>Hooke’s cork</b> and <b>Leeuwenhoek’s animalcules</b> through their own instruments. ' +
       'Count the cells of an onion root tip caught <b>dividing</b>. Decide what is <b>alive</b>: yeast, pollen, rock dust, salt. Watch <b>one cell</b> swim, eat and bail out water, and <b>many cells</b> share the work. ' +
       'Then find how <b>small</b> light can see — and where more magnification stops showing more.',
 
-    params: preset({}),
+    params: DEALT,
     presets: [
-      { name: 'Hooke’s cork, 1665: count the cells', params: preset({ instr: 'hooke', hspec: 'cork' }) },
+      { name: 'Hooke’s cork, 1665: count the cells', params: preset({ instr: 'hooke', hspec: 'cork', near: 4 }) },
       { name: 'Leeuwenhoek’s animalcules in pepper water', params: preset({ instr: 'leeu', hspec: 'pepper' }) },
       { name: 'Leeuwenhoek’s bacteria from teeth, 1683', params: preset({ instr: 'leeu', hspec: 'plaque' }) },
-      { name: 'Hooke’s microscope cannot see them', params: preset({ instr: 'hooke', hspec: 'plaque' }) },
-      { name: 'An onion root tip: count the dividing cells', params: preset({ setup: 'theory', obj: 40, cond: 0.45 }) },
-      { name: 'The same onion, grown warmer', params: preset({ setup: 'theory', obj: 40, cond: 0.45, tempR: 30, fields: 8 }) },
+      { name: 'The same scrapings, Hooke’s microscope', params: preset({ instr: 'hooke', hspec: 'plaque' }) },
+      { name: 'An onion root tip: count the dividing cells', params: preset({ setup: 'theory', obj: 100, cond: 0.6 }) },
+      { name: 'The same onion, grown warmer', params: preset({ setup: 'theory', obj: 100, cond: 0.6, tempR: 30, fields: 8 }) },
       { name: 'Elodea: a living plant cell', params: preset({ setup: 'theory', tspec: 'elodea', obj: 40, cond: 0.35 }) },
-      { name: 'Cheek cells: an animal cell, stained', params: preset({ setup: 'theory', tspec: 'cheek', obj: 40, cond: 0.45 }) },
-      { name: 'Yeast in warm sugar water, a day in a minute', params: preset({ setup: 'living', lspec: 'yeast', obj: 100, cond: 0.6, temp: 30, lapse: 600 }) },
-      { name: 'Boiled yeast in methylene blue', params: preset({ setup: 'living', lspec: 'yeast', obj: 100, cond: 0.6, temp: 30, boil: true, mb: true, lapse: 600 }) },
+      { name: 'Cheek cells: an animal cell, stained', params: preset({ setup: 'theory', tspec: 'cheek', obj: 40, cond: 0.45, cut: 0.4 }) },
+      { name: 'Yeast in warm sugar water, ten hours a minute', params: preset({ setup: 'living', lspec: 'yeast', obj: 100, cond: 0.6, temp: 30, lapse: 600 }) },
+      { name: 'Boiled yeast, with blue dye', params: preset({ setup: 'living', lspec: 'yeast', obj: 100, cond: 0.6, temp: 30, boil: true, mb: true, lapse: 600 }) },
       { name: 'Brown’s pollen specks, 1827', params: preset({ setup: 'living', lspec: 'pollen', obj: 40, cond: 0.3, lapse: 1 }) },
       { name: 'Brown’s rock dust, 1828', params: preset({ setup: 'living', lspec: 'rock', obj: 40, cond: 0.3, lapse: 1, boil: true }) },
       { name: 'Salt drying on a slide', params: preset({ setup: 'living', lspec: 'salt', obj: 10, cond: 0.18, lapse: 60 }) },
@@ -1337,15 +1433,16 @@
       { name: 'Euglena swims to the light', params: preset({ setup: 'unicellular', org: 'euglena', obj: 10, cond: 0.18, light: 'dim', follow: false }) },
       { name: 'Amoeba creeping', params: preset({ setup: 'unicellular', org: 'amoeba', obj: 40, cond: 0.4, visc: 'water' }) },
       { name: 'Volvox: two kinds of cell', params: preset({ setup: 'multicellular', obj: 10, cond: 0.18 }) },
-      { name: 'Volvox with every cell dividing at once', params: preset({ setup: 'multicellular', obj: 10, cond: 0.18, divide: true }) },
+      { name: 'Gonium: 16 cells. Does it sink too?', params: preset({ setup: 'multicellular', colony: 'gonium', obj: 40, cond: 0.4 }) },
       { name: 'Gonium broken apart', params: preset({ setup: 'multicellular', colony: 'gonium', obj: 40, cond: 0.4, split: true }) },
-      { name: 'A leaf: tissues of different cells', params: preset({ setup: 'multicellular', colony: 'leaf', obj: 40, cond: 0.4 }) },
-      { name: 'Calibrate the graticule on the micrometer', params: preset({ setup: 'scale', sspec: 'micrometer', grat: true }) },
-      { name: 'A newspaper e, turned round', params: preset({ setup: 'scale', sspec: 'letter', obj: 4, cond: 0.06 }) },
-      { name: 'Measure a red blood cell', params: preset({ setup: 'scale', sspec: 'blood', obj: 100, cond: 0.9, grat: true }) },
-      { name: 'Pleurosigma at 1000×: the pores resolved', params: preset({ setup: 'scale', sspec: 'diatoms', obj: 100, cond: 0.9, zoom: 4, sx: 200 }) },
-      { name: 'Pleurosigma at 10×, zoomed 16×: empty', params: preset({ setup: 'scale', sspec: 'diatoms', obj: 10, cond: 0.2, zoom: 16, sx: 200 }) },
-      { name: 'The 100× without oil', params: preset({ setup: 'scale', sspec: 'blood', obj: 100, cond: 0.9, oil: false }) },
+      { name: 'A leaf: tissues of different cells', params: preset({ setup: 'multicellular', colony: 'leaf', obj: 40, cond: 0.4, cut: 0.04 }) },
+      { name: 'Measure a tiny ruler', params: preset({ setup: 'scale', sspec: 'micrometer', grat: true }) },
+      { name: 'A newspaper e, turned round', params: preset({ setup: 'scale', sspec: 'letter', obj: 4, cond: 0.06, grat: true }) },
+      { name: 'Measure a red blood cell', params: preset({ setup: 'scale', sspec: 'blood', obj: 100, cond: 0.9, grat: true, zoom: 4 }) },
+      { name: 'Measure a yoghurt bacterium', params: preset({ setup: 'scale', sspec: 'bacteria', obj: 100, cond: 0.9, grat: true, zoom: 8 }) },
+      { name: 'Pleurosigma through the 100× lens', params: preset({ setup: 'scale', sspec: 'diatoms', obj: 100, cond: 0.9, zoom: 4, sx: 200 }) },
+      { name: 'Pleurosigma at 10×, zoomed 16×', params: preset({ setup: 'scale', sspec: 'diatoms', obj: 10, cond: 0.2, zoom: 16, sx: 200 }) },
+      { name: 'The 100× lens without its oil', params: preset({ setup: 'scale', sspec: 'blood', obj: 100, cond: 0.9, oil: false }) },
       { name: 'A drop of viruses', params: preset({ setup: 'scale', sspec: 'virus', obj: 100, cond: 0.9 }) }
     ],
 
@@ -1355,118 +1452,131 @@
       { group: 'The instrument', when: is('hooke'), items: [
         { key: 'instr', type: 'select', label: 'Look through', rebuild: true, options: [{ value: 'hooke', label: 'Hooke’s microscope, 1665' }, { value: 'leeu', label: 'Leeuwenhoek’s lens, 1670s' }, { value: 'modern', label: 'A school microscope today' }] },
         { key: 'hspec', type: 'select', label: 'Specimen', restructure: R_, rebuild: true, options: [{ value: 'cork', label: 'A thin slice of cork' }, { value: 'pepper', label: 'Pepper water, a few days old' }, { value: 'plaque', label: 'Scrapings from between the teeth' }] },
-        { key: 'countLine', type: 'toggle', label: 'Count along a line, as Hooke did', display: true, when: S => S.p.hspec === 'cork' } ] },
+        { key: 'countLine', type: 'toggle', label: 'Count along a line, as Hooke did', display: true, when: S => S.p.hspec === 'cork' },
+        { key: 'near', label: 'Look closer', min: 1, max: 8, step: 1, unit: '×', restructure: false },
+        { key: 'guess', label: 'My count', min: 0, max: 120, step: 1, when: S => S.p.hspec === 'cork' && S.p.countLine },
+        { key: 'check', type: 'toggle', label: 'Check it', when: S => S.p.hspec !== 'cork' || S.p.countLine },
+        { key: 'line', label: 'Length of the line', min: 0.1, max: 0.95, step: 0.01, when: S => S.p.hspec === 'cork' && S.p.countLine, fmt: v => Math.round(v * 100) + ' % of the field' } ] },
       { group: 'The specimen', when: is('theory'), items: [
-        { key: 'tspec', type: 'select', label: 'Slide', restructure: R_, rebuild: true, options: [{ value: 'root', label: 'Onion root tip, squashed' }, { value: 'elodea', label: 'Elodea leaf (a plant)' }, { value: 'cheek', label: 'Cheek cells (an animal)' }] },
-        { key: 'orcein', type: 'toggle', label: 'Stained with acetic orcein', display: true, when: S => S.p.tspec === 'root' },
+        { key: 'tspec', type: 'select', label: 'Slide', restructure: R_, rebuild: true, options: [{ value: 'root', label: 'Onion root tip' }, { value: 'elodea', label: 'Elodea leaf (a plant)' }, { value: 'cheek', label: 'Cheek cells (an animal)' }] },
+        { key: 'run', type: 'toggle', label: 'Let the cell divide by itself', display: true, when: S => S.p.tspec === 'root' },
+        { key: 'cyc', label: 'Moment of the division', min: 0, max: 1, step: 0.01, display: true, when: S => S.p.tspec === 'root' && !S.p.run, fmt: v => stageAt(v)[1] },
+        { key: 'cut', label: 'Cut the cell open', min: 0, max: 1, step: 0.01, display: true, when: S => S.p.tspec !== 'root', fmt: v => Math.round(v * 100) + ' %' },
+        { key: 'orcein', type: 'toggle', label: 'Dyed red, to show the threads', display: true, when: S => S.p.tspec === 'root' },
         { key: 'tempR', label: 'The onion grew at', min: 10, max: 30, step: 1, unit: '°C', when: S => S.p.tspec === 'root' },
-        { key: 'fields', label: 'Fields counted', min: 1, max: 12, step: 1, when: S => S.p.tspec === 'root' },
-        { key: 'mark', type: 'toggle', label: 'Ring the dividing cells', display: true, when: S => S.p.tspec === 'root' } ] },
+        { key: 'fields', label: 'Fields counted', min: 1, max: 12, step: 1, when: S => S.p.tspec === 'root' && S.p.mark },
+        { key: 'mark', type: 'toggle', label: 'Check my rings', when: S => S.p.tspec === 'root' } ] },
       { group: 'The specimen', when: is('living'), items: [
         { key: 'lspec', type: 'select', label: 'Put on the slide', restructure: R_, rebuild: true, options: [{ value: 'yeast', label: 'Yeast in sugar water' }, { value: 'pollen', label: 'Pollen in water (Brown, 1827)' }, { value: 'rock', label: 'Rock dust in water (Brown, 1828)' }, { value: 'salt', label: 'A drop of salty water' }] },
         { key: 'temp', label: 'Temperature', min: 4, max: 60, step: 1, unit: '°C' },
         { key: 'sugar', label: 'Sugar in the water', min: 0, max: 50, step: 1, unit: 'g/L', when: S => S.p.lspec === 'yeast' },
         { key: 'boil', type: 'toggle', label: 'Boil it first', restructure: R_, when: S => S.p.lspec !== 'salt' },
-        { key: 'mb', type: 'toggle', label: 'Add methylene blue', when: S => S.p.lspec === 'yeast' },
+        { key: 'mb', type: 'toggle', label: 'Add blue dye', when: S => S.p.lspec === 'yeast' },
         { key: 'rh', label: 'Humidity of the room', min: 20, max: 95, step: 1, unit: '%', when: S => S.p.lspec === 'salt' },
         { key: 'lapse', type: 'select', label: 'Time-lapse', options: [{ value: 1, label: 'real time' }, { value: 10, label: '×10' }, { value: 60, label: '×60 (a minute a second)' }, { value: 600, label: '×600 (10 minutes a second)' }] } ] },
       { group: 'The organism', when: is('unicellular'), items: [
         { key: 'org', type: 'select', label: 'Watch', restructure: R_, rebuild: true, options: [{ value: 'paramecium', label: 'Paramecium' }, { value: 'euglena', label: 'Euglena' }, { value: 'amoeba', label: 'Amoeba' }, { value: 'chlamy', label: 'Chlamydomonas' }] },
         { key: 'salt', label: 'Salt in the water', min: 0, max: 0.5, step: 0.01, unit: '%', fmt: v => v.toFixed(2) },
-        { key: 'food', type: 'toggle', label: 'Feed it yeast stained with Congo red', restructure: R_, when: S => S.p.org === 'paramecium' || S.p.org === 'amoeba' },
+        { key: 'food', type: 'toggle', label: 'Feed it yeast dyed red', restructure: R_, when: S => S.p.org === 'paramecium' || S.p.org === 'amoeba' },
         { key: 'light', type: 'select', label: 'Lamp at one side of the slide', when: S => S.p.org === 'euglena' || S.p.org === 'chlamy', options: [{ value: 'off', label: 'off' }, { value: 'dim', label: 'on, gentle' }, { value: 'bright', label: 'on, glaring' }] },
-        { key: 'visc', type: 'select', label: 'Thicken the water', options: [{ value: 'water', label: 'plain water' }, { value: 'thin', label: 'methyl cellulose, thin (8×)' }, { value: 'thick', label: 'methyl cellulose, thick (40×)' }] },
+        { key: 'visc', type: 'select', label: 'Thicken the water', options: [{ value: 'water', label: 'plain water' }, { value: 'thin', label: 'thick water (8× slower)' }, { value: 'thick', label: 'very thick water (40× slower)' }] },
+        { key: 'cut', label: 'Cut the model open', min: 0, max: 1, step: 0.01, display: true, fmt: v => Math.round(v * 100) + ' %' },
         { key: 'follow', type: 'toggle', label: 'Follow it with the stage', display: true, rebuild: true } ] },
       { group: 'The organism', when: is('multicellular'), items: [
         { key: 'colony', type: 'select', label: 'Watch', restructure: R_, rebuild: true, options: [{ value: 'chlamy', label: 'Chlamydomonas — 1 cell' }, { value: 'gonium', label: 'Gonium — 16' }, { value: 'pandorina', label: 'Pandorina — 16' }, { value: 'eudorina', label: 'Eudorina — 32' }, { value: 'pleodorina', label: 'Pleodorina — 128' }, { value: 'volvox', label: 'Volvox — about 2000' }, { value: 'leaf', label: 'A leaf — true tissues' }] },
         { key: 'divide', type: 'toggle', label: 'Every cell stops to divide', when: S => S.p.colony !== 'leaf' },
+        { key: 'cut', label: 'Cut open, or lift apart', min: 0, max: 1, step: 0.01, display: true, when: S => !(S.p.split && S.p.colony !== 'leaf' && S.p.colony !== 'chlamy'), fmt: v => Math.round(v * 100) + ' %' },
         { key: 'split', type: 'toggle', label: 'Break the colony apart', restructure: R_, display: true, when: S => S.p.colony !== 'leaf' && S.p.colony !== 'chlamy' },
         { key: 'follow', type: 'toggle', label: 'Follow it with the stage', display: true, rebuild: true, when: S => S.p.colony !== 'leaf' } ] },
       { group: 'The slide', when: is('scale'), items: [
-        { key: 'sspec', type: 'select', label: 'Slide', restructure: R_, rebuild: true, options: [{ value: 'micrometer', label: 'Stage micrometer, 0.01 mm lines' }, { value: 'letter', label: 'A letter e from a newspaper' }, { value: 'hair', label: 'Two hairs' }, { value: 'cheek', label: 'Cheek cells' }, { value: 'blood', label: 'A blood smear' }, { value: 'bacteria', label: 'Bacteria from yoghurt' }, { value: 'diatoms', label: 'Diatom test plate' }, { value: 'virus', label: 'A drop with viruses' }] } ] },
+        { key: 'sspec', type: 'select', label: 'Slide', restructure: R_, rebuild: true, options: [{ value: 'micrometer', label: 'A tiny ruler' }, { value: 'letter', label: 'A letter e from a newspaper' }, { value: 'hair', label: 'Two hairs' }, { value: 'cheek', label: 'Cheek cells' }, { value: 'blood', label: 'A blood smear' }, { value: 'bacteria', label: 'Bacteria from yoghurt' }, { value: 'diatoms', label: 'Diatom test plate' }, { value: 'virus', label: 'A drop with viruses' }] },
+        { key: 'guess', label: 'My count', min: 0, max: 100, step: 0.5, unit: 'divisions', when: S => MEASURE[S.p.sspec] },
+        { key: 'check', type: 'toggle', label: 'Check my count', when: S => MEASURE[S.p.sspec] } ] },
       { group: 'The microscope', when: whenScope, items: [
-        { key: 'obj', type: 'select', label: 'Objective', rebuild: true, options: [{ value: 4, label: '4× / 0.10 (red)' }, { value: 10, label: '10× / 0.25 (yellow)' }, { value: 40, label: '40× / 0.65 (blue)' }, { value: 100, label: '100× / 1.25 oil (white)' }] },
+        { key: 'obj', type: 'select', label: 'Objective', rebuild: true, options: [{ value: 4, label: '4×' }, { value: 10, label: '10×' }, { value: 40, label: '40×' }, { value: 100, label: '100×, with oil' }] },
         { key: 'eye', type: 'select', label: 'Eyepiece', when: is('scale'), options: [{ value: 10, label: '10×, field 18 mm' }, { value: 15, label: '15×, field 13 mm' }, { value: 20, label: '20×, field 10 mm' }] },
         { key: 'zoom', label: 'Camera zoom', min: 1, max: 16, step: 1, unit: '×', when: is('scale') },
-        { key: 'cond', label: 'Condenser iris', min: 0.02, max: 0.9, step: 0.01, unit: 'NA', display: true, fmt: v => v.toFixed(2) },
+        { key: 'cond', label: 'Width of the light cone (iris)', min: 0.02, max: 0.9, step: 0.01, unit: '', display: true, fmt: v => v.toFixed(2) },
         { key: 'filter', type: 'select', label: 'Filter over the lamp', when: is('scale'), options: [{ value: 'white', label: 'none (white, 550 nm)' }, { value: 'blue', label: 'blue, 450 nm' }, { value: 'green', label: 'green, 546 nm' }, { value: 'red', label: 'red, 650 nm' }] },
         { key: 'lamp', label: 'Lamp', min: 0, max: 1, step: 0.01, display: true, fmt: v => Math.round(v * 100) + ' %' },
         { key: 'oil', type: 'toggle', label: 'A drop of oil under the 100×', when: S => S.p.obj === 100 },
-        { key: 'grat', type: 'toggle', label: 'Graticule in the eyepiece', display: true } ] },
+        { key: 'grat', type: 'toggle', label: 'Ruler in the eyepiece', display: true } ] },
       { group: 'Focus and stage', items: [
         { key: 'focus', label: 'Focus', min: -120, max: 120, step: 0.5, unit: 'µm', display: true, fmt: v => (v > 0 ? '+' : '') + v.toFixed(1) },
         { key: 'sx', label: 'Stage, left–right', min: -2500, max: 2500, step: 5, unit: 'µm', display: true, when: stageFree, fmt: v => v.toFixed(0) },
         { key: 'sy', label: 'Stage, back–front', min: -2500, max: 2500, step: 5, unit: 'µm', display: true, when: stageFree, fmt: v => v.toFixed(0) },
-        { key: 'seed', label: 'Another slide', min: 1, max: 9, step: 1, restructure: R_, display: true, when: S => S.p.setup !== 'scale' || !['micrometer', 'diatoms'].includes(S.p.sspec) } ] }
+        { key: 'seed', label: 'Another slide', min: 1, max: 9, step: 1, restructure: R_, display: true, when: S => S.p.setup !== 'scale' || !['micrometer', 'diatoms', 'virus'].includes(S.p.sspec) } ] }
     ],
 
     setup, step, drawStage, onDrag, onPointer,
     plots: [
-      { title: S => ({ hooke: 'What each instrument can show', theory: S.p.tspec === 'root' ? 'Cells counted in each phase' : 'Who showed that life is cells', living: S.p.lspec === 'yeast' ? 'Yeast cells over time' : S.p.lspec === 'salt' ? 'The drop drying, the cubes growing' : 'Five specks, wandering', unicellular: 'How often the vacuole empties', multicellular: 'Swimming against sinking', scale: 'How small things are, and what can see them' })[S.p.setup], draw: plot1 },
-      { title: S => ({ hooke: 'Three hundred years of seeing smaller', theory: S.p.tspec === 'root' ? 'The count settles as you count more' : 'How big cells are', living: S.p.lspec === 'yeast' ? 'Growth against temperature' : S.p.lspec === 'salt' ? 'Drying against humidity' : 'Wandering: the square of the distance grows with time', unicellular: S.p.org === 'euglena' || S.p.org === 'chlamy' ? 'Swimmers in the lit half' : 'A food vacuole digesting', multicellular: 'The more cells, the fewer that breed', scale: 'More magnification, and when it stops helping' })[S.p.setup], draw: plot2 }
+      { title: S => ({ hooke: 'What each instrument can show', theory: S.p.tspec === 'root' ? 'Cells counted in each phase' : 'Who showed that life is cells', living: S.p.lspec === 'yeast' ? 'Yeast cells over time' : S.p.lspec === 'salt' ? 'The drop drying, the cubes growing' : 'Five specks, wandering', unicellular: 'How often the vacuole empties', multicellular: S.p.colony === 'leaf' ? 'The layers of the leaf' : 'Swimming against sinking', scale: 'How small things are, and what can see them' })[S.p.setup], draw: plot1 },
+      { title: S => ({ hooke: 'Three hundred years of seeing smaller', theory: S.p.tspec === 'root' ? 'The count settles as you count more' : 'How big cells are', living: S.p.lspec === 'yeast' ? 'Growth against temperature' : S.p.lspec === 'salt' ? 'Drying against humidity' : 'Wandering: the square of the distance grows with time', unicellular: S.p.org === 'euglena' || S.p.org === 'chlamy' ? 'Swimmers in the lit half' : 'A food vacuole digesting', multicellular: S.p.colony === 'leaf' ? 'Each kind of cell has its own size' : 'The more cells, the fewer that breed', scale: 'More magnification, and when it stops helping' })[S.p.setup], draw: plot2 }
     ],
     readouts,
     equation,
     eqNote: EQ_NOTE,
+predict: typeof window !== 'undefined' && window.A3_6B ? Object.fromEntries(SETUPS.map(o => [o.value, { ask: S => (ask1(S) || {}).q || 'Look at the cork through the round view. What is it made of?', options: S => ((ask1(S) || {}).o || ['little boxes', 'solid wood']).map((label, v) => ({ v, label })), answer: S => (ask1(S) || { a: 0 }).a, done: S => ask1(S) ? told1(S) : (S.ob || {}).t > 4, about: S => askKey1(S.p), now: S => (ask1(S) || {}).now || '', why: S => { const w = (ask1(S) || {}).why || ''; return w && w[0].toUpperCase() + w.slice(1) + '.'; } }])) : null,
+    plain: S => ({ hooke: 'what you see = how much the lens magnifies × how small a thing it can tell apart', theory: 'living things are made of cells, and every cell comes from a cell that was there before', living: 'alive = it feeds, grows, reacts and makes more of itself, all at once; moving alone is not enough', unicellular: 'one cell does every job itself: saltier water outside → less water leaks in → the pump works slower', multicellular: 'many cells can share the work: each kind does one job well, and cannot live alone', scale: 'the finest detail depends on the objective lens and its light, not on how far you zoom' })[S.p.setup],
 
     problems: [
-      { source: 'CAST pattern · Hooke’s arithmetic', params: preset({ instr: 'hooke', hspec: 'cork' }),
+      { source: 'Stretch · Hooke’s arithmetic', params: preset({ instr: 'hooke', hspec: 'cork', near: 4 }),
         q: 'Hooke counted about 60 cells in the eighteenth part of an inch. How many cells did he reckon are in a cubic inch of cork? Check it by counting along the gold line.',
         predict: { label: 'Cells in a cubic inch (billions)', unit: 'billion', tol: 0.12 },
         measure: S => { const O = instrOptics(S.p), C = corkCount({ cells: corkCells(S.p.seed) }, S.p.sx, corkRow(S.p.sy), O.field * 0.8); return C.perCu / 1e9; },
-        working: '60 × 18 = 1,080 cells an inch; a square inch holds 1,080² = 1,166,400 and a cubic inch 1,080³ = <b>1,259,712,000 — about 1.26 billion</b>. The line in the lab counts the walls it crosses and gets the same figure to within a few per cent, because the model’s cells are 25.4 mm ÷ 1,080 = 23.5 µm across, as Hooke’s were.' },
-      { source: 'CAST pattern · the limit of a lens', params: preset({ setup: 'scale', sspec: 'diatoms', obj: 40, cond: 0.52, sx: 200, zoom: 8 }),
-        q: 'A 40× objective has NA 0.65. The condenser iris is set to NA 0.52, and the light is white (550 nm). What is the finest detail it can show — and can it show Pleurosigma’s pores, 0.65 µm apart?',
+        working: '60 × 18 = 1,080 cells an inch; a square inch holds 1,080² = 1,166,400 and a cubic inch 1,080³ = 1,259,712,000: about <b>1.26</b> billion. The line in the lab counts the walls it crosses and gets the same figure to within a few per cent, because the model’s cells are 25.4 mm ÷ 1,080 = 23.5 µm across, as Hooke’s were.' },
+      { source: 'Stretch · the limit of a lens', params: preset({ setup: 'scale', sspec: 'diatoms', obj: 40, cond: 0.52, sx: 200, zoom: 8 }),
+        q: 'NA is a number for how wide a cone of light a lens takes in. This 40× lens has NA 0.65, the light below it is set to NA 0.52, and one wave of the light is 0.55 µm long. Finest detail = 1.22 × wavelength ÷ (the two NAs added). How fine is that? Can it show pores 0.65 µm apart?',
         predict: { label: 'Finest detail', unit: 'µm', tol: 0.05 },
         measure: S => optics(S.p).r,
-        working: 'd = 1.22λ ÷ (NA obj + NA cond) = 1.22 × 0.55 ÷ (0.65 + 0.52) = <b>0.57 µm</b>. The pores, 0.65 µm apart, are just resolved — faintly. Close the iris to 0.2 and d grows to 0.79 µm: they vanish.' },
-      { source: 'CAST pattern · counting to measure time', params: preset({ setup: 'theory', obj: 40, cond: 0.45, fields: 8 }),
-        q: 'An onion root tip grown at 20 °C takes 20 hours to go through its cycle. If about 1 cell in 10 is dividing, how long does mitosis take? Count 8 fields to check.',
-        predict: { label: 'Mitosis', unit: 'h', tol: 0.2 },
+        working: '1.22 × 0.55 ÷ (0.65 + 0.52) = <b>0.57 µm</b>. The pores, 0.65 µm apart, are just resolved — faintly. Close the iris to 0.2 and the finest detail grows to 0.79 µm: they vanish.' },
+      { source: 'CAST pattern · counting to measure time', params: preset({ setup: 'theory', obj: 100, cond: 0.6, fields: 8 }),
+        q: 'An onion root tip grown at 20 °C takes 20 hours to go through its cycle. If about 1 cell in 10 is dividing, how long does one division take? To check, ring the dividing cells and press “check my rings”: the lab then counts 8 views like this one.',
+        predict: { label: 'One division', unit: 'h', tol: 0.2 },
         measure: S => { const O = optics(S.p), R = rootCount({ cells: rootCells(S.p.seed) }, fieldsOf(S.p.fields, O.field), O.field); return rootEstimate(R.tally, R.N, S.p.tempR).mitosis; },
-        working: 'If the cells are spread evenly through the cycle, the share dividing is the share of time spent dividing: 1/10 × 20 h = <b>2 h</b>. The count of 8 fields gives about that, give or take the ± of any count.' },
+        working: 'If the cells are spread evenly through the cycle, the share dividing is the share of time spent dividing: 1/10 × 20 h = <b>2 h</b>. The lab’s count of 8 views gives about that. No two counts come out quite the same.' },
       { source: 'CAST pattern · Brown’s motion', params: preset({ setup: 'living', lspec: 'pollen', obj: 40, cond: 0.3, lapse: 1, temp: 20 }),
         q: 'At 20 °C a 1 µm speck wanders about 1.3 µm in a second. How far does it wander, on average, in 4 seconds?',
         predict: { label: 'Distance in 4 s', unit: 'µm', tol: 0.08 },
         measure: S => Math.sqrt(4 * diffusion(1, S.p.temp) * 4),
-        working: 'A random walk’s distance grows as the square root of time: 4 times as long, √4 = 2 times as far — <b>about 2.6 µm</b>. From the physics: D = kT ÷ 6πηa = 0.43 µm²/s, and √(4 × 0.43 × 4) = 2.62 µm.' },
-      { source: 'CAST pattern · a cell bailing water', params: preset({ setup: 'unicellular', obj: 40, cond: 0.4, salt: 0.1 }),
-        q: 'In pond water (5 mOsm) a Paramecium’s vacuole empties every 10 s; inside the cell is 64 mOsm. Salt at 0.1 % raises the water to about 37 mOsm. Predict the new time between emptyings.',
+        working: 'A random walk’s distance grows as the square root of time: 4 times as long, √4 = 2 times as far — <b>about 2.6 µm</b>. Each knock from the water sends it a new way, so it keeps losing ground.' },
+      { source: 'Stretch · a cell bailing water', params: preset({ setup: 'unicellular', obj: 40, cond: 0.4, salt: 0.1 }),
+        q: 'Water leaks into a Paramecium faster the more its salt strength differs from the water’s. Inside the cell the strength is 64. In pond water, strength 5, its pump empties every 10 s. A little salt raises the water to strength 37. How often will the pump empty now?',
         predict: { label: 'Time between emptyings', unit: 's', tol: 0.08 },
         measure: S => cvPeriod('paramecium', S.p.salt),
-        working: 'Water leaks in in proportion to the difference: 64 − 5 = 59 before, 64 − 37 = 27 now. The leak is 27/59 as fast, so the vacuole takes 59/27 as long: 10 × 59/27 ≈ <b>22 s</b>.' },
-      { source: 'CAST pattern · why Volvox keeps swimmers', params: preset({ setup: 'multicellular', obj: 10, cond: 0.18, divide: true }),
-        q: 'If every cell of a Volvox colony stopped beating its flagella, the colony would sink at about 37 µm a second (Stokes’s law, with its cells and gonidia spread through the jelly). How far would it sink in 6 hours?',
-        predict: { label: 'Distance sunk', unit: 'cm', tol: 0.1 },
-        measure: S => sinkSpeed('volvox') * 6 * 3600 / 1e4,
-        working: '37 µm/s × 21,600 s ≈ 800,000 µm = <b>about 80 cm</b> — far below the sunlit water it lives by. So its swimming cells never divide, and a few big cells do all the dividing while the rest keep it up.' },
+        working: 'Water leaks in in proportion to the difference: 64 − 5 = 59 before, 64 − 37 = 27 now. The leak is 27/59 as fast, so the pump takes 59/27 as long: 10 × 59/27 ≈ <b>22 s</b>.' },
+      { source: 'CAST pattern · why Volvox keeps swimmers', params: preset({ setup: 'multicellular', obj: 10, cond: 0.18 }),
+        q: 'If every cell of a Volvox colony stopped swimming, the colony would sink about 190 µm every second. How far would it sink in one hour (3,600 seconds)? 10,000 µm make 1 cm.',
+        predict: { label: 'Distance sunk in an hour', unit: 'cm', tol: 0.06 },
+        measure: S => sinkSpeed('volvox') * 3600 / 1e4,
+        working: '190 × 3,600 = 684,000 µm, and 684,000 ÷ 10,000 = <b>68 cm</b>. That is far below the sunlit water it lives in. So its swimming cells never divide, and a few big cells do all the dividing.' },
       { source: 'CAST pattern · empty magnification', params: preset({ setup: 'scale', sspec: 'diatoms', obj: 10, cond: 0.2, zoom: 16, sx: 200 }),
-        q: 'A 10×/0.25 objective, a 10× eyepiece and a camera zooming 16×: what is the total magnification, and is it more than is useful (1000 × NA)?',
+        q: 'A 10×/0.25 objective, a 10× eyepiece and a camera zooming 16×: what is the total magnification? A lens marked 0.25 is useful up to 1000 × 0.25. Is this more?',
         predict: { label: 'Total magnification', unit: '×', tol: 0.01 },
         measure: S => optics(S.p).M,
         working: '10 × 10 × 16 = <b>1600×</b>. Useful stops at 1000 × 0.25 = 250×. Everything above is empty: the image is bigger, the blur bigger with it, and Pleurosigma’s pores never appear.' }
     ],
 
     walkthrough: [
-      { title: 'Were Hooke’s cells alive?', ask: 'Hooke called the little boxes in cork "cells". Were they alive when he saw them?', reveal: 'No. Cork is bark: the cells died and only their walls remain — empty boxes full of air. Hooke saw the walls that living cells had built, and named the whole thing after a monk’s small room.', params: preset({ instr: 'hooke', hspec: 'cork' }) },
-      { title: 'One lens against three', ask: 'Leeuwenhoek used one tiny lens, Hooke two or three. Whose instrument showed smaller things?', reveal: 'Leeuwenhoek’s: about 270× with detail to 1.35 µm, against Hooke’s 50× and a few micrometres. More lenses meant more colour fringes and blur in 1665. Only his lens saw bacteria.', params: preset({ instr: 'leeu', hspec: 'plaque' }) },
-      { title: 'Most cells are not dividing', ask: 'In a root tip, why are most cells not dividing, whenever you look?', reveal: 'Because a cell spends most of its cycle — about 90 % — growing and copying its DNA between divisions. The share caught dividing is the share of time spent dividing.', params: preset({ setup: 'theory', obj: 40, cond: 0.45 }) },
-      { title: 'Jiggling is not life', ask: 'Pollen specks jiggle in water. Does that prove they are alive?', reveal: 'No — Brown thought so for a moment in 1827, then found that dust of glass and rock jiggles just the same, and boiling changes nothing. Water molecules push small things about. Living things are made of cells, take in energy, grow and reproduce.', params: preset({ setup: 'living', lspec: 'rock', obj: 40, cond: 0.3, lapse: 1, boil: true }) },
-      { title: 'Growing is not life either', ask: 'Salt crystals grow on a drying slide. Why aren’t they alive?', reveal: 'They grow only because water leaves and salt must come out of the brine. They have no cells, take in no food, make no copies of themselves — and in damp air they shrink back into solution.', params: preset({ setup: 'living', lspec: 'salt', obj: 10, cond: 0.18, lapse: 60 }) },
-      { title: 'A pump for water', ask: 'Why does a Paramecium need a pump that bails out water?', reveal: 'The pond water holds fewer dissolved particles than the cell, so water leaks in without stopping. Without the contractile vacuole it would swell and burst. Add salt and the leak slows — the vacuole slows with it.', params: preset({ setup: 'unicellular', obj: 40, cond: 0.4, salt: 0.1 }) },
-      { title: 'Who does the dividing?', ask: 'Every cell of Gonium can start a new colony. Can every cell of Volvox?', reveal: 'No — only about 16 of its 2000. The rest only swim, and die with the colony. That division of labour is what makes Volvox truly many-celled, and it keeps the colony swimming while its big cells divide.', params: preset({ setup: 'multicellular', obj: 10, cond: 0.18 }) },
-      { title: 'Bigger is not sharper', ask: 'Zoom the camera until a diatom fills the screen at 10×. Do its pores appear?', reveal: 'No. The finest detail is set by the objective’s NA — 1.34 µm for a 10×/0.25 — and the pores are 0.65 µm apart. Zooming only enlarges the blur: empty magnification. Only a higher-NA objective shows them.', params: preset({ setup: 'scale', sspec: 'diatoms', obj: 10, cond: 0.2, zoom: 16, sx: 200 }) }
+      { title: 'Were Hooke’s cells alive?', ask: 'Hooke called the little boxes in cork "cells". Were they alive when he saw them?', reveal: 'No. Cork is bark: the cells died and only their walls remain — empty boxes full of air. Hooke saw the walls that living cells had built, and named the whole thing after a monk’s small room.', params: preset({ instr: 'hooke', hspec: 'cork', near: 4 }) },
+      { title: 'One lens against three', ask: 'Leeuwenhoek used one tiny lens, Hooke two or three. Whose instrument showed smaller things?', reveal: 'Leeuwenhoek’s: about 270× with detail to 1.35 µm, against Hooke’s 50× and a few micrometres. More lenses meant more colour fringes and blur in 1665. Only his lens saw bacteria. The two round views show the same scrapings through each.', params: preset({ instr: 'leeu', hspec: 'plaque', both: true }) },
+      { title: 'How many are dividing?', ask: 'In a root tip, how many cells are dividing when you look: most of them, or only a few? Why?', reveal: 'Only a few, because a cell spends most of its cycle — about 90 % — growing and copying its DNA between divisions. The share caught dividing is the share of time spent dividing.', params: preset({ setup: 'theory', obj: 100, cond: 0.6 }) },
+      { title: 'Does jiggling mean alive?', ask: 'Pollen specks jiggle in water. Does that prove they are alive?', reveal: 'No — Brown thought so for a moment in 1827, then found that dust of glass and rock jiggles just the same, and boiling changes nothing. Water molecules push small things about. Living things are made of cells, take in energy, grow and reproduce.', params: preset({ setup: 'living', lspec: 'rock', obj: 40, cond: 0.3, lapse: 1, boil: true }) },
+      { title: 'Does growing mean alive?', ask: 'Salt crystals grow on a drying slide. Why aren’t they alive?', reveal: 'They grow only because water leaves and salt must come out of the brine. They have no cells, take in no food, make no copies of themselves — and in damp air they shrink back into solution.', params: preset({ setup: 'living', lspec: 'salt', obj: 10, cond: 0.18, lapse: 60 }) },
+      { title: 'A pump for water', ask: 'Why does a Paramecium need a pump that bails out water?', reveal: 'Pond water is far less salty than the inside of the cell, so water leaks in without stopping. Without its pump the cell would swell and burst. Add salt, and less water leaks in: the pump slows down.', params: preset({ setup: 'unicellular', obj: 40, cond: 0.4, salt: 0.1 }) },
+      { title: 'Who does the dividing?', ask: 'Every cell of Gonium can start a new colony. Can every cell of Volvox?', reveal: 'No — only about 16 of its 2000. The rest only swim, and die with the colony. That division of labour is what makes Volvox truly many-celled, and it keeps the colony swimming while its big cells divide.', params: preset({ setup: 'multicellular', obj: 10, cond: 0.18, quiet: true }) },
+      { title: 'Does bigger mean sharper?', ask: 'Zoom the camera until a diatom fills the screen at 10×. Do its pores appear?', reveal: 'No. A 10× lens shows nothing finer than about 1.5 µm, and the pores are 0.65 µm apart. Zooming only makes the blur bigger. A better objective lens takes in a wider cone of light, and then the pores appear.', params: preset({ setup: 'scale', sspec: 'diatoms', obj: 10, cond: 0.2, zoom: 16, sx: 200 }) }
     ],
 
     quiz: [
-      { q: 'Which statement is part of the cell theory?', options: ['All cells come from other cells', 'All cells are the same size', 'Only animals are made of cells', 'Cells form from non-living matter'], answer: 0, explain: 'Schleiden and Schwann: all living things are made of cells; Virchow: every cell comes from a cell.' },
-      { q: 'A 40× objective with a 10× eyepiece gives a total magnification of', options: ['50×', '400×', '4000×', '40×'], answer: 1, explain: 'Magnifications multiply: 40 × 10 = 400.' },
-      { q: 'Switching from the 10× to the 40× objective, the field of view', options: ['gets 4 times narrower', 'stays the same', 'gets 4 times wider', 'gets 16 times narrower in width'], answer: 0, explain: 'The field is the eyepiece’s field stop ÷ the objective: 1.8 mm becomes 0.45 mm.' },
-      { q: 'Moving the slide to the left on a compound microscope makes the image move', options: ['to the right', 'to the left', 'up', 'not at all'], answer: 0, explain: 'The image is turned round (rotated 180°), so it moves the opposite way.' },
-      { q: 'Which is the best evidence that yeast is alive?', options: ['It buds into new cells while using sugar', 'It jiggles in water', 'It is small', 'It is round'], answer: 0, explain: 'Growth and reproduction powered by food are signs of life; jiggling is Brownian motion.' },
-      { q: 'A Paramecium placed in slightly salty water will', options: ['empty its contractile vacuole less often', 'empty it more often', 'burst', 'stop swimming'], answer: 0, explain: 'Less water leaks in when the outside is saltier, so the vacuole fills more slowly.' },
-      { q: 'Volvox is multicellular rather than just a colony because', options: ['its cells are specialised and cannot live alone', 'it is green', 'it swims', 'it is round'], answer: 0, explain: 'Most of its cells only swim and cannot reproduce: a division of labour.' },
-      { q: 'Why can no light microscope show a virus 100 nm across?', options: ['It is smaller than about half a wavelength of light', 'Viruses are transparent to electrons', 'Lenses cannot magnify 1000×', 'The virus moves too fast'], answer: 0, explain: 'd = 1.22λ ÷ (NA + NA) ≈ 0.2 µm at best — twice the virus.' }
+      { q: 'Which statement is part of the cell theory?', options: ['All cells are the same size', 'Only animals are made of cells', 'All cells come from other cells', 'Cells form from non-living matter'], answer: 2, why: 'Schleiden and Schwann: all living things are made of cells; Virchow: every cell comes from a cell.' },
+      { q: 'A 40× objective with a 10× eyepiece gives a total magnification of', options: ['50×', '400×', '4000×', '40×'], answer: 1, why: 'Magnifications multiply: 40 × 10 = 400.' },
+      { q: 'Switching from the 10× to the 40× objective, the field of view', options: ['stays the same', 'gets 4 times wider', 'gets 16 times narrower in width', 'gets 4 times narrower'], answer: 3, why: 'A lens that magnifies 4 times more shows a circle 4 times narrower: 1.8 mm becomes 0.45 mm.' },
+      { q: 'Moving the slide to the left under a microscope with two lenses makes the image move', options: ['to the right', 'to the left', 'up', 'not at all'], answer: 0, why: 'The image is turned round (rotated 180°), so it moves the opposite way.' },
+      { q: 'Which is the best evidence that yeast is alive?', options: ['It jiggles in water', 'It buds into new cells while using sugar', 'It is small', 'It is round'], answer: 1, why: 'Growth and reproduction powered by food are signs of life; jiggling is only water pushing small things about.' },
+      { q: 'A Paramecium placed in slightly salty water will', options: ['empty its water pump more often', 'burst', 'stop swimming', 'empty its water pump less often'], answer: 3, why: 'Less water leaks in when the outside is saltier, so the pump fills more slowly.' },
+      { q: 'Volvox is multicellular rather than just a colony because', options: ['it is green', 'it swims', 'its cells are specialised and cannot live alone', 'it is round'], answer: 2, why: 'Most of its cells only swim and cannot reproduce: a division of labour.' },
+      { q: 'Why can no light microscope show a virus 100 nm across?', options: ['It is smaller than about half a wavelength of light', 'Viruses are transparent to electrons', 'Lenses cannot magnify 1000×', 'The virus moves too fast'], answer: 0, why: 'Light cannot show anything finer than about 0.2 µm, and this virus is half that.' }
     ],
 
     notes: '<p><b>The microscope’s numbers.</b> Magnification multiplies: objective × eyepiece. The field of view is the eyepiece’s field stop divided by the objective (18 mm ÷ 40 = 0.45 mm). The finest detail is set by the objective’s <b>numerical aperture</b>, NA: d = 1.22λ ÷ (NA objective + NA condenser), about 0.2 µm at best. Past about 1000 × NA more magnification is <b>empty</b>: bigger, not sharper.</p>' +
@@ -1477,5 +1587,5 @@
   });
 
   L.models = L.models || {};
-  L.models['g6b-microscope'] = { optics, instrOptics, corkCells, corkCount, rootCells, rootCount, rootEstimate, fieldsOf, cycleHours, PHASE_FRAC, diffusion, viscosity, yeastRate, yeastDeath, evapRate, cvPeriod, osmOf, fvPH, sinkSpeed, COLONY, PROTIST, OBJ, HOOKE, BASE: () => preset({}) };
+  L.models['g6b-microscope'] = { headline: S => headerOf(S, shown(S.p)), asked: ask1, optics, instrOptics, corkCells, corkCount, rootCells, rootCount, rootEstimate, fieldsOf, cycleHours, PHASE_FRAC, diffusion, viscosity, yeastRate, yeastDeath, evapRate, cvPeriod, osmOf, fvPH, sinkSpeed, COLONY, PROTIST, OBJ, HOOKE, BASE: () => preset({}) };
 })(window.InsightLab);

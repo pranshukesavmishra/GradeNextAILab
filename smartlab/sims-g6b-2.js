@@ -22,15 +22,15 @@
      chloro   — Elodea's bubbles against the lamp's distance (inverse square,
                 saturation, compensation); Engelmann's bacteria gathering in
                 the red and the blue; a variegated leaf tested for starch.
-     size     — agar cubes soaked in alkali (x ∝ √t) and a cell grown until
+     size     — agar cubes soaked in dye (x ∝ √t) and a cell grown until
                 oxygen can no longer reach its middle (R = √(6DC/q)).
    Registration and every model load without a page (the tests run them in a
-   bare VM); only the drawing uses window.CELL, MICRO, MEAS, R3 and KITMS.
+   bare VM); only the drawing uses GL3, A3 (a3-g6b.js) and KITMS.
    ============================================================ */
 (function (L) {
   'use strict';
   const { clamp, TAU, Camera } = L;
-  const kit = () => window.KITMS, MI = () => window.MICRO, CE = () => window.CELL;
+  const kit = () => window.KITMS;
   function rng(seed) { let s = (seed >>> 0) || 1; return () => { s ^= s << 13; s ^= s >>> 17; s ^= s << 5; return ((s >>> 0) % 1000003) / 1000003; }; }
   const R_GAS = 8.314;
   const eta = Tc => 2.414e-5 * Math.pow(10, 247.8 / (Tc + 273.15 - 140));      // water's viscosity, Pa·s (Vogel)
@@ -229,6 +229,7 @@
   function reading(kind, mass, T, koh, t) { const o = RESP.org[kind], O2 = respRate(kind, T) * mass * t / 3600; return { O2, read: (koh ? O2 : O2 * (1 - o.rq)) + drift(t, T) }; }
   const DRY_G = 5;
   /* the three vials' readings now, from the oxygen used so far */
+  const full = S => Math.max(respNow(S).v1, respNow(S).v2) >= 0.95;          // the drop has reached the end of its scale
   function respNow(S) { const p = S.p, d = drift(S.ts, p.bathT), o = RESP.org[p.org], dry = RESP.org.dry; return { v1: (p.koh ? S.o2 : S.o2 * (1 - o.rq)) + d, v2: (p.koh ? S.o2dry : S.o2dry * (1 - dry.rq)) + d, d, o2: S.o2 }; }
   /* the cells under the electron microscope: the share of each that is mitochondria (morphometry), and
      the oxygen the tissue uses, mL a gram an hour, working as it does */
@@ -236,11 +237,11 @@
     pea: { name: 'a pea’s seed leaf, germinating', short: 'pea seed leaf', mito: 0.02, o2: 0.05, plant: true, has: 'starch grains and protein, and mitochondria to burn them' },
     root: { name: 'a root-tip cell', short: 'root tip', mito: 0.06, o2: 0.4, plant: true, has: 'a big nucleus, dividing: busy' },
     leaf: { name: 'a leaf’s palisade cell', short: 'leaf', mito: 0.015, o2: 0.1, plant: true, has: 'chloroplasts, and mitochondria too' },
-    heart: { name: 'heart muscle', short: 'heart', mito: 0.25, o2: 5, has: 'myofibrils, and a row of mitochondria along each' },
-    flight: { name: 'a hummingbird’s flight muscle', short: 'hummingbird', mito: 0.35, o2: 130, has: 'the most mitochondria of any muscle' },
-    leg: { name: 'leg muscle', short: 'leg muscle', mito: 0.05, o2: 12, has: 'myofibrils, mitochondria in pairs; fast work runs short of oxygen' },
-    liver: { name: 'a liver cell', short: 'liver', mito: 0.2, o2: 2, has: 'glycogen, and the machinery of a chemical works' },
-    fat: { name: 'a fat cell', short: 'fat', mito: 0.01, o2: 0.1, has: 'one drop of fat, a thin rim of cytoplasm' },
+    heart: { name: 'heart muscle', short: 'heart', mito: 0.25, o2: 30, state: 'beating at its hardest', has: 'myofibrils, and a row of mitochondria along each' },
+    flight: { name: 'a hummingbird’s flight muscle', short: 'hummingbird', mito: 0.35, o2: 130, state: 'hovering', has: 'the most mitochondria of any muscle' },
+    leg: { name: 'leg muscle', short: 'leg muscle', mito: 0.05, o2: 12, state: 'running flat out', has: 'myofibrils, mitochondria in pairs; fast work runs short of oxygen' },
+    liver: { name: 'a liver cell', short: 'liver', mito: 0.2, o2: 2, state: 'at rest', has: 'glycogen, and the machinery of a chemical works' },
+    fat: { name: 'a fat cell', short: 'fat', mito: 0.01, o2: 0.1, state: 'at rest', has: 'one drop of fat, a thin rim of cytoplasm' },
     rbc: { name: 'a red blood cell', short: 'red cell', mito: 0, o2: 0, has: 'nothing but haemoglobin: no nucleus, no mitochondria' }
   };
 
@@ -316,11 +317,11 @@
   const CUBES = [5, 10, 20, 30];
   const DOX = 2e-9, CS = 0.28;
   const DEMAND = {
-    bacterium: { q: 1.7, name: 'a bacterium, growing fast', real: 1, realName: 'a real one: 1 µm' },
-    busy: { q: 0.3, name: 'a muscle cell, working hard', real: 30, realName: 'a muscle fibre: 30 µm' },
-    resting: { q: 0.02, name: 'a resting body cell', real: 8, realName: 'a body cell: 8 µm' },
-    amoeba: { q: 0.005, name: 'an amoeba', real: 250, realName: 'Amoeba proteus: 250 µm' },
-    egg: { q: 1.5e-4, name: 'a frog’s egg', real: 700, realName: 'a frog’s egg: 700 µm' }
+    bacterium: { q: 1.7, name: 'a bacterium, growing fast', real: 1, realName: 'a real one: 2 µm' },
+    busy: { q: 0.3, name: 'a muscle cell, working hard', real: 30, realName: 'a real muscle fibre: 60 µm' },
+    resting: { q: 0.02, name: 'a resting body cell', real: 8, realName: 'a real body cell: 16 µm' },
+    amoeba: { q: 0.005, name: 'an amoeba', real: 250, realName: 'a real amoeba: 0.5 mm' },
+    egg: { q: 1.5e-4, name: 'a frog’s egg', real: 700, realName: 'a real frog’s egg: 1.4 mm' }
   };
   const SHAPE_K = { sphere: 6, flat: 2, thread: 4 };
   const Rmax = (q, shape) => Math.sqrt((SHAPE_K[shape] || 6) * DOX * CS / q) * 1e6;
@@ -370,36 +371,30 @@
   ];
   const is = v => S => S.p.setup === v;
   const BASE = {
-    setup: 'membrane', seed: 1, lapse: 60,
+    setup: 'membrane', seed: 1, lapse: 120,
     fill: 'starch', cIn: 0.55, bath: 'iodine', cOut: 0.5, temp: 20,
     cells: 'both', salt: 0.9, treat: 'fresh', obj: 40,
-    op: 'graft', nuc: 'cren', stalk: 'med', age: 'mature', recut: true, pace: 2,
+    op: 'graft', nuc: 'cren', stalk: 'med', age: 'mature', recut: true, pace: 5,
     org: 'peas', mass: 10, bathT: 22, koh: true, tissue: 'pea',
     cexp: 'bubbles', dist: 20, colour: 'white', bicarb: 0.2, waterT: 20, shield: true, light: 'spectrum', spot: 55, destarch: true, foil: true, hours: 6, stage: 'iodine',
-    cut: false, lr: 2, demand: 'busy', shape: 'sphere'
+    cut: false, sz: 'cubes', out: 'chl', win: 'bag', lr: 2, demand: 'busy', shape: 'sphere', auto: 0
   };
-  const SETUP_DEFAULTS = { membrane: { lapse: 60 }, wall: { lapse: 10 }, nucleus: {}, mito: { lapse: 60 }, chloro: { lapse: 10 }, size: { lapse: 60 } };
-  function preset(o) { return Object.assign({}, BASE, SETUP_DEFAULTS[o.setup || BASE.setup] || {}, o, { pre: 1 }); }
+  const SETUP_DEFAULTS = { membrane: { lapse: 120 }, wall: { lapse: 10, salt: 0.4 }, nucleus: {}, mito: { lapse: 60 }, chloro: { lapse: 10 }, size: { lapse: 120, lr: 2.15 } };
+  function preset(o) { return Object.assign({}, BASE, SETUP_DEFAULTS[o.setup || BASE.setup] || {}, o, { pre: 1, auto: 0 }); }
+  const DEALT = Object.assign(preset({}), { auto: 1 }), dealt = p => { const d = SETUP_DEFAULTS[p.setup] || {}; Object.keys(d).forEach(k => { if (p[k] === DEALT[k]) p[k] = d[k]; }); };   // the opening parameters take the set-up's own values
 
   /* ============================================================
      SETTING UP AND RUNNING
      ============================================================ */
-  const HOMES = {
-    membrane: { theta: -0.95, phi: 0.2, dist: 0.44, target: [0.0, 0, 0.07], fov: 0.72 },
-    wall: { theta: -0.8, phi: 0.26, dist: 0.7, target: [0.0, -0.02, 0.06], fov: 0.72 },
-    nucleus: { theta: -1.05, phi: 0.18, dist: 0.24, target: [0.0, 0.0, 0.035], fov: 0.72 },
-    mito: { theta: -1.0, phi: 0.52, dist: 0.72, target: [-0.03, -0.03, -0.035], fov: 0.72 },
-    chloro: { theta: -1.3, phi: 0.2, dist: 0.85, target: [-0.18, 0.0, 0.1], fov: 0.72 },
-    size: { theta: -0.85, phi: 0.5, dist: 0.36, target: [0.0, 0.0, 0.01], fov: 0.72 }
-  };
   function setup(S) {
+    S._places = null;                                   // a fresh start: the labels find their places again
     const p = S.p, first = S._lastSetup === undefined;
     // a new set-up chosen from the list, the tabs or a link opens with its own pace; a preset brings its own
-    if (first ? p.setup !== BASE.setup : (!p.pre && S._lastSetup !== p.setup)) Object.assign(p, SETUP_DEFAULTS[p.setup] || {});
-    p.pre = 0; S._lastSetup = p.setup;
+    if (first ? p.auto && p.setup !== BASE.setup : (!p.pre && S._lastSetup !== p.setup)) Object.assign(p, SETUP_DEFAULTS[p.setup] || {});
+    const fresh = p.pre; if (p.auto) dealt(p); p.pre = 0; p.auto = 0; S._lastSetup = p.setup;
     const idx = SETUPS.findIndex(s => s.value === p.setup);
     S._rng = rng(1000 + p.seed * 7919 + idx * 131);
-    S.t = 0; S.ts = 0; S.hist = []; S._lastRec = -1; S.sim = null; S._slides = null; S._ver = 0;
+    S.t = 0; S.ts = 0; S.hist = []; S._lastRec = -1; S.sim = null; S._slides = null; S._ver = (S._ver || 0) + 1;
     S.bag = null; S.onion = null; S.proto = null; S.rbc = null; S.pieces = null; S.day = 0; S.count = 0; S.bact = null; S.o2 = 0; S.o2dry = 0;
     if (p.setup === 'membrane') { S.bag = bagStart(p); record(S, true); }
     if (p.setup === 'wall') {
@@ -412,9 +407,11 @@
     if (p.setup === 'nucleus') { S.pieces = acetPieces(p.op, p.nuc, p.age, p.stalk); record(S, true); }
     if (p.setup === 'mito') record(S, true);
     if (p.setup === 'chloro' && p.cexp === 'engelmann') engSetup(S);
-    if (!S.cam || S.camFor !== p.setup || S.camKey !== camKey(p)) { const h = HOMES[p.setup]; const tg = h.target.slice(); if (p.setup === 'chloro' && p.cexp === 'bubbles') tg[0] = -p.dist / 200; S.cam = Camera({ theta: h.theta, phi: h.phi, dist: h.dist * (p.setup === 'chloro' && p.cexp !== 'bubbles' ? 0.75 : 1), target: tg, fov: h.fov }); S.cam.minDist = 0.15; S.cam.maxDist = 3; S.camFor = p.setup; S.camKey = camKey(p); }
+    const newSetup = S._lastS !== p.setup; S._lastS = p.setup; if (window.A3_6B) a3().ask.sync(S, askKey(p), fresh || newSetup);
+    if (p.setup === 'membrane') { S.sim = memSim(p.seed * 13 + 1); for (let i = 0; i < 30; i++) memStep(S.sim, memTargets(S), 0.05); }
+    if (!S.cam || S.camFor !== p.setup) { S.cam = Camera({ theta: -1.45, phi: 0.3, dist: 2, target: [0, 0, 0], fov: 0.62 }); S.cam.minDist = 0.05; S.cam.maxDist = 40; S.camFor = p.setup; }
   }
-  const camKey = p => p.setup === 'chloro' ? p.cexp : '';
+  const askKey = p => [p.setup, p.setup === 'membrane' && p.temp, p.setup === 'mito' && [p.mass, p.bathT].join(), p.setup === 'wall' && p.cells, p.seed, p.fill, p.bath, p.fill === 'water' ? p.cOut : p.cIn, p.setup === 'wall' && p.salt, p.treat, p.op, p.nuc, p.stalk, p.age, p.org, p.koh, p.cexp, p.light, p.foil, p.destarch, p.colour, p.bicarb, p.sz, p.out, p.setup === 'size' && [p.lr, p.demand, p.shape].join()].join('|');
   function engSetup(S) {
     const r = S._rng, N = 560;
     S.bact = [];
@@ -430,13 +427,15 @@
   }
   const MAX_T = { membrane: 6 * 3600, wall: 3600, mito: 3600, chloro: 3600, size: 2 * 3600 };
   function step(S, dt) {
+    if (S._ask !== askKey(S.p)) { setup(S); return; }
+    S.ran = (S.ran || 0) + dt;      // the page holds the lab until the student has answered
     const p = S.p, lapse = p.lapse || 1;
     S.t += dt;
     if (p.setup === 'membrane') {
       const B = S.bag;
       if (B.t < MAX_T.membrane) { let left = Math.min(dt * lapse, 60); while (left > 1e-9) { const h = Math.min(2, left); bagStep(B, h, p.temp); left -= h; } }
       S.ts = B.t; record(S);
-      if (S.sim && CE()) CE().memStep(S.sim, memTargets(S), Math.min(dt, 0.05));
+      if (S.sim) memStep(S.sim, memTargets(S), Math.min(dt, 0.05));
     } else if (p.setup === 'wall') {
       const h = Math.min(dt * lapse, 30);
       if (S.ts < MAX_T.wall) S.ts += h;
@@ -454,7 +453,7 @@
       if (S.day < 120) { let left = dd; while (left > 1e-9) { const h = Math.min(0.1, left); acetStep(S.pieces, h, p.recut); left -= h; S.day += h; } }
       record(S);
     } else if (p.setup === 'mito') {
-      if (S.ts < MAX_T.mito) { const h = Math.min(MAX_T.mito - S.ts, dt * lapse); S.o2 += respRate(p.org, p.bathT) * p.mass * h / 3600; S.o2dry += respRate('dry', p.bathT) * DRY_G * h / 3600; S.ts += h; }
+      if (S.ts < MAX_T.mito && !full(S)) { const h = Math.min(MAX_T.mito - S.ts, dt * lapse, Math.max(0.2, (0.951 - respNow(S).v1) / Math.max(1e-6, respRate(p.org, p.bathT) * p.mass / 3600))); S.o2 += respRate(p.org, p.bathT) * p.mass * h / 3600; S.o2dry += respRate('dry', p.bathT) * DRY_G * h / 3600; S.ts += h; }
       record(S);
     } else if (p.setup === 'chloro') {
       if (p.cexp === 'bubbles') {
@@ -463,7 +462,7 @@
         record(S);
       } else if (p.cexp === 'engelmann') { const h = Math.min(dt, 0.1) * ENG.speed; S.ts += h; engStep(S, h); }
     } else if (p.setup === 'size') {
-      if (S.ts < MAX_T.size) S.ts = Math.min(MAX_T.size, S.ts + dt * lapse);
+      if (p.sz === 'cubes') S.ts = Math.min(1200, S.ts + dt * lapse);
     }
   }
   /* aerotactic bacteria: a biased random walk up the oxygen, as fast as they swim; at rest, their density
@@ -487,6 +486,90 @@
     return { bands: out, near };
   }
 
+  /* ---------- molecules at the pore: they jostle, and cross as often as the permeabilities say ---------- */
+  const MW = { half: 6, mem: 1.4, pore: 1.2, pores: [-3.7, 0.1, 3.8] };   // nm: half the window, half the wall, half a pore
+  const MOL = {
+    water: { r: 0.14, col: '#8FD4FA', v: 3.2 },
+    glucose: { r: 0.44, col: '#F4C44E', v: 1.4 },
+    sucrose: { r: 0.56, col: '#F49A48', v: 1.1 },
+    salt: { r: 0.21, col: '#C6A2FF', v: 2.2 },
+    iodine: { r: 0.3, col: '#B0561E', v: 1.8 },
+    starch: { r: 0.66, col: '#DCD2B2', v: 0.18 }
+  };
+  function memSim(seed) { return { parts: [], chains: [], t: 0, r: rng(seed || 7), crossed: {}, recent: [] }; }
+  const sideOf = p => p.x < 0 ? -1 : 1;
+  function spawn(sim, k, side, edge) {
+    const r = sim.r, m = MOL[k], x = edge ? side * (MW.half - 0.4 - r() * 0.8) : side * (MW.mem + m.r + 0.3 + r() * (MW.half - MW.mem - m.r - 0.6));
+    const p = { k, x, y: (r() - 0.5) * 2 * (MW.half - 0.5), vx: 0, vy: 0, a: r() * TAU, w: (r() - 0.5) * 2, fade: edge ? 0 : 1, leave: false, cross: null, n: k === 'salt' ? (r() < 0.5 ? 'Na' : 'Cl') : '' };
+    sim.parts.push(p); return p;
+  }
+  function chain(sim, x, y) {
+    const pts = [], r = sim.r; let a = r() * TAU;
+    for (let i = 0; i < 18; i++) { pts.push([x, y]); a += (r() - 0.5) * 0.9; x += Math.cos(a) * 1.1; y += Math.sin(a) * 1.1; }
+    sim.chains.push({ pts, ph: r() * TAU });
+  }
+  /* tgt: { counts: {k: [inside, outside]}, rates: {k: [into the bag, out of it] per s}, starch: n } */
+  function memStep(sim, tgt, dt) {
+    const r = sim.r; sim.t += dt;
+    const nCh = tgt.starch || 0;
+    while (sim.chains.length < nCh) chain(sim, -MW.half + 0.8 + r() * 2.5, (r() - 0.5) * 8);
+    while (sim.chains.length > nCh) sim.chains.pop();
+    sim.chains.forEach(ch => {
+      ch.pts.forEach(q => { q[0] += (r() - 0.5) * 1.5 * dt; q[1] += (r() - 0.5) * 1.5 * dt; });
+      for (let it = 0; it < 2; it++) for (let i = 1; i < ch.pts.length; i++) { const a = ch.pts[i - 1], b = ch.pts[i], dx = b[0] - a[0], dy = b[1] - a[1], d = Math.hypot(dx, dy) || 1, e = (d - 1.1) / d * 0.5; a[0] += dx * e; a[1] += dy * e; b[0] -= dx * e; b[1] -= dy * e; }
+      ch.pts.forEach(q => { q[0] = clamp(q[0], -MW.half * 1.6, -MW.mem - 0.9); q[1] = clamp(q[1], -MW.half * 1.5, MW.half * 1.5); });
+    });
+    Object.keys(tgt.rates || {}).forEach(k => {
+      const [rin, rout] = tgt.rates[k];
+      [[rin, 1, -1], [rout, -1, 1]].forEach(([rate, from, to]) => {
+        if (!(rate > 0)) return;
+        let n = rate * dt; while (n > 0) { if (r() < Math.min(1, n)) startCross(sim, k, from, to); n -= 1; }
+      });
+    });
+    Object.keys(tgt.counts || {}).forEach(k => {
+      [[-1, 0], [1, 1]].forEach(([side, idx]) => {
+        const want = Math.round(tgt.counts[k][idx]);
+        const here = sim.parts.filter(p => p.k === k && !p.leave && (p.cross ? p.cross.to === side : sideOf(p) === side));
+        if (here.length < want) for (let i = here.length; i < want; i++) spawn(sim, k, side, sim.t > 0.2);
+        else if (here.length > want) here.filter(p => !p.cross).sort((a, b) => Math.abs(b.x) - Math.abs(a.x)).slice(0, here.length - want).forEach(p => { p.leave = true; });
+      });
+    });
+    sim.parts.forEach(p => {
+      const m = MOL[p.k];
+      if (p.fade < 1 && !p.leave) p.fade = Math.min(1, p.fade + dt * 2.5);
+      if (p.leave) { p.fade -= dt * 1.6; p.x += sideOf(p) * dt * 1.5; }
+      if (p.cross) {
+        const c = p.cross; c.t += dt;
+        const u = clamp(c.t / c.dur, 0, 1), x0 = c.from * (MW.mem + m.r + 0.4), x1 = c.to * (MW.mem + m.r + 0.4);
+        if (u < 0.3) { const s = u / 0.3; p.x = c.sx + (x0 - c.sx) * s; p.y = c.sy + (c.y - c.sy) * s; }
+        else if (u < 0.8) { const s = (u - 0.3) / 0.5; p.x = x0 + (x1 - x0) * s; p.y = c.y + Math.sin(s * 9) * 0.12; }
+        else { const s = (u - 0.8) / 0.2; p.x = x1 + c.to * s * 1.2; }
+        if (u >= 1) p.cross = null;
+        return;
+      }
+      p.vx = p.vx * 0.86 + (r() - 0.5) * m.v * 0.9; p.vy = p.vy * 0.86 + (r() - 0.5) * m.v * 0.9;
+      p.x += p.vx * dt; p.y += p.vy * dt; p.a += p.w * dt;
+      const s = sideOf(p), lim = MW.mem + m.r;
+      if (s < 0 && p.x > -lim) { p.x = -lim; p.vx = -Math.abs(p.vx); }
+      if (s > 0 && p.x < lim) { p.x = lim; p.vx = Math.abs(p.vx); }
+      if (!p.leave && Math.abs(p.x) > MW.half - m.r) { p.x = s * (MW.half - m.r); p.vx = -p.vx; }
+      if (Math.abs(p.y) > MW.half - m.r) { p.y = Math.sign(p.y) * (MW.half - m.r); p.vy = -p.vy; }
+      if (s < 0 && p.k !== 'iodine') sim.chains.forEach(ch => ch.pts.forEach(q => { const dx = p.x - q[0], dy = p.y - q[1], d = Math.hypot(dx, dy); if (d < 0.7 + m.r && d > 1e-6) { p.x = q[0] + dx / d * (0.7 + m.r); p.y = q[1] + dy / d * (0.7 + m.r); } }));
+    });
+    sim.parts = sim.parts.filter(p => !(p.leave && p.fade <= 0));
+    sim.recent = sim.recent.filter(e => sim.t - e.t < 60);
+  }
+  function startCross(sim, k, from, to) {
+    const cand = sim.parts.filter(p => p.k === k && !p.cross && !p.leave && sideOf(p) === from);
+    if (!cand.length) return;
+    let best = null, bd = 1e9, py = 0;
+    cand.forEach(p => MW.pores.forEach(y => { const d = Math.hypot(Math.abs(p.x) - MW.mem, p.y - y); if (d < bd) { bd = d; best = p; py = y; } }));
+    if (!best || bd > 5) return;
+    const m = MOL[k];
+    best.cross = { from, to, y: py + (sim.r() - 0.5) * Math.max(0, (MW.pore - m.r) * 1.4), t: 0, dur: 0.5 + 2.2 * m.r / m.v * 3, sx: best.x, sy: best.y };
+    const c = sim.crossed[k] || (sim.crossed[k] = [0, 0]); c[to < 0 ? 0 : 1]++;
+    sim.recent.push({ k, to, t: sim.t });
+  }
   /* ---------- the membrane window: how many of each molecule on each side, how often they cross ---------- */
   const MCAP = { glucose: 9, sucrose: 8, salt: 12, iodine: 7 };
   function memTargets(S) {
@@ -504,384 +587,220 @@
   }
 
   /* ============================================================
-     THE STAGE
+     THE STAGE, in GL3 — the experiment on the left; on the right a window into what it is made of
      ============================================================ */
   const mono = (s, w) => (w || 500) + ' ' + s + 'px "IBM Plex Mono",monospace';
-  const sans = (s, w) => (w || 600) + ' ' + s + 'px "IBM Plex Sans","Source Sans 3",sans-serif';
-  const fmtN = v => Math.round(v).toLocaleString('en-US');
+  const fmtN = v => String(Math.round(v)).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
   const fmtT = s => s < 3600 ? (s / 60).toFixed(s < 600 ? 1 : 0) + ' min' : (s / 3600).toFixed(2) + ' h';
   const fmtUm = v => v >= 1000 ? (v / 1000).toFixed(v >= 10000 ? 0 : 2) + ' mm' : v >= 10 ? v.toFixed(0) + ' µm' : v >= 1 ? v.toFixed(1) + ' µm' : (v * 1000).toFixed(0) + ' nm';
-  /* what the right of the stage holds: one circle, two, or a panel */
-  function panelMode(p) {
-    if (p.setup === 'wall') return p.cells === 'both' ? 'two' : 'circle';
-    if (p.setup === 'nucleus') return 'rect';
-    if (p.setup === 'chloro' && p.cexp === 'leaf') return 'rect';
-    return 'circle';
-  }
-  function lay(g, mode) {
-    const W = g.w, H = g.h, HD = 58, FT = 26, narrow = W < 640;
-    if (narrow) {
-      // a phone: the card chips take a row under the header, the scale bar and the hint the foot
-      if (mode === 'two') { const R = Math.max(60, Math.min((W - 44) / 4, (H - HD - 44 - 78) / 2)); return { narrow, mode, R, c: [[W / 2 - R - 6, HD + 38 + R], [W / 2 + R + 6, HD + 38 + R]], W, H }; }
-      if (mode === 'rect') { const pw = W - 20, ph = Math.max(200, H - HD - 110); return { narrow, mode, x: 10, y: HD + 38, w: pw, h: ph, W, H }; }
-      const R = Math.max(70, Math.min((W - 34) / 2, (H - HD - 44 - 78) / 2)); return { narrow, mode, R, c: [[W / 2, HD + 38 + R]], W, H };
-    }
-    if (mode === 'two') { const R = Math.max(80, Math.min((H - HD - FT - 58) / 2, (W * 0.62 - 70) / 4)); return { narrow, mode, R, c: [[W - 3 * R - 48, HD + 18 + R], [W - R - 22, HD + 18 + R]], W, H, bw: W - 4 * R - 100 }; }
-    if (mode === 'rect') { const pw = Math.min(W * 0.52, 600), ph = H - HD - FT - 36; return { narrow, mode, x: W - pw - 16, y: HD + 12, w: pw, h: ph, W, H, bw: W - pw - 40 }; }
-    const R = Math.max(90, Math.min((H - HD - FT - 58) / 2, W * 0.28));
-    return { narrow, mode, R, c: [[W - R - 22, HD + 18 + R]], W, H, bw: W - 2 * R - 60 };
-  }
+  const g3 = () => window.A3_6B ? window.A3_6B.GL() : null, a3 = () => window.A3_6B, nrm = n => { const l = Math.hypot(...n); return n.map(x => x / l); };
 
-  /* ---------- the bench ---------- */
-  function drawBench(S, g, Ly) {
-    const p = S.p, ctx = g.ctx, cam = S.cam, C = CE(), M = MI(), bw = Ly.bw;
-    if (!cam || !C || bw < 160) return;
-    cam.setViewport(bw, g.h); cam.update();
-    ctx.save(); ctx.beginPath(); ctx.rect(0, 0, bw + 20, g.h); ctx.clip();
-    const F = R3.Frame(ctx, cam, { floorZ: 0, ambient: 0.3 });
-    MEAS.bench(F, -0.95, 0.6, -0.36, 0.38, { cabinet: '#A9B2BC' });
-    MEAS.tileWall(F, -0.95, 0.6, 0.38, 0, 0.75);
-    const lab = [];
-    if (p.setup === 'membrane') benchMembrane(S, F, C, lab);
-    else if (p.setup === 'wall') benchWall(S, F, C, M, lab);
-    else if (p.setup === 'nucleus') benchNucleus(S, F, C, lab);
-    else if (p.setup === 'mito') benchMito(S, F, C, lab);
-    else if (p.setup === 'chloro') benchChloro(S, F, C, M, lab);
-    else if (p.setup === 'size') benchSize(S, F, C, lab);
-    F.render();
-    if (g.labels && bw > 260) lab.forEach(([at, text, dx, dy]) => {
-      const q = cam.project(at); if (!q.ok || q.y + dy < 70 || q.y + dy > g.h - 30 || q.x < 0 || q.x > bw) return;      /* never under the header or the hint */
-      ctx.save(); ctx.font = mono(10, 600);
-      // the name goes on whichever side of its leader has room, and is shortened only if neither has
-      const tw = ctx.measureText(text).width, ex = q.x + dx; let left = dx < 0;
-      if (left && ex - 3 - tw < 6) left = false; else if (!left && ex + 3 + tw > bw - 6) left = true;
-      const room = left ? ex - 9 : bw - 6 - ex - 3, t = kit().fitText(ctx, text, Math.max(40, room));
-      ctx.strokeStyle = 'rgba(210,222,240,.55)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(q.x, q.y); ctx.lineTo(ex, q.y + dy); ctx.stroke();
-      ctx.textAlign = left ? 'right' : 'left'; ctx.textBaseline = 'middle'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(5,8,15,.85)';
-      ctx.strokeText(t, ex + (left ? -3 : 3), q.y + dy); ctx.fillStyle = '#DCE6F6'; ctx.fillText(t, ex + (left ? -3 : 3), q.y + dy); ctx.restore();
-    });
-    ctx.restore();
-  }
-  function bathTint(p, B) {
-    if (p.bath === 'iodine') return RXmix('#E4EEF2', '#C07A22', clamp(cOut(B, 'iodine') / 0.001, 0, 1) * 0.85);
-    if (p.bath === 'sucrose') return '#DDEBF0';
-    return '#CFE6F2';
-  }
-  function bagTint(p, B) {
-    if (p.fill === 'starch') return RXmix('#ECEAE0', '#1C2046', boundOf(B));
-    return p.fill === 'water' ? '#BCD2DA' : '#B4CAD2';            // clear solutions: the tubing's own grey-blue cellophane shows
-  }
-  function benchMembrane(S, F, C, lab) {
-    const p = S.p, B = S.bag, H = 0.13, lv = 0.108;
-    MEAS.beaker(F, [0, 0, 0], 0.034, H, lv, { tint: bathTint(p, B) });
-    C.glassRod(F, [-0.058, 0, H + 0.005], [0.058, 0, H + 0.005]);
-    const r = Math.sqrt(B.V * 1e-6 / (Math.PI * TUBE.len / 100)), slack = clamp(1 - (B.V / B.Vmax - 0.6) / 0.37, 0, 1);
-    C.viskingBag(F, [0, 0, H + 0.005], { len: 0.082, r, fill: bagTint(p, B), slack, liquid: { z: lv, tint: bathTint(p, B), alpha: 0.26 } });
-    lab.push([[0, -0.006, 0.05], 'Visking tubing bag, ' + B.V.toFixed(1) + ' mL', -70, 60], [[0.034, 0, 0.12], '200 mL ' + (p.bath === 'iodine' ? 'iodine solution' : p.bath === 'sucrose' ? 'sucrose ' + p.cOut.toFixed(2) + ' M' : 'water'), 40, -26]);
-    // the test that shows what came out
-    if (p.fill === 'starch') { const b = benedict(glucosePct(cOut(B, 'glucose'))); C.testTube(F, [0.11, -0.04, 0], { level: 0.45, liquid: b[2], label: 'Benedict’s', size: 9.5 }); C.smallBottle(F, [0.12, 0.07, 0], 'Iodine', { glass: '#5A3A1A' }); lab.push([[0.11, -0.04, 0.04], 'the beaker water, boiled with Benedict’s', 36, 20]); }
-    else if (p.fill === 'salt') { const cl = clamp(cOut(B, 'salt') / 0.02, 0, 1); C.testTube(F, [0.11, -0.04, 0], { level: 0.45, liquid: '#F2F2EE', cloud: cl, label: 'silver nitrate', size: 9.5 }); lab.push([[0.11, -0.04, 0.04], cl > 0.1 ? 'white cloud: salt has come out' : 'clear: no salt out yet', 36, 20]); }
-    // a balance, and the bag's mass as last weighed
-    R3.box(F, [-0.1, 0.05, 0.012], [0.09, 0.08, 0.024], '#DDE2E8', { ambient: 0.5 });
-    R3.cylinder(F, [-0.1, 0.05, 0.024], [-0.1, 0.05, 0.028], 0.032, '#B8C0CA', { segments: 24, shadow: false });
-    F.push([-0.1, 0.012, 0.012], () => { const q = F.cam.project([-0.1, 0.009, 0.012]); if (!q.ok) return; const ctx = F.ctx; ctx.save(); ctx.fillStyle = '#10202A'; ctx.fillRect(q.x - 30, q.y - 8, 60, 16); ctx.fillStyle = '#7CF0C0'; ctx.font = mono(11, 700); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(bagMass(B).toFixed(2) + ' g', q.x, q.y); ctx.restore(); }, -0.05);
-    lab.push([[-0.1, 0.009, 0.012], 'weighed as it goes', -20, 44]);
-  }
-  const TUBES = [0, 0.3, 0.45, 0.6, 0.9, 3];
-  function benchWall(S, F, C, M, lab) {
+  /* ---------- the student predicts first: a question for every set-up, its answers, and which the model gives ---------- */
+  /* the flow of every experiment: a question; the apparatus waits at time zero until the student answers; it runs;
+     and the answer is judged only when the evidence is in (A3.ask keeps the question as it was asked; the page asks it) */
+  const Q = S => a3() && S._lastS === S.p.setup ? a3().ask.get(S, question, evidence) : null;
+  function evidence(S, A) {
     const p = S.p;
-    M.compound(F, [0.13, 0.07, 0], { obj: p.obj === 10 ? 10 : 40, iris: 0.6, lamp: 0.7, focus: 0, stage: [0, 0], slide: { tint: p.cells === 'blood' ? '#D07888' : '#B0487A', r: 0.005 }, oil: false });
-    const near = TUBES.reduce((u, v) => Math.abs(v - p.salt) < Math.abs(u - p.salt) ? v : u, TUBES[0]);
-    C.tubeRack(F, [-0.07, -0.02, 0], TUBES.map(s => ({ liquid: '#B81E2E', cloud: 1 - fracLysed(s), label: s === near ? s + ' %' : null, sel: true, level: 0.55, size: 10 })), { pitch: 0.03 });
-    C.tile(F, [-0.1, -0.16, 0], 0.12, 0.08);
-    C.redOnion(F, [-0.11, -0.16, 0.005], 0.026);
-    M.dropper(F, [0.2, -0.1, 0], 'Salt ' + p.salt.toFixed(2) + ' %', '#E8F0F4');
-    lab.push([[-0.07, -0.045, 0.03], 'blood in 0 · 0.3 · 0.45 · 0.6 · 0.9 · 3 % salt: cloudy = whole, clear = burst', -10, 70], [[-0.11, -0.16, 0.04], 'red onion', -30, 20]);
+    if (p.setup === 'membrane') return p.fill === 'starch' && p.bath === 'iodine' ? S.ts >= 600 && boundOf(S.bag) > 0.3 : S.ts >= 1800;
+    if (p.setup === 'wall') return S.ts >= 120;
+    if (p.setup === 'nucleus') return S.day >= 100;
+    if (p.setup === 'mito') return S.ts >= 1200 || full(S);
+    if (p.setup === 'chloro') return p.cexp === 'bubbles' ? S._free ? S.ran > 1.2 : Math.abs(p.dist - A.to) <= 1.5 && S.ran > 1.2 : p.cexp === 'engelmann' ? S.ran > 5 : S.ran > 2.4;
+    return p.sz === 'cubes' ? p.cut && S.ts >= 1200 : S.ran > 2.4;
   }
-  function benchNucleus(S, F, C, lab) {
-    const pcs = S.pieces || [], n = pcs.length;
-    C.tank(F, [0, 0, 0], 0.17, 0.08, 0.075, { sand: '#B8A882', water: '#7FB8C4' });
-    pcs.forEach((pc, i) => {
-      const x = n > 1 ? -0.055 + i * 0.055 : 0, base = [x, 0.005, 0.006];
-      if (pc.kind === 'cap') { if (pc.alive) C.acetabularia(F, [x, 0.01, 0.006], { stalk: 0.003, cap: { f: pc.cap.f, grow: 1 }, dead: pc.age > 6 }); return; }
-      C.acetabularia(F, base, { stalk: Math.max(0.003, pc.L / 100), cap: pc.cap, nucleus: pc.nuclei.length > 0, nucleusCol: pc.nuclei.length ? CE().SP_COL[pc.nuclei[0]] : null, graft: pc.graft != null ? pc.graft / 100 : null, hairs: !pc.cap && pc.alive, cut: pc.cut, dead: !pc.alive });
-    });
-    C.tile(F, [0.14, -0.08, 0], 0.09, 0.07); C.scalpel(F, [0.11, -0.09, 0.006], 0.3);
-    lab.push([[0.0, -0.04, 0.07], 'Acetabularia in seawater, 4–5 cm tall: one cell each', -30, -30]);
-  }
-  function benchMito(S, F, C, lab) {
-    const p = S.p, Rn = respNow(S), v1 = Rn.v1, v2 = Rn.v2, v3 = Rn.d;
-    const wrap = v => (v % 0.95);
-    C.respirometer(F, [0, 0, 0], { T: p.bathT, vials: [{ kind: p.org, read: wrap(v1), label: RESP.org[p.org].name + ', ' + p.mass + ' g', koh: p.koh, sel: true }, { kind: 'dry', read: wrap(v2), label: 'dry peas + beads', koh: p.koh, mixBeads: true }, { kind: 'beads', read: wrap(v3), label: 'glass beads', koh: p.koh }] });
-    lab.push([[0.16, -0.07, 0.02], '1 mL pipettes: the dye moves in as oxygen is used', 20, 30], [[-0.17, 0.07, 0.02], p.koh ? 'KOH on cotton wool takes up CO₂' : 'no KOH: CO₂ stays in the air', -20, -40]);
-  }
-  function benchChloro(S, F, C, M, lab) {
+  const FATE = { wall: 0, memb: 1, nuc: 2, mito: 3, chl: 4 }, PART = { none: 'nothing', wall: 'the cell wall', memb: 'the membrane', nuc: 'the nucleus', mito: 'the mitochondria', chl: 'the chloroplasts' };
+  function question(S) {
     const p = S.p;
-    if (p.cexp === 'bubbles') {
-      const rate = bubbles(p.dist, p.bicarb, waterAt(p, S.ts), p.colour);
-      C.elodeaRig(F, [0, 0, 0], { d: p.dist / 100, rate, t: S.t * (p.lapse > 1 ? Math.min(p.lapse, 10) : 1), col: LAMP[p.colour], shield: p.shield, power: 1 });
-      lab.push([[0, 0, 0.13], 'Elodea, cut end up, in ' + (p.bicarb > 0 ? p.bicarb.toFixed(1) + ' % bicarbonate' : 'tap water'), 40, -30], [[-p.dist / 100, 0, 0.09], (p.colour === 'white' ? 'lamp' : p.colour + ' LED') + ' at ' + p.dist + ' cm', -20, -40]);
-      if (p.shield) lab.push([[-0.075, 0, 0.07], 'heat shield: a beaker of water', -30, 30]);
-    } else if (p.cexp === 'engelmann') {
-      M.compound(F, [0.02, 0.03, 0], { obj: 10, iris: 0.5, lamp: 0.9, focus: 0, stage: [0, 0], slide: { tint: '#78B060', r: 0.005 } });
-      // Engelmann's prism under the stage, splitting the lamp's light into a spectrum
-      MEAS.extrude(F, [[-0.012, -0.008], [0.012, -0.008], [0, 0.013]], { at: [0.02, -0.02, 0.05], u: [1, 0, 0], v: [0, 0, 1], n: [0, 1, 0] }, 0.02, '#BFE6F2', { alpha: 0.6, ambient: 0.7 });
-      lab.push([[0.02, -0.02, 0.06], p.light === 'spectrum' ? 'a prism spreads the light into a spectrum' : p.light === 'spot' ? 'a tiny spot of light' : p.light === 'green' ? 'green light only' : 'white light', -40, 30]);
-    } else {
-      plant(F, [-0.12, 0.06, 0], p);
-      MEAS.beaker(F, [0.08, 0.06, 0], 0.045, 0.1, 0.07, { tint: '#DDE8EC' });
-      MEAS.beaker(F, [0.08, 0.06, 0.004], 0.018, 0.09, 0.05, { tint: p.stage === 'ethanol' || p.stage === 'iodine' ? '#9AC060' : '#E8ECE0' });
-      C.tile(F, [0.1, -0.12, 0], 0.13, 0.1);
-      const cv = leafCanvas(p); if (cv) R3.texPlane(F, [0.1, -0.12, 0.0062], [0.03, 0, 0], [0, 0.04, 0], cv, { grid: 3 });
-      C.smallBottle(F, [0.19, -0.02, 0], 'Iodine');
-      lab.push([[-0.12, 0.06, 0.2], p.destarch ? 'two days in the dark first' : 'straight from the windowsill', -30, -26], [[0.08, 0.06, 0.1], 'ethanol in a hot-water bath', 30, -30], [[0.1, -0.12, 0.01], 'the leaf, tested', 30, 26]);
-    }
-  }
-  /* a potted variegated plant, one leaf with a strip of foil across it */
-  let leafCv = null, leafKey = '';
-  function leafCanvas(p, stage) {
-    const C = CE(); if (!C || typeof document === 'undefined') return null;
-    const st = stage || p.stage, key = [st, p.foil, p.destarch, p.hours].join('|');
-    if (!stage && leafCv && leafKey === key) return leafCv;
-    const c = document.createElement('canvas'); c.width = 180; c.height = 240; const x = c.getContext('2d');
-    C.leafDraw(x, 90, 110, 90, { foil: p.foil, blue: leafBlue(p) }, st);
-    if (!stage) { leafCv = c; leafKey = key; }
-    return c;
-  }
-  let plantLeaf = null;
-  function plant(F, at, p) {
-    const C = CE();
-    R3.cylinder(F, at, [at[0], at[1], at[2] + 0.07], 0.05, '#B4583A', { segments: 24, ambient: 0.45 });
-    R3.cylinder(F, [at[0], at[1], at[2] + 0.07], [at[0], at[1], at[2] + 0.074], 0.046, '#4A3424', { segments: 24, shadow: false });
-    if (!plantLeaf && typeof document !== 'undefined') { const c = document.createElement('canvas'); c.width = 120; c.height = 160; C.leafDraw(c.getContext('2d'), 60, 74, 60, { foil: false }, 'fresh'); plantLeaf = c; }
-    const foilLeaf = leafCanvasFresh(p);
-    for (let k = 0; k < 7; k++) {
-      const a = k / 7 * TAU + 0.3, h = 0.12 + (k % 3) * 0.03, top = [at[0] + Math.cos(a) * 0.04, at[1] + Math.sin(a) * 0.04, at[2] + h];
-      R3.cylinder(F, [at[0], at[1], at[2] + 0.07], top, 0.0022, '#5A8A3A', { segments: 6, shadow: false });
-      const img = k === 2 && p.foil ? foilLeaf : plantLeaf;
-      if (img) R3.texPlane(F, [top[0] + Math.cos(a) * 0.03, top[1] + Math.sin(a) * 0.03, top[2] + 0.012], [Math.cos(a + Math.PI / 2) * 0.022, Math.sin(a + Math.PI / 2) * 0.022, 0], [Math.cos(a) * 0.028, Math.sin(a) * 0.028, 0.018], img, { grid: 2 });
-    }
-  }
-  let freshFoil = null;
-  function leafCanvasFresh(p) { if (!freshFoil && typeof document !== 'undefined' && CE()) { const c = document.createElement('canvas'); c.width = 120; c.height = 160; CE().leafDraw(c.getContext('2d'), 60, 74, 60, { foil: true }, 'fresh'); freshFoil = c; } return freshFoil; }
-  function benchSize(S, F, C, lab) {
-    const p = S.p, x = front(S.ts, 20) / 1000;
-    if (!p.cut) {
-      C.dish(F, [0, 0, 0], 0.2, 0.1, { liquid: '#EEF2F6' });
-      CUBES.forEach((mm, i) => C.agarCube(F, [-0.07 + i * 0.045, 0, 0.001], mm / 1000, x, {}));
-      lab.push([[0, -0.05, 0.012], 'agar with indicator, in dilute alkali', -40, 30]);
-    } else {
-      C.tile(F, [0, 0, 0], 0.22, 0.11);
-      CUBES.forEach((mm, i) => C.agarCube(F, [-0.075 + i * 0.048, 0, 0.005], mm / 1000, x, { cut: true }));
-      C.scalpel(F, [0.05, -0.07, 0.006], 2.9);
-      lab.push([[0, -0.055, 0.012], 'cut open: pink where the alkali has reached', -40, 30]);
-    }
-    BENCH.rule(F, [-0.11, 0.08, 0.0005], [1, 0, 0], 0.22, { up: [0, 0, 1] });
-    CUBES.forEach((mm, i) => lab.push([[(p.cut ? -0.075 + i * 0.048 : -0.07 + i * 0.045), 0, mm / 1000 + 0.004], mm + ' mm', 0, -16]));
-  }
-  const leafBlue = p => ({ lit: iodineBlue(leafStarch({ green: true, lit: true, hours: p.hours, destarch: p.destarch })), foil: iodineBlue(leafStarch({ green: true, lit: false, hours: p.hours, destarch: p.destarch })) });
-
-  /* ---------- the panels on the right ---------- */
-  function drawPanel(S, g, Ly) {
-    const p = S.p, ctx = g.ctx, C = CE(), M = MI();
-    if (!C) return;
     if (p.setup === 'membrane') {
-      const [cx, cy] = Ly.c[0];
-      if (!S.sim) { S.sim = C.memSim(p.seed * 13 + 1); for (let i = 0; i < 30; i++) C.memStep(S.sim, memTargets(S), 0.05); }
-      C.memDraw(ctx, cx, cy, Ly.R, S.sim, { inTint: RXmix('#18223A', bagTint(p, S.bag), 0.3), outTint: RXmix('#18223A', bathTint(p, S.bag), 0.4), bound: p.fill === 'starch' ? boundOf(S.bag) : 0, labels: g.labels });
-      rim(ctx, Ly, 0, 'the bag’s wall, 12 nm across', 'to size · slowed 10⁹ times');
-    } else if (p.setup === 'wall') wallViews(S, g, Ly);
-    else if (p.setup === 'nucleus') {
-      C.acetabView(ctx, Ly.x, Ly.y, Ly.w, Ly.h, S.pieces.map(pc => Object.assign({}, pc)), { t: S.t });
-      ctx.save(); ctx.font = mono(10.5, 700); ctx.fillStyle = '#EAF1FF'; ctx.textAlign = 'right'; ctx.textBaseline = 'top'; ctx.fillText('day ' + S.day.toFixed(0), Ly.x + Ly.w - 12, Ly.y + 10); ctx.restore();
-    } else if (p.setup === 'mito') {
-      const [cx, cy] = Ly.c[0], T = TISSUE[p.tissue] || TISSUE.pea;
-      const r = C.tem(ctx, cx, cy, Ly.R, p.tissue, p.seed);
-      rim(ctx, Ly, 0, T.short + ' · electron microscope', 'mitochondria ' + Math.round(T.mito * 100) + ' % of the cell');
-      if (g.labels && Ly.R > 120) temLabels(S, g, Ly, r);
-    } else if (p.setup === 'chloro') {
-      if (p.cexp === 'leaf') { C.leafPanel(ctx, Ly.x, Ly.y, Ly.w, Ly.h, { stage: p.stage, foil: p.foil, blue: leafBlue(p) }); return; }
-      if (!M) return;
-      const [cx, cy] = Ly.c[0];
-      if (!S._slides) S._slides = {};
-      if (p.cexp === 'bubbles') {
-        const sl = S._slides.elodea || (S._slides.elodea = M.slide('elodea', p.seed));
-        const O = scope(40);
-        M.view(ctx, cx, cy, Ly.R, { slide: sl, dyn: [], at: [0, 0], fov: O.field, invert: true, focus: 0, sigma: O.sigma, lamp: '#FFF6E6', bright: 1, haze: 0, pc: 0.4, t: S.t, mount: '#FFFFFF', optKey: 'el' });
-        rim(ctx, Ly, 0, 'an Elodea leaf at 400×', 'the chloroplasts, where the oxygen comes from');
-      } else {
-        const sl = engSlide(S), O = { field: ENG.span, sigma: dz => Math.sqrt(0.6 * 0.6 + Math.pow(dz * 0.12, 2)) };
-        const mask = p.light === 'spot' ? { kind: 'lightMask', x: 0, y: 0, mode: 'spot', sx: p.spot, sy: 0, sr: SPI.spotR, z: 0, h: 1e4 } : { kind: 'lightMask', x: 0, y: 0, mode: p.light === 'spectrum' ? 'spectrum' : p.light === 'green' ? 'green' : 'white', nmAt, colAt: specCol, z: 0, h: 1e4 };
-        const dyn = [{ kind: 'aeroBact', x: 0, y: 0, b: S.bact || [], z: 0, h: 10 }];
-        if (p.light !== 'white') dyn.push(mask);
-        M.view(ctx, cx, cy, Ly.R, { slide: sl, dyn, at: [p.light === 'spot' ? p.spot * 0.6 : 0, 0], fov: p.light === 'spot' ? 300 : O.field, invert: false, focus: 0, sigma: O.sigma, lamp: '#FFFFFF', bright: 1, haze: 0, pc: 0.5, t: S.t, mount: '#FFFFFF', optKey: 'eng' + p.light });
-        rim(ctx, Ly, 0, p.light === 'spot' ? 'Spirogyra, a spot of light' : 'Cladophora in ' + (p.light === 'spectrum' ? 'a spectrum' : p.light + ' light'), (p.light === 'spot' ? '300 µm across' : '0.9 mm across') + ' · 4× real time');
-        if (p.light === 'spectrum' && g.labels) specLabels(ctx, Ly);
-      }
-    } else if (p.setup === 'size') {
-      const [cx, cy] = Ly.c[0], c = cellOf(p), sh = c.sh, q = c.D.q;
-      const span = p.shape === 'sphere' ? sh.a * 2.4 : p.shape === 'flat' ? sh.len * 1.18 : sh.a * 14;
-      C.o2Cell(ctx, cx, cy, Ly.R, { shape: p.shape, R: sh.a, a: sh.a, len: sh.len, span, c: u => o2At(p.shape, sh.a, q, u), core: c.core / sh.a, label: c.core > 0 ? 'its middle starves' : 'oxygen reaches the middle' });
-      rim(ctx, Ly, 0, (p.shape === 'sphere' ? 'a round cell' : p.shape === 'flat' ? 'a flat cell, edge on' : 'a thread-like cell') + ', ' + fmtUm(2 * c.R) + ' across as a ball', 'oxygen: pale where there is plenty, dark where none');
+      if (p.fill === 'starch' && p.bath === 'iodine') return { q: 'Starch and glucose are in the bag, iodine is outside. What gets through?', o: ['only small ones', 'all three', 'nothing'], a: 0 };
+      const m = massPct(bagRun(p, 30)); return { q: 'What will the bag’s mass do in half an hour?', o: ['go up', 'go down', 'hardly change'], a: Math.abs(m) < 1.5 ? 2 : m > 0 ? 0 : 1 };
     }
-  }
-  function rim(ctx, Ly, i, left, right) {
-    const [cx, cy] = Ly.c[i], R = Ly.R;
-    ctx.save(); ctx.font = mono(Ly.narrow ? 9.5 : 10.5, 600); ctx.textBaseline = 'middle';
-    ctx.textAlign = 'left'; ctx.fillStyle = '#EAF1FF'; ctx.fillText(kit().fitText(ctx, left, R * (right ? 1.2 : 2)), cx - R, cy - R - 8);
-    if (right && !Ly.narrow) { ctx.textAlign = 'right'; ctx.fillStyle = '#8FA3C0'; ctx.fillText(kit().fitText(ctx, right, R * 0.8), cx + R, cy - R - 8); }
-    ctx.restore();
-  }
-  function specLabels(ctx, Ly) {
-    const [cx, cy] = Ly.c[0], R = Ly.R;
-    ctx.save(); ctx.font = mono(9.5, 700); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    [[450, 'blue'], [530, 'green'], [590, 'yellow'], [670, 'red']].forEach(([nm, t]) => { const x = cx + ((nm - ENG.nm0) / (ENG.nm1 - ENG.nm0) * (ENG.x1 - ENG.x0) + ENG.x0) / ENG.span * 2 * R; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(5,8,15,.8)'; ctx.strokeText(t + ' ' + nm, x, cy + R * 0.72); ctx.fillStyle = '#FFFFFF'; ctx.fillText(t + ' ' + nm, x, cy + R * 0.72); });
-    ctx.restore();
-  }
-  /* the Engelmann slides: Cladophora for the spectrum, Spirogyra for the spot */
-  function engSlide(S) {
-    const p = S.p, M = MI(), key = p.light === 'spot' ? 'spi' : 'cla';
-    if (S._slides[key]) return S._slides[key];
-    const r = rng(p.seed * 7 + (key === 'spi' ? 3 : 1)), cells = [];
-    let item;
-    if (key === 'cla') {
-      for (let i = -6; i < 6; i++) { const x0 = i * 150, net = [], pyr = []; for (let q = 0; q < 70; q++) net.push([x0 + 5 + r() * 140, -19 + r() * 38, 2.5 + r() * 3, 1.6 + r() * 2, r() * 3]); for (let q = 0; q < 9; q++) pyr.push([x0 + 8 + r() * 134, -14 + r() * 28]); cells.push({ x0, x1: x0 + 150, net, pyr }); }
-      item = { kind: 'cladophora', x: 0, y: 0, r: 2000, w: 44, cells, z: 0, h: 44 };
-    } else {
-      for (let i = -5; i < 5; i++) { const x0 = i * SPI.L, pyr = []; for (let q = 0; q < 12; q++) { const u = (q + 0.5) / 12, th = u * SPI.turns * TAU; if (Math.cos(th) > 0) pyr.push([x0 + 3 + u * (SPI.L - 6), Math.sin(th) * (SPI.W / 2 - 3.5)]); } cells.push({ x0, x1: x0 + SPI.L, turns: SPI.turns, ph: 0, pyr }); }
-      item = { kind: 'spirogyra', x: 0, y: 0, r: 2000, w: SPI.W, cells, z: 0, h: 36 };
+    if (p.setup === 'wall' && p.cells === 'onion') { const po = piOut(p.salt), no = p.treat === 'noWall', v = p.treat === 'boiled' ? 1 : no ? freeProto(ONION.pi, po) : walled(ONION.pi, po).v, v0 = no ? 1.2 : 1.02; return { q: (p.treat === 'boiled' ? 'This onion skin was boiled first. ' : no ? 'The wall is digested away. ' : '') + 'What will the onion cells do in ' + p.salt.toFixed(2) + ' % salt?', o: ['swell and burst', 'shrink', 'hardly change'], a: no && fracBurstProto(p.salt) > 0.5 ? 0 : v < v0 * 0.95 ? 1 : 2 }; }
+    if (p.setup === 'wall' && p.cells === 'blood') { const v = rbcV(p.salt) / 90; return { q: 'What will the red blood cells do in ' + p.salt.toFixed(2) + ' % salt?', o: ['swell and burst', 'shrink', 'hardly change'], a: fracLysed(p.salt) > 0.5 ? 0 : v < 0.93 ? 1 : 2 }; }
+    if (p.setup === 'wall') { const rb = fracLysed(p.salt) > 0.05, on = p.treat === 'noWall' && fracBurstProto(p.salt) > 0.05; return { q: 'Which cells will start to burst in ' + p.salt.toFixed(2) + ' % salt?', o: ['red cells', 'onion', 'both', 'neither'], a: rb && on ? 2 : rb ? 0 : on ? 1 : 3 }; }
+    if (p.setup === 'nucleus') { if (p.op === 'pieces') return { q: 'Cap, stalk and base are cut apart. Which piece can keep growing caps?', o: ['the cap', 'the stalk', 'the base', 'all three'], a: 2 }; const c = aheadOf(S).map(q => q.caps[q.caps.length - 1]).filter(Boolean).sort((a, b) => b.day - a.day)[0]; return { q: { decap: 'The cap is cut off. What will grow by day 100?', pieces: 'Cap, stalk and base are apart. What cap is growing by day 100?', graft: 'One kind’s stalk, the other’s nucleus. Whose cap is growing by day 100?', two: 'One stalk, a nucleus of each kind. What cap grows by day 100?' }[p.op], o: ['smooth cap', 'notched cap', 'in between', 'no cap'], a: !c ? 3 : c.f < 0.25 ? 0 : c.f > 0.75 ? 1 : 2 }; }
+    if (p.setup === 'mito') return { q: 'Which pink drop will move the most in 20 minutes?', o: ['the ' + RESP.org[p.org].name.split(' ').pop(), 'dry peas', 'none of them'], a: respRate(p.org, p.bathT) * (p.koh ? 1 : 1 - RESP.org[p.org].rq) < 1e-6 ? 2 : 0 };
+    if (p.setup === 'chloro') {
+      if (p.cexp === 'bubbles') { const T = p.waterT, far = p.dist <= 34, to = far ? p.dist * 2 : Math.round(p.dist / 2), a = bubbles(p.dist, p.bicarb, T, p.colour), b = bubbles(to, p.bicarb, T, p.colour), k = far ? (a > 0.05 ? b / a : 1) : (a + 0.05) / (b + 0.05); return { to, from: p.dist, n0: a, col: p.colour, far, q: (far ? 'Move the lamp twice as far away, to ' : 'Bring the lamp twice as close, to ') + to + ' cm. What happens to the bubbles?', o: far ? ['stay the same', 'about half', 'a third or less'] : ['stay the same', 'about double', 'three times or more'], a: k > 0.8 ? 0 : k > 0.36 ? 1 : 2 }; }
+      if (p.cexp === 'engelmann') return p.light === 'spectrum' ? { q: 'These bacteria swim to oxygen. In which light will they crowd?', o: ['red and blue', 'green', 'all alike'], a: 0 } : p.light === 'spot' ? { q: 'One spot of light on a green cell. Where will the bacteria gather?', o: ['anywhere lit', 'only on green'], a: 1 } : p.light === 'green' ? { q: 'Only green light now. Will many bacteria come to the cell?', o: ['many', 'only a few'], a: 1 } : { q: 'White light on the whole green cell. Where will the bacteria gather?', o: ['at one end', 'all along it', 'nowhere near it'], a: 1 };
+      const B = leafBlue(p), lit = B.lit > 0.45, cov = (p.foil ? B.foil : B.lit) > 0.45; return { q: 'Iodine turns starch blue-black. Which part of this leaf will turn?', o: ['green and lit', 'all the green', 'whole leaf', 'none'], a: lit ? (p.foil && !cov ? 0 : 1) : 3 };
     }
-    const items = [item];
-    S._slides[key] = { kind: key, items, query: () => items, version: 1, mount: '#FFFFFF' };
-    return S._slides[key];
+    if (p.sz === 'cubes') return { q: 'Agar cubes soak in pink dye for 20 minutes. Which will be pink right to the middle?', o: ['all four', 'only the 5 mm', 'none'], a: 1 };
+    if (p.sz === 'whole') return p.out === 'none' ? { q: 'Every part is in place. Will this cell run short of anything?', o: ['no, nothing', 'energy', 'food'], a: 0 } : { q: 'Take ' + PART[p.out] + ' out of this plant cell. What goes wrong first?', o: ['it bursts', 'its insides leak', 'no instructions', 'no energy', 'no food made'], a: FATE[p.out] };
+    return { q: 'Does oxygen reach the middle of this cell?', o: ['yes, all of it', 'no, it starves'], a: cellOf(p).core > 0 ? 1 : 0 };
   }
-  /* the two microscopes' views: red onion (or its protoplasts) and blood, in the same salt */
-  function wallViews(S, g, Ly) {
-    const p = S.p, M = MI(), ctx = g.ctx; if (!M) return;
-    const which = p.cells === 'both' ? ['onion', 'blood'] : [p.cells];
-    which.forEach((w, i) => {
-      const [cx, cy] = Ly.c[i];
-      const cellsItem = w === 'onion' ? (p.treat === 'noWall' ? { kind: 'redOnion', x: 0, y: 0, r: 3000, cells: S.proto.map(c => ({ free: true, x: c.x, y: c.y, r: c.r, sap: c.sap, vol: c.vol, burst: c.burst, a: c.a, tone: c.tone })), z: 0, h: 60 }
-        : { kind: 'redOnion', x: 0, y: 0, r: 3000, cells: S.onion.map(c => ({ v: c.v, cx: c.cx, cy: c.cy, w: c.w, h: c.h, vol: c.vol, sap: c.sap, off: c.off, tone: c.tone, coag: p.treat === 'boiled' ? c.coagList : null })), z: 0, h: 40 })
-        : { kind: 'rbcWet', x: 0, y: 0, r: 3000, cells: S.rbc, z: 0, h: 6 };
-      const O = scope(w === 'blood' ? 100 : p.obj), fov = O.field;
-      const mount = w === 'onion' && p.treat === 'boiled' ? '#F6E4EE' : '#FFFFFF';
-      M.view(ctx, cx, cy, Ly.R, { slide: null, dyn: [cellsItem], at: [0, 0], fov, invert: true, focus: 0, sigma: O.sigma, lamp: '#FFF6E6', bright: 1, haze: 0, pc: O.pc, t: S.t, mount, optKey: w });
-      rim(ctx, Ly, i, (w === 'onion' ? (p.treat === 'noWall' ? 'onion protoplasts, walls digested' : p.treat === 'boiled' ? 'red onion, boiled first' : 'red onion skin') : 'red blood cells, oil immersion') + ' · ' + O.M + '×', which.length > 1 ? '' : 'in ' + p.salt.toFixed(2) + ' % salt');
-    });
-  }
-  function temLabels(S, g, Ly, r) {
-    const p = S.p, ctx = g.ctx, [cx, cy] = Ly.c[0], R = Ly.R;
-    const T = CE().TISSUE_ART[p.tissue] || {};
-    const tags = [];
-    if (T.fib) tags.push(['myofibrils: the parts that pull', -0.2, -0.46], ['mitochondria between them', 0.1, 0.1]);
-    else if (T.lipid) tags.push(['a single drop of fat', 0.1, 0.05], ['mitochondrion', -0.82, -0.76]);
-    else if (T.rbc) tags.push(['haemoglobin, and nothing else', -0.1, 0]);
-    else { if (T.wall) tags.push(['cell wall', -0.9, -0.2]); if (T.nucleus) tags.push(['nucleus', T.wall ? 0.24 : 0.44, T.wall ? 0.12 : 0.36]); if (T.starch) tags.push(['starch grains', 0.0, -0.4]); if (T.chloro) tags.push(['chloroplast', -0.3, -0.1]); if (T.glyco) tags.push(['glycogen', -0.5, 0.5]); tags.push(['mitochondria', -0.4, 0.62]); }
-    ctx.save(); ctx.font = mono(10, 700); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    tags.forEach(([t, u, v]) => { const x = cx + u * R, y = cy + v * R; ctx.lineWidth = 3.5; ctx.strokeStyle = 'rgba(255,255,255,.88)'; ctx.strokeText(t, x, y); ctx.fillStyle = '#10141C'; ctx.fillText(t, x, y); });
-    ctx.restore();
+  const said = S => S.ran > 0 ? 0 : -1;
+  const pills = (S, g, Ly) => a3().ask.pills(S, g, Ly, Q(S));
+
+  function lay(g, S) { const p = S.p; return a3().lay(g, (p.setup === 'chloro' && p.cexp === 'leaf') || (p.setup === 'size' && p.sz === 'cell') ? 0 : p.setup === 'wall' && p.cells === 'both' ? 2 : 1, { k: p.setup === 'chloro' && p.cexp === 'engelmann' ? 0.20 : 0.17 }); }
+  const rim = (g, Ly, i, title, bar) => a3().rim(g, Ly, i, title, bar), wide = (f, Ly) => a3().wide(f, Ly), av = (S, Ly) => a3().ask.avoid(S, Ly, Q(S));
+  const uni = (a, b, u) => a.map((x, i) => x + (b[i] - x) * u);
+
+  /* ---------- 1 · the bag in the beaker, and one pore of its wall ---------- */
+  function bathTint(p, B) { return p.bath === 'iodine' ? RXmix('#E4EEF2', '#C07A22', clamp(cOut(B, 'iodine') / 0.001, 0, 1) * 0.85) : p.bath === 'sucrose' ? '#DDEBF0' : '#CFE6F2'; }
+  function bagTint(p, B) { return p.fill === 'starch' ? RXmix('#ECEAE0', '#14183C', boundOf(B)) : p.fill === 'water' ? '#C4DCE6' : '#D9E4E2'; }
+  const DIAL = [-0.055, -0.131, 0.028], dialA = T => -2.2 + (T - 10) / 30 * 4.4, SYR = [0.135, -0.02, 0];
+  function drawMembrane(S, g, Ly) {
+    const p = S.p, G = g3(), rect = Ly.rect, B = S.bag, test = p.fill === 'starch' || p.fill === 'salt';
+    const sc = G.scene(S, 'mem|' + p.fill + p.bath + (Ly.nar ? 'n' : ''), K => {
+      K.lab({ w: 1.2, d: 0.7, turn: 0.9 }); const A = a3(), hp = K.hotplate({ at: [0, 0, 0] }), dial = K.group({ at: DIAL }); K.cyl(0.0135, 0.010, 'plastic', { in: dial, dir: [0, -1, 0], m: { color: '#22262D' } }); K.box([0.0022, 0.002, 0.009], 'matt', { in: dial, at: [0, -0.0105, 0.006], m: { color: '#FFB27A' } });
+      const bk = K.beaker(0.036, 0.125, { at: [0, 0.01, hp.top], scale: false }); K.rod([-0.062, 0.01, hp.top + 0.129], [0.062, 0.01, hp.top + 0.129], 0.0028, 'glass', { m: { opacity: 0.5, color: '#CFE8F0' } }); const bag = A.visking(K, { at: [0, 0.01, hp.top + 0.0225] });
+      const mt = K.meter('MASS OF THE BAG', { at: [-0.150, -0.060, 0], rot: [0, 0, -0.16], w: 0.082, h: 0.054 }); K.cable([[-0.120, -0.045, 0.02], [-0.10, 0.02, 0.10], [-0.085, 0.01, 0.185], [-0.062, 0.01, 0.19]], '#22262D');
+      const sy = A.syringe(K, { at: SYR }), tube = test ? K.testTube(0.0085, 0.085, { at: [0.125, -0.095, 0.012] }) : null; if (test) { K.box([0.05, 0.034, 0.026], 'wood', { at: [0.125, -0.095, 0.013] }); }
+      return s => { const q = s.p, b = s.bag, r = Math.sqrt(b.V * 1e-6 / (Math.PI * TUBE.len / 100)) * 1.02, sl = clamp(1 - (b.V / b.Vmax - 0.6) / 0.37, 0, 1); hp.heat(q.temp); dial.rotation.y = dialA(q.temp); bk.fill(0.104, bathTint(q, b), q.bath === 'iodine' ? 0.42 : 0.26); bag.set(r, sl, bagTint(q, b), q.fill === 'starch' ? 0.9 : 0.34); mt.show(bagMass(b).toFixed(2), 'g', '#7CF0B0', (massPct(b) >= 0 ? '+' : '') + massPct(b).toFixed(1) + ' %'); sy.set(q.fill === 'water' && q.bath === 'sucrose' ? q.cOut : q.fill === 'water' ? 0 : q.cIn, q.fill === 'salt' ? '#DCE8F0' : '#F3D28C');
+        if (tube) { if (q.fill === 'starch') tube.fill(0.045, benedict(glucosePct(cOut(b, 'glucose')))[2], 0.9); else tube.fill(0.045, RXmix('#DCE6EA', '#FFFFFF', 0.5), 0.2 + 0.75 * clamp(cOut(b, 'salt') / 0.02, 0, 1)); } };
+    }, { id: 'membrane', focus: [0, 0, 0.08], radius: 0.36, frame: wide(Ly.mainH ? [[-0.090, -0.13, 0.01], [0.160, 0.05, 0.225]] : [[-0.190, -0.13, 0], [0.165, 0.05, 0.235]], Ly), view: { theta: -1.45, phi: 0.24 } });
+    G.draw(g, S, sc, { rect, bg: '#141A24' }); const a = dialA(p.temp), str = p.fill === 'water' ? (p.bath === 'sucrose' ? 'cOut' : null) : 'cIn', zs = u => 0.0232 + 0.075 * (0.08 + 0.84 * u) + 0.083, hs = [SYR[0], SYR[1], zs(str ? p[str] : 0)];
+    G.handle(g, S, [DIAL[0] + Math.sin(a) * 0.010, DIAL[1] - 0.011, DIAL[2] + Math.cos(a) * 0.010], 'temp', { r: 12 }); if (str) G.handle(g, S, hs, 'str', { r: 12 });
+    G.labels(g, S, [{ at: [0, -0.002, 0.125], text: 'the bag', sub: p.fill === 'starch' ? 'starch and glucose' : { sucrose: 'sucrose', salt: 'salt', water: 'water' }[p.fill] + (str === 'cIn' ? ' ' + p.cIn.toFixed(2) + ' M' : ''), side: 'l', r: 12 }, str && { at: hs, text: str === 'cIn' ? 'strength in the bag' : 'strength outside', sub: Ly.nar ? '' : p[str].toFixed(2) + ' M · drag', side: 't', r: 12, colour: '#FFD36B' }, !Ly.nar && { at: [0.036, 0, 0.15], text: p.bath === 'iodine' ? 'iodine solution' : p.bath === 'sucrose' ? 'sucrose solution' : 'water', side: 'r' }, test && !Ly.nar && { at: [0.125, -0.103, 0.045], text: p.fill === 'starch' ? 'sugar test' : 'salt test', sub: p.fill === 'starch' ? benedict(glucosePct(cOut(B, 'glucose')))[1] : cOut(B, 'salt') > 0.004 ? 'cloudy: salt is out' : 'clear: none yet', side: 'b', r: 26 }], { rect, avoid: av(S, Ly) });
+    const [cx, cy] = Ly.c[0], R = Ly.R; if (p.win === 'cell') { const cam = a3().porthole(S, g, { id: 'bil', key: 'bilayer', cx, cy, R, bg: '#16283A', cam: { theta: -1.40, phi: 0.22, dist: 24.2, target: [0, 0, 0] }, scene: { focus: [0, 0, 0], radius: 8, env: 0.7, key: 2.2, light: [-0.4, -0.9, 0.7] }, build: K => { const b = a3().bilayer(K); return s => b.step(s.t); } }); if (!Ly.nar) G.labels(g, S, [{ at: [1.2, -1, 4.6], text: 'two layers of fat', side: 'r' }, { at: [0.9, -0.8, 1.5], text: 'water channel', side: 'r' }, { at: [0.9, -0.8, -2.4], text: 'glucose carrier', sub: 'opens one side, then the other', side: 'r' }], { cam, rect: { x: cx - R, y: cy - R, w: 2 * R, h: 2 * R } }); rim(g, Ly, 0, 'a real cell’s membrane: doors, not holes', [2, R / MW.half, '2 nm']); } else { const cam = a3().porthole(S, g, { id: 'pore', key: 'pore|' + p.seed, cx, cy, R, bg: '#16283A', cam: { theta: -1.44, phi: 0.10, dist: 24.2, target: [0, 0, 0] }, scene: { focus: [0, 0, 0], radius: 8, env: 0.7, key: 2.2, light: [-0.4, -0.9, 0.7] }, build: K => { const u = a3().pores(K, MW); return s => u(s.sim, s.p.fill === 'starch' ? boundOf(s.bag) : 0); } });
+    if (!Ly.nar) G.labels(g, S, [p.fill === 'starch' && { at: [-3.4, -0.6, 0.2], text: 'starch', sub: 'a giant chain', side: 'b', r: 26 }, { at: [0, -1, 2], text: 'pore', sub: '2.4 nm', side: 'r' }], { cam, rect: { x: cx - R, y: cy - R, w: 2 * R, h: 2 * R } });
+    const ctx = g.ctx; ctx.save(); ctx.font = '700 11.5px "IBM Plex Sans",sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#EAF1FF'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(5,8,15,.8)'; (Ly.nar ? [['in', -0.46], ['out', 0.46]] : [['in the bag', -0.52], ['outside', 0.52]]).forEach(([t, u]) => { ctx.strokeText(t, cx + u * R, cy + R * (Ly.nar ? -0.62 : 0.80)); ctx.fillText(t, cx + u * R, cy + R * (Ly.nar ? -0.62 : 0.80)); }); ctx.restore(); rim(g, Ly, 0, 'the bag’s wall, to size, slowed a billion times', [2, R / MW.half, '2 nm']); }
+    a3().quiz.chip(g, cx, cy + R + (Ly.nar ? 45 : 54), p.win === 'cell' ? 'back to the bag' : 'see a real cell’s membrane', 'win', Ly);
   }
 
-  /* ---------- the stage ---------- */
+  /* ---------- 2 · a cell with a wall and a cell without, in the same salt ---------- */
+  const PIP = [[-0.10, -0.40, 1.02], [0.24, -0.16, 0.42]];
+  function drawWall(S, g, Ly) {
+    const p = S.p, G = g3(), W = wallStats(S), rect = Ly.rect, n = nrm([0, -0.93, 0.36]), q = 1 / 62, no = p.treat === 'noWall', XO = -0.50, XR = 0.92;
+    const sc = G.scene(S, 'wall|' + (no ? 'n' : 'w'), K => {
+      K.fluid('#3E7C86', '#0A1D26'); const T = K.T, A = a3(), pl = new T.Plane(new T.Vector3(...n).negate(), 0.02), a = K.group({ at: [XO, 0, 0] }), b = K.group({ at: [XR, 0, 0.02], rot: [0.72, 0.22, 0] }); a.scale.setScalar(q); b.scale.setScalar(0.095); const on = A.onionSkin(K, { in: a, plane: pl, n }), rc = A.redCell(K, { in: b, plane: new T.Plane(new T.Vector3(0, 1, 0), 99), n: [0, -1, 0] }), caps = []; K.root.traverse(o => { if (o.material && o.material.uniforms && o.material.uniforms.d) caps.push(o.material); }); caps.forEach(m => { m.uniforms.d.value = 0.02; });
+      const u = PIP[0], v = PIP[1], dir = [v[0] - u[0], v[1] - u[1], v[2] - u[2]], L = Math.hypot(...dir); K.lathe([[0.08, -0.1], [0.08, L * 0.45], [0.055, L * 0.66], [0.022, L * 0.88], [0.012, L]], 'glass', { at: u, dir, order: 5, m: { opacity: 0.16, userData: { rim: 0.75 } } }); const br = K.lathe([[0, 0], [0.07, 0], [0.07, L * 0.45], [0.047, L * 0.66], [0.016, L * 0.88], [0, L * 0.99]], 'liquid', { at: u, dir, order: 4, m: { color: '#F6A6C8', opacity: 0.3 } });
+      const r = A.rng6b(7), I = Array.from({ length: 260 }, () => [r(), r(), r(), r()]), na = K.swarm(260, 0.011, 'gloss', { cast: false, m: { color: '#FFD0E4' } }), wt = K.swarm(60, new T.SphereGeometry(0.014, 10, 8).scale(0.7, 0.7, 1.5), 'liquid', { order: 6, m: { color: '#9FE4FF', opacity: 0.9 } }), Q = new T.Quaternion(), Z = new T.Vector3(0, 0, 1), D = new T.Vector3(); let burst = null;
+      return s => { const w = wallStats(s), sp = s.p, br2 = w.lysPct > 50; if (br2) { if (burst == null) burst = s.t; } else burst = null; if (s.t < 0.2) burst = br2 ? s.t : null; on.pose({ v: clamp(w.onionV || 1, 0.1, 1.5), sap: s.onion[0].sap, wall: !no, burst: no && w.burstPct > 50 }); b.visible = sp.cells !== 'onion'; a.visible = sp.cells !== 'blood'; rc.pose({ V: Number.isFinite(w.rbcV) && w.rbcV > 0 ? w.rbcV : 147, lysed: br2, since: burst == null ? 0 : s.t - burst });
+        const N = Math.round(sp.salt / 5 * 230) + (sp.salt > 0 ? 6 : 0); I.forEach((c, i) => { const X = -1.5 + 3.1 * ((c[0] + s.t * 0.006 * (c[3] - 0.5)) % 1 + 1) % 3.1, Y = 0.55 + c[1] * 0.9, z = -0.75 + 1.6 * c[2]; na.at(i, X, Y * (i & 1 ? 1 : -0.75), z, 1); }); na.done(N); br.material.opacity = 0.12 + 0.5 * sp.salt / 5;
+        const fl = (v0, x0, R, off, k0) => { const m = clamp(v0, -1, 1); for (let i = 0; i < 30; i++) { const c = I[i * 3], a2 = c[0] * TAU, t = (c[1] + s.t * 0.5) % 1, e = m > 0 ? 1 - t : t, d = R * (1.0 + 0.55 * e), show = Math.abs(m) > 0.04 && i < 6 + 24 * Math.abs(m); D.set(Math.cos(a2), -0.15, Math.sin(a2) * 0.72).normalize(); Q.setFromUnitVectors(Z, D); wt.at(k0 + i, x0 + D.x * d * off, -0.12 + D.y * d, D.z * d, show ? Math.sin(Math.PI * t) : 0, Q); } };
+        const oe = w.onionEq - (w.onionV || w.onionEq), re = rbcV(sp.salt) / 90 - w.rbcV / 90; const wt0 = said(s) < 0; fl(sp.treat === 'boiled' || wt0 ? 0 : oe * 14, XO, 0.36, 1.7, 0); fl(br2 || wt0 ? 0 : (s.t < 6 ? (rbcV(sp.salt) - 90) / 40 : re * 8), XR, 0.30, 1, 30); wt.done(); };
+    }, { id: 'wall' + p.cells, focus: [0, 0, 0], radius: 1.6, env: 0.5, key: 2.6, light: [-0.5, -0.8, 1.0], frame: wide(p.cells === 'onion' ? [[-1.30, -0.4, -0.56], [0.42, 0.3, 1.0]] : p.cells === 'blood' ? [[-0.12, -0.4, -0.46], [1.40, 0.3, 1.02]] : [[-1.36, -0.4, -0.60], [1.32, 0.3, 0.98]], Ly), view: { theta: -1.42, phi: 0.30 } });
+    G.draw(g, S, sc, { rect, bg: '#0A1D26' }); const hp = uni(PIP[0], PIP[1], 0.22 + 0.62 * p.salt / 5), v = W.onionV || 1, wd = 50 * Math.min(1, Math.cbrt(Math.min(1, v))) * q; G.handle(g, S, hp, 'salt');
+    const lys = W.lysPct > 50; G.labels(g, S, [{ at: hp, text: 'salt ' + p.salt.toFixed(2) + ' %', sub: Ly.nar ? '' : 'drag to change it', side: 'r', r: 13, colour: '#FFB4D2' }, p.cells !== 'blood' && !no && { at: [XO - 0.84, -0.1, 0.1], text: 'cell wall', sub: Ly.nar || !S._done ? '' : 'does not stretch much', side: 't' }, p.cells !== 'blood' && { at: [XO - wd * 0.3, -0.05, -0.16], text: 'onion cell', sub: Ly.nar ? '' : no ? (W.burstPct > 50 ? 'burst' : 'its wall digested away') : p.treat === 'boiled' ? 'boiled' : v < 0.985 ? 'shrunk to ' + Math.round(v * 100) + ' %, off its wall' : W.turg > 0.02 ? 'firm: pressing on its wall' : 'just fills its wall', side: 'b' }, p.cells !== 'onion' && { at: [XR, -0.1, -0.20], text: Ly.nar ? 'red cell' : 'red blood cell', sub: Ly.nar ? '' : lys ? 'burst: its red spills out' : W.rbcV < 80 ? 'shrunk and spiky' : W.rbcV > 100 ? 'swelling: nothing holds it in' : 'its normal shape', side: 'b', colour: lys ? '#FF8A80' : null }], { rect, avoid: av(S, Ly) });
+    const O = scope(p.obj), show = p.cells === 'both' ? ['onion', 'blood'] : [p.cells]; show.forEach((k, i) => { const [cx, cy] = Ly.c[i], bl = k === 'blood', F = bl ? 'redCells' : no ? 'protos' : 'onionSkin', field = bl ? 90 : p.obj === 10 ? 1800 : 450; const V = a3().eyepiece(S, g, { id: k, key: [F, p.seed, p.treat].join('|'), cx, cy, R: Ly.R, field, sd: bl ? 0.1 : O.sigma(0), live: S._ver, build: (K, st) => a3().FIELD[F](K, st, S) }); const u = bl ? 20 : p.obj === 10 ? 500 : 100; rim(g, Ly, i, said(S) < 0 ? (bl ? 'blood' : no ? 'freed onion cells' : 'onion skin') : bl ? 'blood: ' + fmtN(W.lys) + ' burst' : no ? 'freed cells: ' + W.burst + ' burst' : 'onion: ' + W.plas + ' shrunk', [u, V ? V.px : 1, fmtUm(u)]); });
+  }
+
+  /* ---------- 3 · Acetabularia: one cell, cut and joined ---------- */
+  const PX = (n, i) => n > 1 ? (i - (n - 1) / 2) * 2.0 : 0;
+  function drawNucleus(S, g, Ly) {
+    const p = S.p, G = g3(), rect = Ly.rect, P = S.pieces, n = P.length, key = 'acet|' + p.op + p.nuc + p.stalk + p.age + p.seed;
+    const sc = G.scene(S, key, K => {
+      K.fluid('#4E9CA8', '#0B2A36'); const T = K.T, A = a3(), r = A.rng6b(3); K.terrain(26, 16, 90, 60, (u, v) => 0.04 * Math.sin(u * 21) * Math.cos(v * 13) + 0.015 * Math.sin(u * 60 + v * 40) - 0.05, (u, v) => RXmix('#D9C79A', '#B7A06E', 0.5 + 0.5 * Math.sin(u * 90 + v * 70)), { at: [0, 4, -0.16] }); for (let i = 0; i < 26; i++) { const a = r(), b = r(); K.sphere(0.10 + r() * 0.26, 'stone', { at: [(a - 0.5) * 15, 0.9 + b * 6, -0.12], seg: 14, m: { color: RXmix('#A39C8C', '#CFC6B0', r()) } }).scale.z = 0.6; }
+      const cells = P.map((q, i) => A.acetab(K, { at: [PX(n, i), 0, 0], seed: i + 2 })), mot = K.swarm(70, 0.014, 'gloss', { cast: false, m: { color: '#CFE6E2' } }), M = Array.from({ length: 70 }, () => [r(), r(), r()]); const rule = K.group({ at: [PX(n, 0) - 1.15, 0.1, 0] }); K.box([0.16, 0.03, 5], 'plastic', { in: rule, at: [0, 0, 2.5], m: { color: '#F2EFE2' } }); const s2 = K.screen(0.16, 5, { in: rule, at: [0, -0.017, 2.5], rot: [Math.PI / 2, 0, 0], px: 64, lit: false }); s2.paint('r', (x, w, h) => { x.fillStyle = '#F7F4E8'; x.fillRect(0, 0, w, h); x.fillStyle = '#1C2430'; for (let i = 0; i <= 50; i++) { const y = h - i / 50 * h; if (i % 5 === 0) x.fillRect(0, y - (i % 10 ? 1.5 : 3), w * (i % 10 ? 0.25 : 0.42), i % 10 ? 3 : 6); } x.font = '700 58px "IBM Plex Sans",sans-serif'; x.textAlign = 'right'; for (let i = 1; i < 5; i++) x.fillText(String(i), w * 0.97, h - i / 5 * h + 20); });
+      return s => { s.pieces.forEach((q, i) => cells[i].pose(q, s.t)); s._ac = cells; M.forEach((m, i) => mot.at(i, (m[0] - 0.5) * 11, -1 + m[1] * 4, ((m[2] * 6 + s.t * 0.03) % 6), 0.6 + m[0])); mot.done(); };
+    }, { id: p.op + (Ly.nar ? 'n' : ''), focus: [0, 0, 2], radius: 5.2, env: 0.55, key: 2.6, light: [-0.4, -0.7, 1.3], frame: wide(n > 1 ? [[-3.3, -0.6, -0.35], [2.9, 0.6, 6.0]] : [[-1.7, -0.6, -0.35], [1.7, 0.6, 5.7]], Ly), view: { theta: -1.5708, phi: 0.13 } });
+    G.draw(g, S, sc, { rect, bg: '#0B2A36' }); const L = [], kind = c => c.f < 0.25 ? 'smooth, as mediterranea' : c.f > 0.75 ? 'notched, as crenulata' : 'in between: ' + Math.round(c.f * 100) + ' % notched';
+    P.forEach((q, i) => { const x = PX(n, i), A = S._ac && S._ac[i], top = A ? A.top : [0, 0, q.L]; if (q.kind === 'cap') { L.push({ at: [x, 0, 0.5], text: q.alive ? 'the cap alone' : 'the cap: dead', sub: !S._done ? '' : q.alive ? 'lives about 12 days' : 'nothing grew', side: 't', r: 26, colour: q.alive ? null : '#FF8A80' }); return; }
+      if (q.nuclei.length) L.push({ at: [x + 0.04, -0.03, 0.02], text: q.nuclei.length > 1 ? 'two nuclei' : 'the nucleus', sub: q.nuclei.length > 1 ? 'one of each kind' : SPN[q.nuclei[0]], side: 'r', r: 8, colour: a3().SPC[q.nuclei[0]] }); else L.push({ at: [x, 0, 0.1], text: q.alive ? (p.op === 'pieces' ? 'stalk: no nucleus' : 'no nucleus') : 'the stalk: dead', sub: !S._done ? '' : q.alive ? 'only stored instructions' : 'after 75 days', side: 'b', r: 10, colour: q.alive ? null : '#FF8A80' });
+      if (q.cap) { L.push({ at: [x + top[0], 0, top[2] + 0.25], text: q.cap.grow < 1 ? 'a cap growing' : 'cap', sub: kind(q.cap), side: 't', r: 24 }); if (q.cap.grow >= 1) G.handle(g, S, [x + top[0], -0.05, top[2] - 0.12], 'snip-' + i, { r: 12 }); if (q.cap.grow >= 1) L.push({ at: [x + top[0], -0.05, top[2] - 0.12], text: 'snip', side: 'l', r: 12, colour: '#FFD36B' }); }
+    });
+    G.labels(g, S, L.map(l => Ly.nar ? Object.assign({}, l, { sub: '' }) : l), { rect, avoid: av(S, Ly) });
+    const si = Math.max(0, P.some(q => q.kind !== 'cap' && q.nuclei.length) ? P.findIndex(q => q.kind !== 'cap' && q.nuclei.length) : P.findIndex(q => q.kind !== 'cap')), q = P[si], tp = S._ac && S._ac[si] ? S._ac[si].at(q.L * 0.5) : [0, 0, 1], [cx, cy] = Ly.c[0], R = Ly.R, X = PX(n, si), cam = a3().porthole(S, g, { id: 'stalk', key, cx, cy, R, bg: '#0B2A36', cam: { theta: -1.5708, phi: 0.05, dist: 0.95, target: [X + tp[0], tp[1], q.L * 0.5] }, build: () => () => { } }), A = a3().SPC, ctx = g.ctx;
+    ctx.save(); ctx.font = '600 ' + (Ly.nar ? 11 : 12) + 'px "IBM Plex Sans",sans-serif'; ctx.textBaseline = 'middle'; ctx.textAlign = 'left'; [['med', 'smooth cap: ' + q.S.med.toFixed(0)], ['cren', 'notched cap: ' + q.S.cren.toFixed(0)]].forEach(([k, t], i) => { const w = ctx.measureText(t).width + 16, cx = Ly.mainH ? g.w - w / 2 - 14 : Ly.c[0][0], y = Ly.mainH ? Ly.mainH - 32 + i * 19 : cy + R + 20 + i * 17; ctx.fillStyle = 'rgba(8,11,19,.80)'; ctx.beginPath(); ctx.roundRect(cx - w / 2 - 8, y - 9, w + 14, 18, 6); ctx.fill(); ctx.fillStyle = A[k]; ctx.beginPath(); ctx.arc(cx - w / 2 + 5, y, 4.5, 0, TAU); ctx.fill(); ctx.fillStyle = '#EAF1FF'; ctx.fillText(t, cx - w / 2 + 16, y + 0.5); }); ctx.restore(); rim(g, Ly, 0, 'inside the stalk: instructions for caps');
+  }
+
+  /* ---------- 4 · cells that breathe: the respirometer, and a slice of a cell ---------- */
+  function drawMito(S, g, Ly) {
+    const p = S.p, G = g3(), rect = Ly.rect, Rn = respNow(S), T0 = TISSUE[p.tissue], nP = Math.round(clamp(p.org === 'maggots' ? p.mass * 3 : p.mass * 2.5, 4, 60));
+    const list = [{ kind: p.org, n: nP, read: Rn.v1, koh: p.koh }, { kind: 'dry', n: 40, read: Rn.v2, koh: p.koh }, { kind: 'beads', n: 50, read: Rn.d, koh: p.koh }], THM = [-0.245, -0.075, 0];
+    const sc = G.scene(S, 'mito', K => { K.lab({ w: 1.3, d: 0.8, top: 'wood', turn: 0.4 }); const R = a3().respirometer(K, { at: [0, 0, 0] }), h = K.group({ at: THM }); K.box([0.05, 0.075, 0.105], 'plastic', { in: h, at: [0, 0, 0.054], bevel: 0.007, m: { color: '#E8E6DF' } }); const lcd = K.screen(0.040, 0.020, { in: h, at: [0, -0.0378, 0.080], rot: [Math.PI / 2, 0, 0], px: 256 }), dial = K.group({ in: h, at: [0, -0.0375, 0.040] }); K.cyl(0.015, 0.011, 'plastic', { in: dial, dir: [0, -1, 0], m: { color: '#22262D' } }); K.box([0.0022, 0.002, 0.010], 'matt', { in: dial, at: [0, -0.0118, 0.0065], m: { color: '#FFB27A' } }); K.tube([[0.02, 0.02, 0.10], [0.05, 0.02, 0.112], [0.062, 0.02, 0.08], [0.062, 0.02, 0.012]], 0.0028, 'steel', { in: h }); K.keep(h, 0.05, 0.08, 0.21);
+      return s => { const q = s.p, r = respNow(s), m = Math.round(clamp(q.org === 'maggots' ? q.mass * 3 : q.mass * 2.5, 4, 60)); R.set([{ kind: q.org, n: m, read: r.v1, koh: q.koh }, { kind: 'dry', n: 40, read: r.v2, koh: q.koh }, { kind: 'beads', n: 50, read: r.d, koh: q.koh }], s.t); dial.rotation.y = -2.2 + (q.bathT - 5) / 40 * 4.4; lcd.paint(q.bathT, (x, w, hh) => { x.fillStyle = '#0B0F0E'; x.fillRect(0, 0, w, hh); x.fillStyle = '#FFB27A'; x.font = '600 ' + hh * 0.7 + 'px "IBM Plex Mono",monospace'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(q.bathT + ' °C', w / 2, hh * 0.54); }); s._resp = R; };
+    }, { id: 'mito', focus: [0, 0, 0.03], radius: 0.36, frame: wide(Ly.mainH ? [[-0.262, -0.09, 0.02], [0.085, 0.08, 0.09]] : [[-0.262, -0.09, 0.02], [0.18, 0.08, 0.09]], Ly), view: { theta: -1.50, phi: 0.98 } });
+    G.draw(g, S, sc, { rect, bg: '#141A24' }); const R = S._resp, a = -2.2 + (p.bathT - 5) / 40 * 4.4, L = []; G.handle(g, S, [THM[0] + Math.sin(a) * 0.010, THM[1] - 0.050, 0.040 + Math.cos(a) * 0.010], 'bathT', { r: 12 });
+    if (R) [[Rn.v1, RESP.org[p.org].name], [Rn.v2, 'dry peas'], [Rn.d, 'glass beads']].forEach(([v, t], i) => { L.push({ at: R.dyeAt(i, v), text: Ly.nar ? t.split(' ').slice(-2).join(' ').replace('germinating ', '').replace('glass ', '') : t, sub: Ly.nar ? '' : v.toFixed(2) + ' mL in', side: i ? 't' : 'b', r: 7, colour: '#FF9ACB' }); });
+    G.labels(g, S, L.concat([{ at: [THM[0] - 0.012, THM[1] - 0.05, 0.030], text: p.bathT + ' °C', sub: Ly.nar ? '' : 'turn: warmer', side: 'b', r: 10, colour: '#FFD36B' }]), { rect, avoid: av(S, Ly) });
+    const [cx, cy] = Ly.c[0], RR = Ly.R, cam = a3().porthole(S, g, { id: 'cell', key: 'slice|' + p.tissue + p.seed, cx, cy, R: RR, bg: '#1B1410', cam: { theta: -1.5708, phi: 1.12, dist: 18.6, target: [0, -0.2, -0.4] }, scene: { focus: [0, 0, 0], radius: 7, env: 0.6, key: 2.4, light: [-0.6, -0.5, 0.9] }, build: K => { S._sl = a3().cellSlice(K, p.tissue, T0.mito, p.seed); const o = S._sl; return s => { s._sl = o; }; } });
+    const Q = S._sl && S._sl.parts || {}, nm = { mito: ['mitochondrion', 'burns food for energy'], starch: ['starch', 'stored food'], nucleus: ['nucleus', ''], wall: ['cell wall', ''], chloro: ['chloroplast', 'makes the food'], fibril: ['muscle fibre', 'pulls'], hb: ['haemoglobin', 'no mitochondria at all'], fat: ['a drop of fat', ''] }; if (!Ly.nar) G.labels(g, S, Object.keys(Q).filter(k => nm[k]).map(k => ({ at: Q[k], text: nm[k][0], sub: nm[k][1] })), { cam, rect: { x: cx - RR, y: cy - RR, w: 2 * RR, h: 2 * RR } });
+    rim(g, Ly, 0, T0.short + ' · ' + Math.round(T0.mito * 100) + ' % mitochondria', [2, RR / 4.75, '2 µm']);
+  }
+
+  /* ---------- 5 · where light makes food ---------- */
+  const RAIL = 0.0, lampX = d => 0.13 - d / 100 * 0.62;              // the bench is drawn at 0.62 of life beyond the tube so 80 cm fits
+  function drawBubbles(S, g, Ly) {
+    const p = S.p, G = g3(), rect = Ly.rect, rate = bubbles(p.dist, p.bicarb, waterAt(p, S.ts), p.colour), xl = lampX(p.dist), col = LAMP[p.colour];
+    const sc = G.scene(S, 'bub', K => { K.lab({ w: 1.5, d: 0.8, top: 'slate', room: 0.75, turn: 0.4 }); const A = a3(); K.box([0.56, 0.034, 0.006], 'wood', { at: [-0.135, -0.0, 0.003], bevel: 0.001 }); const sk = K.screen(0.56, 0.034, { at: [-0.135, 0, 0.0063], px: 2048, lit: false }); sk.paint('r', (x, w, h) => { x.fillStyle = '#D9B27A'; x.fillRect(0, 0, w, h); x.fillStyle = '#20160A'; x.textAlign = 'center'; x.font = '700 ' + h * 0.52 + 'px "IBM Plex Sans",sans-serif'; for (let c = 0; c <= 85; c++) { const u = (0.13 - c / 100 * 0.62 + 0.415) / 0.56 * w; if (u < 4) break; x.fillRect(u - (c % 10 ? 1.5 : 2.5), 0, c % 10 ? 3 : 5, h * (c % 10 ? c % 5 ? 0.14 : 0.24 : 0.36)); if (c % 20 === 0) x.fillText(String(c), clamp(u, 34, w - 30), h * 0.90); } });
+      const bk = K.beaker(0.036, 0.135, { at: [0.13, 0, 0.0065], scale: false }); bk.fill(0.120, '#BFE0EA', 0.20); const el = A.elodea(K, { at: [0.13, 0, 0.014] }), tip = el.cutEnd, wt = (S._tip = [0.13 + el.cutEnd[0], el.cutEnd[1], 0.014 + el.cutEnd[2]]), lp = A.lampOnRail(K, { at: [0, 0, 0.0065] }), sh = K.group({}); K.tank(0.028, 0.10, 0.125, { in: sh, at: [0.062, 0, 0.0065] }).fill(0.108, '#CFE8F2', 0.24); const bb = K.swarm(60, new K.T.SphereGeometry(0.0016, 12, 8), 'glass', { order: 6, m: { color: '#FFFFFF', opacity: 0.35, userData: { rim: 0.9 } } }), mt = K.meter('BUBBLES A MINUTE', { at: [0.225, -0.045, 0], rot: [0, 0, 0.12], w: 0.092, h: 0.060 }), th = K.thermometer(0.15, { at: [0.153, 0.012, 0.012], rot: [0, 0.10, 0] }), lm = K.lamp('#FFF', 1, { at: [0, 0, 0.105] }), beam = new K.T.Mesh(new K.T.CylinderGeometry(1, 0.33, 1, 40, 1, true).rotateZ(-Math.PI / 2).translate(0.5, 0, 0), new K.T.MeshBasicMaterial({ color: '#FFF', transparent: true, opacity: 0.08, depthWrite: false, side: K.T.DoubleSide, blending: K.T.AdditiveBlending, toneMapped: false })); K.root.add(beam);
+      return s => { const q = s.p, T = waterAt(q, s.ts), n = bubbles(q.dist, q.bicarb, T, q.colour), x = lampX(q.dist), c = LAMP[q.colour]; lp.position.x = x; lp.bulb.material.color.set(c); lp.glow.material.color.set(c); lm.position.x = x + 0.03; lm.color.set(c); lm.intensity = 0.06; sh.visible = q.shield && x < 0.045; const D = Math.max(0.03, 0.10 - x); beam.position.set(x + 0.02, 0, 0.1045); beam.scale.set(D, 0.05, 0.05); beam.material.color.set(c); beam.material.opacity = 0.05 + 0.10 * clamp(Iat(q.dist) / 600, 0, 1); mt.show(n.toFixed(1), '', n > 0.05 ? '#7CF0B0' : '#FF8A80'); th.read(T, 0, 50);
+        const v = 0.05, H = 0.0125 + 0.120 - (0.014 + tip[2]), life = H / v * 1.0, per = n > 0.02 ? 60 / n / (q.lapse || 1) : 1e9, sp = s.t; let k = 0; for (let i = 0; i < 60; i++) { const a = sp % per + i * per; if (a > life * 1.4 || per > 1e8) break; const z = 0.014 + tip[2] + Math.min(H, a * v); bb.at(k++, 0.13 + tip[0] + 0.0012 * Math.sin(a * 13), tip[1] + 0.0012 * Math.cos(a * 11), z, 0.6 + 0.4 * Math.min(1, a * 4)); } bb.done(k); };
+    }, { id: 'bub' + (Ly.nar ? 'n' : '') + (p.dist > 42 ? 'f' : ''), focus: [-0.05, 0, 0.06], radius: 0.42, env: 0.45, key: 1.5, frame: wide([[p.dist > 42 ? -0.42 : Ly.mainH ? -0.13 : -0.17, -0.06, 0], [Ly.mainH ? 0.285 : 0.262, 0.05, 0.155]], Ly), view: { theta: -1.52, phi: 0.20 } });
+    G.draw(g, S, sc, { rect, bg: '#10151E' }); G.handle(g, S, [xl, -0.026, 0.02], 'dist'); G.labels(g, S, [{ at: [xl, -0.026, 0.02], text: 'lamp ' + p.dist + ' cm away', sub: Ly.nar ? '' : 'drag it along the rule', side: 'b', r: 13, colour: '#FFD36B' }, { at: [0.13, -0.004, 0.138], text: 'Elodea, cut end up', sub: Ly.nar ? '' : p.bicarb > 0 ? 'bicarbonate feeds it CO₂' : 'no CO₂ added', side: 't', r: 8 }, !Ly.nar && p.shield && xl < 0.045 && { at: [0.062, -0.05, 0.008], text: 'tank of water', sub: 'stops the lamp’s heat', side: 'b' }], { rect, avoid: av(S, Ly) });
+    const [cx, cy] = Ly.c[0], tp = S._tip || [0.13, 0, 0.12]; a3().porthole(S, g, { id: 'stem', key: 'bub', cx, cy, R: Ly.R, bg: '#10151E', cam: { theta: -1.42, phi: 0.10, dist: 0.094, target: [tp[0], tp[1], tp[2] - 0.001] }, build: () => () => { } }); rim(g, Ly, 0, 'the cut stem: count the bubbles', [10, Ly.R * 2 / 47, '10 mm']);
+  }
+  function drawEngelmann(S, g, Ly) {
+    const p = S.p, G = g3(), rect = Ly.rect;
+    const sc = G.scene(S, 'eng|' + p.light, K => { K.lab({ w: 1.2, d: 0.8, top: 'wood', room: 0.55, turn: 0.7, tint: '#EFE2CC' }); const T = K.T, m = a3().compound(K, { at: [0.02, 0.02, 0], obj: 10, tint: '#6FA050' }); m.set({ focus: 0, cond: 0.4, lamp: p.light === 'spectrum' ? 0.15 : 0.7 });
+      const sp = p.light === 'spectrum'; const pr = K.group({ at: [-0.085, -0.055, 0.075], rot: [0, 0.35, 0] }); if (sp) { K.extrude([[-0.017, -0.012], [0.017, -0.012], [0, 0.0175]], 0.03, 'glass', { in: pr, rot: [Math.PI / 2, 0, 0], at: [0, 0.015, 0], order: 5, m: { color: '#DDF2FA', opacity: 0.35, userData: { rim: 0.9 } } }); K.cyl(0.0028, 0.062, 'brass', { at: [-0.085, -0.055, 0.0] }); K.cyl(0.018, 0.006, 'brass', { at: [-0.085, -0.055, 0] }); const lb = K.group({ at: [-0.225, -0.055, 0] }); K.lathe([[0, 0], [0.026, 0], [0.028, 0.004], [0.006, 0.012], [0.005, 0.055], [0.018, 0.062], [0.020, 0.075], [0, 0.075]], 'brass', { in: lb }); K.lathe([[0.012, 0.074], [0.016, 0.082], [0.012, 0.10], [0.010, 0.13]], 'glass', { in: lb, order: 5 }); K.lathe([[0, 0.076], [0.005, 0.082], [0.004, 0.094], [0, 0.104]], 'glow', { in: lb, cast: false }); K.glow('#FFC060', 0.10, { in: lb, at: [0, 0, 0.09], alpha: 0.6 }); K.beam('#FFF0C8', 0.0024).set([-0.205, -0.055, 0.088], [-0.095, -0.055, 0.078]).power(0.7);
+        const N = 24, P = [], C = [], c = new T.Color(); for (let i = 0; i < N; i++) { const a = i / N, b = (i + 1) / N, y = u => [0.020, 0.008 - 0.0 + 0, 0.135 + (u - 0.5) * 0.010], q = [[-0.078, -0.055, 0.078]], A = y(a), B = y(b); [[q[0][0], q[0][1], q[0][2] - 0.004 + a * 0.008], A, B].forEach(v => { P.push(...v); c.set(specCol(400 + (a + b) / 2 * 320)); C.push(c.r, c.g, c.b); }); } const gm = new T.BufferGeometry(); gm.setAttribute('position', new T.Float32BufferAttribute(P, 3)); gm.setAttribute('color', new T.Float32BufferAttribute(C, 3)); const f = new T.Mesh(gm, new T.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.75, side: T.DoubleSide, depthWrite: false, toneMapped: false })); f.renderOrder = 6; K.root.add(f); }
+      return s => m.set({ focus: 0, sx: 0, sy: 0, cond: 0.4, lamp: sp ? 0.12 : 0.6 }); }, { id: 'eng', focus: [-0.05, 0, 0.12], radius: 0.4, frame: wide([[-0.255, -0.08, 0], [0.10, 0.10, 0.375]], Ly), view: { theta: -1.35, phi: 0.22 } });
+    G.draw(g, S, sc, { rect, bg: '#1A1612' }); G.labels(g, S, [p.light === 'spectrum' && { at: [-0.085, -0.06, 0.08], text: 'a prism', sub: Ly.nar ? '' : 'spreads lamplight into colours', side: 'b', r: 18 }, { at: [0.045, -0.02, 0.143], text: 'pond weed and bacteria', sub: Ly.nar ? '' : 'sealed under a coverslip', side: 'r' }], { rect, avoid: av(S, Ly) });
+    const [cx, cy] = Ly.c[0], R = Ly.R, spot = p.light === 'spot', field = spot ? 300 : ENG.span, sx = spot ? p.spot * 0.6 : 0, H = { x0: ENG.x0, x1: ENG.x1, nm: nmAt, col: x => RXmix(specCol(x), '#FFFFFF', 0.25), W: SPI.W, L: SPI.L, band: SPI.band, rib: ribbonY, spotR: SPI.spotR }, V = a3().eyepiece(S, g, { id: 'eng', key: 'eng|' + p.light + p.seed, cx, cy, R, field, sx, sd: 0.6, live: S.ts.toFixed(2) + p.spot, build: (K, st) => a3().FIELD.engelmann(K, st, S, H) }); if (!V) return;
+    rim(g, Ly, 0, spot ? 'Spirogyra: a ribbon of green in each cell' : 'a green thread, 0.9 mm of it', [spot ? 50 : 200, V.px, (spot ? 50 : 200) + ' µm'].slice(0, Ly.nar && !spot ? 0 : 3)); if (spot) { const q = V.at(p.spot, 0), ctx = g.ctx, r = Math.max(12, SPI.spotR * V.px); ctx.save(); ctx.strokeStyle = 'rgba(5,8,15,.5)'; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(q[0], q[1], r, 0, TAU); ctx.stroke(); ctx.strokeStyle = '#FFD36B'; ctx.lineWidth = 2.2; ctx.stroke(); ctx.restore(); g.handle(q[0], q[1], r, 'spot'); S._engpx = V.px; }
+    if (p.light === 'spectrum') { const ctx = g.ctx; ctx.save(); ctx.font = '700 11.5px "IBM Plex Sans",sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(5,8,15,.85)'; ctx.fillStyle = '#FFFFFF'; [[445, 'blue'], [535, 'green'], [590, 'yellow'], [672, 'red']].forEach(([nm, t]) => { const x = V.at((nm - ENG.nm0) / (ENG.nm1 - ENG.nm0) * (ENG.x1 - ENG.x0) + ENG.x0, 0)[0]; if (!Ly.nar) { ctx.strokeText(t, x, cy + R * 0.66); ctx.fillText(t, x, cy + R * 0.66); } const n = engCounts(S).bands.find(b => nm >= b.lo && nm < b.hi).n, hh = n / 130 * R * 0.40; ctx.fillStyle = 'rgba(8,11,18,.82)'; ctx.fillRect(x - (Ly.nar ? 6 : 11), cy + R * 0.58 - hh, Ly.nar ? 12 : 22, hh); ctx.fillStyle = '#FFFFFF'; if (Ly.nar) ctx.font = '700 10px "IBM Plex Sans",sans-serif'; if (!Ly.nar || t !== 'yellow') ctx.fillText(String(n), x, cy + R * 0.58 - hh - 5); }); ctx.restore(); }
+  }
+  const STG = ['fresh', 'boiled', 'ethanol', 'iodine'], STX = [-0.31, -0.105, 0.105, 0.31];
+  function drawLeaf(S, g, Ly) {
+    const p = S.p, G = g3(), nx = STG.indexOf(p.stage), B = leafBlue(p), hid = Q(S) && !S._done;
+    const sc = G.scene(S, 'leaf', K => { K.lab({ w: 1.3, d: 0.8, turn: 0.5 }); const A = a3(), L = STG.map((s, i) => { K.box([0.180, 0.200, 0.006], 'tiles', { at: [STX[i], -0.005, 0.003], bevel: 0.002 }); return A.bigLeaf(K, { at: [STX[i], -0.066, 0.007], L: 0.150, flat: true }); }); STG.forEach((s, i) => { const y = 0.165; if (i === 0) { const pt = K.group({ at: [STX[0], y + 0.02, 0] }); K.lathe([[0, 0], [0.032, 0], [0.043, 0.060], [0.046, 0.060], [0.046, 0.070], [0.040, 0.070], [0.038, 0.062], [0, 0.062]], 'matt', { in: pt, m: { color: '#B9603E' } }); K.cyl(0.038, 0.003, 'soil', { in: pt, at: [0, 0, 0.061], bevel: 0 }); for (let k = 0; k < 6; k++) { const a = k / 6 * TAU + 0.4, l = A.bigLeaf(K, { in: pt, at: [Math.cos(a) * 0.012, Math.sin(a) * 0.012, 0.085 + k * 0.008], rot: [0.75, 0, a - Math.PI / 2], L: 0.075 }); l.paint({ stage: 'fresh', foil: k === 4, lit: 0, cov: 0 }); K.rod([0, 0, 0.06], [Math.cos(a) * 0.012, Math.sin(a) * 0.012, 0.088 + k * 0.008], 0.0014, 'leaf', { in: pt }); } }
+        else if (i === 1 || i === 2) { const hp = K.hotplate({ at: [STX[i], y + 0.035, 0] }), b = K.beaker(0.038, 0.10, { at: [STX[i], y + 0.035, hp.top], scale: false }); hp.heat(i === 1 ? 100 : 80); b.fill(0.066, '#CFE6EE', 0.3); if (i === 2) { const t = K.testTube(0.013, 0.10, { at: [STX[i], y + 0.035, hp.top + 0.004] }); t.fill(0.06, '#7DB84A', 0.7); } const st = K.puffs(8, { at: [STX[i], y + 0.035, hp.top + 0.10], spread: 0.02, rise: 0.10, size: 0.04, alpha: 0.12 }); L[i].st = st; } else A.dropper(K, { at: [STX[i], y, 0], label: 'IODINE', ink: '#8A4A16', glass: '#5A3416' }); });
+      return s => { const q = s.p, b = leafBlue(q), h = said(s) < 0, w = clamp((s.ran || 0) / 2.2, 0, 1); L.forEach((l, i) => { l.paint({ stage: STG[h && i === 3 ? 2 : i], foil: q.foil, lit: Math.round(b.lit * w * 40) / 40, cov: Math.round(b.foil * w * 40) / 40 }); if (l.st) l.st.step(s.t); }); }; }, { id: 'leaf' + (Ly.nar ? 'n' : ''), focus: [0, 0.05, 0.03], radius: 0.48, frame: [[-0.40, -0.13, 0], [0.40, 0.19, 0.15]], view: { theta: -1.5708, phi: 0.80 } });
+    G.draw(g, S, sc, { bg: '#141A24' }); const nm = [['after the light', p.foil ? 'a foil strip across it' : 'no foil'], ['boiled', 'to kill and soften it'], ['in hot ethanol', 'takes the green out'], [hid ? said(S) >= 0 ? 'iodine is on' : 'iodine next' : 'iodine added', hid ? said(S) >= 0 ? 'watch the colour' : 'predict first' : 'blue-black means starch']];
+    G.labels(g, S, STG.map((s, i) => ({ at: [STX[i], -0.100, 0.006], text: Ly.nar ? ['light', 'boiled', 'ethanol', 'iodine'][i] : nm[i][0], sub: Ly.nar ? '' : nm[i][1], side: 'b', colour: i === nx ? '#FFD36B' : null })).concat(hid || Ly.nar ? [] : [{ at: [STX[3] - 0.012, 0.055, 0.01], text: B.lit > 0.45 ? 'green and lit: starch' : 'no starch', side: 't' }, { at: [STX[3] + 0.038, 0.02, 0.01], text: 'white edge: none', side: 'r' }]), { avoid: av(S, Ly) });
+  }
+
+  /* ---------- 6 · why cells are small ---------- */
+  function drawSize(S, g, Ly) { if (S.p.sz === 'whole') return drawWhole(S, g, Ly); if (S.p.sz === 'cell') return drawCell(S, g, Ly);
+    const p = S.p, G = g3(), rect = Ly.rect, x = front(S.ts, 20) / 1000, CX = [-0.082, -0.050, -0.006, 0.052];
+    const sc = G.scene(S, 'agar', K => { K.lab({ w: 0.9, d: 0.6, turn: 0.3 }); const A = a3(); K.mesh(new K.T.CylinderGeometry(0.100, 0.100, 0.043, 128, 1, true).rotateX(Math.PI / 2), 'glass', { at: [0, 0, 0.0225], order: 5, cast: false, m: { opacity: 0.10 } }); K.mesh(new K.T.TorusGeometry(0.0995, 0.0011, 10, 128), 'glass', { at: [0, 0, 0.044], order: 6, cast: false, m: { opacity: 0.55 } }); K.mesh(new K.T.TorusGeometry(0.0990, 0.0014, 10, 128), 'glass', { at: [0, 0, 0.0016], order: 5, cast: false, m: { opacity: 0.45 } }); const lq = K.cyl(0.098, 0.034, 'liquid', { at: [0, 0, 0.0036], bevel: 0.0005, order: 4, m: { color: '#E8489A', opacity: 0.15 } }), C = CUBES.map((mm, i) => A.agar(K, mm / 1000, { at: [CX[i], i === 3 ? 0.012 : 0.006, 0.0036] })); const kn = K.group({ at: [0.010, -0.118, 0.0035], rot: [0, 0, 2.95] }); K.box([0.075, 0.008, 0.005], 'steel', { in: kn, at: [0.03, 0, 0], bevel: 0.0015 }); K.extrude([[0, 0], [-0.03, 0.001], [-0.036, 0.004], [-0.02, 0.007], [0, 0.007]], 0.0007, 'chrome', { in: kn, at: [-0.004, -0.003, 0] }); K.ruler(0.16, { at: [-0.085, 0.090, 0] });
+      return s => { const d = front(s.ts, 20) / 1000; C.forEach((c, i) => c.set(d, s.p.cut)); lq.visible = !s.p.cut; }; }, { id: 'agar', focus: [0, 0, 0.02], radius: 0.16, frame: wide([[-0.102, -0.122, 0], [Ly.mainH ? 0.080 : 0.104, 0.03, 0.042]], Ly), view: { theta: -1.42, phi: 0.56 } });
+    G.draw(g, S, sc, { rect, bg: '#141A24' }); G.handle(g, S, [0.000, -0.117, 0.007], 'cutc', { r: 12 }); const f = L => Math.round(pinkFrac(L, x * 1000) * 100); G.labels(g, S, CUBES.map((mm, i) => (!Ly.nar || i > 0) && { at: p.cut ? [CX[i], -mm / 1000 * 1.45 + 0.006, 0.004] : [CX[i], i === 3 ? 0.012 : 0.006, 0.0036 + mm / 1000], text: mm + (Ly.nar ? ' mm' : ' mm cube'), sub: p.cut ? f(mm) + ' % pink' : '', side: p.cut ? 'b' : 't', r: p.cut ? 5 : 6 }).reverse().concat([{ at: [0.000, -0.117, 0.007], text: p.cut ? 'put them back' : 'cut them open', sub: Ly.nar ? '' : 'tap the knife', side: 'b', r: 12, colour: '#FFD36B' }]), { rect, avoid: av(S, Ly) });
+    if (p.sz === 'cubes') { const [cx, cy] = Ly.c[0], R = Ly.R, k = Math.min(3, 1 + (p.cut ? 0 : 0)); a3().porthole(S, g, { id: 'cube', key: 'agar', cx, cy, R, bg: '#141A24', cam: { theta: -1.42, phi: 0.62, dist: 0.098, target: [-0.064, 0.002, 0.006] }, build: () => () => { } }); rim(g, Ly, 0, 'the two smallest, close up', [10, R * 2 / 53, '10 mm']); return; }
+  }
+
+  /* one cell, cut open and as big as the stage; its edge is the handle */
+  function drawCell(S, g, Ly) {
+    const p = S.p, G = g3(), rect = Ly.rect, c = cellOf(p), sh = c.sh, wd = p.shape === 'sphere' ? sh.a : p.shape === 'flat' ? sh.Rd : sh.len / 2, k = 1 / wd, vis = p.shape === 'thread' ? 0.07 : sh.a * k, hid = said(S) < 0 || !S._done, n = nrm([0, -1, 0.0001]);
+    const sc = G.scene(S, 'o2|' + p.shape, K => { K.fluid('#2F6F92', '#0A2438'); const o = a3().o2cell(K, p.shape, vis, 1, { n }), rn = a3().rng6b(5), O2 = Array.from({ length: 2200 }, () => [rn() * 7 - 3.2, rn() * 3.2 - 1.5, rn(), rn(), rn() * 6.283]), sw = K.swarm(2200, new K.T.SphereGeometry(0.0125, 8, 6).scale(1.7, 1, 1), 'gloss', { cast: false, m: { color: '#7CD2FF' } }), qq = new K.T.Quaternion(), ez = new K.T.Vector3(0, 1, 0);
+      const depth = (x, z, v) => p.shape === 'sphere' ? 1 - Math.hypot(x, z) : (v - Math.hypot(Math.max(0, Math.abs(x) - (1 - v)), z)) / v;   // how far in, as a share of the way to the middle
+      return s => { const q = s.p, c1 = cellOf(q), h = said(s) < 0; let m = 0; O2.forEach(e => { const x = e[0] + 0.05 * Math.sin(s.t * (0.5 + e[3]) + e[4]), z = e[1] + 0.05 * Math.cos(s.t * (0.4 + e[2]) + e[4] * 2), d = depth(x, z, vis); if (d >= 0 && (h || o2At(q.shape, c1.sh.a, c1.D.q, Math.min(1, d)) < e[3])) return; qq.setFromAxisAngle(ez, e[4] + s.t * (e[2] - 0.5)); sw.at(m++, x, -0.016, z, 1, qq); }); sw.done(m); o.paint(h ? 'hid' : [q.lr, q.demand, q.shape].join(), u => o2At(q.shape, c1.sh.a, c1.D.q, u), h ? '#8E8A84' : null); }; }, { id: 'cell' + p.shape, focus: [0, 0, 0], radius: 1.4, env: 0.6, key: 2.2, frame: [[-1.05, -0.05, -1.02], [1.05, 0.05, p.shape === 'sphere' ? 1.12 : 1.02]], view: { theta: -1.36, phi: 0.26 } }); G.draw(g, S, sc, { rect, bg: '#12344A' }); G.handle(g, S, [1, 0, 0], 'grow');
+    G.labels(g, S, [hid ? { at: [0, -0.02, 0], text: 'oxygen here?', side: 'b' } : c.core > 0 ? { at: [0, -0.02, 0], text: 'no oxygen here', sub: Math.round(c.coreVol * 100) + ' % of the cell starves', side: 'b', colour: '#FF8A80' } : { at: [0, -0.02, 0], text: Math.round(c.centre * 100) + ' % of the oxygen', sub: 'gets to the middle', side: 'b' }, { at: [1, 0, 0], text: 'pull the edge', sub: 'to grow the cell', side: 'r', r: 13, colour: '#FFD36B' }, { at: [-1.25, -0.02, 0.55], text: 'oxygen', sub: 'blue pairs in the water', side: 'l', colour: '#8FD4FA' }], { rect, avoid: av(S, Ly) });
+    const a = G.at(S, [0, 0, 0]), e = G.at(S, [1, 0, 0]), pu = e.ok ? Math.hypot(e.x - a.x, e.y - a.y) * k : 1, L = [0.5, 1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000].reduce((u, v) => Math.abs(v * pu - 110) < Math.abs(u * pu - 110) ? v : u, 1); a3().rim(g, { nar: Ly.nar, c: [[g.w - (Ly.nar ? 70 : 110), g.h - 46]], R: 0 }, 0, '', [L, pu, fmtUm(L)]);
+  }
+  /* one plant cell with every part working, and one part taken out */
+  function drawWhole(S, g, Ly) {
+    const p = S.p, G = g3(), rect = Ly.rect, live = said(S) >= 0, out = live ? p.out : 'none', q = live ? clamp((S.ran || 0) / 2.4, 0, 1) : 0;
+    const sc = G.scene(S, 'whole', K => { K.fluid('#3E7C86', '#0A1D26'); const pl = new K.T.Plane(new K.T.Vector3(0, 1, 0), 0), e = a3().elodeaCell(K, { plane: pl, n: [0, -1, 0] }); e.g.scale.setScalar(1 / 34); S._whole = e; return s => { const l = said(s) >= 0, u = l ? clamp((s.ran || 0) / 2.4, 0, 1) : 0; e.without(l ? s.p.out : 'none', u, s.t); }; }, { id: 'whole', focus: [0, 0, 0], radius: 1.6, env: 0.55, key: 2.4, light: [-0.5, -0.8, 1.0], frame: wide([[-1.22, -0.4, -0.66], [1.12, 0.3, 0.92]], Ly), view: { theta: -1.45, phi: 0.30 } });
+    G.draw(g, S, sc, { rect, bg: '#0A1D26' }); const P = S._whole.parts, at = k => P[k].map(v => v / 34), nm = { wall: 'cell wall', memb: 'membrane', nuc: 'nucleus', mito: 'mitochondria', chl: 'chloroplasts' }, job = { wall: 'stops it bursting', memb: 'keeps the insides in', nuc: 'holds the instructions', mito: 'free energy from food', chl: 'make food from light' };
+    const gone = p.out === 'wall' && q > 0.03, kk = Object.keys(nm).filter(k => !gone || k === 'wall' || k === 'nuc').sort((a, b) => (b === p.out) - (a === p.out)); kk.forEach(k => G.handle(g, S, at(k), 'out-' + k, { r: 11 })); G.labels(g, S, kk.map(k => ({ at: at(k), text: (p.out === k ? (live ? 'no ' : 'take out: ') : '') + nm[k], sub: Ly.nar || (Q(S) && !S._done) || (p.out === k && live) ? '' : job[k], side: { wall: 'l', memb: 't', nuc: 't', mito: 'b', chl: 'b' }[k], r: 13, colour: p.out === k ? '#FF9A8A' : '#FFD36B' })), { rect, avoid: av(S, Ly) });
+    const [cx, cy] = Ly.c[0], R = Ly.R, W = { chl: ['chloro', 'a chloroplast, cut open', 2.2], mito: ['mito', 'a mitochondrion, cut open', 2.15] }[p.out]; if (W) a3().porthole(S, g, { id: 'part', key: 'part|' + p.out, cx, cy, R, bg: '#12252C', cam: { theta: -1.42, phi: 0.25, dist: W[2], target: [0, 0, 0] }, scene: { focus: [0, 0, 0], radius: 0.8, env: 0.6, key: 2.4 }, build: K => { a3().LEVEL[W[0]](K, K.root); return () => { }; } });
+    else if (p.out === 'nuc') a3().porthole(S, g, { id: 'part', key: 'part|nuc', cx, cy, R, bg: '#12252C', cam: { theta: -1.42, phi: 0.25, dist: 2.5, target: [0, 0, 0] }, scene: { focus: [0, 0, 0], radius: 0.8, env: 0.6, key: 2.4 }, build: K => { a3().nucleusCut(K, {}); return () => { }; } });
+    else a3().porthole(S, g, { id: 'part', key: 'bilayer', cx, cy, R, bg: '#16283A', cam: { theta: -1.40, phi: 0.22, dist: 24.2, target: [0, 0, 0] }, scene: { focus: [0, 0, 0], radius: 8, env: 0.7, key: 2.2, light: [-0.4, -0.9, 0.7] }, build: K => { const b = a3().bilayer(K); return s => b.step(s.t); } }); rim(g, Ly, 0, W ? W[1] : p.out === 'nuc' ? 'the nucleus, cut open: DNA' : 'the membrane, far closer');
+  }
+
   function drawStage(S, g) {
-    const p = S.p, K = kit();
-    if (!K || !CE()) return;
-    const Ly = lay(g, panelMode(p));
-    if (!Ly.narrow) drawBench(S, g, Ly);
-    drawPanel(S, g, Ly);
-    cards(S, g, Ly);
-    const H = headerOf(S);
-    K.header(g, H[0], H[1], H[2]);
+    const p = S.p, K = kit(), ctx = g.ctx; if (S._ask !== askKey(p)) setup(S); if (!K || !g3() || !a3() || g.w < 160 || g.h < 160) return; const Ly = lay(g, S); ctx.fillStyle = '#07090E'; ctx.fillRect(0, 0, g.w, g.h); S._Ly = Ly;
+    const f = p.setup === 'chloro' ? { bubbles: drawBubbles, engelmann: drawEngelmann, leaf: drawLeaf }[p.cexp] : { membrane: drawMembrane, wall: drawWall, nucleus: drawNucleus, mito: drawMito, size: drawSize }[p.setup]; f(S, g, Ly); pills(S, g, Ly); const H = headerOf(S); K.header(g, H[0], H[1]);
+  }
+  /* dragging: rails, dials and buttons */
+  function onDrag(S, e) {
+    const p = S.p, id = e.id, st = e.phase === 'start', set = (k, x, lo, hi, d) => { if (x != null && isFinite(x)) p[k] = +clamp(x, lo, hi).toFixed(d); };
+    const along = (a, b) => { const A = g3().at(S, a), B = g3().at(S, b), dx = B.x - A.x, dy = B.y - A.y, l = dx * dx + dy * dy; return l > 4 ? clamp(((e.x - A.x) * dx + (e.y - A.y) * dy) / l, 0, 1) : null; };
+    if (id.indexOf('snip-') === 0) { const q = S.pieces[+id.slice(5)]; if (st && q && q.cap && q.cap.grow >= 1) { q.cap = null; q.since = 0; q.cut = true; } return; }
+    if (id === 'temp' || id === 'bathT') { const lo = id === 'temp' ? 10 : 5, hi = id === 'temp' ? 40 : 45; if (st) S._td = p[id]; S._td = clamp((S._td == null ? p[id] : S._td) + (e.dx - e.dy) * 0.2, lo, hi); p[id] = Math.round(S._td); }
+    else if (id === 'str') { const k = p.fill === 'water' ? 'cOut' : 'cIn', z = u => 0.0232 + 0.075 * (0.08 + 0.84 * u) + 0.083, u = along([SYR[0], SYR[1], z(0)], [SYR[0], SYR[1], z(1)]); if (u != null) { const v = +(Math.round(u * 20) / 20).toFixed(2); if (v !== p[k]) { p[k] = v; p.pre = 1; setup(S); } } }
+    else if (id === 'salt') { const u = along(uni(PIP[0], PIP[1], 0.22), uni(PIP[0], PIP[1], 0.84)); if (u != null) set('salt', Math.round(u * 100) / 20, 0, 5, 2); }
+    else if (id === 'dist') { const u = along([lampX(5), -0.026, 0.02], [lampX(80), -0.026, 0.02]); if (u != null) set('dist', 5 + 75 * u, 5, 80, 0); }
+    else if (id === 'spot') set('spot', p.spot + e.dx / (S._engpx || 1) * 2.4, -150, 150, 0);
+    else if (id === 'win') { if (st) p.win = p.win === 'cell' ? 'bag' : 'cell'; }
+    else if (id.indexOf('out-') === 0) { if (st) { p.out = p.out === id.slice(4) && said(S) >= 0 ? 'none' : id.slice(4); } }
+    else if (id === 'cutc') { if (st) p.cut = !p.cut; }
+    else if (id === 'grow') set('lr', p.lr + e.dx * 0.008, 0, 3.3, 2);
   }
 
-  /* ============================================================
-     CARDS — what the lab has worked out, beside what it shows
-     ============================================================ */
-  function drawRows(ctx, x, y, w, rows, o) {
-    o = o || {};
-    rows.forEach((row, i) => {
-      const yy = y + i * (o.lh || 15);
-      row.forEach((cell, j) => {
-        const c = typeof cell === 'object' ? cell : { t: String(cell) };
-        const cx = x + (o.cols ? o.cols[j] * w : 0);
-        ctx.fillStyle = c.col || (j === 0 ? '#DCE6F6' : '#AFC0D8'); ctx.font = c.bold ? mono(10.5, 700) : mono(10, 500);
-        ctx.textAlign = 'left';
-        ctx.fillText(kit().fitText(ctx, c.t, (o.widths ? o.widths[j] : w) - 4), cx, yy);
-      });
-    });
-  }
-  function cards(S, g, Ly) {
-    const p = S.p, K = kit(), ctx = g.ctx;
-    const wideW = Ly.narrow ? 0 : Math.min(318, (Ly.bw || 320) - 10);
-    const box = (title, rows, o) => {
-      o = o || {};
-      const h = 30 + rows.length * 15 + 4, r = K.cardSlot(g, S, title, wideW, { x: 10, y: g.h - 26 - h - 6 });
-      if (!r) return;
-      K.card(ctx, r.x, r.y, r.w, h);
-      ctx.save(); ctx.textBaseline = 'top'; ctx.font = sans(11.5, 700); ctx.fillStyle = '#EAF1FF'; ctx.textAlign = 'left';
-      ctx.fillText(K.fitText(ctx, title, r.w - 20), r.x + 10, r.y + 8);
-      drawRows(ctx, r.x + 10, r.y + 28, r.w - 20, rows, o);
-      ctx.restore();
-    };
-    const two = [0, 0.4], tw = w => [0.4 * w, 0.6 * w];
-    if (p.setup === 'membrane') {
-      const B = S.bag, rows = [];
-      const moved = (k, what) => { const a = B.c0.in[k], b = B.c0.out[k]; if (!(a > 0) && !(b > 0)) return; const ci = cIn(B, k), co = cOut(B, k); rows.push([{ t: what, bold: true }, { t: a > b ? 'out: ' + (co * 1000).toFixed(co < 0.01 ? 1 : 0) + ' mM outside now' : 'in: ' + (ci * 1000).toFixed(ci < 0.01 ? 2 : 0) + ' mM inside now', col: '#9FE0B8' }]); };
-      rows.push([{ t: 'water', bold: true }, { t: (B.Jv >= 0 ? 'in, ' : 'out, ') + Math.abs(B.Jv).toFixed(2) + ' mL an hour', col: '#8FD4FA' }]);
-      moved('glucose', 'glucose'); moved('sucrose', 'sucrose'); moved('salt', 'salt'); moved('iodine', 'iodine');
-      if (p.fill === 'starch') rows.push([{ t: 'starch', bold: true }, { t: 'stays in: none in the beaker', col: '#FF8A80' }]);
-      rows.push([{ t: 'the bag', bold: true }, { t: (massPct(B) >= 0 ? '+' : '') + massPct(B).toFixed(1) + ' % mass' + (B.P > 1000 ? ' · tight, ' + (B.P / 1000).toFixed(0) + ' kPa' : ''), col: '#FFD66B' }]);
-      box('What crossed the membrane', rows, { cols: two, widths: tw(wideW - 20) });
-    } else if (p.setup === 'wall') {
-      const W = wallStats(S);
-      const rows = [[{ t: '', bold: true }, { t: 'onion (a wall)', bold: true, col: '#E08ABE' }, { t: 'red cell (none)', bold: true, col: '#FFB0A0' }],
-        ['water', W.onionDir, W.rbcDir],
-        ['volume', W.onionVol, W.rbcVol],
-        ['pressure', W.turgor, 'none: no wall'],
-        ['seen now', W.onionSeen, W.rbcSeen]];
-      box('The same salt, with and without a wall', rows, { cols: [0, 0.26, 0.63], widths: [0.26 * (wideW - 20), 0.37 * (wideW - 20), 0.37 * (wideW - 20)] });
-    } else if (p.setup === 'nucleus') {
-      const rows = S.pieces.map(pc => [{ t: pc.name.replace(/^a |^the |^one /, ''), bold: true }, { t: pc.kind === 'cap' ? (pc.alive ? 'wilting: nothing to renew it' : 'dead') : pc.caps.length ? pc.caps.map(c => Math.round(c.f * 100) + ' %').join(' → ') + ' crenulata' : pc.alive ? 'no cap yet' : 'died with no cap', col: pc.alive ? '#AFC0D8' : '#FF8A80' }]);
-      rows.push([{ t: 'nucleus', bold: true }, { t: p.op === 'two' ? 'one of each kind' : SPN[p.nuc], col: p.op === 'two' ? '#DCE6F6' : CE().SP_COL[p.nuc] }]);
-      box('Each cap, in order (0 % smooth … 100 % crenulate)', rows, { cols: [0, 0.34], widths: [0.34 * (wideW - 20), 0.66 * (wideW - 20)] });
-    } else if (p.setup === 'mito') {
-      const T = TISSUE[p.tissue];
-      const keys = [p.tissue].concat(['flight', 'heart', 'liver', 'leg', 'pea', 'rbc'].filter(k => k !== p.tissue)).slice(0, 6);
-      const rows = keys.map(k => { const t = TISSUE[k], on = k === p.tissue, col = on ? '#FFD66B' : t.plant ? '#9FE0B8' : null; return [{ t: t.short, bold: on, col }, { t: t.mito ? (t.mito * 100).toFixed(t.mito < 0.02 ? 1 : 0) + ' %' : '0', col }, { t: String(t.o2), col }]; });
-      box('Mitochondria · oxygen, mL a gram an hour', [[{ t: 'cells of', bold: true }, { t: 'share', bold: true }, { t: 'oxygen', bold: true }]].concat(rows), { cols: [0, 0.46, 0.66], widths: [0.46 * (wideW - 20), 0.2 * (wideW - 20), 0.34 * (wideW - 20)] });
-    } else if (p.setup === 'chloro') {
-      if (p.cexp === 'bubbles') {
-        const T = waterAt(p, S.ts), I = Iat(p.dist), bm = bubbles(p.dist, p.bicarb, T, p.colour), comp = compensation(p.bicarb, T, p.colour);
-        box('Counting bubbles', [
-          [{ t: 'light', bold: true }, I.toFixed(0) + ' µmol/m²/s at ' + p.dist + ' cm'],
-          [{ t: 'made', bold: true }, { t: (gross(I, p.bicarb, T, p.colour)).toFixed(2) + ' µmol O₂ a minute', col: '#9FE0B8' }],
-          [{ t: 'used', bold: true }, { t: respE(T).toFixed(2) + ' µmol a minute: the plant breathes too', col: '#FFB0A0' }],
-          [{ t: 'bubbles', bold: true }, { t: bm.toFixed(1) + ' a minute · ' + Math.floor(S.count) + ' counted', col: '#FFD66B' }],
-          [{ t: 'water', bold: true }, T.toFixed(1) + ' °C' + (p.shield ? '' : ' — warming: no heat shield')],
-          [{ t: 'no bubbles', bold: true }, isFinite(comp) ? 'beyond ' + comp.toFixed(0) + ' cm: made = used' : 'never']
-        ], { cols: [0, 0.26], widths: [0.26 * (wideW - 20), 0.74 * (wideW - 20)] });
-      } else if (p.cexp === 'engelmann') {
-        const E = engCounts(S);
-        if (p.light === 'spot') { const f = spotOnRibbon(p.spot); box('A spot of light on Spirogyra', [[{ t: 'the spot', bold: true }, f > 0.08 ? 'on the chloroplast ribbon' : 'between the turns of the ribbon'], [{ t: 'oxygen', bold: true }, { t: f > 0.08 ? 'made where the spot falls' : 'none: no chloroplast lit', col: f > 0.08 ? '#9FE0B8' : '#FF8A80' }], [{ t: 'bacteria', bold: true }, E.near + ' near the filament']], { cols: [0, 0.26], widths: [0.26 * (wideW - 20), 0.74 * (wideW - 20)] }); }
-        else box('Bacteria by the filament, by colour', E.bands.map(b => [{ t: b.name, bold: true }, { t: String(b.n), col: b.n > 12 ? '#9FE0B8' : '#AFC0D8' }, 'absorbed ' + Math.round(absorb((b.lo + b.hi) / 2) * 100) + ' %']), { cols: [0, 0.42, 0.56], widths: [0.42 * (wideW - 20), 0.14 * (wideW - 20), 0.44 * (wideW - 20)] });
-      } else {
-        const B = leafBlue(p), word = v => v > 0.6 ? 'blue-black: starch' : v > 0.2 ? 'dark: some starch' : 'brown: no starch';
-        box('The iodine test', [[{ t: 'green, lit', bold: true }, { t: word(B.lit), col: B.lit > 0.2 ? '#AFC4FF' : '#E8B870' }], [{ t: 'green, foil', bold: true }, { t: p.foil ? word(B.foil) : 'no foil on it', col: B.foil > 0.2 ? '#AFC4FF' : '#E8B870' }], [{ t: 'white edge', bold: true }, { t: 'brown: no chloroplasts', col: '#E8B870' }], [{ t: 'so', bold: true }, { t: p.destarch ? 'starch is made only with chloroplasts and light' : 'old starch hides the result: destarch first', col: p.destarch ? '#9FE0B8' : '#FFB35C' }]], { cols: [0, 0.3], widths: [0.3 * (wideW - 20), 0.7 * (wideW - 20)] });
-      }
-    } else if (p.setup === 'size') {
-      const x = front(S.ts, 20), rows = [[{ t: 'cube', bold: true }, { t: 'SA : V', bold: true }, { t: 'reached', bold: true }, { t: 'to the middle', bold: true }]].concat(CUBES.map(mm => [mm + ' mm', (6 / mm).toFixed(2), Math.round(pinkFrac(mm, x) * 100) + ' %', fmtT(Math.pow(mm / 2 / KF, 2))]));
-      box('Agar cubes after ' + fmtT(S.ts), rows, { cols: [0, 0.24, 0.48, 0.7], widths: [0.24 * (wideW - 20), 0.24 * (wideW - 20), 0.22 * (wideW - 20), 0.3 * (wideW - 20)] });
-    }
-  }
-  /* what the two slides show, counted */
+  const leafBlue = p => ({ lit: iodineBlue(leafStarch({ green: true, lit: true, hours: p.hours, destarch: p.destarch })), foil: iodineBlue(leafStarch({ green: true, lit: false, hours: p.hours, destarch: p.destarch })) });
   function wallStats(S) {
     const p = S.p, po = piOut(p.salt);
     const on = p.treat === 'noWall' ? S.proto : S.onion, n = on.length;
     let plas = 0, burst = 0, vsum = 0;
     on.forEach(c => { if (p.treat === 'noWall') { if (c.burst) burst++; else vsum += c.vol; } else { vsum += c.vol; if (c.vol < 0.985) plas++; } });
     const rb = S.rbc, lys = rb.filter(b => b.lysed).length, cren = rb.filter(b => !b.lysed && b.V < 0.85 * b.V0).length, vr = rb.filter(b => !b.lysed).reduce((u, b) => u + b.V, 0) / Math.max(1, rb.length - lys);
-    const turg = p.treat === 'fresh' ? walled(ONION.pi, po).P : 0;
+    const turg = p.treat === 'fresh' ? clamp(ONION.eps * (vsum / n - 1), 0, 1) : 0;
     const onionEq = p.treat === 'noWall' ? freeProto(ONION.pi, po) : p.treat === 'boiled' ? 1 : walled(ONION.pi, po).v;
     return {
       n, plas, burst, plasPct: plas / n * 100, burstPct: burst / n * 100, onionV: p.treat === 'noWall' ? vsum / Math.max(1, n - burst) : vsum / n, lys, lysPct: lys / rb.length * 100, cren, crenPct: cren / rb.length * 100, rbcV: vr, turg, onionEq,
@@ -890,54 +809,46 @@
       onionVol: p.treat === 'noWall' ? (burst / n > 0.5 ? 'most burst' : Math.round(onionEq * 100) + ' %') : Math.round(onionEq * 100) + ' % of the wall',
       rbcVol: lys / rb.length > 0.5 ? 'most burst' : rbcV(p.salt).toFixed(0) + ' fL (of 90)',
       turgor: p.treat === 'fresh' ? (turg > 0.005 ? turg.toFixed(2) + ' MPa: firm' : 'none: limp') : p.treat === 'boiled' ? 'none: dead' : 'none: no wall',
-      onionSeen: p.treat === 'noWall' ? burst + ' of ' + n + ' burst' : p.treat === 'boiled' ? 'the red leaked out' : plas + ' of ' + n + ' plasmolysed',
+      onionSeen: p.treat === 'noWall' ? burst + ' of ' + n + ' burst' : p.treat === 'boiled' ? 'the red leaked out' : plas + ' of ' + n + ' shrunk',
       rbcSeen: lys + ' burst · ' + cren + ' spiky'
     };
   }
 
   /* ============================================================
-     THE HEADER
+     THE HEADER — the question, then the finding with its number
      ============================================================ */
+  const ttl = S => ({ membrane: S.p.fill === 'starch' && S.p.bath === 'iodine' ? 'A bag full of starch and sugar, in iodine' : 'A bag with tiny pores, in a beaker', wall: { onion: 'Onion cells in salt water', blood: 'Red blood cells in salt water', both: 'Onion cells and red blood cells, in the same salt water' }[S.p.cells], nucleus: 'Acetabularia: one cell as tall as your thumb', mito: 'Three sealed vials, each with a drop that can move', chloro: { bubbles: 'Pondweed under a lamp', engelmann: 'A green cell, and bacteria that look for oxygen', leaf: 'A leaf, tested for starch' }[S.p.cexp], size: { cubes: 'Four agar cubes in pink dye', whole: 'One plant cell, cut open', cell: 'One cell in water that holds oxygen' }[S.p.sz] })[S.p.setup];
   function headerOf(S) {
-    const p = S.p;
+    const p = S.p, A = Q(S), k = said(S), done = !A || S._done, join = (...a) => a.filter(Boolean).join(' · '), mine = '', said2 = '';
     if (p.setup === 'membrane') {
-      const B = S.bag, what = { starch: 'starch and ' + (p.cIn * 18).toFixed(0) + ' % glucose', sucrose: p.cIn.toFixed(2) + ' M sucrose', salt: p.cIn.toFixed(2) + ' M salt', water: 'water' }[p.fill], out = { iodine: 'iodine solution', water: 'water', sucrose: p.cOut.toFixed(2) + ' M sucrose' }[p.bath];
-      const line = 'A bag of ' + what + ' in ' + out + ': ' + (Math.abs(massPct(B)) < 0.2 ? 'no change in mass' : (massPct(B) > 0 ? 'it gains ' : 'it loses ') + Math.abs(massPct(B)).toFixed(1) + ' %');
-      const sub = fmtT(S.ts) + ' · ' + p.temp + ' °C · water ' + (B.Jv >= 0 ? 'in' : 'out') + ' at ' + Math.abs(B.Jv).toFixed(2) + ' mL/h';
-      const note = p.fill === 'starch' ? (boundOf(B) > 0.3 ? 'iodine got in (blue-black inside); glucose got out (Benedict’s); starch stayed in' : 'watch the inside turn blue-black as iodine comes in') : p.fill === 'salt' ? 'salt slips through the pores: it leaks out, so little water moves' : 'sucrose barely fits the pores: water moves toward the side with more of it';
-      return [line, sub, note];
+      const B = S.bag, m = massPct(B), now = join(fmtT(S.ts), p.temp + ' °C', 'mass ' + (m >= 0 ? '+' : '−') + Math.abs(m).toFixed(1) + ' %'); if (k < 0) return [ttl(S), join(p.temp + ' °C', 'the bag is weighed as it hangs')]; if (!done) return ['Watch the bag: ' + fmtT(S.ts) + (p.fill === 'starch' && p.bath === 'iodine' ? '' : ' of 30 min'), join(said2, now)];
+      if (p.fill === 'starch' && p.bath === 'iodine') return [boundOf(B) > 0.3 ? 'Iodine got in and glucose got out; starch is too big for the pores' : 'Watch: the bag turns blue-black as iodine gets in', join(mine, now)];
+      return [Math.abs(m) < (p.fill === 'salt' ? 1.5 : 0.3) ? 'The bag’s mass has hardly changed: ' + m.toFixed(1) + ' %' : (m > 0 ? 'Water moves into the bag: it has gained ' : 'Water leaves the bag: it has lost ') + Math.abs(m).toFixed(1) + ' %', join(mine, p.fill === 'salt' ? 'salt slips out through the pores, so little water is pulled in' : 'water moves toward the stronger solution', fmtT(S.ts))];
     }
-    if (p.setup === 'wall') {
-      const W = wallStats(S);
-      return ['Red onion and red blood cells in ' + p.salt.toFixed(2) + ' % salt (' + (osmNaCl(p.salt) * 1000).toFixed(0) + ' mOsm)', fmtT(S.ts) + ' since mounting · onion ' + W.onionSeen + ' · blood ' + W.rbcSeen, p.treat === 'noWall' ? 'without their walls the onion protoplasts burst like red cells' : p.treat === 'boiled' ? 'dead membranes hold nothing: the red leaks out, and nothing shrinks' : 'water crosses both; only the cell with a wall holds firm'];
-    }
-    if (p.setup === 'nucleus') {
-      const live = S.pieces.filter(pc => pc.alive && pc.kind !== 'cap'), made = S.pieces.reduce((u, pc) => u + pc.caps.length, 0);
-      const last = S.pieces.map(pc => pc.caps[pc.caps.length - 1]).filter(Boolean).sort((a, b) => b.day - a.day)[0];
-      return ['Acetabularia, day ' + S.day.toFixed(0) + ': ' + (last ? 'a new cap, ' + Math.round(last.f * 100) + ' % crenulata' : 'no cap yet'), { decap: 'the cap cut off', pieces: 'cut into three: cap, stalk, base', graft: 'a stalk grafted onto a base of the other kind', two: 'one stalk on two bases, one of each kind' }[p.op] + ' · ' + made + ' cap' + (made === 1 ? '' : 's') + ' so far · ' + live.length + ' alive', p.recut ? 'each cap is cut off when grown: the next shows what the nucleus makes now' : 'left alone: the first cap is made from what the stalk had stored'];
-    }
-    if (p.setup === 'mito') {
-      const t = S.ts, Rn = respNow(S), cor = Rn.v1 - Rn.d, T = TISSUE[p.tissue];
-      return [RESP.org[p.org].name.replace(/^./, c => c.toUpperCase()) + ' at ' + p.bathT + ' °C: ' + cor.toFixed(3) + ' mL of oxygen in ' + fmtT(t), (p.koh ? 'KOH takes up the CO₂' : 'no KOH: CO₂ given out replaces O₂ taken') + ' · rate ' + (respRate(p.org, p.bathT) * p.mass).toFixed(3) + ' mL an hour', 'the electron microscope: ' + T.name + ' — ' + T.has];
-    }
-    if (p.setup === 'chloro') {
-      if (p.cexp === 'bubbles') { const T = waterAt(p, S.ts), bm = bubbles(p.dist, p.bicarb, T, p.colour); return ['Elodea under ' + (p.colour === 'white' ? 'a lamp' : 'a ' + p.colour + ' LED') + ' ' + p.dist + ' cm away: ' + bm.toFixed(1) + ' bubbles a minute', 'light ' + Iat(p.dist).toFixed(0) + ' µmol/m²/s (1/d²) · ' + (p.bicarb > 0 ? p.bicarb.toFixed(1) + ' % bicarbonate' : 'no bicarbonate') + ' · ' + T.toFixed(1) + ' °C', bm < 0.05 ? 'too dim: the leaf makes no more oxygen than it uses' : 'each bubble is oxygen the chloroplasts have made']; }
-      if (p.cexp === 'engelmann') return ['Engelmann, 1882: ' + (p.light === 'spot' ? 'a spot of light on a Spirogyra cell' : p.light === 'spectrum' ? 'a spectrum across a green filament' : p.light + ' light on a green filament'), 'bacteria that need oxygen swim to wherever it is being made', p.light === 'spectrum' ? 'they crowd in the red and the blue — the colours chlorophyll absorbs' : p.light === 'spot' ? 'only a lit chloroplast makes oxygen: slide the spot along' : p.light === 'green' ? 'green is mostly passed through, not absorbed: few gather' : 'white light: oxygen all along the filament'];
-      const B = leafBlue(p);
-      return ['A variegated leaf, ' + p.hours + ' h in the light' + (p.foil ? ', a strip of foil across it' : ''), (p.destarch ? 'destarched first (two days dark)' : 'not destarched') + ' · boiled, then hot ethanol, then iodine', B.lit > 0.5 && B.foil < 0.2 ? 'starch only where there were chloroplasts and light' : !p.destarch ? 'old starch everywhere green: the test cannot tell' : 'too short a time in the light to make much starch'];
-    }
-    const c = cellOf(p);
-    return ['Agar cubes: ' + fmtT(S.ts) + ' in alkali · a ' + c.D.name.replace(/^an? /, '') + ' grown to ' + fmtUm(2 * c.R), 'the 10 mm cube: surface ÷ volume = 0.6 per mm; the 30 mm: 0.2 — a third as much surface for its size', c.core > 0 ? 'past ' + fmtUm(c.rmax) + (p.shape === 'sphere' ? ' radius' : ' half-thickness') + ' its middle gets no oxygen: ' + Math.round(c.coreVol * 100) + ' % starves' : 'oxygen reaches the middle: ' + Math.round(c.centre * 100) + ' % as much as at the surface'];
+    if (p.setup === 'wall') { const W = wallStats(S), no = p.treat === 'noWall', now = join('salt ' + p.salt.toFixed(2) + ' %', p.cells !== 'blood' && (p.treat === 'boiled' ? 'the onion’s ' + W.onionSeen.replace(/^the /, '') : 'onion ' + W.onionSeen), p.cells !== 'onion' && 'blood ' + fmtN(W.lys) + ' of ' + fmtN(S.rbc.length) + ' burst'); if (k < 0) return [ttl(S), join('body fluid is 0.9 %')]; if (!done) return ['The salt water goes on: watch, ' + fmtT(S.ts), join(said2, now)];
+      if (p.cells === 'blood') return [W.lysPct > 50 ? 'Water rushed in and burst them: a red cell has no wall' : W.lysPct > 5 ? Math.round(W.lysPct) + ' % burst; the rest swelled' : W.rbcV < 82 ? 'Water left the red cells: they shrank and went spiky' : W.rbcV > 97 ? 'They swelled a little, but none burst' : 'The red cells keep their shape', join(mine, now)];
+      if (p.cells === 'onion' && !no && p.treat !== 'boiled') return [W.plasPct > 50 ? 'Water left: ' + W.plas + ' of ' + W.n + ' cells shrank off their walls' : W.plasPct > 5 ? 'Only ' + W.plas + ' of ' + W.n + ' shrank: this salt is close to the cells’ own strength' : 'Water pushed in, but the wall held: the cell is firm', join(mine, now)];
+      return [no ? (W.burstPct > 50 ? 'Without their walls the onion cells burst too' : W.onionV < 0.9 ? 'In strong salt the freed onion cells shrink: none burst' : 'Without walls, ' + W.burst + ' of ' + W.n + ' onion cells have burst') : p.treat === 'boiled' ? 'Boiled, the membranes are dead: the red leaks out and nothing shrinks' : W.lysPct > 50 ? 'The red cells burst; the onion’s wall held it together' : W.plasPct > 50 ? 'Water left both: the onion shrank off its wall, the red cells went spiky' : W.lysPct > 5 ? Math.round(W.lysPct) + ' % of the red cells burst; no onion cell did' : 'In ' + p.salt.toFixed(2) + ' % salt neither bursts', join(mine, now)]; }
+    if (p.setup === 'nucleus') { const all = S.pieces.flatMap(q => q.caps), made = all.length, last = all.sort((a, b) => b.day - a.day)[0], live = S.pieces.filter(q => q.alive && q.kind !== 'cap').length, now = join('day ' + S.day.toFixed(0), made + ' cap' + (made === 1 ? '' : 's') + ' grown', 'the gold rings snip a cap off'); if (k < 0) return [ttl(S), 'a giant green cell, 5 cm tall, with its nucleus in the base']; if (!done) return ['Day ' + S.day.toFixed(0) + ' of 100: ' + (made ? made + ' cap' + (made > 1 ? 's' : '') + ' so far' : 'no cap yet'), join(said2, 'the gold ring snips a cap off')]; return [!last ? 'Day ' + S.day.toFixed(0) + ': no cap yet — ' + (S.pieces.some(q => q.nuclei.length) ? 'instructions are building up in the stalk' : 'nothing makes new instructions') : 'Cap ' + made + ' is ' + (last.f < 0.25 ? 'smooth' : last.f > 0.75 ? 'notched' : 'in between') + ', ' + (last.f > 0.25 && last.f < 0.75 ? Math.round(last.f * 100) + ' % notched' : 'like ' + (last.f > 0.5 ? 'the blue' : 'the orange') + ' instructions') + ': ' + (last.f > 0.25 && last.f < 0.75 && p.op !== 'two' ? 'the old instructions are not used up' : p.op === 'pieces' ? 'only the piece with the nucleus can go on making them' : 'the nucleus decides'), join(S.day > 60 ? mine : '', now)]; }
+    if (p.setup === 'mito') { const R = respNow(S), c = R.v1 - R.d, o = RESP.org[p.org].name, now = join(fmtT(S.ts), p.bathT + ' °C', p.koh ? '' : done ? 'no KOH: CO₂ out hides the oxygen in' : 'no KOH: nothing soaks up the CO₂'); if (k < 0) return [ttl(S), join('a drop moves in as its vial uses up oxygen', p.koh ? 'KOH soaks up the CO₂ they breathe out' : 'no KOH: nothing soaks up the CO₂')]; if (!done) return ['Watch the three drops: ' + fmtT(S.ts) + ' of 20 min', join(said2, now)]; return [c < 0.002 && S.ts > 200 ? (p.org === 'boiled' ? 'Boiled peas are dead: they use no oxygen' : 'The drop hardly moves: as much CO₂ comes out as oxygen goes in') : (p.mass + ' g of ' + o + ' used ' + c.toFixed(2) + ' mL of oxygen in ' + fmtT(S.ts)), join(mine, full(S) ? 'the drop is at the end of its scale' : now, 'dry peas ' + (R.v2 - R.d).toFixed(3) + ' mL')]; }
+    if (p.setup === 'chloro' && p.cexp === 'bubbles') { const T = waterAt(p, S.ts), n = bubbles(p.dist, p.bicarb, T, p.colour), n2 = bubbles(p.dist * 2, p.bicarb, T, p.colour), now = join('water ' + T.toFixed(0) + ' °C', p.bicarb > 0 ? p.bicarb.toFixed(1) + ' % bicarbonate' : 'no bicarbonate', p.colour + ' light'); if (k < 0) return [ttl(S), join('now ' + n.toFixed(n < 3 ? 1 : 0) + ' bubbles a minute at ' + p.dist + ' cm')]; if (!done && S._free) return ['Counting bubbles at ' + p.dist + ' cm…', now]; if (!done) return ['Now drag the lamp to ' + A.to + ' cm and count: ' + n.toFixed(1) + ' a minute at ' + p.dist + ' cm', p.dist === A.from ? 'the ruler is under the lamp' : 'it was ' + A.n0.toFixed(1) + ' at ' + A.from + ' cm']; return [n < 0.05 ? 'No bubbles at ' + p.dist + ' cm: the plant uses up all the oxygen it makes' : n.toFixed(1) + ' bubbles of oxygen a minute with the lamp ' + p.dist + ' cm away', join(A && !S._free && A.col === p.colour && A.from !== p.dist ? 'it was ' + A.n0.toFixed(1) + ' at ' + A.from + ' cm' : '', mine, now)]; }
+    if (p.setup === 'chloro' && p.cexp === 'engelmann') { if (A && k < 0) return [ttl(S), 'Engelmann did this in 1882']; if (!done) return ['The light is on: watch where the bacteria swim', said2]; const E = engCounts(S), b = E.bands, f = spotOnRibbon(p.spot); if (p.light === 'spectrum') return ['The bacteria crowd where the light is blue (' + b[0].n + ') and red (' + b[3].n + '), not green (' + b[1].n + ')', join(mine, 'chloroplasts make most oxygen in the light they absorb')]; if (p.light === 'spot') return [f > 0.03 ? 'The spot is on the green ribbon: oxygen is made and bacteria gather' : 'The spot misses the green ribbon: no oxygen, and no crowd', join(mine, 'drag the gold spot along the cell')]; return [p.light === 'green' ? 'In green light the weed makes little oxygen, and few bacteria come' : 'In white light the bacteria gather all along the green thread', E.near + ' of ' + (S.bact || []).length + ' are near it']; }
+    if (p.setup === 'chloro') { const B = leafBlue(p), now = join(p.hours + ' h in the light', p.destarch ? 'kept in the dark for two days first' : 'not kept in the dark first'); if (k < 0) return [ttl(S), now]; if (!done) return ['Iodine is on the leaf: watch the colour come', said2]; return [B.lit > 0.45 && !(p.foil && B.foil > 0.45) ? 'Starch only where the leaf was both green and lit' : B.lit > 0.45 ? 'All the green turned: the old starch was still there, so the test proves nothing' : 'No starch yet: ' + p.hours + ' h of light was not enough', join(mine, now)]; }
+    if (p.sz === 'cubes') { const x = front(S.ts, 20); if (k < 0) return [ttl(S), 'the dye soaks in from every side at the same speed']; if (!done) return S.ts < 1200 ? ['The dye is soaking in: ' + fmtT(S.ts) + ' of 20 min', 'watch the edges'] : ['20 minutes are up: tap the knife and cut them open', 'the pink edge has stopped']; return ['Dye got ' + x.toFixed(1) + ' mm in: the 5 mm cube is pink through, the 30 mm cube only ' + Math.round(pinkFrac(30, x) * 100) + ' %', join(mine, 'small things have more surface for each bit of volume')]; }
+    if (p.sz === 'whole') { if (p.out === 'none' && k >= 0) return ['One plant cell, every part working', 'tap a gold ring to take that part out']; if (k < 0) return [ttl(S), 'tap another gold ring to choose a different part']; return [done ? { wall: 'No wall: water keeps coming in and the cell swells until it bursts', memb: 'No membrane: everything the cell needs leaks away', nuc: 'No nucleus: it lives for a while, but no new instructions, so no repairs', mito: 'No mitochondria: there is food, but little of its energy can be used', chl: 'No chloroplasts: no food made from light, so it starves' }[p.out] : 'Watch the cell…', done ? join(mine, 'the cell works only when all its parts do') : 'the part is gone']; }
+    const c = cellOf(p); if (k < 0) return [ttl(S), join(c.D.name, fmtUm(2 * c.R) + ' across')]; if (!done) return ['Oxygen is soaking in…', said2]; return [c.core > 0 ? 'Too big: oxygen runs out ' + fmtUm(c.sh.a - c.core) + ' in, and ' + Math.round(c.coreVol * 100) + ' % of the cell starves' : 'Oxygen reaches the middle: ' + Math.round(c.centre * 100) + ' % of what the water holds', join(mine, c.D.name, p.shape === 'sphere' ? 'a ball ' + fmtUm(2 * c.R) + ' across' : 'the same volume, thinner', c.D.realName)];
   }
 
   /* ============================================================
      PLOTS
      ============================================================ */
+  /* a graph drawn from the model would give the answer away: it waits for the evidence */
+  const early = S => { const p = S.p; return !!Q(S) && !S._done && !S._free; };
   function plot1(S, g) {
-    const p = S.p, K = kit();
+    const p = S.p, K = kit(); if (early(S) && (p.setup === 'wall' || p.setup === 'chloro' || p.setup === 'size')) return a3().quiz.hold(g);
     if (p.setup === 'membrane') {
       const H = S.hist, tmax = Math.max(30, S.ts / 60 * 1.1), items = [{ c: '#FFD66B', label: 'this bag' }];
-      const fam = p.fill === 'sucrose' && p.bath === 'water' ? famCurves(p) : null;
+      const fam = !early(S) && p.fill === 'sucrose' && p.bath === 'water' ? famCurves(p) : null;
       if (fam) items.push({ c: 'rgba(201,212,234,.5)', label: '0.2 … 1.0 M sucrose', dash: [4, 3] });
       const Kk = K.plotKey(g, items), ys = H.map(q => q[1]).concat(fam ? fam.flatMap(c => c.pts.map(q => q[1])) : []), lo = Math.min(-2, ...ys), hi = Math.max(2, ...ys);
       const P = g.Plot({ xmin: 0, xmax: tmax, ymin: lo * 1.15, ymax: hi * 1.15, pad: { t: Kk.t }, xfmt: v => v.toFixed(0), xlabel: 'minutes', ylabel: 'mass change, %', yfmt: v => v.toFixed(0) }).frame();
@@ -945,16 +856,16 @@
       Kk.draw(P); return;
     }
     if (p.setup === 'wall') {
-      const W = wallStats(S), items = [{ c: '#E08ABE', label: 'onion plasmolysed' }, { c: '#FFB0A0', label: 'red cells burst' }, { c: '#9FE0B8', label: 'protoplasts burst', dash: [5, 3] }, { c: '#8FB4FF', label: 'red cells spiky', dash: [2, 3] }];
+      const W = wallStats(S), on = p.cells !== 'blood', bl = p.cells !== 'onion', nw = p.treat === 'noWall', items = [on && !nw && { c: '#E08ABE', label: 'onion cells shrunk' }, on && nw && { c: '#9FE0B8', label: 'freed onion cells burst' }, bl && { c: '#FFB0A0', label: 'red cells burst' }, bl && { c: '#8FB4FF', label: 'red cells spiky', dash: [2, 3] }].filter(Boolean);
       const Kk = K.plotKey(g, items), xs = []; for (let i = 0; i <= 120; i++) xs.push(i / 40);
       const P = g.Plot({ xmin: 0, xmax: 3, ymin: 0, ymax: 105, pad: { t: Kk.t }, xlabel: 'salt, %', ylabel: 'cells, %', xticks: [0, 0.5, 0.9, 1.5, 2, 3], xfmt: v => String(v), yticks: [0, 50, 100], yfmt: v => v.toFixed(0) }).frame();
       P.clip(() => {
-        P.line(xs.map(x => [x, fracPlas(x) * 100]), '#E08ABE', 2.2); P.line(xs.map(x => [x, fracLysed(x) * 100]), '#FFB0A0', 2.2);
-        P.line(xs.map(x => [x, fracBurstProto(x) * 100]), '#9FE0B8', 1.6, [5, 3]); P.line(xs.map(x => [x, rbcV(x) < 0.85 * RBC.V0 ? 100 : 0]), '#8FB4FF', 1.4, [2, 3]);
+        if (on && !nw) P.line(xs.map(x => [x, fracPlas(x) * 100]), '#E08ABE', 2.2); if (bl) P.line(xs.map(x => [x, fracLysed(x) * 100]), '#FFB0A0', 2.2);
+        if (on && nw) P.line(xs.map(x => [x, fracBurstProto(x) * 100]), '#9FE0B8', 2.2); if (bl) P.line(xs.map(x => [x, rbcV(x) < 0.85 * RBC.V0 ? 100 : 0]), '#8FB4FF', 1.4, [2, 3]);
         P.vline(p.salt, 'rgba(255,214,107,.8)', [3, 3]);
-        if (p.treat === 'fresh') P.dot(p.salt, W.plasPct, 5, '#E08ABE', '#0B0F18'); else if (p.treat === 'noWall') P.dot(p.salt, W.burstPct, 5, '#9FE0B8', '#0B0F18');
-        P.dot(p.salt, W.lysPct, 5, '#FFB0A0', '#0B0F18');
-        P.tag(PCT_PLAS50, 50, 'half plasmolysed: ' + PCT_PLAS50.toFixed(2) + ' %', '#E08ABE', 'left', -10);
+        if (on && p.treat === 'fresh') P.dot(p.salt, W.plasPct, 5, '#E08ABE', '#0B0F18'); else if (on && nw) P.dot(p.salt, W.burstPct, 5, '#9FE0B8', '#0B0F18');
+        if (bl) P.dot(p.salt, W.lysPct, 5, '#FFB0A0', '#0B0F18');
+        if (on && !nw) P.tag(PCT_PLAS50, 50, 'half have shrunk: ' + PCT_PLAS50.toFixed(2) + ' %', '#E08ABE', 'left', -10);
       });
       Kk.draw(P); return;
     }
@@ -1021,7 +932,7 @@
     // size: the cubes over time
     const cols = ['#FFD66B', '#9FE0B8', '#8FB4FF', '#FF8A80'], items = CUBES.map((mm, i) => ({ c: cols[i], label: mm + ' mm cube' }));
     const Kk = K.plotKey(g, items), tmax = Math.max(20, S.ts / 60 * 1.15), xs = []; for (let i = 0; i <= 120; i++) xs.push(i / 120 * tmax);
-    const P = g.Plot({ xmin: 0, xmax: tmax, ymin: 0, ymax: 105, pad: { t: Kk.t }, xfmt: v => v.toFixed(0), xlabel: 'minutes in alkali', ylabel: 'of the cube reached, %', yfmt: v => v.toFixed(0) }).frame();
+    const P = g.Plot({ xmin: 0, xmax: tmax, ymin: 0, ymax: 105, pad: { t: Kk.t }, xfmt: v => v.toFixed(0), xlabel: 'minutes in the dye', ylabel: 'of the cube reached, %', yfmt: v => v.toFixed(0) }).frame();
     P.clip(() => { CUBES.forEach((mm, i) => P.line(xs.map(t => [t, pinkFrac(mm, front(t * 60, 20)) * 100]), cols[i], 2.2)); P.vline(S.ts / 60, 'rgba(255,214,107,.7)', [3, 3]); });
     Kk.draw(P);
   }
@@ -1032,7 +943,7 @@
     famCache = { key, c }; return c;
   }
   function plot2(S, g) {
-    const p = S.p, K = kit();
+    const p = S.p, K = kit(); if (early(S) && p.setup !== 'nucleus' && !(p.setup === 'membrane' && p.fill === 'starch')) return a3().quiz.hold(g);
     if (p.setup === 'membrane') {
       if (p.fill === 'starch') {
         const H = S.hist, items = [{ c: '#FFD66B', label: 'glucose outside, %' }, { c: '#C07A22', label: 'iodine inside, mM' }, { c: '#FF8A80', label: 'starch outside', dash: [3, 3] }];
@@ -1050,16 +961,16 @@
       Kk.draw(P); return;
     }
     if (p.setup === 'wall') {
-      const items = [{ c: '#E08ABE', label: 'onion protoplast, in its wall' }, { c: '#9FE0B8', label: 'without a wall', dash: [5, 3] }, { c: '#FFB0A0', label: 'red cell' }];
+      const on = p.cells !== 'blood', bl = p.cells !== 'onion', items = [on && { c: '#E08ABE', label: 'onion cell in its wall' }, on && { c: '#9FE0B8', label: 'onion cell, no wall', dash: [5, 3] }, bl && { c: '#FFB0A0', label: 'red cell' }].filter(Boolean);
       const Kk = K.plotKey(g, items), xs = []; for (let i = 1; i <= 120; i++) xs.push(i / 40);
-      const P = g.Plot({ xmin: 0, xmax: 3, ymin: 0, ymax: 2.2, pad: { t: Kk.t }, xlabel: 'salt, %', ylabel: 'volume ÷ normal', xticks: [0, 0.5, 0.9, 1.5, 2, 3], xfmt: v => String(v), yfmt: v => v.toFixed(1) }).frame();
+      const P = g.Plot({ xmin: 0, xmax: 3, ymin: 0, ymax: 2.2, pad: { t: Kk.t }, xlabel: 'salt, %', ylabel: 'size, 1 = normal', xticks: [0, 0.5, 0.9, 1.5, 2, 3], xfmt: v => String(v), yfmt: v => v.toFixed(1) }).frame();
       P.clip(() => {
         P.hline(1, 'rgba(201,212,234,.35)');
-        P.line(xs.map(x => [x, walled(ONION.pi, piOut(x)).v]), '#E08ABE', 2.4);
-        const pb = xs.filter(x => freeProto(ONION.pi, piOut(x)) < ONION.burst); P.line(pb.map(x => [x, freeProto(ONION.pi, piOut(x))]), '#9FE0B8', 2, [5, 3]); if (pb.length) { const x0 = pb[0]; P.tag(x0, ONION.burst, '✕ bursts', '#9FE0B8', 'left', -8); }
-        const rb = xs.filter(x => rbcV(x) < RBC.crit); P.line(rb.map(x => [x, rbcV(x) / RBC.V0]), '#FFB0A0', 2.2); if (rb.length) P.tag(rb[0], RBC.crit / RBC.V0, '✕ bursts', '#FFB0A0', 'left', -8);
+        if (on) P.line(xs.map(x => [x, walled(ONION.pi, piOut(x)).v]), '#E08ABE', 2.4);
+        const pb = xs.filter(x => freeProto(ONION.pi, piOut(x)) < ONION.burst); if (on) P.line(pb.map(x => [x, freeProto(ONION.pi, piOut(x))]), '#9FE0B8', 2, [5, 3]); if (on && pb.length) { const x0 = pb[0]; P.tag(x0, ONION.burst, '✕ bursts', '#9FE0B8', 'left', -8); }
+        const rb = xs.filter(x => rbcV(x) < RBC.crit); if (bl) P.line(rb.map(x => [x, rbcV(x) / RBC.V0]), '#FFB0A0', 2.2); if (bl && rb.length) P.tag(rb[0], RBC.crit / RBC.V0, '✕ bursts', '#FFB0A0', 'left', -8);
         P.vline(p.salt, 'rgba(255,214,107,.8)', [3, 3]);
-        P.tag(0.05, walled(ONION.pi, 0.001).v, 'the wall stops it', '#E08ABE', 'left', -10);
+        if (on) P.tag(0.05, walled(ONION.pi, 0.001).v, 'the wall stops it', '#E08ABE', 'left', -10);
       });
       Kk.draw(P); return;
     }
@@ -1113,101 +1024,45 @@
      READOUTS, THE EQUATION
      ============================================================ */
   function readouts(S) {
-    const p = S.p;
+    const p = S.p, A = Q(S), k = !A || S._done || S._free, h = v => k ? v : '?', time = { label: 'Time passed', value: fmtT(S.ts), hint: p.lapse > 1 ? p.lapse + ' times faster than life' : 'real time' };
     if (p.setup === 'membrane') {
-      const B = S.bag, out = [
-        { label: 'Time', value: fmtT(S.ts), hint: 'time-lapse ×' + p.lapse },
-        { label: 'Bag mass', value: bagMass(B).toFixed(2), unit: 'g', flag: 'accent', hint: (massPct(B) >= 0 ? '+' : '') + massPct(B).toFixed(1) + ' % since the start' },
-        { label: 'Water moving', value: Math.abs(B.Jv).toFixed(2), unit: 'mL/h', hint: B.Jv >= 0 ? 'into the bag' : 'out of the bag' },
-        { label: 'Pull on the water', value: (B.dPi / 1000).toFixed(0), unit: 'kPa', hint: 'σ·i·RT × the difference in concentration' }
-      ];
-      if (p.fill === 'starch') out.push({ label: 'Glucose outside', value: glucosePct(cOut(B, 'glucose')).toFixed(2), unit: '%', flag: 'accent', hint: 'Benedict’s: ' + benedict(glucosePct(cOut(B, 'glucose')))[1] }, { label: 'Iodine inside', value: (cIn(B, 'iodine') * 1000).toFixed(2), unit: 'mM', hint: boundOf(B) > 0.3 ? 'the starch has turned blue-black' : 'not enough yet to colour the starch' }, { label: 'Starch outside', value: '0', unit: 'g', hint: 'far too big for a 2.4 nm pore' });
-      if (p.fill === 'salt') out.push({ label: 'Salt left inside', value: (cIn(B, 'salt') / Math.max(1e-9, p.cIn) * 100).toFixed(0), unit: '%', flag: 'accent', hint: 'it leaks through the pores' });
-      if (p.fill === 'sucrose') out.push({ label: 'Sucrose left inside', value: (cIn(B, 'sucrose') / Math.max(1e-9, B.c0.in.sucrose) * 100).toFixed(0), unit: '% of start', hint: 'diluted by water, a little leaked' });
-      out.push({ label: 'Bag volume', value: B.V.toFixed(1), unit: 'mL', flag: B.P > 1000 ? 'warn' : '', hint: B.P > 1000 ? 'tight: pressure ' + (B.P / 1000).toFixed(0) + ' kPa' : 'full at ' + B.Vmax.toFixed(1) + ' mL' });
-      return out;
+      const B = S.bag, out = [time, { label: 'Mass of the bag', value: bagMass(B).toFixed(2), unit: 'g', flag: 'accent', hint: (massPct(B) >= 0 ? '+' : '') + massPct(B).toFixed(1) + ' % since the start' }, { label: 'Water moving', value: Math.abs(B.Jv).toFixed(2), unit: 'mL an hour', hint: S.ts < 1 ? 'not yet' : B.Jv >= 0 ? 'into the bag' : 'out of the bag' }];
+      if (p.fill === 'starch') out.push({ label: 'Sugar in the beaker', value: glucosePct(cOut(B, 'glucose')).toFixed(2), unit: '%', flag: 'accent', hint: 'the test shows ' + benedict(glucosePct(cOut(B, 'glucose')))[1] }, { label: 'Iodine in the bag', value: (cIn(B, 'iodine') * 1000).toFixed(2), unit: 'mmol a litre', hint: boundOf(B) > 0.3 ? 'it has met the starch: blue-black' : 'hardly any yet' }, { label: 'Starch outside', value: h('0'), hint: k ? 'every pore is too small for it' : 'predict first' });
+      if (p.fill === 'salt') out.push({ label: 'Salt left inside', value: (cIn(B, 'salt') / Math.max(1e-9, p.cIn) * 100).toFixed(0), unit: '%', flag: 'accent', hint: k ? 'it leaks out through the pores' : 'of what went in' });
+      if (p.fill === 'sucrose') out.push({ label: 'Sucrose left inside', value: (cIn(B, 'sucrose') / Math.max(1e-9, B.c0.in.sucrose) * 100).toFixed(0), unit: '% as strong', hint: k ? 'thinned by the water, and a little leaked' : 'compared with the start' });
+      return out.concat({ label: 'Bag volume', value: B.V.toFixed(1), unit: 'mL', flag: B.P > 1000 ? 'warn' : '', hint: B.P > 1000 ? 'full and tight' : 'full at ' + B.Vmax.toFixed(1) + ' mL' });
     }
     if (p.setup === 'wall') {
-      const W = wallStats(S), O = scope(p.obj);
-      return [
-        { label: 'Time since mounting', value: fmtT(S.ts), hint: 'time-lapse ×' + p.lapse },
-        { label: 'Outside', value: (osmNaCl(p.salt) * 1000).toFixed(0), unit: 'mOsm', hint: 'π = ' + piOut(p.salt).toFixed(2) + ' MPa' },
-        { label: p.treat === 'noWall' ? 'Protoplasts burst' : 'Onion plasmolysed', value: p.treat === 'noWall' ? W.burstPct.toFixed(0) : W.plasPct.toFixed(0), unit: '%', flag: 'accent', hint: p.treat === 'noWall' ? W.burst + ' of ' + W.n + ' · model ' + (fracBurstProto(p.salt) * 100).toFixed(0) + ' %' : W.plas + ' of ' + W.n + ' · model ' + (p.treat === 'boiled' ? 0 : fracPlas(p.salt) * 100).toFixed(0) + ' %' },
-        { label: 'Onion protoplast', value: (W.onionEq * 100).toFixed(0), unit: '%', hint: p.treat === 'noWall' ? 'of its volume in the cell' : 'of the space inside its wall' },
-        { label: 'Turgor', value: W.turg.toFixed(2), unit: 'MPa', hint: p.treat === 'fresh' ? 'the wall pushing back' : 'no living membrane or wall to hold it' },
-        { label: 'Red cells burst', value: W.lysPct.toFixed(0), unit: '%', flag: W.lysPct > 50 ? 'crit' : 'accent', hint: W.lys + ' of ' + S.rbc.length + ' · model ' + (fracLysed(p.salt) * 100).toFixed(0) + ' %' },
-        { label: 'Red cell volume', value: rbcV(p.salt).toFixed(0), unit: 'fL', hint: 'normal 90 · bursts near 148' },
-        { label: 'Magnification', value: String(O.M), unit: '×', hint: 'field ' + fmtUm(O.field) }
-      ];
+      const W = wallStats(S), no = p.treat === 'noWall';
+      return [time, { label: 'Salt outside', value: p.salt.toFixed(2), unit: '%', hint: p.salt < 0.8 ? 'weaker than the cells' : p.salt > 1.0 ? 'stronger than the cells' : 'as in blood' }, { label: no ? 'Onion cells burst' : 'Onion cells shrunk', value: (no ? W.burstPct : W.plasPct).toFixed(0), unit: '%', flag: 'accent', hint: (no ? W.burst : W.plas) + ' of ' + W.n + (no ? '' : ' have left their walls') }, { label: 'Onion cell size', value: (W.onionV * 100).toFixed(0), unit: '%', hint: no ? 'of its size inside the wall' : 'of the space in its wall' }, { label: 'Its wall', value: no ? 'gone' : p.treat === 'boiled' ? 'there' : W.turg > 0.005 ? 'pushing back' : W.onionV > 0.985 ? 'just touching' : 'slack', hint: no ? 'digested away' : p.treat === 'boiled' ? k ? 'but the membrane is dead' : 'boiling does not melt it' : W.turg > 0.005 ? 'with ' + (W.turg * 10).toFixed(1) + ' times air pressure' : W.onionV > 0.985 ? 'no push yet' : 'the cell has shrunk off it' }, { label: 'Red cells burst', value: W.lysPct.toFixed(0), unit: '%', flag: W.lysPct > 50 ? 'crit' : 'accent', hint: fmtN(W.lys) + ' of ' + fmtN(S.rbc.length) }, { label: 'Red cell size', value: W.lysPct > 50 ? 'burst' : (W.rbcV / 0.9).toFixed(0), unit: W.lysPct > 50 ? '' : '%', hint: 'it bursts at about 164 %' }, { label: 'Magnification', value: p.obj * 10 + '×', hint: 'onion view, ' + fmtUm(scope(p.obj).field) + ' wide' }].filter(q => p.cells === 'both' || !(p.cells === 'onion' ? /^Red cell/ : /^Onion|^Its wall|^Magnif/).test(q.label));
     }
     if (p.setup === 'nucleus') {
-      const pcs = S.pieces, live = pcs.filter(pc => pc.alive && pc.kind !== 'cap'), stem = pcs.find(pc => pc.kind !== 'cap' && pc.nuclei.length) || pcs.find(pc => pc.kind !== 'cap');
-      const made = pcs.reduce((u, pc) => u + pc.caps.length, 0), last = pcs.map(pc => pc.caps[pc.caps.length - 1]).filter(Boolean).sort((a, b) => b.day - a.day)[0];
-      const ahead = aheadOf(S), aheadCaps = ahead.reduce((u, pc) => u + pc.caps.length, 0), aheadLast = ahead.map(pc => pc.caps[pc.caps.length - 1]).filter(Boolean).sort((a, b) => b.day - a.day)[0];
-      return [
-        { label: 'Day', value: S.day.toFixed(0), hint: p.pace + ' days a second' },
-        { label: 'Caps so far', value: String(made), hint: live.length + ' piece' + (live.length === 1 ? '' : 's') + ' alive' },
-        { label: 'Newest cap', value: last ? Math.round(last.f * 100) + ' %' : '—', flag: 'accent', hint: last ? 'crenulata · day ' + last.day.toFixed(0) : 'none yet' },
-        { label: 'Stored: mediterranea', value: stem ? stem.S.med.toFixed(1) : '0', unit: 'units', hint: 'a cap takes 10' },
-        { label: 'Stored: crenulata', value: stem ? stem.S.cren.toFixed(1) : '0', unit: 'units', hint: 'half gone in 15 days' },
-        { label: 'By day 100', value: aheadCaps + ' cap' + (aheadCaps === 1 ? '' : 's'), hint: aheadLast ? 'the last ' + Math.round(aheadLast.f * 100) + ' % crenulata' : 'none at all' }
-      ];
+      const pcs = S.pieces, stem = pcs.find(q => q.kind !== 'cap' && q.nuclei.length) || pcs.find(q => q.kind !== 'cap'), all = pcs.flatMap(q => q.caps).sort((a, b) => b.day - a.day), live = pcs.filter(q => q.alive && q.kind !== 'cap').length, ah = aheadOf(S).reduce((u, q) => u + q.caps.length, 0);
+      return [{ label: 'Day', value: S.day.toFixed(0), hint: p.pace + ' day' + (p.pace > 1 ? 's' : '') + ' a second' }, { label: 'Caps grown', value: String(all.length), hint: live + ' piece' + (live === 1 ? '' : 's') + ' alive; ' + (p.recut ? 'each new cap is cut off' : 'caps are left on') }, { label: 'Newest cap', value: all[0] ? Math.round(all[0].f * 100) + ' %' : '—', flag: 'accent', hint: all[0] ? 'notched, on day ' + all[0].day.toFixed(0) : 'none yet' }, { label: 'Smooth-cap instructions', value: stem ? stem.S.med.toFixed(1) : '0', hint: 'orange dots; a cap uses 10' }, { label: 'Notched-cap instructions', value: stem ? stem.S.cren.toFixed(1) : '0', hint: 'blue dots; half fade in 15 days' }, { label: 'Caps by day 100', value: h(String(ah)), hint: k ? 'if left as it is set' : 'predict first' }];
     }
     if (p.setup === 'mito') {
-      const t = S.ts, Rn = respNow(S), d = Rn.d, T = TISSUE[p.tissue];
-      return [
-        { label: 'Time', value: fmtT(t), hint: 'time-lapse ×' + p.lapse },
-        { label: 'Drop has moved', value: (Rn.v1 - d).toFixed(3), unit: 'mL', flag: 'accent', hint: 'reading ' + Rn.v1.toFixed(3) + ' − beads ' + d.toFixed(3) + (p.koh ? '' : ' · O₂ used: ' + Rn.o2.toFixed(3)) },
-        { label: 'Rate', value: (respRate(p.org, p.bathT) * p.mass).toFixed(3), unit: 'mL/h', hint: RESP.org[p.org].name + ', ' + p.mass + ' g' },
-        { label: 'Per gram', value: respRate(p.org, p.bathT).toFixed(4), unit: 'mL/g/h', hint: 'at ' + p.bathT + ' °C' },
-        { label: 'Dry peas', value: (Rn.v2 - d).toFixed(3), unit: 'mL', hint: 'dormant: 2 % of the rate' },
-        { label: 'CO₂ taken up', value: p.koh ? 'yes' : 'no', flag: p.koh ? '' : 'warn', hint: p.koh ? 'KOH on the cotton wool' : 'the drop shows O₂ used − CO₂ made' },
-        { label: 'Mitochondria', value: Math.round(T.mito * 100), unit: '% of the cell', hint: T.short },
-        { label: 'That tissue uses', value: String(T.o2), unit: 'mL O₂/g/h', hint: T.plant ? 'a plant cell: it respires too' : 'working as it does' }
-      ];
+      const R = respNow(S), T = TISSUE[p.tissue], perG = respRate(p.org, p.bathT);
+      return [time, { label: 'The drop moved', value: (R.v1 - R.d).toFixed(3), unit: 'mL', flag: 'accent', hint: 'the beads’ ' + R.d.toFixed(3) + ' taken off' }, { label: 'Oxygen used', value: R.o2.toFixed(3), unit: 'mL', hint: 'by ' + p.mass + ' g of ' + RESP.org[p.org].name }, { label: 'Each gram uses', value: h(perG.toFixed(3)), unit: k ? 'mL an hour' : '', hint: 'at ' + p.bathT + ' °C' }, { label: 'Dry peas', value: (R.v2 - R.d).toFixed(3), unit: 'mL', hint: k ? 'alive but asleep' : 'the same mass, not soaked' }, { label: 'KOH', value: p.koh ? 'in' : 'none', flag: p.koh ? '' : 'warn', hint: p.koh ? 'a chemical that soaks up CO₂' : k ? 'CO₂ given out hides the oxygen taken in' : 'nothing soaks up the CO₂' }, { label: 'Mitochondria', value: Math.round(T.mito * 100), unit: '% of the cell', hint: T.name }, { label: 'That tissue uses', value: h(String(T.o2)), unit: k ? 'mL a gram an hour' : '', hint: !k ? 'the tissue in the round window' : T.plant ? 'at 22 °C: plants breathe too' : T.state || 'no mitochondria' }];
     }
-    if (p.setup === 'chloro') {
-      if (p.cexp === 'bubbles') {
-        const T = waterAt(p, S.ts), I = Iat(p.dist), comp = compensation(p.bicarb, T, p.colour);
-        return [
-          { label: 'Time', value: fmtT(S.ts), hint: 'time-lapse ×' + p.lapse },
-          { label: 'Light at the plant', value: I.toFixed(0), unit: 'µmol/m²/s', hint: '600 × (10 ÷ ' + p.dist + ')²' },
-          { label: 'Bubbles', value: bubbles(p.dist, p.bicarb, T, p.colour).toFixed(1), unit: 'a minute', flag: 'accent', hint: Math.floor(S.count) + ' counted so far' },
-          { label: 'Oxygen made', value: gross(I, p.bicarb, T, p.colour).toFixed(2), unit: 'µmol/min', hint: 'used: ' + respE(T).toFixed(2) },
-          { label: 'Water', value: T.toFixed(1), unit: '°C', flag: T > 30 ? 'warn' : '', hint: 'will reach ' + (p.waterT + heatUp(p.dist, p.shield)).toFixed(1) + ' °C' + (p.shield ? '' : ' — no shield') },
-          { label: 'No bubbles beyond', value: isFinite(comp) ? comp.toFixed(0) : '—', unit: isFinite(comp) ? 'cm' : '', hint: 'the compensation point' }
-        ];
-      }
-      if (p.cexp === 'engelmann') {
-        const E = engCounts(S), f = spotOnRibbon(p.spot);
-        if (p.light === 'spot') return [{ label: 'Spot on chloroplast', value: Math.round(f * 100), unit: '%', flag: 'accent', hint: 'of the spot lies on the green ribbon' }, { label: 'Bacteria near it', value: String((S.bact || []).filter(b => Math.hypot(b.x - p.spot, b.y) < 40).length), hint: 'within 40 µm of the spot' }, { label: 'Time', value: S.ts.toFixed(0), unit: 's' }];
-        return E.bands.map(b => ({ label: 'Bacteria, ' + b.name, value: String(b.n), flag: b.n > 12 ? 'accent' : '', hint: 'absorbed ' + Math.round(absorb((b.lo + b.hi) / 2) * 100) + ' %' })).concat([{ label: 'By the filament', value: String(E.near), hint: 'of ' + (S.bact || []).length }, { label: 'Light', value: p.light, hint: p.light === 'spectrum' ? '400 → 720 nm across the field' : '' }]);
-      }
-      const B = leafBlue(p);
-      return [
-        { label: 'Green, lit', value: Math.round(B.lit * 100), unit: '% blue-black', flag: 'accent', hint: 'chloroplasts and light' },
-        { label: 'Green, under foil', value: Math.round(B.foil * 100), unit: '% blue-black', hint: p.foil ? 'chloroplasts, no light' : 'no foil used' },
-        { label: 'White edge', value: '0', unit: '% blue-black', hint: 'light, no chloroplasts' },
-        { label: 'Destarched first', value: p.destarch ? 'yes' : 'no', flag: p.destarch ? '' : 'warn', hint: p.destarch ? 'two days in the dark' : 'old starch spoils the test' },
-        { label: 'Light', value: String(p.hours), unit: 'h' }
-      ];
+    if (p.setup === 'chloro' && p.cexp === 'bubbles') {
+      const T = waterAt(p, S.ts), I = Iat(p.dist), c = compensation(p.bicarb, T, p.colour);
+      return [time, { label: 'Lamp', value: String(p.dist), unit: 'cm', hint: 'light 600 at 10 cm, ' + I.toFixed(0) + ' here' }, { label: 'Bubbles', value: bubbles(p.dist, p.bicarb, T, p.colour).toFixed(1), unit: 'a minute', flag: 'accent', hint: Math.floor(S.count) + ' counted so far' }, { label: 'Oxygen made', value: (gross(I, p.bicarb, T, p.colour) * 0.0241).toFixed(4), unit: 'mL a minute', hint: 'the plant itself uses ' + (respE(T) * 0.0241).toFixed(4) }, { label: 'Water', value: T.toFixed(1), unit: '°C', flag: T > 30 ? 'warn' : '', hint: p.shield ? 'the tank stops the lamp’s heat' : 'the lamp is warming it' }, { label: 'No bubbles past', value: h(isFinite(c) ? c.toFixed(0) : '—'), unit: k && isFinite(c) ? 'cm' : '', hint: k ? 'there it uses all it makes' : 'predict first' }];
     }
+    if (p.setup === 'chloro' && p.cexp === 'engelmann') {
+      const E = engCounts(S); if (p.light === 'spot') return [{ label: 'Spot on the ribbon', value: Math.round(spotOnRibbon(p.spot) * 100), unit: '%', flag: 'accent', hint: 'of the spot lies on green' }, { label: 'Bacteria near it', value: String((S.bact || []).filter(b => Math.hypot(b.x - p.spot, b.y) < 45).length), hint: 'within 45 µm' }, { label: 'Spot at', value: String(p.spot), unit: 'µm', hint: 'along the cell' }];
+      return E.bands.map(b => ({ label: 'In the ' + b.name, value: String(b.n), flag: b.n > 12 ? 'accent' : '', hint: k ? Math.round(absorb((b.lo + b.hi) / 2) * 100) + ' % of this light is absorbed' : 'bacteria' })).concat([{ label: 'By the thread', value: String(E.near), hint: 'of ' + (S.bact || []).length + ' bacteria' }]);
+    }
+    if (p.setup === 'chloro') { const B = leafBlue(p); return [{ label: 'Green and lit', value: h(Math.round(B.lit * 100)), unit: k ? '% dark' : '', flag: 'accent', hint: 'chloroplasts and light' }, { label: 'Green, under foil', value: h(p.foil ? Math.round(B.foil * 100) : '—'), unit: k && p.foil ? '% dark' : '', hint: p.foil ? 'chloroplasts, no light' : 'no foil used' }, { label: 'White edge', value: h('0'), unit: k ? '% dark' : '', hint: 'light, no chloroplasts' }, { label: 'In the dark first', value: p.destarch ? 'yes' : 'no', flag: p.destarch ? '' : 'warn', hint: p.destarch ? 'two days, to use up old starch' : k ? 'old starch spoils the test' : 'straight from the garden' }, { label: 'Light', value: String(p.hours), unit: 'h' }]; }
+    if (p.sz === 'whole') { const l = said(S) >= 0 ? p.out : 'none', row = (label, key, ok, bad) => ({ label, value: l === key ? 'no' : 'yes', flag: l === key ? 'crit' : 'accent', hint: !k ? '' : l === key ? bad : ok }); return [row('Holds its shape', 'wall', 'the wall pushes back', 'nothing stops it swelling'), row('Keeps its insides', 'memb', 'the membrane is a skin with doors', 'they drift away'), row('Gets instructions', 'nuc', 'from the DNA in the nucleus', 'none to make new parts'), row('Energy from food', 'mito', 'mitochondria, day and night', 'only a trickle'), row('Makes food', 'chl', 'chloroplasts, in the light', 'it must live on its stores'), { label: said(S) >= 0 ? 'Taken out' : 'To take out', value: PART[p.out], hint: 'tap a gold ring to change it' }]; }
     const c = cellOf(p), x = front(S.ts, 20);
-    return [
-      { label: 'In alkali', value: fmtT(S.ts), hint: 'the front: ' + x.toFixed(2) + ' mm in' },
-      { label: '10 mm cube reached', value: Math.round(pinkFrac(10, x) * 100), unit: '%', hint: 'SA : V = 0.6 per mm' },
-      { label: '30 mm cube reached', value: Math.round(pinkFrac(30, x) * 100), unit: '%', hint: 'SA : V = 0.2 per mm' },
-      { label: 'The cell', value: fmtUm(2 * c.R), hint: 'across, as a ball' },
-      { label: 'Surface ÷ volume', value: c.sav.toFixed(c.sav < 0.1 ? 3 : 2), unit: 'per µm', hint: p.shape === 'sphere' ? '3 ÷ R' : 'flatter or thinner: more' },
-      { label: 'Largest fed', value: fmtUm(c.rmax), flag: c.core > 0 ? 'crit' : 'accent', hint: (p.shape === 'sphere' ? 'radius' : p.shape === 'flat' ? 'half-thickness' : 'thread radius') + ' √(' + SHAPE_K[p.shape] + 'DC/q)' },
-      { label: 'Oxygen at the middle', value: Math.round(c.centre * 100), unit: '%', flag: c.centre < 0.01 ? 'crit' : '', hint: 'of the water’s' },
-      { label: 'Starving', value: Math.round(c.coreVol * 100), unit: '% of it', flag: c.core > 0 ? 'crit' : '', hint: 'diffusing to the middle: ' + (c.tDiff < 1 ? (c.tDiff * 1000).toFixed(1) + ' ms' : c.tDiff < 120 ? c.tDiff.toFixed(1) + ' s' : (c.tDiff / 60).toFixed(0) + ' min') }
-    ];
+    if (p.sz === 'cubes') return [{ label: 'Soaked for', value: fmtT(S.ts), hint: 'of 20 minutes, ' + p.lapse + ' times faster than life' }, { label: 'Dye is in', value: k ? x.toFixed(1) : '?', unit: k ? 'mm' : '', flag: 'accent', hint: 'from every side' }].concat(CUBES.map(mm => ({ label: mm + ' mm cube', value: p.cut ? String(Math.round(pinkFrac(mm, x) * 100)) : '?', unit: p.cut ? '% pink' : '', hint: 60 / mm + ' mm² of surface for each 10 mm³' })));
+    return [{ label: 'The cell', value: fmtUm(2 * c.R), hint: 'across, as a ball' }, { label: 'Surface for its volume', value: c.sav.toFixed(c.sav < 0.1 ? 3 : 2), unit: 'µm² per µm³', hint: 'skin for each bit of inside' }, { label: p.shape === 'sphere' ? 'Biggest it can be' : 'Thickest it can be', value: h(fmtUm(2 * c.rmax)), flag: k ? c.core > 0 ? 'crit' : 'accent' : '', hint: k ? 'before the middle starves' : 'predict first' }, { label: 'Oxygen at the middle', value: h(Math.round(c.centre * 100)), unit: k ? '%' : '', flag: k && c.centre < 0.01 ? 'crit' : '', hint: 'of what the water holds' }, { label: 'Starving', value: h(Math.round(c.coreVol * 100)), unit: k ? '% of it' : '', flag: k && c.core > 0 ? 'crit' : '', hint: '' }];
   }
+
   function equation(S) {
-    const p = S.p, E = L.E;
+    const p = S.p, E = early(S) ? a3().quiz.blank(L.E) : L.E;
     if (p.setup === 'membrane') { const B = S.bag; return E.v('J') + E.sub('water') + ' ' + E.op('=') + ' ' + E.v('L') + E.sub('p') + E.v('A') + ' (Σ' + E.v('σ') + E.v('i') + E.v('RT') + 'Δ' + E.v('c') + ' − ' + E.v('P') + ') ' + E.op('=') + ' 3.5×10⁻¹³ × ' + E.n((B.A).toFixed(0), 'cm²') + ' × (' + E.n((B.dPi / 1000).toFixed(0), 'kPa') + ' − ' + E.n((B.P / 1000).toFixed(0), 'kPa') + ') ' + E.op('=') + ' ' + E.n(B.Jv.toFixed(2), 'mL/h'); }
-    if (p.setup === 'wall') { const po = piOut(p.salt), w = walled(ONION.pi, po); return E.v('π') + E.sub('out') + ' ' + E.op('=') + ' ' + E.v('c') + E.v('RT') + ' ' + E.op('=') + ' ' + E.n((osmNaCl(p.salt) * 1000).toFixed(0), 'mOsm') + ' × 2.44 ' + E.op('=') + ' ' + E.n(po.toFixed(2), 'MPa') + (po >= ONION.pi ? ' ' + E.op('≥') + ' ' + E.v('π') + E.sub('cell') + ' 0.85: water leaves, the protoplast shrinks to ' + Math.round(w.v * 100) + ' %' : ' ' + E.op('<') + ' ' + E.v('π') + E.sub('cell') + ' 0.85: water enters until the wall pushes back ' + E.n(w.P.toFixed(2), 'MPa')) + '   ·   red cell ' + E.v('V') + ' ' + E.op('=') + ' 90 × (0.43 + 0.57 × ' + E.frac('290', (osmNaCl(p.salt) * 1000).toFixed(0)) + ') ' + E.op('=') + ' ' + E.n(rbcV(p.salt).toFixed(0), 'fL'); }
+    if (p.setup === 'wall') { const b = p.cells === 'blood', own = b ? 0.9 : p.treat === 'boiled' ? null : PCT_PLAS50, sg = own == null ? '' : p.salt > own * 1.03 ? '>' : p.salt < own * 0.97 ? '<' : '≈'; return 'salt outside ' + L.E.n(p.salt.toFixed(2), '%') + ' ' + (own == null ? ' · the skins are dead: nothing is held' : E.op(sg) + ' the ' + (b ? 'red cells’' : 'onion cells’') + ' own strength, like ' + E.n(own.toFixed(2), '% salt') + (early(S) ? '' : ' → ' + (sg === '>' ? 'water moves out' : sg === '<' ? 'water moves in' : 'as much goes in as out'))); }
     if (p.setup === 'nucleus') { const st = S.pieces.find(pc => pc.kind !== 'cap' && pc.nuclei.length) || S.pieces.find(pc => pc.kind !== 'cap'), tot = st ? st.S.med + st.S.cren : 0; return E.v('f') + E.sub('crenulata') + ' ' + E.op('=') + ' ' + E.frac(E.v('S') + E.sub('cren'), E.v('S') + E.sub('med') + ' + ' + E.v('S') + E.sub('cren')) + ' ' + E.op('=') + ' ' + E.frac(E.n(st ? st.S.cren.toFixed(1) : '0', ''), E.n(tot.toFixed(1), '')) + ' ' + E.op('=') + ' ' + E.n(tot > 0 ? Math.round(st.S.cren / tot * 100) : 0, '%') + '   ·   ' + E.v('dS') + '/' + E.v('dt') + ' ' + E.op('=') + ' 1 a day from each nucleus − ' + E.frac('ln 2', '15 days') + E.v('S') + ';  a cap when ' + E.v('S') + ' ' + E.op('≥') + ' 10'; }
     if (p.setup === 'mito') { const r = respRate(p.org, p.bathT); return E.v('rate') + ' ' + E.op('=') + ' ' + E.v('r') + E.sub('22') + ' × ' + E.v('Q') + E.sub('10') + '<sup>(' + E.v('T') + '−22)/10</sup> × ' + E.v('m') + ' ' + E.op('=') + ' ' + E.n(RESP.org[p.org].per.toFixed(3), 'mL/g/h') + ' × 2.1<sup>' + ((p.bathT - 22) / 10).toFixed(1) + '</sup> × ' + E.n(p.mass, 'g') + ' ' + E.op('=') + ' ' + E.n((r * p.mass).toFixed(3), 'mL/h') + '   ·   in ' + fmtT(S.ts) + ': ' + E.n(S.o2.toFixed(3), 'mL'); }
     if (p.setup === 'chloro') {
@@ -1219,6 +1074,7 @@
     return E.v('x') + ' ' + E.op('=') + ' ' + E.v('k') + '√' + E.v('t') + ' ' + E.op('=') + ' ' + E.n(front(S.ts, 20).toFixed(2), 'mm') + '   ·   ' + E.v('R') + E.sub('max') + ' ' + E.op('=') + ' √(' + E.frac(SHAPE_K[p.shape] + E.v('D') + E.v('C'), E.v('q')) + ') ' + E.op('=') + ' √(' + E.frac(SHAPE_K[p.shape] + ' × 2×10⁻⁹ × 0.28', E.n(c.D.q, 'mol/m³/s')) + ') ' + E.op('=') + ' ' + E.n(fmtUm(c.rmax), '');
   }
   const EQ_NOTE = S => {
+    if (early(S)) return a3().quiz.NOTE;
     const p = S.p;
     if (p.setup === 'membrane') return 'Water moves through the pores toward the side with more dissolved particles that cannot keep up with it — that is osmosis. Each dissolved substance moves too, down its own concentration difference, if it fits the pores: glucose and iodine do, starch never.';
     if (p.setup === 'wall') return 'Water crosses a membrane toward the stronger solution, wall or no wall. The wall does not keep water out: it keeps the cell from bursting, pushing back as the cell fills (turgor). A red cell has no wall; in water it swells until its membrane tears.';
@@ -1231,7 +1087,6 @@
   /* ============================================================
      DRAGGING
      ============================================================ */
-  function onPointer(S, x, y, down, type) { if (type === 'pointerdown' && kit() && kit().chipHit(S, x, y)) return true; return false; }
 
   /* ============================================================
      REGISTRATION
@@ -1247,52 +1102,54 @@
     weight: 'Cells',
     is3D: true,
     autoplay: true,
-    bloom: 0.08,
-    stageHint: 'Every picture is computed · drag the bench to look round it',
+    bloom: false,
+    stageHint: 'Drag or tap the gold rings',
     lede: 'Six experiments that showed what each part of a cell does. Hang a bag of <b>Visking tubing</b> in a beaker and see what crosses its pores. Put red onion and red blood cells in the same salt: only one has a <b>wall</b>. ' +
       'Graft <b>Acetabularia</b> as Hämmerling did and see whose cap grows. Measure a pea’s <b>mitochondria</b> at work in a respirometer. Count <b>Elodea</b>’s bubbles, and watch Engelmann’s bacteria find where <b>chloroplasts</b> make oxygen. ' +
       'Then grow a cell until its middle starves — and see why cells are <b>small</b>.',
 
-    params: preset({}),
+    params: DEALT,
     presets: [
       { name: 'Starch and glucose in the bag, iodine outside', params: preset({ fill: 'starch', cIn: 0.55, bath: 'iodine' }) },
       { name: 'The same bag, at 40 °C', params: preset({ fill: 'starch', cIn: 0.55, bath: 'iodine', temp: 40 }) },
-      { name: 'A bag of 1 M sucrose in water: it swells', params: preset({ fill: 'sucrose', cIn: 1, bath: 'water', lapse: 300 }) },
-      { name: 'Water in the bag, sucrose outside: it shrinks', params: preset({ fill: 'water', bath: 'sucrose', cOut: 0.5 }) },
-      { name: 'Salt in the bag: it leaks out instead', params: preset({ fill: 'salt', cIn: 0.5, bath: 'water' }) },
-      { name: 'Sucrose both sides, equal: no change', params: preset({ fill: 'sucrose', cIn: 0.5, bath: 'sucrose', cOut: 0.5 }) },
+      { name: 'A bag of strong sucrose in water', params: preset({ fill: 'sucrose', cIn: 1, bath: 'water', lapse: 300 }) },
+      { name: 'Water in the bag, sucrose outside', params: preset({ fill: 'water', bath: 'sucrose', cOut: 0.5 }) },
+      { name: 'Salt in the bag', params: preset({ fill: 'salt', cIn: 0.5, bath: 'water' }) },
+      { name: 'Sucrose both sides, equal', params: preset({ fill: 'sucrose', cIn: 0.5, bath: 'sucrose', cOut: 0.5 }) },
       { name: 'Onion and blood in 0.9 % salt', params: preset({ setup: 'wall', salt: 0.9 }) },
-      { name: 'In pure water: the red cells burst', params: preset({ setup: 'wall', salt: 0 }) },
-      { name: 'In 3 % salt: plasmolysis and spiky red cells', params: preset({ setup: 'wall', salt: 3 }) },
-      { name: 'Half plasmolysed: the onion’s own strength', params: preset({ setup: 'wall', cells: 'onion', salt: 1.1, obj: 10 }) },
+      { name: 'Onion and blood in pure water', params: preset({ setup: 'wall', salt: 0 }) },
+      { name: 'Onion and blood in 3 % salt', params: preset({ setup: 'wall', salt: 3 }) },
+      { name: 'Find the onion’s own strength', params: preset({ setup: 'wall', cells: 'onion', salt: 1.1, obj: 10 }) },
       { name: 'Boiled onion in 3 % salt', params: preset({ setup: 'wall', cells: 'onion', treat: 'boiled', salt: 3 }) },
-      { name: 'Walls digested away: most burst in 0.65 % salt', params: preset({ setup: 'wall', treat: 'noWall', salt: 0.65 }) },
-      { name: 'Cut off the cap: it grows back', params: preset({ setup: 'nucleus', op: 'decap', nuc: 'med' }) },
+      { name: 'Walls digested away, in 0.65 % salt', params: preset({ setup: 'wall', treat: 'noWall', salt: 0.65 }) },
+      { name: 'Cut off the cap', params: preset({ setup: 'nucleus', op: 'decap', nuc: 'med' }) },
       { name: 'Cut into three: cap, stalk, base', params: preset({ setup: 'nucleus', op: 'pieces', nuc: 'med' }) },
-      { name: 'A young stalk, no nucleus: no cap', params: preset({ setup: 'nucleus', op: 'pieces', nuc: 'med', age: 'young' }) },
+      { name: 'Cut a young one into three', params: preset({ setup: 'nucleus', op: 'pieces', nuc: 'med', age: 'young' }) },
       { name: 'Hämmerling’s graft: whose cap?', params: preset({ setup: 'nucleus', op: 'graft', nuc: 'cren', recut: true }) },
       { name: 'The graft left alone', params: preset({ setup: 'nucleus', op: 'graft', nuc: 'cren', recut: false }) },
       { name: 'Two nuclei, one of each', params: preset({ setup: 'nucleus', op: 'two', stalk: 'med', pace: 5 }) },
       { name: 'Germinating peas at 22 °C', params: preset({ setup: 'mito', org: 'peas', bathT: 22 }) },
       { name: 'The bath at 32 °C', params: preset({ setup: 'mito', org: 'peas', bathT: 32 }) },
-      { name: 'No KOH: the drop hardly moves', params: preset({ setup: 'mito', org: 'peas', koh: false }) },
+      { name: 'Peas with no KOH', params: preset({ setup: 'mito', org: 'peas', koh: false }) },
       { name: 'Maggots: an animal', params: preset({ setup: 'mito', org: 'maggots', mass: 3, tissue: 'leg' }) },
-      { name: 'Boiled peas: dead cells', params: preset({ setup: 'mito', org: 'boiled' }) },
+      { name: 'Boiled peas', params: preset({ setup: 'mito', org: 'boiled' }) },
       { name: 'Heart muscle, by electron microscope', params: preset({ setup: 'mito', tissue: 'heart' }) },
       { name: 'A leaf cell: chloroplasts and mitochondria', params: preset({ setup: 'mito', tissue: 'leaf' }) },
       { name: 'Elodea, the lamp at 20 cm', params: preset({ setup: 'chloro', cexp: 'bubbles', dist: 20 }) },
-      { name: 'The lamp at 60 cm: hardly any bubbles', params: preset({ setup: 'chloro', cexp: 'bubbles', dist: 60 }) },
+      { name: 'The lamp at 60 cm', params: preset({ setup: 'chloro', cexp: 'bubbles', dist: 60 }) },
       { name: 'Green light', params: preset({ setup: 'chloro', cexp: 'bubbles', dist: 20, colour: 'green' }) },
       { name: 'No bicarbonate', params: preset({ setup: 'chloro', cexp: 'bubbles', dist: 15, bicarb: 0 }) },
       { name: 'No heat shield, lamp at 6 cm', params: preset({ setup: 'chloro', cexp: 'bubbles', dist: 6, shield: false, lapse: 60 }) },
       { name: 'Engelmann’s spectrum', params: preset({ setup: 'chloro', cexp: 'engelmann', light: 'spectrum' }) },
       { name: 'Engelmann’s spot of light', params: preset({ setup: 'chloro', cexp: 'engelmann', light: 'spot', spot: 55 }) },
       { name: 'Variegated leaf: where is the starch?', params: preset({ setup: 'chloro', cexp: 'leaf', destarch: true, foil: true, hours: 6 }) },
-      { name: 'Not destarched: the test fails', params: preset({ setup: 'chloro', cexp: 'leaf', destarch: false, foil: true, hours: 6 }) },
-      { name: 'Agar cubes, cut open after 10 minutes', params: preset({ setup: 'size', cut: true, lapse: 60 }) },
-      { name: 'Grow a busy cell until its middle starves', params: preset({ setup: 'size', demand: 'busy', lr: 2.4 }) },
-      { name: 'The same cell, flattened', params: preset({ setup: 'size', demand: 'busy', lr: 2.4, shape: 'flat' }) },
-      { name: 'A frog’s egg: big, and slow', params: preset({ setup: 'size', demand: 'egg', lr: 2.85 }) }
+      { name: 'A leaf not kept in the dark first', params: preset({ setup: 'chloro', cexp: 'leaf', destarch: false, foil: true, hours: 6 }) },
+      { name: 'Agar cubes in pink dye: which goes pink inside?', params: preset({ setup: 'size', cut: false, lapse: 120 }) },
+      { name: 'A busy cell: how big can it grow?', params: preset({ setup: 'size', sz: 'cell', demand: 'busy', lr: 2.4 }) },
+      { name: 'The same cell, flattened', params: preset({ setup: 'size', sz: 'cell', demand: 'busy', lr: 2.4, shape: 'flat' }) },
+      { name: 'One plant cell: take a part out', params: preset({ setup: 'size', sz: 'whole', out: 'chl' }) },
+      { name: 'The same cell without its wall', params: preset({ setup: 'size', sz: 'whole', out: 'wall' }) },
+      { name: 'A frog’s egg', params: preset({ setup: 'size', sz: 'cell', demand: 'egg', lr: 2.85 }) }
     ],
 
     controls: [
@@ -1303,6 +1160,7 @@
         { key: 'cIn', label: 'Strength in the bag', min: 0, max: 1, step: 0.05, unit: 'M', restructure: R_, when: S => S.p.fill !== 'water', fmt: v => v.toFixed(2) },
         { key: 'bath', type: 'select', label: 'In the beaker', restructure: R_, options: [{ value: 'iodine', label: 'Water with iodine' }, { value: 'water', label: 'Water' }, { value: 'sucrose', label: 'Sucrose' }] },
         { key: 'cOut', label: 'Sucrose in the beaker', min: 0, max: 1, step: 0.05, unit: 'M', restructure: R_, when: S => S.p.bath === 'sucrose', fmt: v => v.toFixed(2) },
+        { key: 'win', type: 'select', label: 'Look closely at', display: true, options: [{ value: 'bag', label: 'the bag’s wall' }, { value: 'cell', label: 'a real cell’s membrane' }] },
         { key: 'temp', label: 'Temperature', min: 10, max: 40, step: 1, unit: '°C' } ] },
       { group: 'The cells and the salt', when: is('wall'), items: [
         { key: 'salt', label: 'Salt around them', min: 0, max: 5, step: 0.05, unit: '%', fmt: v => v.toFixed(2) },
@@ -1336,16 +1194,18 @@
         { key: 'hours', label: 'Hours in the light', min: 0, max: 8, step: 0.5, unit: 'h', when: S => S.p.cexp === 'leaf' },
         { key: 'stage', type: 'select', label: 'Show the leaf', display: true, when: S => S.p.cexp === 'leaf', options: [{ value: 'fresh', label: 'after the light' }, { value: 'boiled', label: 'boiled' }, { value: 'ethanol', label: 'in hot ethanol' }, { value: 'iodine', label: 'with iodine' }] } ] },
       { group: 'Cubes and cells', when: is('size'), items: [
-        { key: 'cut', type: 'toggle', label: 'Cut the cubes open', display: true },
-        { key: 'lr', label: 'Grow the cell (radius)', min: 0, max: 3.3, step: 0.05, fmt: v => fmtUm(Math.pow(10, v)) },
-        { key: 'demand', type: 'select', label: 'A cell that works like', restructure: false, options: Object.keys(DEMAND).map(k => ({ value: k, label: DEMAND[k].name })) },
-        { key: 'shape', type: 'select', label: 'Shape', restructure: false, options: [{ value: 'sphere', label: 'round' }, { value: 'flat', label: 'flat, like a pancake' }, { value: 'thread', label: 'long and thin' }] } ] },
-      { group: 'Time', when: S => S.p.setup !== 'nucleus' && !(S.p.setup === 'chloro' && S.p.cexp !== 'bubbles'), items: [
+        { key: 'sz', type: 'select', label: 'Try', restructure: R_, rebuild: true, options: [{ value: 'cubes', label: 'Agar cubes in dye' }, { value: 'cell', label: 'Grow one cell' }, { value: 'whole', label: 'Take a part out of a cell' }] },
+        { key: 'out', type: 'select', label: 'Take out', restructure: R_, when: S => S.p.sz === 'whole', options: Object.keys(PART).map(k => ({ value: k, label: PART[k] })) },
+        { key: 'cut', type: 'toggle', label: 'Cut the cubes open', display: true, when: S => S.p.sz === 'cubes' },
+        { key: 'lr', label: 'Grow the cell: its width', min: 0, max: 3.3, step: 0.05, when: S => S.p.sz === 'cell', fmt: v => fmtUm(2 * Math.pow(10, v)) },
+        { key: 'demand', type: 'select', label: 'A cell that works like', restructure: false, when: S => S.p.sz === 'cell', options: Object.keys(DEMAND).map(k => ({ value: k, label: DEMAND[k].name })) },
+        { key: 'shape', type: 'select', label: 'Shape', restructure: false, when: S => S.p.sz === 'cell', options: [{ value: 'sphere', label: 'round' }, { value: 'flat', label: 'flat, like a pancake' }, { value: 'thread', label: 'long and thin' }] } ] },
+      { group: 'Time', when: S => S.p.setup !== 'nucleus' && !(S.p.setup === 'size' && S.p.sz !== 'cubes') && !(S.p.setup === 'chloro' && S.p.cexp !== 'bubbles'), items: [
         { key: 'lapse', type: 'select', label: 'Time-lapse', restructure: false, options: [{ value: 1, label: 'real time' }, { value: 10, label: '×10' }, { value: 60, label: '×60 (a minute a second)' }, { value: 300, label: '×300 (5 minutes a second)' }] },
         { key: 'seed', label: 'Another sample', min: 1, max: 9, step: 1, restructure: R_, display: true, when: S => S.p.setup === 'wall' || S.p.setup === 'mito' } ] }
     ],
 
-    setup, step, drawStage, onPointer,
+    setup, step, drawStage, onDrag,
     plots: [
       { title: S => ({ membrane: 'The bag’s mass as it goes', wall: 'Which cells change, against salt', nucleus: 'Cap-building substance in the cell', mito: 'The respirometer, read every minute', chloro: S.p.cexp === 'bubbles' ? 'Bubbles against the lamp’s distance' : S.p.cexp === 'engelmann' ? (S.p.light === 'spot' ? 'How much of the spot lights a chloroplast' : 'Where the bacteria gather') : 'Starch against hours of light', size: 'How much of each cube the alkali reached' })[S.p.setup], draw: plot1 },
       { title: S => ({ membrane: S.p.fill === 'starch' ? 'What crossed: glucose out, iodine in' : 'Mass change in 30 minutes, against the difference', wall: 'Volume against salt: with a wall and without', nucleus: 'Each new cap: which kind?', mito: 'Respiration against temperature', chloro: S.p.cexp === 'bubbles' ? 'Oxygen made against light' : S.p.cexp === 'engelmann' ? 'Light absorbed, oxygen made' : 'Starch before and after', size: 'Oxygen from the surface to the middle' })[S.p.setup], draw: plot2 }
@@ -1353,6 +1213,8 @@
     readouts,
     equation,
     eqNote: EQ_NOTE,
+    predict: typeof window !== 'undefined' && window.A3_6B ? window.A3_6B.ask.predict(SETUPS.map(o => o.value), { Q, why: S => S._done ? headerOf(S)[1] : '', now: S => { const p = S.p, A = Q(S); return !A ? '' : p.setup === 'chloro' && p.cexp === 'bubbles' && !S._free ? 'Drag the lamp to ' + A.to + ' cm and count the bubbles again.' : p.setup === 'size' && p.sz === 'cubes' ? S.ts < 1200 ? 'Let the dye soak in for 20 minutes.' : p.cut ? '' : 'Tap the knife to cut the cubes open.' : ''; } }) : null,
+    plain: S => S._lastS !== S.p.setup || Q(S) && !S._done && !S._free ? 'You will find the idea here once you have seen what happens.' : ({ membrane: 'small things pass through the pores and big ones cannot; water moves toward the side with more dissolved in it', wall: 'water moves toward the saltier side; a wall pushes back, a bare membrane tears', nucleus: 'the nucleus sends the instructions; when the old ones are used up, only new ones can build', mito: 'food + oxygen → carbon dioxide + water + energy, in every living cell, day and night', chloro: 'light + water + carbon dioxide → sugar + oxygen, only where there are chloroplasts', size: 'twice as wide = 4 times the surface but 8 times the inside, so big cells feed slowly' })[S.p.setup],
 
     problems: [
       { source: 'CAST pattern · osmosis in a model cell', params: preset({ fill: 'sucrose', cIn: 0.6, bath: 'water' }),
@@ -1394,32 +1256,32 @@
         q: 'A cell working as hard as muscle uses 0.3 mol of oxygen a cubic metre a second; water holds 0.28 mol/m³ and oxygen diffuses at D = 2 × 10⁻⁹ m²/s. For a ball, R = √(6DC ÷ q). How big can it be?',
         predict: { label: 'Largest radius', unit: 'µm', tol: 0.05 },
         measure: S => Rmax(DEMAND[S.p.demand].q, 'sphere'),
-        working: 'R = √(6 × 2×10⁻⁹ × 0.28 ÷ 0.3) = √(1.12×10⁻⁸) m ≈ <b>106 µm</b>. A muscle fibre is about 30 µm across its radius — well inside. Bigger, and its middle would get no oxygen.' }
+        working: 'R = √(6 × 2×10⁻⁹ × 0.28 ÷ 0.3) = √(1.12×10⁻⁸) m ≈ <b>106 µm</b>. A real muscle fibre is about 60 µm across, a radius of 30 — well inside. Bigger, and its middle would get no oxygen.' }
     ],
 
     walkthrough: [
       { title: 'What stays in?', ask: 'Starch and glucose are in the bag, iodine outside. Which of the three will you find on the other side after half an hour?', reveal: 'Iodine gets in — the inside turns blue-black — and glucose gets out (Benedict’s turns green, then yellow). Starch never: its molecules are hundreds of times longer than the 2.4 nm pores. A membrane lets small things through and holds big ones.', params: preset({ fill: 'starch', cIn: 0.55, bath: 'iodine' }) },
-      { title: 'Osmosis moves water', ask: 'A bag of salt and a bag of sucrose, the same strength, hang in water. Both gain mass — true?', reveal: 'Only the sucrose bag gains much: sucrose barely fits the pores, so water flows in toward it. Salt slips straight through and leaks away, so the difference that would pull water in is gone. Osmosis is water moving — not the salt.', params: preset({ fill: 'salt', cIn: 0.5, bath: 'water' }) },
+      { title: 'Osmosis moves water', ask: 'A bag of salt and a bag of sucrose, the same strength, hang in water. Both gain mass — true?', reveal: 'Only the sucrose bag gains much: sucrose slips through the pores only slowly, so water flows in toward it. Salt slips straight through and leaks away, so the difference that would pull water in is gone. Osmosis is water moving — not the salt.', params: preset({ fill: 'salt', cIn: 0.5, bath: 'water' }) },
       { title: 'Does the wall keep water out?', ask: 'In pure water, red blood cells burst. Why doesn’t the onion cell?', reveal: 'Water floods into both. The onion’s wall is fully permeable — it keeps nothing out — but it is strong: as the cell fills, the wall pushes back until no more can come in. That push is turgor, 0.77 MPa: what keeps a plant firm.', params: preset({ setup: 'wall', salt: 0 }) },
       { title: 'Which part chooses?', ask: 'Boil the onion skin and put it in 3 % salt. Does it plasmolyse?', reveal: 'No. The wall is unchanged, but the living membrane is dead: the red leaks out and water and salt go where they like. It is the membrane that sets what crosses, not the wall.', params: preset({ setup: 'wall', cells: 'onion', treat: 'boiled', salt: 3 }) },
       { title: 'Whose cap?', ask: 'A mediterranea stalk grafted onto a crenulata base grows an in-between cap. Cut it off. What grows next?', reveal: 'A crenulata cap — and more so each time. The first was built with instructions the stalk had stored from its old nucleus; they fade (half in 15 days) and the new nucleus sends its own. The nucleus decides the cell’s form.', params: preset({ setup: 'nucleus', op: 'graft', nuc: 'cren', recut: true }) },
       { title: 'Do plants breathe?', ask: 'Plant cells have chloroplasts. Do they need mitochondria?', reveal: 'Yes. Germinating peas take up oxygen in the dark just as maggots do; their cells release energy from stored starch in mitochondria. Chloroplasts make food; mitochondria release its energy — plant cells have both.', params: preset({ setup: 'mito', org: 'peas', tissue: 'leaf' }) },
       { title: 'Why a beaker of water?', ask: 'Why does the lamp shine through a beaker of water on its way to the Elodea?', reveal: 'A filament lamp heats as well as lights. Close up, without the shield, the water warms by several degrees and the plant speeds up for the wrong reason — or, too hot, slows down. The shield keeps temperature the same: a fair test of light alone.', params: preset({ setup: 'chloro', cexp: 'bubbles', dist: 6, shield: false, lapse: 60 }) },
-      { title: 'Why are cells small?', ask: 'Grow the cell. What goes wrong when it gets big?', reveal: 'Its volume grows faster than its surface: food and oxygen come in through the surface but are used throughout. Past a few hundred micrometres a busy cell’s middle gets no oxygen at all. Cells stay small, or flat, or thin — or divide.', params: preset({ setup: 'size', demand: 'busy', lr: 2.4 }) }
+      { title: 'Why are cells small?', ask: 'Grow the cell. What goes wrong when it gets big?', reveal: 'Its volume grows faster than its surface: food and oxygen come in through the surface but are used throughout. Past a few hundred micrometres a busy cell’s middle gets no oxygen at all. Cells stay small, or flat, or thin — or divide.', params: preset({ setup: 'size', sz: 'cell', demand: 'busy', lr: 2.4 }) }
     ],
 
     quiz: [
-      { q: 'A bag of Visking tubing with starch inside sits in iodine solution. After 20 minutes', options: ['the inside turns blue-black', 'the outside turns blue-black', 'nothing changes colour', 'both turn blue-black'], answer: 0, explain: 'Iodine is small and crosses into the bag, where it meets the starch; starch is too big to cross out.' },
-      { q: 'Osmosis is the movement of', options: ['water across a partially permeable membrane', 'salt from high to low concentration', 'any substance through a wall', 'sugar into a cell'], answer: 0, explain: 'Water moves toward the side where more of the dissolved particles cannot follow it.' },
-      { q: 'A plant cell in pure water does not burst because', options: ['its wall pushes back as it fills', 'its wall keeps water out', 'it has no membrane', 'its vacuole empties'], answer: 0, explain: 'Water enters, but the strong wall resists: turgor pressure balances the pull.' },
-      { q: 'Red blood cells placed in 3 % salt water', options: ['shrink and look spiky', 'swell and burst', 'stay the same', 'grow a wall'], answer: 0, explain: 'The outside is stronger; water leaves the cells and they crenate.' },
-      { q: 'In Hämmerling’s graft, later caps took the shape set by', options: ['the nucleus in the base', 'the stalk', 'the seawater', 'the first cap'], answer: 0, explain: 'Once the stalk’s stored instructions ran out, only the nucleus made more.' },
-      { q: 'Germinating peas in a respirometer take up oxygen. This shows that plant cells', options: ['respire, using mitochondria', 'photosynthesise in the dark', 'have no mitochondria', 'only need oxygen in light'], answer: 0, explain: 'Every living cell releases energy by respiration; plant cells have mitochondria as well as chloroplasts.' },
-      { q: 'Engelmann’s bacteria crowded in the red and blue parts of the spectrum because', options: ['chloroplasts made most oxygen there', 'bacteria like those colours', 'green light kills bacteria', 'the filament was thicker there'], answer: 0, explain: 'Chlorophyll absorbs red and blue light, so oxygen is made where they fall.' },
-      { q: 'A 2 cm agar cube compared with a 1 cm cube has', options: ['half the surface area for each unit of volume', 'the same surface area to volume ratio', 'twice the surface area to volume ratio', 'four times the volume'], answer: 0, explain: 'SA : V = 6 ÷ side: 3 per cm against 6 per cm. (Its volume is 8 times as big.)' }
+      { q: 'A bag of Visking tubing with starch inside sits in iodine solution. After 20 minutes', options: ['the outside turns blue-black', 'the inside turns blue-black', 'nothing changes colour', 'both turn blue-black'], answer: 1, why: 'Iodine is small and crosses into the bag, where it meets the starch; starch is too big to cross out.' },
+      { q: 'Osmosis is the movement of', options: ['salt from high to low concentration', 'any substance through a wall', 'sugar into a cell', 'water across a partially permeable membrane'], answer: 3, why: 'Water moves toward the side where more of the dissolved particles cannot follow it.' },
+      { q: 'A plant cell in pure water does not burst because', options: ['its wall pushes back as it fills', 'its wall keeps water out', 'it has no membrane', 'its vacuole empties'], answer: 0, why: 'Water enters, but the strong wall resists: turgor pressure balances the pull.' },
+      { q: 'Red blood cells placed in 3 % salt water', options: ['swell and burst', 'stay the same', 'shrink and look spiky', 'grow a wall'], answer: 2, why: 'The outside is stronger; water leaves the cells and they crenate.' },
+      { q: 'In Hämmerling’s graft, later caps took the shape set by', options: ['the stalk', 'the seawater', 'the first cap', 'the nucleus in the base'], answer: 3, why: 'Once the stalk’s stored instructions ran out, only the nucleus made more.' },
+      { q: 'Germinating peas in a respirometer take up oxygen. This shows that plant cells', options: ['photosynthesise in the dark', 'respire, using mitochondria', 'have no mitochondria', 'only need oxygen in light'], answer: 1, why: 'Every living cell releases energy by respiration; plant cells have mitochondria as well as chloroplasts.' },
+      { q: 'Engelmann’s bacteria crowded in the red and blue parts of the spectrum because', options: ['bacteria like those colours', 'green light kills bacteria', 'chloroplasts made most oxygen there', 'the filament was thicker there'], answer: 2, why: 'Chlorophyll absorbs red and blue light, so oxygen is made where they fall.' },
+      { q: 'A 2 cm agar cube compared with a 1 cm cube has', options: ['half the surface area for each unit of volume', 'the same surface area to volume ratio', 'twice the surface area to volume ratio', 'four times the volume'], answer: 0, why: 'SA : V = 6 ÷ side: 3 per cm against 6 per cm. (Its volume is 8 times as big.)' }
     ],
 
-    notes: '<p><b>The membrane.</b> A cell’s membrane lets some substances through and holds others back — partially permeable. Small molecules (water, oxygen, glucose, iodine) cross; big ones (starch, proteins) cannot. Water moves toward the side with more of the particles that cannot cross: <b>osmosis</b>. Each dissolved substance also moves down its own concentration difference, if it fits.</p>' +
+    notes: '<p><b>The membrane.</b> The bag is a model: its wall sorts by size alone, through holes. A real membrane is a double layer of fat molecules, five millionths of a millimetre thick, with a water channel here and a glucose carrier there: doors, not holes. Both let some substances through and holds others back — partially permeable. Small molecules (water, oxygen, glucose, iodine) cross; big ones (starch, proteins) cannot. Water moves toward the side with more of the particles that cannot cross: <b>osmosis</b>. Each dissolved substance also moves down its own concentration difference, if it fits.</p>' +
       '<p><b>The wall.</b> A plant cell’s cellulose wall lets water and salts through freely. It does not keep water out; it keeps the cell from bursting. As water fills the cell the wall pushes back — <b>turgor</b> — which holds a plant up. In strong salt the living protoplast shrinks away from its wall: <b>plasmolysis</b>. A red blood cell has no wall: in water it swells and bursts.</p>' +
       '<p><b>The nucleus.</b> Hämmerling (1930s–50s) cut and grafted the giant single-celled alga <i>Acetabularia</i>. A piece without its nucleus can grow one cap from instructions it has stored, but never another; a graft’s caps come to match the nucleus in its base. The nucleus holds the instructions for the cell.</p>' +
       '<p><b>Mitochondria and chloroplasts.</b> Mitochondria release the energy in food using oxygen (respiration) — in plant and animal cells alike; cells that work hard, like heart muscle, are packed with them. Chloroplasts, in green plant cells only, use light to make food and give off oxygen; they absorb red and blue light best (Engelmann, 1882).</p>' +
