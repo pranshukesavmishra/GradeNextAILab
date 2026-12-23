@@ -1002,6 +1002,7 @@ function putBack(S) {
     setup(S) {
       const p = S.p;
       putBack(S);
+      if (S.afresh && p.setup === 'zoom' && ['cell', 'mito'].includes(p.level)) p.level = 'fish';      // asked again: back up to the fish, for the dive is the test
       if (S.camFor !== p.setup && p.clock === 1 && FAST[p.setup]) p.clock = FAST[p.setup];      // opened by its link, a slow experiment still runs at its own pace
       // each set-up has its own home view; the camera keeps the student's orbit until the set-up changes
       if (!S.cam || S.camFor !== p.setup) { S.cam = Camera({ theta: -1.5708, phi: 0.2, dist: 1.4, target: [0, 0, 0.2], fov: 0.40 }); S.cam.minDist = 0.12; S.cam.maxDist = 8; S.camFor = p.setup; }
