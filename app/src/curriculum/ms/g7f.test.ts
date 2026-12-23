@@ -78,6 +78,14 @@ describe("7F-1 Hazards and Their Reach — the models", () => {
     expect(H.flood({}).flooded).toBe(false); expect(H.flood({ burnt: all }).flooded).toBe(true);
   });
 
+  it("the month before: wet soil sheds more and lifts the river higher, dry soil drinks more, and the panes agree with the river", () => {
+    const peak = (soil: string, burn = false) => M.valley({ ...def.params, setup: "weather", soil, burn }).R;
+    for (const b of [false, true]) { const [d, n, w] = ["dry", "normal", "wet"].map((q) => peak(q, b).peakH); expect(n).toBeGreaterThanOrEqual(d); expect(w).toBeGreaterThan(n); }
+    const cn = (H as unknown as { cnWet: (c: number, s: string) => number }).cnWet;
+    for (const c of [60, 90]) { expect(cn(c, "normal")).toBe(c); expect(cn(c, "dry")).toBeLessThan(c); expect(cn(c, "wet")).toBeGreaterThan(c); expect(cn(c, "wet")).toBeLessThan(100); }
+    expect(H.runoffMm(60, cn(60, "wet"))).toBeGreaterThan(3 * H.runoffMm(60, 60));
+  });
+
   it("fire: Anderson's published spread rates, faster with the wind and uphill", () => {
     const ch = 20.1168 / 3600;
     for (const [fuel, e] of [["grass", 78], ["chaparral", 75], ["forest", 7.9]] as [string, number][]) near(H.spreadRate({ fuel, mDead: 0.08, mLive: 1, wind: 5 * 0.44704 }) / ch, e, 0.06);
