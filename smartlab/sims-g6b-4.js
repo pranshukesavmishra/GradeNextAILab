@@ -166,7 +166,7 @@
     cue: 'sight', distract: false, sleep: 8, practice: 1, trials: 10, ruler: 30, seed: 1, who: 'me', say: ''
   };
   const SETUP_DEFAULTS = { digestive: {}, excretory: {}, circulatory: {}, respiratory: {}, muscular: {}, nervous: {} };
-  function preset(o) { return Object.assign({}, BASE, SETUP_DEFAULTS[o.setup || BASE.setup] || {}, o, { pre: 1 }); }
+  function preset(o) { return Object.assign({}, BASE, SETUP_DEFAULTS[o.setup || BASE.setup] || {}, o, { pre: 1, auto: 0 }); }   // auto: only the page's own first settings take a tab's defaults; a problem or a preset keeps what it says
 
   /* ============================================================
      SETTING UP AND RUNNING
@@ -174,8 +174,8 @@
   function setup(S) {
     S._places = null;                                   // a fresh start: the labels find their places again
     const p = S.p, first = S._lastSetup === undefined, fresh = p.pre;
-    if (first ? p.setup !== BASE.setup : (!p.pre && S._lastSetup !== p.setup)) Object.assign(p, SETUP_DEFAULTS[p.setup] || {}, { say: '' });
-    p.pre = 0; S._lastSetup = p.setup; const newSetup = S._lastS !== p.setup; S._lastS = p.setup; if (window.A3_6B) window.A3_6B.quiz.sync(S, askKey(p), fresh || newSetup); S.run = 0; S.beatN = 0; S.cutN = 0; S.mine = []; S.me = { st: 'ready', w: 1.9, tf: 0 }; S._mr = rng(77 + p.seed * 31);     // a new question: a new prediction
+    if (first ? p.auto && p.setup !== BASE.setup : (!p.pre && S._lastSetup !== p.setup)) Object.assign(p, SETUP_DEFAULTS[p.setup] || {}, { say: '' });
+    p.pre = 0; p.auto = 0; S._lastSetup = p.setup; const newSetup = S._lastS !== p.setup; S._lastS = p.setup; if (window.A3_6B) window.A3_6B.quiz.sync(S, askKey(p), fresh || newSetup); S.run = 0; S.beatN = 0; S.cutN = 0; S.mine = []; S.me = { st: 'ready', w: 1.9, tf: 0 }; S._mr = rng(77 + p.seed * 31);     // a new question: a new prediction
     if (p.model && p.pull > RESP[p.model].maxPull) p.pull = RESP[p.model].maxPull;
     S.ts = 0; S.amy = null; S.kid = null; S.trials = null; S.spiro = []; S._lastRec = -1;
     if (p.setup === 'digestive') S.amy = amyRun(p);
@@ -475,7 +475,7 @@
     lede: 'Six systems, six classic experiments on one bench. Time <b>amylase</b> cutting starch in a water bath and find its optimum. Drink a litre and collect your <b>urine</b> every half hour. Pump blood through a <b>narrowed artery</b> and watch r⁴ at work. ' +
       'Pull the sheet of the <b>bell-jar lung</b> — then puncture it. Hang a load on the <b>forearm lever</b>. Drop a ruler between your fingers and turn the catch into a <b>reaction time</b>.',
 
-    params: preset({}),
+    params: Object.assign(preset({}), { auto: 1 }),
     presets: [
       { name: 'Amylase at body temperature', params: preset({ setup: 'digestive', temp: 37 }) },
       { name: 'Amylase in ice water', params: preset({ setup: 'digestive', temp: 5 }) },

@@ -277,7 +277,7 @@
   };
   /* the lamp setting that gives a comfortable image for an objective and an iris (exposure 1) */
   function lampFor(q) { const NAo = (OBJ[q.obj] || OBJ[10]).NA, NAc = Math.min(NAo, Math.max(0.02, q.cond)), e = Math.pow(NAc / (q.obj * (q.eye || 10)), 2) / Math.pow(0.175 / 100, 2) * (q.filter && q.filter !== 'white' ? 0.5 : 1); return clamp(0.5 - Math.log2(e) / 8, 0.05, 1); }
-  function preset(o) { const q = Object.assign({}, BASE, o, { pre: 1 }); if (o.lamp == null) q.lamp = +lampFor(q).toFixed(2); return q; }   // pre: set by a preset, so setup keeps its settings
+  function preset(o) { const q = Object.assign({}, BASE, o, { pre: 1, auto: 0 }); if (o.lamp == null) q.lamp = +lampFor(q).toFixed(2); return q; }   // pre: set by a preset, so setup keeps its settings
   const SETUP_DEFAULTS = {
     hooke: { instr: 'hooke', hspec: 'cork', near: 4, line: 0.8, obj: 10, cond: 0.18, zoom: 1, eye: 10, grat: false },
     theory: { tspec: 'root', obj: 40, cond: 0.45, zoom: 1, eye: 10, grat: false, mark: false },
@@ -340,7 +340,7 @@
     const p = S.p, first = S._lastSetup === undefined;
     // a new set-up chosen from the list, from the tabs or from a link opens with its own microscope settings;
     // a preset, a problem or a walkthrough step brings its own
-    if (first ? p.setup !== BASE.setup : (!p.pre && S._lastSetup !== p.setup)) setupDefaults(S);
+    if (first ? p.auto && p.setup !== BASE.setup : (!p.pre && S._lastSetup !== p.setup)) setupDefaults(S);
     if (p.auto) dealt(p); const slideNow = p.setup + specOf(p) + p.instr + p.org + p.colony; if (!p.pre && S._lastSlide && S._lastSlide !== slideNow) { p.check = false; p.verdict = ''; p.guess = 0; p.mark = false; } if (S._lastSlide !== slideNow || p.pre) S.ringed = {}; S._lastSlide = slideNow; S.ringed = S.ringed || {};
     p.pre = 0; p.auto = 0; S._lastSetup = p.setup;
     const r = rng(1000 + p.seed * 7919 + SETUPS.findIndex(s => s.value === p.setup) * 131);

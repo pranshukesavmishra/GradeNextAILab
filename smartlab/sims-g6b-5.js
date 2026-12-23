@@ -193,7 +193,7 @@
     lapse: 1, hours: 2, say: ''
   };
   const SETUP_DEFAULTS = { meal: {}, oxygen: { power: 0 }, move: {}, balance: { airT: 32, rh: 50, power: 80, drink: 0 }, exercise: { power: 100 }, break: { power: 100, fault: 'anaemia' } };
-  function preset(o) { return Object.assign({}, BASE, SETUP_DEFAULTS[o.setup || BASE.setup] || {}, o, { pre: 1 }); }
+  function preset(o) { return Object.assign({}, BASE, SETUP_DEFAULTS[o.setup || BASE.setup] || {}, o, { pre: 1, auto: 0 }); }   // auto: only the page's own first settings take a tab's defaults; a problem or a preset keeps what it says
   /* each set-up's protocol */
   const PROTO = {
     oxygen: { T: () => 300, power: () => () => 0, gas: p => t => t < GAS0 ? 'air' : p.gas },
@@ -208,8 +208,8 @@
   function setup(S) {
     S._places = null;                                   // a fresh start: the labels find their places again
     const p = S.p, first = S._lastSetup === undefined, fresh = p.pre;
-    if (first ? p.setup !== BASE.setup : (!p.pre && S._lastSetup !== p.setup)) Object.assign(p, SETUP_DEFAULTS[p.setup] || {}, { say: '' });
-    p.pre = 0; S._lastSetup = p.setup; const newSetup = S._lastS !== p.setup; S._lastS = p.setup; if (window.A3_6B) window.A3_6B.quiz.sync(S, askKey(p), fresh || newSetup); S.beatN = 0; S.beat = 0; S.br = 0; S.brN = 0; S.flow = 0; S.door = 0;     // a new question: a new prediction
+    if (first ? p.auto && p.setup !== BASE.setup : (!p.pre && S._lastSetup !== p.setup)) Object.assign(p, SETUP_DEFAULTS[p.setup] || {}, { say: '' });
+    p.pre = 0; p.auto = 0; S._lastSetup = p.setup; const newSetup = S._lastS !== p.setup; S._lastS = p.setup; if (window.A3_6B) window.A3_6B.quiz.sync(S, askKey(p), fresh || newSetup); S.beatN = 0; S.beat = 0; S.br = 0; S.brN = 0; S.flow = 0; S.door = 0;     // a new question: a new prediction
     S.ts = 0; S.R = null; S.Rh = null; S.meal = null; S.hold = null; S.phase = 0;
     const pr = PROTO[p.setup];
     if (pr) {
@@ -493,7 +493,7 @@
     lede: 'One body, worked out second by second. Drink a <b>glucose</b> load and follow it from gut to blood to muscle. Breathe a little <b>CO₂</b>, then thin air, and find what really drives breathing. ' +
       'Hold a weight while the brain calls up more and more <b>muscle fibres</b>. Ride for two hours in the <b>heat</b>. Then ride, rest and recover with every system on one timeline — and <b>break</b> one to watch the others cover for it.',
 
-    params: preset({}),
+    params: Object.assign(preset({}), { auto: 1 }),
     presets: [
       { name: '75 g glucose drink: healthy', params: preset({ setup: 'meal', food: 'drink', diab: 'none' }) },
       { name: 'The same drink: type 2 diabetes', params: preset({ setup: 'meal', food: 'drink', diab: 'type2' }) },

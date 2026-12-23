@@ -380,7 +380,7 @@
     cut: false, sz: 'cubes', out: 'chl', win: 'bag', lr: 2, demand: 'busy', shape: 'sphere', say: '', auto: 0
   };
   const SETUP_DEFAULTS = { membrane: { lapse: 120 }, wall: { lapse: 10, salt: 0.4 }, nucleus: {}, mito: { lapse: 60 }, chloro: { lapse: 10 }, size: { lapse: 120, lr: 2.15 } };
-  function preset(o) { return Object.assign({}, BASE, SETUP_DEFAULTS[o.setup || BASE.setup] || {}, o, { pre: 1 }); }
+  function preset(o) { return Object.assign({}, BASE, SETUP_DEFAULTS[o.setup || BASE.setup] || {}, o, { pre: 1, auto: 0 }); }
   const DEALT = Object.assign(preset({}), { auto: 1 }), dealt = p => { const d = SETUP_DEFAULTS[p.setup] || {}; Object.keys(d).forEach(k => { if (p[k] === DEALT[k]) p[k] = d[k]; }); };   // the opening parameters take the set-up's own values
 
   /* ============================================================
@@ -390,7 +390,7 @@
     S._places = null;                                   // a fresh start: the labels find their places again
     const p = S.p, first = S._lastSetup === undefined;
     // a new set-up chosen from the list, the tabs or a link opens with its own pace; a preset brings its own
-    if (first ? p.setup !== BASE.setup : (!p.pre && S._lastSetup !== p.setup)) Object.assign(p, SETUP_DEFAULTS[p.setup] || {}, { say: '' });
+    if (first ? p.auto && p.setup !== BASE.setup : (!p.pre && S._lastSetup !== p.setup)) Object.assign(p, SETUP_DEFAULTS[p.setup] || {}, { say: '' });
     const fresh = p.pre; if (p.auto) dealt(p); p.pre = 0; p.auto = 0; S._lastSetup = p.setup;
     const idx = SETUPS.findIndex(s => s.value === p.setup);
     S._rng = rng(1000 + p.seed * 7919 + idx * 131);

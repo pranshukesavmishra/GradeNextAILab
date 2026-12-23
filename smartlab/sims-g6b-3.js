@@ -322,7 +322,7 @@
     organ: 'lungs', act: 'rest', pure: false, drink: true, meals: true, airT: 22, mass: 70, fatPct: 17, say: ''
   };
   const SETUP_DEFAULTS = { hierarchy: {}, special: {}, tissues: {}, organs: { lapse: 900 }, systems: {} };
-  function preset(o) { return Object.assign({}, BASE, SETUP_DEFAULTS[o.setup || BASE.setup] || {}, o, { pre: 1 }); }
+  function preset(o) { return Object.assign({}, BASE, SETUP_DEFAULTS[o.setup || BASE.setup] || {}, o, { pre: 1, auto: 0 }); }   // auto: only the page's own first settings take a tab's defaults; a problem or a preset keeps what it says
 
   /* ============================================================
      SETTING UP AND RUNNING
@@ -330,8 +330,8 @@
   function setup(S) {
     S._places = null;                                   // a fresh start: the labels find their places again
     const p = S.p, first = S._lastSetup === undefined, fresh = p.pre;
-    if (first ? p.setup !== BASE.setup : (!p.pre && S._lastSetup !== p.setup)) Object.assign(p, SETUP_DEFAULTS[p.setup] || {}, { say: '' });
-    p.pre = 0; S._lastSetup = p.setup; const newSetup = S._lastS !== p.setup; S._lastS = p.setup; if (window.A3_6B) window.A3_6B.quiz.sync(S, askKey(p), fresh || newSetup); S.race = 0; S.snap = false;     // a new question: a new prediction
+    if (first ? p.auto && p.setup !== BASE.setup : (!p.pre && S._lastSetup !== p.setup)) Object.assign(p, SETUP_DEFAULTS[p.setup] || {}, { say: '' });
+    p.pre = 0; p.auto = 0; S._lastSetup = p.setup; const newSetup = S._lastS !== p.setup; S._lastS = p.setup; if (window.A3_6B) window.A3_6B.quiz.sync(S, askKey(p), fresh || newSetup); S.race = 0; S.snap = false;     // a new question: a new prediction
     if (p.setup === 'hierarchy') p.zoom = clamp(p.zoom, ZMIN[p.path], ZMAX[p.path]);
     S.ts = 0; S.hist = []; S._lastRec = -1; S.beat = 0; S.flow = 0;
     S.meal = null; S.bodyR = null; S.lt = 0;
@@ -731,7 +731,7 @@
     lede: 'Zoom from a whole body to a single <b>molecule</b> and count each level: 3.72 × 10¹³ cells make you, and an elephant’s are no bigger. See why a red cell is a <b>disc</b> and a nerve cell a metre long — the same genes, different ones switched on. ' +
       'Make <b>tissues</b> work: shock a muscle until its twitches fuse, peel skin away layer by layer, pull a tendon until it tears. Open the <b>stomach</b> wall and knock each layer out. Then switch off one <b>organ</b> and time what fails first.',
 
-    params: preset({}),
+    params: Object.assign(preset({}), { auto: 1 }),
     presets: [
       { name: 'A human, from body to molecule', params: preset({ path: 'human', zoom: Math.log10(2.2) }) },
       { name: 'Start at the heart and dive in', params: preset({ path: 'human', zoom: Math.log10(0.16) }) },

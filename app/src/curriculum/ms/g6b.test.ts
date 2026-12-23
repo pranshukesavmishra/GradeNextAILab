@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { engine } from "./engine";
+import { defs, engine } from "./engine";
 
 describe("6B-1 The Microscope — the models", () => {
   type P = Record<string, unknown>;
@@ -582,4 +582,22 @@ describe("6B-6 Stimulus, Signal, Response, Memory — the models", () => {
     expect(M.pCatch({ ...fast, hand: "down", distract: true })).toBeLessThan(M.pCatch(fast));
     expect(M.budget({ ...fast, skill: 1 }).total).toBeLessThan(M.budget(fast).total);
   });
+});
+
+describe("6B — a worked problem never marks its own printed answer wrong", () => {
+  type S = { p: Record<string, unknown>; t: number; cam: null };
+  type Lab = { id: string; params: object; setup: (s: S) => void; step: (s: S, dt: number) => void;
+    problems: { params: object; predict: { label: string; tol?: number }; measure: (s: S) => number; working: string }[] };
+  for (const d of (defs as unknown as Lab[]).filter((x) => x.id.startsWith("g6b-")))
+    for (const pr of d.problems)
+      it(`${d.id}: ${pr.predict.label}`, () => {
+        // as the page checks it: from a clean start, on the problem's own settings
+        const s: S = { p: { ...d.params, ...pr.params }, t: 0, cam: null };
+        d.setup(s);
+        for (const [k, v] of Object.entries(pr.params)) if (!["pre", "auto", "say", "lamp"].includes(k)) expect(s.p[k], `${k} is kept`).toEqual(v);
+        for (let i = 0; i < 28; i++) { d.step(s, 0.05); s.t += 0.05; }
+        const truth = pr.measure(s), tol = pr.predict.tol ?? 0.05;
+        const said = [...pr.working.matchAll(/<b>([^<]*)<\/b>/g)].flatMap((m) => [...m[1].replace(/[,\u202f ](?=\d{3})/g, "").matchAll(/\d+(\.\d+)?/g)].map((q) => +q[0]));
+        expect(said.some((v) => Math.abs(v - truth) <= Math.max(1e-9, Math.abs(truth) * tol)), `${truth} against ${said}`).toBe(true);
+      });
 });
