@@ -732,6 +732,7 @@
     exams: ['NGSS MS-LS1-5', 'NGSS MS-LS1-B', 'CAST'],
     weight: 'Unit anchor',
     is3D: true, bloom: false, autoplay: true,
+    stepWait: 'Press Play, then use the gold ring.',
     stageHint: S => (askHeld(S) ? 'Guess first: then the gold rings are yours' : ({ environment: S.act < 1 ? 'Gold ring: slide the box' : 'Gold rings: the days, and the box', test: asking1(S) ? 'Gold ring: pull the days along' : 'Gold rings: the days, and each dose', genes: S.act < 1 ? 'Gold ring: set the care' : asking1(S) ? 'Gold ring: pull the days along' : 'Gold rings: the days, the care, a drop', compare: S.act < 1 ? 'Gold ring: carry the tray' : 'Gold ring: pull the year along', coat: S.act < 1 ? 'Gold ring: lay the pack on' : 'Gold rings: the weeks, and the pack' })[S.p.setup]) + ' · drag to turn',
     predict: A3() ? A3().calm(PREDICT) : PREDICT,
     plain: S => PLAIN[S.p.setup],

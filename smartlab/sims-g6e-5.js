@@ -820,6 +820,7 @@
     exams: ['NGSS MS-LS3-2', 'NGSS MS-LS3-1', 'NGSS MS-LS1-B', 'CAST'],
     weight: 'Unit anchor',
     is3D: true, bloom: false, autoplay: true,
+    stepWait: 'Press Play, then use the gold ring.',
     stageHint: S => (askHeld(S) ? 'Guess first: then the gold rings are yours' : ({ genes: asking1(S) ? 'Gold ring: pull the days along' : 'Gold rings: swap a gene, pull the days', sexual: (S.deals || []).length < 3 ? 'Gold rings: flip a pair, pull the cell apart' : 'Gold ring: let the plant deal', resemble: 'Gold ring: lift the blankets', asexual: 'Gold rings: lift the ground, pull time back', compare: S.leaf < 1 && S.p.drop !== 'none' ? 'Gold ring: drop the leaf' : 'Gold ring: the days', diagrams: 'Tap under a dog to change its genes', punnett: asking1(S) ? 'Gold ring: sow the pots' : 'Gold rings: sow the pots, tap a tile' })[S.p.setup]) + ' · drag to turn',
     predict: A3() ? A3().calm(PREDICT) : PREDICT,
     plain: S => PLAIN[S.p.setup],
