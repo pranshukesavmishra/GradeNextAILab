@@ -18,7 +18,7 @@ export const LABS_8D: MsLab[] = [
     name: "Light Meets Matter",
     setups: [
       { value: "outcomes", label: "Where does the light go?", teaches: ["D2.1"] },
-      { value: "model", label: "Dive: who took the red?", teaches: ["D2.2"] },
+      { value: "model", label: "Dive with a red sponge", teaches: ["D2.2"] },
       { value: "colour", label: "Change the light, change the colour", teaches: ["D2.3"] },
       { value: "refraction", label: "Aim at the fish", teaches: ["D2.4"] },
       { value: "evidence", label: "Look under the painting", teaches: ["D2.5"] },
@@ -41,7 +41,7 @@ export const LABS_8D: MsLab[] = [
     setups: [
       { value: "medium", label: "Take the air away", teaches: ["D4.1"] },
       { value: "pitchloud", label: "A note in fire", teaches: ["D4.2"] },
-      { value: "speed", label: "One blow, heard twice?", teaches: ["D4.3"] },
+      { value: "speed", label: "A blow on an iron pipe", teaches: ["D4.3"] },
       { value: "ear", label: "Walk inside an ear", teaches: ["D4.4"] },
       { value: "echo", label: "See with an echo", teaches: ["D4.5"] },
     ],
@@ -52,7 +52,7 @@ export const LABS_8D: MsLab[] = [
     setups: [
       { value: "encode", label: "A wave as numbers", teaches: ["D5.1"] },
       { value: "reliable", label: "A copy of a copy", teaches: ["D5.2"] },
-      { value: "noise", label: "A message that mends itself", teaches: ["D5.3"] },
+      { value: "noise", label: "A storm of tiles", teaches: ["D5.3"] },
       { value: "compare", label: "Which radio to buy?", teaches: ["D5.4"] },
       { value: "device", label: "A photo from the Moon", teaches: ["D5.5"] },
     ],
