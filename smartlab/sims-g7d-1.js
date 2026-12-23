@@ -554,8 +554,8 @@ function reinVerdict(R) {
   }
   const PACE = { limits: w => w < 5 ? .25 : 2.5, capacity: d => d < 7 ? .7 : 1.4, competition: d => d < 18 ? 1 : 2 };      // weeks, days, days a second: slow while the change is there to be watched
   const dataPace = p => (Y1(p) - Y0(p)) / clamp((Y1(p) - Y0(p)) * 1.1, 8, 24), scarPace = (p, t) => {      // years a second. The winter in which most of them starve is slow, so that it can be watched
-    const y = p.from + t, u = y - Math.floor(y), v = scarVer(p), bad = p.from === 1963 && Math.floor(y) === 1963 || v.worstDrop > .5 && Math.floor(y) === v.worstYear - 1;
-    if (bad) return u < .3 ? .2 : u < .7 ? .04 : .3; if (v.worstDrop > .5 && y > v.worstYear + 2 && scarEndY(p) === 1994) return 5; return p.from === 1963 ? (scarEndY(p) === 1966 ? .6 : 2) : t < 8 ? 1.4 : 2.2;
+    const y = p.from + t, u = y - Math.floor(y), v = scarVer(p), bad = scarEndY(p) === 1966 || v.worstDrop <= .5 ? p.from === 1963 && Math.floor(y) === 1963 : Math.floor(y) === v.worstYear - 1;
+    if (bad) return u < .3 ? .2 : u < .7 ? .04 : .3; if (v.worstDrop > .5 && y > v.worstYear + 2 && scarEndY(p) === 1994) return 5; return p.from === 1963 ? (scarEndY(p) === 1966 ? .6 : 2.6) : t < 8 ? 1.5 : 2.9;
   };
   function step(S, dt) {
     const p = S.p; S.ta += dt; const ease = (a, b, tau) => a + (b - a) * (1 - Math.exp(-dt / tau));
