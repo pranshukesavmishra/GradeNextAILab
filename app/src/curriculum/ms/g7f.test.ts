@@ -246,7 +246,7 @@ describe("7F-2 Forecasting and Early Warning", () => {
     warn: (o: P) => W; noWarningKm: (s: number) => number; HELENS: { erupts: number; quakes: number[] };
     rainChance: (mm: number) => number; rainMm: (p: number) => number; heightFor: (p: number, b?: number) => number; topInWinters: (m: number, n: number, f: boolean) => number; play: (m: number, o: P) => { over: number[] }; winters: () => { m: number }[];
   };
-  const M = engine.InsightLab.models["g7f-forecast"] as unknown as { FC: FC; PREDICT: Record<string, Pred>; SAY: Record<string, Any>; warnOf: (p: P) => W; wallOf: (p: P) => { over: number[]; chance: number }; mapOf: (p: P) => { hits: number[][] }; litAt: (p: P, y: number) => number; countOf: (a: number, b: number) => { n: Record<number, number> }; equation: Any; sayClose: Any; worstOf: (p: P) => { m: number }; hundred: (p: P) => { n: number }; leastWall: (f: boolean) => number; rateAt: (x: number, y: number) => number; realOf: (p: P) => { name: string; n: number }[]; realAnswer: Any; HAZ20: number[][]; faultLines: () => number[][][] };
+  const M = engine.InsightLab.models["g7f-forecast"] as unknown as { FC: FC; PREDICT: Record<string, Pred>; SAY: Record<string, Any>; warnOf: (p: P) => W; wallOf: (p: P) => { over: number[]; chance: number }; mapOf: (p: P) => { hits: number[][] }; litAt: (p: P, y: number) => number; countOf: (a: number, b: number) => { n: Record<number, number> }; equation: Any; sayClose: Any; worstOf: (p: P) => { m: number }; hundred: (p: P) => { n: number }; leastWall: (f: boolean) => number; rateAt: (x: number, y: number) => number; realOf: (p: P) => { name: string; n: number }[]; realAnswer: Any; HAZ20: number[][]; faultLines: () => number[][][]; nearShare: (p: P) => number[]; quiet06: () => number; preset: (o: P) => P };
   const F = M.FC, def = defs.find((d) => d.id === "g7f-forecast")! as unknown as { params: P; setup: (S: P) => void; step: (S: P, dt: number) => void; readouts: (S: P) => { label: string; value: string }[] };
   const words = /NaN|undefined|null|Infinity|\s[-−]\d/, seen = { n: 0, bad: [] as string[] };
   /* one full run: every sentence at every moment is read, and the run must end within 30 s */
@@ -293,12 +293,24 @@ describe("7F-2 Forecasting and Early Warning", () => {
     for (const gap of [50, 150, 500]) for (const ahead of [1, 10, 30, 150, 300]) for (const pull of [0, 412, 999]) { const r = play({ setup: "probability", gap, ahead, pull }); expect(r.end).toContain(M.litAt(r.S.p as P, ahead).toLocaleString("en-US") + " of 1,000"); }
     expect(seen.bad).toEqual([]);
   });
+  /* the share of beads near a fault (9 in 10, thrown blindly 4 in 10) needs the land's outline, which this test machine cannot unpack; it is checked where the lab is built */
+  it("the 1906 break is quiet north of San Francisco: a handful of earthquakes since 1932", () => {
+    expect(M.quiet06()).toBeLessThan(10); expect(M.quiet06()).toBeGreaterThan(2);
+  });
+  it("the official numbers of the towns are the ones asked at the towns, and the coloured sheet passes through them", () => {
+    const n = (ta: string) => M.realOf(M.preset({ setup: "maps", land: "real", ta }))[0].n; near(n("sanbernardino"), 45.6, 0.01); near(n("sacramento"), 2.6, 0.02); near(n("mammoth"), 25.3, 0.01); near(n("losangeles"), 26.6, 0.01);
+  });
+  it("futures: nothing is pulled for the student; the tally is counted anew for other years, and cleared for another fault", () => {
+    const S: P = { p: M.preset({ setup: "probability" }), t: 0 }, run = () => { let i = 0; while (!S.over && i++ < 300) { def.step(S, 0.05); S.t = (S.t as number) + 0.05; } return i * 0.05; }, val = (k: string) => def.readouts(S).find((q) => q.label === k)!; def.setup(S); run(); expect(val("Your pulls").value).toBe("0"); expect(val("Your future").value).toBe("none pulled");
+    for (let i = 1; i <= 5; i++) { (S.p as P).pull = 100 * i; (S.p as P).luck = 3 + i; def.setup(S); expect(run()).toBeLessThan(5); } expect(val("Your pulls").value).toBe("5"); const M5 = S.mine as number[], had = (y: number) => M5.filter((t) => t <= y).length; expect((val("Your pulls") as P).hint).toBe("it came in " + had(30));
+    (S.p as P).ahead = 300; def.setup(S); expect((val("Your pulls") as P).hint).toBe("it came in " + had(300)); expect(had(300)).toBeGreaterThan(had(30)); (S.p as P).gap = 50; def.setup(S); expect(S.mine).toEqual([]);
+  });
   it("… maps, warnings and walls", () => {
     for (const g1 of [100, 3000, 0]) for (const g2 of [150, 1000, 0]) for (const [ax, bx] of [[-65, 30], [30, 30], [-100, -20]]) for (const sb of ["rock", "mud"]) { const r = play({ setup: "maps", g1, g2, ax, bx, sb }), h = M.mapOf(r.S.p as P).hits.map((q) => q.length); if (h[0] !== h[1]) expect(r.end).toContain("School " + (h[0] > h[1] ? "A" : "B") + " shook hard"); }
     for (const sen of [0, 5, 20, 40, 60]) for (const town of [5, 15, 18, 20, 40, 60, 80]) { const r = play({ setup: "warning", sen, town }), w = M.warnOf(r.S.p as P); expect(/warning came/.test(r.end)).toBe(w.lead >= 0.45); if (w.lead < 0.45) expect(/sensor stands too far/.test(r.end)).toBe(sen > 5 && F.warn({ sensorKm: 5, townKm: town }).lead >= 0.95); }
     for (const [ax, ay, bx, by, sa, sb, why] of [[30, 0, 90, 0, "rock", "mud", "mud makes"], [-65, 0, 30, 0, "rock", "rock", "not only how near"], [50, 0, 20, 0, "rock", "rock", "stands nearer"]]) { const r = play({ setup: "maps", ax, ay, bx, by, sa, sb }); expect(M.PREDICT.maps.why(r.S)).toContain(why); }
     for (const close of [1, 40, 62, 63, 64, 70]) { play({ setup: "warning", what: "volcano", close }); expect(M.sayClose({ close })).not.toMatch(words); }
-    for (const top of [3.2, 3.5, 3.8, 4.1, 4.2, 5.5]) for (const fire of [false, true]) for (const set of [1, 2, 3, 5]) { const r = play({ setup: "inform", top, fire, play: set }), q = M.wallOf(r.S.p as P), n = M.hundred(r.S.p as P).n; expect(M.worstOf(r.S.p as P).m > top).toBe(q.over.length > 0); expect(r.end.startsWith("Topped in " + n + " of 100")).toBe(true); expect(/more than the 10/.test(r.end)).toBe(n > 10); }
+    for (const top of [3.2, 3.5, 3.8, 4.1, 4.2, 5.5]) for (const fire of [false, true]) for (const set of [1, 2, 3, 5]) { const r = play({ setup: "inform", top, fire, play: set }), q = M.wallOf(r.S.p as P), n = M.hundred(r.S.p as P).n; expect(M.worstOf(r.S.p as P).m > top).toBe(q.over.length > 0); expect(r.end.startsWith("Topped in " + n + " of 100")).toBe(true); expect(/more than the 10/.test(r.end)).toBe(q.chance > 0.1); }
     expect(seen.bad).toEqual([]); expect(seen.n).toBeGreaterThan(20000);
   });
 });
