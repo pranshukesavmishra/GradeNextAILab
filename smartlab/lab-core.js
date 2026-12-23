@@ -106,7 +106,7 @@ window.InsightLab = (function () {
       const cy = vx * c.u[0] + vy * c.u[1] + vz * c.u[2];
       return { ok: true, x: c._w / 2 + cx / cz * c._k, y: c._h / 2 - cy / cz * c._k, z: cz, s: c._k / cz };
     };
-    c.reset = function () { c.theta = c.home.theta; c.phi = c.home.phi; c.dist = c.home.dist; };
+    c.reset = function () { c.theta = c.home.theta; c.phi = c.home.phi; c.dist = c.home.dist; c._fit = null; };          // a GL3 stage then fits its frame again, centre and all
     return c;
   }
 
@@ -137,7 +137,20 @@ window.InsightLab = (function () {
       const wide = Math.max(0, ...(cfg.yticks || plainTicks(cfg.ymin, cfg.ymax, 4, fy)).filter(v => v >= cfg.ymin - 1e-9 && v <= cfg.ymax + 1e-9).map(v => ctx.measureText(fy(v)).width)); ctx.restore();
       pad.l = Math.max(pad.l, Math.min(w * 0.3, Math.ceil(wide) + 23));
     }
-    const P = { ctx, w, h, cfg, pad, x0: pad.l, x1: w - pad.r, y0: h - pad.b, y1: pad.t };
+    /* names under the bars: when they would run into each other they break into lines, or stand on two rows by turns */
+    let names = null; const word = cfg.xticks && cfg.xfmt && cfg.xticks.filter(v => v >= cfg.xmin - 1e-9 && v <= cfg.xmax + 1e-9).map(v => [v, String(cfg.xfmt(v))]);
+    if (word && word.length > 1 && word.some(q => /[a-z]{3}/i.test(q[1]))) {
+      ctx.save(); ctx.font = '10px "IBM Plex Mono",monospace'; const wd = t => ctx.measureText(t).width, k = (w - pad.r - pad.l) / (cfg.xmax - cfg.xmin), gap = Math.min(...word.slice(1).map((q, i) => (q[0] - word[i][0]) * k)) - 7;
+      const wrap = (t, m) => t.split(' ').reduce((a, q) => { const n = a.length - 1; if (n >= 0 && wd(a[n] + ' ' + q) <= m) a[n] += ' ' + q; else a.push(q); return a; }, []);
+      if (word.some(q => wd(q[1]) > gap)) {
+        const whole = word.every(q => q[1].split(' ').every(t => wd(t) <= gap)), n = Math.max(...word.map(q => wrap(q[1], gap).length));
+        if (whole && n < 4 && !word.every(q => /^[\d.]/.test(q[1]))) { let m = gap; while (m > 12 && word.every(q => wrap(q[1], m - 4).length <= n && q[1].split(' ').every(t => wd(t) <= m - 4))) m -= 4; names = word.map(q => [q[0], wrap(q[1], m), 0]); names.rows = n; }
+        else { let n2 = 2; while (n2 < 4 && word.some((q, i) => i + n2 < word.length && (wd(q[1]) + wd(word[i + n2][1])) / 2 + 6 > n2 * (gap + 7))) n2++; names = word.map((q, i) => [q[0], [q[1]], i % n2]); names.rows = n2; }
+        pad.b = Math.max(pad.b, 6 + 12 * names.rows + (cfg.xlabel ? 12 : 0));
+      }
+      ctx.restore();
+    }
+    const P = { ctx, w, h, cfg, pad, names, x0: pad.l, x1: w - pad.r, y0: h - pad.b, y1: pad.t };
     P.X = v => P.x0 + (v - cfg.xmin) / (cfg.xmax - cfg.xmin) * (P.x1 - P.x0);
     P.Y = v => P.y0 + (v - cfg.ymin) / (cfg.ymax - cfg.ymin) * (P.y1 - P.y0);
     P.invX = px => cfg.xmin + (px - P.x0) / (P.x1 - P.x0) * (cfg.xmax - cfg.xmin);
@@ -162,7 +175,8 @@ window.InsightLab = (function () {
       ctx.fillStyle = theme['text-3'];
       ctx.font = '10px "IBM Plex Mono",monospace';
       ctx.textAlign = 'center'; ctx.textBaseline = 'top';
-      xt.forEach(v => { if (v >= cfg.xmin - 1e-9 && v <= cfg.xmax + 1e-9) ctx.fillText(fx(v), P.X(v), P.y0 + 6); });
+      if (names) names.forEach(([v, ls, row]) => ls.forEach((t, i) => { const hw = ctx.measureText(t).width / 2; ctx.fillText(t, clamp(P.X(v), hw + 2, w - hw - 2), P.y0 + 6 + 12 * (row + i)); }));
+      else xt.forEach(v => { if (v >= cfg.xmin - 1e-9 && v <= cfg.xmax + 1e-9) ctx.fillText(fx(v), P.X(v), P.y0 + 6); });
       ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
       yt.forEach(v => { if (v >= cfg.ymin - 1e-9 && v <= cfg.ymax + 1e-9) ctx.fillText(fy(v), P.x0 - 7, P.Y(v)); });
       ctx.fillStyle = theme['text-2'];
@@ -223,13 +237,14 @@ window.InsightLab = (function () {
     };
     /* a few words beside a point. Words that would be cut off by the edge go to the other side of the point, or
        slide in, or break into lines; a dark rim keeps them readable where they cross a curve */
-    P.tag = function (x, y, text, color, align, dy) {
+    P.tag = function (x, y, text, color, align, dy, off) {              // off: the radius of the dot it names
+      const gp = 5 + (off || 0);
       ctx.save();
       ctx.font = '500 10px "IBM Plex Mono",monospace';
       const px = P.X(x), inside = px > P.x0 + 1 && px <= P.x1, lo = P.clipped || inside ? P.x0 + 2 : 2, hi = P.clipped ? P.x1 - 2 : w - 2, al = align || 'left', wide = t => ctx.measureText(t).width;
       const lines = [''], room = Math.max(60, (inside ? P.x1 : hi) - lo - 6);
       String(text).split(' ').forEach(q => { const l = lines.length - 1, t = lines[l] ? lines[l] + ' ' + q : q; if (lines[l] && wide(t) > room) lines.push(q); else lines[l] = t; });
-      const tw = Math.max(...lines.map(wide)), left = a => a === 'right' ? px - 5 - tw : a === 'center' ? px - tw / 2 : px + 5, fits = a => left(a) >= lo && left(a) + tw <= hi;
+      const tw = Math.max(...lines.map(wide)), left = a => a === 'right' ? px - gp - tw : a === 'center' ? px - tw / 2 : px + gp, fits = a => left(a) >= lo && left(a) + tw <= hi;
       let x0 = left(al); if (px >= lo - 4 && px <= hi + 4 && !fits(al)) { const o = al === 'right' ? 'left' : 'right'; x0 = al !== 'center' && fits(o) ? left(o) : Math.max(lo, Math.min(hi - tw, x0)); }
       ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(5,8,15,.8)'; ctx.fillStyle = color;
       const c6 = /^#([0-9a-f]{6})/i.exec(ctx.fillStyle), v6 = c6 ? parseInt(c6[1], 16) : 0xFFFFFF, light = (v6 >> 16) * .3 + (v6 >> 8 & 255) * .59 + (v6 & 255) * .11 > 140;      // only light words need the rim
@@ -972,6 +987,7 @@ window.InsightLab = (function () {
   function syncUI() {
     renderReadouts(); renderEquation(); refreshTitles();
     (R.ctlSync || []).forEach(fn => fn());
+    meetTab();
     syncSetupHash();             // GradeNext: #<labId>/<setup> follows the set-up on screen
   }
 
@@ -983,6 +999,16 @@ window.InsightLab = (function () {
       if (t.html) { if (t.last !== v) { t.node.innerHTML = v; t.last = v; } }
       else if (t.node.textContent !== v) t.node.textContent = v;
     });
+  }
+
+  /* another experiment is open: until the student has begun the guided steps, or a problem, that panel turns to
+     the first one that belongs to it. Once begun it is the student's place, and stays. */
+  function meetTab() {
+    const def = R.def; if (!setupOption(def)) return; const now = String(R.S.p.setup); if (R.met === now || !(R.nodes.wt || R.nodes.prob)) return; R.met = now;
+    let cur = def.params.setup; const at = (def.walkthrough || []).findIndex(st => { if (st.params && st.params.setup != null) cur = st.params.setup; return String(cur) === now; });
+    if (R.nodes.wt && !R.wtBegun && at >= 0 && at !== R.wtIndex) { R.wtIndex = at; renderWalkthrough(); }
+    const pt = (def.problems || []).findIndex(pr => String(pr.params && pr.params.setup != null ? pr.params.setup : def.params.setup) === now);
+    if (R.nodes.prob && !R.probBegun && (R.probNone !== (pt < 0) || pt >= 0 && pt !== R.probIndex)) { R.probNone = pt < 0; if (pt >= 0) R.probIndex = pt; renderProblems(); }
   }
 
   /* ---------------- walkthrough ---------------- */
@@ -1000,12 +1026,16 @@ window.InsightLab = (function () {
     const body = el('div', 'wt-step');
     body.appendChild(el('h4', null, st.title));
     body.appendChild(el('p', null, st.body));
-    if (st.ask) {
+    if (!R.wtBegun && i > 0) body.appendChild(miniBtn('Start at this step', () => goStep(i), 'wide primary'));      // shown, not begun: its conditions are not on the stage yet
+    else if (st.ask) {
       body.appendChild(el('div', 'wt-ask', (st.live ? '<b>Try it, then answer</b>' : '<b>Predict first</b>') + st.ask));
       if (R.wtShown) body.appendChild(el('div', 'wt-reveal', st.reveal));
       else {
         if (R.wtHeld) body.appendChild(el('p', 'wt-held', 'The lab is waiting for your answer. It runs when you reveal ours, or when you press Play.'));
-        body.appendChild(miniBtn('Reveal answer', () => { R.wtShown = true; if (R.wtHeld) { R.wtHeld = false; showPlaying(true); } renderWalkthrough(); }, 'wide'));
+        // the first step is open before it is begun: if its settings are not on the stage, it says so
+        if (!R.wtBegun && R.S && Object.keys(st.params || {}).some(k => R.S.p[k] !== st.params[k])) body.appendChild(miniBtn('Start at this step', () => goStep(i), 'wide primary'));
+        // an answer revealed before the step was begun takes the stage over first, unless the student has already been trying it out
+        body.appendChild(miniBtn('Reveal answer', () => { if (!R.wtBegun && (!st.live || R.ask && R.ask.state === 'ask')) goStep(i); R.wtBegun = true; R.wtShown = true; if (R.wtHeld) { R.wtHeld = false; showPlaying(true); } renderWalkthrough(); }, 'wide'));
       }
     }
     host.appendChild(body);
@@ -1020,7 +1050,7 @@ window.InsightLab = (function () {
   }
   function goStep(i) {
     const def = R.def, S = R.S, steps = def.walkthrough || [];
-    R.wtIndex = clamp(i, 0, steps.length - 1);
+    R.wtIndex = clamp(i, 0, steps.length - 1); R.wtBegun = true;
     R.wtShown = false; R.wtHeld = false;
     const st = steps[R.wtIndex];
     if (st && st.params) {
@@ -1062,6 +1092,10 @@ window.InsightLab = (function () {
     const i = clamp(R.probIndex, 0, ps.length - 1);
     const pr = ps[i];
     host.innerHTML = '';
+    if (R.probNone && !R.probBegun) {                        // never the problem of a tab whose question may still be waiting
+      host.appendChild(el('p', 'plain', 'This experiment has no worked problem of its own.')); host.appendChild(miniBtn('Go to the problems', () => goProblem(0), 'wide plain')); return;
+    }
+    host.appendChild(el('p', 'plain held', 'A problem on this experiment opens here once you have seen what happens.')); drawIdea();
 
     const bar = el('div', 'wt-progress');
     ps.forEach((_, k) => { const sp = el('span'); if (k <= i) sp.className = 'done'; bar.appendChild(sp); });
@@ -1095,15 +1129,16 @@ window.InsightLab = (function () {
       row.appendChild(inp);
       const commit = () => {
         if (inp.value === '') return;
-        R.probTruth = probTruth(pr); R.probAnswer = +inp.value; R.probDone = true; loadProblem(pr); renderProblems();
+        R.probBegun = true; R.probTruth = probTruth(pr); R.probAnswer = +inp.value; R.probDone = true; loadProblem(pr); renderProblems();
       };
+      inp.addEventListener('input', () => { R.probBegun = true; });
       inp.addEventListener('keydown', e => { if (e.key === 'Enter') commit(); });
       const btn = miniBtn('Commit', commit, 'primary');
       row.appendChild(btn);
       host.appendChild(row);
       const load = el('div', 'prob-input');
       load.appendChild(miniBtn('Set the apparatus to these conditions', () => {
-        if (pr.params) loadProblem(pr);
+        R.probBegun = true; if (pr.params) loadProblem(pr);
         renderProblems();
       }, 'wide'));
       host.appendChild(load);
@@ -1127,7 +1162,7 @@ window.InsightLab = (function () {
   function goProblem(i, apply) {
     const def = R.def, S = R.S, ps = def.problems || [];
     R.probIndex = clamp(i, 0, ps.length - 1);
-    R.probAnswer = null; R.probDone = false;
+    R.probAnswer = null; R.probDone = false; if (apply !== false) R.probBegun = true;
     const pr = ps[R.probIndex];
     if (apply !== false && pr && pr.params) {
       Object.assign(S.p, def.params, pr.params);
@@ -1231,7 +1266,7 @@ window.InsightLab = (function () {
     applyHashSetup(def, R.S);    // GradeNext: #<labId>/<setup> opens on that set-up
     R.playing = def.autoplay !== false;
     R.speed = 1;
-    R.wtIndex = 0; R.wtShown = false; R.wtHeld = R.wtOn = false;
+    R.wtIndex = 0; R.wtShown = false; R.wtHeld = R.wtOn = R.wtBegun = R.probBegun = R.probNone = false; R.met = null;
     R.liveTitles = [];
     window.__S = R.S; window.__R = R; window.__FX = FX;   // the harness needs the live runtime, not just state
     R.quizIndex = 0; R.quizPick = null;
@@ -1534,6 +1569,7 @@ window.InsightLab = (function () {
   function drawIdea() {
     const I = R.nodes.idea; if (I) { I.body.dataset.wait = ideaWaits() ? '1' : '0'; const h = I.say(R.S); if (I.pl.innerHTML !== h) I.pl.innerHTML = h; }
     if (R.nodes.notes) R.nodes.notes.dataset.wait = ideaWaits() ? '1' : '0';
+    if (R.nodes.prob) R.nodes.prob.dataset.wait = !R.probBegun && ideaWaits() ? '1' : '0';      // its numbers could give the prediction away
   }
   function drawAsk() {
     drawIdea();
@@ -1543,7 +1579,7 @@ window.InsightLab = (function () {
       host.appendChild(el('p', 'ask-q', '<b>Predict first.</b> ' + val(A.P.ask)));
       const row = el('div', 'ask-row');
       opts.forEach(o => row.appendChild(miniBtn(o.label, () => { A.guess = o.v; A.said = o.label; A.state = 'run'; showPlaying(true); drawAsk(); }, 'ask-opt')));
-      row.appendChild(miniBtn('Just run it', () => setPlaying(true), 'ask-skip')); host.appendChild(row);
+      row.appendChild(miniBtn(askVal(R.def.skipWord) || 'Just run it', () => setPlaying(true), 'ask-skip')); host.appendChild(row);
     } else if (A.state === 'again') {
       const row = el('div', 'ask-row'); row.appendChild(el('p', 'ask-q', 'You changed the experiment.'));
       row.appendChild(miniBtn('Predict again', () => { S.t = 0; if (R.def.setup) R.def.setup(S); askNow(); syncUI(); }, 'ask-opt')); row.appendChild(miniBtn('Just watch', () => { A.state = 'skip'; drawAsk(); }, 'ask-skip')); host.appendChild(row);
@@ -1561,7 +1597,10 @@ window.InsightLab = (function () {
     if (askSig(A.P) !== A.sig) { A.sig = askSig(A.P); if (A.state !== 'ask') A.state = 'again'; drawAsk(); return; }
     if (A.state === 'again') return;
     if (A.state === 'ask') return;
-    const d = !!A.P.done(R.S); if (d !== (A.state === 'told')) { A.state = d ? 'told' : 'run'; drawAsk(); }
+    /* once told, a verdict stays told: looking elsewhere does not take it back. It is told afresh only if the lab now
+       shows another answer. While the run goes on, the line follows what `now` says. */
+    if (A.P.done(R.S)) { const v = askVal(A.P.answer); if (A.state !== 'told' || v !== A.ans) { A.state = 'told'; A.ans = v; drawAsk(); } }
+    else if (A.state === 'run') { const t = askVal(A.P.now) || ''; if (t !== A.nowSaid) { A.nowSaid = t; drawAsk(); } }
   }
   /* labels with no free place on a small stage are numbered there and named here, under it */
   function drawKey(list) {

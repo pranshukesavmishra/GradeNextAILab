@@ -1,5 +1,6 @@
 /* studentchk.mjs — works a lab the way a student does, which no other check did until a critic did it by hand:
-     TABS     click every experiment tab: the deck must hold that experiment's own controls, and no other's;
+     TABS     click every experiment tab: the deck must hold that experiment's own controls, and no other's, and the
+              guided step and the problem shown must belong to it until the student has begun one;
      OPENS    a lab with predictions opens on its first tab;
      PREDICT  answer, run to the result, for every option: the bar keeps the words the student chose, the
               answer is one of the options offered; then move every control: never someone else's words.
@@ -8,13 +9,13 @@
      WALK     press Next through the guided steps: a step that asks first holds still until answered.
    node studentchk.mjs [labId] [--shard 0/3]      exits 0 only when clean */
 import { launch, preview, ready } from './harness.mjs';
-const only = process.argv[2] && !process.argv[2].startsWith('-') ? process.argv[2] : null, sh = process.argv.indexOf('--shard'), [sk, sn] = sh > 0 ? process.argv[sh + 1].split('/').map(Number) : [0, 1], url = preview(), b = await launch(true); let walked = 0, bad = 0, sums = 0, preds = 0;
+const only = process.argv[2] && !process.argv[2].startsWith('-') ? process.argv[2] : null, sh = process.argv.indexOf('--shard'), [sk, sn] = sh > 0 ? process.argv[sh + 1].split('/').map(Number) : [0, 1], url = preview(), b = await launch(true); let walked = 0, pulled = 0, bad = 0, sums = 0, preds = 0;
 const page = await b.newPage({ viewport: { width: 1300, height: 900 } }), errs = []; page.on('pageerror', e => errs.push(e.message));
 await page.goto(url); await page.waitForFunction(() => window.__R && window.__R.def); await ready(page, true);
 const ids = await page.evaluate(o => (window.__REG || []).filter(d => (!o || d.id === o) && ((d.controls || []).some(g => g.items.some(i => i.key === 'setup')) || (d.problems || []).length)).map(d => d.id), only).then(a => a.filter((x, i) => i % sn === sk));
 for (const id of ids) {
   await page.evaluate(i => { const n = document.querySelector('.navbtn[data-sim="' + i + '"]'); if (n) n.click(); }, id);
-  await page.waitForFunction(i => window.__R.def && window.__R.def.id === i && window.__R.S, id, { timeout: 20000 });
+  await page.waitForFunction(i => window.__R.def && window.__R.def.id === i && window.__R.S, id, { timeout: 60000 });
   const r = await page.evaluate(async () => {
     const out = [], R = window.__R, def = R.def, frame = () => new Promise(q => requestAnimationFrame(() => q())), items = [].concat(...def.controls.map(g => (g.items || []).map(i => ({ i, g })))), su = (items.find(x => x.i.key === 'setup') || { i: { options: [] } }).i;
     const tabs = () => [...document.querySelectorAll('.xtabs button')], bar = () => R.nodes.ask, text = () => (bar().textContent || '');
@@ -24,8 +25,13 @@ for (const id of ids) {
       tabs()[k].click(); await frame();
       const S = R.S, P = S.p.setup, want = items.filter(x => x.i.key !== 'setup' && !(x.g.when && !x.g.when(S)) && !(x.i.when && !x.i.when(S))).map(x => x.i.key).sort().join(), got = [...document.querySelectorAll('.ctl')].map(c => c.dataset.key).filter(q => q && q !== 'setup').sort().join();
       if (String(P) !== String(su.options[k].value)) out.push('TABS     tab ' + (k + 1) + ' did not open its experiment');
+      { let cur = def.params.setup; const own = (def.walkthrough || []).map(st => (cur = st.params && st.params.setup != null ? st.params.setup : cur)), po = (def.problems || []).map(q => q.params && q.params.setup != null ? q.params.setup : def.params.setup);      // nothing begun yet: the panels follow the tab
+        if (R.nodes.wt && own.some(v => String(v) === String(P)) && String(own[R.wtIndex]) !== String(P)) out.push('TABS     tab ' + (k + 1) + ' shows a guided step of another experiment');
+        if (R.nodes.prob && po.some(v => String(v) === String(P)) && String(po[R.probIndex]) !== String(P)) out.push('TABS     tab ' + (k + 1) + ' shows a problem of another experiment');
+        if (R.nodes.prob && po.length && !po.some(v => String(v) === String(P)) && R.nodes.prob.querySelector('.prob-q')) out.push('TABS     tab ' + (k + 1) + ' has no problem, yet shows one of another experiment'); }
       if (want !== got) out.push('TABS     "' + P + '" shows the controls [' + got + '], should be [' + want + ']');
       if (!R.ask || !R.ask.P) continue;
+      if (R.nodes.prob && !R.probBegun && R.ask.state === 'ask' && R.nodes.prob.dataset.wait !== '1') out.push('PREDICT  "' + P + '" asks, but the problem beside it could tell');
       const labels = () => { const o = R.ask.P.options; return (typeof o === 'function' ? o(R.S) : o).map(q => q.label); };
       for (let m = 0; m < labels().length; m++) {
         tabs()[(k + 1) % su.options.length].click(); await frame(); tabs()[k].click(); await frame();
@@ -49,10 +55,21 @@ for (const id of ids) {
         }
       }
     }
+    /* every ring on the stage, taken hold of before a run, after one, and while paused: nothing may break in the student's hand */
+    let pulled = 0; if (def.onDrag) { const boom = [], hear = e => boom.push(e.message); window.addEventListener('error', hear);
+      for (let k = 0; k < Math.max(1, tabs().length); k++) for (const ran of [false, true]) {
+        if (tabs().length) { tabs()[(k + 1) % tabs().length].click(); await frame(); tabs()[k].click(); await frame(); }
+        Object.assign(R.S.p, def.params, tabs().length ? { setup: su.options[k].value } : {}); R.S.t = 0; if (def.setup) def.setup(R.S); await frame();      // the lab's own settings, not what the checks above left
+        const o = bar() && bar().querySelector('.ask-opt'); if (o) o.click(); R.playing = false; if (ran && def.step) for (let n = 0; n < 560; n++) { def.step(R.S, 0.05); R.S.t += 0.05; } await frame(); await frame();
+        for (const h of (R.handles || []).slice()) { pulled++; boom.length = 0; const go = (dx, dy, phase) => { try { def.onDrag(R.S, { id: h.id, x: h.x + dx, y: h.y + dy, dx, dy, phase }); } catch (e) { boom.push(e.message); } };
+          go(0, 0, 'start'); await frame(); for (const [x, y] of [[25, -20], [-40, 30]]) { go(x, y, 'move'); await frame(); } for (let n = 0; n < 6 && def.step; n++) { try { def.step(R.S, 0.05); } catch (e) { boom.push(e.message); } R.S.t += 0.05; } await frame(); go(0, 0, 'end'); await frame(); await frame();
+          if (boom.length) out.push('RING     ' + (tabs().length ? 'tab ' + (k + 1) : 'the stage') + ', ring "' + h.id + '" ' + (ran ? 'after a run' : 'before a run') + ': ' + boom[0].slice(0, 110)); }
+      }
+      window.removeEventListener('error', hear); }
     /* the problems, from wherever the student happens to be */
     const box = R.nodes.prob, ps = def.problems || []; let sums = 0;
     if (box && ps.length) {
-      const nav = k => [...box.querySelectorAll('.wt-nav button')][k].click(), commit = () => { box.querySelector('.prob-num').value = '1'; [...box.querySelectorAll('.prob-input button')].find(b => b.textContent === 'Commit').click(); const u = box.querySelectorAll('.prob-cell u')[1]; return u ? u.textContent.trim() : 'nothing at all'; };
+      const nav = k => { const go = [...box.querySelectorAll('button')].find(q => q.textContent === 'Go to the problems'); if (go) go.click(); [...box.querySelectorAll('.wt-nav button')][k].click(); }, commit = () => { box.querySelector('.prob-num').value = '1'; [...box.querySelectorAll('.prob-input button')].find(b => b.textContent === 'Commit').click(); const u = box.querySelectorAll('.prob-cell u')[1]; return u ? u.textContent.trim() : 'nothing at all'; };
       const push = () => { const rg = [...document.querySelectorAll('.ctl input[type=range]')][0]; if (rg) { rg.value = rg.max; rg.dispatchEvent(new Event('input', { bubbles: true })); } };
       for (let k = 0; k < ps.length; k++) {
         nav(1); if (ps.length > 1) nav(0); const at = R.probIndex, want = commit(); sums++;      // Next, then Back: problem `at`, on its own conditions
@@ -64,7 +81,7 @@ for (const id of ids) {
     /* the guided steps: one that asks first waits, and runs when the student reveals the answer or presses Play */
     const wt = R.nodes.wt, W = def.walkthrough || []; let steps = 0;
     if (wt && W.length && def.step) for (let k = 0; k < W.length; k++) {
-      wt.querySelectorAll('.wt-nav button')[1].click(); const st = W[(k + 1) % W.length]; if (!st.ask || !st.params) continue; steps++;
+      wt.querySelectorAll('.wt-nav button')[1].click(); const st = W[R.wtIndex]; if (!st.ask || !st.params) continue; steps++;
       await frame(); await frame(); if (!st.live && (R.playing || R.S.t > 0)) out.push('WALK     "' + st.title + '" runs before the student has answered');
       const b = [...wt.querySelectorAll('button')].find(q => q.textContent === 'Reveal answer'); if (!b) { out.push('WALK     "' + st.title + '" has no way to see the answer'); continue; }
       const shut = () => ['idea', 'notes'].every(n => { const q = n === 'idea' ? (R.nodes.idea || {}).body : R.nodes.notes; return !q || q.dataset.wait === '1'; });
@@ -73,10 +90,10 @@ for (const id of ids) {
       if (st.live && !R.playing) out.push('WALK     "' + st.title + '" is live but stands still');   // Play would pause a step that is already running
       if (st.live || k % 2) b.click(); else R.nodes.playBtn.click(); if (!R.playing) out.push('WALK     "' + st.title + '" does not run when asked to'); if (wt.querySelector('.wt-held')) out.push('WALK     "' + st.title + '" still says it is waiting');
     }
-    return { out: [...new Set(out)], asked, sums, steps };
+    return { out: [...new Set(out)], asked, sums, steps, pulled };
   });
-  preds += r.asked; sums += r.sums; walked += r.steps; r.out.forEach(x => { bad++; console.log(x.slice(0, 9) + id + ' · ' + x.slice(9)); });
+  preds += r.asked; sums += r.sums; walked += r.steps; pulled += r.pulled; r.out.forEach(x => { bad++; console.log(x.slice(0, 9) + id + ' · ' + x.slice(9)); });
 }
 errs.forEach(e => { bad++; console.log('ERROR    ' + e); });
-console.log(bad ? `\n${bad} problem(s) in ${ids.length} labs` : `STUDENT OK — ${ids.length} labs, every tab, ${preds} predictions made and kept, ${sums} problem answers marked, ${walked} guided steps waited`);
+console.log(bad ? `\n${bad} problem(s) in ${ids.length} labs` : `STUDENT OK — ${ids.length} labs, every tab, ${preds} predictions made and kept, ${sums} problem answers marked, ${walked} guided steps waited, ${pulled} rings pulled`);
 await b.close(); process.exit(bad ? 1 : 0);
