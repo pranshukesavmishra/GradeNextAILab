@@ -1235,7 +1235,7 @@
   function tangle(n, seed) { const r = window.A3_8F.rng(seed), P = []; let p = [0, 0, 0], d = [1, 0, 0]; for (let i = 0; i < n; i++) { P.push(p); const l = Math.hypot(...p); d = [0, 1, 2].map(k => d[k] * .72 + (r() - .5) * 1.5 - p[k] * .16 * l); const m = Math.hypot(...d); d = d.map(v => v / m); p = [0, 1, 2].map(k => p[k] + d[k]); } return P; }
   const FOLDS = E => E.cls === 'same' || E.cls === 'one' || E.cls === 'short' || (E.cls === 'long' && E.n < 170 && E.first >= 140);
   function drawChange(S, g) {
-    const p = S.p, K0 = kit(), G = window.GL3, A = window.A3_8F, E = edit(p), nar = S._nar = g.w < K0.NARROW, tall = S._tall = g.h > g.w * 1.15, Y = lay(S), XB = Y.XB, RL = Y.RL;
+    const p = S.p, K0 = kit(), G = window.GL3, A = window.A3_8F, E = edit(p), nar = S._nar = g.w < K0.NARROW, tall = S._tall = g.h > g.w * .85, Y = lay(S), XB = Y.XB, RL = Y.RL;
     const sc = G.scene(S, 'change' + (tall ? 't' : 'w'), K => {
       const T = K.T; K.fluid('#2E5A78', '#0C1826'); const rb = A.ribosome(K, { step: S3 / RS, at: [XB, 0, 0] }); rb.scale.setScalar(RS); PATH = chainPath(z => rb.tunnel(z), Y); const pl = new T.Plane(new T.Vector3(-1, 0, 0), 0);
       const st = A.strand(K, { dx: DX, cap: 120 }), mk = K.swarm(24, new T.BoxGeometry(1, .012, 1), new T.MeshBasicMaterial({ color: NEW, transparent: true, opacity: .55, toneMapped: false, depthWrite: false }), { cast: false, receive: false, order: 1 });
@@ -1259,7 +1259,7 @@
         /* the carriers: old one leaving, one holding the chain, new one arriving */
         const live = s.tc >= COPY && !E.lost, tEnd = s.c >= E.n - 1; let nb = 0; for (let k = 0; k < 4; k++) { const j = i - 1 + k, t = tr[k], rel = j - i - sh; t.visible = live && j >= 0 && j < E.n && k < 3 && !(tEnd && s.tf > .4); if (!t.visible) continue; let x = rel * S3, y = .10, z = .035; const inn = j === i + 1 ? 1 - sm(.0, .42, f) : 0, off = j === i - 1 ? sm(-1.0, -1.9, rel) : 0; x += inn * .75 - off * .5; y -= inn * 1.0 + off * 1.0; z += inn * .35 + off * .25; t.position.set(XB + x, y, z); if (j === i + 1) { tb.at(nb, XB + x, y + .03, z + .58 * 1.06 + .02); tb.tint(nb++, E.diff(j) ? NEW : USUAL); } } tb.done(nb);
         /* the chain: along its rows while it grows, then into its fold, or into a tangle that is broken up */
-        const n = live ? Math.min(E.n, i + 1) : 0, fo = sm(1.0, 3.6, s.tf), ok = FOLDS(E), brk = ok ? 0 : sm(4.2, 7, s.tf), spin = s.ta * .35; if (!s.tg || s.tgk !== E) { s.tg = tangle(Math.max(2, E.n), 11 + E.n); s.tgk = E; } qy.setFromAxisAngle(ax, spin);
+        const n = live ? Math.min(E.n, i + 1) : 0, fo = sm(1.0, 3.6, s.tf), ok = FOLDS(E), brk = ok ? 0 : sm(4.2, 7, s.tf) * .55, spin = s.ta * .35; if (!s.tg || s.tgk !== E) { s.tg = tangle(Math.max(2, E.n), 11 + E.n); s.tgk = E; } qy.setFromAxisAngle(ax, spin);
         const place = (pt, cx, k) => { v.set(pt[0] * k, pt[1] * k, pt[2] * k).applyQuaternion(qy); return [v.x + cx, v.y, v.z + Y.zf]; }, Pn = [], Pg = [], XN = Y.XN, XG = Y.XG, sc2 = Y.sc, bk = E.cls === 'short' ? 1 : 0;
         for (let j = 0; j < n; j++) { const q0 = onPath((cc - j) * BEAD); if (fo > 0) { const jj = Math.max(0, Math.min(145, j - 1 + (bk && j >= E.first ? 1 : 0))), q1 = ok && j <= 146 ? place(j ? F[jj] : [F[0][0] - .6, F[0][1] - .6, F[0][2] - .6], XN, sc2) : place(s.tg[Math.min(j, s.tg.length - 1)], XN, .075); Pn.push([0, 1, 2].map(k => lerp(q0[k], q1[k], fo) + brk * (k === 2 ? -.35 : 0) + brk * (A.hash(j, k, 3) - .5) * 1.5)); } else Pn.push(q0); }
         ch.set(Pn, j => E.diff(j) ? NEW : USUAL, j => (E.diff(j) && E.cls === 'one' ? 1.45 : 1) * (1 - .75 * brk) * lerp(1, ok ? sc2 / .088 : 1, fo));
@@ -1275,14 +1275,14 @@
     const p = S.p, K0 = kit(), G = window.GL3, Y = lay(S), XB = Y.XB, RL = Y.RL; const L2 = [], i = Math.floor(S.c), we = Math.floor((p.pos - 1) / 3), live = S.tc >= COPY, end = S.tf > 0, last = Math.max(0, E.n - 1), px = ((p.pos - .5) / 444 - .5) * 2 * RL;
     if (S.tc < 1.2) L2.push({ at: [0, -.02, ZD + HP], text: E.moot ? 'letter ' + p.pos + ' is already ' + p.base : 'your change', sub: E.moot ? 'nothing is swapped' : editSay(p), side: 't', colour: '#FFB6E2' });
     if (E.out && !E.moot && !nar) L2.push({ at: [E.out.length * .065, 0, ZD - .33], text: p.kind === 'swap' ? 'the letter that was there' : p.nOut > 1 ? 'the letters taken out' : 'the letter taken out', side: 'r' });
-    L2.push({ at: [XB - (nar ? .52 : .80), 0, .95], text: 'the builder, cut open', sub: nar ? 'the big part joins the beads' : 'the big part joins the beads · your cells hold millions', side: 'l', key: 6 });
-    L2.push({ at: [XB - (nar ? .46 : .70), 0, -.46], text: 'its small part', sub: nar ? 'holds the message' : 'holds the message and reads three letters at a time', side: 'l', key: 2 });
+    L2.push({ at: [XB - .92, 0, .50], text: 'the builder, cut open', sub: 'two parts, the message between them', side: 'l', key: 6 });
     L2.push({ at: [nar ? 1.05 : 2.35, 0, ZD + .1], text: nar ? 'the gene' : 'DNA: the haemoglobin gene', sub: '444 letters, two strands', side: 't', key: 5 });
     if (!nar && live && S.c < 24) L2.push({ at: [XB + 2.6, 0, .02], text: 'the working copy', sub: 'read three letters at a time', side: 'b' });
     if (live && !E.lost && !end && S.c > 3) { const last3 = [];
       for (let k = Math.min(i, E.p.length - 1); k >= 0 && last3.length < 3; k--) if (E.p[k]) last3.push(NAME[E.p[k]]);
-      L2.push({ at: onPath((S.c) * BEAD), text: 'chain: ' + (i + 1) + ' beads', sub: last3.length ? 'newest first: ' + last3.join(nar ? ', ' : ' ← ') : null, side: nar ? 't' : 'b' }); }
-    if (S.tf > 3.2) { const ok = FOLDS(E); if (S.tf < 6.5 || ok) L2.push({ at: [Y.XN, 0, Y.zf - Y.sc * 4.7], text: E.cls === 'same' ? 'your chain: no different' : ok ? 'your chain' : 'your chain cannot fold', sub: E.n + ' beads', side: 'b', colour: '#FFB6E2' }); if (p.ghost) L2.push({ at: [Y.XG, 0, Y.zf - Y.sc * 4.7], text: 'the usual chain', sub: '147 beads', side: 'b' }); }
+      L2.push({ at: onPath(1.6 * BEAD), text: 'chain: ' + (i + 1) + ' beads', sub: nar || !last3.length ? null : 'newest first: ' + last3.join(' ← '), side: nar ? 'b' : 'l', colour: '#9BD7FF' });
+      if (!nar && S.c > 14) L2.push({ at: onPath(S.c * BEAD), text: 'bead 1', sub: 'the first one made', side: 'r', key: 2 }); }
+    if (S.tf > 3.2) { const ok = FOLDS(E); L2.push({ at: [Y.XN, 0, Y.zf - Y.sc * 4.7], text: E.cls === 'same' ? 'your chain: no different' : ok ? 'your chain' : 'your chain cannot fold', sub: E.n + ' beads', side: 'b', colour: '#FFB6E2' }); if (p.ghost) L2.push({ at: [Y.XG, 0, Y.zf - Y.sc * 4.7], text: 'the usual chain', sub: '147 beads', side: 'b' }); }
     G.labels(g, S, L2); G.handle(g, S, [px, -.13, ZR + .02], 'pos');
     const read3 = live && !E.lost && Math.abs(i - we) < 2 && !end, w = E.w[we], o = CDS.substr(we * 3, 3), U = x => x.replace(/T/g, 'U');
     const RES = { same: 'The chain is exactly as usual: ' + E.n + ' beads, not one different', one: 'One bead out of 147 is different: number ' + (E.first + 1), short: 'The chain has ' + E.n + ' beads: ' + (147 - E.n === 1 ? 'one is' : 147 - E.n + ' are') + ' missing, the rest are the usual ones', early: 'The chain stops early: ' + E.n + ' beads instead of 147', after: 'Only the first ' + E.first + ' beads are the usual ones: ' + E.n + ' in all', long: 'The builder ran past the end: ' + E.n + ' beads instead of 147', lost: 'With its start word spoiled, the builder never begins: no chain at all' };
@@ -1301,6 +1301,12 @@
   const bentShare = (t, o) => { const P = M8.oxygenPercentToMmHg(o); return M8.sickled(Math.min(P, 50), t, 'slow') * (P <= 50 ? 1 : Math.max(0, 1 - (P - 50) / 40)); };
   const redness = o => M8.oxygenSaturation(M8.oxygenPercentToMmHg(o));
   const hsh = (i, j, k) => { let h = Math.imul(i | 0, 374761393) + Math.imul(j | 0, 668265263) + Math.imul((k || 0) | 0, 1440662683) | 0; h = Math.imul(h ^ h >>> 13, 1274126177); return ((h ^ h >>> 16) >>> 0) / 4294967296; };
+  /* the flow curve is the same channel run again at each oxygen, not a second rule: one simulation feeds the
+     stage, the meter, the headline and the graph, so they cannot disagree. Cached, because it is the same every time. */
+  const FLOWC = {};
+  function flowAt(t, o) { const key = t + ':' + o.toFixed(2); if (FLOWC[key] != null) return FLOWC[key];
+    const B = bloodStart(t, 0); for (let i = 0; i < 46; i++) bloodStep(B, o, .12, false);
+    return (FLOWC[key] = Math.min(1, B.flow)); }
   function bloodStart(t, k) {
     const C = []; for (let i = 0; i < CH.N; i++) { const r = ((i * 37 + 11) % CH.N + .5) / CH.N; C.push({ x: -CH.X + (i + .5) / CH.N * 2 * CH.X, z: ((i * 5) % 7 - 3) * 1.32 + (hsh(i, k, 1) - .5) * .5, y: ((i % 3) - 1) * .55, m: 0, r, a: hsh(i, k, 2) * TAU, b: (hsh(i, k, 3) - .5) * 1.3, w: (hsh(i, k, 4) - .5) * 1.2, stuck: 0, para: hsh(i, k, 9) }); }
     return { t, C, id: 1, flow: 1, out: 0, hist: [], inf: null };
@@ -1321,7 +1327,7 @@
   const OX = { x0: -23, x1: 3.5, z: -13.6 }, oxAt = o => Math.sqrt(o / 21), oxOf = u => 21 * u * u, NOTCH = [[0, 'none'], [2, 'working muscle'], [5, 'resting tissue'], [13, 'lungs'], [21, 'air']];
   const oxX = (S, o) => { const w = S._nar ? 11.5 : 0; return S._nar ? lerp(-w, w, oxAt(o)) : lerp(OX.x0, OX.x1, oxAt(o)); };
   function drawOutcomes(S, g) {
-    const p = S.p, K0 = kit(), G = window.GL3, A = window.A3_8F, nar = S._nar = g.w < K0.NARROW, mal = p.test === 'malaria', Z = [8.6, -3.4], PZ = -13.2, PZS = nar ? PZ - 3.2 : PZ, X = nar ? 14 : CH.X;
+    const p = S.p, K0 = kit(), G = window.GL3, A = window.A3_8F, nar = S._nar = g.w < K0.NARROW, mal = p.test === 'malaria', Z = [8.6, -3.4], PZ = -13.2, PZS = nar ? PZ - 5.6 : PZ, X = nar ? 14 : CH.X;
     const sc = G.scene(S, 'blood' + nar + p.test, K => {
       const T = K.T; K.fluid('#F1E9D8', '#B8A78A'); const cl = [0, 1].map(k => A.cells(K, CH.N, { at: [0, 0, Z[k]] })), q = new T.Quaternion(), e = new T.Euler(), XL = CH.X + 1;
       Z.forEach((z, k) => { [1, -1].forEach(s => { K.box([XL * 2, 3.4, .8], 'glass', { at: [0, 0, z + s * (CH.H + .4)], bevel: .1, order: 4, m: { color: '#BFE0E6', opacity: .55, userData: { rim: .5 } } }); }); K.box([XL * 2, .3, CH.H * 2], 'matt', { at: [0, 2.3, z], bevel: 0, m: { color: '#F7EFDD', roughness: .9 } });
@@ -1339,18 +1345,18 @@
         K.cyl(.40, 3.6, 'steel', { at: [FW + 1.8, -1.8, CZ1 - 1.6], dir: [1, 0, 0], m: { color: '#9EACBC', roughness: .4 } }); }                                 // and the way out at the far corner
       const ring = K.swarm(CH.N * 2 * 4, new T.TorusGeometry(.26, .085, 8, 18), 'gloss', { m: { color: '#FFFFFF', roughness: .4 } }), col = new T.Color(), cc = new T.Color(), cBent = new T.Color('#5E1430'), cA = new T.Color('#D3252B'), cB = new T.Color('#6E1423'), sp = new T.Vector3(), rq = new T.Quaternion();
       // the front panel: the gas slide, the two meters, the two windows into a cell
-      const w = nar ? 27 : 60, cx = nar ? 0 : 5.2, pd = nar ? 13.0 : 9.0, pcz = nar ? PZ - 1.6 : PZ; K.box([w, 1.2, pd], 'aluminium', { at: [cx, 1.2, pcz], bevel: .3, m: { color: '#4A5563', roughness: .5 } }); [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([a, b]) => K.cyl(.38, .3, 'steel', { at: [cx + a * (w / 2 - .9), .6, pcz + b * (pd / 2 - .8)], dir: [0, -1, 0] }));
+      const w = nar ? 27 : 60, cx = nar ? 0 : 5.2, pd = nar ? 16.4 : 9.0, pcz = nar ? PZ - 3.4 : PZ; K.box([w, 1.2, pd], 'aluminium', { at: [cx, 1.2, pcz], bevel: .3, m: { color: '#4A5563', roughness: .5 } }); [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([a, b]) => K.cyl(.38, .3, 'steel', { at: [cx + a * (w / 2 - .9), .6, pcz + b * (pd / 2 - .8)], dir: [0, -1, 0] }));
       const x0 = oxX({ _nar: nar }, 0), x1 = oxX({ _nar: nar }, 21), L = x1 - x0, sl = K.screen(L + 3, nar ? 5.6 : 6.2, { at: [(x0 + x1) / 2, .55, PZS - .2], rot: [Math.PI / 2, 0, 0], px: 2048, lit: false, clear: true }); sl.paint('ox', (x, W, H) => { const u = v => (1.5 + v * L) / (L + 3) * W, gr = x.createLinearGradient(u(0), 0, u(1), 0); gr.addColorStop(0, '#5A1A2C'); gr.addColorStop(.45, '#B5343A'); gr.addColorStop(1, '#F2545B'); x.fillStyle = gr; x.beginPath(); x.roundRect(u(0), H * .40, u(1) - u(0), H * .12, H * .06); x.fill(); x.fillStyle = '#F4F1E8'; x.textAlign = 'center'; x.textBaseline = 'middle';
-        NOTCH.forEach(([o, t], i) => { const X = u(oxAt(o)); x.fillRect(X - 3, H * .34, 6, H * .24); x.font = '700 ' + H * (nar ? .15 : .16) + 'px ' + A.SANS; x.fillText(o + ' %', X, H * .20); x.font = '600 ' + H * (nar ? .115 : .13) + 'px ' + A.SANS; if (!nar || i) x.fillText(t, X, H * (i % 2 ? .92 : .74)); }); });
+        NOTCH.forEach(([o, t], i) => { const X = u(oxAt(o)); x.fillRect(X - 3, H * .34, 6, H * .24); x.font = '700 ' + H * (nar ? .15 : .16) + 'px ' + A.SANS; x.fillText(o + ' %', X, H * .20); x.font = '600 ' + H * (nar ? .145 : .13) + 'px ' + A.SANS; if (!nar) x.fillText(t, X, H * (i % 2 ? .92 : .74)); else if (i === 1 || i === 3) x.fillText(i === 1 ? 'muscle' : 'lungs', X, H * .86); }); });
       const knob = K.group(); K.box([1.1, 1.4, 2.9], 'brass', { in: knob, at: [0, -.1, PZS + .05], bevel: .25 }); K.keep(sl, L, 1, 5);
-      const mt = Z.map((z, k) => K.meter(p.test === 'malaria' ? 'INFECTED IN 1,000' : 'FLOW, % OF START', { at: nar ? [(k ? 7.0 : -7.0), -.5, -9.6] : [30.2, -.5, z - 3.4], w: nar ? 12.2 : 9.6, h: nar ? 5.0 : 6.6, tilt: nar ? .20 : .06 }));
+      const mt = Z.map((z, k) => K.meter(p.test === 'malaria' ? 'INFECTED IN 1,000' : 'FLOW, % OF START', { at: nar ? [(k ? 7.6 : -7.6), -.5, -12.9] : [30.2, -.5, z - 3.4], w: nar ? 14.4 : 9.6, h: nar ? 5.6 : 6.6, tilt: nar ? .16 : .06 }));
       const lens = nar ? [] : [0, 1].map(k => A.ropes(K, { at: [13.4 + k * 12.4, .2, PZ + .1], r: 4.0 })), lid = lens.map((l, k) => { const c = K.group({ at: [13.4 + k * 12.4, -1.6, PZ + .1] }); K.cyl(4.05, .5, 'plastic', { in: c, dir: [0, -1, 0], m: { color: '#2B3440' } }); K.box([2.2, .5, .5], 'steel', { in: c, at: [0, -.7, 0] }); return c; }); lens.forEach(l => K.keep(l, 8, 2, 8));
       return s => {
         const o = redness(s.o2), mal = s.p.test === 'malaria', hide = K.veiled && K.veiled(); let nr = 0; col.copy(cB).lerp(cA, o); s.bl.forEach((B, k) => { const c = cl[k]; c.begin(); const inf = mal ? infected(B.t, s.p.o2, s.p.seed, s.day) / 1000 : 0; B.C.forEach((x, i) => { e.set(-Math.PI / 2 + x.b * (1 - x.m) + .25, x.stuck ? 1.45 : x.a, x.b * .5); q.setFromEuler(e); cc.copy(col).lerp(cBent, x.m * .72); c.set([x.x, x.y, x.z], q, x.m, cc, 1.5); if (mal && x.para < inf) { const age = (s.day / 2) % 1; for (let u = 0; u < (age > .75 ? 4 : 1); u++) { sp.set((u % 2 - .5) * (age > .75 ? .5 : 0) + .1, ((u >> 1) - .5) * (age > .75 ? .5 : 0), .42).applyQuaternion(q); if (sp.y > 0) sp.multiplyScalar(-1); ring.at(nr, x.x + sp.x, x.y + sp.y - .15, Z[k] + x.z + sp.z, (.8 + age * .9) * (age > .75 ? .6 : 1), rq.copy(q)); ring.tint(nr++, '#5B2C9A'); } } }); c.done(); }); ring.done(nr);
         knob.position.x = oxX(s, s.o2 > 0 && s.ta < 3 ? s.p.o2 : s.p.o2); mt.forEach((m, k) => { const B = s.bl[k]; mal ? m.show((q => q >= 10 ? q.toFixed(0) : q.toFixed(1))(infected(B.t, s.p.o2, s.p.seed, s.day)), '', '#C9A7FF', 'day ' + s.day.toFixed(1)) : m.show(Math.round(Math.min(1, B.flow) * 100), '%', B.flow < .5 ? '#FF8A7A' : '#7CF0B0', B.flow < .1 ? 'stopped' : B.flow < .5 ? 'jamming' : 'moving'); });
         lens.forEach((l, k) => { const B = s.bl[k], worst = B.C.reduce((a2, c) => Math.max(a2, c.m), 0), mean = B.C.reduce((a2, c) => a2 + c.m, 0) / B.C.length; lid[k].visible = !!hide; l.set(clamp(Math.max(worst, mean * 1.6), 0, 1), col, s.ta); });
       };
-    }, { radius: 26, focus: [2, 0, 0], light: [-.35, -.9, .8], frame: nar ? [[-13.6, -1, -21.4], [13.6, 1, 15.8]] : [[-25.5, -1, -20.4], [36.0, 1, 17.2]], view: { theta: -1.57, phi: .06 } });
+    }, { radius: 26, focus: [2, 0, 0], light: [-.35, -.9, .8], frame: nar ? [[-15.4, -1, -24.6], [15.4, 1, 15.8]] : [[-25.5, -1, -20.4], [36.0, 1, 17.2]], view: { theta: -1.57, phi: .06 } });
     G.draw(g, S, sc, { bg: '#B8A78A' });
     /* the headline says what has happened, with its number */
     const fl = S.bl.map(b => Math.min(100, Math.round(b.flow * 100))), bent = S.bl.map(b => bentShare(b.t, S.o2)), nm = S.bl.map(b => TUBES[b.t]);
@@ -1358,8 +1364,10 @@
     K0.header(g, mal ? (S.day < .2 ? 'Malaria parasites go into both bloods: ' + p.seed + ' infected cells in every 1,000' : 'After ' + S.day.toFixed(1) + ' days: ' + inf.map((v, k) => (v >= 10 ? v.toFixed(0) : v.toFixed(1)) + ' infected in 1,000 in the ' + nm[k] + ' blood').join(', '))
       : S.ta < 3.4 ? 'Two bloods under one microscope: ' + nm[0] + ' and ' + nm[1] + ', with the oxygen still at ' + S.o2.toFixed(0) + ' %'
       : jam[0] === jam[1] ? (jam[0] ? 'At ' + S.o2.toFixed(1) + ' % oxygen both bloods have jammed the narrow place: ' + fl[0] + ' % and ' + fl[1] + ' % of the flow left' : 'At ' + S.o2.toFixed(1) + ' % oxygen both bloods still stream through: ' + fl[0] + ' % and ' + fl[1] + ' % of the flow')
+      : nar ? 'At ' + S.o2.toFixed(1) + ' % oxygen: ' + nm[jam[0] ? 0 : 1] + ' jammed at ' + fl[jam[0] ? 0 : 1] + ' %, ' + nm[jam[0] ? 1 : 0] + ' at ' + fl[jam[0] ? 1 : 0] + ' %'
       : 'At ' + S.o2.toFixed(1) + ' % oxygen the ' + nm[jam[0] ? 0 : 1] + ' blood has jammed (' + fl[jam[0] ? 0 : 1] + ' % of the flow) while the ' + nm[jam[0] ? 1 : 0] + ' blood streams on (' + fl[jam[0] ? 1 : 0] + ' %)',
-      (mal ? 'four days in four seconds · the ratio is set by what happens to children, not by a dish · ' : '') + 'cells bent out of shape: ' + bent.map(v => Math.round(v * 100) + ' %').join(' and ') + (mal ? '' : ' · one sealed chamber of gas for both') + ' · magnified about 1,500 times');
+      nar ? bent.map(v => Math.round(v * 100) + ' %').join(' and ') + ' of cells bent out of shape' + (mal ? ' · the ratio comes from children, not a dish' : ' · one sealed chamber of gas')
+      : (mal ? 'four days in four seconds · the ratio is set by what happens to children, not by a dish · ' : '') + 'cells bent out of shape: ' + bent.map(v => Math.round(v * 100) + ' %').join(' and ') + (mal ? '' : ' · one sealed chamber of gas for both') + ' · magnified about 1,500 times');
     G.labels(g, S, [0, 1].map(k => ({ at: [(nar ? -11 : -CH.X) + 2, 0, Z[k] + CH.H + .8], text: (k + 1) + ' · ' + TUBES[S.bl[k].t], side: nar ? 'r' : 't' })).concat(nar ? [] : [0, 1].map(k => ({ at: [13.4 + k * 12.4, -2, PZ + 4.4], text: 'inside one cell of ' + (k + 1), side: 't', tells: true })))
       .concat(nar ? [] : [{ at: [-(CH.X + .1), -3.4, Z[1] - CH.H - 7.1], text: 'gas in', side: 'b', key: 2 }]));
     G.handle(g, S, [oxX(S, p.o2), -.9, PZS], 'o2');
@@ -1369,7 +1377,7 @@
      3 · SOURCE — the Lederbergs' velvet stamp, 1952. 1 unit = 1 cm of bench
      ============================================================ */
   const PL = { r: .0435, gap: .098, z: 0 };            // a 9 cm plate, in metres
-  const PLTINT = ['#E8551F', '#F2A62E', '#FBE48C'];     // one shade a plate, far enough apart to tell on the jelly
+  const PLTINT = ['#E8551F', '#F2A62E', '#C8A32E'];     // one shade a plate, far enough apart to tell on the jelly
   /* the whole experiment, run by the model: the culture, the lawn, the velvet, every printed plate */
   const TUBE_SAY = v => TUBES[v] + (v === 'CC' ? ' · the Makassar letter' : v === 'SS' ? ' · two sickle letters' : v === 'AS' ? ' · one sickle letter' : ' · the usual letters');
   const PLATED = {};
@@ -1379,67 +1387,72 @@
   const PHASE = [[0, 3, 'grow'], [3, 4.6, 'press'], [4.6, 7.4, 'print'], [7.4, 13, 'night'], [13, 999, 'read']];
   const phaseAt = t => (PHASE.find(q => t >= q[0] && t < q[1]) || PHASE[4])[2];
   function drawSource(S, g) {
-    const p = S.p, K0 = kit(), G = window.GL3, A = window.A3_8F, nar = S._nar = g.w < K0.NARROW, F = families(p), ph = phaseAt(S.ta), np = p.plates, LBX = -PL.r * .2, LBY = PL.r * 3.0;
-    const X = k => (k - (np + 1) / 2 + .5) * PL.gap, XM = X(0);
-    const sc = G.scene(S, 'plate' + np + p.drug + nar + p.cells + (p.stack ? 'S' : ''), K => {
-      const T = K.T; K.lab({ w: .74 + np * .10, d: .40, top: 'slate', room: .45 });
+    const p = S.p, K0 = kit(), G = window.GL3, A = window.A3_8F, nar = S._nar = g.w < K0.NARROW, tall = S._tall = g.h > g.w * .85, F = families(p), ph = phaseAt(S.ta), np = p.plates;
+    /* wide: one row of plates. Narrow or square: a two-wide grid, so each plate stays big enough to count on. */
+    const GR = Math.ceil((np + 1) / 2);
+    const LBX = tall ? PL.gap * 2.9 : -PL.r * .2, LBY = tall ? (GR - 1) / 2 * PL.gap : PL.r * 3.0;   // on a tall stage the light box waits off to the side; the stack view has its own camera
+    const X = k => tall ? ((k % 2) - .5) * PL.gap : (k - (np + 1) / 2 + .5) * PL.gap, Y0 = k => tall ? (GR - 1) / 2 * PL.gap - Math.floor(k / 2) * PL.gap : 0, XM = X(0), YM = Y0(0);
+    const sc = G.scene(S, 'plate' + np + p.drug + (tall ? 'T' : 'W') + p.cells + (p.stack ? 'S' : '') + (p.tooth ? 'K' : ''), K => {
+      const T = K.T; K.lab({ w: tall ? .50 : .74 + np * .10, d: tall ? .30 + np * .10 : .40, top: 'slate', room: .45 });
       // the light box: a plate laid on it is lit from below, so a colony shows as a bright spot through the jelly
       const LB = K.group({ at: [LBX, LBY, 0] }); K.box([PL.r * 2.9, PL.r * 2.5, .015], 'plastic', { in: LB, at: [0, 0, .0075], m: { color: '#20262E' }, bevel: .002 });
       K.plane(PL.r * 2.6, PL.r * 2.2, new T.MeshBasicMaterial({ color: '#EAF4FF', toneMapped: false }), { in: LB, at: [0, 0, .0152], cast: false }); K.lamp('#DCEBFF', .9, { in: LB, at: [0, 0, .03], range: .26 });
-      const master = A.petri(K, { at: [XM, 0, 0], r: PL.r, cap: 900 }), drug = [], TPX = [X(np), PL.r * 2.15];
+      const master = A.petri(K, { at: [XM, YM, 0], r: PL.r, cap: 900 }), drug = [], TPX = tall ? [PL.gap * .5, -(GR - 1) / 2 * PL.gap - PL.gap * 1.22] : [X(np), PL.r * 2.15];
       const tplate = A.petri(K, { at: [TPX[0], TPX[1], 0], r: PL.r, agar: '#D8C9AE', cap: 60 });
       const tpick = K.group(); K.cyl(.0010, .055, 'wood', { in: tpick, at: [0, 0, .028], m: { color: '#D9C49A' } }); K.cyl(.0022, .004, 'brass', { in: tpick, at: [0, 0, .058] });
       for (let k = 1; k <= np; k++) drug.push(A.petri(K, { r: PL.r, agar: p.drug === 'none' ? '#E9D6A4' : '#D8C9AE', cap: 400 }));
       const vel = A.velvet(K, { r: PL.r * .94, h: .052 }), lawn = K.swarm(900, new T.SphereGeometry(1, 10, 6), 'gloss', { m: { color: '#F2EAD2', roughness: .4 } });
       /* rings drawn on the first plate afterwards, where the families that stood up to the drug must have been */
       const mark = K.swarm(400, new T.TorusGeometry(PL.r * .090, PL.r * .017, 6, 22), 'gloss', { cast: false, m: { color: '#6FD6E8', roughness: .35, emissive: '#15606E' } });
-      K.box([.012, .012, .07], 'steel', { at: [XM - PL.r - .026, 0, .035], bevel: .002 });                     // the notch post: the plates stay in line
+      K.box([.012, .012, .07], 'steel', { at: [XM - PL.r - .026, YM, .035], bevel: .002 });                     // the notch post: the plates stay in line
       return s => {
         const p = s.p, t = s.ta, ph = phaseAt(t), F = families(p), lift = ph === 'press' ? lerp(.075, .016, sm(3, 4.3, t)) : ph === 'print' ? (t % .6 < .3 ? .026 : .016) : .075;
         const kp = ph === 'print' ? clamp(Math.floor((t - 4.6) / 2.8 * np) + 1, 1, np) : ph === 'grow' || ph === 'press' ? 0 : np + 1;
         const parked = ph === 'night' || ph === 'read' || ph === 'grow';
-        if (parked) vel.position.set(X(np) + PL.r * 2.15, 0, 0); else vel.position.set(ph === 'press' ? XM : X(Math.min(kp, np)), 0, lift);
+        const vk = Math.min(kp, np); if (parked) vel.position.set(tall ? 0 : X(np) + PL.r * 2.15, tall ? -(GR - 1) / 2 * PL.gap - PL.gap * 1.22 : 0, 0); else if (ph === 'press') vel.position.set(XM, YM, lift); else vel.position.set(X(vk), Y0(vk), lift);
         vel.rotation.z = p.turn * Math.PI / 180; vel.visible = s.stack < .9;
         /* the plates: in their row, or slid onto the light box one over another */
         /* laid one on another the plates are fanned, lifted and made clearer, so three rims and three prints show */
         const FAN = [[0, 0], [0, 0], [0, 0], [0, 0]];   // dead centre: a colony must fall on the colony below, and the eye must see that
         drug.forEach((pl, k) => { const u = sm(0, 1, s.stack * 1.9 - k * .3), f = FAN[k % 4];
-          pl.position.set(lerp(X(k + 1), LBX + f[0], u), lerp(0, LBY + f[1], u), lerp(0, .014 + k * .0082, u));
+          pl.position.set(lerp(X(k + 1), LBX + f[0], u), lerp(Y0(k + 1), LBY + f[1], u), lerp(0, .014 + k * .0120, u));
           pl.rotation.z = 0; pl.clarity(lerp(.93, .24, u)); });
-        const lawnK = sm(0, 2.6, t); let n = 0; for (let i = 0; i < 900 && lawnK > 0; i++) { const a = hsh(i, 1, 3) * TAU, d = Math.sqrt(hsh(i, 2, 3)) * PL.r * .93, w = PL.r * (.012 + .045 * lawnK * (.6 + .5 * hsh(i, 3, 3))); lawn.at(n++, XM + Math.cos(a) * d, Math.sin(a) * d, master.z + .0004, [w, w, w * .45]); } lawn.done(n);
+        const lawnK = sm(0, 2.6, t); let n = 0; for (let i = 0; i < 900 && lawnK > 0; i++) { const a = hsh(i, 1, 3) * TAU, d = Math.sqrt(hsh(i, 2, 3)) * PL.r * .93, w = PL.r * (.012 + .045 * lawnK * (.6 + .5 * hsh(i, 3, 3))); lawn.at(n++, XM + Math.cos(a) * d, YM + Math.sin(a) * d, master.z + .0004, [w, w, w * .45]); } lawn.done(n);
         /* once the drug plates have grown, ring the lawn where those families must have stood: the lawn itself never shows them */
         /* the toothpick: one spot of the lawn, taken before any drug, streaked on a fresh drug plate */
         const tt = s.tt || 0, tOn = !!p.tooth, hitF = tOn && F.some(q => Math.hypot(q.x - p.tx, q.y - p.ty) < 3.2), tg = tOn ? sm(8.6, 14, tt) : 0;
         tplate.visible = tOn; tpick.visible = tOn;
-        if (tOn) { const ax = XM + clamp(p.tx, -36, 36) / 38 * PL.r * .92, ay = clamp(p.ty, -36, 36) / 38 * PL.r * .92, mv = sm(5.2, 7.2, tt);
+        if (tOn) { const ax = XM + clamp(p.tx, -36, 36) / 38 * PL.r * .92, ay = YM + clamp(p.ty, -36, 36) / 38 * PL.r * .92, mv = sm(5.2, 7.2, tt);
           const zU = .078, zD = .014, z2 = tt < 3.2 ? lerp(zU, zD, sm(1.2, 3.0, tt)) : tt < 5.2 ? lerp(zD, zU, sm(3.4, 5.0, tt)) : lerp(zU, zD, sm(7.2, 8.6, tt));
           tpick.position.set(lerp(ax, TPX[0], mv), lerp(ay, TPX[1], mv), z2);
           const L3 = []; for (let i = 0; i < 26 && tg > 0; i++) { const u = i / 25; L3.push([(u - .5) * PL.r * 1.25, Math.sin(u * 9) * PL.r * .22, PL.r * (hitF ? .045 : .004) * tg * (.8 + .4 * hsh(i, 3, 17)), hitF ? '#E8551F' : '#D8C9AE']); }
           tplate.dots(L3); tplate.rings([]); }
-        let nm2 = 0; if ((ph === 'read' || ph === 'night') && p.drug !== 'none') F.forEach(q => { if (nm2 >= 400) return; mark.at(nm2++, XM + clamp(q.x, -36, 36) / 38 * PL.r * .92, clamp(q.y, -36, 36) / 38 * PL.r * .92, master.z + .009); });
+        let nm2 = 0; if ((ph === 'read' || ph === 'night') && p.drug !== 'none') F.forEach(q => { if (nm2 >= 400) return; mark.at(nm2++, XM + clamp(q.x, -36, 36) / 38 * PL.r * .92, YM + clamp(q.y, -36, 36) / 38 * PL.r * .92, master.z + .009); });
         mark.done(nm2); master.dots([]);
         const stk2 = s.stack > .35;
         drug.forEach((pl, k) => { const on = kp > k + 1 || (ph === 'read') || ph === 'night', grow = on ? sm(0, 1, (t - 7.4 - k * .35) / 3.4) : 0, tint = PLTINT[k % 3],
-            L = seen(F, p, k).map(f => [clamp(f.x, -36, 36) / 38 * PL.r * .92, clamp(f.y, -36, 36) / 38 * PL.r * .92, PL.r * .042 * grow * (.82 + .36 * hsh(f.id, k, 31)), tint]).filter(q => q[2] > PL.r * .004);
+            L = seen(F, p, k).map(f => [clamp(f.x, -36, 36) / 38 * PL.r * .92, clamp(f.y, -36, 36) / 38 * PL.r * .92, PL.r * .042 * grow * (.94 + .12 * hsh(f.id, k, 31)), tint]).filter(q => q[2] > PL.r * .004);
           const lawn2 = p.drug === 'none' && grow > 0 ? L.concat(Array.from({ length: 380 }, (_, i) => { const a = hsh(i, k, 41) * TAU, d = Math.sqrt(hsh(i, k, 42)) * PL.r * .92; return [Math.cos(a) * d, Math.sin(a) * d, PL.r * .035 * grow, '#F2EAD2']; })) : L;
           /* stacked: every plate's colonies become open rings in that plate's own shade, so one place with a colony
              on all three plates reads as three rings over each other, and a place with one reads as a single ring */
           if (stk2) { pl.dots([]); pl.rings(L); } else { pl.dots(lawn2); pl.rings([]); } });
       };
     }, { radius: p.stack ? .12 : .30, focus: p.stack ? [LBX, LBY, .024] : [0, .02, .02], light: [-.4, -.75, 1], env: .5,
-      frame: p.stack ? [[LBX - PL.r * 1.55, LBY - PL.r * 1.50, 0], [LBX + PL.r * 1.55, LBY + PL.r * 1.50, .062]] : [[XM - PL.r - .01, -PL.r - .025, 0], [X(np) + PL.r * 3.3, LBY + PL.r + .01, .07]], view: { theta: -1.52, phi: p.stack ? .74 : .76 } });
+      frame: p.stack ? [[LBX - PL.r * 1.12, LBY - PL.r * 1.12, 0], [LBX + PL.r * 1.12, LBY + PL.r * 1.12, .055]]
+        : tall ? [[-PL.gap * .5 - PL.r - .014, -(GR - 1) / 2 * PL.gap - PL.gap * 1.22 - PL.r - .02, 0], [PL.gap * .5 + PL.r + .014, (GR - 1) / 2 * PL.gap + PL.r + .014, .07]] : [[XM - PL.r - .01, -PL.r - .025, 0], [X(np) + PL.r * 3.3, LBY + PL.r + .01, .07]], view: { theta: -1.52, phi: p.stack ? 1.18 : .76 } });
     G.draw(g, S, sc, { bg: '#1A2230' });
-    const TPX = [X(np), PL.r * 2.15], spots = seen(F, p, 0).length, stkOn = p.stack && S.stack > .5, hrs = clamp(Math.round((S.ta - 7.4) * 1.5), 0, 20);
-    const stk = stkOn, LB2 = [{ at: [XM, -PL.r - .002, .013], text: 'the first plate', sub: 'never meets the drug', side: 'b', key: 9 }];
-    if (!stk) for (let k = 1; k <= np; k++) LB2.push({ at: [X(k), -PL.r - .002, .013], text: (p.drug === 'none' ? 'no drug ' : 'drug ') + k, sub: k === 1 && !nar ? 'printed from the first plate' : null, side: 'b', key: 8 - k });
+    const TPX = tall ? [PL.gap * .5, -(GR - 1) / 2 * PL.gap - PL.gap * 1.22] : [X(np), PL.r * 2.15], spots = seen(F, p, 0).length, stkOn = p.stack && S.stack > .5, hrs = clamp(Math.round((S.ta - 7.4) * 1.5), 0, 20);
+    const stk = stkOn, LB2 = [{ at: [XM, YM - PL.r - .002, .013], text: 'the first plate', sub: nar ? null : 'never meets the drug', side: 'b', key: 9 }];
+    if (!stk) for (let k = 1; k <= np; k++) LB2.push({ at: [X(k), Y0(k) - PL.r - .002, .013], text: (p.drug === 'none' ? 'no drug ' : 'drug ') + k, sub: k === 1 && !nar ? 'printed from the first plate' : null, side: 'b', key: 8 - k });
     if (p.tooth && !stk) { const hitF = F.some(q => Math.hypot(q.x - p.tx, q.y - p.ty) < 3.2);
       LB2.push({ at: [TPX[0], TPX[1], .016], text: (S.tt || 0) < 9 ? 'the toothpick plate' : hitF ? 'it grew' : 'nothing grew', sub: (S.tt || 0) < 9 ? 'one spot of the lawn, streaked here — it has never met the drug' : hitF ? 'that spot of the lawn already held a resistant family — before any drug' : 'that spot held no resistant family', side: 't', key: 6 }); }
     if (!stk && !nar) LB2.push({ at: [LBX, LBY, .016], text: 'the light box', sub: 'a plate laid on it is lit from below, so a colony shows through the jelly', side: 't', key: 4 });
-    if (!stk && (ph === 'read' || ph === 'night') && p.drug !== 'none') LB2.push({ at: [XM - PL.r * .55, PL.r * 1.05, .012], text: 'rings drawn in afterwards', sub: 'where the families that stood up to the drug were — the velvet misses some, so there are more rings than colonies', side: 't', key: 7 });
-    if (stk) LB2.push({ at: [LBX, LBY + PL.r * 1.02, .014 + np * .0082], text: 'the ' + np + ' plates, one on another', sub: 'every plate’s colonies are rings in its own shade — three rings over one place means a colony grew there on all three', side: 't' });
+    if (!stk && (ph === 'read' || ph === 'night') && p.drug !== 'none') LB2.push({ at: [XM, YM + (tall ? PL.r * .98 : PL.r * 1.05), .012], text: 'rings drawn in afterwards', key: 3, sub: 'where the families that stood up to the drug were — the velvet misses some, so there are more rings than colonies', side: 't', key: 7 });
+    if (stk) LB2.push({ at: [LBX - PL.r * 1.05, LBY - PL.r * .85, .014], text: 'the ' + np + ' plates, one on another', sub: 'each plate’s colonies are rings in its own shade · rings over rings = a colony in the same place on every plate', side: 'b' });
     G.labels(g, S, LB2);
-    if (!stkOn && !p.tooth) G.handle(g, S, [S.ta < 3 || S.ta > 7.4 ? X(np) + PL.r * 2.15 : X(Math.min(np, Math.max(1, Math.floor((S.ta - 4.6) / 2.8 * np) + 1))), 0, .072], 'velvet');
-    if (!stkOn && p.tooth) G.handle(g, S, [XM + clamp(p.tx, -36, 36) / 38 * PL.r * .92, clamp(p.ty, -36, 36) / 38 * PL.r * .92, .062], 'tooth');
+    if (!stkOn && !p.tooth) { const vk2 = clamp(Math.floor((S.ta - 4.6) / 2.8 * np) + 1, 1, np), home = S.ta < 3 || S.ta > 7.4;
+      G.handle(g, S, [home ? (tall ? 0 : X(np) + PL.r * 2.15) : X(vk2), home ? (tall ? -(GR - 1) / 2 * PL.gap - PL.gap * 1.22 : 0) : Y0(vk2), .072], 'velvet'); }
+    if (!stkOn && p.tooth) G.handle(g, S, [XM + clamp(p.tx, -36, 36) / 38 * PL.r * .92, YM + clamp(p.ty, -36, 36) / 38 * PL.r * .92, .062], 'tooth');
     K0.header(g, stkOn && ph === 'read' ? (spots ? 'The ' + np + ' plates lie one on another: almost every colony falls on a colony of the plate below' : 'The plates lie one on another: not one colony grew on any of them') : ph === 'grow' ? 'Bacteria grow into a lawn on the first plate: about ' + fmtBig(p.cells * 16) + ' cells, none of them yet met any drug' : ph === 'press' ? 'The velvet is pressed on the lawn: it picks up cells from every point of the plate' : ph === 'print' ? 'Printing plate ' + clamp(Math.floor((S.ta - 4.6) / 2.8 * np) + 1, 1, np) + ' of ' + np + ': the same pattern of cells, stamped again' : ph === 'night' ? 'Overnight on the drug: nearly every cell stops' : p.drug === 'none' ? 'With no drug in the jelly every print grows a full lawn' : spots ? (p.turn ? 'Each drug plate grew colonies — turned ' + p.turn + '° from the rings, exactly as the velvet was turned' : (q => q >= spots * .55 ? 'Each drug plate grew colonies — and ' + q + ' of the ' + spots + ' places have a colony on every plate' : 'Each drug plate grew colonies, but only ' + q + ' of the ' + spots + ' places have one on every plate: the velvet lifts only part of a small family')(plated(p).spotsOnEveryPlate)) : 'No colony grew on any drug plate',
       (p.rate === 'none' ? 'no copying mistakes' : p.rate === 'x10' ? 'a strain that makes about four times the usual copying mistakes' : 'the usual rate of copying mistakes') + ' · ' + fmtBig(p.cells * 16) + ' cells · ' + (ph === 'read' || ph === 'night' ? hrs + ' h of growth' : 'plates 9 cm across'));
   }
@@ -1471,7 +1484,7 @@
   const newN = p => baby(p).n;
   const pins = p => baby(p).hits.map(h => ({ u: h.pos / M8.GENOME.bases, gene: h.region === 'gene-coding', hits: h.changesProtein }));
   function drawNeutral(S, g) {
-    const p = S.p, K0 = kit(), G = window.GL3, A = window.A3_8F, nar = S._nar = g.w < K0.NARROW, tall = S._tall = g.h > g.w * 1.15, big = p.target === 'genome';
+    const p = S.p, K0 = kit(), G = window.GL3, A = window.A3_8F, nar = S._nar = g.w < K0.NARROW, tall = S._tall = g.h > g.w * .85, big = p.target === 'genome';
     const sc = big ? genomeScene(S, G, A, nar) : modelScene(S, G, A, nar);
     G.draw(g, S, sc, { bg: big ? '#070B14' : '#121A26' });
     if (big) { const P = pins(p), inG = P.filter(q => q.gene).length, hit = P.filter(q => q.hits).length;
@@ -1481,15 +1494,16 @@
         (q => ({ at: [q.x, q.y, .070], text: 'the reader: ' + (p.mark * 3.055).toFixed(2) + ' billion letters', sub: 'chromosome ' + CHAT(p.mark), side: 't', colour: '#F6C64A' }))(GPOS(p.mark, gw))]);
       G.handle(g, S, (q => [q.x, q.y, .066])(GPOS(p.mark, gw)), 'mark');
       K0.header(g, S.ta < 3 ? 'One baby’s own new letters, dropped on the whole genome' : hit ? 'Of ' + newN(p) + ' new letters, ' + inG + ' landed in a gene and ' + hit + ' changed a protein' : 'Of ' + newN(p) + ' new letters, not one changed a protein',
-        nar ? '6.11 m of ribbon · half a million letters a millimetre · gold is the 1.2 % that spells protein, drawn wider than life' : 'a father of ' + p.dad + ' · 6.11 m of ribbon in ' + GENL(tall).rows + ' rows · half a million letters a millimetre · gold = the 1.2 % that spells protein, drawn wider');
+        nar ? 'gold = the 1.2 % that spells protein, drawn wider · 6.11 m of ribbon' : 'a father of ' + p.dad + ' · 6.11 m of ribbon in ' + GENL(tall).rows + ' rows · half a million letters a millimetre · gold = the 1.2 % that spells protein, drawn wider');
       return; }
     const b = p.bead, aa = REF[b - 1], L2 = [];
-    L2.push({ at: beadAt(b), text: NAME[aa] + ', bead ' + b, sub: nar ? null : SITE_SAY(b), side: 'r' });
+    L2.push({ at: beadAt(b), text: (p.to && p.to !== aa && S.pins.length ? 'was ' + NAME[aa] + ', now ' + NAME[p.to] : NAME[aa]) + ' · bead ' + b, sub: nar ? null : SITE_SAY(b), side: 'r' });
     G.labels(g, S, L2); G.handle(g, S, beadAt(b), 'bead');
     const n = S.pins.length, bad = S.pins.filter(q => q.w <= .45).length, same = S.pins.filter(q => q.w > .8).length;
     const last = n ? effectOf(S.pins[n - 1].bead, S.pins[n - 1].to) : null;
     K0.header(g, !n ? 'A model of real haemoglobin, four chains and four iron rings: pick a bead and swap it' : S.ta - S.tFire < 4 && n ? 'Bead ' + S.pins[n - 1].bead + ' swapped for ' + NAME[S.pins[n - 1].to] + ': ' + (last.basis === 'documented' ? 'a change people really carry — it ' + last.verdict : 'the protein carries ' + Math.round(S.pins[n - 1].w * 100) + ' % of the oxygen it did') : (n === 1 ? 'One shot: ' : n + ' shots: ') + same + ' made little difference, ' + bad + ' wrecked it' + (n - same - bad ? ', ' + (n - same - bad) + ' weakened it' : ''),
-      (last && last.basis === 'documented' ? 'this one is known in people: ' + (last.source || 'a documented variant') : 'four chains, 574 beads, each with its iron-holding ring · the effect of a change nobody has reported is an estimate from the shape alone'));
+      last && last.basis === 'documented' ? (nar ? 'a change people really carry, measured in them' : 'this one is known in people: ' + (last.source || 'a documented variant'))
+      : nar ? 'the effect of a change nobody has reported is an estimate from the shape alone' : 'four chains, 574 beads, each with its iron-holding ring · the effect of a change nobody has reported is an estimate from the shape alone');
   }
   let BEADS = null;
   const beadAt = b => { const F = A3fold(), q = F[clamp(Math.round(+b) || 7, 2, 147) - 2] || F[0]; return [MOD.at[0] + q[0] * MOD.k * 38, MOD.at[1] + q[1] * MOD.k * 38, MOD.at[2] + q[2] * MOD.k * 38]; };
@@ -1500,7 +1514,7 @@
       const tt = K.group({ at: MOD.at }); K.cyl(.105, .010, 'castIron', { at: [MOD.at[0], MOD.at[1], .004], m: { color: '#2A3039' } }); K.cyl(.010, MOD.at[2] - .20, 'chrome', { at: [MOD.at[0], MOD.at[1], .014] });
       const ch = ['A', 'B', 'C', 'D'].map(c => A.chain(K, { in: tt, cap: 150, r: MOD.k * 13 })), hm = ['A', 'B', 'C', 'D'].map(() => A.haem(K, { in: tt, r: MOD.k * 86 }));
       const pinSw = K.swarm(120, new T.ConeGeometry(MOD.k * 11, MOD.k * 66, 10).rotateX(-Math.PI / 2), 'gloss', { in: tt, m: { color: '#FFFFFF', roughness: .3 } });
-      const mtr = K.meter('OXYGEN CARRIED, % OF USUAL', { at: [.26, -.13, 0], w: .17, h: .09 }), nz = new T.Vector3(0, 0, 1), nv = new T.Vector3(), q = new T.Quaternion(), v = new T.Vector3();
+      const mtr = K.meter('OXYGEN CARRIED, % OF USUAL', { at: [.155, -.165, 0], w: .155, h: .082 }), nz = new T.Vector3(0, 0, 1), nv = new T.Vector3(), q = new T.Quaternion(), v = new T.Vector3();
       const tq = new T.Quaternion(), ax2 = new T.Vector3(1, 0, 0);
       const HB = A.HB, mid = A.HB0, pt = (c, i) => [(HB[c][i * 3] - mid[0]) * MOD.k, (HB[c][i * 3 + 1] - mid[1]) * MOD.k, (HB[c][i * 3 + 2] - mid[2]) * MOD.k];
       return s => {
@@ -1515,7 +1529,7 @@
         s.pins.forEach((x, i) => { if (i >= 120) return; const a = beadAt(x.bead).map((w, k2) => w - MOD.at[k2]); v.set(a[0], a[1], a[2]).normalize(); q.setFromUnitVectors(nz, v); pinSw.at(i, a[0] + v.x * MOD.k * 40, a[1] + v.y * MOD.k * 40, a[2] + v.z * MOD.k * 40, 1, q); pinSw.tint(i, HIT(x.w)); }); pinSw.done(Math.min(120, s.pins.length));
         const w = s.pins.length ? s.pins[s.pins.length - 1].w : 1; mtr.show(Math.round(w * 100), '%', w > .8 ? '#7CF0B0' : w > .45 ? '#FFC65C' : '#FF8A7A', s.pins.length ? (effectOf(s.pins[s.pins.length - 1].bead, s.pins[s.pins.length - 1].to).basis === 'documented' ? 'measured in people' : 'estimate') : 'before the swap');
       };
-    }, { radius: .7, focus: [MOD.at[0], 0, MOD.at[2]], frame: [[-.44, -.20, 0], [.40, .16, .51]], view: { theta: -1.5, phi: .18 } });
+    }, { radius: .7, focus: [MOD.at[0] + .03, 0, MOD.at[2]], frame: [[-.455, -.21, 0], [.265, .14, .525]], view: { theta: -1.5, phi: .18 } });
   }
   /* where a bead sits in the real structure (2HHB), whatever is swapped into it */
   const SITEOF = b => { const i = clamp(b - 2, 0, 145); return { nb: M8.STRUCT.nb[i], hem: M8.STRUCT.haem[i] / 10, ifc: M8.STRUCT.iface[i] / 10 }; };
@@ -1634,10 +1648,10 @@
     G.handle(g, S, [colX(p.site), Y(FAM.n - 1) - .030, .014], 'site');
     const nf = fitting(p.people, p), ok = fits(p.site, p.people, p), shown = S.ta > 7;
     G.labels(g, S, [{ at: [colX(p.site), Y(FAM.n - 1) - .034, .012], text: nar ? 'the place' : 'the place you are reading', side: 'b', key: 7 },
-      { at: [X0 - RL / 2 - (nar ? .030 : .048), Y(FAM.n - 1) - .028, .01], text: 'breath meters', sub: nar ? 'hydrogen, ppm' : 'hydrogen, parts per million', side: 'b', tells: true }]
+      { at: [X0 - RL / 2 - (nar ? .080 : .048), Y(FAM.n - 1) + .012, .01], text: 'breath meters', sub: nar ? 'hydrogen, ppm' : 'hydrogen, parts per million', side: 'l', tells: true }]
       .concat(nar ? [] : [{ at: [X0 - RL / 2 - .145, Y(0) + .030, .02], text: 'the drink', side: 't' }]));
-    const WHERE = (q => /^\d/.test(q) ? 'At place ' + q : 'At the place ' + q)(PLACE_SAY(p.site));
-    K0.header(g, !shown ? p.people + ' people drink the milk sugar; their breath is measured three hours later' : ok ? WHERE + ', the letters keep step with every breath meter' + (p.people > FAM.n ? ', in all ' + p.people + ' people' : '') : WHERE + ', the letters do not keep step: someone breaks it',
+    const WHERE = (q => /^place /.test(q) ? 'At ' + q : 'At the place ' + q)(PLACE_SAY(p.site));
+    K0.header(g, !shown ? p.people + ' people drink the milk sugar; their breath is measured three hours later' : ok ? WHERE + ', the letters keep step with every breath meter' + (p.people > FAM.n ? ', in all ' + p.people + ' people' : '') : WHERE + ', the letters do not keep step: one person breaks it',
       (p.people > FAM.n ? p.people + ' people tested' : Math.min(p.people, FAM.n) + ' of the family tested') + ' · ' + (shown ? nf + ' of ' + FAM.sites + ' places still fit' : 'the meters are still counting') + (p.drink === 'water' ? ' · a check: water, not milk sugar' : ''));
   }
 
@@ -1650,14 +1664,16 @@
   function onDrag(S, e) {
     const p = S.p;
     /* the toothpick: the gold ring is the point of it, dragged anywhere on the first plate */
-    if (p.setup === 'source' && e.id === 'tooth') { const G = window.GL3, np2 = p.plates, XM2 = (0 - (np2 + 1) / 2 + .5) * PL.gap;
+    if (p.setup === 'source' && e.id === 'tooth') { const G = window.GL3, np2 = p.plates, tl = !!S._tall;
+      const XM2 = tl ? -.5 * PL.gap : (0 - (np2 + 1) / 2 + .5) * PL.gap, YM2 = tl ? (Math.ceil((np2 + 1) / 2) - 1) / 2 * PL.gap : 0;
       let bx = p.tx, by = p.ty, d = 1e9;
       for (let i = -9; i <= 9; i++) for (let j = -9; j <= 9; j++) { const X2 = i * 4, Y2 = j * 4; if (Math.hypot(X2, Y2) > 34) continue;
-        const q = G.at(S, [XM2 + X2 / 38 * PL.r * .92, Y2 / 38 * PL.r * .92, .012]); if (!q.ok) continue;
+        const q = G.at(S, [XM2 + X2 / 38 * PL.r * .92, YM2 + Y2 / 38 * PL.r * .92, .012]); if (!q.ok) continue;
         const r2 = (q.x - e.x) * (q.x - e.x) + (q.y - e.y) * (q.y - e.y); if (r2 < d) { d = r2; bx = X2; by = Y2; } }
       if (bx !== p.tx || by !== p.ty) { p.tx = bx; p.ty = by; S.tt = 0; } }        // a new spot is a new toothpick, not a new lawn
     /* the gold ring sits on the velvet block: dragging round it turns the block, and the print turns with it */
-    if (p.setup === 'source' && e.id === 'velvet') { const G = window.GL3, c = G.at(S, [(p.plates - 1) / 2 * PL.gap + PL.r * 2.15, 0, .072]);
+    if (p.setup === 'source' && e.id === 'velvet') { const G = window.GL3, tl = !!S._tall;
+      const c = G.at(S, tl ? [0, -(Math.ceil((p.plates + 1) / 2) - 1) / 2 * PL.gap - PL.gap * 1.22, .072] : [(p.plates - 1) / 2 * PL.gap + PL.r * 2.15, 0, .072]);
       if (c.ok) { const a = Math.atan2(e.y - c.y, e.x - c.x) * 180 / Math.PI;
         if (S._turn0 == null) S._turn0 = a - p.turn;
         const v = ((Math.round((a - S._turn0) / 15) * 15) % 360 + 360) % 360; if (v !== p.turn) { p.turn = v; setup(S); } } }
@@ -1667,7 +1683,7 @@
       for (let i = 0; i <= 400; i++) { const u = i / 400, P = GPOS(u, g0), q = G.at(S, [P.x, P.y, g0.z + .03]); if (!q.ok) continue;
         const r2 = (q.x - e.x) * (q.x - e.x) + (q.y - e.y) * (q.y - e.y); if (r2 < d) { d = r2; best = u; } }
       p.mark = Math.round(best * 400) / 400; }                       // the reader slides without restarting the run
-    if (p.setup === 'neutral' && e.id === 'bead') { const G = window.GL3; let b = p.bead, d = 1e9; for (let i = 2; i <= 147; i++) { const q = G.at(S, beadAt(i)); if (!q.ok) continue; const r2 = (q.x - e.x) * (q.x - e.x) + (q.y - e.y) * (q.y - e.y); if (r2 < d) { d = r2; b = i; } } if (b !== p.bead) { p.bead = b; setup(S); } } if (p.setup === 'outcomes' && e.id === 'o2') { const a = oxX(S, 0), b = oxX(S, 21), pz = S._nar ? -16.4 : -13.2; p.o2 = Math.round(oxOf(along(S, [a, -.9, pz], [b, -.9, pz], e)) * 2) / 2; }
+    if (p.setup === 'neutral' && e.id === 'bead') { const G = window.GL3; let b = p.bead, d = 1e9; for (let i = 2; i <= 147; i++) { const q = G.at(S, beadAt(i)); if (!q.ok) continue; const r2 = (q.x - e.x) * (q.x - e.x) + (q.y - e.y) * (q.y - e.y); if (r2 < d) { d = r2; b = i; } } if (b !== p.bead) { p.bead = b; setup(S); } } if (p.setup === 'outcomes' && e.id === 'o2') { const a = oxX(S, 0), b = oxX(S, 21), pz = S._nar ? -18.8 : -13.2; p.o2 = Math.round(oxOf(along(S, [a, -.9, pz], [b, -.9, pz], e)) * 2) / 2; }
     if (p.setup === 'change' && e.id === 'pos') { const RL = lay(S).RL, v = clamp(Math.round(along(S, [-RL, -.13, ZR + .02], [RL, -.13, ZR + .02], e) * 444 + .5), 1, 444); if (v !== p.pos) { p.pos = p.kind === 'out' ? Math.min(v, 445 - p.nOut) : v; setup(S); } }
   }
 
@@ -1821,9 +1837,9 @@
       if (p.test === 'malaria') { const Kk = K.plotKey(g, [{ c: '#7CC7FF', label: '1 · ' + TUBES[S.bl[0].t] }, { c: '#FFC56B', label: '2 · ' + TUBES[S.bl[1].t] }], '48 hours for each round of growth');
         const ym = Math.max(30, infected(S.bl[0].t, p.o2, p.seed, 4), infected(S.bl[1].t, p.o2, p.seed, 4)) * 1.2, P = g.Plot({ xmin: 0, xmax: 4, ymin: 0, ymax: ym, pad: { t: Kk.t }, xlabel: 'days', ylabel: 'infected cells in 1,000', xfmt: v => v.toFixed(0), yfmt: v => v.toFixed(0) }).frame();
         P.clip(() => [0, 1].forEach(k => { const pts = []; for (let d = 0; d <= S.day + 1e-9; d += .1) pts.push([d, infected(S.bl[k].t, p.o2, p.seed, d)]); if (pts.length > 1) P.line(pts, k ? '#FFC56B' : '#7CC7FF', 2.4); })); Kk.draw(P); return; }
-      const Kk = K.plotKey(g, [{ c: '#7CC7FF', label: '1 · ' + TUBES[S.bl[0].t] }, { c: '#FFC56B', label: '2 · ' + TUBES[S.bl[1].t] }], 'measured as the oxygen falls');
+      const Kk = K.plotKey(g, [{ c: '#7CC7FF', label: '1 · ' + TUBES[S.bl[0].t] }, { c: '#FFC56B', label: '2 · ' + TUBES[S.bl[1].t] }], 'the same channel run again at each oxygen');
       const P = g.Plot({ xmin: 0, xmax: 21, ymin: 0, ymax: 105, pad: { t: Kk.t }, xlabel: 'oxygen, %', ylabel: 'flow, % of start', xfmt: v => v.toFixed(0), yfmt: v => v.toFixed(0) }).frame();
-      P.clip(() => { [0, 1].forEach(k => { const pts = []; for (let j = 42; j >= 0; j--) { const o = j / 2; pts.push([o, 100 * (1 - clamp((bentShare(S.bl[k].t, o) - .15) / .55, 0, 1))]); } P.line(pts, k ? '#FFC56B' : '#7CC7FF', 2.4); }); P.vline(S.o2, 'rgba(230,240,250,.45)', [3, 3]); [0, 1].forEach(k => P.dot(S.o2, Math.min(100, S.bl[k].flow * 100), 4, k ? '#FFC56B' : '#7CC7FF', '#0B0F18')); });
+      P.clip(() => { [0, 1].forEach(k => { const pts = []; for (let j = 14; j >= 0; j--) { const o = j * 1.5; pts.push([o, 100 * flowAt(S.bl[k].t, o)]); } P.line(pts, k ? '#FFC56B' : '#7CC7FF', 2.4); }); P.vline(S.o2, 'rgba(230,240,250,.45)', [3, 3]); [0, 1].forEach(k => P.dot(S.o2, Math.min(100, S.bl[k].flow * 100), 4, k ? '#FFC56B' : '#7CC7FF', '#0B0F18')); });
       P.tag(S.o2, 96, 'now', '#E6F0FA', S.o2 > 13 ? 'right' : 'left', 0); Kk.draw(P); return; }
     if (p.setup === 'source') { const F = families(p), bars = []; for (let k = 0; k < p.plates; k++) bars.push(seen(F, p, k).length);
       const shAll = Math.min(plated(p).spotsOnEveryPlate, ...bars.concat([99]));
@@ -1898,12 +1914,12 @@
       working: 'The pairs a child can get are C+C, C+T, T+C and T+T. Only C + C cannot digest milk: <b>1</b> child in 4.' }
   ];
   const STEPS = [
-    { when: S => S.p.setup === 'source', ask: 'Turn on the toothpick, drag it to a spot of the lawn where a ring was drawn, and watch the fresh drug plate. Then drag it anywhere else.', reveal: 'The spot with a ring grows; the spot without one does not. Those cells were resistant before any drug touched them — the drug only showed which ones they were.' },
     { title: 'One letter, one bead', ask: 'Swap letter 20 from A to T and start the builder. The chain is 147 beads long. How many of those beads do you think will be different?', reveal: 'Exactly one: bead 7. Three letters name one bead, so a swap inside one word can change that word and no other. This one letter is the sickle-cell change, carried by millions of people.', params: preset({ pos: 20, base: 'T' }) },
     { title: 'Why three is kinder than one', ask: 'Now take out letter 20. Then instead take out letters 19, 20 and 21. Which loses more of the chain?', reveal: 'One letter out. The builder reads in threes, so one missing letter shifts every word after it: the chain goes wrong from bead 7 and stops at 18. Three letters out is one whole word out — 146 beads, and every other bead in its usual place.', params: preset({ kind: 'out', pos: 20, nOut: 1 }) },
     { title: 'The same letter, a different result', ask: 'Blood 1 is T + T and blood 2 is C + C — the same letter of the same gene, changed two different ways. At 2 % oxygen, the oxygen of a working muscle, which will jam?', reveal: 'Only T + T. The C version (first found in Makassar) changes bead 7 to a different bead, and does no known harm. Harmful, helpful or neither is not a property of “a mutation”: it depends on which change, how many copies, and where you live.', params: preset({ setup: 'outcomes', tube1: 'SS', tube2: 'CC', o2: 2 }) },
     { title: 'Where a change lands', ask: 'Fire five shots at beads on the outside of the protein, then five at beads beside the iron. What do you expect the oxygen meter to do?', reveal: 'Beads that face the water can be swapped for almost anything with little effect. Beads that touch the iron-holding ring, or are packed inside the fold, wreck it. It is hard to break haemoglobin unless you know where to aim.', params: preset({ setup: 'neutral', bead: 64, to: 'P' }) },
     { title: 'Seventy letters of your own', ask: 'This baby carries about 70 letters that neither parent has. Where do you think most of them land?', reveal: 'Between genes. Only about one letter in a hundred spells a protein, so nearly every new letter lands where it changes nothing we can measure. You carry about 70 of your own.', params: preset({ setup: 'neutral', target: 'genome', dad: 30 }) },
+    { title: 'Pick from a plate that never met the drug', ask: 'Turn on the toothpick, drag it to a spot of the lawn where a ring was drawn, and watch the fresh drug plate. Then drag it anywhere else.', reveal: 'The spot with a ring grows; the spot without one does not. Those cells were already resistant before any drug touched them — the drug only showed which ones they were.', params: preset({ setup: 'source', tooth: true, tx: 14, ty: -11 }) },
     { title: 'Before the need, or because of it?', ask: 'Set copying mistakes to none and print the plates again. What does the drug have to work with?', reveal: 'Nothing. Choosing can only use versions that already exist, and every version began as a copying mistake. With the usual rate the colonies land on the same places on every plate — because those cells were already resistant, in a lawn that never met the drug.', params: preset({ setup: 'source', rate: 'none' }) },
     { title: 'Where does a milk letter sit?', ask: 'Before you slide the frame: where do you expect the milk letter to be — inside the part that spells lactase, or outside it?', reveal: 'Outside, 13,910 letters in front of the gene, in a switch. Everyone’s lactase recipe is the same; in most of the world’s adults the switch turns it down after childhood, and in some people it stays on. Being able to drink milk as an adult is the newer version.', params: preset({ setup: 'trace', site: 5, people: 236 }) }
   ];
@@ -1969,7 +1985,7 @@
       { group: 'Your change', when: is('change'), items: [{ key: 'pos', label: 'Letter', min: 1, max: 444, step: 1, unit: 'of 444', restructure: true }, { key: 'kind', type: 'select', label: 'Edit', restructure: true, options: [{ value: 'swap', label: 'swap it' }, { value: 'out', label: 'take out' }, { value: 'in', label: 'put one in' }] }, { key: 'base', type: 'select', label: 'New letter', restructure: true, when: S => S.p.kind !== 'out', options: BASES.map(b => ({ value: b, label: b })) }, { key: 'nOut', label: 'How many out', min: 1, max: 3, step: 1, unit: 'letters', restructure: true, when: S => S.p.kind === 'out' }] },
       { group: 'The builder', when: is('change'), items: [{ key: 'speed', type: 'select', label: 'Speed', options: [{ value: 'true', label: 'as in life' }, { value: 'x3', label: '3 times faster' }, { value: 'slow', label: 'one bead a second' }] }, { key: 'ghost', type: 'toggle', label: 'Usual chain beside it' }] }],
     setup, step, drawStage, onDrag, onPointer, predict: PREDICT, plain: S => PLAIN[S.p.setup], equation: EQ, eqNote: S => EQN[S.p.setup],
-    stageHint: S => ({ change: 'Gold ring: slide along the gene', outcomes: 'Gold ring: the oxygen valve', source: S.p.tooth ? 'Gold ring: the toothpick · drag it to any spot of the lawn' : 'Gold ring: the velvet block', neutral: S.p.target === 'protein' ? 'Gold ring: pick a bead' : 'Gold ring: the reader · slide it along the ribbon', trace: 'Gold ring: slide the frame along the places' })[S.p.setup] + (S.p.setup === 'source' && S.p.tooth ? '' : ' · drag to turn'),
+    stageHint: S => ({ change: 'Gold ring: slide along the gene', outcomes: 'Gold ring: the oxygen valve', source: S.p.stack ? 'The three plates, one on another · drag to turn' : S.p.tooth ? 'Gold ring: the toothpick · drag it to any spot of the lawn' : 'Gold ring: the velvet block', neutral: S.p.target === 'protein' ? 'Gold ring: pick a bead' : 'Gold ring: the reader · slide it along the ribbon', trace: 'Gold ring: slide the frame along the places' })[S.p.setup] + (S.p.setup === 'source' && (S.p.tooth || S.p.stack) ? '' : ' · drag to turn'),
     plots: [{ title: S => ({ change: 'The chain, bead by bead', outcomes: S.p.test === 'malaria' ? 'Parasites day by day' : 'Flow through the narrow place', source: 'Colonies on each plate', neutral: S.p.target === 'protein' ? 'Your shots' : 'Where the new letters fell', trace: 'Breath test, person by person' })[S.p.setup], draw: plot1 },
       { title: S => ({ change: 'Every one of the 1,332 one-letter swaps', outcomes: 'Cells bent out of shape, against oxygen', source: 'How many colonies, against cells grown', neutral: 'Every bead of the chain, in order', trace: 'Which places still fit, as more people are tested' })[S.p.setup], draw: plot2 }],
     readouts, problems: PROBLEMS, walkthrough: STEPS, quiz: QUIZ, notes: NOTES
