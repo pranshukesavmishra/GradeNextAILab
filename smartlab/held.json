@@ -22,5 +22,6 @@
   "8F-1": { "id": "g8f-mutations", "file": "sims-g8f-1.js", "also": ["a3-g8f.js"] },
   "7B-3": { "id": "g7b-heating-curves", "file": "sims-g7b-3.js" },
   "7B-4": { "id": "g7b-materials-refinery", "file": "sims-g7b-4.js" },
-  "7B-5": { "id": "g7b-pack-design", "file": "sims-g7b-5.js" }
+  "7B-5": { "id": "g7b-pack-design", "file": "sims-g7b-5.js" },
+  "8E-2": { "id": "g8e-seasons", "file": "sims-g8e-2.js" }
 }
