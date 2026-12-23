@@ -48,4 +48,15 @@ export const LABS_7B: MsLab[] = [
       { value: "compare", label: "Which bag?", teaches: ["B5.5"] },
     ],
   },
+  {
+    id: "g7b-pack-design", grade: 7, unit: "B", topics: ["B6"], subject: "chemistry",
+    name: "Hand Warmer and Cold Pack Design — Make One for a Real Person",
+    setups: [
+      { value: "criteria", label: "Who is it for?", teaches: ["B6.1"] },
+      { value: "process", label: "Pick a change", teaches: ["B6.2"] },
+      { value: "data", label: "Pop and log", teaches: ["B6.3"] },
+      { value: "modify", label: "Fix one thing", teaches: ["B6.4"] },
+      { value: "report", label: "Hand it over", teaches: ["B6.5"] },
+    ],
+  },
 ];

@@ -175,3 +175,34 @@ describe("7B-4 The Materials Refinery — the models", () => {
     expect(M.dayOf(M.uOf(10))).toBeCloseTo(10, 6); expect(M.dayOf(1)).toBeCloseTo(36500, 0);
   });
 });
+
+/* 7B-5 Hand Warmer and Cold Pack Design (the longer audit is docs/labs/7b-models/test5.mjs) */
+describe("7B-5 Hand Warmer and Cold Pack Design — the models", () => {
+  /* eslint-disable @typescript-eslint/no-explicit-any */
+  const M = engine.InsightLab.models["g7b-pack-design"] as any;
+  const close = (a: number, b: number, d: number) => expect(Math.abs(a - b)).toBeLessThanOrEqual(d);
+  const noor = { chem: "cacl2", solid_g: 17, water_g: 60, layer: "felt" };
+
+  it("harm needs temperature and time: 46 °C in under an hour, 50 °C in minutes, and unsafe flags are refused", () => {
+    expect(M.burnTime(46)).toBeGreaterThan(1500); expect(M.burnTime(46)).toBeLessThan(3600); expect(M.burnTime(50)).toBeLessThan(200); expect(M.burnTime(50)).toBeGreaterThan(100);
+    expect(M.hold.flags("warm", 38, 45, 20).ok).toBe(true); expect(M.hold.flags("warm", 38, 52, 20).ok).toBe(false); expect(M.hold.flags("cold", 2, 15, 15).ok).toBe(false);
+  });
+  it("cups: the signs and sizes the text prints; soda with acid bursts a sealed pouch; unknown mixtures are refused", () => {
+    close(M.chg2("cacl2", 10), 31.7, 0.3); close(M.chg2("urea", 10), -10.5, 0.3); expect(M.chg2("mgso4", 10)).toBeGreaterThan(25); expect(M.chg2("epsom", 10)).toBeLessThan(0); expect(Math.abs(M.chg2("nacl", 10))).toBeLessThan(3);
+    expect(M.cup.check(["cacl2", "citric"]).ok).toBe(false); expect(M.cup.run({ water_g: 50, sealed: true, powders: [{ chem: "citric", g: 20 }] }).burst).toBe(true);
+  });
+  it("the click: setting gives the heat, and only full melting makes it ready again", () => {
+    const s = M.clicker.init({ solid_g: 50 }); M.clicker.step(s, { click: true }, 30); expect(s.T).toBeGreaterThan(50); expect(s.x).toBeGreaterThan(0.3); expect(s.x).toBeLessThan(0.6);
+    expect(M.clicker.round({ boilMin: 1 }).ready).toBe(false); expect(M.clicker.round({ boilMin: 15 }).ready).toBe(true);
+  });
+  it("the two failed packs fail, the default passes, and one change mends in the promised direction", () => {
+    expect(M.run(M.FAILED.warm, "warm").pass).toBe(false); expect(M.run(M.FAILED.cold, "cold").pass).toBe(false); expect(M.run(noor, "warm").pass).toBe(true);
+    expect(M.versus(M.FAILED.warm, { ...M.FAILED.warm, solid_g: 20 }, "warm").answer).toBe("colder"); expect(M.versus(M.FAILED.cold, { ...M.FAILED.cold, side: "back" }, "cold").answer).toBe("colder");
+    expect(M.versus(M.FAILED.warm, { ...M.FAILED.warm, solid_g: 20, layer: "felt" }, "warm").answer).toBe("more than one change");
+  });
+  it("a look every ten minutes misses the peak of a bare pack; the weather can beat a good pack", () => {
+    const p = { ...M.BASE(), g: 15, layer: "none" }; expect(M.ex3(p, 600)).toBeGreaterThan(2); expect(M.ex3(p, 60)).toBeLessThan(1);
+    expect(M.weather(noor, "warm", { room: 5, wind: false, pocket: true }).result).toBe("yes"); expect(M.weather(noor, "warm", { room: 5, wind: true, pocket: false }).result).not.toBe("yes");
+    for (const who of ["warm", "cold"]) for (const t of ["A", "B"]) expect(M.run(M.TEAMS[who][t], who).pass).toBe(true);
+  });
+});
