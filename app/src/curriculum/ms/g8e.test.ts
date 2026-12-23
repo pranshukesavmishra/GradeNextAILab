@@ -166,18 +166,40 @@ describe("8E-1 The Earth–Moon–Sun Orrery — the models", () => {
     expect(def.predict.phases.done(S)).toBe(true);
   });
 
-  it("runs the eclipse again when the Moon is moved after a run", () => {
-    const def = engine.__REG.find(d => d.id === "g8e-orrery") as Any, S: Any = { p: { ...def.params, setup: "eclipses" } };
-    const play = (s: number) => { for (let t = 0; t < s; t += 0.05) def.step(S, 0.05); };
+  it("moves the Moon live after a run: the clock holds at the darkest minute, the ring closes, and the question asked stays the same", () => {
+    const def = engine.__REG.find(d => d.id === "g8e-orrery") as Any, S: Any = { p: { ...def.params, setup: "eclipses", ecl: "oct23", lat: 35.08, lon: -106.65, city: "abq" } };
+    const play = (s: number) => { for (let t = 0; t < s; t += 0.05) def.step(S, 0.05); }, items = def.controls.flatMap((g: Any) => g.items);
     def.setup(S);
-    play(90);
+    play(60);
     expect(S.over).toBe(true);
-    Object.assign(S.p, { own: true, mkm: 404 });
-    play(1);
-    expect(S.over).toBe(false);
-    play(90);
-    expect(S.over).toBe(true);
+    const asked = def.predict.eclipses.about(S), answer = def.predict.eclipses.answer(S);
+    S.p.own = true;
+    items.find((i: Any) => i.key === "own").onChange(S);
+    near(S.p.mkm, 397, 1.5);                                 // the switch leaves the Moon where it really was
+    play(0.2);
     expect(M.event(S.p).kind).toBe("annular");
+    S.p.mkm = 365;
+    play(0.2);
+    expect(S.over).toBe(true);
+    expect(M.event(S.p).kind).toBe("total");
+    expect(M.local(S.p).full).toBeGreaterThan(0);
+    near(S.clk, (M.local(S.p).at - M.event(S.p).t) * 1440, 0.2);
+    expect([def.predict.eclipses.about(S), def.predict.eclipses.answer(S)]).toEqual([asked, answer]);
+    // before the run is over, moving the Moon starts it afresh
+    def.setup(S);
+    play(3);
+    S.p.mkm = 404;
+    play(0.05);
+    expect(S.over).toBe(false);
+    expect(S.clk).toBeLessThan(-95);
+  });
+
+  it("gives each city its own clock on the day: 3:34 am in Los Angeles for the Moon eclipse at 11:34 UT, five days before summer time", () => {
+    const at = (ecl: string, lat: number, lon: number) => { const p = { ...base, ecl, lat, lon }, ut = (M.event(p).t + 0.5) % 1 * 24; return (ut + M.zoneOf(p) + 24) % 24; };
+    near(at("mar26", 34.05, -118.24), 3 + 34 / 60, 0.03);
+    near(at("mar26", 40.71, -74.01), 6 + 34 / 60, 0.03);
+    near(at("mar26", 51.51, -0.13), 11 + 34 / 60, 0.03);
+    near(at("mar26", -33.87, 151.21), 22 + 34 / 60, 0.03);
   });
 
   it("gives civil twilight its real light: about 400 lux at sunset and 3 when the Sun is 6 degrees down", () => {
