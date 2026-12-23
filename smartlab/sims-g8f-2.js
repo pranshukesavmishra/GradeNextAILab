@@ -1185,6 +1185,62 @@
   function drawStage(S, g) { ({ formation: drawFormation, order: drawOrder, transitional: drawTrans, timescale: drawTime, analyze: drawAnalyze })[S.p.setup](S, g); }
 
   /* ============================================================
+     THE HANDS — every gold ring on the stage moves something
+     ============================================================ */
+  function along(S, a, b, e) { const G = window.GL3, p = G.at(S, a), q = G.at(S, b), dx = q.x - p.x, dy = q.y - p.y; return clamp(((e.x - p.x) * dx + (e.y - p.y) * dy) / (dx * dx + dy * dy || 1), 0, 1); }
+  function onPointer(S, x, y, down, type) { if (type === 'pointerdown' && kit()) kit().chipHit(S, x, y); }
+  function onDrag(S, e) {
+    const p = S.p;
+    /* the fish: dragged up and down the water column before it is let go */
+    if (p.setup === 'formation' && e.id === 'drop') { const u = along(S, [-.03, 0, .012], [-.03, 0, LK.water], e), v = Math.round(u * 20 * 2) / 2;
+      if (v !== p.drop) { p.drop = clamp(v, 0, 20); setup(S); } }
+    /* the hammer: dragged up and down the cliff face to choose a layer */
+    if (p.setup === 'order' && e.id === 'layer') { const tT = UNITS.reduce((a2, b) => a2 + Math.pow(b.thicknessM || 30, .45), 0), H = CL.H;
+      const u = along(S, [-CL.w * .28, -CL.d / 2, 0], [-CL.w * .28, NU * CL.step - CL.d / 2, H], e);
+      let z = u * H, acc = 0, k = 0; for (let i = 0; i < NU; i++) { const h = Math.pow(UNITS[i].thicknessM || 30, .45) / tT * H; if (z >= acc && z < acc + h) { k = i; break; } acc += h; k = i; }
+      if (k !== p.layer) { p.layer = k; setup(S); } }
+    /* the elbow of the fin being held */
+    if (p.setup === 'transitional' && e.id === 'elbow') { const J = M2.JOINTS[finOf(p.fin).key], k = FINS.findIndex(q => q.key === p.fin);
+      const u = along(S, [FX[k] - .02, 0, .012], [FX[k] + .13, 0, .012], e), v = Math.round(lerp(J.elbow[0], J.elbow[1], u));
+      if (v !== p.elbow) { p.elbow = v; setup(S); } }
+    /* the flag, anywhere along 538.8 m of walk */
+    if (p.setup === 'timescale' && e.id === 'flag') { const u = along(S, [WK.x1, WK.y, .006], [WK.x0, WK.y, .006], e), v = Math.round(u * WALK.metres * 10) / 10;
+      if (v !== p.flag) { p.flag = clamp(v, 0, 538); S.planted = null; setup(S); } }
+    /* the drawer handle, along the cabinet */
+    if (p.setup === 'analyze' && e.id === 'drawer') { const D = drawersOf(p), n = D.length, DW = (CB.x1 - CB.x0) / n;
+      const u = along(S, [CB.x0 + DW / 2, CB.y - CB.d * .5, .05], [CB.x1 - DW / 2, CB.y - CB.d * .5, .05], e), v = clamp(Math.round(u * (n - 1)), 0, n - 1);
+      if (v !== p.drawer) { p.drawer = v; setup(S); } }
+  }
+
+  /* ============================================================
+     PLAIN WORDS AND THE ARITHMETIC EACH SET-UP RESTS ON
+     ============================================================ */
+  const PLAIN = {
+    formation: 'Almost nothing that dies becomes a fossil. Four things have to go right, in order: it must have hard parts; it must stay on the bottom instead of floating back up; mud must cover it before it falls apart; and the rock it ends in must split along a layer, where a hammer can open it. Change the water by a few degrees and the first fish is gone.',
+    order: 'The rock of a cliff was laid down from the bottom up, so the lowest layer is the oldest. Dig each layer and the kinds you find change as you climb — and once a kind stops appearing, no amount of digging in the layers above brings it back. That is what extinct means, read straight off the rock.',
+    transitional: 'A fin and a leg are not two different things with a gap between them. The same three bones sit at the shoulder end of all three animals here; what changes is what comes after the elbow. And a fossil can only be found where rock of the right age was laid down in the right place and is now bare at the surface — which is why the search for this one worked.',
+    timescale: 'Lay a metre of walkway down for every million years and the whole record of hard-shelled animals is 538.8 m long. Everything you have heard of is crowded into the last few steps: the big dinosaurs end 66 m back, the last mammoths four millimetres back, and all of human history is thinner than the line printed at the end.',
+    analyze: 'A die-off is not obvious in the rock; it is counted. Take every kind of sea animal in one slice of time and count how many never appear in any slice above it. Every slice loses some. What makes one famous is not its size but its neighbours: the drawer that ends 66 million years ago loses four times what the drawers on either side of it lose.'
+  };
+  const EQ = S => EQV[S.p.setup];
+  const EQV = {
+    formation: 'years of mud = thickness ÷ rate',
+    order: 'how long a kind lasts here = age of its lowest layer − age of its highest',
+    transitional: 'share of the record = span of the three fins ÷ 538.8 million years',
+    timescale: 'metres walked = millions of years',
+    analyze: 'share that ends here = kinds never seen above ÷ kinds in the drawer'
+  };
+  const EQN = {
+    formation: '18 m of mud at 0.18 mm a year is 100,000 years — and the gauge counts the pale and dark layers to check it.',
+    order: '515.3 − 251.9 = 263.4 million years of trilobites in this cliff, which is their last appearance here, not on Earth.',
+    transitional: '20 ÷ 538.8 = 3.7 %: the whole step from a fin with rays to a leg with eight digits takes under four per cent of the record.',
+    timescale: '1 m = 1 million years, so 0.315 m of walk is the whole of Homo sapiens.',
+    analyze: '558 ÷ 1,001 = 55.7 % at the end of the Permian; the drawers next door lose about a fifth of that.'
+  };
+  const NOTES2 = 'Every count comes from one frozen copy of the Paleobiology Database (' + M2.pulledOn + '), with Macrostrat for the rock units and the named papers for the dated ages. A find is one database record — one kind reported from one place — not one bone. The 18 rock units are real and in their real order but are not all at one place: the Grand Canyon\u2019s stack is drawn below the Grand Staircase\u2019s, as geologists do, and thin beds are drawn thicker so they can be reached. The decay and burial figures in the first set-up, the finds-an-hour rate in the cliff, the bone lengths and joint ranges of the three fins and the chance a field season finds something are estimates, and the stage says so wherever they are used.';
+
+
+  /* ============================================================
      THE PAGE
      ============================================================ */
   const DEF = { setup: 'formation', seed: 3,
@@ -1311,6 +1367,42 @@
     const P = g.Plot({ xmin: 0, xmax: 541, ymin: 0, ymax: Math.max(60, BG.biggest[0].percent * 1.2), pad: { t: Kk.t }, xlabel: 'millions of years ago', ylabel: 'kinds that end here, %', xticks: [0, 100, 200, 300, 400, 500], xfmt: v => v.toFixed(0), yfmt: v => v.toFixed(0) }).frame();
     P.clip(() => { D.forEach((q, i) => { const mid = (q.baseMa + q.topMa) / 2, w = Math.max(.8, (q.baseMa - q.topMa) / 2 * .9); P.bar(mid, q.percent, w, 0, i === k ? '#E8603C' : '#5E7FA6'); });
       P.hline(BG.median, '#9FD8E8', [6, 5]); P.tag(520, BG.median, 'an ordinary drawer', '#9FD8E8', 'right', -8); }); Kk.draw(P);
+  }
+
+  function plot2(S, g) {
+    const p = S.p, K = kit(); if (asking(S)) return waitPlot(g, 'This one too: predict first, then look.');
+    if (p.setup === 'formation') { const Kk = K.plotKey(g, [{ c: '#7CC7FF', label: 'of 1,000 that die here, how many reach a hammer', box: 1 }, { c: '#F6C64A', label: 'your lake' }], 'an estimate: no published per-carcass figure was found');
+      const pts = []; for (let t = 4; t <= 30; t += .5) pts.push([t, M2.per1000(Object.assign({}, p, { temp: t }))]);
+      const hi = Math.max(6, ...pts.map(q => q[1])) * 1.25;
+      const P = g.Plot({ xmin: 4, xmax: 30, ymin: 0, ymax: hi, pad: { t: Kk.t }, xlabel: 'water temperature, °C', ylabel: 'of 1,000', xticks: [4, 10, 16, 22, 30], xfmt: v => v.toFixed(0), yfmt: v => v.toFixed(0) }).frame();
+      P.clip(() => { P.line(pts, '#7CC7FF', 2.4); P.vline(M2.LAKE.floatAboveC, 'rgba(246,198,74,.45)', [3, 3]); P.dot(p.temp, M2.per1000(p), 4.5, '#F6C64A', '#0B0F18'); });
+      P.tag(M2.LAKE.floatAboveC, hi * .9, 'above 16 °C it floats', '#F6C64A', 'left', 0); Kk.draw(P); return; }
+    if (p.setup === 'order') { const i = clamp(Math.round(p.layer), 0, NU - 1), u = UNITS[i], R = digOf(p, p.hours);
+      const gs = Object.keys(u.byGroup).sort((a2, b2) => u.byGroup[b2] - u.byGroup[a2]).slice(0, 8);
+      const Kk = K.plotKey(g, [{ c: '#55687F', label: 'finds the database lists here', box: 1 }, { c: '#FFD36A', label: 'what your dig brought out', box: 1 }], u.finds.toLocaleString('en') + ' finds in all, from ' + u.kinds.length + ' kinds');
+      const hi = Math.max(4, ...gs.map(k => u.byGroup[k])) * 1.25;
+      const P = g.Plot({ xmin: .4, xmax: Math.max(2, gs.length) + .6, ymin: 0, ymax: hi, pad: { t: Kk.t }, xlabel: '', ylabel: 'finds', xticks: gs.map((_, j) => j + 1), xfmt: v => (GN[gs[clamp(Math.round(v) - 1, 0, gs.length - 1)]] || '').slice(0, 10), yfmt: v => v.toFixed(0) }).frame();
+      P.clip(() => gs.forEach((k, j) => { P.bar(j + 1 - .16, u.byGroup[k], .14, 0, '#55687F'); P.bar(j + 1 + .16, R.byGroup[k] || 0, .14, 0, '#FFD36A'); })); Kk.draw(P); return; }
+    if (p.setup === 'transitional') { const E = M2.expedition('dig:' + p.seed, { ageMa: p.age, rock: p.rock, exposure: p.expose, seasons: 8 }), q = E.chancePerSeason;
+      const Kk = K.plotKey(g, [{ c: '#7CC7FF', label: 'chance of having found something by this season' }, { c: '#F6C64A', label: 'the real search' }], q > 0 ? Math.round(q * 100) + ' % a season on this ground (an estimate)' : 'nothing on this ground, however many seasons');
+      const pts = []; for (let k = 0; k <= 8; k++) pts.push([k, (1 - Math.pow(1 - q, k)) * 100]);
+      const P = g.Plot({ xmin: 0, xmax: 8, ymin: 0, ymax: 100, pad: { t: Kk.t }, xlabel: 'field seasons', ylabel: 'chance of a find, %', xticks: [0, 2, 4, 6, 8], xfmt: v => v.toFixed(0), yfmt: v => v.toFixed(0) }).frame();
+      P.clip(() => { P.line(pts, '#7CC7FF', 2.4); P.vline(p.seasons, 'rgba(246,198,74,.45)', [3, 3]); P.dot(5, (1 - Math.pow(1 - M2.SEARCH.hitRatePerSeason, 5)) * 100, 4.5, '#F6C64A', '#0B0F18'); });
+      P.tag(5, 96, 'Tiktaalik: the fifth season', '#F6C64A', 'right', 0); Kk.draw(P); return; }
+    if (p.setup === 'timescale') { const Kk = K.plotKey(g, [{ c: '#8FA7C8', label: 'where each kind is found', box: 1 }], 'the last ten metres of the walk, at ten times the scale');
+      const P = g.Plot({ xmin: 0, xmax: 10, ymin: -.5, ymax: TRAY.length - .5, pad: { t: Kk.t }, xlabel: 'metres from today', ylabel: '', xticks: [0, 2, 4, 6, 8, 10], yticks: [], xfmt: v => v.toFixed(0) }).frame();
+      P.clip(() => { TRAY.forEach((t, r) => { if (t.to > 10) { P.tag(9.8, r, t.name + ': off this plot', '#55687F', 'right', 0); return; }
+          P.ctx.fillStyle = t.key === p.spec ? '#C9DCF6' : '#55687F'; P.ctx.fillRect(P.X(t.to), P.Y(r + .26), Math.max(2, P.X(Math.min(10, t.from)) - P.X(t.to)), P.Y(r - .26) - P.Y(r + .26));
+          P.tag(Math.min(9.4, t.from + .2), r, t.name, '#C8D6EE', 'left', 0); });
+        if (p.flag <= 10) P.vline(p.flag, '#F25CB8', [4, 3]); }); Kk.draw(P); return; }
+    const D = drawersOf(p), k = clamp(Math.round(p.drawer), 0, D.length - 1), o = { group: p.group, minFinds: p.minFinds, perDrawer: p.perDrawer };
+    const Kk = K.plotKey(g, [{ c: '#E8603C', label: 'the drawer you pulled', box: 1 }, { c: '#5E7FA6', label: 'the two drawers on each side', box: 1 }], 'a die-off is judged against its neighbours');
+    const NB = M2.neighbours(D[k].name, o, 2), near = NB ? NB.neighbours : [], all = near.slice(0, 2).concat([D[k]]).concat(near.slice(2));
+    const hi = Math.max(10, ...all.map(q => q.percent)) * 1.3;
+    const P = g.Plot({ xmin: .4, xmax: all.length + .6, ymin: 0, ymax: hi, pad: { t: Kk.t }, xlabel: '', ylabel: 'kinds that end here, %', xticks: all.map((_, j) => j + 1), xfmt: v => (all[clamp(Math.round(v) - 1, 0, all.length - 1)] || {}).name || '', yfmt: v => v.toFixed(0) }).frame();
+    P.clip(() => all.forEach((q, j) => { P.bar(j + 1, q.percent, .32, 0, q.name === D[k].name ? '#E8603C' : '#5E7FA6'); P.tag(j + 1, q.percent, q.percent + ' %', '#EAF1FB', 'center', -8); }));
+    if (NB && NB.timesNeighbours) P.tag(all.length, hi * .92, D[k].percent >= 1 ? NB.timesNeighbours.toFixed(1) + '× its neighbours' : '', '#FFD36A', 'right', 0);
+    Kk.draw(P);
   }
 
   const PROBLEMS = [
@@ -1440,9 +1532,12 @@
         { key: 'minFinds', type: 'select', label: 'Fewest finds a kind must have', restructure: true, rebuild: true, options: [{ value: 1, label: '1' }, { value: 3, label: '3' }, { value: 10, label: '10' }] },
         { key: 'perDrawer', type: 'select', label: 'Stages to a drawer', restructure: true, rebuild: true, options: [{ value: 1, label: 'one' }, { value: 2, label: 'two' }, { value: 4, label: 'four' }] }] }
     ],
-    setup, step, drawStage, predict: PREDICT, readouts,
-    plots: [{ title: S => ({ formation: 'The two clocks of gate three', order: 'Where each kind is found in this cliff', transitional: 'How far each joint bends', timescale: 'Where each kind in the tray is found', analyze: 'Every drawer, and the one you pulled' })[S.p.setup], draw: plot1 }],
+    setup, step, drawStage, onDrag, onPointer, predict: PREDICT, readouts,
+    plain: S => PLAIN[S.p.setup], equation: EQ, eqNote: S => EQN[S.p.setup],
+    stageHint: S => ({ formation: 'Gold ring: the depth the animal is let go at', order: 'Gold ring: the hammer · slide it up and down the cliff', transitional: S.p.target === 'search' ? 'Gold ring: the dig · set the age and the rock first' : 'Gold ring: the elbow of the fin you are holding', timescale: 'Gold ring: your flag · slide it along the walk', analyze: 'Gold ring: the drawer handle · slide it along the cabinet' })[S.p.setup] + ' · drag to turn',
+    plots: [{ title: S => ({ formation: 'The two clocks of gate three', order: 'Where each kind is found in this cliff', transitional: 'How far each joint bends', timescale: 'Where each kind in the tray is found', analyze: 'Every drawer, and the one you pulled' })[S.p.setup], draw: plot1 },
+      { title: S => ({ formation: 'Of 1,000 like it, how many reach a hammer', order: 'What this layer holds, group by group', transitional: 'Five seasons on the ground you chose', timescale: 'The last ten metres, at ten times the scale', analyze: 'Every drawer against its neighbours' })[S.p.setup], draw: plot2 }],
     problems: PROBLEMS, walkthrough: STEPS, quiz: QUIZ,
-    notes: 'Every count in this lab comes from one copy of the Paleobiology Database, frozen on ' + M2.pulledOn + ', with Macrostrat for the rock units and the named papers for the dated ages. A find is one database record — one kind reported from one place — not one bone. The 18 rock units are real and in their real order, but they are not all at one place: the Grand Canyon\'s stack is drawn below the Grand Staircase\'s, as geologists do, and thin beds are drawn thicker so they can be reached. The decay and burial figures in the first set-up, the finds-an-hour rate in the cliff, the joint ranges of the three fins and the chance a field season finds something are estimates, and the stage says so wherever they are used.'
+    notes: NOTES2, notesOld: 'Every count in this lab comes from one copy of the Paleobiology Database, frozen on ' + M2.pulledOn + ', with Macrostrat for the rock units and the named papers for the dated ages. A find is one database record — one kind reported from one place — not one bone. The 18 rock units are real and in their real order, but they are not all at one place: the Grand Canyon\'s stack is drawn below the Grand Staircase\'s, as geologists do, and thin beds are drawn thicker so they can be reached. The decay and burial figures in the first set-up, the finds-an-hour rate in the cliff, the joint ranges of the three fins and the chance a field season finds something are estimates, and the stage says so wherever they are used.'
   });
 })();
