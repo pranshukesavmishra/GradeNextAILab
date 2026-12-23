@@ -559,6 +559,7 @@ describe("6D-3 The Weather Station — the lab as a student runs it", () => {
     go(9); expect(S.won).toBe(true); expect(W.countSay(S)).toBeNull(); press(); go(1); expect(W.countSay(S)).toMatch(/^Count the turns/); go(9.2); expect(W.countSay(S)).toMatch(/How many turns/);
     S.mine = 2; W.sayCount(S); expect(W.countSay(S)).toMatch(/^Not quite/); expect(W.countSay(S)).not.toMatch(/5/); press(); go(10.1); S.mine = 5; W.sayCount(S); expect(W.countSay(S)).toBe("You counted 5 turns in 10 s: the wind blows at 5 m/s");
     S.p.spot = 90; go(0.2); go(0.2); expect(W.countSay(S)).toBeNull(); press(); go(0.2); expect(W.countSay(S)).toMatch(/^Count/);
+    S.p.spot = 180; go(0.3); go(10); S.mine = 2; W.sayCount(S); expect(S.last).toBe("count"); expect(W.countSay(S)).toMatch(/^You counted 2, and the wheel/);                  // launched again in the middle of a count: handing it in is still answered
   });
 
   it("scores a launch only when the balloon has flown, and wins only from the wind's side", () => {
