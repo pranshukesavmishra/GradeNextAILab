@@ -105,3 +105,10 @@ A label's `side` may also be an angle in radians (−1.57 is up).
 has been free for 2.5 seconds. If something will appear later (an arrow, a flame), give its largest box to `avoid` from the start.
 **`P.tag(x, y, text, colour, align, dy, off)`**: `off` is the radius of the dot being named, so the gap is the same on either side.
 **Names under bars** (`xticks` + `xfmt`) break into lines or rows by themselves on a phone; never shorten them by hand.
+
+**A control that hangs on another control** needs only its `when`: the deck lays itself out anew as soon as the answer changes,
+also when the value was changed by a ring on the stage, and never while the student holds a slider. `rebuild: true` is not needed any more.
+
+**A choice that changes the scene must open in frame.** The camera is fitted once for a set-up, then it is the student's. If a choice makes the
+scene bigger or moves it, give `frame` for that choice and `refit: true`. `studentchk` clicks every choice and every idea under "Try this"
+and reports a ring that opens outside the stage.

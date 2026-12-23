@@ -814,9 +814,17 @@ window.InsightLab = (function () {
   }
 
   /* ---------------- controls ---------------- */
+  /* which controls belong on the deck now. A control may hang on another one's value (its `when`), and that value may be
+     changed on the stage as well: whenever the answer changes the deck is laid out anew, but never under the student's finger */
+  const deckNow = () => (R.def.controls || []).map(g => g.when && !g.when(R.S) ? '' : g.items.map(it => !it.when || it.when(R.S) ? it.key : '').join()).join('|');
+  function meetDeck() {
+    const host = R.nodes.controls, f = document.activeElement; if (!host || R.deck == null || R.deckHeld || R.deck === deckNow() || f && f.className === 'ctl-num') return;
+    const c = f && f.closest ? f.closest('.ctl') : null, all = c ? [...c.querySelectorAll('button,input')].indexOf(f) : -1, key = c && c.dataset.key; buildControls(host);
+    if (all >= 0) { const n = [...document.querySelectorAll('.ctl')].find(q => q.dataset.key === key), t = n && n.querySelectorAll('button,input')[all]; if (t) t.focus({ preventScroll: true }); }
+  }
   function buildControls(host) {
     const def = R.def, S = R.S;
-    host.innerHTML = '';
+    host.innerHTML = ''; R.deck = deckNow(); if (!host._hold) { host._hold = 1; host.addEventListener('pointerdown', () => { R.deckHeld = true; }); ['pointerup', 'pointercancel'].forEach(n => window.addEventListener(n, () => { R.deckHeld = false; })); }
     // Dragging on the stage writes straight into S.p, so every widget keeps a
     // closure that pulls its own value back out. Without this the slider and
     // the figure disagree the moment the student drags something.
@@ -985,7 +993,7 @@ window.InsightLab = (function () {
     if (host && def.equation) host.innerHTML = def.equation(S);
   }
   function syncUI() {
-    renderReadouts(); renderEquation(); refreshTitles();
+    renderReadouts(); renderEquation(); refreshTitles(); meetDeck();
     (R.ctlSync || []).forEach(fn => fn());
     meetTab();
     syncSetupHash();             // GradeNext: #<labId>/<setup> follows the set-up on screen

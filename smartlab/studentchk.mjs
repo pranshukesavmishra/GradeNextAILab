@@ -7,9 +7,12 @@
      PROBLEM  commit every problem from every tab, with a slider pushed to its end: the apparatus must give
               the same answer as on the problem's own conditions, never a dash and never an error.
      WALK     press Next through the guided steps: a step that asks first holds still until answered.
+     DECK/OFF click every choice and every idea under "Try this", the camera left where it is: the deck shows the controls that
+              belong to the choice, and no gold ring opens outside the stage;
+     RING     pull every gold ring before and after a run.
    node studentchk.mjs [labId] [--shard 0/3]      exits 0 only when clean */
 import { launch, preview, ready } from './harness.mjs';
-const only = process.argv[2] && !process.argv[2].startsWith('-') ? process.argv[2] : null, sh = process.argv.indexOf('--shard'), [sk, sn] = sh > 0 ? process.argv[sh + 1].split('/').map(Number) : [0, 1], url = preview(), b = await launch(true); let walked = 0, pulled = 0, bad = 0, sums = 0, preds = 0;
+const only = process.argv[2] && !process.argv[2].startsWith('-') ? process.argv[2] : null, sh = process.argv.indexOf('--shard'), [sk, sn] = sh > 0 ? process.argv[sh + 1].split('/').map(Number) : [0, 1], url = preview(), b = await launch(true); let walked = 0, pulled = 0, chose = 0, bad = 0, sums = 0, preds = 0;
 const page = await b.newPage({ viewport: { width: 1300, height: 900 } }), errs = []; page.on('pageerror', e => errs.push(e.message));
 await page.goto(url); await page.waitForFunction(() => window.__R && window.__R.def); await ready(page, true);
 const ids = await page.evaluate(o => (window.__REG || []).filter(d => (!o || d.id === o) && ((d.controls || []).some(g => g.items.some(i => i.key === 'setup')) || (d.problems || []).length)).map(d => d.id), only).then(a => a.filter((x, i) => i % sn === sk));
@@ -17,7 +20,7 @@ for (const id of ids) {
   await page.evaluate(i => { const n = document.querySelector('.navbtn[data-sim="' + i + '"]'); if (n) n.click(); }, id);
   await page.waitForFunction(i => window.__R.def && window.__R.def.id === i && window.__R.S, id, { timeout: 60000 });
   const r = await page.evaluate(async () => {
-    const out = [], R = window.__R, def = R.def, frame = () => new Promise(q => requestAnimationFrame(() => q())), items = [].concat(...def.controls.map(g => (g.items || []).map(i => ({ i, g })))), su = (items.find(x => x.i.key === 'setup') || { i: { options: [] } }).i;
+    const out = [], wait = ms => new Promise(q => setTimeout(q, ms)), R = window.__R, def = R.def, frame = () => new Promise(q => requestAnimationFrame(() => q())), items = [].concat(...def.controls.map(g => (g.items || []).map(i => ({ i, g })))), su = (items.find(x => x.i.key === 'setup') || { i: { options: [] } }).i;
     const tabs = () => [...document.querySelectorAll('.xtabs button')], bar = () => R.nodes.ask, text = () => (bar().textContent || '');
     if (def.predict && Object.keys(def.predict).length && String(def.params.setup) !== String(su.options[0].value)) out.push('OPENS    on "' + def.params.setup + '", not on its first tab "' + su.options[0].value + '"');
     let asked = 0;
@@ -55,6 +58,18 @@ for (const id of ids) {
         }
       }
     }
+    /* every choice on the deck and every idea under "Try this", taken by a click as a student does, with the camera left where it is:
+       the deck shows the controls that belong to the choice, and no ring opens outside the stage */
+    let chose = 0; { const cv = () => document.querySelector('.stage canvas'), wantNow = () => items.filter(x => x.i.key !== 'setup' && !(x.g.when && !x.g.when(R.S)) && !(x.i.when && !x.i.when(R.S))).map(x => x.i.key).sort().join(), gotNow = () => [...document.querySelectorAll('.ctl')].map(c => c.dataset.key).filter(q => q && q !== 'setup').sort().join();
+      for (let k = 0; k < Math.max(1, tabs().length); k++) {
+        const home = async () => { if (tabs().length) { tabs()[(k + 1) % tabs().length].click(); await frame(); tabs()[k].click(); await frame(); } Object.assign(R.S.p, def.params, tabs().length ? { setup: su.options[k].value } : {}); R.S.t = 0; if (def.setup) def.setup(R.S); await wait(90); await frame(); await frame(); };
+        const out0 = () => (R.handles || []).filter(h => h.x < 2 || h.y < 2 || h.x > cv().clientWidth - 2 || h.y > cv().clientHeight - 2).map(h => h.id);
+        await home(); const was = out0(), list = () => [...document.querySelectorAll('.ctl')].filter(c => c.dataset.key !== 'setup').flatMap(c => [...c.querySelectorAll('.seg button')].map(b => ({ b, name: c.dataset.key + ' = ' + b.textContent.trim() }))).concat([...document.querySelectorAll('.preset')].filter(b => !b.hidden).map(b => ({ b, name: 'Try this: ' + b.textContent.trim() })));
+        if (was.length) out.push('OFF      ' + (tabs().length ? 'tab ' + (k + 1) : 'the lab') + ' opens with a ring outside the stage: ' + was.join(', '));
+        for (const name of list().map(q => q.name)) { await home(); const it = list().find(q => q.name === name); if (!it) continue; it.b.click(); chose++; R.playing = false; await wait(90); for (let n = 0; n < 3; n++) await frame();
+          const w = wantNow(), g = gotNow(), off = out0().filter(h => !was.includes(h)); if (w !== g) out.push('DECK     ' + (tabs().length ? 'tab ' + (k + 1) + ', ' : '') + '"' + name + '" leaves the controls [' + g + '], should be [' + w + ']');
+          if (off.length) out.push('OFF      ' + (tabs().length ? 'tab ' + (k + 1) + ', ' : '') + '"' + name + '" puts a ring outside the stage: ' + off.join(', ')); }
+      } }
     /* every ring on the stage, taken hold of before a run, after one, and while paused: nothing may break in the student's hand */
     let pulled = 0; if (def.onDrag) { const boom = [], hear = e => boom.push(e.message); window.addEventListener('error', hear);
       for (let k = 0; k < Math.max(1, tabs().length); k++) for (const ran of [false, true]) {
@@ -90,10 +105,10 @@ for (const id of ids) {
       if (st.live && !R.playing) out.push('WALK     "' + st.title + '" is live but stands still');   // Play would pause a step that is already running
       if (st.live || k % 2) b.click(); else R.nodes.playBtn.click(); if (!R.playing) out.push('WALK     "' + st.title + '" does not run when asked to'); if (wt.querySelector('.wt-held')) out.push('WALK     "' + st.title + '" still says it is waiting');
     }
-    return { out: [...new Set(out)], asked, sums, steps, pulled };
+    return { chose, out: [...new Set(out)], asked, sums, steps, pulled };
   });
-  preds += r.asked; sums += r.sums; walked += r.steps; pulled += r.pulled; r.out.forEach(x => { bad++; console.log(x.slice(0, 9) + id + ' · ' + x.slice(9)); });
+  preds += r.asked; sums += r.sums; walked += r.steps; pulled += r.pulled; chose += r.chose; r.out.forEach(x => { bad++; console.log(x.slice(0, 9) + id + ' · ' + x.slice(9)); });
 }
 errs.forEach(e => { bad++; console.log('ERROR    ' + e); });
-console.log(bad ? `\n${bad} problem(s) in ${ids.length} labs` : `STUDENT OK — ${ids.length} labs, every tab, ${preds} predictions made and kept, ${sums} problem answers marked, ${walked} guided steps waited, ${pulled} rings pulled`);
+console.log(bad ? `\n${bad} problem(s) in ${ids.length} labs` : `STUDENT OK — ${ids.length} labs, every tab, ${preds} predictions made and kept, ${sums} problem answers marked, ${walked} guided steps waited, ${pulled} rings pulled, ${chose} choices taken`);
 await b.close(); process.exit(bad ? 1 : 0);
