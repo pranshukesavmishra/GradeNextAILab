@@ -999,6 +999,8 @@ describe("6A-3 Earth's Four Spheres — every tab, worked as a student would", (
     const S = open({ setup: "hydro", ring: 440 }), g = () => lab.readouts(S).find((r) => /guess/.test(r.label))!; lab.step(S, 0.05); S.p.ring = 60; run(S); expect(g().value).toBe("440"); expect(g().hint).toMatch(/too wide/);
     // the ring stops at the edge of the map, and every ball B still fits inside the widest ring
     expect(open({ setup: "hydro", ring: 1500 }).p.ring).toBe(510); expect(open({ setup: "hydro", liftA: "air", liftB: "rivers", ring: 1500 }).p.ring).toBe(60);
+    // a new pair of waters asks for a new guess: the old ring is not carried over
+    { const q = open({ setup: "hydro" }); q.p.ring = 220; run(q); Object.assign(q.p, { liftA: "air", liftB: "rivers", ring: 150 }); lab.setup(q); expect(q.p.ring).toBe(40); run(q); expect(lab.readouts(q).find((r) => /guess/.test(r.label))!.hint).toMatch(/did not set/); }
     const W = ["sea", "ice", "ground", "lakes", "soil", "air", "rivers"];
     for (const liftA of W) for (const liftB of W) { const q = open({ setup: "hydro", liftA, liftB, ring: 1500 }); run(q); expect(Number(lab.readouts(q).find((r) => r.label === "Ball B")!.value.replace(",", "")), liftA + liftB).toBeLessThanOrEqual(q.p.ring as number); }
   });
