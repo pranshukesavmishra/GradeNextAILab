@@ -504,7 +504,7 @@ under the arm. (3) *Cover*: skin or flipper flesh closes over the result.
 **Seen.** 10–25 s of real work. For the bat: lower arm out, wrist hardly changed, then the fingers: pull, pull, pull, until they are the
 longest things on the bench, and the skin drops over them like an umbrella. For the dolphin: the arm bones shrink to thick blocks and the
 hand becomes a paddle; here the fingers need **more finger bones**, and the bench says so when the student runs out.
-**Place.** Bench, the finished human arm, brass scale; every limb drawn to one hand-length with its true length stated (bat about 0.2 m, dolphin about 0.4 m).
+**Place.** Bench, the finished human arm, brass scale; every limb drawn to one hand-length with its true length stated (**a flying fox's whole forelimb is about 0.6 m** — the 0.2 m the scientist found in the literature is the *forearm*, the bone bat biologists publish; dolphin about 0.4 m).
 **Why.** A counter shows "bones used" beside "bones in the human arm: 30". Colour follows the bone, not the shape, but only once it has been seated.
 **Wrong idea.** "A wing is a new invention." **Honest surprise.** A bat flies with its *hand*: the wing is mostly fingers.
 **One picture (light this best).** The human arm at full stretch over the bat's outline, one second before the skin comes down.
@@ -538,6 +538,7 @@ leg*. Rule: from the two chosen specimens. Why: "A likeness that comes from the 
 **Controls.** Wing 1 and wing 2, of three · Scalpel position 0–100 % (**gold ring**) · Wind 0–8 m/s · Pins on/off · Hunt: which slice · Hunt in: dolphin's side / emu's wing.
 *Failure end:* wind 0 → no lift from any wing; slices too far forward → only muscle.
 **Try this.** "Dragonfly and bat" · "Pigeon and bat" · "All three in the wind" · "Slice the dolphin" · "The emu's wing".
+*Scientist's corrections, applied:* the **emu's digit count is unsupportable** from anything reachable — say "a reduced wing with a claw at its tip" and rest the step on its three long bones. The dolphin's leftover hip bones are **in the ventral body wall beside the genital slit**, not loose in the flank; the one published attachment is the paired **ischiocavernosus** muscle (Dines et al. 2014), and the retractor penis explicitly does *not* attach — the stage must not drift to "leg muscles" or "helps it swim".
 **Guided step.** Ask: "The emu cannot fly, yet you found the same bones in its tiny wing. Why would they be there?" Reveal: "They were inherited. A part that has shrunk and lost its old main job is called
 *vestigial*. Shrunk does not mean useless: the dolphin's hip bones still hold muscles."
 **Problem.** "A student says: 'Wings prove birds, bats and dragonflies are one family.' Use two things you cut open to answer." (Claim and evidence, no sum.)
@@ -550,7 +551,7 @@ longer or fatter, reads the drag on a spring balance, and hunts the lowest readi
 **Seen.** 10–20 s. Dye threads break into eddies behind the fat body and lie smooth along the slim one; the spring shortens. Whichever body they start from, they stop at a similar slim
 spindle. Then shark and dolphin at that shape, opened: gill slits and gristle; lungs and an arm. Beads: every difference drops a pin.
 **Why.** Water rewards one shape, whatever family the animal comes from. Shape records the *place*; the inside records the *family*.
-**The numbers.** **Checked** by the teacher with a textbook drag formula at one volume (0.2 m³, 3 m/s): length ÷ width of 1.5 → 106 N, 2 → 69, 3 → 48, 5 → 41, 6.5 → 41, 10 → 42, 14 → 44. A broad valley,
+**The numbers.** **Checked** by the teacher with a textbook drag formula at one volume (0.2 m³, 3 m/s): length ÷ width of 1.5 → **105 N** (the teacher's 106 was a rounding), 2 → 69, 3 → 48, 5 → 41, 6.5 → 41, 10 → 42, 14 → 44. A broad valley,
 not a point: anywhere from 4 to 10 counts as "a slim spindle", so say *similar*, never *identical*. **Checked** on UniProt haemoglobin beta, places that differ from the dolphin's: minke whale 12, cow 23, crocodile 65, dogfish shark 81 (about 146 places).
 **Wrong idea.** "Looks alike, so closely related." **Honest surprise.** On this protein a dolphin differs from a *cow* in 23 places and from a shark in 81.
 **One picture (this one).** Both bodies in one stream, now the same shape, their tags still reading "land mammal" and "lizard".
@@ -571,12 +572,13 @@ Running on, the same fold becomes gills in one and part of the jaw and ear in an
 **Why.** A bench strip shows each clock with a mark where the student stopped it: same order of events, different speeds.
 **Wrong idea.** "We go through a fish stage and a reptile stage"; "embryos are identical". **Honest surprise.** You had a tail, and folds in your throat that a fish builds gills from — but you were never a fish: you never had gills.
 **One picture (this one).** Four embryos in a row at their best match, lit from below, true sizes on one scale bar.
-**Predict.** "Four embryos, clocks at *1, 3, 10 and 28 days*, names covered. Which of these will **all four** show?" · *a tail* · *hair or feathers* · *fingers* · *nothing in common*. Rule: from the feature table at the clock settings. Early clocks → *nothing yet*. Why: "They build the same
+**Predict.** "Four embryos, clocks at *1.5, 3, 10 and 30 days*, names covered. Which of these will **all four** show?" · *a tail* · *hair or feathers* · *fingers* · *nothing in common*. Rule: from the feature table at the clock settings. Early clocks → *nothing yet*. Why: "They build the same
 basic body first, using instructions they inherited; the differences come later." Names and finished animals stay hidden until then.
 **Controls.** Clock of each dish, from first cells to young (**gold ring**) · Names on/off · Light: from above / through · Size: true / same length · Pins: tail, throat folds, back blocks, limb buds. *Failure end:* all clocks at day 1: three of the four are only a disc or a ball of cells.
 **Try this.** "Every clock at 3 days" · "One, three, ten, twenty-eight days" · "All near the end" · "True sizes" · "Chick and mouse, limb buds".
 **Guided step.** Ask: "Set all four clocks to 10 days. Do they look alike?" Reveal: "No. The fish is already swimming. Compare the same *step*, not the same day."
-**Problem.** "Read the clocks at your best match. About how many times slower is the human than the chick?" (28 ÷ 3, about 9.)
+**Problem.** "Read the clocks at your best match. About how many times slower is the human than the chick?" (**30 ÷ 3, about 10.**)
+*Scientist's correction, applied:* at the sheet's original 1/3/10/28 days only **one** pin — blocks along the back — goes on all four, and that was not among the options. Zebrafish fin buds are mounds only by 28–29 h and the throat folds are not well defined until 42 h (ZFIN/Kimmel 1995), and a human at 28 days is Carnegie 10, whose landmark is the first two arches; the tail is a feature from about Carnegie 12, around 30 days. At **1.5 / 3 / 10 / 30** all four pins go on all four embryos and "a tail" is true. Chick and mouse keep the teacher's settings.
 **Care and honesty.** Old textbook drawings (Haeckel, 1874) made embryos look more alike than they are; Richardson 1997 showed it. Ours must be drawn from photographs, one at a time, **with their real differences** (the chick's huge eye, the fish's yolk). Human embryo
 as a museum model shows it, plain and calm; no birth, no loss, no comment beyond the anatomy.
 **Simplified, say so.** Days are averages at normal warmth (a fish in colder water runs slower); outside form only, no organs; "most alike" is the student's judgement, not a measured score.
@@ -590,7 +592,7 @@ Then they hang the seven animals on a brass tree by **dragging branches** (gold 
 The tree that puts bat with pigeon costs **16**. Wings must arise twice (2 collars) and so must a warm body (2); the other nine need one each.
 **The scores** (shark, salmon, frog, lizard, pigeon, bat, human): bony skeleton 0111111 · limbs with fingers or toes 0011111 · young grows in its own bag of water 0001111 · hair 0000011 · feathers 0000100 · three tiny ear bones 0000011 · milk 0000011 · wings 0000110 · warm body 0000111 · two holes in the skull behind the eye 0001100 · hard scales on the legs 0001100.
 **A wrong score** (**checked**, all 77 single slips): 50 of them add one change to the true tree, 21 add none, 6 take one away; in 30 the answer is no longer that one tree alone, though it is always among the best. So the counter shows most slips, **not all**; the lab says "look at the tray again", never "wrong". Use a slip that shows: *feathers on the bat* → 14.
-**Wrong idea.** "Bats go with birds"; "a tree is an opinion." **Honest surprise.** Score only the two things everyone notices, wings and a warm body, and the machine agrees with the wrong idea: bat beside pigeon, at 2 changes against 4. More features turn it round.
+**Wrong idea.** "Bats go with birds"; "a tree is an opinion." **Honest surprise.** Score only the two things everyone notices, wings and a warm body, and the machine agrees with the wrong idea: bat beside pigeon, at 2 changes against the 4 the right tree costs **on those two features alone** (the cheapest bat-beside-human tree on two features is 3, so never say "2 against 4" without naming which tree the 4 belongs to). More features turn it round.
 **One picture (this one).** The floor of 945 trees in low light, one of them glowing.
 **Predict.** "You have scored *wings and warm body* only. Which animal will sit beside the bat on the cheapest tree?" · *pigeon* · *human* · *shark* · *cannot be decided*. Rule: search all 945 at the current scores; if every best tree puts the same single animal beside the bat, that one; else "cannot be decided". (Wings and warmth: 15 trees tie, and all 15 say pigeon.) Why: names the features that paid for it.
 **Controls.** Features counted, 0–11 · Any score yes/no · Branch in hand (**gold ring**) · Try them all · Show collars of one feature. *Failure end:* no features → all 945 trees cost 0 and nothing can be said.
@@ -602,7 +604,7 @@ The tree that puts bat with pigeon costs **16**. Wings must arise twice (2 colla
 
 ## 8F-3 · What the model needs (for the scientist)
 1. **Limbs**: bone lengths and widths of one named skeleton each for human, a bat (choose one species with a full table), cat, bottlenose dolphin, pigeon: every finger bone counted. The teacher did **not** find these tables: Cooper 2007 (Anat. Rec. 290: 654) for dolphin finger-bone counts, Sears 2006 (PNAS 103: 6581) for bats. Human count 30 to confirm.
-2. **Wings**: pigeon and dragonfly spans, vein layout, a lift formula with a source; emu wing (one digit); dolphin hip bones, size and the muscles they hold.
+2. **Wings**: pigeon and dragonfly spans, vein layout, a lift formula with a source; the emu's wing (**no digit count: none is reachable**); dolphin hip bones, size and the one muscle pair published for them.
 3. **Drag**: the formula used was Hoerner's streamlined-body form, turbulent skin friction × (1 + 1.5 (d/l)^1.5 + 7 (d/l)³), with the teacher's rough shape factors (0.65 volume, 0.8 surface). Confirm the source and range; report the valley's width. Measured length ÷ width of a dolphin and a shark.
 4. **Beads**: UniProt P68871 human, P02070 cow, P18990 dolphin, P18984 minke, P19016 hippo, P02129 crocodile, P07409 dogfish, P11342 pigeon; align and reproduce 12 / 20 / 20 / 23 / 65 / 81 from the dolphin.
 5. **Embryos**: for zebrafish (Kimmel 1995), chick (Hamburger–Hamilton), mouse (Theiler) and human (Carnegie): day, length, pairs of back blocks, and first and last day of tail, throat folds, limb buds, eye colour. The four "best match" days here are the teacher's and unchecked. No lengths are given because none were confirmed.
