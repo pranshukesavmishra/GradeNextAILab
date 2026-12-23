@@ -340,10 +340,27 @@ describe("6F-4 The Mitigation Studio — the models", () => {
     expect(M.total(a, { co2: 1, cost: 1, dark: 1, land: 5 })).toBeLessThan(M.total(b, { co2: 1, cost: 1, dark: 1, land: 5 }));
   });
 
-  it("runs a test for every testable claim and for no value judgement; one testable claim is false", () => {
-    expect(M.CARDS.filter((c) => c.test).length).toBe(4);
+  it("runs a test for every testable claim and for no value judgement; two testable claims are false", () => {
+    expect(M.CARDS.filter((c) => c.test).length).toBe(5);
     M.CARDS.forEach((c) => expect(!!c.run).toBe(c.test));
-    expect(M.CARDS.filter((c) => c.run && /false/.test(c.run())).length).toBe(1);
+    expect(M.CARDS.filter((c) => c.run && /false/.test(c.run())).length).toBe(2);
+    const order = M.CARDS.map((c) => (c.test ? "t" : "v")).join("");
+    expect(order).not.toMatch(/^(tv)+$|^t+v+$|^v+t+$/); // the order of the cards gives nothing away
+  });
+
+  it("starts the century dry in 2025 behind a wall that already stands, and counts the beach by the sea", () => {
+    const t = M.town({ wall: 2.4, cut: false, years: 25 });
+    expect(t.rows[0].slr).toBeCloseTo(0, 6);
+    expect(t.rows[0].wall).toBeCloseTo(2.4, 6);
+    expect(M.readInd("sea", { start: 0, years: 30 }, 2025)).toBeCloseTo(0, 6);
+    expect(M.beachOf(0)).toBe(80);
+    expect(M.beachOf(0.3)).toBeCloseTo(50, 6);
+    expect(M.beachOf(2)).toBe(0);
+  });
+
+  it("never lets a plan that leaves the island dark win the table", () => {
+    expect(M.lit(M.island({ wind: 0, sun: 0, batt: 0, diesel: false }))).toBe(false);
+    ["diesel", "sunny", "windy", "mix", "pure"].forEach((k) => expect(typeof M.lit(M.island(M.PLANS[k]))).toBe("boolean"));
   });
 });
 
@@ -464,7 +481,7 @@ describe("6F-1, 6F-3, 6F-4 — every prediction answered from its settings, at b
 
   it("6F-4: the sea always answers last; it keeps its pace after a cut and speeds up without one; the street needs a mix", () => {
     [2026, 2070].forEach((start) => [5, 70].forEach((years) => expect(four("monitor", { start, years })).toBe("sea")));
-    [5, 25, 70].forEach((cyears) => expect(four("mitadapt", { cyears })).toBe("wall"));
+    [5, 25, 70].forEach((cyears) => expect(four("mitadapt", { cyears })).toBe("both"));
     expect(four("define")).toBe("mix");
     expect(four("define", { goal: 32 })).toBe("never");
     expect(four("define", { goal: 38, gshade: 0 })).toBe("one");
