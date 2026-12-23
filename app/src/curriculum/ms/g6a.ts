@@ -8,7 +8,7 @@ export const LABS_6A: MsLab[] = [
     setups: [
       { value: "unplug", label: "Unplug a part", teaches: ["A1.1", "A1.3"] },
       { value: "zoom", label: "Systems inside systems", teaches: ["A1.2", "A1.5"] },
-      { value: "shoal", label: "No fish in charge", teaches: ["A1.4"] },
+      { value: "shoal", label: "Who leads the school?", teaches: ["A1.4"] },
       { value: "boundary", label: "Draw the boundary", teaches: ["A2.1", "A2.5"] },
       { value: "sealed", label: "Open, closed, sealed", teaches: ["A2.2"] },
       { value: "trace", label: "Follow an atom and a joule", teaches: ["A2.3", "A2.4"] },
