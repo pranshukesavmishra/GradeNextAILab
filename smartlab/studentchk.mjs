@@ -58,7 +58,7 @@ for (const id of ids) {
     /* the problems, from wherever the student happens to be */
     const box = R.nodes.prob, ps = def.problems || []; let sums = 0;
     if (box && ps.length) {
-      const nav = k => [...box.querySelectorAll('.wt-nav button')][k].click(), commit = () => { box.querySelector('.prob-num').value = '1'; [...box.querySelectorAll('.prob-input button')].find(b => b.textContent === 'Commit').click(); const u = box.querySelectorAll('.prob-cell u')[1]; return u ? u.textContent.trim() : 'nothing at all'; };
+      const nav = k => { const go = [...box.querySelectorAll('button')].find(q => q.textContent === 'Go to the problems'); if (go) go.click(); [...box.querySelectorAll('.wt-nav button')][k].click(); }, commit = () => { box.querySelector('.prob-num').value = '1'; [...box.querySelectorAll('.prob-input button')].find(b => b.textContent === 'Commit').click(); const u = box.querySelectorAll('.prob-cell u')[1]; return u ? u.textContent.trim() : 'nothing at all'; };
       const push = () => { const rg = [...document.querySelectorAll('.ctl input[type=range]')][0]; if (rg) { rg.value = rg.max; rg.dispatchEvent(new Event('input', { bubbles: true })); } };
       for (let k = 0; k < ps.length; k++) {
         nav(1); if (ps.length > 1) nav(0); const at = R.probIndex, want = commit(); sums++;      // Next, then Back: problem `at`, on its own conditions
