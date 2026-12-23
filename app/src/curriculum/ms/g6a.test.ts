@@ -424,6 +424,38 @@ describe("6A-2 The Draining Tank — the audit", () => {
     for (const pop of [it2.min!, 20000, it2.max!]) for (const saving of [false, true]) { const S = open({ setup: "why", pop, saving }); until(S, () => S.tw.dry != null); expect(S.tw.dry).not.toBeNull(); expect(S.tw.dry!).toBeLessThan(12); }
   });
 
+  it("gives the test one verdict, once the level has settled, and never changes it", { timeout: 60000 }, () => {
+    for (const qv of [1, 1.9, 2.5, 3]) for (const fam of ["const", "prop", "sqrt"]) for (const dmm of [6, 8]) {
+      const S = open({ setup: "revise", validate: true, fam, qv, dmm }), seen = new Set<string>(); until(S, () => { seen.add(lab.readouts(S).find((q) => q.label === "What is left over")!.value); return false; }, 40);
+      expect([...seen][0]).toBe("…"); expect(seen.size, JSON.stringify([qv, fam, dmm, ...seen])).toBe(2);
+    }
+  });
+
+  it("can make every answer to the copy question the right one", () => {
+    const got = [[2, 6], [4, 6], [10, 10], [10, 6]].map(([model, dmm]) => { const S = open({ setup: "scale", model, dmm }); until(S, () => lab.predict.scale.done(S)); return lab.predict.scale.answer(S); }); expect(got).toEqual(["S", "R", "M", "N"]);
+  });
+
+  it("ends the evening when the taps run dry, before the sun is up", () => {
+    const S = open({ setup: "why" }) as Run & { tw: { t: number; dry: number | null } }; until(S, () => false, 60); expect(S.tw.t - S.tw.dry!).toBeLessThan(0.2); expect(lab.readouts(S).find((r) => r.label === "Town uses now")!.value).toBe("0");
+  });
+
+  it("tells which model is right only after all three keys were tried", () => {
+    const S = open({ setup: "revise", fam: "sqrt" }), P = lab.predict.revise; until(S, () => S.col.stall != null, 40); expect(P.done(S)).toBe(false); for (const f of ["const", "prop"]) { S.p.fam = f; lab.step(S, 0.05); } expect(P.done(S)).toBe(true); expect(P.answer(S)).toBe("sqrt");
+  });
+
+  it("has a number, never NaN, in every tab before the clock starts, and after a valve moves while paused", () => {
+    const full = lab as unknown as { equation: (S: Run) => string; plain: (S: Run) => string; presets: { params: Record<string, unknown> }[] }, bad = /NaN|undefined|Infinity/;
+    for (const p of [...["why", "diagram", "scale", "leaves", "revise"].map((setup) => ({ setup })), ...full.presets.map((q) => q.params)]) {
+      const S = open(p), all = () => lab.readouts(S).map((r) => r.label + r.value).join() + full.equation(S) + full.plain(S); expect(all(), JSON.stringify(p)).not.toMatch(bad);
+      if (S.col) { expect(S.col.q.dhdt).not.toBeNaN(); expect(S.col.q.over).toBe(0); }
+    }
+    const S = open({ setup: "diagram" }); expect(S.col.q.qin).toBeCloseTo(1 / 60000, 8); expect(S.col.q.dr.Q).toBeGreaterThan(0); expect(lab.readouts(S).find((r) => r.label === "Level changes")!.value).toBe("—");
+  });
+
+  it("ends the test with the level and the sensor in agreement", () => {
+    for (const qv of [1, 1.9, 2.5]) { const S = open({ setup: "revise", validate: true, fam: "sqrt", qv }); until(S, () => false, 40); const d = (S as unknown as { data: { h: number }[] }).data; expect(Math.abs(d[d.length - 1].h - S.col.h)).toBeLessThan(0.004); expect(Math.abs(S.col.h - M.steadyLevel(6, qv / 60000, M.ALL))).toBeLessThan(0.002); }
+  });
+
   it("empties the tower sooner for a bigger town, and never before the water is used", () => {
     const dry = (pop: number) => M.towerModel(Object.assign(M.BASE(), { pop })).dry; expect(dry(40000)!).toBeLessThan(dry(20000)!); expect(dry(5000)).toBeNull(); expect(dry(40000)!).toBeGreaterThan(1131 / (40000 * 0.15 / 24 * 1.8));
   });

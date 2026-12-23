@@ -14,6 +14,8 @@
 import { launch, preview, ready, printed } from './harness.mjs';
 const only = process.argv[2] && !process.argv[2].startsWith('-') ? process.argv[2] : null, sh = process.argv.indexOf('--shard'), [sk, sn] = sh > 0 ? process.argv[sh + 1].split('/').map(Number) : [0, 1], url = preview(), b = await launch(true); let walked = 0, pulled = 0, chose = 0, bad = 0, sums = 0, preds = 0;
 const page = await b.newPage({ viewport: { width: 1300, height: 900 } }), errs = []; page.on('pageerror', e => errs.push(e.message));
+/* every word the page paints is read: a student must never meet NaN or undefined, least of all as a tab opens */
+await page.addInitScript(() => { window.__ILL = new Set(); const P = CanvasRenderingContext2D.prototype; ['fillText', 'strokeText'].forEach(n => { const f = P[n]; P[n] = function (t) { if (/\bNaN\b|\bundefined\b|\bnull\b|\[object/.test(String(t))) window.__ILL.add(String(t).slice(0, 80)); return f.apply(this, arguments); }; }); });
 await page.goto(url); await page.waitForFunction(() => window.__R && window.__R.def); await ready(page, true);
 const ids = await page.evaluate(o => (window.__REG || []).filter(d => (!o || d.id === o) && ((d.controls || []).some(g => g.items.some(i => i.key === 'setup')) || (d.problems || []).length)).map(d => d.id), only).then(a => a.filter((x, i) => i % sn === sk));
 for (const id of ids) {
@@ -23,7 +25,8 @@ for (const id of ids) {
     const out = [], wait = ms => new Promise(q => setTimeout(q, ms)), R = window.__R, def = R.def, frame = () => new Promise(q => requestAnimationFrame(() => q())), items = [].concat(...def.controls.map(g => (g.items || []).map(i => ({ i, g })))), su = (items.find(x => x.i.key === 'setup') || { i: { options: [] } }).i;
     const tabs = () => [...document.querySelectorAll('.xtabs button')], bar = () => R.nodes.ask, text = () => (bar().textContent || '');
     if (def.predict && Object.keys(def.predict).length && String(def.params.setup) !== String(su.options[0].value)) out.push('OPENS    on "' + def.params.setup + '", not on its first tab "' + su.options[0].value + '"');
-    let asked = 0;
+    let asked = 0; const ill = window.__ILL, read = where => { const dom = [R.nodes.readouts, R.nodes.eq, bar()].filter(Boolean).map(n => n.textContent.match(/.{0,30}(\bNaN|\bundefined|\bnull\b|\[object).{0,20}/)).filter(Boolean).map(m => m[0]); [...ill, ...dom].forEach(t => out.push('WORDS    ' + where + ' shows "' + t + '"')); ill.clear(); }; ill.clear();
+    for (let k = 0; k < Math.max(1, tabs().length); k++) { if (tabs().length) { tabs()[(k + 1) % tabs().length].click(); await frame(); ill.clear(); tabs()[k].click(); } R.playing = false; await wait(90); await frame(); read((tabs().length ? 'tab ' + (k + 1) : 'the lab') + ', before its first step,'); }
     if (tabs().length) for (let k = 0; k < su.options.length; k++) {
       tabs()[k].click(); await frame();
       const S = R.S, P = S.p.setup, want = items.filter(x => x.i.key !== 'setup' && !(x.g.when && !x.g.when(S)) && !(x.i.when && !x.i.when(S))).map(x => x.i.key).sort().join(), got = [...document.querySelectorAll('.ctl')].map(c => c.dataset.key).filter(q => q && q !== 'setup').sort().join();
@@ -69,6 +72,7 @@ for (const id of ids) {
         if (was.length) out.push('OFF      ' + (tabs().length ? 'tab ' + (k + 1) : 'the lab') + ' opens with a ring outside the stage: ' + was.join(', '));
         for (const name of list().map(q => q.name)) { await home(); const it = list().find(q => q.name === name); if (!it) continue; it.b.click(); chose++; R.playing = false; await wait(90); for (let n = 0; n < 3; n++) await frame();
           const w = wantNow(), g = gotNow(), off = (await still()).filter(h => !was.includes(h)); if (w !== g) out.push('DECK     ' + (tabs().length ? 'tab ' + (k + 1) + ', ' : '') + '"' + name + '" leaves the controls [' + g + '], should be [' + w + ']');
+          read((tabs().length ? 'tab ' + (k + 1) + ', ' : '') + '"' + name + '"');
           if (off.length) out.push('OFF      ' + (tabs().length ? 'tab ' + (k + 1) + ', ' : '') + '"' + name + '" puts a ring outside the stage: ' + off.join(', ')); }
       } }
     /* every ring on the stage, taken hold of before a run, after one, and while paused: nothing may break in the student's hand */
@@ -95,6 +99,7 @@ for (const id of ids) {
         if (!(k % 3)) await frame();
       }
     }
+    read('a problem or a pulled ring');
     /* the guided steps: one that asks first waits, and runs when the student reveals the answer or presses Play */
     const wt = R.nodes.wt, W = def.walkthrough || []; let steps = 0;
     if (wt && W.length && def.step) for (let k = 0; k < W.length; k++) {
