@@ -1066,7 +1066,7 @@ window.InsightLab = (function () {
       body.appendChild(el('div', 'wt-ask', (st.live ? '<b>Try it, then answer</b>' : '<b>Predict first</b>') + st.ask));
       if (R.wtShown) body.appendChild(el('div', 'wt-reveal', st.reveal));
       else {
-        if (R.wtHeld) body.appendChild(el('p', 'wt-held', 'The lab is waiting for your answer. It runs when you reveal ours, or when you press Play.'));
+        if (R.wtHeld) body.appendChild(el('p', 'wt-held', 'The lab is waiting for your answer. ' + (st.wait || def.stepWait || 'It runs when you reveal ours, or when you press Play.')));
         // the first step is open before it is begun: if its settings are not on the stage, it says so
         if (!R.wtBegun && R.S && Object.keys(st.params || {}).some(k => R.S.p[k] !== st.params[k])) body.appendChild(miniBtn('Start at this step', () => goStep(i), 'wide primary'));
         // an answer revealed before the step was begun takes the stage over first, unless the student has already been trying it out
