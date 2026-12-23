@@ -1,0 +1,171 @@
+import { describe, expect, it } from "vitest";
+import { engine } from "./engine";
+
+type P = Record<string, unknown>;
+type Bag = Record<string, number>;
+
+describe("7C-2 Respiration and Food Molecules — the models", () => {
+  type Side = Bag & { done: boolean };
+  type Bear = Bag & { left: number | null; why: string | null; done: boolean };
+  type Cell = Bag & { short: string };
+  type Jar = Bag & { thing: string; arrows: Bag };
+  type Link = { id: number; a: number; b: number; kind: string; cost: number; of: string; whole: boolean };
+  type Pull = { el: string[]; links: Link[]; joins: { gives: number; into: string }[]; spare: number; parted: number; joined: number; spent: number; gained: number; weight: number; store: number; made: Bag; will: Bag; left: Bag };
+  type Fly = Bag & { down: boolean; home: boolean };
+  const M = engine.InsightLab.models["g7c-respiration"] as unknown as {
+    DEFAULTS: Record<string, P>; RANGES: Record<string, Record<string, unknown[]>>; FOODS: Record<string, { f: Bag }>; PER: Record<string, { flame: Bag; body: Bag }>;
+    bearStart: (p: P) => Bear; bearStep: (S: Bear, p: P, d: number) => Bear; bearRun: (p: P) => Bear; bearAnswer: (p: P) => string; bearTemp: (p: P, d: number) => number;
+    muscleStart: (p: P) => { t: number; A: Cell; B: Cell }; muscleStep: (S: { A: Cell; B: Cell }, p: P, s: number) => unknown; muscleRun: (p: P, s?: number) => { A: Cell; B: Cell }; muscleRatio: (p: P) => number; muscleAnswer: (p: P) => string; MUS: Bag;
+    jarsStart: (p: P) => { 1: Jar; 2: Jar }; jarsStep: (S: unknown, p: P, h: number) => unknown; jarsRun: (p: P, h?: number) => { 1: Jar; 2: Jar }; jarsAnswer: (p: P, k?: number) => string;
+    COST: Bag; moleculeOf: (k: string) => { el: string[]; links: { kind: string }[] }; countOf: (el: string[]) => Bag; o2Need: (k: string) => number;
+    pullStart: (p: P) => Pull; pullStep: (S: Pull, p: P, n: number) => Pull; pullRun: (p: P) => Pull; pullBreak: (S: Pull, id: number) => number; pullAtom: (S: Pull, a: number) => number; pullRest: (S: Pull) => Pull; pullJoin: (S: Pull) => number; pullCount: (S: Pull) => { before: Bag; after: Bag; loose: Bag; inProducts: number }; pullNet: (p: P) => number; pullAnswer: (p: P) => string;
+    burnStart: (p: P) => { flame: Side; body: Side; speed: Bag }; burnStep: (S: unknown, p: P, s: number) => unknown; burnRun: (p: P) => { flame: Side; body: Side }; burnAnswer: (p: P) => string;
+    lensOf: (p: P) => { co2: number; water: number; left: Bag; need: number | null; spare: number; whole: boolean; fits: boolean }; flightRange: (p: P) => number; flightStart: (p: P) => Fly; flightStep: (S: Fly, p: P, h: number) => Fly; flightRun: (p: P) => Fly; flightAsk: (p: P) => { kind: string; choices: (number | string)[]; answer: number | string }; flightAnswer: (p: P) => string; FLY: Bag;
+  };
+  const D = M.DEFAULTS, bear = D.bear, mus = D.muscle, jars = D.jars, burn = D.burn, fly = D.flight;
+
+  /* ---------- the foods ---------- */
+  it("closes mass for every food, in a flame and in the body, and gives the sheet's grams and kilojoules", () => {
+    for (const k of Object.keys(M.PER)) for (const w of ["flame", "body"] as const) { const g = M.PER[k][w]; expect(Math.abs(1 + g.o2 - g.co2 - g.water - g.n2 - g.urea)).toBeLessThan(1e-9); expect(g.kJ + g.urine).toBeCloseTo(g.full, 9); for (const v of Object.values(g)) expect(v).toBeGreaterThanOrEqual(0); }
+    const near = (k: string, o2: number, co2: number, water: number, kJ: number) => { const g = M.PER[k].flame; expect(g.o2).toBeCloseTo(o2, 2); expect(g.co2).toBeCloseTo(co2, 2); expect(g.water).toBeCloseTo(water, 2); expect(g.kJ).toBeCloseTo(kJ, 1); };
+    near("glucose", 1.07, 1.47, 0.6, 15.6); near("fat", 2.9, 2.81, 1.09, 39.5); near("palmitic", 2.87, 2.75, 1.12, 38.9); expect(M.PER.sucrose.flame.kJ).toBeCloseTo(16.5, 1);
+    expect(M.PER.egg.flame.kJ).toBeCloseTo(23.9, 1); expect(M.PER.egg.body.kJ).toBeGreaterThan(17); expect(M.PER.egg.body.kJ).toBeLessThan(19.5);        // Handbook 74: 5.71 kcal/g, less 7.9 kcal per g of nitrogen
+    const e = M.FOODS.egg.f; expect(e.N * 14.007).toBeCloseTo(15.8, 1); expect(e.C * 12.011).toBeCloseTo(53, 0);
+  });
+
+  /* ---------- 1 · the bear ---------- */
+  it("uses 12 kg of fat in five months of winter sleep at a quarter of 0.276 mL of oxygen per gram an hour (Tøien 2011), and warms like a 37 W lamp", () => {
+    const S = M.bearRun(bear); expect(S.fat).toBeCloseTo(12.2, 1); expect(S.o2).toBeCloseTo(35.5, 1); expect(S.co2).toBeCloseTo(34.4, 1); expect(S.water).toBeCloseTo(13.3, 1); expect(S.watts).toBeCloseTo(37.3, 1);
+    expect(S.o2 * 1e6 / 31.998 * 22.414 / (100000 * 150 * 24)).toBeCloseTo(0.069, 4);
+    expect(S.water).toBeGreaterThan(S.fat); expect(S.scale).toBeCloseTo(100 - S.fat, 9);
+    let lo = 99, hi = 0; for (let d = 3; d < 150; d += 0.5) { const T = M.bearTemp(bear, d); lo = Math.min(lo, T); hi = Math.max(hi, T); } expect(lo).toBeGreaterThanOrEqual(30); expect(hi).toBeLessThanOrEqual(36); expect(hi - lo).toBeGreaterThan(5);
+    const w = M.bearRun({ ...bear, body: "awake", fat: 40, months: 3 }), s = M.bearRun({ ...bear, fat: 40, months: 3 }); expect(w.fat / w.t / (s.fat / s.t)).toBeCloseTo(4, 6);
+  });
+
+  it("keeps every kilogram and joule of the bear at both ends of every control, and lets it walk out when fat or air runs short", () => {
+    for (const fat of [0, 3, 25, 40]) for (const hole of [0, 2, 10, 100]) for (const body of ["sleep", "awake"]) for (const months of [3, 7]) {
+      const p = { fat, hole, body, months }, S = M.bearRun(p);
+      expect(Math.abs(S.fat + S.o2 - S.co2 - S.water)).toBeLessThan(1e-9 * Math.max(1, S.co2)); expect(S.fat + S.fatLeft).toBeCloseTo(fat, 9); expect(S.kJ).toBeCloseTo(S.fat * 39500, 3); expect(S.scale).toBeGreaterThanOrEqual(75 - 1e-9);
+      expect(S.done).toBe(true); expect(S.denCO2).toBeLessThan(8); expect(S.denO2).toBeGreaterThan(11);
+      if (S.why === "fat") expect(S.fatLeft).toBeLessThan(1e-6); if (S.left == null) expect(S.t).toBeCloseTo(months * 30, 6);
+      const t = S.t; M.bearStep(S, p, 5); expect(S.t).toBe(t);
+    }
+    const shut = M.bearRun({ ...bear, hole: 0 }); expect(shut.why).toBe("air"); expect(shut.left!).toBeGreaterThan(0.5); expect(shut.left!).toBeLessThan(2);
+    const S = M.bearStart(bear); expect([S.fat, S.o2, S.co2, S.water, S.kJ]).toEqual([0, 0, 0, 0, 0]); for (let i = 0; i < 400; i++) M.bearStep(S, bear, 0.375); expect(S.fat).toBeCloseTo(M.bearRun(bear).fat, 6);
+  });
+
+  it("answers where the fat went", () => {
+    expect(M.bearAnswer(bear)).toBe("gases"); expect(M.bearAnswer({ ...bear, fat: 40, body: "awake", months: 7 })).toBe("gases");
+    for (const o of [{ fat: 0 }, { hole: 0 }, { hole: 0, body: "awake" }] as P[]) expect(M.bearAnswer({ ...bear, ...o })).toBe("nowhere");
+  });
+
+  /* ---------- 2 · the muscle ---------- */
+  it("lets a hummingbird cell hover inside Suarez's 7–10 mL of oxygen per cm³ of mitochondria, and a 5 % cell not", () => {
+    const S = M.muscleRun({ ...mus, mito: 35 }); expect(S.A.wing).toBeCloseTo(1, 3); expect(S.A.o2 / 0.35).toBeGreaterThan(7); expect(S.A.o2 / 0.35).toBeLessThan(10); expect(S.A.ropes).toBeCloseTo(50, 9);
+    expect(S.B.o2).toBeCloseTo(S.A.o2, 9); expect(M.muscleRun({ ...mus, mito: 5 }).B.wing).toBeLessThan(0.25);
+    for (const o of [{ mito: 0 }, { mito: 35, o2: 0 }, { mito: 35, sugar: 0 }] as P[]) { const B = M.muscleRun({ ...mus, ...o }).B; expect(B.wing).toBeLessThan(0.03); expect(B.o2).toBeLessThan(0.02); }
+  });
+
+  it("loses pull when mitochondria crowd out the ropes, and never gives more than 100 % of a cell", () => {
+    const w = (mito: number, wing = 120) => M.muscleRun({ ...mus, mito, wing }).B.wing; expect(w(37)).toBeGreaterThan(w(25)); expect(w(37)).toBeGreaterThan(w(50)); expect(w(50)).toBeLessThan(0.9);
+    for (const mito of [0, 20, 50]) for (const wing of [0, 60, 120]) for (const o2 of [0, 50, 100]) for (const sugar of [0, 100]) { const B = M.muscleRun({ mito, wing, o2, sugar }).B; expect(B.mito + B.ropes).toBeCloseTo(85, 9); expect(B.wing).toBeLessThanOrEqual(wing / 100 + 1e-9); for (const v of [B.o2, B.wing, B.beat, B.o2Used, B.sugarUsed]) expect(v).toBeGreaterThanOrEqual(0); expect(B.sugarUsed + B.o2Used / 22.414 * 31.998).toBeCloseTo(B.co2Made / 22.414 * 44.009 + B.waterMade, 6); if (!o2 || !sugar) expect(B.o2).toBeLessThan(0.01); }
+    const S = M.muscleStart(mus); expect([S.A.o2, S.B.o2, S.A.wing]).toEqual([0, 0, 0]);
+  });
+
+  it("answers the muscle question at none, equal, rest and part", () => {
+    expect(M.muscleAnswer(mus)).toBe("none"); expect(M.muscleAnswer({ ...mus, wing: 0 })).toBe("none"); expect(M.muscleAnswer({ ...mus, mito: 35 })).toBe("same"); expect(M.muscleAnswer({ ...mus, mito: 20, wing: 0 })).toBe("same"); expect(M.muscleAnswer({ ...mus, mito: 20 })).toBe("slower"); expect(M.muscleAnswer({ ...mus, mito: 50 })).toBe("slower"); expect(M.muscleAnswer({ ...mus, mito: 35, o2: 0 })).toBe("none"); expect(M.muscleAnswer({ ...mus, mito: 40, wing: 120 })).toBe("same");
+  });
+
+  /* ---------- 3 · the jars ---------- */
+  it("matches the mouse (Hudson & Scott 1979), the peas (Kollöffel 1967) and the flower (Seymour et al. 1983)", () => {
+    const j = (jar1: string, T = 21, lamp = 0) => M.jarsRun({ ...jars, jar1, T, lamp })[1];
+    expect(j("mouse").o2 / 30).toBeCloseTo(3.5, 1); expect(j("mouse", 32).o2 / 30).toBeCloseTo(1.47, 1); expect(j("mouse", 5).o2).toBeGreaterThan(j("mouse").o2);
+    expect(j("peas").o2 / 200).toBeGreaterThan(0.13); expect(j("peas").o2 / 200).toBeLessThan(0.23);
+    const f = j("flower", 8); expect(f.Tb - 8).toBeCloseTo(30, 0); expect(f.watts).toBeCloseTo(7, 0); expect(f.o2).toBeGreaterThan(1150); expect(f.o2).toBeLessThan(1330); for (const T of [5, 21, 35]) { expect(j("flower", T).Tb).toBeGreaterThanOrEqual(37); expect(j("flower", T).Tb).toBeLessThanOrEqual(44); }
+    expect(j("flower").skin).toBeGreaterThan(j("mouse").skin); expect(j("mouse").skin).toBeGreaterThan(j("peas").skin); expect(j("peas").skin).toBeGreaterThan(21.5); expect(j("boiled").skin).toBe(21); expect(j("boiled").o2).toBe(0);
+  });
+
+  it("turns every arrow of the plant round in the light, and changes nothing for the others", () => {
+    const S = M.jarsRun({ ...jars, jar1: "plant", jar2: "plant", lamp: 100 }); expect(S[2].arrows).toMatchObject({ co2: 1, water: 1, o2: -1, sugar: -1 }); expect(S[1].arrows).toMatchObject({ co2: -1, water: -1, o2: 1, sugar: 1 });
+    expect(S[1].uses).toBeCloseTo(S[2].uses, 9); expect(S[1].makes).toBeGreaterThan(5 * S[1].uses);                     // in the light it does both
+    for (const t of ["peas", "boiled", "mouse", "flower"]) { const a = M.jarsRun({ ...jars, jar1: t, lamp: 100 })[1], b = M.jarsRun({ ...jars, jar1: t, lamp: 0 })[1]; expect(a.co2mL).toBe(b.co2mL); }
+    for (const t of ["plant", "peas", "boiled", "mouse", "flower"]) for (const T of [5, 35]) for (const lamp of [0, 100]) { const j = M.jarsRun({ ...jars, jar1: t, jar2: t, T, lamp }); for (const q of [j[1], j[2]]) { expect(q.co2out).toBeGreaterThanOrEqual(-0.09); expect(q.o2out).toBeGreaterThan(18); expect(q.Tb).toBeLessThan(45); expect(Number.isFinite(q.kJ)).toBe(true); } if (!lamp) expect(j[1].co2mL).toBeCloseTo(j[2].co2mL, 9); }
+  });
+
+  it("answers the jar question from what is in jar 1 and its lamp", () => {
+    const a = (o: P) => M.jarsAnswer({ ...jars, ...o }); expect(a({})).toBe("more"); expect(a({ lamp: 100 })).toBe("less"); expect(a({ jar1: "boiled" })).toBe("same"); expect(a({ jar1: "boiled", lamp: 100 })).toBe("same"); expect(a({ T: 5 })).toBe("more"); expect(a({ T: 35 })).toBe("more"); expect(a({ T: 35, lamp: 100 })).toBe("less"); expect(a({ jar1: "mouse", lamp: 100 })).toBe("more"); expect(a({ jar1: "flower" })).toBe("more");
+    expect(M.jarsAnswer({ ...jars, jar2: "plant", lamp: 100 }, 2)).toBe("more");                                      // jar 2 has no lamp
+    let turned = 0; for (let lamp = 0; lamp <= 100; lamp++) if (a({ lamp }) === "same") turned++; expect(turned).toBeGreaterThan(0); expect(turned).toBeLessThan(8);
+  });
+
+  /* ---------- 4 · pull it apart ---------- */
+  it("costs 124 to part sugar and six O₂ and gives 152 on joining: 27.8 left over, against 28.03 measured", () => {
+    const m = M.moleculeOf("glucose"), n = (k: string) => m.links.filter((l) => l.kind === k).length; expect([n("C-C"), n("C-H"), n("C-O"), n("O-H")]).toEqual([5, 7, 7, 5]);
+    const S = M.pullRun({ o2: 6, join: true }); expect(S.spent).toBeCloseTo(124.35, 6); expect(S.gained).toBeCloseTo(152.16, 6); expect(S.weight).toBeCloseTo(27.81, 6); expect(Math.abs(S.weight / 28.03 - 1)).toBeLessThan(0.01); expect(M.pullCount(S).inProducts).toBe(36);
+    [-38.9, -27.8, -16.7, -5.5, 5.6, 16.7, 27.8].forEach((v, o2) => expect(Math.abs(M.pullNet({ o2, join: true }) - v)).toBeLessThan(0.06));
+    expect(M.pullNet({ o2: 8, join: true })).toBeCloseTo(27.81, 6); expect(M.pullRun({ o2: 8, join: true }).spare).toBe(2);
+    expect(M.pullNet({ fuel: "palmitic", o2: 23, join: true }) / 99.77).toBeCloseTo(0.957, 2); expect(M.pullNet({ fuel: "vinegar", o2: 2, join: true }) / 8.745).toBeCloseTo(1.06, 1);                        // average values: within 6 %
+  });
+
+  it("builds every molecule to its formula, whole and in one piece, and never loses an atom at any step, for every food and any O₂", () => {
+    for (const [fuel, key] of [["sugar", "glucose"], ["fat", "palmitic"], ["vinegar", "vinegar"], ["protein", "alanine"]]) {
+      const f = M.FOODS[key].f; expect(M.countOf(M.moleculeOf(key).el)).toEqual(f);
+      const val = { C: 4, N: 3, O: 2, H: 1 } as Bag, arms = M.moleculeOf(key).el.map(() => 0), w = M.moleculeOf(key).links as unknown as Link[]; w.forEach((l) => { const o = l.kind === "C=O" ? 2 : 1; arms[l.a] += o; arms[l.b] += o; }); M.moleculeOf(key).el.forEach((e, i) => expect(arms[i]).toBe(val[e]));
+      const seen = new Set([0]); for (let k = 0; k < 60; k++) w.forEach((l) => { if (seen.has(l.a) || seen.has(l.b)) { seen.add(l.a); seen.add(l.b); } }); expect(seen.size).toBe(arms.length);
+      for (const o2 of [0, 1, 2, 3, 5, 6, 8, 23, 30]) for (const join of [false, true]) {
+        const p = { fuel, o2, join }, S = M.pullStart(p); let steps = 0;
+        while (steps++ < 400) { const w0 = S.weight, a = S.parted + S.joined; M.pullStep(S, p, 1); const c = M.pullCount(S); expect(c.after).toEqual(c.before); expect(Math.min(...Object.values(c.loose))).toBeGreaterThanOrEqual(0); expect(S.weight + S.store).toBe(0); if (S.parted + S.joined === a) break; expect(S.joined ? S.weight > w0 : S.weight < w0).toBe(true); }     // parting always costs, joining always gives
+        expect(S.parted).toBe(S.links.length); if (join) { expect(S.made).toEqual(S.will); expect(S.weight).toBeCloseTo(S.joins.reduce((q, j) => q + j.gives, 0) - S.links.reduce((q, l) => q + l.cost, 0), 9); }
+      }
+    }
+  });
+
+  it("lets a student pull by hand in any order, and join only when all is apart", () => {
+    const S = M.pullStart({ o2: 6 }), last = S.links.length - 1; expect(S.weight).toBe(0); expect(M.pullBreak(S, last)).toBeCloseTo(4.98, 9); expect(M.pullBreak(S, last)).toBe(0); expect(M.pullAtom(S, 0)).toBeCloseTo(3.47 + 2 * 3.58 + 4.13, 9); expect(M.pullJoin(S)).toBe(0);
+    M.pullRest(S); expect(S.spent).toBeCloseTo(124.35, 9); let g = 0, j = 0; while ((j = M.pullJoin(S)) > 0) g += j; expect(g).toBeCloseTo(152.16, 9); expect(S.made).toEqual({ water: 6, co2: 6 });
+  });
+
+  it("answers the weight question", () => {
+    for (const o2 of [0, 3, 6, 8]) expect(M.pullAnswer({ o2, join: false })).toBe("lower");
+    expect(M.pullAnswer({ o2: 6, join: true })).toBe("higher"); expect(M.pullAnswer({ o2: 4, join: true })).toBe("higher"); expect(M.pullAnswer({ o2: 3, join: true })).toBe("lower"); expect(M.pullAnswer({ o2: 0, join: true })).toBe("lower");
+  });
+
+  /* ---------- 5 · flame or body ---------- */
+  it("gives the same kilojoules and grams from flame and body, and only moves energy from heat to lamp when pedalling", () => {
+    for (const food of ["sugar", "oil", "egg"]) for (const grams of [20, 100]) for (const bike of [0, 40, 100]) {
+      const S = M.burnRun({ food, grams, bike }), { flame: f, body: b } = S; expect(f.done && b.done).toBe(true);
+      expect(Math.abs((b.kJ + b.urine) / f.kJ - 1)).toBeLessThan(1e-9); expect(b.heat + b.lamp).toBeCloseTo(b.kJ, 6);
+      for (const s of [f, b]) expect(grams + s.o2).toBeCloseTo(s.co2 + s.water + s.n2 + s.urea, 6);
+      if (food !== "egg") for (const k of ["kJ", "co2", "water", "o2"]) expect(b[k]).toBeCloseTo(f[k], 6); else expect(f.kJ).toBeGreaterThan(1.2 * b.kJ);
+      expect(b.lamp > 0).toBe(bike > 0); expect(f.tank).toBeLessThan(60); expect(b.T).toBe(37);
+    }
+    const s = M.burnRun({ ...burn, bike: 100 }); expect(s.flame.kJ).toBeCloseTo(1648, 0); expect(s.body.lamp / s.body.kJ).toBeGreaterThan(0.17); expect(s.body.lamp / s.body.kJ).toBeLessThan(0.21); expect(s.body.t).toBeLessThan(M.burnRun(burn).body.t / 4); expect(s.flame.t).toBeLessThan(300);
+    const S = M.burnStart(burn); expect([S.flame.kJ, S.body.kJ, S.flame.tank, S.flame.T]).toEqual([0, 0, 20, 20]); for (let i = 0; i < 60; i++) M.burnStep(S, burn, 0.05); expect(S.flame.T).toBeGreaterThan(1000); expect(S.flame.share).toBeGreaterThan(S.body.share);
+  });
+
+  it("answers the flame question", () => {
+    for (const bike of [0, 100]) for (const grams of [20, 100]) { expect(M.burnAnswer({ food: "sugar", grams, bike })).toBe("same"); expect(M.burnAnswer({ food: "oil", grams, bike })).toBe("same"); expect(M.burnAnswer({ food: "egg", grams, bike })).toBe("flame"); }
+  });
+
+  /* ---------- 6 · the long flight ---------- */
+  it("takes the godwit 13,560 km in 11 days and an hour on 250 g of fat; sugar gives out after two fifths of the way", () => {
+    const S = M.flightRun(fly); expect(S.home).toBe(true); expect(S.km).toBeCloseTo(13560, 3); expect(S.t).toBeCloseTo(265, 3); expect(S.used).toBeCloseTo(250, 3); expect(S.water / S.used).toBeCloseTo(1.12, 2);
+    const s = M.flightRun({ ...fly, fuel: "sugar" }); expect(s.down).toBe(true); expect(S.km / s.km).toBeCloseTo(2.5, 1); expect(M.flightRun({ ...fly, grams: 249 }).down).toBe(true); expect(M.flightRun({ ...fly, grams: 300 }).fuel).toBeCloseTo(50, 3); expect(M.flightRun({ ...fly, grams: 0 }).km).toBe(0);
+    for (const fuel of ["sugar", "fat", "vinegar", "protein"]) for (const grams of [0, 1, 300]) { const q = M.flightStart({ fuel, grams }); for (let k = 0; k < 600; k++) M.flightStep(q, { fuel, grams }, 0.53); expect(q.fuel + q.used).toBeCloseTo(grams, 9); expect(q.used + q.o2).toBeCloseTo(q.co2 + q.water + q.urea, 9); expect(q.home || q.down).toBe(true); expect(q.fuel).toBeGreaterThanOrEqual(0); }
+  });
+
+  it("works out any food under the lens: 16 CO₂, 16 water and 23 O₂ for the fat piece, and nitrogen left over from the protein piece", () => {
+    const at = (fuel: string, o2: number) => M.lensOf({ ...fly, fuel, o2 });
+    for (const [fuel, n, c, w] of [["sugar", 6, 6, 6], ["fat", 23, 16, 16], ["vinegar", 2, 2, 2]] as [string, number, number, number][]) { const L = at(fuel, n); expect(L).toMatchObject({ co2: c, water: w, need: n, fits: true }); expect(at(fuel, n - 1).fits).toBe(false); expect(at(fuel, n - 1).left.C).toBeGreaterThan(0); expect(at(fuel, n + 1)).toMatchObject({ fits: false, whole: true, spare: 1 }); }
+    for (let o2 = 0; o2 <= 30; o2++) { expect(at("protein", o2).fits).toBe(false); expect(at("protein", o2).left.N).toBe(1); }
+    expect(M.flightAsk(fly)).toMatchObject({ choices: [6, 16, 32], answer: 16 }); expect(M.flightAnswer(fly)).toBe("16"); expect(M.flightAnswer({ ...fly, fuel: "protein" })).toBe("no");
+    for (const fuel of ["sugar", "fat", "vinegar"]) { const q = M.flightAsk({ ...fly, fuel }); expect(new Set(q.choices).size).toBe(3); expect(q.choices).toContain(q.answer); }
+  });
+
+  it("names every control's range, and is light enough for 20 steps a second", () => {
+    for (const k of Object.keys(M.DEFAULTS)) for (const c of Object.keys(M.DEFAULTS[k])) { const r = M.RANGES[k][c], v = M.DEFAULTS[k][c]; if (typeof v === "number") { expect(v).toBeGreaterThanOrEqual(r[0] as number); expect(v).toBeLessThanOrEqual(r[1] as number); } else expect(r).toContain(v); }
+    const each = (f: () => void) => { for (let i = 0; i < 20; i++) f(); const t = Date.now(); for (let i = 0; i < 300; i++) f(); return (Date.now() - t) / 300; };
+    const a = M.bearStart(bear), b = M.muscleStart(mus), c = M.jarsStart(jars), d = M.burnStart(burn), e = M.flightStart(fly);
+    for (const f of [() => M.bearStep(a, bear, 0.375), () => M.muscleStep(b, mus, 0.05), () => M.jarsStep(c, jars, 0.003), () => M.burnStep(d, burn, 0.05), () => M.flightStep(e, fly, 0.5), () => M.pullStep(M.pullStart({ fuel: "fat", o2: 30 }), { join: true }, 10), () => { M.bearAnswer(bear); M.muscleAnswer(mus); M.jarsAnswer(jars); M.pullAnswer(D.pull); M.burnAnswer(burn); M.flightAnswer(fly); }]) expect(each(f)).toBeLessThan(2);
+  });
+});

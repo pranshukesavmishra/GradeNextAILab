@@ -1,0 +1,293 @@
+/* GRADE 7 · UNIT C · lab 7C-3 — the model, audited; not loaded by the page until its stages are drawn */
+  /* ============================================================
+     CHANCE — every random number comes from a seeded stream kept in the state (S.r), or in one stream per atom, so a run can be played again exactly
+     ============================================================ */
+  function rand(S) { S.r = (S.r + 0x6D2B79F5) | 0; let t = Math.imul(S.r ^ (S.r >>> 15), 1 | S.r); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }
+  const rngOf = (seed, i) => ({ r: (seedOf(seed) + Math.imul(i + 1, 0x632BE5AB)) | 0 });                  // every atom has a stream of its own: a run is the same however time is cut into steps
+  const seedOf = n => Math.imul((n == null ? 1 : n) + 11, 0x9E3779B1) | 0;
+  const waitFor = (S, rate) => rate > 0 ? -Math.log(1 - rand(S)) / rate : Infinity;           // the time until something that happens at this rate
+  function keep(store, key, make) { if (store.m[key] === undefined) { if (store.n > 300) { store.m = {}; store.n = 0; } store.m[key] = make(); store.n++; } return store.m[key]; }
+  const mem = () => ({ m: {}, n: 0 }), idOf = (...a) => a.join('|');
+  function wholes(list, total) {                               // whole atoms that add up to the total: the largest remainders are rounded up
+    const f = list.map(v => Math.floor(v + 1e-9)); let left = total - f.reduce((s, v) => s + v, 0);
+    const order = list.map((v, i) => i).sort((a, b) => (list[b] - f[b]) - (list[a] - f[a]) || a - b); for (let k = 0; left > 0 && k < order.length; k++, left--) f[order[k]]++;
+    return f;
+  }
+
+  /* ============================================================
+     1 · THE GLOWING LEAF — 100 tagged atoms as CO2 in a bag round one leaf; hours of light; then the film
+     How much a full-grown leaf sends away in 24 h, measured with carbon-14: pea 40-45 %, broad bean 47-64 %, maize 80-90 %; Arabidopsis at the
+     end of the night about 30 % each in the fed leaf, the other leaves and the roots (Sci. Rep. 2018, 8:27610). Set here near broad bean.
+     A leaf turns from receiving to sending between 30 and 60 % of its full length, the tip first (review in Plant Methods 2013, 9:45).
+     Sugar moves down a vein at 0.56 m/h on average in broad-leaved trees (Liesche et al. 2015, Tree Physiology).
+     ESTIMATES: all the single rates below, the plant's sizes, the film's response.
+     ============================================================ */
+  const GLOW = { leaves: [1, 1, 1, 1, 1, 0.5, 0.25, 0.1], fed: { full: 3, half: 5, newest: 7 }, nseg: 10, rseg: 6, full: 60, speed: 0.56, up: 2.5, half: 150, lamp: 500,
+    send: 0.135, starch: 0.10, back: 0.06, build: 0.045, burn: 0.012, sinkBurn: 0.24, sinkSlow: 0.004, path: { root: 0.30, shoot: 0.15 }, show: 3 };
+  /* leaves: length of each leaf as a share of full size, oldest first. rates an hour: up into the leaf in strong light; from the leaf's sugar: send (into the veins),
+     starch, build (into the leaf itself), burn (breathed out); back: starch turned to sugar. sinkBurn: share breathed out at once by a growing part as it builds; full: cm² */
+  const segArea = (len, x) => len * len * GLOW.full * Math.PI / 2 * Math.sin(Math.PI * (x + 0.5) / GLOW.nseg) / GLOW.nseg;            // cm² of slice x of a leaf (0 base, 9 tip)
+  const sendsAt = (len, x) => clamp((len - 0.45) / 0.3 + 0.5 + ((x + 0.5) / GLOW.nseg - 0.5) * (len > 0.3 && len < 0.6 ? 0.9 : 0), 0, 1);      // 0 a slice that only receives, 1 one that only sends
+  function glowStart(p) {
+    const zero = n => { const a = []; for (let i = 0; i < n; i++) a.push(0); return a; }, fed = p.leaf === 'root' ? -1 : GLOW.fed[p.leaf];
+    const S = { t: 0, fed, bag: 100, sugar: zero(GLOW.nseg), starch: zero(GLOW.nseg), leaf: GLOW.leaves.map(() => zero(GLOW.nseg)), root: zero(GLOW.rseg), down: 0, upward: 0, breath: 0, breathFed: 0, breathRoot: 0, breathNew: 0, done: false };
+    /* how the growing slices share what arrives: by how much each still receives and how big it is; the more of a leaf's length still to come, the hungrier it is */
+    S.pull = GLOW.leaves.map((len, i) => zero(GLOW.nseg).map((v, x) => i === fed ? 0 : (1 - sendsAt(len, x)) * segArea(len, x) * (1.2 - len))); let sum = 0; S.pull.forEach(a => a.forEach(v => { sum += v; })); S.pull = S.pull.map(a => a.map(v => v / sum));
+    S.toRoot = fed < 0 ? 0 : fed <= 3 ? 0.62 : 0.45;             // a low leaf feeds the roots most, a high one the tip of the shoot
+    return S;
+  }
+  function glowStep(S, p, dtHours) {                            // to p.hours, then it holds
+    let left = Math.min(dtHours, Math.max(0, p.hours - S.t)); const I = GLOW.lamp * clamp(p.lamp, 0, 100) / 100, f = S.fed, len = f < 0 ? 0 : GLOW.leaves[f];
+    while (left > 1e-9) {
+      const h = Math.min(left, 0.05);
+      if (f >= 0) {
+        const into = S.bag * (1 - Math.exp(-GLOW.up * I / (I + GLOW.half) * (1 + GLOW.half / GLOW.lamp) * h)); S.bag -= into; let all = 0; for (let x = 0; x < GLOW.nseg; x++) all += segArea(len, x);
+        for (let x = 0; x < GLOW.nseg; x++) {
+          const g = sendsAt(len, x), s0 = S.sugar[x] + into * segArea(len, x) / all, out = GLOW.send * g, build = GLOW.build + 0.16 * (1 - g), burn = GLOW.burn + 0.05 * (1 - g), k = out + GLOW.starch + build + burn, gone = s0 * (1 - Math.exp(-k * h)), b = S.starch[x] * (1 - Math.exp(-GLOW.back * h));
+          S.sugar[x] = s0 - gone + b; S.starch[x] += gone * GLOW.starch / k - b; S.leaf[f][x] += gone * build / k; S.breath += gone * burn / k; S.breathFed += gone * burn / k;
+          S.down += gone * out / k * S.toRoot; S.upward += gone * out / k * (1 - S.toRoot);
+        }
+        const d = S.down * (1 - Math.exp(-h * GLOW.speed / GLOW.path.root)), u = S.upward * (1 - Math.exp(-h * GLOW.speed / GLOW.path.shoot)); S.down -= d; S.upward -= u;       // on the road, at the speed of the sap
+        let lost = d * GLOW.sinkBurn; for (let x = 0; x < GLOW.rseg; x++) { const s = S.root[x] * GLOW.sinkSlow * h; lost += s; S.root[x] += d * (1 - GLOW.sinkBurn) * (x + 1) * (x + 1) / 91 - s; } S.breathRoot += lost; S.breath += lost;        // most goes to the growing tips
+        let l2 = u * GLOW.sinkBurn; S.pull.forEach((a, i) => { if (i !== f) for (let x = 0; x < GLOW.nseg; x++) { const s = S.leaf[i][x] * GLOW.sinkSlow * h; l2 += s; S.leaf[i][x] += u * (1 - GLOW.sinkBurn) * a[x] - s; } }); S.breathNew += l2; S.breath += l2;
+      }
+      S.t += h; left -= h;
+    }
+    S.done = S.t >= p.hours - 1e-9; return S;
+  }
+  const glowRun = p => glowStep(glowStart(p), p, p.hours);
+  const sumOf = a => a.reduce((s, v) => s + v, 0);
+  function glowTally(S) {                                       // of 100 atoms; road: in the veins and stem; others: full-grown leaves that were not fed
+    const fed = S.fed < 0 ? 0 : sumOf(S.leaf[S.fed]) + sumOf(S.sugar) + sumOf(S.starch), roots = sumOf(S.root); let young = 0, others = 0; S.leaf.forEach((a, i) => { if (i !== S.fed) { if (GLOW.leaves[i] < 0.6) young += sumOf(a); else others += sumOf(a); } });
+    const v = { bag: S.bag, fed, roots, young, others, road: S.down + S.upward, breath: S.breath }, k = Object.keys(v), w = wholes(k.map(n => v[n]), 100), whole = {}; k.forEach((n, i) => { whole[n] = w[i]; });
+    return { exact: v, whole };
+  }
+  /* The film. For every organ: act, tagged atoms in each slice (leaves base to tip, roots top to tip, stem upper and lower part); dens, atoms per cm²; dark,
+     how far the film has turned, 0 to 1 (paint this: film darkens with the logarithm of what falls on it); exposure 1 is the usual plate, 2 lies twice as long; total. Slices of a full-grown leaf that was not fed stay at 0. */
+  function glowFilm(S, exposure) {
+    const e = exposure == null ? 1 : exposure, organs = [], put = (id, kind, i, act, area) => { const dens = act.map((v, x) => v / area[x]); organs.push({ id, kind, i, act, dens, dark: dens.map(d => d > 0 ? clamp((Math.log10(d * e) + 1.7) / 2.4, 0, 1) : 0), total: sumOf(act) }); };
+    GLOW.leaves.forEach((len, i) => { const act = S.leaf[i].slice(); if (i === S.fed) for (let x = 0; x < GLOW.nseg; x++) act[x] += S.sugar[x] + S.starch[x]; put('leaf' + (i + 1), i === S.fed ? 'fed' : len < 0.6 ? 'young' : 'grown', i, act, act.map((v, x) => segArea(len, x))); });
+    put('roots', 'roots', 0, S.root.slice(), S.root.map((v, x) => 14 - 1.6 * x)); put('stem', 'stem', 0, [S.upward, S.down], [6, 10]);
+    return organs;
+  }
+  const glowClicks = (S, organ, slice) => { const o = glowFilm(S).find(q => q.id === organ); return 20 + (o ? 4000 * (slice == null ? o.total / o.act.length / (o.total ? o.act[0] / o.dens[0] || 1 : 1) : o.dens[slice]) : 0); };             // counts a minute under the wand; 20 come from the room itself
+  const glowEnds = mem(), glowEnd = p => keep(glowEnds, idOf(p.leaf, p.lamp, p.hours), () => glowTally(glowRun(p)).exact);
+  const glowShows = p => { const v = glowEnd(p); return { fed: v.fed >= GLOW.show, roots: v.roots >= GLOW.show, young: v.young >= GLOW.show, others: v.others >= GLOW.show }; };
+  function glowAnswer(p) { const s = glowShows(p); return s.others && s.roots && s.young ? 'every' : s.roots || s.young ? 'three' : s.fed ? 'fed' : 'nothing'; }           // 'three': the fed leaf, the roots and the newest leaves
+  /* one atom's day, by the same rates: [{ t hours, place }]. places: air, sugar, starch, wall (of a leaf cell), vein, rootTip, newLeaf, breath. A given seed always gives the same life */
+  function glowAtom(p, seed) {
+    const S = { r: seedOf(seed) }, L = [{ t: 0, place: 'air' }], I = GLOW.lamp * clamp(p.lamp, 0, 100) / 100; if (p.leaf === 'root' || I <= 0) return L;
+    const len = GLOW.leaves[GLOW.fed[p.leaf]], g = sendsAt(len, Math.floor(rand(S) * GLOW.nseg)); let t = waitFor(S, GLOW.up * I / (I + GLOW.half) * (1 + GLOW.half / GLOW.lamp)), at = 'sugar';
+    while (t < p.hours && L.length < 40) {
+      L.push({ t, place: at });
+      if (at === 'sugar') { const r = [GLOW.send * g, GLOW.starch, GLOW.build + 0.16 * (1 - g), GLOW.burn + 0.05 * (1 - g)], k = sumOf(r); t += waitFor(S, k); let u = rand(S) * k, i = 0; while (i < 3 && u >= r[i]) u -= r[i++]; at = ['vein', 'starch', 'wall', 'breath'][i]; }
+      else if (at === 'starch') { t += waitFor(S, GLOW.back); at = 'sugar'; }
+      else if (at === 'vein') { const root = rand(S) < (GLOW.fed[p.leaf] <= 3 ? 0.62 : 0.45); t += (root ? GLOW.path.root : GLOW.path.shoot) / GLOW.speed; at = rand(S) < GLOW.sinkBurn ? 'breath' : root ? 'rootTip' : 'newLeaf'; }
+      else break;
+    }
+    return L;
+  }
+  function glowHero(p, place) { for (let s = 1; s < 400; s++) { const L = glowAtom(p, s); if (L[L.length - 1].place === place && !L.some(q => q.place === 'starch')) return { seed: s, path: L }; } return null; }          // the first atom whose day ends in that place
+
+  /* ============================================================
+     2 · THE CATERPILLAR — tobacco hornworm, 100 tagged atoms in a leaf
+     Leaf-eating tent caterpillars: 50.2 % of the energy eaten left in droppings, 34.5 % breathed out, 15.3 % into growth (Environ. Entomol. 1986, 15:795). Hornworms on rich
+     artificial food digest about 60 % and turn up to 43 % (dry mass) into body: far better than on leaves (Reynolds et al. 1985, J. Insect Physiol.). Warmth changes the speed, not the share
+     (temperature study of the same animal). ESTIMATES: a tender leaf half digested, a tough one 0.36; 0.36 of what is digested kept (tent caterpillars 0.31); times.
+     ============================================================ */
+  const CAT = { eat: 8, gut: 7, blood: 3.2, digest: { tender: 0.5, tough: 0.36 }, keep: 0.36, slow: { grub: 0.012, pupa: 0.015, moth: 0.05 }, wander: 5, pupa: 8, moth: 23 };       // rates a day at 25 °C; days at 25 °C
+  const catSpeed = T => T <= 30 ? Math.pow(2.3, (T - 25) / 10) : Math.pow(2.3, 0.5) * (1 - 0.06 * (T - 30));        // life runs faster in the warm, up to about 30 °C
+  const catStage = (p, day) => { const u = day * catSpeed(p.T); return u < CAT.wander ? 'caterpillar' : u < CAT.pupa ? 'wandering' : u < CAT.moth ? 'pupa' : 'moth'; };
+  /* places: 0 leaf, 1 gut, 2 blood (digested sugar), 3 body, 4 breath, 5 droppings. outs: [rate a day at 25 °C, [[place, share] ...]] */
+  function catOuts(p, stage) {
+    const d = CAT.digest[p.food] || CAT.digest.tender, s = stage === 'moth' ? CAT.slow.moth : stage === 'pupa' ? CAT.slow.pupa : CAT.slow.grub;
+    return [[CAT.eat, [[1, 1]]], [CAT.gut, [[2, d], [5, 1 - d]]], [CAT.blood, [[3, CAT.keep], [4, 1 - CAT.keep]]], [s, [[4, 1]]], [0, []], [0, []]];
+  }
+  const CATN = 100, stageCuts = [CAT.wander, CAT.pupa, CAT.moth], STAGES = ['caterpillar', 'wandering', 'pupa', 'moth'];
+  const pick = (S, list) => { let u = rand(S); for (const q of list) { if (u < q[1]) return q[0]; u -= q[1]; } return list[list.length - 1][0]; };
+  function catStart(p, seed) {
+    const S = { t: 0, u: 0, cut: 0, rs: [], at: [], when: [], trap: 0, room: 0, stage: 'caterpillar', diary: [{ t: 0, place: 0 }], moved: [] }; for (let i = 0; i < CATN; i++) { S.rs.push(rngOf(seed, i)); S.at.push(0); S.when.push(waitFor(S.rs[i], CAT.eat)); }
+    return catCount(S);
+  }
+  function catCount(S) { const n = [0, 0, 0, 0, 0, 0]; for (const a of S.at) n[a]++; S.leaf = n[0]; S.gut = n[1]; S.body = n[2] + n[3]; S.breath = n[4]; S.droppings = n[5]; S.lost = S.room; return S; }
+  /* breath: all breathed out so far; trap: caught by the tube; room, lost: got away because the tube was off ("not found"). leaf and gut: not eaten yet, eaten but not yet digested */
+  function catStep(S, p, dtDays) {
+    const v = catSpeed(p.T), end = S.u + Math.max(0, Math.min(p.days, S.t + dtDays) - S.t) * v; S.moved.length = 0;
+    while (S.u < end - 1e-12) {                                 // u: days of life at 25 °C; the slow rates change with the stage, so stop at each change
+      const cut = S.cut < 3 && stageCuts[S.cut] <= end, stop = cut ? stageCuts[S.cut] : end, outs = catOuts(p, STAGES[S.cut]);
+      for (let i = 0; i < CATN; i++) while (S.when[i] <= stop) {
+        const a = S.at[i], to = pick(S.rs[i], outs[a][1]), t = S.when[i]; S.at[i] = to; S.moved.push({ i, from: a, to }); if (to === 4) { if (p.tube) S.trap++; else S.room++; } if (i === 0) S.diary.push({ t: t / v, place: to });
+        S.when[i] = t + waitFor(S.rs[i], outs[to][0]);
+      }
+      S.u = stop; if (cut) { S.cut++; const n = catOuts(p, STAGES[S.cut]); for (let i = 0; i < CATN; i++) if (S.at[i] === 3) S.when[i] = stop + waitFor(S.rs[i], n[3][0]); }      // chance has no memory: a new rate, a new roll
+    }
+    S.t = Math.max(S.t, Math.min(p.days, S.t + dtDays)); S.stage = catStage(p, S.t); return catCount(S);
+  }
+  const catRun = (p, seed) => catStep(catStart(p, seed), p, 1e3), catMem = mem();
+  function flowOn(x, outs, t) {                                 // the exact average: the chances themselves, carried forward (fourth-order Runge-Kutta)
+    let top = 0; for (const o of outs) top = Math.max(top, o[0]); const n = Math.max(1, Math.ceil(t * top / 0.2)), h = t / n;
+    const f = y => { const d = y.map(() => 0); outs.forEach((o, i) => { const q = o[0] * y[i]; d[i] -= q; for (const b of o[1]) d[b[0]] += q * b[1]; }); return d; };
+    for (let k = 0; k < n; k++) { const a = f(x), b = f(x.map((v, i) => v + a[i] * h / 2)), c = f(x.map((v, i) => v + b[i] * h / 2)), d = f(x.map((v, i) => v + c[i] * h)); x = x.map((v, i) => v + h / 6 * (a[i] + 2 * b[i] + 2 * c[i] + d[i])); }
+    return x;
+  }
+  function catExpect(p, days) {                                 // the average count of each kind, of 100
+    const D = days == null ? p.days : days;
+    return keep(catMem, idOf(D, p.T, p.food), () => { let x = [100, 0, 0, 0, 0, 0], u = 0; const end = D * catSpeed(p.T); while (u < end - 1e-12) { let stop = end; for (const c of stageCuts) if (u < c - 1e-12 && c < stop) stop = c; x = flowOn(x, catOuts(p, catStage({ T: 25 }, (u + stop) / 2)), stop - u); u = stop; } return { leaf: x[0], gut: x[1], body: x[2] + x[3], breath: x[4], droppings: x[5] }; });
+  }
+  function catAnswer(p) { const b = catExpect(p).body; return b > 70 ? 'all' : b >= 35 ? 'half' : b >= 8 ? 'fifth' : 'none'; }
+
+  /* ============================================================
+     3 · A THOUSAND ATOMS — each rolls its own dice at every stop
+     Forest plants keep 0.47 ± 0.04 of the carbon they take in and breathe out the rest (Waring, Landsberg & Williams 1998, Tree Physiol. 18:129).
+     Harvard Forest: leaf litter 2-5 years, dead roots 5-10, soil humus 40-100+ (Gaudinski et al. 2000, Biogeochemistry). Hardwood logs lie 46-71 years (Tamm Review 2016).
+     ESTIMATES: a month in the plant's sugar; how the rest is shared among leaves, roots and wood; life of leaves, roots and wood; 30 % of what rots passing through the soil; all of grass; the house; the fire.
+     ============================================================ */
+  const HILL = ['bubble', 'sugar', 'leaf', 'wood', 'root', 'litter', 'deadRoot', 'log', 'house', 'soil', 'air'], AT = {}; HILL.forEach((k, i) => { AT[k] = i; });
+  const PLANTS3 = {                                             // keep: share built in; parts; mean years at each stop
+    oak: { keep: 0.47, parts: [['leaf', 0.35], ['root', 0.35], ['wood', 0.30]], life: { sugar: 1 / 12, leaf: 0.5, wood: 80, root: 1.5, litter: 2, deadRoot: 5, log: 50, house: 100, soil: 50 } },
+    grass: { keep: 0.47, parts: [['leaf', 0.5], ['root', 0.5]], life: { sugar: 1 / 12, leaf: 0.4, wood: 80, root: 1, litter: 1, deadRoot: 2.5, log: 50, house: 100, soil: 40 } }
+  };
+  const FIRE = { bubble: 0, sugar: 0.9, leaf: 0.95, wood: 0.1, root: 0, litter: 0.9, deadRoot: 0.05, log: 0.5, house: 0, soil: 0.05, air: 0 };          // share burnt at each stop
+  const HILLN = 1000;
+  function hillOuts(p) {
+    const q = PLANTS3[p.plant]; if (!q) return HILL.map(() => [0, []]);                              // bare rock takes nothing in
+    const L = q.life, rot = [[AT.air, 0.7], [AT.soil, 0.3]], o = HILL.map(() => [0, []]);
+    o[AT.sugar] = [1 / L.sugar, [[AT.air, 1 - q.keep]].concat(q.parts.map(b => [AT[b[0]], b[1] * q.keep]))]; o[AT.leaf] = [1 / L.leaf, [[AT.litter, 1]]]; o[AT.root] = [1 / L.root, [[AT.deadRoot, 1]]]; o[AT.wood] = [1 / L.wood, [[p.dead === 'house' ? AT.house : AT.log, 1]]];
+    o[AT.litter] = [1 / L.litter, rot]; o[AT.deadRoot] = [1 / L.deadRoot, rot]; o[AT.log] = [1 / L.log, rot]; o[AT.house] = [1 / L.house, [[AT.air, 1]]]; o[AT.soil] = [1 / L.soil, [[AT.air, 1]]];
+    return o;
+  }
+  const boardOf = n => ({ bubble: n[0], air: n[AT.air], leaves: n[AT.sugar] + n[AT.leaf], wood: n[AT.wood] + n[AT.house], roots: n[AT.root], dead: n[AT.litter] + n[AT.deadRoot] + n[AT.log] + n[AT.soil] });        // always adds to 1,000
+  function hillStart(p, seed) {
+    const S = { t: 0, rs: [], at: [], when: [], burnt: 0, fired: false, diary: [], moved: [], n: null, board: null }, outs = hillOuts(p), from = PLANTS3[p.plant] ? AT.sugar : AT.bubble;
+    for (let i = 0; i < HILLN; i++) { S.rs.push(rngOf(seed, i)); S.at.push(from); S.when.push(waitFor(S.rs[i], outs[from][0])); } S.diary.push({ t: 0, place: HILL[from] }); return hillCount(S);
+  }
+  function hillCount(S) { const n = HILL.map(() => 0); for (let i = 0; i < HILLN; i++) n[S.at[i]]++; S.n = n; S.board = boardOf(n); return S; }
+  /* at t = 0 the plant has just taken the puff in. dt in years, to p.years. p.fire: year of the lightning, 0 for none. moved: the atoms that changed place in this step
+     { i, from, to } (places as in HILL). diary: the life of atom 0. An atom back in the air is not followed any further */
+  function hillStep(S, p, dtYears) {
+    const end = Math.max(S.t, Math.min(p.years, S.t + dtYears)), outs = hillOuts(p); S.moved.length = 0;
+    const go = to => { for (let i = 0; i < HILLN; i++) while (S.when[i] <= to) { const a = S.at[i], b = pick(S.rs[i], outs[a][1]), t = S.when[i]; S.at[i] = b; S.when[i] = t + waitFor(S.rs[i], outs[b][0]); S.moved.push({ i, from: a, to: b }); if (i === 0) S.diary.push({ t, place: HILL[b] }); } };
+    if (p.fire > 0 && !S.fired && p.fire <= end && PLANTS3[p.plant]) { go(p.fire); S.fired = true; for (let i = 0; i < HILLN; i++) if (rand(S.rs[i]) < FIRE[HILL[S.at[i]]]) { S.moved.push({ i, from: S.at[i], to: AT.air }); S.at[i] = AT.air; S.when[i] = Infinity; S.burnt++; if (i === 0) S.diary.push({ t: p.fire, place: 'air', fire: true }); } }
+    go(end); S.t = end; return hillCount(S);
+  }
+  const hillRun = (p, seed) => hillStep(hillStart(p, seed), p, 1e4), hillMem = mem();
+  function hillExpect(p, years) {                               // the average of endless runs, of 1,000
+    const Y = years == null ? p.years : years, fire = p.fire > 0 && p.fire <= Y ? p.fire : 0;
+    return keep(hillMem, idOf(p.plant, Y, fire, p.dead), () => { let x = HILL.map(() => 0); x[PLANTS3[p.plant] ? AT.sugar : AT.bubble] = HILLN; const o = hillOuts(p); if (fire) { x = flowTo(x, o, fire); if (PLANTS3[p.plant]) for (let i = 0; i < AT.air; i++) { const b = x[i] * FIRE[HILL[i]]; x[i] -= b; x[AT.air] += b; } } return boardOf(flowTo(x, o, Y - fire)); });
+  }
+  function flowTo(x, outs, t) {                                 // the quick sugar first, in small steps; then long years in long ones
+    const a = Math.min(t, 1.5); x = flowOn(x, outs, a); if (t <= a) return x;
+    const s = outs.map((o, i) => i === AT.sugar ? [0, []] : o), y = x.slice(), rest = y[AT.sugar]; y[AT.sugar] = 0; for (const b of outs[AT.sugar][1]) y[b[0]] += rest * b[1];           // after 18 months the sugar left is one atom in a hundred million
+    return flowOn(y, s, t - a);
+  }
+  function hillAnswer(p) { if (!PLANTS3[p.plant]) return null; const a = hillExpect(p).air; return a < 100 ? 'none' : a < 450 ? 'quarter' : a <= 950 ? 'half' : 'all'; }      // null: aimed at rock, nothing takes the atoms in
+  /* the world's own test: how much more tagged carbon the CO2 of the northern air held than before the bombs, % (100 = doubled). Yearly means 1959-2003: Vermunt, then Schauinsland
+     (Levin & Kromer 2004, Radiocarbon 46:1261, Table 2); 1974-75 read between neighbours. ESTIMATES: before 1959, and after 2003 (falling 6, later 3 per mil a year, as Levin et al. 2013 describe) */
+  const BOMB = { from: 1954, v: [0, 5, 30, 80, 150, 228.3, 212.6, 221.3, 361.2, 713.1, 835.3, 754.5, 691.6, 623.3, 565.3, 545.3, 529.6, 498.7, 465.5, 420.3, 397, 374, 350.5, 333.6, 324.3, 293.7, 263.8, 256.3, 238.8, 226.6, 204.9, 194.4, 183.2, 175.3, 167.5, 160.3, 148.3, 136.2, 131, 123.3, 117.4, 111.1, 102.5, 99.7, 97, 89.2, 86.2, 79.2, 72, 66.4, 61, 56, 51, 47, 44, 41, 38] };
+  const airTag = y => { const i = clamp(y - BOMB.from, 0, BOMB.v.length - 1); return BOMB.v[Math.round(i)] / 10; };
+  const ringTag = (y, now) => (1 + airTag(y) / 100) * Math.pow(0.5, ((now || 2010) - y) / 5730) * 100 - 100;           // % above the old level in the ring of year y, read in the year `now`: tagged atoms halve only every 5,730 years
+  function ringsOf(first, cut) { const L = []; for (let y = first || 1940; y <= (cut || 2010); y++) L.push({ year: y, tag: ringTag(y, cut || 2010) }); return L; }
+
+  /* ============================================================
+     4 · THE JOINED TANKS — 2 L of water each, lidded; carbon as CO2, bicarbonate and carbonate at 20 °C
+     (pK 6.38 and 10.38, water 14.17; standard tables). Oxygen starts at 9.1 mg/L, full for 20 °C.
+     Snails: Lymnaea stagnalis, published 60-200 µL of O2 per g an hour, 2.7-9 µmol; 4.5 taken. ESTIMATES: the pondweed's rates, 1 g a snail, the pump, the snails' slowing in stale water.
+     ============================================================ */
+  const TANK = { V: 2, alk: 0.5, pH0: 7, o2: 9.1, snail: 4.5, half: 1.2, plant: 136, light: 25, co2: 100, own: 10, stems: 3, pump: 10, safe: 1, fast: 20 };         // L; mmol/L; mg/L; µmol/g/h; mg/L; µmol/h; % of the lamp; µmol/L; µmol/h; stems; L/h; mg/L of O2 at which the valve opens by itself; how much quicker than average the followed atom is
+  const KA = Math.pow(10, -6.38), KB = Math.pow(10, -10.38), KW = Math.pow(10, -14.17);
+  const alkOf = (dic, h) => { const d = h * h + KA * h + KA * KB; return dic * (KA * h + 2 * KA * KB) / d + KW / h - h; };
+  function pHof(dic, near) {                                    // dic: all dissolved carbon, mmol/L; near: a pH close by, to start from
+    const f = x => alkOf(dic / 1000, Math.pow(10, -x)) * 1000 - TANK.alk;
+    if (near != null) { let a = near, b = near + 0.002, fa = f(a), fb = f(b); for (let k = 0; k < 8 && Math.abs(b - a) > 1e-10 && fb !== fa; k++) { const c = clamp(b - fb * (b - a) / (fb - fa), b - 0.5, b + 0.5); a = b; fa = fb; b = c; fb = f(b); } if (Math.abs(fb) < 1e-9 && b > 4 && b < 11.5) return b; }
+    let lo = 4, hi = 11.5; for (let k = 0; k < 40; k++) { const m = (lo + hi) / 2; if (f(m) > 0) hi = m; else lo = m; } return (lo + hi) / 2;
+  }
+  const co2At = (dic, pH) => { const h = Math.pow(10, -pH); return dic * 1000 * h * h / (h * h + KA * h + KA * KB); };         // µmol/L of CO2 itself
+  const dicAt = pH => { let lo = 0, hi = 60; for (let k = 0; k < 50; k++) { const m = (lo + hi) / 2; if (alkOf(m / 1000, Math.pow(10, -pH)) > TANK.alk / 1000) hi = m; else lo = m; } return (lo + hi) / 2; };
+  /* bromothymol blue: half its molecules have turned at pH 7.1; the yellow kind stops blue light (peak near 430 nm), the blue kind stops orange-red (near 616 nm). Colour of light through a depth of dyed water */
+  function dyeOf(pH, depth) {
+    const f = 1 / (1 + Math.pow(10, 7.1 - pH)), d = depth == null ? 1 : depth, y = [0.96, 0.84, 0.10], b = [0.10, 0.42, 0.90], rgb = [0, 1, 2].map(i => Math.round(255 * Math.pow(Math.pow(y[i], 1 - f) * Math.pow(b[i], f), d)));
+    return { blue: f, rgb, css: 'rgb(' + rgb.join(',') + ')', word: pH < 6.4 ? 'yellow' : pH < 6.8 ? 'yellow-green' : pH <= 7.4 ? 'green' : pH <= 7.8 ? 'blue-green' : 'blue' };
+  }
+  function tankRates(S, p, valve) {                             // µmol an hour
+    const l = clamp(p.lamp, 0, 100), light = l / (l + TANK.light) * (1 + TANK.light / 100), make = TANK.plant * light * S.cP / (S.cP + TANK.co2), own = TANK.own * S.oP / (S.oP + TANK.half * 0.5), snail = TANK.snail * p.snails * S.oS / (S.oS + TANK.half) * (1 + TANK.half / TANK.o2);
+    return { make, own, snail, flow: TANK.pump * clamp(valve, 0, 100) / 100 };
+  }
+  function tanksStart(p, seed) {
+    const d = dicAt(TANK.pH0), S = { t: 0, r: seedOf(seed), dP: d, dS: d, oP: TANK.o2, oS: TANK.o2, made: 0, used: 0, snailUsed: 0, forced: null, over: null, atForced: null, laps: 0, luck: null, atom: 'waterS', diary: [{ t: 0, place: 'waterS' }] }; S.total = 2 * TANK.V * d * 1000; S.totalO2 = 2 * TANK.V * TANK.o2; return tankRead(S, p);
+  }
+  function tankRead(S, p) { S.pHP = pHof(S.dP, S.pHP); S.pHS = pHof(S.dS, S.pHS); S.cP = co2At(S.dP, S.pHP); S.cS = co2At(S.dS, S.pHS); const r = tankRates(S, p, S.forced != null ? 100 : p.valve); S.rate = r; S.plant = r.make - r.own; S.snails = r.snail; S.dyeP = dyeOf(S.pHP); S.dyeS = dyeOf(S.pHS); S.round = S.made / S.total; return S; }
+  /* dt in hours, to p.hours. pHP, oP, dyeP: the pondweed's tank; pHS, oS, dyeS: the snails'. made and used: sugar, µmol of carbon. forced: the hour the valve opened by itself, atForced the snails' pH then. over: the hour the
+     snails had to be lifted out, because both tanks were short of oxygen: the run ends. round: how many
+     times over the water's carbon has been through a plant. The followed atom (atom, diary, laps) goes by the same flows, but TANK.fast times as quickly: an average atom waits two days for its turn */
+  function tanksStep(S, p, dt) {
+    let left = Math.min(dt, Math.max(0, p.hours - S.t));
+    while (left > 1e-9 && S.over == null) {
+      const h = Math.min(left, 0.05), r = tankRates(S, p, S.forced != null ? 100 : p.valve), mix = r.flow > 0 ? TANK.V / 2 * (1 - Math.exp(-2 * r.flow * h / TANK.V)) : 0;       // litres' worth of difference that crosses, exact for two equal tanks
+      const make = Math.min(r.make * h, S.dP * TANK.V * 900), own = r.own * h, sn = Math.min(r.snail * h, S.oS / 0.031998 * TANK.V);
+      S.dP += (own - make) / 1000 / TANK.V; S.dS += sn / 1000 / TANK.V; S.oP += (make - own) * 0.031998 / TANK.V; S.oS = Math.max(0, S.oS - sn * 0.031998 / TANK.V);
+      const c = (S.dS - S.dP) * mix / TANK.V, o = (S.oS - S.oP) * mix / TANK.V; S.dS -= c; S.dP += c; S.oS -= o; S.oP += o;
+      S.made += make; S.used += own + sn; S.snailUsed += sn; S.t += h; left -= h; tankRead(S, p); atomGo(S, p, r, h);
+      if (p.snails > 0 && S.oS < TANK.safe) { if (S.forced == null && p.valve < 100) { S.forced = S.t; S.atForced = S.pHS; } else if (S.oP < 1.2 * TANK.safe || p.valve >= 100) { S.over = S.t; break; } }
+    }
+    return S;
+  }
+  function atomGo(S, p, r, h) {                                 // the atom's luck runs down with the chance of moving on; at nought it moves (the same journey for any step)
+    const f = TANK.fast, a = S.atom, on = p.snails > 0, w = r.flow / TANK.V, ways = a === 'waterS' ? [['waterP', w]] : a === 'waterP' ? [['sugar', f * r.make / (S.dP * TANK.V * 1000)], ['waterS', 0.2 * w]] : a === 'sugar' ? [['snail', on ? 1.2 : 0]] : [['waterS', on ? 1.2 * r.snail / (TANK.snail * p.snails) : 0]];
+    const k = ways.reduce((q, v) => q + v[1], 0); if (S.luck == null) S.luck = waitFor(S, 1); S.luck -= k * h; if (S.luck > 0 || !k) return;
+    S.luck = waitFor(S, 1); const to = pick(S, ways.map(v => [v[0], v[1] / k])); if (a === 'snail') S.laps++; S.atom = to; S.diary.push({ t: S.t, place: to });
+  }
+  const tanksRun = (p, seed) => tanksStep(tanksStart(p, seed), p, 1e4), tankMem = mem(), tanksEnd = p => keep(tankMem, idOf(p.valve, p.lamp, p.snails, p.hours), () => { const S = tanksRun(p); return { pHP: S.pHP, pHS: S.pHS, oP: S.oP, oS: S.oS, forced: S.forced, atForced: S.atForced, over: S.over }; });
+  const tankCarbon = S => (S.dP + S.dS) * TANK.V * 1000 + S.made - S.used;               // µmol: water, plus sugar made, less sugar used. It never changes
+  function tanksAnswer(p) { const e = tanksEnd(p), d = (e.forced != null ? e.atForced : e.pHS) - TANK.pH0;        // a shut valve that had to open is judged at that moment
+    return d >= 0.3 ? 'bluer' : d <= -0.3 ? 'yellower' : 'same'; }
+
+  /* ============================================================
+     5 · THE FOREST FLOOR — the C3 leaf of lab 7C-1 (Farquhar, Rubisco or light, whichever is slower) at 25 °C
+     Starch: used up at a steady rate that leaves about 5 % at dawn (Graf et al. 2010, PNAS 107:9458, in Arabidopsis). Weigl, Warrington & Calvin (1950, UCRL-811): in the light, carbon just caught is held back
+     from what is breathed out. ESTIMATES: a seedling of 100 cm² of leaf, its other parts using half as much as the leaves (30 of those 50 % the roots), its store, how long it lives without roots.
+     ============================================================ */
+  const FLOOR = { sun: 2000, gs: 0.3, gb: 2, area: 0.01, other: 0.5, roots: 0.3, store: 240, starch: 4, left: 0.05 };          // µmol/m²/s; mol/m²/s; m²; shares of the leaves' own use; mg; mg; share left at dawn
+  const L25 = { G: 42.75, Km: 404.9 * (1 + 210 / 278.4), V: 50, J: 100, a: 0.3, th: 0.7, Rd: 1 };
+  function leafAt(sun, gs) {                                    // sun % of full sun -> { net, gross, Rd } µmol/m²/s
+    const I = FLOOR.sun * clamp(sun, 0, 100) / 100, x = L25.a * I, b = x + L25.J, J = (b - Math.sqrt(b * b - 4 * L25.th * x * L25.J)) / (2 * L25.th), g = 1 / (1.6 / Math.max(0.002, gs == null ? FLOOR.gs : gs) + 1.37 / FLOOR.gb), ks = [L25.V, J / 4], bs = [L25.Km, 2 * L25.G]; let A = Infinity;
+    for (let i = 0; i < 2; i++) { const B = ks[i] - L25.Rd - g * 400 + g * bs[i], C = ks[i] * L25.G + L25.Rd * bs[i] + g * 400 * bs[i], s = Math.sqrt(B * B + 4 * g * C), c = B > 0 ? 2 * C / (B + s) : (s - B) / (2 * g); A = Math.min(A, ks[i] * (c - L25.G) / (c + bs[i]) - L25.Rd); }
+    return { net: A, gross: A + L25.Rd, Rd: L25.Rd };
+  }
+  const MG = 1e-6 * FLOOR.area * 3600 / 6 * 180156;               // 1.08: mg of sugar an hour for 1 µmol/m²/s on this plant's leaves
+  const dayLit = (p, t) => p.hours > 0 && p.sun > 0 && (p.hours >= 24 || (t % 24) < p.hours - 1e-9);                      // hour 0 is sunrise
+  const floorStart = p => { const S = { t: 0, starch: FLOOR.starch, dusk: FLOOR.starch, store: FLOOR.store, grown: 0, made: 0, used: 0, orange: 0, grey: 0, back: 0, alive: true, died: null, done: false }; return floorRead(S, p); };
+  const floorGs = (S, p) => p.soil === 'shut' ? FLOOR.gs * Math.exp(-Math.max(0, S.t - 48) / 72) : FLOOR.gs;       // roots without oxygen stop drawing water; after two days the pores begin to shut
+  function floorGrow(S, x) { const a = Math.min(x, FLOOR.store - S.store); S.store += a; S.grown += x - a; }          // the store is filled again first; what is over builds new plant
+  function floorRead(S, p) {                                    // rates now. net: the leaf's gas meter, µmol/m²/s; in, out: CO2 caught and CO2 given off by the leaf, mg of sugar an hour; uses: the whole plant
+    const lit = S.alive && dayLit(p, S.t), L = leafAt(lit ? p.sun : 0, floorGs(S, p)); S.lit = lit; S.net = S.alive ? L.net : 0; S.in = S.alive ? L.gross * MG : 0; S.out = S.alive ? L.Rd * MG : 0; S.uses = S.alive ? MG * L.Rd * (1 + FLOOR.other - (p.soil === 'shut' ? FLOOR.roots : 0)) : 0; S.yellow = 1 - clamp(S.store / (0.5 * FLOOR.store), 0, 1); return S;
+  }
+  /* dt in hours, to p.days. mg of sugar: starch (what swells by day), store (what the seedling was born with), grown (built into new plant), made, used. orange: CO2 caught; grey: old carbon breathed out by the
+     leaves; back: orange carbon breathed out at night, from the day's starch */
+  function floorStep(S, p, dtHours) {
+    let left = Math.min(dtHours, Math.max(0, p.days * 24 - S.t));
+    while (left > 1e-9 && S.alive) {
+      const d0 = Math.round(S.t / 24) * 24, d1 = Math.floor(S.t / 24) * 24 + p.hours; if (Math.abs(S.t - d0) < 1e-6) S.t = d0; else if (Math.abs(S.t - d1) < 1e-6) S.t = d1;          // land exactly on sunrise and sunset
+      const h0 = S.t % 24, lit = dayLit(p, S.t), end = lit && p.hours < 24 ? p.hours - h0 : 24 - h0, h = Math.min(left, 0.1, end); floorRead(S, p);
+      const made = S.in * h, need = S.uses * h, leafUse = S.out * h; S.made += made; S.orange += made;
+      if (lit) {
+        const spare = made - need; if (spare >= 0) { const want = S.uses * (24 - Math.min(24, p.hours)) / (1 - FLOOR.left), st = Math.min(spare, Math.max(0, want - S.starch) + 0.3 * Math.max(0, spare - Math.max(0, want - S.starch)) * (p.hours < 24 ? 1 : 0)); S.starch += st; floorGrow(S, spare - st); } else { const a = Math.min(S.starch, -spare); S.starch -= a; S.store -= -spare - a; }
+        S.dusk = S.starch; S.grey += leafUse;                    // by day the sugar burnt is old: grey
+      } else {
+        const night = p.hours > 0 && p.sun > 0 ? 24 - p.hours : 24, take = Math.min(S.starch, S.dusk * (1 - FLOOR.left) / night * h); S.starch -= take; if (take >= need) floorGrow(S, take - need); else S.store -= need - take;
+        const o = S.made > 0 ? Math.min(1, take / need) : 0; S.back += leafUse * o; S.grey += leafUse * (1 - o); if (h >= end - 1e-9) S.dusk = S.starch;
+      }
+      S.used += need; S.t += h; left -= h; if (S.store <= 0) { S.used += S.store; S.store = 0; S.alive = false; S.died = S.t; }
+    }
+    S.done = !S.alive || S.t >= p.days * 24 - 1e-9; return floorRead(S, p);
+  }
+  const floorRun = p => floorStep(floorStart(p), p, 1e5), floorSum = S => FLOOR.starch + FLOOR.store + S.made - S.used - S.starch - S.store - S.grown;           // mg: must be 0
+  const floorMeter = p => leafAt(p.sun).net, floorChart = p => { const L = [], S = floorStart(p); for (let i = 0; i <= 96; i++) { L.push({ h: i / 4, net: S.net, starch: S.starch, lit: S.lit }); floorStep(S, Object.assign({}, p, { days: 2 }), 0.25); } return L; };
+  function floorAnswer(p) { if (p.sun <= 0 || p.hours <= 0) return 'one'; return Math.abs(floorMeter(p)) <= 0.1 ? 'equal' : 'unequal'; }           // of 'stopped' | 'equal' | 'unequal' | 'one'
+  const balMem = mem(), floorNeed = p => keep(balMem, idOf(p.hours), () => { if (p.hours <= 0) return null; let lo = 0, hi = 100; const f = s => leafAt(s).gross * p.hours - L25.Rd * (1 + FLOOR.other) * 24; if (f(hi) < 0) return null; for (let k = 0; k < 40; k++) { const m = (lo + hi) / 2; if (f(m) >= 0) hi = m; else lo = m; } return hi; });      // % of full sun at which a whole day and night just pays for the whole plant; null: no light can
+
+  const DEFAULTS = { glow: { leaf: 'full', lamp: 100, hours: 24 }, cat: { days: 1, T: 25, food: 'tender', tube: true }, hill: { plant: 'oak', years: 1, fire: 0, dead: 'rot', view: 'all' }, tanks: { valve: 100, lamp: 60, snails: 10, hours: 12 }, floor: { sun: 0.9, hours: 12, days: 1, soil: 'open' } };
+  const RANGES = { glow: { leaf: ['full', 'half', 'newest', 'root'], lamp: [0, 100], hours: [0, 24] }, cat: { days: [0, 25], T: [15, 35], food: ['tender', 'tough'], tube: [false, true] }, hill: { plant: ['grass', 'oak', 'rock'], years: [0, 100], fire: [0, 100], dead: ['rot', 'house'], view: ['one', 'all'] }, tanks: { valve: [0, 100], lamp: [0, 100], snails: [0, 20], hours: [0, 48] }, floor: { sun: [0, 5], hours: [0, 24], days: [1, 30], soil: ['open', 'shut'] } };
+
+  const MODEL = { DEFAULTS, RANGES, GLOW, glowStart, glowStep, glowRun, glowTally, glowFilm, glowClicks, glowShows, glowAnswer, glowAtom, glowHero, CAT, catStart, catStep, catRun, catExpect, catStage, catSpeed, catAnswer,
+    HILL, PLANTS3, FIRE, hillStart, hillStep, hillRun, hillExpect, hillAnswer, airTag, ringTag, ringsOf, TANK, tanksStart, tanksStep, tanksRun, tanksEnd, tanksAnswer, tankCarbon, pHof, dicAt, co2At, dyeOf,
+    FLOOR, leafAt, floorStart, floorStep, floorRun, floorRead, floorSum, floorMeter, floorChart, floorAnswer, floorNeed };

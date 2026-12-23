@@ -1,0 +1,171 @@
+import { describe, expect, it } from "vitest";
+import { engine } from "./engine";
+
+type P = Record<string, unknown>;
+type Bag = Record<string, number>;
+
+describe("7C-3 A Carbon Atom's Journey — the models", () => {
+  type Organ = { id: string; kind: string; act: number[]; dens: number[]; dark: number[]; total: number };
+  type Glow = Bag & { done: boolean };
+  type Cat = { t: number; at: number[]; leaf: number; gut: number; body: number; breath: number; droppings: number; trap: number; room: number; lost: number; stage: string; diary: { t: number; place: number }[]; moved: { i: number; from: number; to: number }[] };
+  type Hill = { t: number; at: number[]; board: Bag; burnt: number; diary: { t: number; place: string }[]; moved: { i: number; from: number; to: number }[] };
+  type Tanks = Bag & { forced: number | null; over: number | null; atom: string; diary: { t: number; place: string }[]; dyeP: { rgb: number[]; word: string; blue: number }; dyeS: { rgb: number[]; word: string } };
+  type Floor = Bag & { alive: boolean; died: number | null; lit: boolean };
+  const M = engine.InsightLab.models["g7c-carbon-journey"] as unknown as {
+    DEFAULTS: Record<string, P>; RANGES: Record<string, Record<string, unknown[]>>;
+    glowStart: (p: P) => Glow; glowStep: (S: Glow, p: P, h: number) => Glow; glowRun: (p: P) => Glow; glowTally: (S: Glow) => { exact: Bag; whole: Bag }; glowFilm: (S: Glow, e?: number) => Organ[]; glowClicks: (S: Glow, id: string, k?: number) => number; glowAnswer: (p: P) => string; glowAtom: (p: P, seed: number) => { t: number; place: string }[]; glowHero: (p: P, place: string) => { seed: number; path: { t: number; place: string }[] } | null; GLOW: Bag;
+    catStart: (p: P, seed?: number) => Cat; catStep: (S: Cat, p: P, d: number) => Cat; catRun: (p: P, seed?: number) => Cat; catExpect: (p: P, d?: number) => Bag; catAnswer: (p: P) => string; catStage: (p: P, d: number) => string;
+    HILL: string[]; hillStart: (p: P, seed?: number) => Hill; hillStep: (S: Hill, p: P, y: number) => Hill; hillRun: (p: P, seed?: number) => Hill; hillExpect: (p: P, y?: number) => Bag; hillAnswer: (p: P) => string | null; ringsOf: (a?: number, b?: number) => { year: number; tag: number }[]; airTag: (y: number) => number;
+    tanksStart: (p: P, seed?: number) => Tanks; tanksStep: (S: Tanks, p: P, h: number) => Tanks; tanksRun: (p: P, seed?: number) => Tanks; tanksAnswer: (p: P) => string; tankCarbon: (S: Tanks) => number; pHof: (d: number) => number; dicAt: (pH: number) => number; co2At: (d: number, pH: number) => number; dyeOf: (pH: number, d?: number) => { blue: number; rgb: number[]; word: string };
+    leafAt: (s: number) => { net: number; gross: number; Rd: number }; floorStart: (p: P) => Floor; floorStep: (S: Floor, p: P, h: number) => Floor; floorRun: (p: P) => Floor; floorSum: (S: Floor) => number; floorAnswer: (p: P) => string; floorNeed: (p: P) => number | null; floorChart: (p: P) => { h: number; net: number; starch: number }[];
+  };
+  const D = M.DEFAULTS, glow = D.glow, cat = D.cat, hill = D.hill, tanks = D.tanks, floor = D.floor;
+  const sum = (o: Bag) => Object.values(o).reduce((s, v) => s + v, 0);
+
+  /* ---------- 1 · the glowing leaf ---------- */
+  it("keeps exactly 100 atoms at every moment, whichever leaf is fed, at both ends of every control", () => {
+    for (const leaf of ["full", "half", "newest", "root"]) for (const lamp of [0, 5, 100]) for (const hours of [0, 1, 24]) {
+      const p = { leaf, lamp, hours }, S = M.glowStart(p);
+      for (let k = 0; k <= 40; k++) { const t = M.glowTally(S); expect(sum(t.exact)).toBeCloseTo(100, 8); expect(sum(t.whole)).toBe(100); for (const v of Object.values(t.exact)) expect(v).toBeGreaterThanOrEqual(0); M.glowStep(S, p, hours / 40); }
+      expect(S.done).toBe(true); if (!lamp || !hours || leaf === "root") expect(M.glowTally(S).whole.bag).toBe(100);
+    }
+  });
+
+  it("sends 40–64 % out of a full-grown leaf in 24 h, as pea and broad bean do, most of it to the roots; other full-grown leaves stay dark", () => {
+    const S = M.glowRun(glow), v = M.glowTally(S).exact, sent = 100 - v.fed - v.bag - S.breathFed; expect(sent).toBeGreaterThan(45); expect(sent).toBeLessThan(64);
+    expect(v.roots).toBeGreaterThan(v.young); expect(v.others).toBe(0); expect(v.fed).toBeCloseTo(38, 0); expect(v.roots).toBeCloseTo(25, 0); expect(v.young).toBeCloseTo(15, 0); expect(v.breath).toBeCloseTo(22, 0);
+    const six = M.glowTally(M.glowRun({ ...glow, hours: 6 })).exact; expect(six.fed).toBeGreaterThan(v.fed); expect(six.roots).toBeLessThan(v.roots);
+    const near = M.glowTally(M.glowRun({ ...glow, hours: 0.4 })).exact; expect(near.road).toBeGreaterThan(near.roots);                    // half a metre an hour: at first it is still on the road
+    expect(M.glowTally(M.glowRun({ ...glow, leaf: "newest" })).exact.roots).toBe(0);
+  });
+
+  it("paints the film from the atoms: the fed leaf, growing root tips and the bases of growing leaves are dark, nothing else is", () => {
+    const F = M.glowFilm(M.glowRun(glow)), of = (id: string) => F.find((o) => o.id === id)!, T = M.glowTally(M.glowRun(glow)).exact;
+    expect(F.reduce((s, o) => s + o.total, 0)).toBeCloseTo(100 - T.breath - T.bag, 6);
+    for (const id of ["leaf1", "leaf2", "leaf3", "leaf5"]) expect(Math.max(...of(id).dark)).toBe(0);
+    expect(Math.min(...of("leaf4").dark)).toBeGreaterThan(0.5); const r = of("roots").dark; for (let i = 1; i < r.length; i++) expect(r[i]).toBeGreaterThan(r[i - 1]);
+    const h = of("leaf6"); expect(h.dark[0]).toBeGreaterThan(h.dark[8]); expect(h.dark[9]).toBe(0);                                      // a half-grown leaf receives at its base, not at its tip
+    const own = M.glowFilm(M.glowRun({ ...glow, leaf: "half" })).find((o) => o.kind === "fed")!; expect(own.dens[9]).toBeLessThan(own.dens[0]);           // and sends from its tip first
+    for (const o of F) for (const d of o.dark) { expect(d).toBeGreaterThanOrEqual(0); expect(d).toBeLessThanOrEqual(1); }
+    expect(M.glowClicks(M.glowRun(glow), "leaf4", 4)).toBeGreaterThan(20 * M.glowClicks(M.glowRun(glow), "leaf2", 4));
+    for (const o of M.glowFilm(M.glowRun({ ...glow, lamp: 0 }))) expect(Math.max(...o.dark)).toBe(0);
+  });
+
+  it("answers the film question, and follows one atom to a root tip by the same chances", () => {
+    expect(M.glowAnswer(glow)).toBe("three"); expect(M.glowAnswer({ ...glow, leaf: "newest" })).toBe("fed"); expect(M.glowAnswer({ ...glow, leaf: "half" })).toBe("three"); expect(M.glowAnswer({ ...glow, lamp: 0 })).toBe("nothing"); expect(M.glowAnswer({ ...glow, hours: 0 })).toBe("nothing"); expect(M.glowAnswer({ ...glow, leaf: "root" })).toBe("nothing"); expect(M.glowAnswer({ ...glow, hours: 0.5 })).toBe("fed");
+    const hero = M.glowHero(glow, "rootTip")!; expect(hero.path[0].place).toBe("air"); expect(hero.path[hero.path.length - 1].place).toBe("rootTip"); expect(M.glowAtom(glow, hero.seed)).toEqual(hero.path); for (let i = 1; i < hero.path.length; i++) expect(hero.path[i].t).toBeGreaterThan(hero.path[i - 1].t);
+    const end: Bag = {}; for (let s = 0; s < 4000; s++) { const L = M.glowAtom(glow, s), q = L[L.length - 1].place; end[q] = (end[q] || 0) + 1 / 40; } const v = M.glowTally(M.glowRun(glow)).exact;
+    expect(Math.abs(end.rootTip - v.roots)).toBeLessThan(4); expect(Math.abs(end.newLeaf - v.young)).toBeLessThan(3); expect(Math.abs(end.sugar + end.starch + end.wall - v.fed)).toBeLessThan(4);
+  });
+
+  /* ---------- 2 · the caterpillar ---------- */
+  it("counts 100 atoms always, and about 30 go missing without the breath tube", () => {
+    for (const T of [15, 25, 35]) for (const food of ["tender", "tough"]) for (const days of [0, 1, 25]) for (const tube of [true, false]) { const p = { T, food, days, tube }, S = M.catRun(p, 5); expect(S.leaf + S.gut + S.body + S.breath + S.droppings).toBe(100); expect(S.trap + S.room).toBe(S.breath); expect(tube ? S.room : S.trap).toBe(0); expect(sum(M.catExpect(p))).toBeCloseTo(100, 6); }
+    let lost = 0; for (let s = 0; s < 100; s++) lost += M.catRun({ ...cat, tube: false }, s).lost / 100; expect(lost).toBeGreaterThan(24); expect(lost).toBeLessThan(33);
+  });
+
+  it("averages to the exact answer: near half in droppings, about a fifth in the body, the rest breathed out (leaf-eating caterpillars: 50 / 15 / 35)", () => {
+    for (const o of [{}, { days: 0.3 }, { days: 25 }, { T: 15, food: "tough", days: 3 }] as P[]) { const p = { ...cat, ...o }, e = M.catExpect(p), m: Bag = { leaf: 0, gut: 0, body: 0, breath: 0, droppings: 0 }; for (let s = 0; s < 500; s++) { const S = M.catRun(p, s) as unknown as Bag; for (const k of Object.keys(m)) m[k] += S[k] / 500; } for (const k of Object.keys(m)) expect(Math.abs(m[k] - e[k])).toBeLessThan(1.2); }
+    const e = M.catExpect(cat); expect(e.body).toBeGreaterThan(17); expect(e.body).toBeLessThan(25); expect(e.droppings).toBeCloseTo(50, 0); expect(e.breath).toBeGreaterThan(e.body);
+    expect(M.catExpect({ ...cat, food: "tough" }).droppings).toBeGreaterThan(e.droppings + 10); expect(M.catExpect(cat, 20).body).toBeLessThan(M.catExpect(cat, 8).body);        // the pupa breathes some of its carbon away
+  });
+
+  it("plays the same life for the same seed however it is stepped, turns into a moth, and moves nothing that is not logged", () => {
+    const p = { ...cat, days: 25 }, A = M.catRun(p, 9), B = M.catStart(p, 9); let moves = 0; const at = B.at.slice(); for (let k = 0; k < 500; k++) { M.catStep(B, p, 0.05); for (const m of B.moved) { expect(at[m.i]).toBe(m.from); at[m.i] = m.to; moves++; } } expect(B.t).toBeCloseTo(25, 9); expect(at).toEqual(B.at); expect(B.at).toEqual(A.at); expect(B.diary.map((q) => q.place)).toEqual(A.diary.map((q) => q.place)); expect(moves).toBeGreaterThan(240); expect(A.breath + A.body + A.droppings).toBe(100); expect(M.catRun(p, 9).at).toEqual(A.at);
+    expect(M.catStage(cat, 1)).toBe("caterpillar"); expect(M.catStage(cat, 12)).toBe("pupa"); expect(M.catStage(cat, 25)).toBe("moth"); expect(M.catStage({ ...cat, T: 15 }, 25)).not.toBe("moth");
+  });
+
+  it("answers how much is body", () => {
+    expect(M.catAnswer(cat)).toBe("fifth"); expect(M.catAnswer({ ...cat, days: 0 })).toBe("none"); expect(M.catAnswer({ ...cat, days: 25 })).toBe("fifth"); expect(M.catAnswer({ ...cat, food: "tough" })).toBe("fifth"); for (const T of [15, 35]) expect(M.catAnswer({ ...cat, T })).toBe("fifth"); expect(M.catAnswer({ days: 25, T: 35, food: "tough" })).toBe("none");
+  });
+
+  /* ---------- 3 · a thousand atoms ---------- */
+  it("always adds to 1,000, and many runs average within 2 % of the exact answer, with fire, with a house, on grass", () => {
+    for (const o of [{}, { years: 1 / 12 }, { years: 5, plant: "grass" }, { years: 100 }, { years: 40, fire: 10 }, { years: 100, dead: "house", fire: 60 }] as P[]) {
+      const p = { ...hill, ...o }, e = M.hillExpect(p), m: Bag = {}; expect(sum(e)).toBeCloseTo(1000, 4);
+      for (let s = 0; s < 30; s++) { const S = M.hillRun(p, s); expect(sum(S.board)).toBe(1000); for (const k of Object.keys(S.board)) m[k] = (m[k] || 0) + S.board[k] / 30; } for (const k of Object.keys(e)) expect(Math.abs(m[k] - e[k])).toBeLessThan(20);
+    }
+  });
+
+  it("gives back 53 % within weeks (Waring 1998: plants keep 0.47), then slowly: a third at a month, 56 % at a year, 90 % at a century", () => {
+    const a = (years: number, plant = "oak") => M.hillExpect({ ...hill, plant, years }).air / 10; expect(a(1 / 12)).toBeCloseTo(33.5, 0); expect(a(1)).toBeCloseTo(56, 0); expect(a(5)).toBeCloseTo(69, 0); expect(a(25)).toBeCloseTo(80, 0); expect(a(100)).toBeCloseTo(90, 0);
+    let last = -1; for (const y of [0, 0.1, 0.5, 1, 1.4, 1.6, 3, 10, 50, 100]) { expect(a(y)).toBeGreaterThan(last); expect(a(y, "grass")).toBeGreaterThanOrEqual(a(y) - 1e-9); last = a(y); }
+    const b = M.hillExpect({ ...hill, years: 100 }), h = M.hillExpect({ ...hill, years: 100, dead: "house" }), f = M.hillExpect({ ...hill, years: 10, fire: 9 }), n = M.hillExpect({ ...hill, years: 10 }); expect(h.wood).toBeGreaterThan(b.wood); expect(f.air).toBeGreaterThan(n.air); expect(f.wood).toBeGreaterThan(0.8 * n.wood);
+  });
+
+  it("replays the same dice for the same seed at any step size, logs every move, and burns only when lightning strikes", () => {
+    const p = { ...hill, years: 60, fire: 30 }, A = M.hillRun(p, 4), B = M.hillStart(p, 4), at = B.at.slice(); let leapt = 0; for (let k = 0; k < 240; k++) { const was = B.board.air; M.hillStep(B, p, 0.25); for (const m of B.moved) { expect(at[m.i]).toBe(m.from); at[m.i] = m.to; } leapt = Math.max(leapt, k > 20 ? B.board.air - was : 0); } expect(at).toEqual(B.at); expect(B.at).toEqual(A.at); expect(B.t).toBeCloseTo(60, 9); expect(B.burnt).toBeGreaterThan(5); expect(leapt).toBeGreaterThan(8);
+    expect(M.hillRun(p, 4).at).toEqual(A.at); expect(M.hillRun(p, 5).at).not.toEqual(A.at); expect(M.hillRun({ ...hill, years: 60 }, 4).burnt).toBe(0); expect(A.diary[0].place).toBe("sugar");
+    const R = M.hillRun({ ...hill, plant: "rock", years: 100 }); expect(R.board.bubble).toBe(1000); expect(M.hillAnswer({ ...hill, plant: "rock" })).toBeNull();
+  });
+
+  it("answers how many are back", () => {
+    expect(M.hillAnswer(hill)).toBe("half"); expect(M.hillAnswer({ ...hill, years: 0 })).toBe("none"); expect(M.hillAnswer({ ...hill, years: 1 / 12 })).toBe("quarter"); expect(M.hillAnswer({ ...hill, years: 100 })).toBe("half"); expect(M.hillAnswer({ ...hill, plant: "grass", years: 100 })).toBe("all"); expect(M.hillAnswer({ ...hill, plant: "grass" })).toBe("half");
+  });
+
+  it("puts the most tagged carbon in the ring of 1964, nearly doubled (Levin & Kromer 2004: +835 per mil), and falling since though hardly any has decayed", () => {
+    const R = M.ringsOf(1940, 2010), top = R.reduce((a, b) => (b.tag > a.tag ? b : a)); expect(top.year).toBe(1964); expect(M.airTag(1964)).toBeCloseTo(83.5, 1); expect(top.tag).toBeGreaterThan(80); expect(top.tag / M.airTag(1964)).toBeGreaterThan(0.98); expect(R.find((r) => r.year === 1950)!.tag).toBeLessThan(1); expect(R.find((r) => r.year === 2000)!.tag).toBeCloseTo(8.5, 0); expect(R.length).toBe(71);
+  });
+
+  /* ---------- 4 · the joined tanks ---------- */
+  it("does its water chemistry: pH 7 needs 0.12 mmol/L of CO₂ at 0.5 of alkalinity, and the dye is yellow at 6.0, green at 7, blue at 7.6 and over", () => {
+    for (const pH of [6, 6.5, 7, 8, 9]) expect(M.pHof(M.dicAt(pH))).toBeCloseTo(pH, 4); expect(M.co2At(M.dicAt(7), 7)).toBeCloseTo(120, 0); expect(M.pHof(2)).toBeLessThan(M.pHof(1));
+    const c = (pH: number) => M.dyeOf(pH); expect(c(6).word).toBe("yellow"); expect(c(7).word).toBe("green"); expect(c(7.6).word).toBe("blue-green"); expect(c(8.2).word).toBe("blue"); expect(c(7.1).blue).toBeCloseTo(0.5, 6);
+    const [r, g, b] = c(6).rgb; expect(Math.min(r, g)).toBeGreaterThan(3 * b); const q = c(7).rgb; expect(q[1]).toBeGreaterThan(q[0]); expect(q[1]).toBeGreaterThan(q[2]); const z = c(8.2).rgb; expect(z[2]).toBeGreaterThan(z[1]); expect(z[1]).toBeGreaterThan(z[0]);
+  });
+
+  it("neither makes nor loses carbon or oxygen in the tanks, at both ends of every control", () => {
+    for (const valve of [0, 5, 100]) for (const lamp of [0, 60, 100]) for (const snails of [0, 10, 20]) for (const hours of [12, 48]) {
+      const p = { valve, lamp, snails, hours }, S0 = M.tanksStart(p), S = M.tanksRun(p); expect(Math.abs(M.tankCarbon(S) / M.tankCarbon(S0) - 1)).toBeLessThan(1e-9);
+      expect((S.oP + S.oS) * 2 - 4 * 9.1).toBeCloseTo((S.made - S.used) * 0.031998, 6); for (const v of [S.oP, S.oS, S.dP, S.dS, S.made, S.used]) expect(v).toBeGreaterThanOrEqual(0); expect(S.pHP).toBeGreaterThan(5.8); expect(S.pHP).toBeLessThan(10); if (snails) expect(S.oS).toBeGreaterThan(0.8);
+    }
+  });
+
+  it("keeps both tanks green while joined; shut for 12 hours, one turns blue and stalls, the other yellow and short of oxygen, until the valve opens itself", () => {
+    const J = M.tanksRun(tanks); expect(Math.abs(J.pHP - 7)).toBeLessThan(0.3); expect(Math.abs(J.pHS - 7)).toBeLessThan(0.3); expect(J.dyeS.word).toBe("green"); expect(M.tanksRun({ ...tanks, hours: 48 }).pHS).toBeCloseTo(7.1, 1);
+    const S = M.tanksRun({ ...tanks, valve: 0 }); expect(S.pHP).toBeGreaterThan(7.8); expect(S.pHS).toBeLessThan(6.6); expect(S.oS).toBeLessThan(2.5); expect(S.forced).toBeNull(); expect(S.plant).toBeLessThan(0.05 * M.tanksStart(tanks).plant);
+    const L = M.tanksRun({ ...tanks, valve: 0, hours: 24 }); expect(L.forced!).toBeGreaterThan(12); expect(L.forced!).toBeLessThan(15); expect(L.oS).toBeGreaterThan(6); expect(L.dyeS.word).toBe("green");
+    expect(M.tanksRun({ ...tanks, lamp: 0, snails: 20, hours: 48 }).over).not.toBeNull();
+    const s0 = M.tanksStart(tanks); expect(s0.snails).toBeCloseTo(45, 6); expect(s0.pHP).toBeCloseTo(7, 4);                                              // 10 snails of 1 g at 4.5 µmol
+  });
+
+  it("answers the colour question, and carries one atom round only when the ring is complete", () => {
+    const a = (o: P) => M.tanksAnswer({ ...tanks, ...o }); expect(a({})).toBe("same"); expect(a({ valve: 0 })).toBe("yellower"); expect(a({ valve: 0, hours: 48 })).toBe("yellower"); expect(a({ lamp: 0 })).toBe("yellower"); expect(a({ snails: 0 })).toBe("bluer"); expect(a({ snails: 0, valve: 0 })).toBe("same"); expect(a({ hours: 0 })).toBe("same"); expect(a({ hours: 48 })).toBe("same"); expect(a({ lamp: 100 })).toBe("same");
+    const u = M.tanksStart(tanks, 3); for (let k = 0; k < 500; k++) M.tanksStep(u, tanks, 0.031); expect(u.laps).toBe(M.tanksRun(tanks, 3).laps); expect(u.pHS).toBeCloseTo(M.tanksRun(tanks, 3).pHS, 2);
+    let laps = 0; for (let s = 0; s < 20; s++) laps += M.tanksRun(tanks, s).laps / 20; expect(laps).toBeGreaterThan(1); expect(laps).toBeLessThan(6); for (const o of [{ valve: 0 }, { lamp: 0 }, { snails: 0 }] as P[]) for (let s = 0; s < 5; s++) expect(M.tanksRun({ ...tanks, ...o }, s).laps).toBe(0);
+  });
+
+  /* ---------- 5 · the forest floor ---------- */
+  it("is the leaf of lab 7C-1: −1.0, −0.45, −0.02, 0.08, 1.11, 2.09, 3.88 at 0, 0.5, 0.9, 1, 2, 3 and 5 % of full sun", () => {
+    ([[0, -1], [0.5, -0.45], [0.9, -0.02], [1, 0.08], [2, 1.11], [3, 2.09], [5, 3.88]] as [number, number][]).forEach(([s, v]) => expect(M.leafAt(s).net).toBeCloseTo(v, 2)); expect(M.leafAt(100).net).toBeCloseTo(12.6, 1);
+    const one = (engine.InsightLab.models["g7c-photosynthesis"] as unknown as { leaf: (o: P) => { A: number } } | undefined)?.leaf; if (one) for (const s of [0, 0.9, 5, 50]) expect(M.leafAt(s).net).toBeCloseTo(one({ ca: 400, I: 20 * s, T: 25, gs: 0.3 }).A, 6);
+  });
+
+  it("closes the seedling's sugar account at both ends of every control, whatever the step, and never goes below zero", () => {
+    for (const sun of [0, 0.9, 3, 5]) for (const hours of [0, 12, 24]) for (const soil of ["open", "shut"]) for (const days of [1, 30]) {
+      const p = { sun, hours, soil, days }, A = M.floorRun(p), B = M.floorStart(p); for (let k = 0; k < days * 24 / 0.37 + 2; k++) M.floorStep(B, p, 0.37);
+      for (const S of [A, B]) { expect(Math.abs(M.floorSum(S))).toBeLessThan(1e-6); for (const v of [S.starch, S.store, S.grown, S.orange, S.grey, S.back]) expect(v).toBeGreaterThanOrEqual(0); expect(S.grown > 0 ? S.store : 0).toBeLessThanOrEqual(240); } expect(Math.abs(A.grown - B.grown)).toBeLessThan(0.5 + 0.01 * A.grown); expect(A.alive).toBe(B.alive);
+    }
+  });
+
+  it("runs both at once at 0.9 % sun yet starves in about nine days; near 3 % it can live, at 5 % it grows, and a shut soil stops it", () => {
+    const S = M.floorStart(floor); expect(S.in).toBeCloseTo(S.out, 1); expect(S.in).toBeGreaterThan(1); expect(Math.abs(S.net)).toBeLessThan(0.1);
+    const dim = M.floorRun({ ...floor, days: 30 }); expect(dim.alive).toBe(false); expect(dim.died! / 24).toBeGreaterThan(7); expect(dim.died! / 24).toBeLessThan(12); expect(M.floorRun({ ...floor, sun: 0, days: 30 }).died!).toBeLessThan(dim.died!);
+    expect(M.floorNeed({ hours: 12 })!).toBeCloseTo(2.9, 1); expect(M.leafAt(M.floorNeed({ hours: 12 })!).net).toBeCloseTo(2, 1); expect(M.floorNeed({ hours: 0 })).toBeNull(); expect(M.floorNeed({ hours: 24 })!).toBeLessThan(2.9);
+    const g = (o: P) => M.floorRun({ ...floor, sun: 5, days: 30, ...o }).grown; expect(M.floorRun({ ...floor, sun: 3, days: 30 }).alive).toBe(true); expect(g({})).toBeGreaterThan(300); expect(g({ soil: "shut" })).toBeLessThan(0.5 * g({})); expect(g({ hours: 24 })).toBeGreaterThan(g({}));
+    const day = M.floorChart({ ...floor, sun: 5 }), top = Math.max(...day.map((q) => q.starch)); expect(day.find((q) => q.starch === top)!.h).toBeCloseTo(12, 0); expect(day[95].starch).toBeLessThan(0.08 * top);                     // about 5 % left at dawn
+    const lit = M.floorStart({ ...floor, sun: 5 }); M.floorStep(lit, { ...floor, sun: 5 }, 10); expect(lit.back).toBe(0); expect(lit.grey).toBeGreaterThan(0); M.floorStep(lit, { ...floor, sun: 5 }, 10); expect(lit.back).toBeGreaterThan(0);        // by day old carbon comes out, by night the day's
+  });
+
+  it("answers what goes on inside the leaf", () => {
+    const a = (o: P) => M.floorAnswer({ ...floor, ...o }); expect(a({})).toBe("equal"); expect(a({ sun: 1 })).toBe("equal"); expect(a({ sun: 0 })).toBe("one"); expect(a({ hours: 0 })).toBe("one"); expect(a({ sun: 0.5 })).toBe("unequal"); expect(a({ sun: 5 })).toBe("unequal");
+  });
+
+  it("names every control's range, and steps 1,000 tracers in under 2 ms", () => {
+    for (const k of Object.keys(D)) for (const c of Object.keys(D[k])) { const r = M.RANGES[k][c], v = D[k][c]; if (typeof v === "number") { expect(v).toBeGreaterThanOrEqual(r[0] as number); expect(v).toBeLessThanOrEqual(r[1] as number); } else expect(r).toContain(v); }
+    const each = (n: number, f: () => void) => { for (let i = 0; i < 10; i++) f(); const t = Date.now(); for (let i = 0; i < n; i++) f(); return (Date.now() - t) / n; };
+    const h1 = { ...hill, years: 100, fire: 50 }, H = M.hillStart(h1), H2 = M.hillStart(hill), g = M.glowStart(glow), c = M.catStart({ ...cat, days: 25 }), t = M.tanksStart(tanks), f = M.floorStart({ ...floor, days: 30 });
+    for (const q of [() => M.hillStep(H, h1, 0.25), () => M.hillStep(H2, hill, 0.0025), () => { M.glowStep(g, glow, 0.06); M.glowFilm(g); M.glowTally(g); }, () => M.catStep(c, { ...cat, days: 25 }, 0.06), () => M.tanksStep(t, tanks, 0.03), () => M.floorStep(f, { ...floor, days: 30 }, 1.8)]) expect(each(300, q)).toBeLessThan(2);
+    expect(each(100, () => { M.glowAnswer(glow); M.catAnswer(cat); M.hillAnswer(hill); M.tanksAnswer(tanks); M.floorAnswer(floor); })).toBeLessThan(2);
+  });
+});
