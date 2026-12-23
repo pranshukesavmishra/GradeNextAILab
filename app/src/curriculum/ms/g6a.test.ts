@@ -381,6 +381,49 @@ describe("6A-2 The Draining Tank — the audit", () => {
     expect(M.drainTime(6, 0.5, M.ALL) / M.fasterOf({ setup: "revise" })).toBeGreaterThan(8);
   });
 
+  type Run = { p: Record<string, unknown>; t: number; cam: null; col: C & { q: Q & { over: number } }; tried: Record<string, boolean>; tw: { dry: number | null } };
+  const lab = def as unknown as { params: Record<string, unknown>; controls: { items: { key: string; min?: number; max?: number }[] }[]; setup: (S: Run) => void; step: (S: Run, dt: number) => void; readouts: (S: Run) => { label: string; value: string }[]; predict: Record<string, { done: (S: Run) => boolean; answer: (S: Run) => string | number; why: (S: Run) => string }>; problems: { working: string }[] };
+  const open = (p: Record<string, unknown>) => { const S = { p: Object.assign({}, lab.params, p), t: 0, cam: null } as unknown as Run; lab.setup(S); return S; };
+  const until = (S: Run, stop: () => boolean, max = 60) => { let t = 0; while (t < max && !stop()) { lab.step(S, 0.05); t += 0.05; } return t; };
+
+  it("spills what a full column cannot hold, and stops saying that it rises", () => {
+    const S = open({ setup: "diagram", drain: false, h0: 20 }); until(S, () => lab.predict.diagram.done(S));
+    expect(lab.predict.diagram.answer(S)).toBe("over"); expect(S.col.q.over).toBeCloseTo(S.col.q.qin, 7); expect(S.col.q.dhdt).toBeCloseTo(0, 9); expect(lab.predict.diagram.why(S)).toMatch(/spills/);
+  });
+
+  it("reaches a true verdict in 2 to 30 seconds for every valve, hole and start level", { timeout: 60000 }, () => {
+    for (const dmm of [3, 4.5, 6, 10]) for (const h0 of [10, 30, 58]) for (const [tap, qin] of [[false, 1], [true, 0.2], [true, 1], [true, 3]]) for (const leak of [false, true]) {
+      const S = open({ setup: "diagram", dmm, h0, tap, qin, leak }), P = lab.predict.diagram, t = until(S, () => P.done(S)), a = P.answer(S), at = JSON.stringify({ dmm, h0, tap, qin, leak, t });
+      expect(t, at).toBeLessThan(30); expect(t, at).toBeGreaterThan(2); until(S, () => false, 20);
+      const h = S.col.h; expect(h > 0.5999 ? "over" : h < 0.0165 ? "empty" : Math.abs(h - h0 / 100) < 0.0045 ? "same" : "settle", at + a).toBe(a === "same" && h > 0.5999 ? "over" : a);
+    }
+  });
+
+  it("plays every other bench run in 5 to 32 seconds, whatever the hole", () => {
+    for (const dmm of [3, 6, 10]) { expect(M.halfTime(dmm, 0.5, M.ALL)! / M.fasterOf({ setup: "scale", dmm })).toBeLessThan(32); for (const h0 of [20, 50]) { const r = M.drainTime(dmm, h0 / 100, M.ALL) / M.fasterOf({ setup: "revise", dmm, h0 }); expect(r).toBeLessThan(32); expect(r).toBeGreaterThan(5); } }
+  });
+
+  it("measures each effect by a race to the mark, and says nothing before both have arrived", () => {
+    const S = open({ setup: "leaves" }), err = () => lab.readouts(S).find((r) => r.label === "Model error")!.value; lab.step(S, 0.05); S.p.vena = false; lab.step(S, 0.05);
+    expect(S.col.t).toBeLessThan(5); expect(err()).toBe("—"); expect(S.tried.vena).toBeUndefined(); const t = until(S, () => !!S.tried.vena); expect(t).toBeGreaterThan(5); expect(t).toBeLessThan(15); expect(Number(err())).toBeCloseTo(-39.1, 0);
+    S.p.visc = false; lab.step(S, 0.05); until(S, () => false, 14); expect(S.tried.visc).toBeUndefined();
+  });
+
+  it("judges the test run by the rule it taught, and keeps every model inside the column", () => {
+    const says = (fam: string, qv: number) => { const S = open({ setup: "revise", validate: true, fam, qv }); until(S, () => false, 25); const r = lab.readouts(S); return [r.find((q) => q.label === "What is left over")!.value, Number(r.find((q) => /^Misses/.test(q.label))!.value)] as [string, number]; };
+    expect(says("sqrt", 2)[0]).toMatch(/noise|a small steady miss/); expect(says("sqrt", 2)[1]).toBeLessThan(5); expect(says("prop", 2)[0]).toBe("a pattern"); const c = says("const", 3); expect(c[0]).toBe("a pattern"); expect(c[1]).toBeLessThan(600);
+  });
+
+  it("quotes in the worked answers what the bench shows", () => {
+    const T = (fx: Record<string, boolean>) => { const S = open(Object.assign({ setup: "leaves" }, fx)); until(S, () => false, 13); return lab.readouts(S).find((r) => r.label === "Model at the 5 cm mark")!.value; };
+    expect(lab.problems[3].working).toContain("from " + Math.round(Number(T({}))) + " s down to " + Math.round(Number(T({ vena: false }))) + " s"); expect(Math.round(M.steadyLevel(6, 2 / 60000, M.ALL) * 100)).toBe(20);
+  });
+
+  it("runs the town dry before six in the morning, where the clock can still point, for every town and with saving", () => {
+    const it2 = lab.controls.flatMap((g) => g.items).find((i) => i.key === "pop")!;
+    for (const pop of [it2.min!, 20000, it2.max!]) for (const saving of [false, true]) { const S = open({ setup: "why", pop, saving }); until(S, () => S.tw.dry != null); expect(S.tw.dry).not.toBeNull(); expect(S.tw.dry!).toBeLessThan(12); }
+  });
+
   it("empties the tower sooner for a bigger town, and never before the water is used", () => {
     const dry = (pop: number) => M.towerModel(Object.assign(M.BASE(), { pop })).dry; expect(dry(40000)!).toBeLessThan(dry(20000)!); expect(dry(5000)).toBeNull(); expect(dry(40000)!).toBeGreaterThan(1131 / (40000 * 0.15 / 24 * 1.8));
   });

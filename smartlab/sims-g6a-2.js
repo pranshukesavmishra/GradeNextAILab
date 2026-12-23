@@ -77,7 +77,7 @@
     const n = Math.max(1, Math.ceil(dt / 0.01)), h1 = dt / n;
     for (let i = 0; i < n; i++) {
       const a = flowsOf(V, V.h, fx, fl, Qin);
-      const b = flowsOf(V, clamp(V.h + a.dhdt * h1 / 2, 0, V.H), fx, fl, Qin);
+      const b = flowsOf(V, clamp(V.h + a.dhdt * h1 / 2, 0, a.over ? V.H : V.H - 1e-7), fx, fl, Qin);
       V.h = clamp(V.h + b.dhdt * h1, 0, V.H);
       V.caught += (b.dr.Q + b.over) * h1; V.leaked += b.lk.Q * h1;
       V.t += h1;
@@ -492,7 +492,7 @@
   function endOf(p) {
     const fl = valves(p), Q = qinOf(p), key = [p.dmm, p.h0, Q, fl.tap, fl.drain, fl.leak, fl.evap].join('|'); if (ENDS[key]) return ENDS[key];
     const V = vessel(1, p.dmm, p.h0 / 100), dt = 0.5, H = [V.h]; let t = 0, over = false;
-    while (t < 8000) { const a = flowsOf(V, V.h, ALL, fl, Q), b = flowsOf(V, clamp(V.h + a.dhdt * dt / 2, 0, V.H), ALL, fl, Q); if (a.over > 0) { over = true; break; } if (Math.abs(a.dhdt) < 1e-6) break; V.h = clamp(V.h + b.dhdt * dt, 0, V.H); t += dt; H.push(V.h); }
+    while (t < 8000) { const a = flowsOf(V, V.h, ALL, fl, Q), b = flowsOf(V, clamp(V.h + a.dhdt * dt / 2, 0, V.H - 1e-7), ALL, fl, Q); if (a.over > 0) { over = true; break; } if (Math.abs(a.dhdt) < 1e-6) break; V.h = clamp(V.h + b.dhdt * dt, 0, V.H); t += dt; H.push(V.h); }
     let i = H.length - 1; while (i > 0 && Math.abs(H[i - 1] - V.h) < 0.003) i--;
     return (ENDS[key] = { h: V.h, t: i * dt, over });
   }
