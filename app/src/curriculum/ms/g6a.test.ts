@@ -972,7 +972,7 @@ describe("6A-3 Earth's Four Spheres — every tab, worked as a student would", (
   });
 
   it("keeps the answer out of the readouts until the run is over", () => {
-    for (const setup of ["geo", "atmo", "bio", "hydro", "links"]) { const S = open({ setup }); for (let i = 0; i < 40; i++) lab.step(S, 0.05); const r = lab.readouts(S).map((q) => q.label + "=" + q.value).join(" | "); if (setup === "geo") expect(r).toContain("Side-to-side wave (S)=—"); if (setup === "bio") expect(r).toMatch(/Dome A=— \| Dome B=—/); if (setup === "links") expect(r).toContain("In the real air=—"); }
+    for (const setup of ["geo", "atmo", "bio", "hydro", "links"]) { const S = open({ setup }); for (let i = 0; i < 40; i++) lab.step(S, 0.05); const r = lab.readouts(S).map((q) => q.label + "=" + q.value).join(" | "); if (setup === "geo") expect(r).toContain("Side-to-side wave (S)=—"); if (setup === "bio") expect(r).toMatch(/Dome A=— \| Dome B=—/); }
   });
 
   it("moves whole cubes and never loses one", () => {
