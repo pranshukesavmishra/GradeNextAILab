@@ -363,7 +363,7 @@
   /* ---------- 1 · the sleeping bear: a den cut open under the snow ---------- */
   const DEN = { x: -0.55, w: 1.55, h: 0.95 }, HOLE = [0.55, 0.05];
   function drawBear(S, g) {
-    const p = S.p, G = window.GL3, K0 = kit(), A = A3(), nar = g.w < 560, B = S.b;
+    const p = S.p, G = window.GL3, K0 = kit(), A = A3(), nar = g.w < 640, B = S.b;
     const sc = G.scene(S, 'bear', K => {
       const T = K.T, sky = K.sky({ elevation: 16, clouds: 0.35, r: 50, azimuth: 205, haze: 0.6 });
       // the hillside: earth cut straight down in front, snow on top, the den hollowed out of it
@@ -390,7 +390,7 @@
         const q = s.p, b = s.b, run = s.ta > 0 && !b.done, y = b.t / Math.max(1, b.days); lay(0.05 + 0.42 * ease(Math.min(1, y * 1.4))); const gone = b.left != null; bear.visible = !gone; bear.set(b.fatLeft / 40, s.ta * 1.7); sky.sun(run ? 9 + 10 * Math.abs(Math.sin(b.t * 0.9)) : 16, 205); K.sc.sun.intensity = Math.max(1.5, K.sc.sun.intensity); const o = q.hole / 100; plug.position.set(HOLE[0] + 0.02 + 0.30 * o, -0.62, top(HOLE[0]) + 0.10 + 0.05 * o);
         for (let i = 0; i < 420; i++) { const h = k => A.hash(i, k, 120), f = (h(1) + s.ta * 0.12 * (0.7 + 0.6 * h(2))) % 1; flakes.at(i, (h(3) - 0.5) * 7 + 0.25 * Math.sin(f * 9 + i), -1.4 + 4.5 * h(4), 1.35 + 2.4 * (1 - f), run ? 0.7 + 0.8 * h(5) : 0.8); } flakes.done(s.ta > 0 && !run ? 0 : 420);
         breath.emit = !gone && run ? 0.9 : 0; breath.step(s.ta * 0.9); const m = [cx + 0.05, -0.52, 0.22], out = [HOLE[0] + 0.25, -0.62, 2.0], mid = o > 0 && run && s.told; const w = o > 0 && run && !gone; gasO.run(w ? [[...out, ...m, 0.05]] : [], 0.55, s.ta * 0.22); gasC.run(w ? [[...m, ...out, 0.12]] : [], 0.5, s.ta * 0.22); gasW.run(w ? [[...m, ...out, 0.20]] : [], 0.4, s.ta * 0.2);
-        ms.show(fx(b.scale, 1), 'kg', '#E7EDFB', gone ? 'the bear has left' : 'at the start ' + fx(b.start, 0)); mt.show(fx(b.temp, 1), '°C', '#FFB27A'); mw.show(fx(b.watts, 0), 'W', '#FFC56B'); const tiny = gg && gg.w < 560; if (tiny) { col.position.set(0.62, -1.20, -0.25); col.scale.setScalar(0.80); } else { col.position.set(2.05, -1.05, -0.25); col.scale.setScalar(1); } mt.visible = mw.visible = !tiny; col.show([b.fat, b.o2, b.co2, b.water], null, s.over ? 'in ' + fx(b.fat + b.o2, 1) + ' kg = out ' + fx(b.co2 + b.water, 1) + ' kg' : '', s.over ? null : ['?', '?']);
+        ms.show(fx(b.scale, 1), 'kg', '#E7EDFB', gone ? 'the bear has left' : 'at the start ' + fx(b.start, 0)); mt.show(fx(b.temp, 1), '°C', '#FFB27A'); mw.show(fx(b.watts, 0), 'W', '#FFC56B'); const tiny = gg && gg.w < 640; if (tiny) { col.position.set(0.62, -1.20, -0.25); col.scale.setScalar(0.80); } else { col.position.set(2.05, -1.05, -0.25); col.scale.setScalar(1); } mt.visible = mw.visible = !tiny; col.show([b.fat, b.o2, b.co2, b.water], null, s.over ? 'in ' + fx(b.fat + b.o2, 1) + ' kg = out ' + fx(b.co2 + b.water, 1) + ' kg' : '', s.over ? null : ['?', '?']);
       };
     }, { radius: 3.4, env: 0.55, key: 2.6, light: [-0.4, -0.9, 0.9], frame: [[-1.75, -1.2, -0.22], [2.72, 0.2, 2.02]], frameN: [[-1.55, -1.2, -0.22], [0.95, 0.2, 2.0]], view: { theta: -1.55, phi: 0.14 } });
     G.draw(g, S, sc, { bg: '#9FB8CE' });
@@ -399,7 +399,7 @@
   /* ---------- 2 · inside a flight muscle: two cells side by side, 1 unit = 10 µm ---------- */
   const NETR = [0.30, 1.62, 1.62, -0.72], LEVR = [-1.78, -1.05, 0.20, 1.30];
   function drawMuscle(S, g) {
-    const p = S.p, G = window.GL3, K0 = kit(), A = A3(), nar = g.w < 560, M = S.m;
+    const p = S.p, G = window.GL3, K0 = kit(), A = A3(), nar = g.w < 640, M = S.m;
     const sc = G.scene(S, 'muscle', K => {
       const T = K.T; K.fluid('#8A3A34', '#1C0A10'); const LEN = 5.2, HW = 0.78, HH = 0.80, cells = [-0.92, 0.92].map((cx, ci) => {
         const g0 = K.group({ at: [cx, 0, 0.92] }), R = 0.152, P = []; for (let j = -3; j <= 3; j++) for (let i = -3; i <= 3; i++) { const x = i * R * 1.98 + (j % 2 ? R * 0.99 : 0), z = j * R * 1.72; if ((x / HW) ** 2 + (z / HH) ** 2 < 0.94) P.push([x, z]); } P.sort((a, b) => A.hash(Math.round(a[0] * 100), Math.round(a[1] * 100), 121) - A.hash(Math.round(b[0] * 100), Math.round(b[1] * 100), 121));
@@ -427,7 +427,7 @@
   const JX = [-0.36, 0.36], THINGS = ['plant', 'peas', 'boiled', 'mouse', 'flower'], TNAME = { plant: 'leafy plant', peas: 'sprouting peas', boiled: 'boiled peas', mouse: 'mouse', flower: 'philodendron flower' }, LAMPR = [0.06, -0.10, 0.50, 0.94];
   const trayAt = k => [-0.44 + 0.22 * k, -0.40, 0.045];
   function drawJars(S, g) {
-    const p = S.p, G = window.GL3, K0 = kit(), A = A3(), nar = g.w < 560, J = S.j, heat = p.view === 'heat' && S.ta > 0;
+    const p = S.p, G = window.GL3, K0 = kit(), A = A3(), nar = g.w < 640, J = S.j, heat = p.view === 'heat' && S.ta > 0;
     const sc = G.scene(S, 'jars' + p.jar1 + p.jar2, K => {
       const T = K.T; { const lb = K.lab({ w: 2.0, d: 1.1, top: 'slate', room: 0.42, at: [0, -0.05, 0] }); lb.wall.scale.set(1.3, 1.3, 1.5); lb.wall.position.z = 0.6; }
       const live = [p.jar1, p.jar2].map((k, i) => {
@@ -473,7 +473,7 @@
     P.el.forEach((e, i) => { if (i === S.held) return; const L = S.lay, g = got[i] && L.end[i] ? L.end[i] : whole[i] ? L.home[i] : L.loose[i]; for (let k = 0; k < 3; k++) S.X[i][k] += (g[k] - S.X[i][k]) * Math.min(1, dt * (whole[i] ? 14 : 4.5)); }); S.show += (P.weight - S.show) * Math.min(1, dt * 5);
   }
   function drawPull(S, g) {
-    const p = S.p, G = window.GL3, K0 = kit(), A = A3(), nar = g.w < 560, P = S.pl;
+    const p = S.p, G = window.GL3, K0 = kit(), A = A3(), nar = g.w < 640, P = S.pl;
     const sc = G.scene(S, 'pull', K => {
       const T = K.T; { const lb = K.lab({ top: 'slate', room: 0.30, w: 2.0, d: 0.8 }); lb.wall.scale.z = 1.3; lb.wall.position.z = 0.5; } K.box([1.12, 0.010, 0.54], 'plastic', { at: [-0.105, 0.10, 0.375], m: { color: '#141C27', roughness: 0.3, clearcoat: 0.8 }, bevel: 0.003 }); [-0.67, 0.46].forEach(x => K.box([0.016, 0.05, 0.66], 'aluminium', { at: [x, 0.10, 0.33], bevel: 0.003 })); K.box([1.15, 0.05, 0.016], 'aluminium', { at: [-0.105, 0.10, 0.655], bevel: 0.003 }); K.box([1.15, 0.05, 0.016], 'aluminium', { at: [-0.105, 0.10, 0.098], bevel: 0.003 });
       const M = A.molecules(K, 80, 90), halo = K.glow('#FFC56B', 0.16, { at: [0, -0.02, 0.3], alpha: 0 });
@@ -495,7 +495,7 @@
   /* ---------- 5 · flame or body: a glass-walled furnace beside a copper room ---------- */
   const SCOOP = [-1.30, -1.12, 0.10], BIKER = [0.20, -1.12, 1.9, 0.10];
   function drawBurn(S, g) {
-    const p = S.p, G = window.GL3, K0 = kit(), A = A3(), nar = g.w < 560, B = S.bn;
+    const p = S.p, G = window.GL3, K0 = kit(), A = A3(), nar = g.w < 640, B = S.bn;
     const sc = G.scene(S, 'burn', K => {
       const T = K.T; A.darkFloor(K, 8, { colour: [96, 88, 80] });
       // left: the steel and glass flame chamber, a dish of food, a pipe of cooling water round it
@@ -533,7 +533,7 @@
     if (S.o >= need) { S.rest += dt; if (S.rest > 1.6) S.told = true; if (S.rest > 3 && !S.fl.home && !S.fl.down) flightStep(S.fl, fp(p), dt * FLY.hours / 15); if ((S.fl.home || S.fl.down) && !S.over) { S.over = true; note(S, 'fly' + p.fgrams, ['sugar', 'fat', 'vinegar', 'protein'].indexOf(p.fuel), S.fl.km); } } const fly = S.rest > 3 && !S.over; S.wingPh += dt * (fly || S.ta > 0 ? 15 : 0); if (fly) put(S, [S.fl.t / 24, S.fl.km], 0.2);
   }
   function drawFlight(S, g) {
-    const p = S.p, G = window.GL3, K0 = kit(), A = A3(), nar = g.w < 560, F = S.fl;
+    const p = S.p, G = window.GL3, K0 = kit(), A = A3(), nar = g.w < 640, F = S.fl;
     const sc = G.scene(S, 'flight', K => {
       const T = K.T, sky = K.sky({ elevation: 24, clouds: 0.5, r: 70, azimuth: 150, haze: 0.5 }), sea = K.water(90, 90, { at: [0, 30, 0], ripple: 0.10, m: { color: '#14506E', opacity: 0.97, roughness: 0.12 } }); K.mesh(new T.CircleGeometry(80, 48), 'matt', { at: [0, 0, -0.35], m: { color: '#0C3348' }, cast: false });
       const isl = [0, 1, 2, 3].map(i => { const q = K.group({ at: [0, 22 + 5 * i, -0.1] }), W = 7 + 3 * A.hash(i, 1, 141), t = K.terrain(W, W * 0.6, 50, 30, (u, v) => { const d = Math.hypot((u - 0.5) * 2, (v - 0.5) * 2.2); return Math.max(-0.4, (1 - d) * 2.2 * (0.4 + A.fbm(u * 5 + i, v * 5, 4, 142)) - 0.15); }, (u, v, z) => z > 1.1 ? '#6E7A5C' : z > 0.12 ? '#4F7A48' : '#D8C79A', { in: q }); return { q, t }; });
@@ -589,14 +589,14 @@
     }
   };
   const PAINT = { bear: drawBear, muscle: drawMuscle, jars: drawJars, pull: drawPull, burn: drawBurn, flight: drawFlight };
-  function drawStage(S, g) { const G = window.GL3; PAINT[S.p.setup](S, g); const [L, line, sub] = JOBS[S.p.setup](S, g, G, g.w < 560); G.labels(g, S, L.filter(Boolean)); kit().header(g, line, sub); }
+  function drawStage(S, g) { const G = window.GL3; PAINT[S.p.setup](S, g); const [L, line, sub] = JOBS[S.p.setup](S, g, G, g.w < 640); G.labels(g, S, L.filter(Boolean)); kit().header(g, line, sub); }
 
   /* the gold rings */
   function pick(S, e, o, u, v) { const G = window.GL3, P = (a, b) => G.at(S, [0, 1, 2].map(i => o[i] + a * u[i] + b * v[i])); let a = 0, b = 0; for (let k = 0; k < 5; k++) { const q = P(a, b), h = 0.01, qa = P(a + h, b), qb = P(a, b + h), m = [(qa.x - q.x) / h, (qb.x - q.x) / h, (qa.y - q.y) / h, (qb.y - q.y) / h], D = m[0] * m[3] - m[1] * m[2] || 1e-9, dx = e.x - q.x, dy = e.y - q.y; a += (dx * m[3] - dy * m[1]) / D; b += (dy * m[0] - dx * m[2]) / D; } return [a, b]; }
   function along(S, a, b, e) { const G = window.GL3, p = G.at(S, a), q = G.at(S, b), dx = q.x - p.x, dy = q.y - p.y; return clamp(((e.x - p.x) * dx + (e.y - p.y) * dy) / Math.max(1, dx * dx + dy * dy), 0, 1); }
   const scalePlate = (K, w, h, o, n, max, title) => { const s = K.screen(w, h, Object.assign({ lit: false, clear: true, px: 1024 }, o)); s.paint('p', (x, W, H) => { x.fillStyle = '#EDE9DF'; x.beginPath(); x.roundRect(0, 0, W, H, H * 0.12); x.fill(); x.fillStyle = '#232B36'; x.textAlign = 'center'; x.textBaseline = 'middle'; const mx = W * 0.05; for (let i = 0; i <= n; i++) { const u = mx + (W - 2 * mx) * i / n; x.fillRect(u - 2.5, 0, 5, H * 0.24); if (i < n) for (let k = 1; k < 5; k++) x.fillRect(u + (W - 2 * mx) / n * k / 5 - 1.2, 0, 2.4, H * 0.14); x.font = '700 ' + H * 0.30 + 'px "IBM Plex Sans",sans-serif'; x.fillText(String(max * i / n), clamp(u, mx * 0.9, W - mx * 0.9), H * 0.40); } x.font = '600 ' + H * 0.28 + 'px "IBM Plex Sans",sans-serif'; x.fillText(title, W / 2, H * 0.77, W * 0.95); }); return s; };
   /* a button on the stage for a student who would rather watch */
-  function pill(g, text) { const x = g.ctx, nar = g.w < 560; x.save(); x.font = '600 ' + (nar ? 11 : 12.5) + 'px "IBM Plex Sans",sans-serif'; const w = x.measureText(text).width + 24, h = 26, X = g.w - w - 12, Y = (kit().HDR || 52) + 8; x.fillStyle = 'rgba(9,13,23,.86)'; x.strokeStyle = '#FFD36B'; x.lineWidth = 1.4; x.beginPath(); x.roundRect(X, Y, w, h, 13); x.fill(); x.stroke(); x.fillStyle = '#FFE3A0'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(text, X + w / 2, Y + h / 2 + 0.5); x.restore(); for (let u = 13; u < w; u += 22) g.handle(X + Math.min(u, w - 13), Y + h / 2, 14, 'auto'); }
+  function pill(g, text) { const x = g.ctx, nar = g.w < 640; x.save(); x.font = '600 ' + (nar ? 11 : 12.5) + 'px "IBM Plex Sans",sans-serif'; const w = x.measureText(text).width + 24, h = 26, X = g.w - w - 12, Y = (kit().HDR || 52) + 8; x.fillStyle = 'rgba(9,13,23,.86)'; x.strokeStyle = '#FFD36B'; x.lineWidth = 1.4; x.beginPath(); x.roundRect(X, Y, w, h, 13); x.fill(); x.stroke(); x.fillStyle = '#FFE3A0'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(text, X + w / 2, Y + h / 2 + 0.5); x.restore(); for (let u = 13; u < w; u += 22) g.handle(X + Math.min(u, w - 13), Y + h / 2, 14, 'auto'); }
   function onDrag(S, e) {
     const p = S.p, set = (k, v) => { if (p[k] !== v) { p[k] = v; setup(S); } };
     if (e.phase === 'start') { const PD = PREDICT[p.setup]; if (!S.fz && PD) S.dz = Object.assign({ k: p.setup }, snap(PD.raw, S)); if (e.id === 'auto') { S.do = true; return; } S.acc = 0; S.v0 = Object.assign({}, p); S.held = -1; S.pull = true; S.idle = 0; if (/^at\d/.test(e.id)) { S.held = +e.id.slice(2); S.x0 = S.X[S.held].slice(); } if (/^thing/.test(e.id)) S.carry = THINGS[+e.id.slice(5)]; return; }
