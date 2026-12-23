@@ -1,1164 +1,905 @@
 /* ============================================================
    GRADE 6 · UNIT E · REGIONAL CLIMATE, ORGANISMS AND HEREDITY
    6E-5  The Heredity Lab
-   (E5.1 Sexual reproduction; E5.2 Why sexual offspring resemble but do
-    not match parents; E5.3 Asexual reproduction; E5.4 Why asexual
-    offspring are identical; E5.5 Comparing the two strategies;
-    E6.1 Genes as inherited information; E6.2 Variation among siblings;
-    E6.3 Why sex makes variation; E6.4 Why asexual reproduction keeps
-    the information identical; E6.5 Inheritance diagrams; E6.6 A Punnett square)
+   (E5.1 Sexual reproduction; E5.2 Family resemblance; E5.3 Asexual
+    reproduction; E5.4 Clones; E5.5 Comparing the two; E6.1 Genes; E6.2 Traits;
+    E6.3 How sex mixes genes; E6.4 How copies stay the same; E6.5 Inheritance
+    diagrams; E6.6 Punnett squares)
 
-   The garden pea, Mendel's own organism, with its seven chromosome pairs
-   and his seven genes placed on them (four of the seven pairs; after
-   Blixt 1975: a and i on one, fa, le and v on another, gp and r on two
-   more). Every individual carries real chromosome pairs, each stretch
-   coloured by the grandparent it came from. Meiosis is computed at the
-   level of the four chromatids: chiasmata fall at random, 2 per Morgan
-   of bivalent (no interference), each between a random pair of
-   non-sister chromatids; the bivalents orient at random (independent
-   assortment); the sister chromatids part at random in meiosis II. In the
-   ovule three of the four products die and one becomes the egg.
-   Fertilisation pairs a pollen nucleus with the egg. Every cross,
-   sibling, seed and Punnett-square count in the lab comes from this.
-     asexual  — woodland strawberry runners: clones; the only differences
-                are new mutations, ~7 × 10⁻⁹ per letter per generation
-                (Ossowski et al. 2010) in 2 × 240 million letters.
-     compare  — New Zealand mud snails in a lake (Potamopyrgus
-                antipodarum, which has sexual and all-female clonal
-                lineages): an individual model with the two-fold cost of
-                males, parasites (Microphallus castrates its host) that
-                track the commonest host genotypes, or a warming lake with
-                a moving optimum.
-     genes    — the molecular identity of four of Mendel's genes:
-                Le (GA 3-oxidase; Lester et al. 1997), R (starch-branching
-                enzyme I; Bhattacharyya et al. 1990), I (stay-green SGR;
-                Armstead et al. 2007), A (a bHLH pigment switch;
-                Hellens et al. 2010).
-     diagrams — generation diagrams with Mendel's F2 counts, and a
-                Labrador pedigree whose genotypes are deduced by
-                enumerating every assignment the family allows.
-     punnett  — mono- and dihybrid squares filled by simulated offspring,
-                with Mendel's counts and a chi-square test.
-   Registration and every model load without a page (the tests run them in a
-   bare VM); only the drawing uses window.G6H, RX and KITMS.
+   One letter in a seed; a deal of the cards; brothers and sisters; a forest that
+   is one tree; copies against mixtures; a family tree; and the square that
+   forecasts, with what it cannot promise.
+
+   The model (first part) runs without a page: the tests load it in a bare VM.
+   The stages (second part) are drawn in GL3 with a3-g6e-kin.js and
+   a3-g6e-grow.js.
    ============================================================ */
 (function (L) {
   'use strict';
-  const { clamp, TAU } = L;
-  const kit = () => window.KITMS, HH = () => window.G6H;
-  function rng(seed) { let s = (seed >>> 0) || 1; return () => { s ^= s << 13; s ^= s >>> 17; s ^= s << 5; return ((s >>> 0) % 1000003 + 0.5) / 1000003.5; }; }
-  function poisson(r, lam) { const Lm = Math.exp(-lam); let k = 0, p = 1; do { k++; p *= r(); } while (p > Lm && k < 60); return k - 1; }
+  const { TAU, Camera } = L;
+  const kit = () => window.KITMS, A3 = () => window.A3_6E, D3 = () => window.A3_6D;
+  const clamp = (v, a, b) => v < a ? a : v > b ? b : v, lerp = (a, b, t) => a + (b - a) * t;
 
-  /* ============================================================
-     1. THE PEA GENOME
-     ============================================================ */
-  const CHR_LEN = [1.8, 1.2, 1.3, 1.6, 1.2, 1.1, 1.4];          // Morgans, roughly the pea's linkage map
-  const GKEYS = ['A', 'I', 'Fa', 'Le', 'V', 'Gp', 'R'];
-  const GENES = {
-    A: { trait: 'flower colour', dom: 'purple', rec: 'white', up: 'A', lo: 'a', chr: 0, at: 0.2 / 1.8, mendel: [705, 224], col: '#C78AE0' },
-    I: { trait: 'seed colour', dom: 'yellow', rec: 'green', up: 'I', lo: 'i', chr: 0, at: 1.5 / 1.8, mendel: [6022, 2001], col: '#E6CC50' },
-    Fa: { trait: 'flower position', dom: 'along the stem', rec: 'at the top', up: 'Fa', lo: 'fa', chr: 3, at: 0.15 / 1.6, mendel: [651, 207], col: '#F2A0B0' },
-    Le: { trait: 'stem length', dom: 'tall', rec: 'dwarf', up: 'Le', lo: 'le', chr: 3, at: 0.95 / 1.6, mendel: [787, 277], col: '#8FD18B' },
-    V: { trait: 'pod shape', dom: 'inflated', rec: 'constricted', up: 'V', lo: 'v', chr: 3, at: 1.08 / 1.6, mendel: [882, 299], col: '#7FB7F2' },
-    Gp: { trait: 'pod colour', dom: 'green', rec: 'yellow', up: 'Gp', lo: 'gp', chr: 4, at: 0.6 / 1.2, mendel: [428, 152], col: '#6AAA44' },
-    R: { trait: 'seed shape', dom: 'round', rec: 'wrinkled', up: 'R', lo: 'r', chr: 6, at: 0.7 / 1.4, mendel: [5474, 1850], col: '#FFC85A' }
-  };
-  const SRC = { F1: '#3A6AD8', F2: '#8AC8F8', M1: '#D84A4A', M2: '#F4A6B6' };
-  /* an individual: h[c] = [homolog from its mother, homolog from its father]; each homolog { segs: [[from, to, source]], al: {gene: 1 dominant | 0} } */
-  function makeInd(geno, c1, c2) {
-    const h = [];
-    for (let c = 0; c < 7; c++) {
-      const a = { segs: [[0, 1, c1]], al: {} }, b = { segs: [[0, 1, c2]], al: {} };
-      GKEYS.forEach(k => { if (GENES[k].chr !== c) return; const n = geno[k] == null ? 1 : geno[k]; a.al[k] = n >= 1 ? 1 : 0; b.al[k] = n >= 2 ? 1 : 0; });
-      h.push([a, b]);
+  const M5 = (() => {
+    'use strict';
+    /* 6E-5 The Heredity Lab: the models alone (no drawing, no clock; the same seed gives the same result).
+       A number marked "est." is an estimate chosen for the lab, not a measurement. */
+    const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+    const int = (v, a, b, d) => clamp(Math.round(v == null || v !== v ? d : v), a, b);
+    const sum = a => { let s = 0; for (let i = 0; i < a.length; i++) s += a[i]; return s; };
+    function memo(max) { const m = new Map(); return (k, f) => { let v = m.get(k); if (v !== undefined) return v; v = f(); if (m.size >= max) m.delete(m.keys().next().value); m.set(k, v); return v; }; }
+    const mix = h => { h = Math.imul(h ^ (h >>> 16), 0x85ebca6b); h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35); return (h ^ (h >>> 16)) >>> 0; };
+    const hash = (...a) => a.reduce((h, v) => mix((h + Math.imul(Math.round(v * 1000) | 0, 2654435761)) >>> 0), 2166136261);
+    function rng(seed) { let s = seed >>> 0; return () => { s = (s + 0x6D2B79F5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return (((t ^ (t >>> 14)) >>> 0) + 0.5) / 4294967296; }; }
+    function poisson(r, lam) { if (lam <= 0) return 0; const L = Math.exp(-lam); let k = 0, p = r(); while (p > L && k < 400) { k++; p *= r(); } return k; }
+    const choose = (n, k) => { if (k < 0 || k > n) return 0; let c = 1; for (let i = 1; i <= k; i++) c = c * (n - k + i) / i; return c; };
+    const binom = (n, k, p) => choose(n, k) * Math.pow(p, k) * Math.pow(1 - p, n - k);
+  
+    /* ============================================================
+       1. GENES. One letter behind a short pea.
+       The gene (Le) makes the enzyme for the last step of a growth signal, gibberellin A1. In Mendel's short pea one letter
+       differs: G became A, so building block 229 of the enzyme is threonine, not alanine (Lester et al. 1997, Plant Cell 9;
+       Martin et al. 1997, PNAS 94: "reduced conversion of GA20 to almost nil").
+       LETTERS.tall is a REAL stretch: letters 625–747 of the 1,125 of the gene's message, GenBank AF001219 (tall) against
+       AF010167 (short, le). The two records were compared letter by letter: number 685 is the only difference in all 1,125.
+       ============================================================ */
+    const TALL = 'GCGGCCCTCCAATTAAACTCCTACCCTAGTTGCCCGGATCCGGATCACGCGATGGGTCTCGCCCCGCACACAGACTCAACATTTTTAACCATCCTATCTCAAAACGACATAAGCGGGTTACAG';
+    const LETTERS = { real: true, tall: TALL, short: TALL.slice(0, 60) + 'A' + TALL.slice(61), at: 60, first: 625, letter: 685, total: 1125, from: 'G', to: 'A', word: ['GCC', 'ACC'], block: 229, source: 'GenBank AF001219 and AF010167' };
+    /* Heights. Mendel (1866): long stems 6–7 ft (1.8–2.1 m), short ones 3/4–1 1/2 ft (0.23–0.46 m), and the tall x short plants
+       "without exception" 6–7 1/2 ft (1.8–2.3 m): tall, never half-way.
+       Signal, est.: a working bead 100 drops a day, a short bead 5 (the enzyme is nearly, not fully, stopped).
+       Height answers the total signal and levels off: 0.3 + 1.7 S³/(S³ + 30³) m, est., fitted to Mendel's heights. */
+    const DROPS = { T: 100, t: 5 }, NEED = 30, FULL_DAYS = 70;
+    const stem = S => 0.3 + 1.7 * S * S * S / (S * S * S + NEED * NEED * NEED);
+    const grown = day => { const f = d => 1 / (1 + Math.exp(-(d - 34) / 7)); return clamp((f(clamp(day, 0, FULL_DAYS)) - f(0)) / (f(FULL_DAYS) - f(0)), 0, 1); };      // S-shaped growth, est.
+    function genes(o) {
+      o = o || {}; const b = [o.b1 === 't' ? 't' : 'T', o.b2 === 't' ? 't' : 'T'], s = [o.s1 === 'r' ? 'r' : 'R', o.s2 === 'r' ? 'r' : 'R'];
+      const signal = b.map(k => DROPS[k]), total = signal[0] + signal[1], full = stem(total), day = clamp(o.day == null ? FULL_DAYS : o.day, 0, FULL_DAYS), wrinkled = s[0] === 'r' && s[1] === 'r';
+      return { beads: b, signal, total, need: 2 * NEED, enough: total >= 2 * NEED, full, day, height: full * grown(day), look: full > 1.2 ? 'tall' : 'short',
+        answer: b[0] !== b[1] || b[0] === 'T' ? 'Tall' : 'Short', letters: b.map(k => k === 'T' ? LETTERS.tall : LETTERS.short), seedBeads: s, seed: wrinkled ? 'wrinkled' : 'round', wrinkle: wrinkled ? 1 : 0 };
     }
-    return { h };
-  }
-  const copyHom = x => ({ segs: x.segs.map(s => s.slice()), al: Object.assign({}, x.al) });
-  function splitSegs(segs, x) { const l = [], r = []; segs.forEach(([a, b, c]) => { if (b <= x) l.push([a, b, c]); else if (a >= x) r.push([a, b, c]); else { l.push([a, x, c]); r.push([x, b, c]); } }); return [l, r]; }
-  function mergeSegs(s) { const o = []; s.forEach(q => { const t = o[o.length - 1]; if (t && t[2] === q[2] && Math.abs(t[1] - q[0]) < 1e-9) t[1] = q[1]; else o.push(q.slice()); }); return o; }
-  /* a chiasma at x between chromatids p and q: they exchange everything beyond x */
-  function chiasma(p, q, x, c) {
-    const [pl, pr] = splitSegs(p.segs, x), [ql, qr] = splitSegs(q.segs, x);
-    p.segs = mergeSegs(pl.concat(qr)); q.segs = mergeSegs(ql.concat(pr));
-    if (p.id && q.id) { const [pa, pb] = splitSegs(p.id, x), [qa, qb] = splitSegs(q.id, x); p.id = mergeSegs(pa.concat(qb)); q.id = mergeSegs(qa.concat(pb)); }
-    GKEYS.forEach(k => { const G = GENES[k]; if (G.chr === c && G.at > x) { const t = p.al[k]; p.al[k] = q.al[k]; q.al[k] = t; } });
-  }
-  /* meiosis of one cell. Chromatids 0, 1 are the sisters of the first homolog, 2, 3 of the second.
-     Returns, per chromosome, the four chromatids after crossing over, the chiasmata, and which
-     gamete each chromatid ends in (order[g] = chromatid index), and the four gametes. */
-  function meiosis(ind, r, cross) {
-    const rec = [], gam = [[], [], [], []];
-    for (let c = 0; c < 7; c++) {
-      const [A, B] = ind.h[c], ch = [copyHom(A), copyHom(A), copyHom(B), copyHom(B)], xo = [];
-      if (cross) {
-        const k = poisson(r, 2 * CHR_LEN[c]);
-        // each chromatid remembers which homolog's sequence it carries along its length; a chiasma joins
-        // a strand carrying the first homolog's sequence at x to one carrying the second's (never two sisters)
-        ch.forEach((q, k) => { q.id = [[0, 1, k < 2 ? 0 : 1]]; });
-        const idAt = (q, x) => { for (const sg of q.id) if (x >= sg[0] && x < sg[1]) return sg[2]; return q.id[q.id.length - 1][2]; };
-        const xs = []; for (let j = 0; j < k; j++) xs.push(0.02 + 0.96 * r());
-        xs.sort((a, b) => a - b).forEach(x => {
-          const a0 = [0, 1, 2, 3].filter(q => idAt(ch[q], x) === 0), a1 = [0, 1, 2, 3].filter(q => idAt(ch[q], x) === 1);
-          const e = { x, i: a0[r() < 0.5 ? 0 : 1], j: a1[r() < 0.5 ? 0 : 1] };
-          chiasma(ch[e.i], ch[e.j], x, c); xo.push(e);
-        });
-        ch.forEach(q => { delete q.id; });
+    const growCurve = o => { const a = []; for (let d = 0; d <= FULL_DAYS; d++) a.push(genes(Object.assign({}, o, { day: d })).height); return a; };
+    /* set the glowing letter: only G and A are known at this place in peas; for C or T nobody has measured the plant */
+    const beadOf = letter => letter === 'G' ? 'T' : letter === 'A' ? 't' : null;
+    /* The wrinkled seed is a different sort of change: a piece of DNA jumped into a starch gene (Bhattacharyya et al. 1990, Cell 60);
+       its length is usually given as about 800 letters (not checked in the paper itself). */
+    const SEEDSHAPE = { kind: 'extra piece jumped in', extraLetters: 800, checked: false, source: 'Bhattacharyya et al. 1990' };
+    /* real sizes for the four rings of the dive, metres: plant, cell (est.), strand width 2 nm, step from letter to letter 0.34 nm (textbook) */
+    const DIVE = [{ name: 'plant', size: 2 }, { name: 'cell', size: 5e-5 }, { name: 'strand', size: 2e-9 }, { name: 'letters', size: 3.4e-10 }];
+  
+    /* ============================================================
+       2. SEXUAL. The pea has 7 pairs of rods. In a pair, rod 0 came from the plant's mother (grandparent 0) and rod 1 from its father (1).
+       A grain takes one rod of each pair, by chance. Its number on the wall: bit i is the rod it took from pair i, 0…2ⁿ−1.
+       Piece swapping: about 16 swaps in a cell of 7 pairs, so about 8 in one grain (figure for pea found in a review); every pair at least one, est.
+       ============================================================ */
+    const SWAPS = 16 / 7;
+    const maskOf = (n, alike) => { let m = 0; for (let i = 0; i < n; i++) if (!(alike === true || (alike && alike[i]))) m |= 1 << i; return m; };     // the pairs whose two rods differ
+    const bits = m => { let c = 0; while (m) { c += m & 1; m >>= 1; } return c; };
+    function kinds(o) {                                       // how many different grains one plant can make, seeds with another plant's as many eggs, and selfed: sets it can make alone (3ⁿ, because grain a + egg b = grain b + egg a)
+      const n = int(o && o.n, 1, 7, 7), k = 1 << bits(maskOf(n, o && o.alike)), more = !!(o && o.swap) && k > 1;
+      return { n, grains: k, seeds: k * k, selfed: Math.pow(3, bits(maskOf(n, o && o.alike))), more, answer: more ? 'more than ' + k : k };
+    }
+    const wallPlace = (index, n) => { const N = 1 << (n || 7), cols = Math.min(16, 1 << Math.ceil((n || 7) / 2 + 0.01)); return { index, col: index % cols, row: Math.floor(index / cols), cols, rows: Math.ceil(N / cols) }; };
+    /* a grain by its number: whole rods */
+    const grainOf = (index, n) => { const rods = []; for (let i = 0; i < n; i++) { const s = index >> i & 1; rods.push({ pair: i, from: s, parts: [[0, 1, s]] }); } return { index, n, rods }; };
+    const tidy = p => { const o = []; for (const q of p) { const l = o[o.length - 1]; if (l && l[2] === q[2]) l[1] = q[1]; else if (q[1] > q[0]) o.push(q.slice()); } return o; };
+    const cut = (p, x) => { const a = [], b = []; for (const q of p) { if (q[1] <= x) a.push(q); else if (q[0] >= x) b.push(q); else { a.push([q[0], x, q[2]]); b.push([x, q[1], q[2]]); } } return [a, b]; };
+    /* one cell divides. flips[i] = 0: the left half takes rod 0 of pair i, 1: it takes rod 1. halves = [left, right], always opposite.
+       A real cell copies its rods first and so makes FOUR grains; without swapping they are two and two alike. */
+    function deal(o) {
+      const n = int(o.n, 1, 7, 7), r = rng(hash(o.seed || 1, 77, n)), flips = []; let ix = 0;
+      for (let i = 0; i < n; i++) { const f = o.flips && o.flips[i] != null ? (o.flips[i] ? 1 : 0) : o.flips ? 0 : r() < 0.5 ? 1 : 0; flips.push(f); ix |= f << i; }
+      const N = 1 << n, mask = maskOf(n, o.alike), halves = [grainOf(ix, n), grainOf(N - 1 - ix, n)], four = [0, 1, 2, 3].map(() => ({ index: -1, n, rods: [] })), swaps = [];
+      for (let i = 0; i < n; i++) {
+        const ch = [flips[i], flips[i], 1 - flips[i], 1 - flips[i]].map(s => [[0, 1, s]]);
+        if (o.swap) { const k = 1 + poisson(r, SWAPS - 1), xs = []; for (let j = 0; j < k; j++) xs.push(0.03 + 0.94 * r()); xs.sort((a, b) => a - b).forEach(x => { const a = r() < 0.5 ? 0 : 1, b = r() < 0.5 ? 2 : 3, A = cut(ch[a], x), B = cut(ch[b], x); ch[a] = tidy(A[0].concat(B[1])); ch[b] = tidy(B[0].concat(A[1])); swaps.push({ pair: i, x, a, b }); }); }
+        ch.forEach((p, g) => four[g].rods.push({ pair: i, from: p.length === 1 ? p[0][2] : -1, parts: p }));
       }
-      const firstLeft = r() < 0.5;                        // the bivalent's orientation on the plate: independent assortment
-      const L2 = firstLeft ? [0, 1] : [2, 3], R2 = firstLeft ? [2, 3] : [0, 1];
-      const sL = r() < 0.5, sR = r() < 0.5;               // which sister goes which way in meiosis II
-      const order = [sL ? L2[0] : L2[1], sL ? L2[1] : L2[0], sR ? R2[0] : R2[1], sR ? R2[1] : R2[0]];
-      order.forEach((ci, gi) => gam[gi].push(ch[ci]));
-      rec.push({ ch, xo, order, firstLeft });
+      for (const g of four) { g.index = g.rods.every(q => q.from >= 0) ? g.rods.reduce((s, q) => s | q.from << q.pair, 0) : -1; }
+      return { n, flips, index: ix, other: N - 1 - ix, kind: ix & mask, otherKind: (N - 1 - ix) & mask, halves, four, swaps, rods: 2 * n };
     }
-    return { rec, gam };
-  }
-  const fertilise = (egg, pollen) => ({ h: egg.map((x, c) => [x, pollen[c]]) });
-  const nDom = (ind, k) => ind.h[GENES[k].chr][0].al[k] + ind.h[GENES[k].chr][1].al[k];
-  const shows = (ind, k) => nDom(ind, k) > 0;
-  const genoStr = (ind, k) => { const G = GENES[k], n = nDom(ind, k); return n === 2 ? G.up + G.up : n === 1 ? G.up + G.lo : G.lo + G.lo; };
-  /* the share of a gamete's DNA (by map length) that came from one grandparent */
-  function shareFrom(gam, src) { let a = 0, t = 0; gam.forEach((h, c) => { h.segs.forEach(([x0, x1, s]) => { if (s === src) a += (x1 - x0) * CHR_LEN[c]; }); t += CHR_LEN[c]; }); return a / t; }
-  const PARENTS = {
-    hybrids: { f: { A: 1, I: 1, Fa: 1, Le: 1, V: 1, Gp: 1, R: 1 }, m: { A: 1, I: 1, Fa: 1, Le: 1, V: 1, Gp: 1, R: 1 }, label: 'two hybrids, each carrying both forms of all seven genes' },
-    varieties: { f: { A: 2, I: 2, Fa: 2, Le: 2, V: 2, Gp: 2, R: 2 }, m: { A: 0, I: 0, Fa: 0, Le: 0, V: 0, Gp: 0, R: 0 }, label: 'two pure-breeding varieties: all dominant × all recessive' },
-    mixed: { f: { A: 1, I: 2, Fa: 1, Le: 1, V: 2, Gp: 0, R: 1 }, m: { A: 0, I: 1, Fa: 2, Le: 1, V: 1, Gp: 1, R: 1 }, label: 'two garden plants of different make-up' },
-    same: { f: { A: 2, I: 2, Fa: 2, Le: 0, V: 2, Gp: 2, R: 2 }, m: { A: 2, I: 2, Fa: 2, Le: 0, V: 2, Gp: 2, R: 2 }, label: 'one pure-breeding variety crossed with itself' }
-  };
-  /* the chance that a child shows the dominant form, and that two siblings look alike, gene by gene */
-  const pRecGamete = n => n === 2 ? 0 : n === 1 ? 0.5 : 1;
-  const pDomChild = (nf, nm) => 1 - pRecGamete(nf) * pRecGamete(nm);
-  const pSibAlike = (nf, nm) => { const d = pDomChild(nf, nm); return d * d + (1 - d) * (1 - d); };
-  const gametesKinds = n => Math.pow(2, n);
-
-  /* ============================================================
-     2. CLONES — the woodland strawberry (Fragaria vesca)
-     ============================================================ */
-  const STRAW_G = 240e6;                                   // letters in one set (Shulaev et al. 2011)
-  const MUT = { none: 0, real: 7e-9, high: 3e-7 };
-  const clonesAfter = (r, g) => Math.pow(1 + r, g);
-  /* the bed: the mother and every runner daughter, generation by generation, each with its new mutations */
-  function bedOf(p) {
-    const r = rng(p.seed * 613 + 7), plants = [{ gen: 0, parent: -1, mut: 0 }], lam = 2 * STRAW_G * MUT[p.mut];
-    for (let g = 1; g <= p.gens; g++) {
-      const before = plants.length;
-      for (let i = 0; i < before; i++) for (let k = 0; k < p.runners; k++) plants.push({ gen: g, parent: i, mut: plants[i].mut + poisson(r, Math.min(50, lam)) });
-    }
-    // seedlings from the mother's own seed: she is Yy for fruit colour (yellow-fruited forms are recessive)
-    // and Rr for runnering (runnerless forms are recessive); leaf colour varies with many genes
-    const seedlings = [];
-    for (let k = 0; k < 6; k++) seedlings.push({ fruit: (r() < 0.5 ? 1 : 0) + (r() < 0.5 ? 1 : 0), run: (r() < 0.5 ? 1 : 0) + (r() < 0.5 ? 1 : 0), tint: r(), share: 0.5 });
-    return { plants, seedlings, lam };
-  }
-
-  /* ============================================================
-     3. SEX AGAINST CLONES — mud snails in a lake
-     Diploid snails with six two-allele loci. A genotype's resistance type
-     is its full genotype (3⁶ = 729 kinds). Parasites track the hosts:
-     a host's chance of infection is 1 − e^{−v·30·f}, f its genotype's
-     share of the lake two generations before. Infected snails are
-     castrated. In a warming lake the trait z (the count of '1' alleles)
-     has an optimum θ that rises each generation; survival e^{−(z−θ)²/(2·1.6²)}.
-     Every fertile female lays b = 4 young: a sexual female's are half
-     sons, a clone's all daughters (the two-fold cost of males). The lake
-     holds K; extra young die at random.
-     ============================================================ */
-  const NL = 6, B_ = 4, OMEGA = 1.6, MU_ = p => p.mu == null ? 0.0005 : p.mu;
-  const pc = x => { let c = 0; while (x) { c += x & 1; x >>= 1; } return c; };
-  const typeOf = s => { let t = 0; for (let l = 0; l < NL; l++) t = t * 3 + ((s.a >> l) & 1) + ((s.b >> l) & 1); return t; };
-  function popInit(p, r) {
-    const rand = () => { let x = 0; for (let l = 0; l < NL; l++) if (r() < 1 / 3) x |= 1 << l; return x; };
-    const clones = []; for (let c = 0; c < 8; c++) clones.push({ a: rand(), b: rand() });
-    const mk = (n, asex) => { const out = []; for (let i = 0; i < n; i++) { if (asex) { const c = clones[i % 8]; out.push({ a: c.a, b: c.b, m: 0, c: i % 8 }); } else out.push({ a: rand(), b: rand(), m: r() < 0.5 ? 1 : 0, c: -1 }); } return out; };
-    if (p.arr === 'apart') return [mk(20, false), mk(20, true)];
-    const nA = Math.round(p.K * p.p0); return [mk(p.K - nA, false).concat(mk(nA, true))];
-  }
-  function popNext(pop, p, gen, r, freqLag) {
-    const theta = p.env === 'warming' ? Math.min(11, 4 + p.warm * gen) : 4;
-    const fem = [], males = [];
-    let inf = [0, 0], n = [0, 0], wsum = 0;
-    pop.forEach(s => {
-      const z = pc(s.a) + pc(s.b), w = Math.exp(-(z - theta) * (z - theta) / (2 * OMEGA * OMEGA)), asex = s.c >= 0 ? 1 : 0;
-      let infected = false;
-      if (p.env === 'parasites' && freqLag) { const f = freqLag[typeOf(s)] || 0; infected = r() < 1 - Math.exp(-p.vir * 30 * f); }
-      s.inf = infected; n[asex]++; if (infected) inf[asex]++; wsum += w;
-      if (infected) return;
-      if (r() > w) return;                                  // did not survive to breed
-      if (s.m) males.push(s); else fem.push(s);
-    });
-    const kids = [];
-    fem.forEach(f => {
-      for (let k = 0; k < B_; k++) {
-        if (f.c >= 0) { const d = { a: f.a, b: f.b, m: 0, c: f.c }; if (r() < MU_(p)) d.a ^= 1 << Math.floor(r() * NL); kids.push(d); continue; }
-        if (!males.length) break;
-        const m = males[Math.floor(r() * males.length)], gam = s => { let x = 0; for (let l = 0; l < NL; l++) x |= ((r() < 0.5 ? s.a : s.b) >> l & 1) << l; return x; };
-        const d = { a: gam(f), b: gam(m), m: r() < 0.5 ? 1 : 0, c: -1 }; if (r() < MU_(p)) d.a ^= 1 << Math.floor(r() * NL); kids.push(d);
-      }
-    });
-    for (let i = kids.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); const t = kids[i]; kids[i] = kids[j]; kids[j] = t; }
-    return { next: kids.slice(0, p.K), stats: { n, inf, w: wsum / Math.max(1, pop.length), theta } };
-  }
-  function freqOf(pop) { const f = {}; pop.forEach(s => { const t = typeOf(s); f[t] = (f[t] || 0) + 1 / pop.length; }); return f; }
-  function sampleOf(pop, k) { const out = [], step = Math.max(1, pop.length / k); for (let i = 0; i < pop.length && out.length < k; i += step) { const s = pop[Math.floor(i)]; out.push({ m: s.m, c: s.c, inf: !!s.inf, z: pc(s.a) + pc(s.b) }); } return out; }
-  /* the whole run: G generations, the history and a sample of snails each generation */
-  function popRun(p, G) {
-    const r = rng(p.seed * 4241 + 17), lakes = popInit(p, r), hist = [], lag = lakes.map(() => []);
-    for (let g = 0; g <= G; g++) {
-      const row = { g, lakes: [] };
-      lakes.forEach((pop, li) => {
-        const fl = lag[li].length >= 2 ? lag[li][lag[li].length - 2] : null;
-        lag[li].push(freqOf(pop)); if (lag[li].length > 3) lag[li].shift();
-        const { next, stats } = popNext(pop, p, g, r, fl);
-        const nSex = pop.filter(s => s.c < 0).length, nAs = pop.length - nSex, males = pop.filter(s => s.m).length;
-        const types = [new Set(), new Set()]; pop.forEach(s => types[s.c >= 0 ? 1 : 0].add(typeOf(s)));
-        const zs = [0, 0]; pop.forEach(s => { zs[s.c >= 0 ? 1 : 0] += pc(s.a) + pc(s.b); });
-        row.lakes.push({ N: pop.length, nSex, nAs, males, infSex: stats.n[0] ? stats.inf[0] / stats.n[0] : 0, infAs: stats.n[1] ? stats.inf[1] / stats.n[1] : 0, w: stats.w, theta: stats.theta, typesSex: types[0].size, typesAs: types[1].size, zSex: nSex ? zs[0] / nSex : NaN, zAs: nAs ? zs[1] / nAs : NaN, clones: new Set(pop.filter(s => s.c >= 0).map(s => s.c)).size, sample: sampleOf(pop, 110) });
-        lakes[li] = next;
+    /* many grains, each from its own cell. index[] = place on the wall (−1: pieces swapped, so it has no place there); hits per place */
+    const memoGr = memo(60);
+    function grains(o) {
+      const n = int(o.n, 1, 7, 7), count = int(o.count, 0, 1000, 100), swap = !!o.swap, mask = maskOf(n, o.alike), seed = o.seed || 1;
+      return memoGr([n, count, swap, mask, seed].join(), () => {
+        const r = rng(hash(seed, 5, n, swap ? 1 : 0)), index = [], hits = new Array(1 << n).fill(0), seen = new Set(), fresh = [], K = 1 << bits(mask);
+        for (let g = 0; g < count; g++) {
+          let ix = 0, whole = true;
+          for (let i = 0; i < n; i++) {
+            const s = r() < 0.5 ? 1 : 0; ix |= s << i;
+            if (swap && mask >> i & 1) { const k = 1 + poisson(r, SWAPS - 1); for (let j = 0; j < k; j++) if (r() < 0.5) whole = false; }
+          }
+          ix &= mask; const id = whole ? ix : -1 - g, isNew = !seen.has(id); seen.add(id); fresh.push(isNew);                 // swaps fall anywhere along a rod, so no two swapped grains agree
+          index.push(whole ? ix : -1); if (whole) hits[ix]++;
+        }
+        return { n, count, index, hits, fresh, different: seen.size, kinds: K, expected: swap && K > 1 ? null : K * (1 - Math.pow(1 - 1 / K, count)), more: swap && K > 1 };
       });
-      hist.push(row);
     }
-    return hist;
-  }
-  /* with no parasites and no change, a clone's odds double each generation */
-  const shareAfter = (p0, g) => p0 * Math.pow(2, g) / (p0 * Math.pow(2, g) + 1 - p0);
+    /* a grain joins an egg: the full set. The egg comes from another plant, so its rods carry grandparents 2 and 3. */
+    function join(egg, grain) {
+      const pairs = egg.rods.map((e, i) => ({ pair: i, mother: { from: e.from < 0 ? -1 : e.from + 2, parts: e.parts.map(p => [p[0], p[1], p[2] + 2]) }, father: { from: grain.rods[i].from, parts: grain.rods[i].parts } }));
+      return { n: egg.n, rods: 2 * pairs.length, pairs, number: egg.index < 0 || grain.index < 0 ? -1 : egg.index * (1 << egg.n) + grain.index };
+    }
+  
+    /* ============================================================
+       3. RESEMBLE. Labradors, two genes. B black / b hidden chocolate (TYRP1); E colour shows / e hidden yellow (MC1R, R306ter).
+       Two e: yellow, whatever the other gene says. Otherwise two b: chocolate, else black. (UC Davis Veterinary Genetics Laboratory; 2019
+       study of Australian Labradors, Canine Genetics and Epidemiology.) First letter from the dog's mother side, second from its father side.
+       A yellow dog with two b has a brown nose. The yellow father is given B B (est. choice), so that the three fathers give three different answers.
+       ============================================================ */
+    const DOGS = { hidden: { B: 'Bb', E: 'Ee', name: 'black, with hidden genes' }, none: { B: 'BB', E: 'EE', name: 'black, no hidden genes' }, yellow: { B: 'BB', E: 'ee', name: 'yellow' } };
+    const coat = (B, E) => E === 'ee' ? 'yellow' : B === 'bb' ? 'chocolate' : 'black';
+    const two = (x, y) => x < y ? x + y : y + x;               // capital first
+    const dogOf = d => typeof d === 'string' ? DOGS[d] || DOGS.hidden : d || DOGS.hidden;
+    function canBe(mother, father) {                            // from the parents' genes, never from one litter
+      const m = dogOf(mother), f = dogOf(father), c = { black: 0, chocolate: 0, yellow: 0 };
+      for (const a of m.B) for (const b of f.B) for (const d of m.E) for (const e of f.E) c[coat(two(a, b), two(d, e))] += 1 / 16;
+      const colours = Object.keys(c).filter(k => c[k] > 0), key = colours.join('+');
+      return { share: c, colours, answer: key === 'black' ? 'Only black' : key === 'yellow' ? 'Only yellow' : key === 'black+chocolate+yellow' ? 'Black, chocolate and yellow' : colours.length === 1 ? 'Only ' + colours[0] : colours[0][0].toUpperCase() + colours[0].slice(1) + ' and ' + colours[1] };
+    }
+    /* ribbon: for each place, which of the mother's two versions (0/1) and which of the father's two the pup got. The two coat genes sit at
+       two of these places, so ribbon and colour always agree. Places are taken as lying on different rods (est.). */
+    const PLACE_B = 2, PLACE_E = 5, memoLit = memo(200);
+    function litter(o) {
+      const n = int(o.n, 1, 12, 8), places = int(o.places, 8, 32, 8), m = dogOf(o.mother), f = dogOf(o.father), seed = o.seed || 1, no = o.litter || 1;
+      return memoLit([m.B, m.E, f.B, f.E, n, places, seed, no].join(), () => {
+        const pups = [];
+        for (let i = 0; i < n; i++) {
+          const r = rng(hash(seed, no, i, 31)), mo = [], fa = [];
+          for (let p = 0; p < places; p++) { mo.push(r() < 0.5 ? 1 : 0); fa.push(r() < 0.5 ? 1 : 0); }
+          const B = m.B[mo[PLACE_B]] + f.B[fa[PLACE_B]], E = m.E[mo[PLACE_E]] + f.E[fa[PLACE_E]], b = two(B[0], B[1]), e = two(E[0], E[1]);
+          pups.push({ no: i, B, E, colour: coat(b, e), nose: b === 'bb' ? 'brown' : 'black', ribbon: { mother: mo, father: fa }, fromMother: places, fromFather: places });
+        }
+        const count = { black: 0, chocolate: 0, yellow: 0 }; pups.forEach(p => count[p.colour]++);
+        return { pups, count, places, can: canBe(m, f) };
+      });
+    }
+    /* two pups side by side. mother/father: places where they got the same half from that parent; both: the same from both (a full match);
+       share: the part of all halves that agree (one half on average, a quarter of places match fully) */
+    function match(p, q) {
+      const n = p.ribbon.mother.length, at = []; let m = 0, f = 0, b = 0;
+      for (let i = 0; i < n; i++) { const x = p.ribbon.mother[i] === q.ribbon.mother[i], y = p.ribbon.father[i] === q.ribbon.father[i]; m += x; f += y; b += x && y; at.push({ mother: x, father: y }); }
+      return { places: n, mother: m, father: f, both: b, share: (m + f) / (2 * n), at };
+    }
+    const onlyBlackChance = (mother, father, n) => Math.pow(canBe(mother, father).share.black, n);
+  
+    /* ============================================================
+       4. ASEXUAL. Pando, a quaking aspen in Utah.
+       One plant: 209 trunks tested at 7 places in the genes were one and the same (DeWoody et al. 2008, W. N. Am. Naturalist 68), 43.6 ha there,
+       42.6 ha in Pineau et al. (2024). 47,000 trunks is an old ESTIMATE, Kemperman & Barnes 1976, not a count. The age is uncertain: none is given.
+       Slips: the rate used for Pando is 1.33e-10 per letter and year (Hofmeister et al. 2020, poplar). With the published span of ages that makes at most
+       about 1 letter in 50,000 to 100,000 different between the two most distant trunks; LINE is half of a middle value (est.).
+       A strip has 48 bars; one bar stands for 1,000 letters, and changes its look if any of them slipped.
+       ============================================================ */
+    const PANDO = { trunks: 47000, hectares: 43, estimate: true, spacing: Math.sqrt(430000 / 47000) };       // 3.0 m apart on average
+    const BARS = 48, LINE = 2e-6, SLIPS = { none: 0, real: 1, many: 40 };
+    const edge = a => 1 + 0.22 * Math.sin(2 * a + 0.6) + 0.12 * Math.sin(3 * a + 2.1) + 0.06 * Math.sin(5 * a);                 // an irregular outline, est.
+    /* time 0 (a seed) … 1 (today); the edge moves out at a steady pace (est.), so the trunks grow as time squared. Single trunks die and are replaced; that is not shown. */
+    const trunksAt = t => { t = clamp(t, 0, 1); return { t, seed: t === 0, trunks: t === 0 ? 0 : Math.max(1, Math.round(PANDO.trunks * t * t)), hectares: PANDO.hectares * t * t, radius: Math.sqrt(PANDO.hectares * 1e4 / Math.PI) * t }; };
+    /* every trunk of the whole forest as x, z, height, birth (4 numbers each), oldest first; built once (tens of ms, call at load) */
+    const memoWood = memo(4);
+    function wood(seed) {
+      return memoWood('' + (seed || 1), () => {
+        const r = rng(hash(seed || 1, 41)), N = PANDO.trunks, s = PANDO.spacing, R = Math.sqrt(N * s * s / Math.PI) * 1.5, m = Math.ceil(R / s), px = [], pz = [], key = [];
+        for (let i = -m; i <= m; i++) for (let j = -m; j <= m; j++) { const x = (i + 0.85 * (r() - 0.5)) * s, z = (j + 0.85 * (r() - 0.5)) * s; px.push(x); pz.push(z); key.push(Math.hypot(x, z) / edge(Math.atan2(z, x))); }
+        const id = new Uint32Array(key.length); for (let i = 0; i < id.length; i++) id[i] = i;
+        const sorted = Array.from(id).sort((a, b) => key[a] - key[b]), out = new Float64Array(N * 4);
+        for (let k = 0; k < N; k++) { const i = sorted[k]; out[k * 4] = px[i]; out[k * 4 + 1] = pz[i]; out[k * 4 + 2] = 9 + 9 * r(); out[k * 4 + 3] = Math.sqrt(k / N); }      // 9–18 m tall, est.
+        return out;
+      });
+    }
+    /* the near trunks and the web below them. one plant: each trunk rises from a root of the nearest older trunk (roots[i] = {a: parent, b: trunk, bend});
+       seeds: no links, every trunk its own plant. */
+    const memoFor = memo(12);
+    function forest(o) {
+      o = o || {}; const kind = o.kind === 'seeds' ? 'seeds' : 'one', near = int(o.near, 1, 600, 300), seed = o.seed || 1;
+      return memoFor([kind, near, seed].join(), () => {
+        const W = wood(kind === 'one' ? seed : seed + 500), r = rng(hash(seed, 43)), trunks = [], roots = [];
+        for (let i = 0; i < near; i++) {
+          const x = W[i * 4], z = W[i * 4 + 1]; let par = -1, bd = 1e9;
+          if (kind === 'one') for (let j = 0; j < i; j++) { const d = (trunks[j].x - x) ** 2 + (trunks[j].z - z) ** 2; if (d < bd) { bd = d; par = j; } }
+          trunks.push({ id: i, x, z, h: W[i * 4 + 2], d: 0.012 * W[i * 4 + 2], birth: W[i * 4 + 3], parent: par, plant: kind === 'one' ? 0 : i });
+          if (par >= 0) roots.push({ a: par, b: i, bend: r() - 0.5, depth: 0.15 + 0.25 * r() });                                   // metres down, est.
+        }
+        return { kind, trunks, roots, plants: kind === 'one' ? 1 : near, seedsNeeded: kind === 'one' ? 1 : near, answer: kind === 'one' ? 'One' : 'As many as trunks' };
+      });
+    }
+    const base = seed => { const r = rng(hash(seed, 47)), a = []; for (let i = 0; i < BARS; i++) a.push(Math.floor(r() * 4)); return a; };
+    /* the strip of trunk k (any of the 47,000). one plant: the seed's strip plus the slips made on the way along the roots; those on a shared stretch of
+       root are shared. seeds: another strip for each tree; a bar has 4 looks, so 1 in 4 agree by accident (est.). */
+    function strip(o) {
+      const seed = o.seed || 1, k = int(o.trunk, 0, PANDO.trunks - 1, 0), times = SLIPS[o.slips] == null ? 0 : SLIPS[o.slips];
+      if (o.kind === 'seeds') return base(seed * 1009 + 7 + k);
+      const s = base(seed); if (!times) return s;
+      const F = forest({ kind: 'one', near: 300, seed }).trunks, lam = LINE * 1000 * BARS * times;
+      const add = (id, t) => { const r = rng(hash(seed, id, 53, times)); for (let n = poisson(r, lam * t); n > 0; n--) { const i = Math.floor(r() * BARS); s[i] = (s[i] + 1 + Math.floor(r() * 3)) % 4; } };
+      if (k >= F.length) { add(k, 1); return s; }
+      add(k + 1e5, 1 - F[k].birth);                              // its own time since it left the parent root
+      for (let i = k; F[i].parent >= 0; i = F[i].parent) add(i + 2e5, F[i].birth - F[F[i].parent].birth);
+      return s;
+    }
+    function compareTrunks(o) {
+      const a = strip(Object.assign({}, o, { trunk: o.a })), b = strip(Object.assign({}, o, { trunk: o.b })), diff = []; a.forEach((v, i) => { if (v !== b[i]) diff.push(i); });
+      return { a, b, places: BARS, same: BARS - diff.length, diff, onePlant: o.kind !== 'seeds', match: diff.length === 0 };
+    }
+    /* a root-tip cell copies its strand, then splits: each half keeps one old side and gets a new one built against it (A–T, C–G) */
+    const PAIR = { A: 'T', T: 'A', C: 'G', G: 'C' };
+    function copyStrand(letters, slipAt) {
+      const other = [...letters].map(c => PAIR[c]).join(''), remade = [...other].map(c => PAIR[c]); let b = remade.join('');
+      if (slipAt != null && slipAt >= 0 && slipAt < letters.length) { remade[slipAt] = { A: 'G', G: 'A', C: 'T', T: 'C' }[remade[slipAt]]; b = remade.join(''); }
+      return { first: letters, second: b, other, differences: [...b].filter((c, i) => c !== letters[i]).length };
+    }
+  
+    /* ============================================================
+       5. COMPARE. 20 x 12 plants, a 2 m path down the middle: 120 copies of the best plant (lock 0) on the left, 120 mixed plants with
+       1…20 kinds of lock on the right, each kind as common as the others. The disease has ONE key: it opens lock 0 and no other.
+       Spread, est.: each day a sick plant passes it on with a chance that falls off with distance, 0.45·strength·e^(−d/0.6 m); a plant is catching for
+       8 days and is then dead. Yield, est.: the copied best plant 1.0 kg, other kinds 0.6–0.95 kg. Real mixtures: rice blast 94 % less severe on the
+       weak variety (Zhu et al. 2000); potato blight 37 % less in Oregon (Garrett & Mundt 2000) but only 4 % less in Ecuador. So a mixture helps, it does not always save.
+       Ireland: blight came in 1845; most potatoes were one variety, the Lumper, grown from cuttings; about a million people died (sources give 0.7 to over 1 million).
+       ============================================================ */
+    const NXF = 20, NYF = 12, HALF = 120, CATCH = 8, IRELAND = { year: 1845, variety: 'Lumper', deaths: 1e6, range: [7e5, 1e6] };
+    const spread = (d, q) => 0.45 * q * Math.exp(-d / 0.6);
+    const kindYield = k => k === 0 ? 1 : 0.6 + 0.35 * ((k * 7) % 19) / 18;
+    function readField(o) {
+      const w = o.where || 'both', kn = int(o.kinds, 1, 20, 10), q = clamp(o.strength == null ? 1 : o.strength, 0, 1), sp = clamp(o.spacing == null ? 0.5 : o.spacing, 0.3, 2);
+      return { where: w, kinds: kn, strength: q, spacing: sp, years: int(o.years, 0, 10, 0), seed: o.seed || 1 };
+    }
+    const memoKer = memo(30);
+    /* chance of passing it on in the whole catching time, for every step across and along; −1 beyond 3 m */
+    const kernel = (sp, q) => memoKer(sp.toFixed(3) + '|' + q.toFixed(3), () => { const o = []; for (let dx = 0; dx < NXF; dx++) for (let path = 0; path < 2; path++) for (let dy = 0; dy < NYF; dy++) { const d = Math.hypot(dx * sp + path * 2, dy * sp); o.push(d > 3 ? 0 : 1 - Math.exp(-spread(d, q))); } return o; });
+    function run(p, seed) {                                     // sick[i]: day it fell ill, −1 never
+      const r = rng(hash(seed, 61, p.kinds)), lock = new Array(240), sick = new Array(240).fill(-1), order = [];
+      for (let i = 0; i < HALF; i++) order.push(i % p.kinds);
+      for (let i = HALF - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)), t = order[i]; order[i] = order[j]; order[j] = t; }
+      for (let i = 0; i < 240; i++) { const x = i % NXF, y = Math.floor(i / NXF); lock[i] = x < 10 ? 0 : order[y * 10 + x - 10]; }
+      const leaves = p.where === 'none' || p.strength <= 0 ? [] : (p.where === 'both' ? ['copies', 'mixed'] : [p.where]).map(w => ({ half: w, x: (w === 'mixed' ? 12 : 2) + Math.floor(r() * 6), y: 2 + Math.floor(r() * 8) }));
+      if (leaves.length) {
+        const K = kernel(p.spacing, p.strength), days = [], put = (i, d) => { if (sick[i] < 0 || d < sick[i]) { sick[i] = d; (days[d] = days[d] || []).push(i); } };
+        const pass = (sx, sy, d0, skip) => {                     // each target: the first of the 8 days on which it catches
+          const rx = Math.ceil(3 / p.spacing), ry = rx;
+          for (let y = Math.max(0, sy - ry); y <= Math.min(NYF - 1, sy + ry); y++) for (let x = Math.max(0, sx - rx); x <= Math.min(NXF - 1, sx + rx); x++) {
+            const i = y * NXF + x; if (i === skip || lock[i] !== 0 || (sick[i] >= 0 && sick[i] <= d0 + 1)) continue;
+            const c = K[(Math.abs(x - sx) * 2 + ((x < 10) !== (sx < 10) ? 1 : 0)) * NYF + Math.abs(y - sy)]; if (c <= 0) continue;
+            const w = Math.log(r()) / Math.log(1 - c); if (w < CATCH) put(i, d0 + 1 + Math.floor(w));
+          }
+        };
+        for (const l of leaves) pass(l.x, l.y, 0, -1);
+        for (let d = 1; d < days.length; d++) for (const i of days[d] || []) if (sick[i] === d) pass(i % NXF, Math.floor(i / NXF), d, i);
+      }
+      let last = 0, c = 0, m = 0; for (let i = 0; i < 240; i++) { if (sick[i] >= 0) { last = Math.max(last, sick[i]); if (i % NXF < 10) c++; else m++; } }
+      return { lock, sick, leaves, last: last ? last + CATCH : 0, lost: { copies: c, mixed: m }, alive: { copies: HALF - c, mixed: HALF - m } };
+    }
+    const memoField = memo(60);
+    /* one season for the picture. day d: plant i is healthy if sick[i] < 0 or d < sick[i]; catching until sick[i] + 8; then dead */
+    function field(o) {
+      const p = readField(o); return memoField(JSON.stringify(p), () => {
+        const R = run(p, p.seed), plants = R.lock.map((lock, i) => { const x = i % NXF, y = Math.floor(i / NXF); return { i, half: x < 10 ? 'copies' : 'mixed', x: x * p.spacing + (x < 10 ? 0 : 2), y: y * p.spacing, lock, opens: lock === 0, sick: R.sick[i], dead: R.sick[i] < 0 ? -1 : R.sick[i] + CATCH, yield: kindYield(lock) }; });
+        const one = h => { let a = 0, b = 0; plants.forEach(q => { if (q.half === h) { a += q.yield; if (q.sick < 0) b += q.yield; } }); return { healthyYear: a, thisYear: b, all: a * p.years + b }; };
+        return { plants, leaves: R.leaves.map(l => ({ half: l.half, x: l.x * p.spacing + (l.x < 10 ? 0 : 2), y: l.y * p.spacing })), days: R.last, alive: R.alive, harvest: { copies: one('copies'), mixed: one('mixed') }, width: 19 * p.spacing + 2, depth: 11 * p.spacing, p };
+      });
+    }
+    function onDay(f, d) { const c = { copies: { healthy: 0, sick: 0, dead: 0 }, mixed: { healthy: 0, sick: 0, dead: 0 } }; const state = f.plants.map(q => { const s = q.sick < 0 || d < q.sick ? 'healthy' : d < q.dead ? 'sick' : 'dead'; c[q.half][s]++; return s; }); return { state, count: c }; }
+    /* the answer to "which half has more living plants?": what happens most often over many fields, not what one run did */
+    const memoAns = memo(200);
+    function answerField(o, runs) {
+      const p = readField(o), n = runs || 60; return memoAns([p.where, p.kinds, p.strength.toFixed(2), p.spacing.toFixed(2), n].join(), () => {
+        const c = { copies: 0, mixed: 0, same: 0, none: 0 }; let a = 0, b = 0;
+        for (let s = 1; s <= n; s++) { const A = run(p, 9000 + s).alive, d = A.mixed - A.copies; a += A.copies / n; b += A.mixed / n; if (!A.copies && !A.mixed) c.none += 1 / n; else if (Math.abs(d) <= 6) c.same += 1 / n; else c[d > 0 ? 'mixed' : 'copies'] += 1 / n; }      // within 6 plants (5 %) counts as the same
+        const key = Object.keys(c).sort((x, y) => c[y] - c[x])[0];
+        return { key, answer: { copies: 'The copies', mixed: 'The mixed ones', same: 'Both the same', none: 'None alive in either' }[key], chance: c, meanAlive: { copies: a, mixed: b } };
+      });
+    }
+  
+    /* ============================================================
+       6. DIAGRAMS. The chocolate gene alone (every dog here is EE). Ten dogs, three rows:
+       0 grandfather and 1 grandmother on the father's side, 2 and 3 on the mother's side, 4 father, 5 mother, 6–9 pups.
+       true: the pair the lab used to make the family; the student sees only colours.
+       given: dogs whose tags hang there from the start (family 3: nothing in the colours could show that the mother carries no hidden gene).
+       ============================================================ */
+    const ROW = [0, 0, 0, 0, 1, 1, 2, 2, 2, 2], PARENTS = [null, null, null, null, [0, 1], [2, 3], [4, 5], [4, 5], [4, 5], [4, 5]];
+    const WHO = ['father’s father', 'father’s mother', 'mother’s father', 'mother’s mother', 'father', 'mother', 'pup 1', 'pup 2', 'pup 3', 'pup 4'];
+    const FAMILIES = {
+      1: { name: 'The chocolate surprise', true: ['BB', 'Bb', 'Bb', 'BB', 'Bb', 'Bb', 'BB', 'Bb', 'bb', 'Bb'] },
+      2: { name: 'A chocolate grandparent', true: ['BB', 'bb', 'BB', 'Bb', 'Bb', 'Bb', 'Bb', 'bb', 'BB', 'Bb'] },
+      3: { name: 'One parent carries, one does not', true: ['BB', 'bb', 'BB', 'BB', 'Bb', 'BB', 'BB', 'Bb', 'Bb', 'BB'], given: [5] },
+      4: { name: 'Four pups, one unknown', true: ['Bb', 'BB', 'bb', 'BB', 'Bb', 'Bb', 'Bb', 'BB', 'bb', 'Bb'], hide: [9] }
+    };
+    const colourOf = t => t === 'bb' || (t && t[0] === 'b' && t[1] === 'b') ? 'chocolate' : 'black';
+    const norm = t => t ? [t[0] || null, t[1] || null] : [null, null];
+    const fill = t => { const out = [], n = norm(t); for (const a of n[0] ? [n[0]] : ['B', 'b']) for (const b of n[1] ? [n[1]] : ['B', 'b']) { const s = two(a, b); if (out.indexOf(s) < 0) out.push(s); } return out; };
+    const pupsOf = (f, m) => { const s = []; for (const a of f) for (const b of m) { const t = two(a, b); if (s.indexOf(t) < 0) s.push(t); } return s; };
+    const memoInf = memo(60);
+    /* every way of tagging the family that agrees with the colours and with "one from each parent". can[i]: pairs still possible for dog i */
+    function infer(family, tags) {
+      const F = FAMILIES[family] || FAMILIES[1], T = tags || []; return memoInf(family + JSON.stringify(T), () => {
+        const opt = F.true.map((g, i) => fill(T[i]).filter(t => F.given && F.given.indexOf(i) >= 0 ? t === g : (F.hide && F.hide.indexOf(i) >= 0) || colourOf(t) === colourOf(g))), can = opt.map(() => new Set()), cur = []; let ways = 0;
+        (function rec(i) { if (i === 10) { ways++; cur.forEach((t, k) => can[k].add(t)); return; } for (const t of opt[i]) { const P = PARENTS[i]; if (P && pupsOf(cur[P[0]], cur[P[1]]).indexOf(t) < 0) continue; cur[i] = t; rec(i + 1); } })(0);
+        return { ways, can: can.map(s => [...s].sort()) };
+      });
+    }
+    /* tags: ten entries like ['B','b'], ['B',null], null. For each branch (father, mother → child):
+       state 'open' (still blank, still possible), 'true', or 'false' with why: colour (the tags do not make the dog's colour) or gap [{from, bead}] (that parent has no such gene to give) */
+    function check(family, tags) {
+      const F = FAMILIES[family] || FAMILIES[1], T = (tags || []).slice(); (F.given || []).forEach(i => { T[i] = [...F.true[i]]; });
+      const full = i => { const n = norm(T[i]); return n[0] && n[1]; };
+      const dogs = F.true.map((g, i) => { const hidden = !!(F.hide && F.hide.indexOf(i) >= 0), c = colourOf(g), ok = hidden || fill(T[i]).some(t => colourOf(t) === c); return { i, who: WHO[i], row: ROW[i], colour: hidden ? null : c, tags: norm(T[i]), full: !!full(i), ok }; });
+      const branches = [4, 5, 6, 7, 8, 9].map(i => {
+        const [f, m] = PARENTS[i], pf = fill(T[f]), pm = fill(T[m]), mine = fill(T[i]).filter(t => dogs[i].colour == null || colourOf(t) === dogs[i].colour);
+        if (!mine.length) return { child: i, father: f, mother: m, state: 'false', why: 'colour', gap: [] };
+        const ok = mine.some(t => pf.some(a => pm.some(b => pupsOf(a, b).indexOf(t) >= 0)));
+        if (ok) return { child: i, father: f, mother: m, state: full(i) && full(f) && full(m) ? 'true' : 'open', why: '', gap: [] };
+        let gap = null; const has = (P, x) => P.some(t => t.indexOf(x) >= 0);
+        for (const t of mine) for (const [a, b] of [[t[0], t[1]], [t[1], t[0]]]) { const g = []; if (!has(pf, a)) g.push({ from: f, who: WHO[f], bead: a }); if (!has(pm, b)) g.push({ from: m, who: WHO[m], bead: b }); if (!gap || g.length < gap.length) gap = g; }
+        return { child: i, father: f, mother: m, state: 'false', why: 'gap', gap };
+      });
+      return { dogs, branches, solved: dogs.every(d => d.full && d.ok) && branches.every(b => b.state === 'true'), wrong: branches.filter(b => b.state === 'false').length + dogs.filter(d => !d.ok && !PARENTS[d.i]).length };
+    }
+    /* "who carried a hidden chocolate gene?" from what the colours force */
+    function carriers(family) {
+      const I = infer(family), sure = i => I.can[i].length === 1 && I.can[i][0] === 'Bb', never = i => I.can[i].indexOf('Bb') < 0, f = sure(4), m = sure(5);
+      const known = (f || never(4)) && (m || never(5));
+      return { father: f, mother: m, known, answer: !known ? 'Cannot tell from the colours' : f && m ? 'Both' : f ? 'Father only' : m ? 'Mother only' : 'Neither, it is new' };
+    }
+    const pairChance = (f, m) => { const c = { BB: 0, Bb: 0, bb: 0 }; for (const a of f) for (const b of m) c[two(a, b)] += 0.25; return { pairs: c, chocolate: c.bb, black: 1 - c.bb }; };
+    function morePups(o) {                                      // more pups of the same two parents, up to 20; the first ones do not change when one is added
+      const F = FAMILIES[o.family] || FAMILIES[1], n = int(o.n, 0, 20, 1), f = F.true[4], m = F.true[5], pups = [];
+      for (let i = 0; i < n; i++) { const r = rng(hash(o.seed || 1, o.family || 1, i, 67)), a = f[r() < 0.5 ? 0 : 1], b = m[r() < 0.5 ? 0 : 1]; pups.push({ no: i, father: a, mother: b, pair: two(a, b), colour: colourOf(two(a, b)) }); }
+      return { pups, chocolate: pups.filter(p => p.colour === 'chocolate').length, chance: pairChance(f, m).chocolate };
+    }
+  
+    /* ============================================================
+       7. PUNNETT. The square, then real seeds. Mendel's own counts (1866): 787 tall, 277 short; 5,474 round, 1,850 wrinkled.
+       The seed shape can be seen on the seed itself, before it is sown; height only on the grown plant.
+       ============================================================ */
+    const TRAIT = { height: { up: 'T', lo: 't', yes: 'tall', no: 'short', mendel: [787, 277] }, seed: { up: 'R', lo: 'r', yes: 'round', no: 'wrinkled', mendel: [5474, 1850] } };
+    /* mother, father: two tiles each, 1 = the version that shows (T or R), 0 = the hidden one; or letters */
+    const tiles = t => [0, 1].map(i => { const v = t == null ? (i ? 0 : 1) : t[i]; return v === 0 || v === '0' || v === 't' || v === 'r' ? 0 : 1; });
+    function square(o) {
+      o = o || {}; const K = TRAIT[o.trait] || TRAIT.height, m = tiles(o.mother), f = tiles(o.father), L = v => v ? K.up : K.lo, cells = [];
+      for (let r = 0; r < 2; r++) for (let c = 0; c < 2; c++) cells.push({ row: r, col: c, father: f[r], mother: m[c], pair: L(Math.max(f[r], m[c])) + L(Math.min(f[r], m[c])), shows: f[r] || m[c] ? K.yes : K.no });      // mother along the back, father down the left
+      const yes = cells.filter(q => q.shows === K.yes).length, pairs = {}; cells.forEach(q => { pairs[q.pair] = (pairs[q.pair] || 0) + 1; });
+      return { cells, yes, share: yes / 4, pairs, names: [K.yes, K.no], mother: m.map(L), father: f.map(L) };
+    }
+    const memoPot = memo(60), memoBed = memo(60);
+    /* pots: exact[k] = pots with k tall; want = how many tall we ask about (3) */
+    function pots(o) {
+      const S = square(o), per = int(o.perPot, 1, 12, 4), n = int(o.pots, 1, 100, 100), want = int(o.want, 0, 12, 3), seed = o.seed || 1;
+      return memoPot([S.mother, S.father, per, n, want, seed].join(), () => {
+        const list = [], exact = new Array(per + 1).fill(0);
+        for (let i = 0; i < n; i++) { const r = rng(hash(seed, i, 71)), seeds = []; let t = 0; for (let k = 0; k < per; k++) { const c = Math.floor(r() * 4), y = S.cells[c].shows === S.names[0]; t += y; seeds.push({ cell: c, shows: S.cells[c].shows, yes: y }); } exact[t]++; list.push({ seeds, yes: t, no: per - t }); }
+        const p = want > per ? 0 : binom(per, want, S.share), sd = Math.sqrt(n * p * (1 - p));
+        return { pots: list, per, exact, want, hits: want > per ? 0 : exact[want], chance: p, expected: n * p, usual: [Math.max(0, Math.round(n * p - 2 * sd)), Math.min(n, Math.round(n * p + 2 * sd))], table: exact.map((v, k) => n * binom(per, k, S.share)), share: S.share, total: sum(list.map(q => q.yes)) / (n * per) };
+      });
+    }
+    /* the answer, judged by the chance and never by the run */
+    function answerPots(o) { const e = pots(Object.assign({}, o, { pots: 100, seed: 1 })).expected; return { expected: e, answer: e > 99.5 ? 'All 100' : e < 0.5 ? 'None' : Math.abs(e - 75) < 10 ? 'About 75' : Math.abs(e - 40) < 10 ? 'About 40' : 'About ' + Math.round(e) }; }
+    /* one big bed; seeds keep their place when more are sown. u, v: where in its quarter (0..1) */
+    function bed(o) {
+      const S = square(o), n = int(o.n, 4, 1000, 1000), seed = o.seed || 1;
+      return memoBed([S.mother, S.father, n, seed].join(), () => {
+        const r = rng(hash(seed, 73)), seeds = [], quarter = [0, 0, 0, 0]; let yes = 0;
+        for (let i = 0; i < n; i++) { const c = Math.floor(r() * 4), y = S.cells[c].shows === S.names[0], u = r(), v = r(); quarter[c]++; yes += y; seeds.push({ cell: c, yes: y, u, v }); }
+        return { seeds, quarter, yes, no: n - yes, share: yes / n, expected: S.share * n, usual: 2 * Math.sqrt(S.share * (1 - S.share) / n) };      // the share is usually within ± this
+      });
+    }
+  
+    return {
+      LETTERS, SEEDSHAPE, DIVE, DROPS, NEED, FULL_DAYS, genes, growCurve, beadOf,
+      kinds, wallPlace, grainOf, deal, grains, join,
+      DOGS, canBe, litter, match, onlyBlackChance,
+      PANDO, BARS, SLIPS, trunksAt, wood, forest, strip, compareTrunks, copyStrand,
+      IRELAND, field, onDay, answerField, spread,
+      FAMILIES, PARENTS, WHO, infer, check, carriers, pairChance, morePups,
+      TRAIT, square, pots, answerPots, bed, rng, binom
+    };
+  })();
 
   /* ============================================================
-     4. GENES AS INFORMATION — four of Mendel's genes, molecule by molecule
+     THE EXPERIMENT — set-ups, settings, the run
      ============================================================ */
-  const GENEFACT = {
-    Le: { protein: 'GA 3-oxidase, the enzyme that makes the growth hormone gibberellin (GA₁)', change: 'one letter changed, G → A: amino acid 229 becomes threonine instead of alanine', effect: 'the enzyme works poorly, little GA₁ is made, the stem’s internodes stay short', refs: 'Lester et al. 1997; Martin et al. 1997', kind: 'swap', at: 13 },
-    R: { protein: 'starch-branching enzyme I (SBEI), which builds branched starch in the seed', change: 'an extra piece of about 800 letters (a transposon) has jumped into the gene', effect: 'no working enzyme: less starch, more sugar; the seed swells with water and wrinkles as it dries', refs: 'Bhattacharyya et al. 1990', kind: 'insert', at: 11 },
-    I: { protein: 'the stay-green protein SGR, which starts the breakdown of chlorophyll as the seed ripens', change: 'a small change in the gene leaves the protein unable to work', effect: 'the chlorophyll stays: the ripe seed is green, not yellow', refs: 'Armstead et al. 2007; Sato et al. 2007', kind: 'insert-small', at: 9 },
-    A: { protein: 'a bHLH transcription factor — a switch that turns on the genes for purple anthocyanin pigment', change: 'one letter changed at the edge of an intron, so the gene’s message is cut wrongly', effect: 'no working switch: no pigment — white flowers and no purple ring at the leaf axils', refs: 'Hellens et al. 2010', kind: 'swap', at: 15 }
-  };
-  const SEQ = 'ATGGCTCCTTCAGCCGAGCTTGCA';                         // illustrative letters only
-
-  /* ============================================================
-     5. PEDIGREES — a Labrador family (B black, b chocolate; every dog EE)
-     ============================================================ */
-  const FAMILY = { carriers: [1, 1], carrierChoc: [1, 0], blackCarrier: [2, 1] };
-  /* the family: I-1 × I-2 → four pups (II-1 … II-4); II-3 × an outside dog II-5 → five pups (III-1 … III-5) */
-  function pedigreeOf(p) {
-    const r = rng(p.seed * 389 + 11), [g1, g2] = FAMILY[p.family], gam = n => n === 2 ? 1 : n === 0 ? 0 : (r() < 0.5 ? 1 : 0);
-    const dogs = [{ id: 'I-1', sex: 'm', g: g1, gen: 0 }, { id: 'I-2', sex: 'f', g: g2, gen: 0 }];
-    for (let k = 0; k < 4; k++) dogs.push({ id: 'II-' + (k + 1), sex: k === 2 ? 'f' : (k % 2 ? 'f' : 'm'), g: gam(g1) + gam(g2), gen: 1, pa: [0, 1] });
-    dogs.push({ id: 'II-5', sex: 'm', g: p.family === 'blackCarrier' ? 1 : (r() < 0.5 ? 1 : 0), gen: 1, outside: true });
-    for (let k = 0; k < 5; k++) dogs.push({ id: 'III-' + (k + 1), sex: k % 2 ? 'f' : 'm', g: gam(dogs[4].g) + gam(dogs[6].g), gen: 2, pa: [6, 4] });
-    dogs.forEach(d => { d.choc = d.g === 0; });
-    return { dogs, infer: inferPedigree(dogs) };
-  }
-  /* every genotype assignment consistent with the colours and with Mendel; what each dog can be */
-  function inferPedigree(dogs) {
-    const opts = dogs.map(d => d.choc ? [0] : [1, 2]), poss = dogs.map(() => new Set()), cur = new Array(dogs.length);
-    let count = 0;
-    const can = (pa, pb, c) => { const ga = pa === 2 ? [1] : pa === 0 ? [0] : [0, 1], gb = pb === 2 ? [1] : pb === 0 ? [0] : [0, 1]; return ga.some(a => gb.some(b => a + b === c)); };
-    (function rec(i) {
-      if (i === dogs.length) { count++; cur.forEach((g, k) => poss[k].add(g)); return; }
-      for (const g of opts[i]) { cur[i] = g; const d = dogs[i]; if (d.pa && !can(cur[d.pa[0]], cur[d.pa[1]], g)) continue; rec(i + 1); }
-    })(0);
-    return { poss: poss.map(s => [...s].sort()), count };
-  }
-
-  /* ============================================================
-     6. CROSSES AND PUNNETT SQUARES
-     ============================================================ */
-  /* offspring of a cross: for 'mono' gene g with parents' dominant-allele counts; for 'di' R and I */
-  function crossOf(p) {
-    const r = rng(p.seed * 7717 + 3), n = Math.round(p.nOff), gam = k => k === 2 ? 1 : k === 0 ? 0 : (r() < 0.5 ? 1 : 0), out = [];
-    for (let i = 0; i < n; i++) out.push(p.pmode === 'di' ? [gam(p.pf) + gam(p.pm), gam(p.pf2) + gam(p.pm2)] : [gam(p.pf) + gam(p.pm)]);
-    return out;
-  }
-  /* the expected share of each phenotype class: mono [dominant, recessive]; di [AB, Ab, aB, ab] */
-  function expected(p) {
-    const d1 = pDomChild(p.pf, p.pm);
-    if (p.pmode !== 'di') return [d1, 1 - d1];
-    const d2 = pDomChild(p.pf2, p.pm2); return [d1 * d2, d1 * (1 - d2), (1 - d1) * d2, (1 - d1) * (1 - d2)];
-  }
-  function classCounts(off, p, m) { const k = p.pmode === 'di' ? 4 : 2, c = new Array(k).fill(0); for (let i = 0; i < m; i++) { const o = off[i]; if (p.pmode === 'di') c[(o[0] > 0 ? 0 : 2) + (o[1] > 0 ? 0 : 1)]++; else c[o[0] > 0 ? 0 : 1]++; } return c; }
-  function genoCounts(off, m, gi) { const c = [0, 0, 0]; for (let i = 0; i < m; i++) c[off[i][gi || 0]]++; return c; }
-  /* chi-square and its p from the regularised upper incomplete gamma */
-  function lgamma(x) { const c = [76.18009172947146, -86.50532032941677, 24.01409824083091, -1.231739572450155, 0.1208650973866179e-2, -0.5395239384953e-5]; let y = x, tmp = x + 5.5; tmp -= (x + 0.5) * Math.log(tmp); let ser = 1.000000000190015; for (let j = 0; j < 6; j++) ser += c[j] / ++y; return -tmp + Math.log(2.5066282746310005 * ser / x); }
-  function gammaQ(a, x) {
-    if (x <= 0) return 1;
-    if (x < a + 1) { let ap = a, sum = 1 / a, del = sum; for (let n = 0; n < 300; n++) { ap++; del *= x / ap; sum += del; if (Math.abs(del) < Math.abs(sum) * 1e-12) break; } return 1 - sum * Math.exp(-x + a * Math.log(x) - lgamma(a)); }
-    let b = x + 1 - a, c = 1e300, d = 1 / b, h = d;
-    for (let i = 1; i < 300; i++) { const an = -i * (i - a); b += 2; d = an * d + b; if (Math.abs(d) < 1e-300) d = 1e-300; c = b + an / c; if (Math.abs(c) < 1e-300) c = 1e-300; d = 1 / d; const del = d * c; h *= del; if (Math.abs(del - 1) < 1e-12) break; }
-    return Math.exp(-x + a * Math.log(x) - lgamma(a)) * h;
-  }
-  function chiSquare(obs, expShare) {
-    const n = obs.reduce((a, b) => a + b, 0); let chi = 0, df = -1;
-    obs.forEach((o, i) => { const e = expShare[i] * n; if (e > 0) { chi += (o - e) * (o - e) / e; df++; } });
-    return { chi, df: Math.max(1, df), p: df > 0 ? gammaQ(Math.max(1, df) / 2, chi / 2) : 1 };
-  }
-
-  /* ============================================================
-     7. SET-UPS AND STATE
-     ============================================================ */
+  const M = M5, PI = Math.PI;
   const SETUPS = [
-    { value: 'sexual', label: 'Meiosis and fertilisation', teaches: ['E5.1', 'E6.3'] },
-    { value: 'resemble', label: 'A pod of brothers and sisters', teaches: ['E5.2', 'E6.2'] },
-    { value: 'asexual', label: 'Strawberry runners: clones', teaches: ['E5.3', 'E5.4', 'E6.4'] },
-    { value: 'compare', label: 'Sex against clones in a lake', teaches: ['E5.5'] },
-    { value: 'genes', label: 'From plant to gene to DNA', teaches: ['E6.1'] },
-    { value: 'diagrams', label: 'Inheritance diagrams', teaches: ['E6.5'] },
-    { value: 'punnett', label: 'Punnett squares', teaches: ['E6.6'] }
+    { value: 'genes', label: 'One letter in a seed', teaches: ['E6.1'] },
+    { value: 'sexual', label: 'Deal the seven pairs', teaches: ['E5.1', 'E6.3'] },
+    { value: 'resemble', label: 'Two black dogs, eight pups', teaches: ['E5.2', 'E6.2'] },
+    { value: 'asexual', label: 'A forest that is one tree', teaches: ['E5.3', 'E5.4', 'E6.4'] },
+    { value: 'compare', label: 'One sick leaf in a field', teaches: ['E5.5'] },
+    { value: 'diagrams', label: 'Who carried the hidden gene?', teaches: ['E6.5'] },
+    { value: 'punnett', label: 'The square and the hundred pots', teaches: ['E6.6'] }
   ];
+  const BASE = { setup: 'genes',
+    b1: 'T', b2: 't', day: 0,
+    n: 7, alike: false, swap: false, count: 0,
+    father: 'hidden', litterN: 8, litter: 1, up: 0, ribbons: true,
+    wood: 'one', lift: 0, time: 1, slips: 'none', ta: 0, tb: 5,
+    kindsN: 10, strength: 0.8, spacing: 0.5, years: 0, drop: 'both', fday: 0, fseed: 1,
+    family: 1, more: 0,
+    m1: 'T', m2: 't', f1: 'T', f2: 't', perPot: 4, pots: 0, bed: 200, trait: 'height', pseed: 1 };
+  const preset = o => Object.assign({}, BASE, o);
+  /* a slider or a switch tells the lab that something has changed, unless it says that it need not */
+  const LIVE = G => G.map(g => Object.assign({}, g, { items: g.items.map(it => (!it.type || it.type === 'toggle') && it.restructure === undefined && !it.display ? Object.assign({}, it, { restructure: true }) : it) }));
   const is = (...a) => S => a.indexOf(S.p.setup) >= 0;
-  const ORDER = [0, 3, 6, 4, 1, 2, 5];                       // the chromosomes with Mendel's genes first
-  const BASE = { setup: 'sexual', nShow: 3, cross: true, ppace: 1, seed: 1, parents: 'hybrids', nKids: 8,
-    runners: 2, gens: 2, mut: 'real', sow: true,
-    env: 'parasites', arr: 'together', p0: 0.1, K: 400, vir: 0.6, warm: 0.05, gpace: 10,
-    gene: 'Le', al1: 1, al2: 0,
-    dview: 'generations', dgene: 'A', dcross: 'pure', family: 'carriers', reveal: false,
-    pmode: 'mono', pgene: 'A', pf: 1, pm: 1, pf2: 1, pm2: 1, nOff: 929, mendel: true };
-  const SETUP_DEFAULTS = { sexual: {}, resemble: {}, asexual: {}, compare: {}, genes: {}, diagrams: {}, punnett: {} };
-  function preset(o) { return Object.assign({}, BASE, SETUP_DEFAULTS[o.setup || BASE.setup] || {}, o, { pre: 1 }); }
-  const POPG = 200;
-  function newRound(S) {
-    const p = S.p, r = rng(p.seed * 7919 + S.round * 131 + 1);
-    S.mf = meiosis(S.fa, r, p.cross); S.mm = meiosis(S.mo, r, p.cross);
-    S.pi = Math.floor(r() * 4); S.ei = Math.floor(r() * 4);
-    S.zyg = fertilise(S.mm.gam[S.ei], S.mf.gam[S.pi]);
-  }
+  const f0 = v => v.toFixed(0), f1 = v => v.toFixed(1), f2 = v => v.toFixed(2), num = v => Math.round(v).toLocaleString('en-US');
+  const HOME = { genes: [-1.55, 0.12], sexual: [-1.56, 0.12], resemble: [-1.57, 0.14], asexual: [-1.54, 0.26], compare: [-1.57, 0.62], diagrams: [-1.57, 0.50], punnett: [-1.57, 0.62] };
+  const hash = (i, j, k) => { let h = Math.imul(i | 0, 374761393) + Math.imul(j | 0, 668265263) + Math.imul((k || 0) | 0, 1440662683) | 0; h = Math.imul(h ^ h >>> 13, 1274126177); return ((h ^ h >>> 16) >>> 0) / 4294967296; };
+  const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+  /* once the student has predicted, the lab waits for the student's hand */
+  const mine = S => !!A3() && A3().asked(S) === 'run';
+
   function setup(S) {
-    const p = S.p, first = S._lastSetup === undefined;
-    if (!p.pre && (first ? p.setup !== BASE.setup : S._lastSetup !== p.setup)) Object.assign(p, SETUP_DEFAULTS[p.setup] || {});
-    p.pre = 0; S._lastSetup = p.setup;
-    p.seed = Math.round(p.seed); p.nShow = Math.round(clamp(p.nShow, 1, 7)); p.nKids = Math.round(clamp(p.nKids, 2, 16));
-    p.runners = Math.round(clamp(p.runners, 1, 3)); p.gens = Math.round(clamp(p.gens, 0, 3)); p.nOff = Math.round(clamp(p.nOff, 4, 8000)); p.K = Math.round(p.K);
-    S.t = 0; S.ph = 0; S.round = 0; S.gen = 0;
-    if (p.setup === 'sexual') {
-      S.fa = makeInd(PARENTS.hybrids.f, 'F1', 'F2'); S.mo = makeInd(PARENTS.hybrids.m, 'M1', 'M2'); newRound(S);
-      // the spread: what share of a gamete comes from the grandfather, over 600 gametes with and without crossing over
-      const r = rng(p.seed * 31 + 5); S.spread = [false, true].map(cx => { const v = []; for (let i = 0; i < 300; i++) { const m = meiosis(S.fa, r, cx); v.push(shareFrom(m.gam[0], 'F1')); } return v; });
-    }
-    if (p.setup === 'resemble') {
-      const P = PARENTS[p.parents]; S.fa = makeInd(P.f, 'F1', 'F2'); S.mo = makeInd(P.m, 'M1', 'M2');
-      const r = rng(p.seed * 1931 + 3); S.kids = [];
-      for (let k = 0; k < p.nKids; k++) S.kids.push(fertilise(meiosis(S.mo, r, true).gam[Math.floor(r() * 4)], meiosis(S.fa, r, true).gam[Math.floor(r() * 4)]));
-      S.sib = sibStats(S);
-    }
-    if (p.setup === 'asexual') S.bed = bedOf(p);
-    if (p.setup === 'compare') S.pop = popRun(p, POPG);
-    if (p.setup === 'diagrams') { S.ped = pedigreeOf(p); S.dg = diagramOf(p); }
-    if (p.setup === 'punnett') { S.off = crossOf(p); S.exp = expected(p); }
+    const p = S.p; if (!S.cam || S.camFor !== p.setup) { const h = HOME[p.setup]; S.cam = Camera({ theta: h[0], phi: h[1], dist: 5, target: [0, 0, 0.6], fov: 0.66 }); S.camFor = p.setup; S.cam.minDist = 1; S.cam.maxDist = 16; }
+    ['n', 'count', 'litterN', 'litter', 'up', 'kindsN', 'years', 'family', 'more', 'perPot', 'pots', 'bed'].forEach(k => { p[k] = Math.round(p[k]); });
+    S.t1 = 0; S.drag = false; S.own = false; S.see = {};
+    if (p.setup === 'genes') S.now = p.day;
+    if (p.setup === 'sexual') { S.flips = [1, 0, 1, 1, 0, 0, 1].slice(0, p.n); S.split = 0; S.deals = []; S.open = p.count > 0 ? 1 : 0; S.fly = 1; S.cnt = p.count; }
+    if (p.setup === 'resemble') { p.up = Math.min(p.up, p.litterN); S.L = M.litter({ mother: 'hidden', father: p.father, n: p.litterN, litter: p.litter }); S.lifted = p.up; }
+    if (p.setup === 'asexual') { S.lf = p.lift; S.tm = p.time; }
+    if (p.setup === 'compare') { S.F = M.field(fieldP(p)); S.dd = Math.max(1, S.F.days || 18); p.fday = Math.min(p.fday, S.dd); S.leaf = p.fday > 0 ? 1 : 0; S.fd = p.fday; S.ans = M.answerField(fieldP(p), 30); }
+    if (p.setup === 'diagrams') { S.tags = new Array(10).fill(null); (M.FAMILIES[p.family].given || []).forEach(i => { S.tags[i] = M.FAMILIES[p.family].true[i].split(''); }); S.C = M.check(p.family, S.tags); }
+    if (p.setup === 'punnett') { S.Q = M.pots(potP(p)); S.B = M.bed(Object.assign(crossP(p), { n: p.bed, seed: p.pseed })); S.sown = p.pots; S.grown = p.pots > 0 ? 1 : 0; }
   }
+  const go = (v, to, dt, k) => { const n = v + (to - v) * (1 - Math.exp(-dt * (k || 8))); return Math.abs(n - to) < .002 * Math.max(1, Math.abs(to)) ? to : n; };
   function step(S, dt) {
-    const p = S.p;
-    S.t += dt;
-    if (p.setup === 'sexual') { S.ph += dt * p.ppace; if (S.ph >= 11.5) { S.ph = 0; S.round++; newRound(S); } }
-    if (p.setup === 'compare') S.gen = Math.min(POPG, S.gen + dt * p.gpace);
+    const p = S.p, hand = mine(S) || S.own, auto = !hand && !S.drag; S.t1 += dt; const late0 = S.t1 > .8;
+    if (p.setup === 'genes') { if (auto && late0 && p.day < 70) p.day = Math.min(70, p.day + dt * 7); S.now = go(S.now, p.day, dt); }
+    if (p.setup === 'sexual') {
+      if (auto && late0 && S.deals.length < 3 && S.fly >= 1) { S.split = Math.min(1, S.split + dt / .9); if (S.split >= 1) dealOne(S); }
+      if (S.fly < 1) { S.fly = Math.min(1, S.fly + dt / 1.1); if (!S.drag) S.split = Math.max(0, S.split - dt / .5); }
+      if (auto && S.deals.length >= 3 && S.fly >= 1 && p.count < 1000 && S.open < 1) p.count = Math.min(1000, Math.max(3, p.count) * (1 + dt * 1.6));
+      if (p.count >= 300) S.open = Math.min(1, S.open + dt / 1.2); S.cnt = go(S.cnt, p.count, dt, 10);
+    }
+    if (p.setup === 'resemble') { if (auto && late0 && p.up < p.litterN) { S.tick = (S.tick || 0) + dt; if (S.tick > .8) { S.tick = 0; p.up++; } } S.lifted = go(S.lifted, p.up, dt, 6); }
+    if (p.setup === 'asexual') { if (auto && late0 && p.lift < 1) p.lift = Math.min(1, p.lift + dt / 3); S.lf = go(S.lf, p.lift, dt); S.tm = go(S.tm, p.time, dt); }
+    if (p.setup === 'compare') { if (auto && late0) { if (S.leaf < 1) S.leaf = Math.min(1, S.leaf + dt / 1.2); else if (p.fday < S.dd) p.fday = Math.min(S.dd, p.fday + dt * S.dd / 8); } S.fd = go(S.fd, p.fday, dt); }
+    if (p.setup === 'diagrams' && auto && late0) { S.tick = (S.tick || 0) + dt; if (S.tick > .5) { S.tick = 0; const T = M.FAMILIES[p.family].true, i = [4, 5, 6, 7, 8, 9, 0, 1, 2, 3].find(k => !S.tags[k]); if (i != null) { S.tags[i] = T[i].split(''); S.C = M.check(p.family, S.tags); } } }
+    if (p.setup === 'punnett') { if (auto && late0 && p.pots < 100) p.pots = Math.min(100, p.pots + dt * 25); S.sown = go(S.sown, p.pots, dt, 10); if (S.sown > 99) S.grown = Math.min(1, S.grown + dt / 2.5); else if (S.sown < 1) S.grown = 0; else S.grown = Math.min(1, S.grown + dt / 4); }
   }
-  /* sibling statistics: alike pairs, traits shared with each parent, and the theory */
-  function sibStats(S) {
-    const P = PARENTS[S.p.parents], kids = S.kids, n = kids.length, ph = ind => GKEYS.map(k => shows(ind, k) ? 1 : 0).join('');
-    const phs = kids.map(ph), fa = ph(S.fa), mo = ph(S.mo);
-    let pairs = 0, alike = 0; const alikeK = new Array(8).fill(0);
-    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) { pairs++; if (phs[i] === phs[j]) alike++; for (let k = 1; k <= 7; k++) if (phs[i].slice(0, k) === phs[j].slice(0, k)) alikeK[k]++; }
-    const share = (a, b) => { let s = 0; for (let i = 0; i < 7; i++) if (a[i] === b[i]) s++; return s; };
-    const theoryK = [1]; GKEYS.forEach((k, i) => theoryK.push(theoryK[i] * pSibAlike(P.f[k], P.m[k])));
-    return { phs, distinct: new Set(phs).size, pairs, alike: pairs ? alike / pairs : 0, alikeK: alikeK.map(v => pairs ? v / pairs : 0), theoryK, likeMum: phs.reduce((s, q) => s + share(q, mo), 0) / n, likeDad: phs.reduce((s, q) => s + share(q, fa), 0) / n, matchParent: phs.filter(q => q === fa || q === mo).length, domShare: GKEYS.map((k, i) => phs.filter(q => q[i] === '1').length / n), domTheory: GKEYS.map(k => pDomChild(P.f[k], P.m[k])) };
+
+  /* ---------------- what each set-up reads from the model ---------------- */
+  const beadsOf = (p, day) => ({ b1: p.b1, b2: p.b2, day: day == null ? 70 : day });
+  const sexP = p => ({ n: p.n, alike: !!p.alike, swap: !!p.swap });
+  function dealOne(S) { const p = S.p, D = M.deal(Object.assign(sexP(p), { flips: S.flips.slice(), seed: S.deals.length + 1 })); S.deals.push(D.four ? D.four[0] : D.halves[0]); S.fly = 0; S.split = 1; p.count = Math.max(p.count, S.deals.length); S.last = S.flips.slice(); if (!mine(S) && !S.own) S.flips = S.flips.map((v, i) => hash(S.deals.length, i, 4) > .5 ? 1 : 0); }
+  const GR = {}; const grainsOf = (p, c) => { const k = [p.n, p.alike, p.swap, c].join(); if (!GR[k]) { const ks = Object.keys(GR); if (ks.length > 40) delete GR[ks[0]]; GR[k] = M.grains(Object.assign(sexP(p), { count: c })); } return GR[k]; };
+  const fieldP = p => ({ where: p.drop, kinds: p.kindsN, strength: p.strength, spacing: p.spacing, years: p.years, seed: p.fseed });
+  const crossP = p => ({ mother: p.m1 + p.m2, father: p.f1 + p.f2, trait: p.trait }), wantOf = p => 3, potP = p => Object.assign(crossP(p), { perPot: p.perPot, pots: 100, want: wantOf(p), seed: p.pseed });
+  /* parents and pups all have their two genes, and every pup can be made from its parents */
+  const familyDone = S => S.C.dogs.slice(4).every(d => d.full && d.ok) && S.C.branches.filter(b => b.child > 5).every(b => b.state === 'true') && S.C.branches.every(b => b.state !== 'false');
+  const NEXT = { null: ['B', 'B'], BB: ['B', 'b'], Bb: ['b', 'b'], bb: null };
+
+  const onPointer = () => {};
+  function onDrag(S, e) {
+    const p = S.p, A = A3(), end = e.phase === 'end' || e.phase === 'cancel', st = e.phase === 'start', al = (a, b, x, y) => A.along(S, e, a, b, x, y); S.drag = !end; S.own = true;
+    if (e.id === 'time') { const R = RAILS[p.setup], v = al([R.x - R.len / 2, R.y, R.z], [R.x + R.len / 2, R.y, R.z], 0, 1); if (p.setup === 'genes') p.day = Math.round(v * 70); if (p.setup === 'asexual') p.time = Math.round(v * 100) / 100; if (p.setup === 'compare') { if (S.leaf >= 1 || p.drop === 'none') p.fday = Math.round(v * S.dd * 2) / 2; } if (p.setup === 'sexual') p.count = Math.round(Math.pow(10, v * 3)); }
+    if (st && (e.id === 'bead1' || e.id === 'bead2')) { const k = e.id === 'bead1' ? 'b1' : 'b2'; p[k] = p[k] === 'T' ? 't' : 'T'; p.day = 0; S.now = 0; }
+    if (st && e.id.indexOf('pair') === 0) { const i = +e.id.slice(4); S.flips[i] = 1 - S.flips[i]; }
+    if (e.id === 'divide' && S.fly >= 1) { S.split = al(DIV, [DIV[0], DIV[1], DIV[2] + .55], 0, 1); if (end) { if (S.split > .6) dealOne(S); else S.split = 0; } }
+    if (e.id === 'blanket') { const v = al([PUPX(-.7, p.litterN), PUPY, .42], [PUPX(p.litterN - .3, p.litterN), PUPY, .42], 0, p.litterN); p.up = Math.max(0, Math.round(v)); }
+    if (e.id === 'lid') p.lift = Math.round(al([LID[0], LID[1], LID[2]], [LID[0], LID[1], LID[2] + LIDH], 0, 1) * 50) / 50;
+    if (e.id === 'leaf') { const v = al(DISH, FALL, 0, 1); if (S.leaf < 1) { S.leaf = Math.min(v, .999); if (end) S.leaf = v > .55 ? 1 : 0; } }
+    if (st && e.id.indexOf('dog') === 0) { const i = +e.id.slice(3), t = S.tags[i], g = (M.FAMILIES[p.family].given || []); if (g.indexOf(i) < 0) { S.tags[i] = NEXT[t ? t.join('') : 'null']; S.C = M.check(p.family, S.tags); } }
+    if (st && /^[mf][12]$/.test(e.id)) { p[e.id] = p[e.id] === 'T' ? 't' : 'T'; const s = p.pots; setup(S); p.pots = 0; S.sown = 0; S.grown = 0; S.own = true; void s; }
+    if (e.id === 'sow') { const v = Math.round(al([POT(0, 0)[0] - .05, POT(0, 9)[1] - .16, .05], [POT(9, 0)[0] + .05, POT(0, 9)[1] - .16, .05], 0, 100)); p.pots = clamp(v, 0, 100); }
   }
-  /* a generation diagram: rows of genotypes with their shares */
-  function diagramOf(p) {
-    const G = GENES[p.dgene], gt = n => n === 2 ? G.up + G.up : n === 1 ? G.up + G.lo : G.lo + G.lo;
-    const kids = (a, b) => { const o = [0, 0, 0]; [[a, b]].forEach(() => { const ga = a === 2 ? [1, 1] : a === 0 ? [0, 0] : [1, 0], gb = b === 2 ? [1, 1] : b === 0 ? [0, 0] : [1, 0]; ga.forEach(x => gb.forEach(y => { o[x + y] += 0.25; })); }); return o; };
-    const pairs = { pure: [2, 0], test: [1, 0], back: [1, 2], f1: [1, 1] }[p.dcross];
-    const rows = [{ label: p.dcross === 'pure' ? 'P (parents)' : 'Parents', a: pairs[0], b: pairs[1] }];
-    const k1 = kids(pairs[0], pairs[1]);
-    const out = { G, gt, rows, k1 };
-    if (p.dcross === 'pure') out.k2 = kids(1, 1);
-    return out;
+  /* ============================================================
+     THE STAGES
+     ============================================================ */
+  function drawStage(S, g) { ({ genes: drawGenes, sexual: drawDeal, resemble: drawPups, asexual: drawForest, compare: drawField, diagrams: drawTree, punnett: drawSquare })[S.p.setup](S, g); }
+  const UP = [Math.PI / 2, 0, 0], WHITE = '#F4F7FB', GOOD = '#7CF0B0', COOL = '#9CD0FF', HOT = '#FFB98A', GOLD = '#FFE2A0';
+  const RAILS = {
+    genes: { x: -.10, y: -.74, z: .035, len: 2.2, ticks: [0, 10, 20, 30, 40, 50, 60, 70].map(d => [d / 70, d ? String(d) : 'day 0']) },
+    sexual: { x: .92, y: -.60, z: .035, len: 1.7, ticks: [[0, '1 grain'], [1 / 3, '10'], [2 / 3, '100'], [1, '1,000']] },
+    asexual: { x: -.55, y: -1.28, z: .04, len: 2.0, ticks: [[0, 'one seed'], [.5, ''], [1, 'today']] },
+    compare: { x: 0, y: -1.42, z: .04, len: 2.2, ticks: [[0, 'the leaf falls'], [.5, ''], [1, 'harvest']] }
+  };
+  const railOf = (K, k) => { const R = RAILS[k]; return A3().rail(K, { len: R.len, w: .13, at: [R.x, R.y, R.z - .03], rot: [.55, 0, 0], ticks: R.ticks }); };
+  const railHandle = (S, g, G, u, words, sub) => { const R = RAILS[S.p.setup], at = [R.x + (clamp(u, 0, 1) - .5) * R.len, R.y - .02, R.z + .03]; G.handle(g, S, at, 'time', { r: 13 }); return { at, r: 13, text: words, sub, side: 'b', colour: GOLD }; };
+
+  /* ---------------- 1 · a strand with one changed letter ----------------
+     The pea stands at 1 unit = 1.15 m. The two strands lie one above the other: one from each parent. */
+  const PMX = -1.28, HMZ = [1.42, .78], BDX = .62, MU1 = 1 / 1.15;
+  function drawGenes(S, g) {
+    const p = S.p, G = window.GL3, K0 = kit(), A = A3(), nar = g.w < 640, held = A.held(S), Q = M.genes(beadsOf(p, S.now)), end = S.now > 66;
+    const sc = G.scene(S, 'genes', K => {
+      const T = K.T; D3().backdrop(K, { top: '#8FA3AF', mid: '#8FA3AF', low: '#70848F' }); K.lab({ w: 3.9, d: 1.9, top: 'laminate', room: .82, at: [0, -.05, 0] }); const rl = railOf(K, 'genes');
+      const P = A.glassPot(K, .28, .24, .26, { at: [PMX, .02, .01] }), rt = A.roots(K, .26, .22, { at: [PMX, -.098, .01 + P.zTop], seed: 4 }), sh = A.shoot(K, { kind: 'pea', max: 21, seed: 3, at: [PMX + .02, .005, .01 + P.zTop - .004] }); P.wet(.55, 0); K.rod([PMX + .035, .04, .1], [PMX + .035, .04, 2.15], .008, 'wood'); const s = K.screen(.05, 1.9, { at: [PMX + .075, .04, .26 + .95], rot: UP, px: 80, lit: false }); s.paint('s', (c, W, H) => { c.fillStyle = '#F4ECD6'; c.fillRect(0, 0, W, H); c.fillStyle = '#26303C'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = '700 ' + W * .50 + 'px ' + A.SANS; const top = 1.9 * 1.15; for (let k = 0; k <= 21; k++) { const y = H - k * .1 / top * H; c.fillRect(0, y - 2, W * (k % 5 ? .35 : 1), 4); if (k % 5 === 0 && k) c.fillText((k / 10).toFixed(1).replace('.0', '') + ' m', W / 2, y - W * .42, W); } });
+      /* the seed in a round window, and the beam from it to the strands */
+      K.sphere(.055, 'matt', { at: [-.72, -.36, .055], m: { color: '#C9C27A', roughness: .7 } }); K.cyl(.12, .012, 'ceramic', { at: [-.72, -.36, .006], m: { color: '#EFEBE0' } });
+      const H2 = HMZ.map((z, i) => A.helix(K, { len: 2.3, r: .085, turns: 7, at: [.62, .10, z], seed: 3 + i, a: i ? '#9CC3EE' : '#F2A978', b: i ? '#6FA5DE' : '#D98650' })); void H2; [-.56, 1.80].forEach(x => { K.rod([x, .10, 0], [x, .10, HMZ[0] + .02], .012, 'steel'); HMZ.forEach(z => K.sphere(.030, 'brass', { at: [x, .10, z] })); });
+      const bd = [0, 1].map(i => { const q = K.group({ at: [BDX, .10, HMZ[i]] }), r = K.mesh(new T.TorusGeometry(.115, .034, 14, 44).rotateY(PI / 2), 'gloss', { in: q, m: { color: '#F2C53D', roughness: .2, clearcoat: 1 } }); r.scale.set(2.6, 1, 1); return r; });
+      /* the letters of the gene round the changed one, on a strip under each strand */
+      const LT = M.LETTERS, st = [0, 1].map(i => { const w = 1.95, s2 = K.screen(w, .17, { at: [.62, -.02, HMZ[i] - .235], rot: UP, px: 2200, lit: false }); K.box([w + .03, .012, .19], 'steel', { at: [.62, -.010, HMZ[i] - .235], bevel: .003 }); return s2; });
+      const dr = K.swarm(120, .014, 'gloss', { m: { color: '#B07AE8', roughness: .15, clearcoat: 1 } }), jar = [0, 1].map(i => K.jar(.055, .22, { at: [1.52, -.34 - .0 * i, HMZ[i] - .60] })); jar.forEach((j, i) => K.box([.17, .17, .015], 'steel', { at: [1.52, -.34, HMZ[i] - .61], bevel: .003 })); jar.forEach((j, i) => K.rod([1.80, .10, HMZ[i] - .61], [1.52, -.34, HMZ[i] - .61], .006, 'steel'));
+      return s => {
+        const q = s.p, W = M.genes(beadsOf(q, s.now)); rl.mark(s.now / 70); rt.set(clamp(.1 + s.now / 70 * .8, 0, 1), 0); sh.set({ h: Math.max(.008, W.height * MU1), joints: clamp(Math.round(s.now / 70 * 20), 0, 20), thick: .0035 + .006 * Math.min(1, s.now / 40), leaf: .060 + .070 * Math.min(1, s.now / 25), green: .9, pods: s.now > 55 ? 7 : 0 });
+        ['b1', 'b2'].forEach((k, i) => { const tall = q[k] === 'T'; bd[i].material.color.set(tall ? '#F2C53D' : '#8E99A8'); st[i].paint(tall ? 'T' : 't', (x, W2, H) => { const seq = tall ? LT.tall : LT.short, n = 31, a = LT.at - 15; x.fillStyle = '#10161F'; x.fillRect(0, 0, W2, H); x.textAlign = 'center'; x.textBaseline = 'middle'; for (let j = 0; j < n; j++) { const c = seq[a + j], X = (j + .5) / n * W2, on = a + j === LT.at; if (on) { x.fillStyle = tall ? '#F2C53D' : '#C4CDD8'; x.fillRect(X - W2 / n * .56, H * .06, W2 / n * 1.12, H * .88); } x.fillStyle = on ? '#10161F' : { A: '#FF8F88', C: '#FFD76B', G: '#8FE0A8', T: '#8FC6FF' }[c]; x.font = '700 ' + H * (on ? .74 : .52) + 'px ' + A.SANS; x.fillText(c, X, H * .53); } }); jar[i].fill(.004 + .19 * W.signal[i] / 100, '#B07AE8', .8); });
+        let m = 0; const hd = A.held(s); if (!hd) [0, 1].forEach(i => { const n = Math.round(W.signal[i] / 100 * 34); for (let j = 0; j < n; j++) { const u = (hash(j, i, 3) + s.t1 * .22) % 1, a = hash(j, i, 4) * TAU; dr.at(m++, lerp(BDX + .16 * Math.cos(a), 1.52, sstep(.15, 1, u)), lerp(.10 - .02, -.34, sstep(0, 1, u)), HMZ[i] + lerp(0, .06, Math.sin(PI * u)) - .42 * u * u + .04 * Math.sin(a) * (1 - u), 1); } }); dr.done(m);
+      };
+    }, { id: 'genes', focus: [0, 0, 1], radius: 2.2, light: [-.5, -.9, .9], env: .85, frame: [[-1.55, -.80, 0], [1.85, .2, 2.0]], view: { theta: -PI / 2 + .02, phi: .10 } });
+    G.draw(g, S, sc, {}); [0, 1].forEach(i => { if (!held) G.handle(g, S, [BDX, -.02, HMZ[i]], 'bead' + (i + 1), { r: 14 }); }); const nm = b => b === 'T' ? 'tall gene' : 'short gene';
+    const T = held ? null : railHandle(S, g, G, S.now / 70, S.now < 1 ? 'grow the seed' : 'day ' + f0(S.now)), LT = M.LETTERS;
+    G.labels(g, S, [T, { at: [-.56, .10, HMZ[0]], text: nm(p.b1), sub: nar ? null : 'strand from the mother', side: 'l', colour: p.b1 === 'T' ? '#F6DC8A' : '#C4CDD8' }, { at: [-.56, .10, HMZ[1]], text: nm(p.b2), sub: nar ? null : 'strand from the father', side: 'l', colour: p.b2 === 'T' ? '#F6DC8A' : '#C4CDD8' }, S.now > 1 && !held ? { at: [PMX, 0, .28 + Q.height * MU1], text: f2(Q.height) + ' m tall', side: 't', colour: HOT } : { at: [PMX, 0, .30], text: 'the seed', side: 't' }, !nar && !held ? { at: [1.52, -.34, HMZ[0] - .52], text: 'stretch signal it makes', side: 'r', colour: '#D9C2F5' } : null]);
+    K0.header(g, held ? 'One pea seed, two strands: one from each parent, each with a gene for height' : S.now < 1 ? 'Tap a bead to swap the gene. Only one letter changes' : !end ? 'Day ' + f0(S.now) + ': the pea is ' + f2(Q.height) + ' m tall' : p.b1 !== p.b2 ? 'One tall and one short gene: the plant grew ' + f2(Q.height) + ' m tall' : 'Two ' + (p.b1 === 'T' ? 'tall' : 'short') + ' genes: the plant grew ' + f2(Q.height) + ' m tall', 'real letters of the pea’s height gene · letter ' + LT.letter + ' of ' + LT.total.toLocaleString('en-US') + ' is the changed one · ' + LT.from + ' tall, ' + LT.to + ' short');
+  }
+
+  /* ---------------- 2 · the deal ----------------
+     Left the cell, its pairs of rods side by side; right the wall with a place for every kind of grain. */
+  const CELL = [-1.02, 0, 1.02], DIV = [-1.02, -.42, 1.72], WL = { x0: .10, dx: .108, z0: 1.66, dz: .152 }, niche = i => [WL.x0 + (i % 16) * WL.dx, .10, WL.z0 - Math.floor(i / 16) * WL.dz];
+  const PRX = (i, n) => CELL[0] + (i - (n - 1) / 2) * Math.min(.165, .95 / n);
+  function drawDeal(S, g) {
+    const p = S.p, G = window.GL3, K0 = kit(), A = A3(), nar = g.w < 640, held = A.held(S), Kd = M.kinds(sexP(p)), c = Math.round(S.cnt), W = c > 0 ? grainsOf(p, c) : null, nk = Kd.grains;
+    const sc = G.scene(S, 'deal' + p.n, K => {
+      const T = K.T; D3().backdrop(K, { top: '#8FA3AF', mid: '#8FA3AF', low: '#70848F' }); K.lab({ w: 3.9, d: 1.8, top: 'laminate', room: .55, at: [0, -.02, 0] }); const rl = railOf(K, 'sexual');
+      /* the cell: a clear ball with a soft rim, on a stand */
+      const half = [0, 1].map(k => { const q = K.group(); const m = K.mesh(new T.SphereGeometry(.62, 64, 40).scale(1, .55, 1), 'glass', { in: q, m: { color: '#BFE3D0', opacity: .20, userData: { rim: .75 } }, order: 6 }); void m; void k; return q; }); K.lathe([[0, 0], [.22, 0], [.20, .03], [.03, .05], [.03, .34], [.10, .40], [0, .40]], 'castIron', { at: [CELL[0], 0, 0] });
+      const rd = A.rods(K, 14), pg = A.rods(K, 7), eg = A.rods(K, 14);
+      /* the wall: 16 x 8 niches, each with the pattern of the only grain that fits */
+      K.box([16 * WL.dx + .10, .05, 8 * WL.dz + .12], 'wood', { at: [WL.x0 + 7.5 * WL.dx, .16, WL.z0 - 3.5 * WL.dz], bevel: .01, m: { color: '#5E4A3A' } }); const nn = K.swarm(128, new T.CylinderGeometry(.047, .047, .012, 26), 'matt', { m: { color: '#2A2520' } }), ball = K.swarm(128, new T.SphereGeometry(.043, 24, 16), 'gloss', { m: { color: '#F7E7B0', roughness: .4 } }), bars = K.swarm(128 * 7, new T.BoxGeometry(1, .010, 1), 'gloss', { m: { color: '#FFFFFF', roughness: .35 } });
+      for (let i = 0; i < 128; i++) { const a = niche(i); if (i < Math.pow(2, p.n)) nn.at(i, a[0], a[1] + .032, a[2]); else nn.at(i, 0, 0, -9, .001); } nn.done(); const shut = K.group(), sb = []; for (let k = 0; k < 9; k++) sb.push(K.box([16 * WL.dx + .06, .012, 8 * WL.dz / 9 + .012], 'steel', { in: shut, at: [WL.x0 + 7.5 * WL.dx, .02, WL.z0 + .5 * WL.dz - (k + .5) * 8 * WL.dz / 9], bevel: .003, m: { color: '#8E98A4' } }));
+      let ks = '';
+      return s => {
+        const q = s.p, n = q.n, sp = s.split, fl = s.fly, gone = fl < 1; rl.mark(Math.log10(Math.max(1, s.cnt)) / 3); half.forEach((h, k) => { const o = (k ? -1 : 1) * .34 * sstep(0, 1, sp); h.position.set(CELL[0], 0, CELL[2] + o); h.scale.setScalar(lerp(1, .82, sp)); h.visible = k === 0 || sp > .02; });
+        const rp = (o) => q.alike ? [[0, 1, 0]] : [[0, 1, o]]; for (let i = 0; i < n; i++) { const x = PRX(i, n), L = .34 - .018 * i, w = .030; [0, 1].forEach(k => { const up = (s.flips[i] ? 1 : 0) === k, z = CELL[2] + (up ? 1 : -1) * lerp(.005, .34, sstep(0, 1, sp)), dx = lerp(up ? -.034 : .034, 0, sstep(.2, 1, sp)); if (gone && up) { rd.hide(i * 2 + k); return; } rd.put(i * 2 + k, x + dx, -.02, z, L * lerp(1, .8, sp), [0, (up ? .10 : -.10) * (1 - sp)], rp(k), w); }); } for (let i = n; i < 7; i++) { rd.hide(i * 2); rd.hide(i * 2 + 1); } rd.done();
+        const D = s.deals[s.deals.length - 1]; if (gone && D) { const a = [CELL[0], -.1, CELL[2] + .34], b = D.index >= 0 ? niche(D.index) : [WL.x0 + 7.5 * WL.dx, .1, .22], u = sstep(0, 1, fl), k = lerp(.8, .11, u); D.rods.forEach((r, i) => pg.put(i, lerp(a[0], b[0], u) + (i - (n - 1) / 2) * .15 * k, lerp(a[1], b[1], u) - .25 * Math.sin(PI * u), lerp(a[2], b[2], u) + .25 * Math.sin(PI * u), .30 * k, [0, 0], q.alike ? [[0, 1, 0]] : r.parts, .030 * k)); for (let i = n; i < 7; i++) pg.hide(i); } else for (let i = 0; i < 7; i++) pg.hide(i); pg.done(); for (let i = 0; i < 14; i++) eg.hide(i); eg.done();
+        const C = Math.round(s.cnt), seen = s.deals.filter((d, i) => i < s.deals.length - 1 || !gone).map(d => d.index).filter(i => i >= 0), X = C > s.deals.length ? grainsOf(q, C) : null, k2 = [C, seen.join(), q.swap, q.alike].join('|'); if (k2 !== ks) { ks = k2; const hit = i => seen.indexOf(i) >= 0 || (X && X.hits[i] > 0); let m = 0; for (let i = 0; i < 128; i++) { const a = niche(i), on = i < Math.pow(2, n) && hit(i) && !q.swap; ball.at(i, a[0], on ? a[1] : 0, on ? a[2] : -9, on ? 1 : .001); for (let j = 0; j < 7; j++) { const live = on && j < n; if (live) { bars.at(m, a[0] + (j - (n - 1) / 2) * .0105, a[1] - .043, a[2], [.0075, 1, .052]); bars.tint(m, q.alike ? A.ORIGIN[0] : A.ORIGIN[(i >> j) & 1]); } else bars.at(m, 0, 0, -9, .001); m++; } } ball.done(); bars.done(); }
+        const o = sstep(0, 1, s.open || (q.count > 0 && !A.asked(s).match(/ask|run/) ? 1 : 0)); sb.forEach((b, k) => { b.position.z = lerp(WL.z0 + .5 * WL.dz - (k + .5) * 8 * WL.dz / 9, WL.z0 + .62 * WL.dz, o); b.position.y = .02 + .012 * k * o; b.visible = o < .999 || k < 2; });
+      };
+    }, { id: 'deal', focus: [0, 0, 1], radius: 2.1, light: [-.45, -.9, .8], env: .7, frame: [[-1.72, -.66, 0], [1.90, .2, 1.92]], view: { theta: -PI / 2 + .01, phi: .10 } });
+    G.draw(g, S, sc, {}); if (!held) { for (let i = 0; i < p.n; i++) if (S.split < .05) G.handle(g, S, [PRX(i, p.n), -.10, CELL[2] - .26], 'pair' + i, { r: 9 }); if (S.fly >= 1) G.handle(g, S, [DIV[0], DIV[1], DIV[2] + .55 * S.split * .5], 'divide', { r: 13 }); }
+    const asked = A.asked(S), done = S.open > .9, T = !held && (S.deals.length >= 3 || asked !== 'run') ? railHandle(S, g, G, Math.log10(Math.max(1, S.cnt)) / 3, c > 1 ? num(c) + ' grains' : 'let the plant deal') : null;
+    G.labels(g, S, [T, held ? { at: [CELL[0], -.3, CELL[2] + .62], text: 'a pea cell', sub: p.n + (p.n > 1 ? ' pairs' : ' pair') + ' of rods', side: 't' } : S.fly >= 1 ? { at: [DIV[0], DIV[1], DIV[2] + .55 * S.split * .5], r: 13, text: 'pull it apart', sub: nar ? null : 'one of each pair goes up', side: 't', colour: GOLD } : null, !held && !nar && S.split < .05 ? { at: [PRX(0, p.n), -.10, CELL[2] - .26], r: 9, text: 'tap to flip a pair', side: 'b', colour: GOLD } : null, S.deals.length && !nar ? { at: [WL.x0 + 15 * WL.dx, .05, WL.z0 + .06], text: S.open > .5 || asked === 'off' ? 'a place for every kind' : 'the wall, still shut', side: 't' } : null]);
+    const dif = W ? (p.swap ? c : W.different) : S.deals.length;
+    K0.header(g, held ? 'A cell of a pea plant. Each pollen grain gets one rod of every pair' : S.deals.length < 1 ? 'Flip any pair you like, then pull the cell apart' : S.deals.length < 3 && !done ? S.deals.length + (S.deals.length > 1 ? ' grains' : ' grain') + ' dealt. Deal again: can you make a different one?' : !done ? 'Now let the plant deal: pull the ring to a thousand' : p.swap ? 'With pieces swapped, no two of these ' + num(c) + ' grains need be alike' : num(c) + ' grains, ' + dif + ' different kinds of ' + nk + ' that can be', 'orange: from this plant’s mother · blue: from its father · grains and rods drawn far too large');
+  }
+
+  /* ---------------- 3 · a litter of Labradors ----------------
+     1 unit = 0.9 m for the grown dogs; the pups stand in front in a row. */
+  const PUPX = (i, n) => (i - (n - 1) / 2) * Math.min(.40, 3.1 / n), PUPY = -.62;
+  function drawPups(S, g) {
+    const p = S.p, G = window.GL3, K0 = kit(), A = A3(), nar = g.w < 640, held = A.held(S), P = S.L.pups, n = p.litterN, up = Math.round(S.lifted);
+    const sc = G.scene(S, 'pups' + n, K => {
+      const T = K.T; K.sky({ elevation: 38, azimuth: 222, clouds: .3, haze: .7, r: 40 }); K.terrain(26, 16, 90, 60, (u, v) => .5 * A.fbm(u * 6, v * 4, 3, 2) * sstep(.45, 1, v) - .02, (u, v) => { const k = A.fbm(u * 60, v * 40, 3, 5); return A.css(A.mix([98 + 34 * k, 138 + 34 * k, 62 + 18 * k], [150, 178, 168], sstep(.5, 1, v))); }, { at: [0, 5, 0], cast: false }); const w = []; for (let i = 0; i < 26; i++) w.push([(A.hash(i, 1, 6) - .5) * 20, 7 + 4.5 * A.hash(i, 2, 6), .1, 1.6 + 1.6 * A.hash(i, 3, 6), i % 5 ? 1 : 0]); A.grove(K, w);
+      const tf = A.plants(K, 'tuft', 900, { cast: false }); for (let i = 0; i < 900; i++) { const y = -1.3 + 5 * A.hash(i, 2, 5); tf.put(i, (A.hash(i, 1, 5) - .5) * 9, y, 0, .035 + .03 * A.hash(i, 3, 5)); tf.tint(i, '#8FB85A'); } tf.done();
+      const ad = A.dogs(K, 2, false), pu = A.dogs(K, n, true), rb = K.group(), cl = Array.from({ length: n }, (_, i) => K.mesh(A.loft(T, [[-.20, .02, .02, .02], [-.17, .10, .14, .11], [0, .13, .17, .15], [.15, .12, .14, .13], [.19, .03, .02, .02]], { ns: 20, na: 18, col: (u, a, h) => { const s = Math.sin(u * 34) > .2 ? 1 : 0; return s ? [206, 84, 72] : [244, 232, 214]; } }), 'matt', { at: [PUPX(i, n), PUPY, 0], m: Object.assign({}, A.VC, { roughness: .95 }) }));
+      const bars = Array.from({ length: n }, (_, i) => { const w2 = Math.min(.34, 2.7 / n), s = K.screen(w2, .13, { in: rb, at: [PUPX(i, n), PUPY + .02, .56], rot: UP, px: 360, lit: false }); K.box([w2 + .014, .010, .144], 'wood', { in: rb, at: [PUPX(i, n), PUPY + .026, .56], bevel: .002 }); return s; });
+      return s => {
+        const q = s.p, L = s.L.pups, hd = A.held(s), fc = q.father === 'yellow' ? 'yellow' : 'black'; ad.set(0, -.92, .42, 0, 1.0, 0, 'black', {}); ad.set(1, .92, .52, 0, 1.08, PI, fc, {}); ad.done(2);
+        for (let i = 0; i < n; i++) { const u = clamp(s.lifted - i, 0, 1), x = PUPX(i, n), z = .05 * Math.sin(PI * u), P2 = L[i]; pu.set(i, x, PUPY, u > .02 ? z : -3, .42, .15 * Math.sin(i * 2.3) - .1, P2.colour, { nose: P2.nose }); cl[i].visible = u < .98; cl[i].position.set(x + .1 * u, PUPY - .1 * u, .55 * u * u); cl[i].scale.setScalar(Math.min(.36, 2.9 / n) / .36 * (1 - .75 * u)); bars[i].visible = false; if (u > .9 && q.ribbons && !hd) { bars[i].visible = true; bars[i].paint([q.father, q.litter, i, n].join(), (c, W, H) => { [[P2.ribbon.mother, ['#F0803C', '#F7C79C']], [P2.ribbon.father, ['#2F7FD8', '#A9CDF2']]].forEach(([r, col], k) => r.forEach((b, j) => { c.fillStyle = col[b]; c.fillRect(j / 8 * W + 1, k * H / 2 + 1, W / 8 - 2, H / 2 - 2); })); }); } } pu.done(n); rb.children.forEach((m, j) => { if (j % 2) m.visible = rb.children[j - 1].visible; });
+      };
+    }, { id: 'pups', focus: [0, 0, .5], radius: 2.2, light: [-.5, -.85, .95], env: .8, frame: [[-1.75, -.85, 0], [1.75, .6, 1.15]], view: { theta: -PI / 2 + .01, phi: .14 } });
+    G.draw(g, S, sc, {}); const hx = [PUPX(S.lifted - .55, n), PUPY - .1, .42]; if (!held) G.handle(g, S, hx, 'blanket', { r: 13 }); const col = {}; P.slice(0, up).forEach(q => { col[q.colour] = (col[q.colour] || 0) + 1; }); const say = Object.keys(col).map(k => col[k] + ' ' + k).join(', '), can = M.canBe('hidden', p.father);
+    G.labels(g, S, [{ at: [-.92, .42, .92], text: 'mother', sub: held || up < n ? null : 'carries hidden brown and yellow', side: 't' }, { at: [.92, .52, .98], text: 'father', sub: held || up < n ? null : { hidden: 'carries hidden brown and yellow', none: 'carries nothing hidden', yellow: 'yellow, with nothing brown' }[p.father], side: 't' }, held ? null : { at: hx, r: 13, text: up >= n ? 'all lifted' : 'lift the blankets', side: 'b', colour: GOLD }, up > 0 && p.ribbons && !nar && !held ? { at: [PUPX(0, n), PUPY, .63], text: 'its genes: orange from the mother, blue from the father', side: 't' } : null]);
+    K0.header(g, held ? 'Mother, father, and a litter of ' + n + ' still under blankets' : up < 1 ? 'Lift the blankets one by one' : up < n ? 'So far: ' + say : 'This litter: ' + say + (can.colours.length > Object.keys(col).length ? '. Another litter could be different' : ''), 'every pup has half its genes from each parent, but not the same half as its brothers and sisters');
+  }
+
+  /* ---------------- 4 · a forest hanging in the air ----------------
+     1 unit = 10 m near the front; the crowd behind stands for the rest of it. */
+  const MF = 1 / 10, LID = [-1.75, -.98, .52], LIDH = .95, SLAB = { x: -.55, w: 3.0, d: 1.9 };
+  function drawForest(S, g) {
+    const p = S.p, G = window.GL3, K0 = kit(), A = A3(), nar = g.w < 640, held = A.held(S), one = p.wood === 'one', N = M.trunksAt(S.tm), cmp = M.compareTrunks({ kind: p.wood, slips: p.slips, a: 0, b: 5 });
+    const sc = G.scene(S, 'forest' + p.wood, K => {
+      const T = K.T; D3().backdrop(K, { top: '#DCE9F0', mid: '#A9C6DA', low: '#5E7F98' }); const rl = railOf(K, 'asexual'); K.box([4.6, 3.2, .06], 'wood', { at: [0, -.2, -.04], bevel: .015, m: { color: '#8A6B4C' } }); K.box([SLAB.w + .1, SLAB.d + .1, .10], 'soil', { at: [SLAB.x, .1, .05], bevel: .01 });
+      const F = M.forest({ kind: p.wood, near: 90 }), lid = K.group(); const slab = K.terrain(SLAB.w, SLAB.d, 60, 40, (u, v) => .02 * A.fbm(u * 12, v * 8, 3, 4), (u, v) => { const n = A.fbm(u * 26, v * 16, 3, 5); return A.css(A.mix([132, 146, 74], [214, 170, 62], n)); }, { in: lid, at: [SLAB.x, .1, .10], skirt: -.05, cast: true }); void slab; K.box([SLAB.w, .016, .10], 'soil', { in: lid, at: [SLAB.x, .1 - SLAB.d / 2, .055], bevel: 0 }); K.box([.30, .03, .035], 'brass', { in: lid, at: [LID[0], LID[1] + .10, .10], bevel: .01 });
+      const tx = F.trunks.map(t => [SLAB.x + clamp(t.x * MF * 1.5, -1.42, 1.42), .1 + clamp(t.z * MF * 1.1, -.86, .86), t.h * MF * .62, t.birth]), nT = tx.length, extra = 130, all = A.aspens(K, nT + extra, { in: lid }), E = Array.from({ length: extra }, (_, i) => [SLAB.x + (A.hash(i, 1, 9) - .5) * 2.9, .1 + .1 + .82 * A.hash(i, 2, 9), .55 + .45 * A.hash(i, 3, 9), .15 + .85 * A.hash(i, 4, 9)]);
+      /* the web of roots: one, shining, or a small one under every tree */
+      const V = F.roots.map(r => { const a = tx[r.a], b = tx[r.b], m = [(a[0] + b[0]) / 2 + r.bend * .10, (a[1] + b[1]) / 2 - r.bend * .08]; return K.tube([[a[0], a[1], .26], [a[0], a[1], .16], [m[0], m[1], .125], [b[0], b[1], .16], [b[0], b[1], .26]], .013, 'glow', { m: { color: '#FFC766' }, cast: false }); }); const own = one ? null : tx.map((a, i) => [0, 1, 2, 3].map(k => { const w = k * 1.57 + i, L = .07 + .05 * A.hash(i, k, 3); return K.tube([[a[0], a[1], .26], [a[0], a[1], .18], [a[0] + L * Math.cos(w), a[1] + L * Math.sin(w), .13]], .006, 'glow', { m: { color: ['#FFC766', '#7CC8FF', '#8FE0A8', '#F29CC8', '#C9A8FF', '#FF9A7A'][i % 6] }, cast: false }); }));
+      /* the light table with the gene strips of two trunks */
+      const LX = 1.62, tb = K.group({ at: [LX, -.72, 0] }); K.box([1.02, .52, .10], 'plastic', { in: tb, at: [0, 0, .30], rot: [.75, 0, 0], bevel: .01, m: { color: '#2E3843' } }); K.box([.8, .3, .28], 'plastic', { in: tb, at: [0, .10, .12], bevel: .01, m: { color: '#3A4550' } }); const sx = K.screen(.96, .46, { in: tb, at: [0, -.0385, .3375], rot: [.75, 0, 0], px: 960, lit: false });
+      let tk = '';
+      return s => {
+        const q = s.p, l = s.lf, t = s.tm, hd = A.held(s); lid.position.z = l * LIDH; rl.mark(t); const k = t.toFixed(3); if (k !== tk) { tk = k; tx.concat(E).forEach((a, i) => { const f = clamp((t - a[3] * .9) / .12, 0, 1); all.put(i, a[0], a[1], .10, Math.max(.001, a[2] * (.25 + .75 * f) * (f > 0 ? 1 : 0))); }); all.done(); }
+        V.forEach((m, i) => { m.visible = one && t > Math.max(tx[F.roots[i].a][3], tx[F.roots[i].b][3]) * .9; }); own && own.forEach((o, i) => o.forEach(m => { m.visible = t > tx[i][3] * .9; }));
+        const kk = [q.wood, q.slips, hd].join(); sx.paint(kk, (c, W, H) => { c.fillStyle = '#F2F7FA'; c.fillRect(0, 0, W, H); const R = M.compareTrunks({ kind: q.wood, slips: q.slips, a: 0, b: 5 }), C = ['#E4574F', '#3E92E6', '#F0B83A', '#46A86A']; c.fillStyle = '#26303C'; c.font = '700 ' + H * .11 + 'px ' + A.SANS; c.textBaseline = 'middle'; c.fillText('trunk A', W * .03, H * .10); c.fillText('trunk B', W * .03, H * .92); if (hd) return; [R.a, R.b].forEach((r, i) => r.forEach((b, j) => { const X = W * (.03 + .94 * j / 48); c.fillStyle = C[b]; c.fillRect(X, H * (i ? .54 : .19), W * .94 / 48 - 3, H * .27); })); R.diff.forEach(j => { const X = W * (.03 + .94 * j / 48); c.fillStyle = '#26303C'; c.fillRect(X, H * .475, W * .94 / 48 - 3, H * .05); }); });
+      };
+    }, { id: 'forest', focus: [0, 0, .7], radius: 2.8, light: [-.55, -.8, .95], env: .75, frame: [[-2.2, -1.35, 0], [2.2, .9, 1.95]], frameN: [[-2.1, -1.35, 0], [2.15, .9, 1.95]], view: { theta: -PI / 2 + .03, phi: .24 } });
+    G.draw(g, S, sc, {}); const lz = [LID[0], LID[1], .10 + S.lf * LIDH + .02]; if (!held) G.handle(g, S, lz, 'lid', { r: 13 }); const open = S.lf > .5;
+    G.labels(g, S, [held ? null : { at: lz, r: 13, text: open ? 'the ground' : 'lift the ground', side: 'l', colour: GOLD }, held ? null : railHandle(S, g, G, S.tm, S.tm > .98 ? 'today' : S.tm < .02 ? 'one seed' : 'long ago', nar ? null : 'pull time back'), open ? { at: [SLAB.x + .5, -.5, .16], text: one ? 'one web of roots' : 'every tree has its own roots', side: 'b', colour: '#FFD98A' } : null, held || nar ? null : { at: [1.62, -.80, .62], text: cmp.same + ' of 48 bars match', side: 't', colour: cmp.same === 48 ? GOOD : null }]);
+    const seeds = one ? 1 : M.forest({ kind: 'seeds', near: 46 }).plants;
+    K0.header(g, held ? (one ? 'An aspen forest in Utah, with about 47,000 trunks' : 'A wood of aspens that were sown') : !open ? 'Lift the ground off this forest' : one ? (S.tm < .02 ? 'It all began with one seed' : 'About ' + num(N.trunks) + ' trunks, one web of roots: one single plant') : 'Every trunk stands on roots of its own: each grew from its own seed', (one ? 'Pando, a quaking aspen · about 43 hectares' : 'the same kind of tree, grown from seed') + ' · a few trunks stand for many');
+    void seeds;
+  }
+
+  /* ---------------- 5 · a field of potatoes, two halves ----------------
+     240 plants, 20 across and 12 deep; a path down the middle. */
+  const COLX = c => (c - 9.5) * .165 + (c > 9 ? .10 : -.10), ROWY = r => -.72 + r * .165, FXP = q => COLX(q.i % 20), FYP = q => ROWY(Math.floor(q.i / 20)), WXY = (F, l) => { let b = F.plants[0], d = 1e9; F.plants.forEach(q => { const e = Math.hypot(q.x - l.x, q.y - l.y) + (q.half === l.half ? 0 : 1e6); if (e < d) { d = e; b = q; } }); return b; }, DISH = [0, -1.12, .16], FALL = [0, .1, .42];
+  const LOCKC = ['#E4574F', '#3E92E6', '#F0B83A', '#46A86A', '#9A6BD8', '#F28AB4', '#4FC3C8', '#A7824A', '#8C98A8', '#C6D84E'];
+  function drawField(S, g) {
+    const p = S.p, G = window.GL3, K0 = kit(), A = A3(), nar = g.w < 640, held = A.held(S), F = S.F, D = M.onDay(F, S.fd), asked = A.asked(S), told = asked !== 'ask' && asked !== 'run', end = S.fd >= S.dd - .3 && (S.leaf >= 1 || p.drop === 'none');
+    const sc = G.scene(S, 'field', K => {
+      const T = K.T; K.sky({ elevation: 36, azimuth: 222, clouds: .5, haze: .8, r: 40 }); K.terrain(26, 18, 90, 60, (u, v) => .5 * A.fbm(u * 6, v * 4, 3, 2) * sstep(.55, 1, v) - .03, (u, v) => { const k = A.fbm(u * 60, v * 40, 3, 5); return A.css(A.mix([104 + 34 * k, 138 + 34 * k, 66 + 18 * k], [150, 176, 168], sstep(.55, 1, v))); }, { at: [0, 4, 0], cast: false }); const w = []; for (let i = 0; i < 30; i++) w.push([(A.hash(i, 1, 6) - .5) * 22, 6.5 + 5 * A.hash(i, 2, 6), .1, 1.4 + 1.6 * A.hash(i, 3, 6), i % 5 ? 1 : 0]); A.grove(K, w); const rl = railOf(K, 'compare');
+      [-1, 1].forEach(s => K.box([1.76, 2.16, .05], 'soil', { at: [s * .925, .19, .0], bevel: .01 })); K.box([.10, 2.2, .02], 'stone', { at: [0, .19, .012], bevel: .004, m: { color: '#CDBE9C' } });
+      const V = Object.assign({}, A.VC, { side: T.DoubleSide, roughness: .7 }), pl = K.swarm(240, A.potatoGeo(T), 'matt', { m: V }), q = new T.Quaternion(), Z = new T.Vector3(0, 0, 1), lk = K.swarm(240, new T.TorusGeometry(.050, .012, 8, 20), 'gloss', { m: { color: '#FFFFFF', roughness: .3 }, cast: false }), flw = K.swarm(240, new T.SphereGeometry(1, 8, 6).scale(1, 1, .5), 'matt', { m: { color: '#F2EFFA' }, cast: false });
+      const sg = [0, 1].map(i => { const o = K.group({ at: [i ? .95 : -.95, 1.36, 0] }); [-1, 1].forEach(s => K.rod([s * .36, 0, 0], [s * .36, 0, .42], .012, 'wood', { in: o })); A.plate(K, .86, .15, [[i ? 'GROWN FROM MIXED SEED' : 'COPIES OF ONE PLANT', .86, '#26303C']], { in: o, at: [0, -.014, .38], rot: UP, bg: '#F6F0E0' }); return o; }); void sg;
+      const cr = [0, 1].map(i => { const o = K.group({ at: [i ? .98 : -.98, -1.12, 0] }); K.box([.50, .30, .02], 'wood', { in: o, at: [0, 0, .015], bevel: .004 }); [[.50, .016, 0, -.15], [.50, .016, 0, .15], [.016, .30, -.25, 0], [.016, .30, .25, 0]].forEach(c => K.box([c[0], c[1], .16], 'wood', { in: o, at: [c[2], c[3], .09], bevel: .003, m: { color: '#B9986A' } })); const s = K.swarm(170, new T.SphereGeometry(1, 12, 9).scale(1.35, 1, .9), 'matt', { in: o, m: { color: '#FFFFFF', roughness: .9 } }); for (let k = 0; k < 170; k++) s.tint(k, A.css(A.mix([206, 168, 112], [166, 126, 78], A.hash(k, 1, 3)))); return s; });
+      const dish = K.group(); K.lathe([[0, 0], [.10, 0], [.115, .03], [.107, .03], [.09, .008], [0, .008]], 'ceramic', { at: [DISH[0], DISH[1], .06] }); K.cyl(.05, .06, 'wood', { at: [DISH[0], DISH[1], 0] }); const lf = [0, 1].map(i => { const m = K.mesh(A.leafGeo(T, { w: .62, bend: .3 }), 'matt', { in: dish, m: Object.assign({}, V, { color: '#7A5A2C' }) }); m.scale.setScalar(.17); return m; });
+      let fk = '';
+      return s => {
+        const q2 = s.p, W = s.F, E = M.onDay(W, s.fd), hd = A.held(s), a = A.asked(s), show = a !== 'ask' && a !== 'run'; rl.mark(s.fd / Math.max(1, s.dd)); const k = [q2.fseed, q2.kindsN, q2.spacing, q2.years, q2.strength, q2.drop, E.state.join('').length, Math.round(s.fd * 2), show].join();
+        if (k !== fk) { fk = k; W.plants.forEach((P, i) => { const st = E.state[i], x = FXP(P) + .02 * (A.hash(i, 1, 4) - .5), y = FYP(P) + .02 * (A.hash(i, 2, 4) - .5), dead = st === 'dead', sick = st === 'sick', gap = clamp(1.15 - q2.spacing * .3, .55, 1.08), sz = (.215 + .06 * A.hash(i, 3, 4)) * gap; q.setFromAxisAngle(Z, A.hash(i, 5, 4) * TAU); pl.at(i, x, y, .02, [sz, sz, dead ? sz * .28 : sick ? sz * .8 : sz * 1.1], q); const g0 = A.mix([118, 168, 74], [88, 142, 58], A.hash(i, 6, 4)); pl.tint(i, A.css(dead ? [54, 42, 34] : sick ? A.mix(g0, [140, 104, 48], .8) : P.half === 'mixed' ? A.mix(g0, [170, 190, 96], .5 * A.hash(P.lock, 7, 4)) : g0)); lk.at(i, x, y - .05, show ? .205 : -9, show ? .62 : .001); lk.tint(i, LOCKC[P.lock % LOCKC.length]); const fl = !dead && !sick && A.hash(i, 8, 4) > .55; flw.at(i, x + .02, y, fl ? .19 : -9, fl ? .012 : .001); }); pl.done(); lk.done(); flw.done(); }
+        const u = s.leaf, seen = u < 1 && q2.drop !== 'none'; lf.forEach((m, i) => { const to = W.leaves[i], has = !!to || (q2.drop === 'both' ? true : i === 0); m.visible = seen && has; const near = to ? WXY(W, to) : { i: i ? 114 : 104 }, bx = FXP(near), by = FYP(near); m.position.set(lerp(DISH[0] - .06 + i * .06, bx, u), lerp(DISH[1], by, u), lerp(DISH[2] - .06, .22, u) + .5 * Math.sin(PI * u)); m.rotation.set(0, .4 * u, i * 2 + u * 4); });
+        const fin = s.fd >= s.dd - .3; cr.forEach((c, i) => { const n = fin ? Math.min(170, Math.round((W.harvest[i ? 'mixed' : 'copies'].thisYear || 0) * 1.2)) : 0; for (let j = 0; j < n; j++) c.at(j, (A.hash(j, 1, 7 + i) - .5) * .42, (A.hash(j, 2, 7 + i) - .5) * .23, .04 + .020 * Math.floor(j / 30), .022); c.done(n); }); void hd;
+      };
+    }, { id: 'field', focus: [0, .1, .1], radius: 2.4, light: [-.6, -.6, .9], env: .75, frame: [[-1.95, -1.5, 0], [1.95, 1.4, .45]], view: { theta: -PI / 2 + .01, phi: .66 } });
+    G.draw(g, S, sc, {}); const lfp = [lerp(DISH[0], FALL[0], S.leaf), lerp(DISH[1], FALL[1], S.leaf), lerp(DISH[2], FALL[2], S.leaf)]; if (!held && S.leaf < 1 && p.drop !== 'none') G.handle(g, S, lfp, 'leaf', { r: 13 });
+    const c = D.count, al = { copies: 120 - 0, mixed: 120 }; void c; void al; const live = h => D.state.reduce((a, s, i) => a + (F.plants[i].half === h && s !== 'dead' && s !== 'sick' ? 1 : 0), 0), lc = live('copies'), lm = live('mixed');
+    G.labels(g, S, [!held && S.leaf < 1 && p.drop !== 'none' ? { at: lfp, r: 13, text: 'drop the sick leaf', sub: nar ? null : { both: 'one into each half', copies: 'into the copies', mixed: 'into the mixed half' }[p.drop], side: 't', colour: GOLD } : null, !held && (S.leaf >= 1 || p.drop === 'none') ? railHandle(S, g, G, S.fd / Math.max(1, S.dd), S.fd < .3 ? 'let it spread' : end ? 'harvest' : 'day ' + f0(S.fd)) : null, S.fd > .3 && !held ? { at: [-.95, .5, .2], text: lc + ' of 120 healthy', side: 't', colour: lc >= lm ? GOOD : '#FFB0A8' } : null, S.fd > .3 && !held ? { at: [.95, .5, .2], text: lm + ' of 120 healthy', side: 't', colour: lm >= lc ? GOOD : '#FFB0A8' } : null]);
+    const H = F.harvest;
+    K0.header(g, held ? 'One field: left copies of the best plant, right plants grown from mixed seed' : p.drop !== 'none' && S.leaf < 1 ? 'One sick leaf can start it. Drop it in' : S.fd < .3 ? 'The leaf has landed. Let the days go by' : !end ? 'The brown spreads from plant to plant' : p.drop === 'none' ? 'A healthy year: the copies give ' + f0(H.copies.thisYear) + ' baskets, the mixed half ' + f0(H.mixed.thisYear) : lc + ' of 120 copies still stand, and ' + lm + ' of 120 mixed plants', told && end ? 'rings: the lock each plant has against this disease · the disease has one key' : 'potato plants, 120 in each half · how fast the disease spreads is an estimate');
+  }
+
+  /* ---------------- 6 · a family tree on a lawn ---------------- */
+  const DGP = [[-1.72, 1.85], [-.62, 1.85], [.62, 1.85], [1.72, 1.85], [-1.17, .42], [1.17, .42], [-1.62, -1.05], [-.54, -1.05], [.54, -1.05], [1.62, -1.05]];
+  function drawTree(S, g) {
+    const p = S.p, G = window.GL3, K0 = kit(), A = A3(), nar = g.w < 640, held = A.held(S), C = S.C, Fm = M.FAMILIES[p.family], hid = Fm.hide || [];
+    const sc = G.scene(S, 'tree', K => {
+      K.sky({ elevation: 42, azimuth: 222, clouds: .3, haze: .7, r: 40 }); K.terrain(26, 18, 90, 60, (u, v) => .5 * A.fbm(u * 6, v * 4, 3, 2) * sstep(.55, 1, v) - .02, (u, v) => { const k = A.fbm(u * 60, v * 40, 3, 5); return A.css(A.mix([98 + 34 * k, 142 + 34 * k, 62 + 18 * k], [150, 178, 168], sstep(.55, 1, v))); }, { at: [0, 4, 0], cast: false }); const w = []; for (let i = 0; i < 26; i++) w.push([(A.hash(i, 1, 6) - .5) * 20, 6.5 + 5 * A.hash(i, 2, 6), .1, 1.6 + 1.6 * A.hash(i, 3, 6), i % 5 ? 1 : 0]); A.grove(K, w);
+      const big = A.dogs(K, 6, false), pu = A.dogs(K, 4, true), lines = M.PARENTS.map((P, i) => P ? P.map(j => { const a = DGP[j], b = DGP[i], m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; return K.tube([[a[0], a[1] - .18, .03], [a[0], m[1], .03], [b[0], m[1] - .05, .03], [b[0], b[1] + .16, .03]], .014, 'glow', { m: { color: '#E9EEF5' }, cast: false }); }) : null), bd = K.swarm(20, new K.T.SphereGeometry(.052, 20, 14), 'gloss', { m: { color: '#FFFFFF', roughness: .2, clearcoat: 1 } }), run = K.swarm(24, .030, 'glow', { m: { color: '#FFFFFF' }, cast: false });
+      DGP.forEach(q => { K.box([.32, .16, .03], 'wood', { at: [q[0], q[1] - .24, .03], rot: [.5, 0, 0], bevel: .006, m: { color: '#E8DCC0' } }); });
+      return s => {
+        const D = s.C.dogs, hd = A.held(s), hidden = M.FAMILIES[s.p.family].hide || []; D.forEach((d, i) => { const h9 = hidden.indexOf(i) >= 0, c = h9 ? (d.full ? (d.tags.join('') === 'bb' ? 'chocolate' : 'black') : 'none') : d.colour, y = DGP[i][1] + .06; if (i < 6) big.set(i, DGP[i][0] - .02, y, .0, .56, i === 1 || i === 3 || i === 5 ? PI : 0, c, { nose: c === 'chocolate' ? 'brown' : 'black' }); else pu.set(i - 6, DGP[i][0], y, .0, .44, (i % 2 ? PI : 0), c, { nose: c === 'chocolate' ? 'brown' : 'black' }); const t = s.tags[i]; [0, 1].forEach(k => { const b = t && t[k]; bd.at(i * 2 + k, DGP[i][0] + (k ? .065 : -.065), DGP[i][1] - .265, .075, b ? 1 : .55); bd.tint(i * 2 + k, b === 'B' ? '#26242A' : b === 'b' ? '#A2602E' : '#C9CFD8'); }); }); big.done(); pu.done(); bd.done();
+        const B = s.C.branches; let m = 0; lines.forEach((l, i) => { if (!l) return; const b = B.find(q => q.child === i), st = b ? b.state : 'open', col = hd ? '#E9EEF5' : st === 'false' ? '#FF6A5A' : st === 'true' ? '#7CF0B0' : '#E9EEF5'; l.forEach((q, k) => { q.material.color.set(col); const t = s.tags[i], good = col === '#7CF0B0'; if (good && t) { const u = (s.t1 * .4 + k * .5) % 1, a = DGP[M.PARENTS[i][k]], c = DGP[i], my = (a[1] + c[1]) / 2; run.at(m, u < .35 ? a[0] : u < .65 ? lerp(a[0], c[0], (u - .35) / .3) : c[0], u < .35 ? lerp(a[1] - .18, my, u / .35) : u < .65 ? my : lerp(my, c[1] + .16, (u - .65) / .35), .06, 1); run.tint(m, t[k] === 'b' ? '#C8783A' : '#4A4652'); m++; } }); }); run.done(m);
+      };
+    }, { id: 'tree', focus: [0, .2, .2], radius: 2.4, light: [-.5, -.75, .95], env: .8, frame: [[-2.0, -1.45, 0], [2.0, 2.0, .62]], view: { theta: -PI / 2 + .01, phi: .60 } });
+    G.draw(g, S, sc, {}); const giv = Fm.given || []; if (!held) DGP.forEach((q, i) => { if (giv.indexOf(i) < 0) G.handle(g, S, [q[0], q[1] - .27, .08], 'dog' + i, { r: i === 4 || i === 5 ? 13 : 10 }); });
+    const bad = C.branches.find(b => b.state === 'false') || (C.dogs.find(d => !d.ok) ? { why: 'colour', child: C.dogs.find(d => !d.ok).i, gap: [] } : null), six = familyDone(S), who = i => M.WHO[i], T = i => { const t = S.tags[i]; return t ? t.map(b => b === 'B' ? 'black' : 'brown').join(' + ') : null; }, n = S.tags.filter(Boolean).length;
+    G.labels(g, S, [4, 5].map(i => ({ at: [DGP[i][0], DGP[i][1] - .30, .08], r: 13, text: held ? who(i) : T(i) || who(i) + ': tap for genes', sub: held || !T(i) ? null : who(i), side: i === 4 ? 'l' : 'r', colour: held || T(i) ? null : GOLD })).concat(nar ? [] : [6, 7, 8, 9].map(i => ({ at: [DGP[i][0], DGP[i][1] - .30, .08], r: 10, text: T(i) || who(i), sub: hid.indexOf(i) >= 0 && !T(i) ? 'colour unknown' : null, side: 'b' }))));
+    const car = M.carriers(p.family), bn = b => b === 'B' ? 'black' : 'brown';
+    K0.header(g, held ? 'Three generations of Labradors' : bad ? (bad.why === 'colour' ? 'Those two genes would not make ' + who(bad.child) + ' ' + (C.dogs[bad.child].colour === 'chocolate' ? 'brown' : 'black') : who(bad.child)[0].toUpperCase() + who(bad.child).slice(1) + ' needs a ' + bn(bad.gap[0].bead) + ' gene from the ' + bad.gap[0].who + ', who has none to give') : six ? 'Every pup can be made. ' + (car.answer === 'Both' ? 'Both parents carried a hidden brown gene' : car.father ? 'Only the father carried a hidden brown gene' : car.mother ? 'Only the mother carried a hidden brown gene' : 'Neither parent carried a hidden brown gene') : n < 1 ? 'Tap under a dog to hang its two genes' : 'Give every pup one gene from each parent', 'black bead: gene for black · brown bead: gene for brown (chocolate) · a dog is brown only with two brown genes');
+  }
+
+  /* ---------------- 7 · a square bed and a hundred pots ---------------- */
+  const POT = (i, j) => [(i - 4.5) * .205 - .95, -.98 + (9 - j) * .185], BDP = { x: 1.02, y: .12, w: .86 };
+  function drawSquare(S, g) {
+    const p = S.p, G = window.GL3, K0 = kit(), A = A3(), nar = g.w < 640, held = A.held(S), Q = S.Q, B = S.B, sq = M.square(crossP(p)), seedT = p.trait !== 'height', n = Math.round(S.sown), full = n >= 100, ex = Q.pots.slice(0, n).filter(q => q.yes === Q.want).length;
+    const sc = G.scene(S, ['sq', p.perPot, p.bed > 300 ? 2 : 1].join('|'), K => {
+      const T = K.T; D3().backdrop(K, { top: '#8FA3AF', mid: '#8FA3AF', low: '#70848F' }); K.lab({ w: 4.3, d: 3.0, top: 'wood', room: .85, at: [0, -.08, 0] }); const P = Q.per || p.perPot;
+      /* pots */
+      const pt = K.swarm(100, new T.CylinderGeometry(.078, .058, .10, 18, 1, true).rotateX(PI / 2).translate(0, 0, .05), 'matt', { m: { color: '#C06A42', roughness: .85, side: T.DoubleSide } }), so = K.swarm(100, new T.CircleGeometry(.074, 18).translate(0, 0, .088), 'soil', {}); for (let i = 0; i < 10; i++) for (let j = 0; j < 10; j++) { const a = POT(i, j); pt.at(i + j * 10, a[0], a[1], .0, 1); so.at(i + j * 10, a[0], a[1], 0, 1); } pt.done(); so.done(); const ring = K.swarm(100, new T.TorusGeometry(.086, .009, 8, 26).translate(0, 0, .10), 'glow', { m: { color: '#7CF0B0' }, cast: false });
+      const mx = 100 * p.perPot + 1000, pl = K.swarm(mx, (() => { const G1 = [new T.CylinderGeometry(.020, .030, 1, 5).rotateX(PI / 2).translate(0, 0, .5).toNonIndexed()]; for (let k = 0; k < 7; k++) { const h = new T.CircleGeometry(.14, 5).scale(1.4, 1, 1).translate(.16, 0, 0); h.rotateY(-.5); h.rotateZ(k * 2.4); h.translate(0, 0, .28 + k * .115); G1.push(h.toNonIndexed()); } const m = T.mergeGeometries(G1); m.computeVertexNormals(); return m; })(), 'matt', { m: { color: '#FFFFFF', side: T.DoubleSide, roughness: .75 } }), pea = K.swarm(mx, new T.IcosahedronGeometry(1, 2), 'matt', { m: { color: '#FFFFFF', roughness: .5 } });
+      /* the bed: four quarters, the parents' tiles along two sides */
+      const b = K.group({ at: [BDP.x, BDP.y, 0] }), W = BDP.w; K.box([W * 2 + .08, W * 2 + .08, .10], 'wood', { in: b, at: [0, 0, .04], bevel: .01, m: { color: '#A9825A' } }); K.box([W * 2, W * 2, .02], 'soil', { in: b, at: [0, 0, .092], bevel: 0 }); [[.02, W * 2], [W * 2, .02]].forEach(q => K.box([q[0], q[1], .05], 'wood', { in: b, at: [0, 0, .105], bevel: .003 })); const ts = ['m1', 'm2', 'f1', 'f2'].map((k, i) => { const at = i < 2 ? [(i ? .5 : -.5) * W, W + .17, .40] : [-W - .17, (i === 2 ? .5 : -.5) * W, .12]; const up = i < 2, rt = up ? [1.0, 0, 0] : [.35, 0, 0]; K.box([.28, .24, .04], 'ceramic', { in: b, at: [at[0], at[1], at[2] - .03], rot: rt, bevel: .012, m: { color: up ? '#F0A070' : '#7FB4EC' } }); if (up) K.rod([at[0], at[1] + .03, 0], [at[0], at[1] + .03, at[2] - .05], .012, 'steel', { in: b }); return K.screen(.24, .20, { in: b, at: [at[0], at[1] - (up ? .019 : .008), at[2] - .03 + (up ? .012 : .0205)], rot: rt, px: 260, lit: false }); }), ql = [0, 1, 2, 3].map(k => K.screen(.22, .11, { in: b, at: [((k % 2) - .5) * W, (.5 - Math.floor(k / 2)) * W - W * .42, .122], px: 260, lit: false }));
+      return s => {
+        const q = s.p, m = Math.round(s.sown), Qn = s.Q, Bn = s.B, gr = s.grown, hd = A.held(s), sd = q.trait !== 'height'; let k = 0, u = 0; const put = (x, y, z, yes, sz, i, f) => { if (sd) { pea.at(u, x, y, z + sz * .35, sz * .34); pea.tint(u, yes ? '#C9C46A' : '#9DB25A'); u++; } else { const h = (yes ? 1 : .24) * sz * (.88 + .24 * A.hash(i, 1, 5)) * f; pl.at(k, x, y, z, [sz * .62, sz * .62, Math.max(.001, h)]); pl.tint(k, A.css(A.mix(yes ? [122, 178, 78] : [70, 128, 60], yes ? [150, 196, 96] : [92, 146, 70], A.hash(i, 2, 5)))); k++; } };
+        for (let i = 0; i < 100; i++) { const a = POT(i % 10, Math.floor(i / 10)), on = i < m, pn = Qn.pots[i]; if (on) pn.seeds.forEach((e, j) => { const w = j * 2.39996, r = pn.seeds.length < 2 ? 0 : .044 * Math.sqrt((j + .5) / pn.seeds.length) * 1.2; put(a[0] + r * Math.cos(w), a[1] + r * Math.sin(w), .09, e.yes, .19, i * 16 + j, clamp(gr * 1.3 - .3 * A.hash(i, j, 4), .02, 1)); }); const hit = on && gr > .9 && pn.yes === Qn.want; ring.at(i, a[0], a[1], hit && !hd ? 0 : -9, hit ? 1 : .001); } ring.done();
+        if (m > 0) Bn.seeds.forEach((e, i) => { const c = e.cell, x = BDP.x + ((c % 2) - .5) * W + (e.u - .5) * W * .88, y = BDP.y + (.5 - Math.floor(c / 2)) * W + (e.v - .5) * W * .80 - .02; put(x, y, .10, e.yes, Bn.seeds.length > 300 ? .22 : .30, i + 9000, clamp(gr * 1.3 - .3 * A.hash(i, 9, 4), .02, 1)); }); pl.done(k); pea.done(u);
+        ['m1', 'm2', 'f1', 'f2'].forEach((key, i) => { const v = sd ? (q[key] === 'T' ? 'R' : 'r') : q[key]; ts[i].paint(v + (i < 2), (x, w2, H) => { x.fillStyle = i < 2 ? '#FBE3D2' : '#DCEBFA'; x.fillRect(0, 0, w2, H); x.fillStyle = '#26303C'; x.font = '700 ' + H * .86 + 'px ' + A.SANS; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(v, w2 / 2, H * .54); }); }); const X = M.square(crossP(q)); X.cells.forEach((c, i) => { const v = sd ? c.pair.replace(/T/g, 'R').replace(/t/g, 'r') : c.pair; ql[i].paint(v + c.shows + hd, (x, w2, H) => { x.fillStyle = '#F6F0E0'; x.fillRect(0, 0, w2, H); x.fillStyle = '#26303C'; x.font = '700 ' + H * .78 + 'px ' + A.SANS; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(v, w2 / 2, H * .54); }); });
+      };
+    }, { id: 'square', focus: [0, 0, .1], radius: 2.4, light: [-.5, -.7, .95], env: .8, frame: [[-2.0, -1.18, 0], [2.0, 1.1, .5]], view: { theta: -PI / 2 + .01, phi: .66 } });
+    G.draw(g, S, sc, {}); const W = BDP.w, TL = { m1: [BDP.x - .5 * W, BDP.y + W + .13, .50], m2: [BDP.x + .5 * W, BDP.y + W + .13, .50], f1: [BDP.x - W - .17, BDP.y + .5 * W, .13], f2: [BDP.x - W - .17, BDP.y - .5 * W, .13] }; if (!held) Object.keys(TL).forEach(k => G.handle(g, S, TL[k], k, { r: 11 }));
+    const a0 = POT(0, 9)[0] - .05, a1 = POT(9, 0)[0] + .05, sy = POT(0, 9)[1] - .16, sh = [lerp(a0, a1, S.sown / 100), sy, .05]; if (!held) G.handle(g, S, sh, 'sow', { r: 13 }); const nm = sq.names || ['tall', 'short'], y = nm[0], by = B.yes, bt = B.yes + B.no;
+    G.labels(g, S, [held ? null : { at: sh, r: 13, text: n < 1 ? 'sow the pots' : n < 100 ? n + ' pots sown' : 'all sown', side: 'b', colour: GOLD }, { at: [TL.m1[0] + .5 * W, TL.m1[1] + .05, .52], text: 'the mother’s two genes', side: 't', colour: HOT }, nar ? null : { at: [TL.f1[0], TL.f1[1] - .5 * W, .13], text: 'the father’s two', side: 'l', colour: COOL }, full && S.grown > .95 && !held ? { at: [BDP.x + W, BDP.y - .2, .3], text: by + ' of ' + bt + ' ' + y, sub: f0(by / Math.max(1, bt) * 100) + ' %', side: 'r', colour: GOOD } : null]);
+    const sh4 = sq.yes;
+    K0.header(g, held ? 'A Punnett square as a garden bed, and a hundred empty pots' : n < 1 ? 'The square says ' + sh4 + ' of 4 ' + y + '. Sow the pots and see' : !full || S.grown < .95 ? n + ' pots with ' + p.perPot + (p.perPot > 1 ? ' seeds' : ' seed') + ' each' : p.perPot === 4 ? ex + ' of 100 pots have exactly 3 ' + y + ' plants. The big bed has ' + f0(by / bt * 100) + ' % ' + y : 'In the pots ' + f0(Q.share * 100) + ' % came up ' + y + ', in the big bed ' + f0(by / bt * 100) + ' %', 'green ring: a pot with exactly ' + Q.want + ' ' + y + ' · every seed lands in a quarter by chance · T ' + 'tall, t short');
+    void seedT;
   }
 
   /* ============================================================
-     8. THE STAGE
+     GRAPHS
      ============================================================ */
-  const mono = (s, w) => (w || 500) + ' ' + s + 'px "IBM Plex Mono",monospace';
-  const sans = (s, w) => (w || 600) + ' ' + s + 'px "IBM Plex Sans","Source Sans 3",sans-serif';
-  const LIGHT = '#EAF1FF', DIM = '#9FB0CC', GOLD = '#FFD38A';
-  const f1 = v => v.toFixed(1), f2 = v => v.toFixed(2), pct = v => Math.round(v * 100) + ' %';
-  const big = n => n >= 1e6 ? (n / 1e6).toFixed(n >= 1e7 ? 0 : 1) + ' million' : Math.round(n).toLocaleString('en-GB');
-  function lay(g) { const W = g.w, narrow = W < 640, cardW = narrow ? W - 20 : Math.min(320, Math.max(260, W * 0.27)); return { W, H: g.h, narrow, cardW, sw: narrow ? W : W - cardW - 24, HD: 58 }; }
-  function label(ctx, t, x, y, col, size, align, wgt) { ctx.font = sans(size || 12, wgt || 700); ctx.textAlign = align || 'center'; ctx.textBaseline = 'middle'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(5,8,15,.85)'; ctx.strokeText(t, x, y); ctx.fillStyle = col || LIGHT; ctx.fillText(t, x, y); }
-  function drawStage(S, g) {
-    const p = S.p, K = kit();
-    if (!K || !HH() || !window.RX) return;
-    const Ly = lay(g), ctx = g.ctx;
-    ctx.save(); ctx.beginPath(); ctx.rect(0, 0, Ly.sw, g.h); ctx.clip();
-    const bg = ctx.createLinearGradient(0, 0, 0, g.h); bg.addColorStop(0, '#141B28'); bg.addColorStop(1, '#0B0F17'); ctx.fillStyle = bg; ctx.fillRect(0, 0, Ly.sw, g.h);
-    ({ sexual: stageSexual, resemble: stageResemble, asexual: stageAsexual, compare: stageCompare, genes: stageGenes, diagrams: stageDiagrams, punnett: stagePunnett })[p.setup](S, g, Ly);
-    ctx.restore();
-    notebookCard(S, g, Ly);
-    const H = headerOf(S); K.header(g, H[0], H[1], H[2]);
+  function waiting(g, words) { const c = g.ctx; c.clearRect(0, 0, g.w, g.h); c.save(); c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#A9B6D3'; c.font = '500 13px "IBM Plex Sans",sans-serif'; c.fillText(words || 'This graph appears with your result.', g.w / 2, g.h / 2, g.w - 20); c.restore(); }
+  const late = S => { const A = A3(), a = A ? A.asked(S) : 'off'; return a === 'ask' || a === 'run' || (A && A.stepped(S)); }, asking = S => !!A3() && A3().held(S);
+  const C2 = {}, keep = (k, f) => { if (!C2[k]) { const ks = Object.keys(C2); if (ks.length > 40) delete C2[ks[0]]; C2[k] = f(); } return C2[k]; };
+  const DOGC = { black: '#8A8F9C', chocolate: '#B87848', yellow: '#F2D48A' };
+  function plot1(S, g) {
+    const p = S.p, K = kit(); if (asking(S)) { waiting(g); return; }
+    if (p.setup === 'genes') { const n = Math.floor(S.now), D = keep('h' + p.b1 + p.b2, () => Array.from({ length: 71 }, (_, d) => [d, M.genes(beadsOf(p, d)).height])), Kk = K.plotKey(g, [{ c: '#FFB98A', label: 'this pea' }]), P = g.Plot({ xmin: 0, xmax: 70, ymin: 0, ymax: 2.2, pad: { t: Kk.t }, xlabel: 'days since sowing', ylabel: 'height, m', xfmt: f0, yfmt: f1 }).frame(); P.clip(() => { P.line(D.slice(0, n + 1), '#FFB98A', 2.6); P.dot(n, D[n][1], 5, '#FFB98A', '#0B0F18'); }); Kk.draw(P); return; }
+    if (p.setup === 'sexual') { const c = Math.max(1, Math.round(S.cnt)), D = keep('w' + [p.n, p.alike, p.swap].join(), () => [1, 2, 3, 5, 10, 20, 40, 70, 128, 200, 300, 500, 1000].map(q => [Math.log10(q), grainsOf(p, q).different])), Kk = K.plotKey(g, [{ c: '#F7E7B0', label: 'different kinds of grain made' }]), P = g.Plot({ xmin: 0, xmax: 3, ymin: 0, ymax: Math.max(4, Math.min(1000, Math.max(...D.map(q => q[1])))) * 1.12, pad: { t: Kk.t }, xlabel: 'grains made', ylabel: 'different kinds', xticks: [0, 1, 2, 3], xfmt: v => String(Math.round(Math.pow(10, v))), yfmt: f0 }).frame(); P.clip(() => { const x = Math.log10(c), D2 = D.filter(q => q[0] <= x); P.line(D2.concat([[x, grainsOf(p, c).different]]), '#F7E7B0', 2.6); P.dot(x, grainsOf(p, c).different, 5, '#FFFFFF', '#0B0F18'); }); Kk.draw(P); return; }
+    if (p.setup === 'resemble') { const up = Math.round(S.lifted), C = ['black', 'chocolate', 'yellow'], N = C.map(c => S.L.pups.slice(0, up).filter(q => q.colour === c).length), Kk = K.plotKey(g, [{ c: '#C9D4EA', label: 'pups lifted so far' }]), P = g.Plot({ xmin: .4, xmax: 3.6, ymin: 0, ymax: Math.max(4, p.litterN), pad: { t: Kk.t }, xlabel: 'colour', ylabel: 'pups', xticks: [1, 2, 3], xfmt: v => C[Math.round(v) - 1] || '', yfmt: f0 }).frame(); P.clip(() => N.forEach((n, i) => P.bar(i + 1, n, .32, 0, DOGC[C[i]]))); Kk.draw(P); return; }
+    if (p.setup === 'asexual') { const D = keep('trk', () => Array.from({ length: 41 }, (_, i) => [i / 40 * 100, M.trunksAt(i / 40).trunks / 1000])), Kk = K.plotKey(g, [{ c: '#F6C54A', label: p.wood === 'one' ? 'trunks of the one plant' : 'trunks in the great forest' }]), P = g.Plot({ xmin: 0, xmax: 100, ymin: 0, ymax: 50, pad: { t: Kk.t }, xlabel: 'its life so far, %', ylabel: 'thousands of trunks', xfmt: f0, yfmt: f0 }).frame(); P.clip(() => { P.line(D, '#F6C54A', 2.6); P.dot(S.tm * 100, M.trunksAt(S.tm).trunks / 1000, 6, '#FFFFFF', '#0B0F18'); }); Kk.draw(P); return; }
+    if (p.setup === 'compare') { const F = S.F, D = keep('f' + JSON.stringify(fieldP(p)), () => Array.from({ length: Math.round(S.dd) + 1 }, (_, d) => { const E = M.onDay(F, d).state; return [d, ...['copies', 'mixed'].map(h => E.reduce((a, s, i) => a + (F.plants[i].half === h && s !== 'dead' && s !== 'sick' ? 1 : 0), 0))]; })), n = Math.floor(S.fd), Kk = K.plotKey(g, [{ c: '#FFB98A', label: 'copies' }, { c: '#7CF0B0', label: 'mixed' }]), P = g.Plot({ xmin: 0, xmax: Math.max(1, D.length - 1), ymin: 0, ymax: 130, pad: { t: Kk.t }, xlabel: 'days since the leaf fell', ylabel: 'healthy plants, of 120', xfmt: f0, yfmt: f0 }).frame(); P.clip(() => [1, 2].forEach(k => P.line(D.slice(0, n + 1).map(q => [q[0], q[k]]), k > 1 ? '#7CF0B0' : '#FFB98A', 2.6))); Kk.draw(P); return; }
+    if (p.setup === 'diagrams') { const N = Math.max(4, p.more), X = M.morePups({ family: p.family, n: 20 }), Kk = K.plotKey(g, [{ c: DOGC.black, label: 'black' }, { c: DOGC.chocolate, label: 'brown' }], 'more pups of the same two parents'); if (late(S)) { waiting(g); return; } const P = g.Plot({ xmin: 0, xmax: 20, ymin: 0, ymax: 20, pad: { t: Kk.t }, xlabel: 'pups born', ylabel: 'pups of each colour', xfmt: f0, yfmt: f0 }).frame(); P.clip(() => ['black', 'chocolate'].forEach(c => { let n = 0; const o = [[0, 0]]; X.pups.slice(0, N).forEach((q, i) => { if (q.colour === c) n++; o.push([i + 1, n]); }); P.line(o, DOGC[c], 2.6); })); Kk.draw(P); return; }
+    const Q = S.Q, n = Math.round(S.sown), T = Array(p.perPot + 1).fill(0); Q.pots.slice(0, n).forEach(q => T[q.yes]++); const nm = M.square(crossP(p)).names, Kk = K.plotKey(g, [{ c: '#7CF0B0', label: 'pots, of ' + n + ' sown' }]), P = g.Plot({ xmin: -.6, xmax: p.perPot + .6, ymin: 0, ymax: Math.max(10, ...T) * 1.15, pad: { t: Kk.t }, xlabel: nm[0] + ' plants in a pot', ylabel: 'pots', xfmt: f0, yfmt: f0 }).frame(); P.clip(() => { if (S.grown > .9) T.forEach((v, i) => P.bar(i, v, .38, 0, i === Q.want ? '#7CF0B0' : '#8FC8FF')); }); Kk.draw(P);
   }
-
-  /* ---------- meiosis, drawn chromatid by chromatid ---------- */
-  const T = { dup0: 0.8, dup1: 1.6, pair: 2.6, xo: 3.4, mI: 4.2, aI: 5.0, two: 5.8, aII: 6.8, gam: 7.6, fly: 8.6, fuse: 9.6 };
-  const ease = u => u < 0 ? 0 : u > 1 ? 1 : u * u * (3 - 2 * u);
-  const seg = (ph, a, b) => ease((ph - a) / (b - a));
-  function hash(i, k) { const x = Math.sin(i * 12.9898 + k * 78.233) * 43758.5453; return x - Math.floor(x); }
-  /* where chromatid ci of the i-th shown chromosome is at phase ph; gi its gamete */
-  function chromatidPos(ph, i, n, ci, gi, cx, cy, R, sp, w) {
-    const hom = ci < 2 ? 0 : 1;
-    const th = hash(i, hom) * TAU, rr = 0.25 + 0.3 * hash(i, hom + 5);
-    const P0 = [cx + Math.cos(th) * R * rr, cy + Math.sin(th) * R * rr * 0.9], a0 = (hash(i, hom + 9) - 0.5) * 2.4;
-    const yRow = cy + (i - (n - 1) / 2) * sp;
-    const gap = w * 0.62;
-    const K = [];
-    K.push([0, P0[0], P0[1], a0]);
-    K.push([T.dup0, P0[0], P0[1], a0]);
-    const sdx = (ci % 2 ? 1 : -1) * gap * Math.cos(a0), sdy = (ci % 2 ? 1 : -1) * gap * Math.sin(a0);
-    K.push([T.dup1, P0[0] + sdx, P0[1] + sdy, a0]);
-    K.push([T.pair, cx + (gi - 1.5) * w * 1.25, yRow, 0]);
-    K.push([T.xo, cx + (gi - 1.5) * w * 1.25, yRow, 0]);
-    K.push([T.mI, cx + (gi - 1.5) * w * 1.25 + (gi < 2 ? -1 : 1) * w * 0.9, yRow, 0]);
-    const dI = (gi < 2 ? -1 : 1) * R * 0.8;
-    K.push([T.aI, cx + dI + (gi % 2 ? 0.62 : -0.62) * w, yRow, 0]);
-    K.push([T.two, cx + dI + (gi % 2 ? 0.62 : -0.62) * w, yRow, 0]);
-    const gx = cx + [-1.2, -0.4, 0.4, 1.2][gi] * R;
-    K.push([T.aII, gx, yRow, 0]);
-    // the gamete's nucleus: two columns
-    const cols = n > 3 ? 2 : 1, rows = Math.ceil(n / cols), col = i % cols, row = Math.floor(i / cols);
-    K.push([T.gam, gx + (col - (cols - 1) / 2) * w * 2.6, cy + (row - (rows - 1) / 2) * sp * 0.95, 0]);
-    let k = 0; while (k < K.length - 1 && ph >= K[k + 1][0]) k++;
-    if (k >= K.length - 1) return K[K.length - 1].slice(1);
-    const a = K[k], b = K[k + 1], u = ease((ph - a[0]) / (b[0] - a[0]));
-    return [a[1] + (b[1] - a[1]) * u, a[2] + (b[2] - a[2]) * u, a[3] + (b[3] - a[3]) * u];
+  function plot2(S, g) {
+    const p = S.p, K = kit(); if (late(S)) { waiting(g); return; }
+    if (p.setup === 'genes') { const X = [['T', 'T'], ['T', 't'], ['t', 't']], Kk = K.plotKey(g, [{ c: '#B07AE8', label: 'stretch signal made' }, { c: '#FFD66B', label: 'enough for a tall plant' }]), P = g.Plot({ xmin: .4, xmax: 3.6, ymin: 0, ymax: 220, pad: { t: Kk.t }, xlabel: 'the two genes', ylabel: 'signal', xticks: [1, 2, 3], xfmt: v => ['two tall', 'one of each', 'two short'][Math.round(v) - 1] || '', yfmt: f0 }).frame(), nd = M.genes({ b1: 'T', b2: 'T' }).need; P.clip(() => { X.forEach((q, i) => P.bar(i + 1, M.genes({ b1: q[0], b2: q[1] }).total, .32, 0, '#B07AE8')); P.hline(nd, '#FFD66B', [5, 4]); }); Kk.draw(P); return; }
+    if (p.setup === 'sexual') { const Kk = K.plotKey(g, [{ c: '#7CF0B0', label: 'kinds of grain' }, { c: '#FFFFFF', dot: true, label: 'your cell' }], 'each new pair doubles the number'), P = g.Plot({ xmin: .4, xmax: 7.6, ymin: 0, ymax: 140, pad: { t: Kk.t }, xlabel: 'pairs of rods', ylabel: 'kinds of grain', xfmt: f0, yfmt: f0 }).frame(); P.clip(() => { for (let i = 1; i <= 7; i++) P.bar(i, Math.pow(2, i), .32, 0, '#7CF0B0'); P.dot(p.n, p.alike ? 1 : Math.pow(2, p.n), 6, '#FFFFFF', '#0B0F18'); }); Kk.draw(P); return; }
+    if (p.setup === 'resemble') { const can = M.canBe('hidden', p.father), C = ['black', 'chocolate', 'yellow'], Kk = K.plotKey(g, [{ c: '#C9D4EA', label: 'chance for each pup' }]), P = g.Plot({ xmin: .4, xmax: 3.6, ymin: 0, ymax: 105, pad: { t: Kk.t }, xlabel: 'colour', ylabel: 'pups of 100', xticks: [1, 2, 3], xfmt: v => C[Math.round(v) - 1] || '', yfmt: f0 }).frame(); P.clip(() => C.forEach((c, i) => P.bar(i + 1, (can.share[c] || 0) * 100, .32, 0, DOGC[c]))); Kk.draw(P); return; }
+    if (p.setup === 'asexual') { const R = ['one', 'seeds'].map(k => { const o = Array(10).fill(0); for (let b = 1; b < 25; b++) { const m = M.compareTrunks({ kind: k, slips: p.slips, a: 0, b }).same; o[Math.min(9, Math.floor(m / 48 * 10))]++; } return o; }), Kk = K.plotKey(g, [{ c: '#F6C54A', label: 'the one-plant forest' }, { c: '#8FC8FF', label: 'the wood from seeds' }], 'trunk A against 24 others'), P = g.Plot({ xmin: 0, xmax: 100, ymin: 0, ymax: 26, pad: { t: Kk.t }, xlabel: 'bars that match, %', ylabel: 'trunks', xfmt: f0, yfmt: f0 }).frame(); P.clip(() => R.forEach((o, k) => o.forEach((v, i) => { if (v) P.bar(i * 10 + 5 + (k ? 1.8 : -1.8), v, 1.6, 0, k ? '#8FC8FF' : '#F6C54A'); }))); Kk.draw(P); return; }
+    if (p.setup === 'compare') { const D = keep('k' + [p.strength, p.spacing, p.drop].join(), () => [1, 2, 4, 7, 10, 15, 20].map(k => [k, M.answerField(Object.assign(fieldP(p), { kinds: k }), 8).meanAlive.mixed])), Kk = K.plotKey(g, [{ c: '#7CF0B0', label: 'mixed plants alive at harvest, on average' }]), P = g.Plot({ xmin: 0, xmax: 20, ymin: 0, ymax: 130, pad: { t: Kk.t }, xlabel: 'kinds of lock in the mixed half', ylabel: 'plants alive, of 120', xfmt: f0, yfmt: f0 }).frame(); P.clip(() => { P.line(D, '#7CF0B0', 2.6); const y = D.reduce((a, q) => Math.abs(q[0] - p.kindsN) < Math.abs(a[0] - p.kindsN) ? q : a); P.dot(p.kindsN, y[1], 6, '#FFFFFF', '#0B0F18'); }); Kk.draw(P); return; }
+    if (p.setup === 'diagrams') { const T = M.FAMILIES[p.family].true, X = M.square({ mother: T[5].replace(/B/g, 'T').replace(/b/g, 't'), father: T[4].replace(/B/g, 'T').replace(/b/g, 't'), trait: 'height' }), Kk = K.plotKey(g, [{ c: DOGC.black, label: 'black' }, { c: DOGC.chocolate, label: 'brown' }], 'what these two parents can give'), P = g.Plot({ xmin: .4, xmax: 2.6, ymin: 0, ymax: 105, pad: { t: Kk.t }, xlabel: 'colour of a pup', ylabel: 'of 100 pups', xticks: [1, 2], xfmt: v => v < 1.5 ? 'black' : 'brown', yfmt: f0 }).frame(); P.clip(() => { P.bar(1, X.share * 100, .32, 0, DOGC.black); P.bar(2, 100 - X.share * 100, .32, 0, DOGC.chocolate); }); Kk.draw(P); return; }
+    const X = keep('b' + [p.m1, p.m2, p.f1, p.f2, p.trait, p.pseed].join(), () => [4, 8, 16, 32, 64, 125, 250, 500, 1000].map(n => { const b = M.bed(Object.assign(crossP(p), { n, seed: p.pseed })); return [Math.log10(n), b.yes / Math.max(1, b.yes + b.no) * 100]; })), sh = M.square(crossP(p)).share * 100, Kk = K.plotKey(g, [{ c: '#7CF0B0', label: 'what really came up' }, { c: '#FFD66B', label: 'what the square says' }]), P = g.Plot({ xmin: .5, xmax: 3.05, ymin: 0, ymax: 108, pad: { t: Kk.t }, xlabel: 'seeds in the bed', ylabel: '% ' + M.square(crossP(p)).names[0], xticks: [1, 2, 3], xfmt: v => String(Math.round(Math.pow(10, v))), yfmt: f0 }).frame(); P.clip(() => { P.hline(sh, '#FFD66B', [5, 4]); P.line(X, '#7CF0B0', 2.6); X.forEach(q => P.dot(q[0], q[1], 3, '#7CF0B0', '#0B0F18')); }); Kk.draw(P);
   }
-  function drawMeiosis(ctx, S, m, ind, box, female, keep, opts) {
-    const p = S.p, A = HH(), ph = Math.min(S.ph, T.gam + 0.6), n = p.nShow, R = Math.max(12, Math.min(box.w / 3.4, box.h / 2.05)), cx = box.x + box.w / 2, cy = box.y + box.h / 2;
-    const sp = Math.min(R * 0.5, 1.7 * R / n), w = Math.max(2.4, Math.min(sp * 0.16, R * 0.06));
-    // the cells
-    const memb = female ? 'rgba(255,170,190,.85)' : 'rgba(170,215,240,.8)', fill = female ? 'rgba(220,120,150,.16)' : 'rgba(120,170,220,.16)';
-    const cellO = { fill, edge: female ? 'rgba(160,60,90,.28)' : 'rgba(60,110,150,.3)', line: memb };
-    if (ph < T.aI) { const u = seg(ph, T.mI, T.aI); A.cell(ctx, cx, cy, R * (1 + 0.55 * u), R * (1 - 0.18 * u), Object.assign({ pinch: u * 0.92, nucleus: { r: R * 0.72, alpha: 1 - seg(ph, T.dup1, T.pair) } }, cellO)); }
-    else if (ph < T.two) { const u = seg(ph, T.aI, T.two); [-1, 1].forEach(sg => A.cell(ctx, cx + sg * R * (0.78 + 0.02 * u), cy, R * (0.78 - 0.06 * u), R * 0.82, cellO)); }
-    else if (ph < T.aII) { const u = seg(ph, T.two, T.aII); [-1, 1].forEach(sg => A.cell(ctx, cx + sg * R * 0.8, cy, R * (0.72 + 0.4 * u), R * (0.82 - 0.1 * u), Object.assign({ pinch: u * 0.92 }, cellO))); }
-    else [0, 1, 2, 3].forEach(gi => { const dead = female && gi !== keep && ph > T.aII + 0.3; ctx.globalAlpha = dead ? 0.25 : 1; A.cell(ctx, cx + [-1.2, -0.4, 0.4, 1.2][gi] * R, cy, R * 0.37, R * 0.72, Object.assign({}, cellO, dead ? { line: 'rgba(120,120,130,.6)' } : {})); ctx.globalAlpha = 1; });
-    // spindle fibres in each division
-    if ((ph > T.xo && ph < T.aI) || (ph > T.two && ph < T.aII)) {
-      ctx.strokeStyle = 'rgba(220,230,255,.18)'; ctx.lineWidth = 1;
-      const poles = ph < T.aI ? [[cx - R * 1.2, cy], [cx + R * 1.2, cy]] : [[cx - R * 1.45, cy], [cx - R * 0.15, cy], [cx + R * 0.15, cy], [cx + R * 1.45, cy]];
-      for (let i = 0; i < n; i++) { const yy = cy + (i - (n - 1) / 2) * sp; poles.forEach(([px, py], k) => { const tx = ph < T.aI ? cx + (k ? 1 : -1) * w * 2 : cx + [-1, -1, 1, 1][k] * R * 0.8; ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(tx, yy); ctx.stroke(); }); }
-    }
-    // the chromatids
-    for (let i = 0; i < n; i++) {
-      const c = ORDER[i], rec = m.rec[c], len = sp * 0.86 * CHR_LEN[c] / 1.8;
-      for (let gi = 0; gi < 4; gi++) {
-        const ci = rec.order[gi], dead = female && gi !== keep && ph > T.aII + 0.3;
-        if (ph < T.dup0 && ci % 2) continue;                 // before copying there is one chromatid per homolog
-        const [x, y, ang] = chromatidPos(ph, i, n, ci, gi, cx, cy, R, sp, w);
-        const segs = ph < T.pair + 0.4 ? ind.h[c][ci < 2 ? 0 : 1].segs : rec.ch[ci].segs;
-        const loci = (opts && opts.loci) ? GKEYS.filter(k => GENES[k].chr === c).map(k => ({ at: GENES[k].at, col: (ph < T.pair + 0.4 ? ind.h[c][ci < 2 ? 0 : 1].al[k] : rec.ch[ci].al[k]) ? '#FFFFFF' : '#1A1A1A' })) : null;
-        ctx.globalAlpha = dead ? 0.25 : 1;
-        A.chromosome(ctx, x, y, len, ang, { width: w, cols: segs.map(s => [s[0], s[1], SRC[s[2]]]), loci });
-        ctx.globalAlpha = 1;
-      }
-      // the chiasmata, flashing as the chromatids exchange
-      if (ph > T.pair && ph < T.xo + 0.3 && p.cross) rec.xo.forEach(e => { const gi1 = rec.order.indexOf(e.i), gi2 = rec.order.indexOf(e.j); const yy = cy + (i - (n - 1) / 2) * sp - len / 2 + e.x * len, xx = cx + ((gi1 + gi2) / 2 - 1.5) * w * 1.25; ctx.strokeStyle = 'rgba(255,230,120,' + (0.9 - 0.5 * Math.abs(Math.sin(S.t * 6))) + ')'; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.arc(xx, yy, w * 1.4, 0, TAU); ctx.stroke(); });
-    }
-    return { cx, cy, R, sp, w, gx: gi => cx + [-1.2, -0.4, 0.4, 1.2][gi] * R };
-  }
-  const PHASE_NAMES = [[0, 'interphase: one copy of each chromosome'], [T.dup0, 'the DNA is copied: each chromosome is now two sister chromatids'], [T.dup1, 'prophase I: matching chromosomes pair up'], [T.pair, 'crossing over: the pairs swap matching pieces'], [T.xo, 'metaphase I: pairs line up, each facing a random side'], [T.mI, 'anaphase I: the pairs separate'], [T.aI, 'two cells, each with ONE of every pair'], [T.two, 'meiosis II: the sister chromatids separate'], [T.aII, 'four cells, each with one set'], [T.gam, 'the gametes: pollen nuclei, and one egg'], [T.fly, 'fertilisation: a pollen nucleus reaches the egg'], [T.fuse, 'the zygote: one set from each parent — a new combination']];
-  const phaseName = ph => { let s = PHASE_NAMES[0][1]; PHASE_NAMES.forEach(([t, n]) => { if (ph >= t) s = n; }); return s; };
-  function stageSexual(S, g, Ly) {
-    const p = S.p, ctx = g.ctx, A = HH(), sw = Ly.sw, H = g.h, top = Ly.HD + 34;
-    const zW = Ly.narrow ? 0 : Math.min(220, sw * 0.26), mW = sw - zW - 20, bh = (H - top - 20) / 2;
-    const boxF = { x: 10 + (Ly.narrow ? 0 : 40), y: top, w: mW - (Ly.narrow ? 0 : 40), h: bh }, boxM = { x: boxF.x, y: top + bh + 10, w: boxF.w, h: bh - 10 };
-    // the parents, small, at the left of each row
-    if (!Ly.narrow) [[boxF, 'pollen parent', S.fa], [boxM, 'seed parent', S.mo]].forEach(([b, t, ind]) => { A.peaPlant(ctx, 30, b.y + b.h - 8, b.h * 0.7, { flower: shows(ind, 'A') ? 'purple' : 'white', axial: true, stage: 'flower', leafPx: Math.max(5, b.h * 0.07), seed: b.y | 0, cane: false }); label(ctx, t, 30, b.y + 10, DIM, 10, 'center', 600); });
-    const fm = drawMeiosis(ctx, S, S.mf, S.fa, boxF, false, -1, { loci: p.nShow <= 3 });
-    const mm = drawMeiosis(ctx, S, S.mm, S.mo, boxM, true, S.ei, { loci: p.nShow <= 3 });
-    label(ctx, 'in the anther: a pollen mother cell', boxF.x + boxF.w / 2, boxF.y + 8, '#9CC8FF', 11);
-    label(ctx, 'in the ovule: a megaspore mother cell (three of its four products die)', boxM.x + boxM.w / 2, boxM.y + 4, '#F4A6B6', 11);
-    label(ctx, phaseName(S.ph), sw / 2, top - 14, GOLD, Ly.narrow ? 10 : 12);
-    // fertilisation: the chosen pollen nucleus and the egg meet; the zygote
-    const zx = Ly.narrow ? sw / 2 : sw - zW / 2 - 6, zy = top + bh, zr = Math.min(zW * 0.42, bh * 0.55) || Math.min(sw * 0.2, 60);
-    if (S.ph <= T.gam + 0.2 && zr > 8 && !Ly.narrow) { ctx.setLineDash([5, 4]); ctx.strokeStyle = 'rgba(230,210,255,.35)'; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.arc(zx, zy, zr, 0, TAU); ctx.stroke(); ctx.setLineDash([]); label(ctx, 'the zygote', zx, zy - 8, 'rgba(230,210,255,.6)', 12); label(ctx, 'forms here when a pollen', zx, zy + 10, DIM, 10, 'center', 500); label(ctx, 'nucleus meets the egg', zx, zy + 24, DIM, 10, 'center', 500); }
-    if (S.ph > T.gam) {
-      const u = seg(S.ph, T.gam + 0.2, T.fly), v = seg(S.ph, T.fly, T.fuse);
-      const px = fm.gx(S.pi) + (zx - fm.gx(S.pi)) * u, py = fm.cy + (zy - fm.cy) * u, ex = mm.gx(S.ei) + (zx - mm.gx(S.ei)) * u, ey = mm.cy + (zy - mm.cy) * u;
-      if (v < 1) { A.cell(ctx, px, py - zr * 0.3 * (1 - v), zr * 0.4, zr * 0.4, { fill: 'rgba(120,170,220,.3)', line: 'rgba(170,215,240,.9)' }); A.cell(ctx, ex, ey + zr * 0.3 * (1 - v), zr * 0.55, zr * 0.55, { fill: 'rgba(220,120,150,.25)', line: 'rgba(255,170,190,.9)' }); }
-      if (v > 0) {
-        ctx.globalAlpha = v; A.cell(ctx, zx, zy, zr, zr * 1.05, { fill: 'rgba(200,170,230,.2)', line: 'rgba(230,210,255,.9)', nucleus: { r: zr * 0.78, alpha: 1 } });
-        const n = p.nShow, spz = Math.min(zr * 1.5 / n, zr * 0.6), wz = Math.max(2.4, spz * 0.14);
-        for (let i = 0; i < n; i++) { const c = ORDER[i], len = spz * 0.86 * CHR_LEN[c] / 1.8, yy = zy + (i - (n - 1) / 2) * spz; [0, 1].forEach(k => A.chromosome(ctx, zx + (k ? 1 : -1) * wz * 1.3, yy, len, 0, { width: wz, cols: S.zyg.h[c][k].segs.map(s => [s[0], s[1], SRC[s[2]]]) })); }
-        ctx.globalAlpha = 1;
-        label(ctx, 'zygote', zx, zy - zr * 1.05 - 10, LIGHT, 12);
-        if (!Ly.narrow && S.ph > T.fuse + 0.3) { const pk = zy + zr * 1.15 + 6; A.peaSeed(ctx, zx - zr * 0.5, pk + 14, 9, { col: shows(S.zyg, 'I') ? 'yellow' : 'green', shape: shows(S.zyg, 'R') ? 'round' : 'wrinkled' }); label(ctx, '→ a seed: ' + (shows(S.zyg, 'R') ? 'round' : 'wrinkled') + ', ' + (shows(S.zyg, 'I') ? 'yellow' : 'green'), zx + 8, pk + 14, DIM, 10, 'center', 600); }
-      }
-    }
-    // the key to the colours
-    const ky = H - 36; [['F1', 'pollen parent’s father'], ['F2', '… mother'], ['M1', 'seed parent’s father'], ['M2', '… mother']].forEach(([k, t], i) => { const x = 14 + i * (Ly.narrow ? sw / 4 : 150); ctx.fillStyle = SRC[k]; ctx.fillRect(x, ky - 5, 10, 10); ctx.font = mono(Ly.narrow ? 8 : 9.5); ctx.fillStyle = DIM; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText(t, x + 14, ky); });
-  }
-
-  /* ---------- a pod of siblings ---------- */
-  function plantOpts(ind) { return { flower: shows(ind, 'A') ? 'purple' : 'white', axial: shows(ind, 'Fa'), podCol: shows(ind, 'Gp') ? 'green' : 'yellow', podForm: shows(ind, 'V') ? 'inflated' : 'constricted', stage: 'both' }; }
-  function karyo(ctx, ind, x, y, h) {
-    for (let c = 0; c < 7; c++) [0, 1].forEach(k => { const xx = x + c * 7 + k * 3; ind.h[c][k].segs.forEach(([a, b, s]) => { ctx.fillStyle = SRC[s]; ctx.fillRect(xx, y + a * h * CHR_LEN[c] / 1.8, 2.4, (b - a) * h * CHR_LEN[c] / 1.8); }); });
-  }
-  function onePlant(ctx, ind, x, soil, hMax, leafPx, seed) {
-    const A = HH(), tall = shows(ind, 'Le');
-    A.peaPlant(ctx, x, soil, hMax * (tall ? 0.92 : 0.36), Object.assign(plantOpts(ind), { leafPx, seed }));
-    A.peaSeed(ctx, x - leafPx * 1.2, soil + 8, Math.max(4, leafPx * 0.38), { col: shows(ind, 'I') ? 'yellow' : 'green', shape: shows(ind, 'R') ? 'round' : 'wrinkled', seed });
-  }
-  function stageResemble(S, g, Ly) {
-    const p = S.p, ctx = g.ctx, sw = Ly.sw, H = g.h, top = Ly.HD + 20;
-    // a garden: soil strips
-    const soilP = top + (H - top) * 0.36, rows = p.nKids > 8 ? 2 : 1, perRow = Math.ceil(p.nKids / rows);
-    const soilK = rows === 2 ? [top + (H - top) * 0.66, H - 58] : [H - 64];
-    [soilP].concat(soilK).forEach(y => { ctx.fillStyle = '#3A2A1E'; ctx.fillRect(0, y, sw, 8); ctx.fillStyle = 'rgba(90,70,50,.5)'; ctx.fillRect(0, y + 8, sw, 3); });
-    const hP = Math.max(20, soilP - top - 18), lpP = Math.max(5, Math.min(22, hP * 0.12));
-    [[sw * 0.3, S.fa, 'father (pollen)'], [sw * 0.7, S.mo, 'mother (seed)']].forEach(([x, ind, t], i) => {
-      onePlant(ctx, ind, x, soilP, hP, lpP, 3 + i);
-      label(ctx, t, x, top + 2, i ? '#F4A6B6' : '#9CC8FF', 12);
-      if (!Ly.narrow) { ctx.font = mono(9.5, 600); ctx.fillStyle = DIM; ctx.textAlign = 'left'; GKEYS.forEach((k, j) => ctx.fillText(genoStr(ind, k), x + 40 + Math.floor(j / 4) * 34, top + 22 + (j % 4) * 13)); }
-    });
-    // the cross: a line to the children
-    ctx.strokeStyle = 'rgba(255,211,138,.5)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(sw * 0.3 + 20, soilP - hP * 0.4); ctx.lineTo(sw * 0.7 - 20, soilP - hP * 0.4); ctx.moveTo(sw * 0.5, soilP - hP * 0.4); ctx.lineTo(sw * 0.5, soilP + 18); ctx.stroke(); label(ctx, '×', sw * 0.5, soilP - hP * 0.4 - 10, GOLD, 16);
-    const slot = sw / perRow, hK = Math.max(20, (rows === 2 ? (soilK[1] - soilK[0]) : (soilK[0] - soilP)) - 34), lpK = Math.max(4, Math.min(18, slot * 0.16, hK * 0.12));
-    S.kids.forEach((kd, i) => {
-      const row = Math.floor(i / perRow), col = i % perRow, x = slot * (col + 0.5), soil = soilK[row];
-      onePlant(ctx, kd, x, soil, hK, lpK, 11 + i);
-      label(ctx, String(i + 1), x + lpK * 1.5, soil + 6, LIGHT, 10, 'left');
-      if (slot > 52) karyo(ctx, kd, x - 24, soil + 12, 14);
-    });
-  }
-
-  /* ---------- strawberry runners ---------- */
-  function bedLayout(S, sw, y0, y1) {
-    const bed = S.bed, n = bed.plants.length, COLS = n <= 9 ? 5 : n <= 27 ? 9 : 13, ROWS = n <= 9 ? 3 : 5, C0 = Math.floor(COLS / 2), R0 = Math.floor(ROWS / 2), used = {}, pos = [];
-    const key = (c, r) => c + ',' + r;
-    bed.plants.forEach((pl, i) => {
-      let c = C0, r = R0;
-      if (pl.parent >= 0) {
-        const [pc_, pr_] = pos[pl.parent]; let best = null, bd = 1e9;
-        for (let cc = 0; cc < COLS; cc++) for (let rr = 0; rr < ROWS; rr++) { if (used[key(cc, rr)]) continue; const d = Math.hypot(cc - pc_, (rr - pr_) * 1.6) + (cc === pc_ ? 0.3 : 0) + hash(i, cc + rr * 13) * 0.4; if (d < bd) { bd = d; best = [cc, rr]; } }
-        [c, r] = best || [0, 0];
-      }
-      used[key(c, r)] = 1; pos.push([c, r]);
-    });
-    const cellW = Math.min(sw / (COLS + 1), (y1 - y0) / Math.max(1, ROWS - 1) * 1.6);
-    return { cell: cellW, pts: pos.map(([c, r]) => { const sc = 0.66 + 0.34 * r / (ROWS - 1), y = y0 + (y1 - y0) * r / (ROWS - 1), x = sw / 2 + (c - C0) * cellW * (0.84 + 0.16 * r / (ROWS - 1)); return { x, y, sc }; }) };
-  }
-  function stageAsexual(S, g, Ly) {
-    const p = S.p, ctx = g.ctx, A = HH(), sw = Ly.sw, H = g.h, bed = S.bed;
-    const y0 = Ly.HD + (Ly.narrow ? 60 : 150), y1 = H - (p.sow ? 96 : 36);
-    // the bed: soil in perspective, straw between the plants
-    const sky = ctx.createLinearGradient(0, 0, 0, y0); sky.addColorStop(0, '#5A86B8'); sky.addColorStop(1, '#C8DCE8'); ctx.fillStyle = sky; ctx.fillRect(0, 0, sw, y0);
-    ctx.fillStyle = '#2E5A2A'; ctx.beginPath(); ctx.moveTo(0, y0 - 18); for (let x = 0; x <= sw; x += 14) ctx.lineTo(x, y0 - 40 - 10 * Math.abs(Math.sin(x * 0.05)) - 6 * hash(x, 1)); ctx.lineTo(sw, y0 - 18); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = '#6A8A3A'; ctx.fillRect(0, y0 - 24, sw, 10);
-    const sg = ctx.createLinearGradient(0, y0 - 20, 0, H); sg.addColorStop(0, '#5A4430'); sg.addColorStop(1, '#2A1E14'); ctx.fillStyle = sg; ctx.fillRect(0, y0 - 16, sw, H - y0 + 16);
-    ctx.strokeStyle = 'rgba(220,200,140,.35)'; ctx.lineWidth = 1; for (let k = 0; k < 140; k++) { const x = hash(k, 1) * sw, y = y0 - 10 + hash(k, 2) * (H - y0); ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + 10 * Math.cos(k), y + 3 * Math.sin(k)); ctx.stroke(); }
-    const BL = bedLayout(S, sw, y0, y1), pos = BL.pts, cell = BL.cell, grow = clamp((S.t % 6) / 3, 0, 1);
-    // runners first, the newest generation growing out
-    bed.plants.forEach((pl, i) => { if (pl.parent < 0) return; const a = pos[pl.parent], b = pos[i], u = pl.gen === p.gens ? grow : 1; if (u <= 0) return; A.stolon(ctx, a.x, a.y, a.x + (b.x - a.x) * u, a.y + (b.y - a.y) * u, 14 * b.sc, 1.6 * b.sc); });
-    // plants, back to front
-    const idx = bed.plants.map((_, i) => i).sort((a, b) => pos[a].y - pos[b].y);
-    idx.forEach(i => { const pl = bed.plants[i], q = pos[i], young = pl.gen === p.gens && pl.gen > 0, s = cell * 0.95 * q.sc * (young ? 0.45 + 0.55 * grow : 1); if (s < 2) return; A.strawberry(ctx, q.x, q.y, s, { leaves: young ? 3 : 5, flowers: pl.gen === 0 ? 1 : 0, fruit: pl.gen === 0 ? 2 : (pl.gen < p.gens ? 1 : 0), seed: i + 1 });
-      if (pl.mut > 0 && cell > 30) label(ctx, '+' + pl.mut, q.x + s * 0.35, q.y - s * 0.45, '#FFB27A', 9, 'left', 700); });
-    label(ctx, 'the mother plant', pos[0].x, pos[0].y + 14, GOLD, 11);
-    // seedlings from the mother's seed, in a tray at the front
-    if (p.sow) {
-      const ty = H - 58, tw = Math.min(sw - 20, 420), tx = 10;
-      ctx.fillStyle = '#2A2A30'; ctx.fillRect(tx, ty - 8, tw, 56); ctx.strokeStyle = '#4A4A54'; ctx.strokeRect(tx, ty - 8, tw, 56);
-      label(ctx, 'seedlings from her seed', tx + tw / 2, ty - 16, '#F4A6B6', 11);
-      bed.seedlings.forEach((sd, k) => { const x = tx + tw * (k + 0.5) / 6, tint = sd.tint < 0.33 ? '#7AA83A' : sd.tint > 0.66 ? '#2E6A30' : '#4E8A3C'; A.strawberry(ctx, x, ty + 36, Math.min(40, tw / 7), { leaves: 4, fruit: 1, seed: 40 + k, tint, fruitCol: sd.fruit > 0 ? null : 'yellow' }); if (sd.run === 0) label(ctx, 'no runners', x, ty + 44, DIM, 8.5, 'center', 600); });
-    }
-    // mitosis inset: one cell becomes two identical cells
-    if (!Ly.narrow) {
-      const bx = 12, by = Ly.HD + 8, bw = 230, bh = 128, K = kit();
-      K.card(ctx, bx, by, bw, bh); label(ctx, 'every runner cell is made by mitosis', bx + bw / 2, by + 12, LIGHT, 11);
-      const ph = (S.t % 5) / 5, u = ease((ph - 0.25) / 0.45), cx = bx + bw / 2, cy = by + 74, r = 34;
-      if (u < 1) A.cell(ctx, cx, cy, r * (1 + 0.6 * u), r * 0.9, { pinch: u * 0.95 }); else [-1, 1].forEach(sg => A.cell(ctx, cx + sg * r * 0.9, cy, r * 0.75, r * 0.85, {}));
-      [0, 3, 6].forEach((c, i) => [0, 1].forEach(k => { const col = k ? '#E8907F' : '#7FB7F2', yy = cy + (i - 1) * 16; if (ph < 0.25) A.chromosome(ctx, cx - 10 + k * 10 + i * 3, yy, 14, 0, { width: 3.4, col, sisters: ph > 0.1, gap: 2 }); else [-1, 1].forEach(sg => A.chromosome(ctx, cx + sg * (2 + u * r * 0.9) + (k ? 4 : -4), yy, 14, 0, { width: 3.4, col })); }));
-    }
-  }
-
-  /* ---------- the lake ---------- */
-  const CLONE_COL = ['#E8803A', '#9AC83A', '#3AB8D8', '#D85AA8', '#E8C83A', '#7A8AF8', '#3AD89A', '#F05A5A'];
-  function stageCompare(S, g, Ly) {
-    const p = S.p, ctx = g.ctx, A = HH(), sw = Ly.sw, H = g.h, row = S.pop[Math.floor(S.gen)];
-    const ws = Ly.HD + 36, bot = H - 26;
-    const wg = ctx.createLinearGradient(0, ws, 0, bot); wg.addColorStop(0, '#2A6A88'); wg.addColorStop(1, '#0E2E3E'); ctx.fillStyle = wg; ctx.fillRect(0, ws, sw, bot - ws);
-    ctx.fillStyle = 'rgba(200,230,255,.25)'; ctx.fillRect(0, ws, sw, 2);
-    ctx.fillStyle = '#3A3020'; ctx.beginPath(); ctx.moveTo(0, bot); for (let x = 0; x <= sw; x += 20) ctx.lineTo(x, bot - 6 - 6 * Math.sin(x * 0.03)); ctx.lineTo(sw, H); ctx.lineTo(0, H); ctx.closePath(); ctx.fill();
-    // pondweed
-    const NW = 14, weed = (k, u) => { const x = (k + 0.5) / NW * sw + (hash(k, 3) - 0.5) * 30, hgt = (bot - ws) * (0.4 + 0.4 * hash(k, 4)), cx_ = x + 14 * Math.sin(S.t + k), ex = x + 8 * Math.sin(S.t * 0.7 + k); return [(1 - u) * (1 - u) * x + 2 * u * (1 - u) * cx_ + u * u * ex, bot - 4 - u * (hgt - 4), x, hgt]; };
-    for (let k = 0; k < NW; k++) { const [, , x, hgt] = weed(k, 0); ctx.strokeStyle = 'rgba(80,140,70,.75)'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(x, bot - 4); ctx.quadraticCurveTo(x + 14 * Math.sin(S.t + k), bot - hgt / 2, x + 8 * Math.sin(S.t * 0.7 + k), bot - hgt); ctx.stroke(); for (let j = 1; j < 6; j++) { const yy = bot - hgt * j / 6, xx = x + 6 * Math.sin(S.t + k + j); ctx.fillStyle = 'rgba(90,160,80,.7)'; ctx.beginPath(); ctx.ellipse(xx + 6, yy, 7, 2.5, -0.4, 0, TAU); ctx.fill(); } }
-    const lakes = row.lakes, nL = lakes.length;
-    if (nL === 2) { ctx.fillStyle = '#4A3E2A'; ctx.beginPath(); ctx.moveTo(sw / 2 - 60, bot); ctx.quadraticCurveTo(sw / 2 - 18, ws + 70, sw / 2 - 4, ws + 60); ctx.lineTo(sw / 2 + 4, ws + 60); ctx.quadraticCurveTo(sw / 2 + 18, ws + 70, sw / 2 + 60, bot); ctx.lineTo(sw / 2 + 60, bot); ctx.closePath(); ctx.fill(); }
-    lakes.forEach((lk, li) => {
-      const x0 = nL === 2 ? li * sw / 2 + (li ? 64 : 6) : 6, x1 = nL === 2 ? (li + 1) * sw / 2 - (li ? 6 : 64) : sw - 6;
-      const sc = Math.max(12, Math.min(28, (x1 - x0) / 20)), shown_ = lk.sample.slice(0, Math.min(lk.sample.length, Math.round((x1 - x0) / 9)));
-      shown_.forEach((s, j) => {
-        let x, y, fc = hash(j, 2) < 0.5 ? -1 : 1;
-        const wk = Math.floor(hash(j, li + 5) * NW), wx = weed(wk, 0)[2];
-        if (j % 3 === 0 && wx > x0 && wx < x1) { const q = weed(wk, 0.25 + 0.6 * hash(j, li + 9)); x = q[0] + 3; y = q[1]; }
-        else { x = x0 + hash(j, li + 7) * (x1 - x0); y = bot - 6 - hash(j, li + 11) * 10; }
-        A.snail(ctx, x, y, sc, { col: s.m ? '#6A5A44' : '#3E3022', facing: fc, male: !!s.m, infected: s.inf, mark: s.c >= 0 ? CLONE_COL[s.c] : null });
-      });
-      if (!lk.N) label(ctx, 'no snails left', (x0 + x1) / 2, (ws + bot) / 2, '#E8907F', 14);
-      if (nL === 2) label(ctx, li ? 'clones only: ' + lk.N : 'sexual only: ' + lk.N, (x0 + x1) / 2, ws + 40, li ? '#FFB27A' : '#9CC8FF', 12);
-    });
-    label(ctx, 'generation ' + Math.floor(S.gen) + (p.env === 'warming' ? ' · best shell trait ' + f1(lakes[0].theta) : p.env === 'parasites' ? ' · parasites follow the commonest genotypes' : ' · a lake that never changes'), sw / 2, ws - 12, LIGHT, 11);
-    if (!Ly.narrow) { const kx = 12, ky = ws + 14; [['#5A4632', 'sexual female', false], ['#8A7A62', 'male', true]].forEach(([c, t, m], i) => { A.snail(ctx, kx + 8 + i * 110, ky, 12, { col: c, male: m }); ctx.font = mono(9.5); ctx.fillStyle = LIGHT; ctx.textAlign = 'left'; ctx.fillText(t, kx + 20 + i * 110, ky); }); A.snail(ctx, kx + 230, ky, 12, { mark: CLONE_COL[0] }); ctx.fillStyle = LIGHT; ctx.fillText('clone (a paint mark per clone)', kx + 242, ky); }
-  }
-
-  /* ---------- genes: plant → cell → nucleus → chromosome → DNA → protein ---------- */
-  function stageGenes(S, g, Ly) {
-    const p = S.p, ctx = g.ctx, A = HH(), sw = Ly.sw, H = g.h, G = GENES[p.gene], F = GENEFACT[p.gene];
-    const n2 = p.al1 + p.al2, cols = Ly.narrow ? 2 : 3, rows = Ly.narrow ? 3 : 2, top = Ly.HD + 12, pw = (sw - 16) / cols, ph = (H - top - 10) / rows;
-    const active = Math.floor(S.t / 1.6) % 6, K = kit();
-    const ind = makeInd({ A: 2, I: 2, Fa: 2, Le: 2, V: 2, Gp: 2, R: 2, [p.gene]: n2 }, 'M1', 'F1');
-    const boxes = []; for (let i = 0; i < 6; i++) boxes.push({ x: 8 + (i % cols) * pw, y: top + Math.floor(i / cols) * ph, w: pw - 8, h: ph - 8 });
-    const titles = ['1 · the plant', '2 · one of its cells', '3 · the nucleus: 7 pairs of chromosomes', '4 · one pair: the gene’s place', '5 · the gene: a run of DNA letters', '6 · what the gene makes'];
-    boxes.forEach((b, i) => { K.card(ctx, b.x, b.y, b.w, b.h); if (i === active) { ctx.strokeStyle = 'rgba(255,211,138,.8)'; ctx.lineWidth = 2; ctx.strokeRect(b.x + 1, b.y + 1, b.w - 2, b.h - 2); } ctx.font = sans(11, 700); label(ctx, kit().fitText(ctx, titles[i], b.w - 16), b.x + 10, b.y + 12, i === active ? GOLD : LIGHT, 11, 'left'); });
-    const cxOf = b => b.x + b.w / 2, cyOf = b => b.y + b.h / 2 + 8;
-    // 1 the plant (or, for the seed genes, its seeds)
-    { const b = boxes[0]; onePlant(ctx, ind, cxOf(b), b.y + b.h - 12, b.h - 40, Math.max(5, b.h * 0.06), 5); label(ctx, genoStr(ind, p.gene) + ': ' + (n2 ? G.dom : G.rec), b.x + b.w - 10, b.y + 30, n2 ? '#8FD18B' : '#FFB27A', 12, 'right'); }
-    // 2 the cell
-    { const b = boxes[1], r = Math.min(b.w, b.h) * 0.34; A.cell(ctx, cxOf(b), cyOf(b), r * 1.25, r, { wall: true, fill: 'rgba(120,200,120,.15)', line: 'rgba(160,230,160,.8)', nucleus: { r: r * 0.38, alpha: 1 } }); for (let k = 0; k < 9; k++) { const a = k / 9 * TAU, x = cxOf(b) + Math.cos(a) * r * 0.85, y = cyOf(b) + Math.sin(a) * r * 0.7; ctx.fillStyle = '#4E9A3C'; ctx.beginPath(); ctx.ellipse(x, y, r * 0.13, r * 0.07, a, 0, TAU); ctx.fill(); } label(ctx, 'nucleus', cxOf(b), cyOf(b) + r * 0.5, '#C9B8F0', 10); }
-    // 3 the nucleus: 14 chromosomes in pairs, the gene's pair ringed
-    { const b = boxes[2], r = Math.min(b.w * 0.42, b.h * 0.38); ctx.fillStyle = 'rgba(150,120,200,.14)'; ctx.strokeStyle = 'rgba(190,160,240,.7)'; ctx.beginPath(); ctx.arc(cxOf(b), cyOf(b), r, 0, TAU); ctx.fill(); ctx.stroke();
-      for (let c = 0; c < 7; c++) { const x = cxOf(b) + (c - 3) * r * 0.27, len = r * 0.7 * CHR_LEN[c] / 1.8; [0, 1].forEach(k => A.chromosome(ctx, x + (k ? 3.5 : -3.5), cyOf(b), len, 0, { width: Math.max(2.4, r * 0.06), col: k ? SRC.F1 : SRC.M1 })); if (c === G.chr) { ctx.strokeStyle = GOLD; ctx.lineWidth = 1.5; ctx.strokeRect(x - 9, cyOf(b) - len / 2 - 4, 18, len + 8); } } }
-    // 4 the pair, large, with the gene's locus and both alleles
-    { const b = boxes[3], len = b.h * 0.62; [0, 1].forEach(k => { const x = cxOf(b) + (k ? 22 : -22), al = ind.h[G.chr][k].al[p.gene]; A.chromosome(ctx, x, cyOf(b), len, 0, { width: 11, col: k ? SRC.F1 : SRC.M1, loci: [{ at: G.at, col: al ? '#FFFFFF' : '#202020' }] }); label(ctx, al ? G.up : G.lo, x + (k ? 26 : -26), cyOf(b) - len / 2 + G.at * len, al ? '#FFFFFF' : '#FFB27A', 13); }); label(ctx, 'mother’s', cxOf(b) - 30, b.y + b.h - 10, SRC.M2, 9.5); label(ctx, 'father’s', cxOf(b) + 30, b.y + b.h - 10, SRC.F2, 9.5); }
-    // 5 the DNA of the gene: the working form and the changed form
-    { const b = boxes[4], x0 = b.x + 14, L_ = b.w - 28, bases = SEQ.slice(0, 20), mut = F.kind === 'swap' ? bases.slice(0, F.at) + 'A' + bases.slice(F.at + 1) : bases;
-      A.dna(ctx, x0, b.y + b.h * 0.36, L_, { bases, amp: Math.min(14, b.h * 0.08), letters: true, phase: S.t * 0.6 });
-      A.dna(ctx, x0, b.y + b.h * 0.76, L_, { bases: mut, amp: Math.min(14, b.h * 0.08), letters: true, hi: F.kind === 'swap' ? F.at : -1, phase: S.t * 0.6 });
-      if (F.kind !== 'swap') { const xi = x0 + (F.at + 0.5) / 20 * L_; ctx.fillStyle = 'rgba(255,140,90,.85)'; ctx.fillRect(xi - 5, b.y + b.h * 0.76 - 20, 10, 40); label(ctx, F.kind === 'insert' ? '+ ~800 letters' : '+ a few letters', xi, b.y + b.h * 0.76 + 30, '#FFB27A', 10); }
-      label(ctx, G.up + ' (working)', b.x + 10, Math.max(b.y + 28, b.y + b.h * 0.2), '#8FD18B', 10, 'left'); label(ctx, G.lo + ' (changed)', b.x + 10, b.y + b.h * 0.6, '#FFB27A', 10, 'left'); label(ctx, 'letters shown are illustrative', b.x + b.w - 10, b.y + b.h - 8, DIM, 8.5, 'right', 500); }
-    // 6 the protein and the trait
-    { const b = boxes[5]; ctx.font = sans(b.h < 190 ? 9.5 : 10.5, 500); ctx.fillStyle = LIGHT; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
-      const wrap = (t, x, y, w, col) => { ctx.fillStyle = col || LIGHT; const words = t.split(' '); let line = '', yy = y; words.forEach(wd => { const tt = line ? line + ' ' + wd : wd; if (ctx.measureText(tt).width > w) { ctx.fillText(line, x, yy); line = wd; yy += b.h < 190 ? 12 : 14; } else line = tt; }); ctx.fillText(line, x, yy); return yy + (b.h < 190 ? 14 : 16); };
-      let y = b.y + 26; y = wrap(G.up + ' makes ' + F.protein + '.', b.x + 10, y, b.w - 20, '#C9F0C0'); y = wrap(G.lo + ': ' + F.change + ' — ' + F.effect + '.', b.x + 10, y, b.w - 20, '#FFD0B0'); wrap('One working copy (' + G.up + G.lo + ') makes enough, so ' + G.up + ' is dominant.', b.x + 10, y, b.w - 20, GOLD); }
-  }
-
-  /* ---------- diagrams ---------- */
-  function traitIcon(ctx, gk, dom, x, y, s) {
-    const A = HH();
-    if (gk === 'A') A.peaFlower(ctx, x - s * 0.5, y + s * 0.2, s, -0.2, { colour: dom ? 'purple' : 'white' });
-    else if (gk === 'I' || gk === 'R') A.peaSeed(ctx, x, y, s * 0.38, { col: gk === 'I' ? (dom ? 'yellow' : 'green') : 'yellow', shape: gk === 'R' ? (dom ? 'round' : 'wrinkled') : 'round' });
-    else if (gk === 'V' || gk === 'Gp') A.peaPod(ctx, x - s * 0.55, y, s * 1.1, 0, { col: gk === 'Gp' ? (dom ? 'green' : 'yellow') : 'green', form: gk === 'V' ? (dom ? 'inflated' : 'constricted') : 'inflated', seeds: [1, 2, 3, 4, 5] });
-    else A.peaPlant(ctx, x, y + s * 0.6, s * (gk === 'Le' ? (dom ? 1.3 : 0.5) : 1.2), { flower: 'purple', axial: gk === 'Fa' ? dom : true, leafPx: Math.max(4, s * 0.16), stage: 'flower', cane: false });
-  }
-  function stageDiagrams(S, g, Ly) {
-    const p = S.p;
-    if (p.dview === 'pedigree') return stagePedigree(S, g, Ly);
-    const ctx = g.ctx, sw = Ly.sw, H = g.h, D = S.dg, G = D.G, top = Ly.HD + 30, gt = D.gt;
-    const nRows = p.dcross === 'pure' ? 5 : 3, rh = (H - top - 20) / nRows, s = Math.min(34, rh * 0.42);
-    const rowY = i => top + rh * (i + 0.5);
-    const node = (x, y, n, txt) => { traitIcon(ctx, p.dgene, n > 0, x, y - s * 0.2, s); label(ctx, gt(n), x, y + s * 0.75, LIGHT, 13); if (txt) label(ctx, txt, x, y + s * 0.75 + 15, DIM, 10, 'center', 500); };
-    const gam = (x, y, a) => { ctx.fillStyle = 'rgba(255,211,138,.12)'; ctx.strokeStyle = GOLD; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(x, y, 13, 0, TAU); ctx.fill(); ctx.stroke(); label(ctx, a ? G.up : G.lo, x, y, GOLD, 12); };
-    const arrow = (x0, y0, x1, y1) => { ctx.strokeStyle = 'rgba(200,210,230,.55)'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke(); const a = Math.atan2(y1 - y0, x1 - x0); ctx.fillStyle = 'rgba(200,210,230,.7)'; ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x1 - 7 * Math.cos(a - 0.4), y1 - 7 * Math.sin(a - 0.4)); ctx.lineTo(x1 - 7 * Math.cos(a + 0.4), y1 - 7 * Math.sin(a + 0.4)); ctx.closePath(); ctx.fill(); };
-    const r0 = D.rows[0], xa = sw * 0.3, xb = sw * 0.7;
-    label(ctx, r0.label, 10, rowY(0) - rh * 0.4, DIM, 11, 'left');
-    node(xa, rowY(0), r0.a); node(xb, rowY(0), r0.b); label(ctx, '×', sw / 2, rowY(0), GOLD, 18);
-    const gOf = n => n === 2 ? [1] : n === 0 ? [0] : [1, 0];
-    const gA = gOf(r0.a), gB = gOf(r0.b);
-    label(ctx, 'gametes', 10, rowY(1) - rh * 0.3, DIM, 11, 'left');
-    gA.forEach((a, k) => { const x = xa + (k - (gA.length - 1) / 2) * 34; arrow(xa, rowY(0) + s, x, rowY(1) - 16); gam(x, rowY(1), a); });
-    gB.forEach((a, k) => { const x = xb + (k - (gB.length - 1) / 2) * 34; arrow(xb, rowY(0) + s, x, rowY(1) - 16); gam(x, rowY(1), a); });
-    // the offspring classes and their shares
-    const cls = [2, 1, 0].filter(n => D.k1[n] > 0);
-    label(ctx, p.dcross === 'pure' ? 'F1 (first generation)' : 'Offspring', 10, rowY(2) - rh * 0.4, DIM, 11, 'left');
-    cls.forEach((n, k) => { const x = sw * (0.5 + (k - (cls.length - 1) / 2) * 0.22); arrow(sw / 2, rowY(1) + 16, x, rowY(2) - s); node(x, rowY(2), n, pct(D.k1[n])); });
-    if (p.dcross === 'pure') {
-      label(ctx, 'F1 × F1 (self-pollinated)', 10, rowY(3) - rh * 0.3, DIM, 11, 'left');
-      [-1, 1].forEach(sg => [1, 0].forEach((a, k) => { const x = sw / 2 + sg * sw * 0.12 + (k - 0.5) * 34; arrow(sw / 2, rowY(2) + s + 16, x, rowY(3) - 16); gam(x, rowY(3), a); }));
-      label(ctx, 'F2 (second generation)', 10, rowY(4) - rh * 0.4, DIM, 11, 'left');
-      [2, 1, 0].forEach((n, k) => { const x = sw * (0.5 + (k - 1) * 0.22); arrow(sw / 2, rowY(3) + 16, x, rowY(4) - s); node(x, rowY(4), n, pct(D.k2[n]) + (n === 1 ? ' (both kinds of gamete)' : '')); });
-      const M = G.mendel; if (!Ly.narrow) label(ctx, 'Mendel counted ' + M[0] + ' : ' + M[1] + ' = ' + f2(M[0] / M[1]) + ' : 1', sw - 10, rowY(4) - rh * 0.4, GOLD, 11, 'right');
-    }
-  }
-  function stagePedigree(S, g, Ly) {
-    const p = S.p, ctx = g.ctx, sw = Ly.sw, H = g.h, ped = S.ped, d = ped.dogs, top = Ly.HD + 46, s = Math.min(30, sw / 22);
-    const genY = [top + 20, top + (H - top) * 0.42, top + (H - top) * 0.76];
-    const pos = []; pos[0] = [sw * 0.4, genY[0]]; pos[1] = [sw * 0.6, genY[0]];
-    [0.14, 0.3, 0.62, 0.46].forEach((fx, k) => { pos[2 + k] = [sw * fx, genY[1]]; }); pos[6] = [sw * 0.84, genY[1]];
-    for (let k = 0; k < 5; k++) pos[7 + k] = [sw * (0.47 + k * 0.1), genY[2]];
-    ctx.strokeStyle = 'rgba(200,210,230,.7)'; ctx.lineWidth = 1.5;
-    const couple = (a, b, kids) => { const [ax, ay] = pos[a], [bx] = pos[b], mx = (ax + bx) / 2; ctx.beginPath(); ctx.moveTo(ax + s / 2, ay); ctx.lineTo(bx - s / 2, ay); ctx.moveTo(mx, ay); ctx.lineTo(mx, ay + (pos[kids[0]][1] - ay) / 2); const yb = ay + (pos[kids[0]][1] - ay) / 2, xs = kids.map(k => pos[k][0]); ctx.moveTo(Math.min(mx, ...xs), yb); ctx.lineTo(Math.max(mx, ...xs), yb); kids.forEach(k => { ctx.moveTo(pos[k][0], yb); ctx.lineTo(pos[k][0], pos[k][1] - s / 2); }); ctx.stroke(); };
-    couple(0, 1, [2, 3, 4, 5]); couple(4, 6, [7, 8, 9, 10, 11]);
-    const reorder = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
-    // dogs: index in d → pos index (II-5 is d[6] at pos[6]; II-1..4 are d[2..5])
-    reorder.forEach(i => {
-      const dog = d[i], [x, y] = pos[i], fill = dog.choc ? '#7A4A2A' : '#16161A';
-      ctx.fillStyle = fill; ctx.strokeStyle = '#E8E8F0'; ctx.lineWidth = 1.6; ctx.beginPath(); if (dog.sex === 'm') ctx.rect(x - s / 2, y - s / 2, s, s); else ctx.arc(x, y, s / 2, 0, TAU); ctx.fill(); ctx.stroke();
-      label(ctx, dog.id, x, y - s / 2 - 9, DIM, 9.5, 'center', 600);
-      const poss = ped.infer.poss[i], txt = poss.length === 1 ? (poss[0] === 2 ? 'BB' : poss[0] === 1 ? 'Bb' : 'bb') : 'BB or Bb';
-      label(ctx, txt, x, y + s / 2 + 11, poss.length === 1 ? (poss[0] === 1 ? GOLD : LIGHT) : DIM, 11);
-      if (p.reveal) label(ctx, '(' + (dog.g === 2 ? 'BB' : dog.g === 1 ? 'Bb' : 'bb') + ')', x, y + s / 2 + 25, '#8FD18B', 9.5, 'center', 600);
-    });
-    label(ctx, 'Labradors: B black is dominant to b chocolate (TYRP1); ■ male ● female', sw / 2, Ly.HD + 18, LIGHT, 11);
-    label(ctx, 'what each dog must be, from the colours alone (' + ped.infer.count + (ped.infer.count === 1 ? ' way' : ' ways') + ' the family could be)', sw / 2, H - 36, GOLD, 10.5);
-  }
-
-  /* ---------- Punnett squares ---------- */
-  function stagePunnett(S, g, Ly) {
-    const p = S.p, ctx = g.ctx, sw = Ly.sw, H = g.h, di = p.pmode === 'di', top = Ly.HD + 30;
-    const shown = Math.min(p.nOff, Math.floor(p.nOff * clamp(S.t / 5, 0, 1)) + 1);
-    const g1 = di ? 'R' : p.pgene, G1 = GENES[g1], G2 = GENES.I;
-    const gamsOf = (n1, n2) => { const a = n1 === 2 ? [1] : n1 === 0 ? [0] : [1, 0]; if (!di) return a.map(x => [x]); const b = n2 === 2 ? [1] : n2 === 0 ? [0] : [1, 0]; const o = []; a.forEach(x => b.forEach(y => o.push([x, y]))); return o; };
-    const gf = gamsOf(p.pf, p.pf2), gm = gamsOf(p.pm, p.pm2);
-    const gName = gm_ => (gm_[0] ? G1.up : G1.lo) + (di ? (gm_[1] ? G2.up : G2.lo) : '');
-    const size = Math.max(60, Math.min(sw * (Ly.narrow ? 0.9 : 0.55), H - top - 60)), x0 = 14 + 40, y0 = top + 36, cw = size / Math.max(gf.length, gm.length), chh = cw;
-    label(ctx, 'pollen →', x0 + cw * gf.length / 2, top + 6, '#9CC8FF', 11); label(ctx, 'eggs ↓', 12, y0 - 18, '#F4A6B6', 11, 'left');
-    gf.forEach((q, i) => label(ctx, gName(q), x0 + (i + 0.5) * cw, y0 - 12, '#9CC8FF', 13));
-    gm.forEach((q, j) => label(ctx, gName(q), x0 - 20, y0 + (j + 0.5) * chh, '#F4A6B6', 13));
-    // count offspring per cell: an offspring's cell is the pair of gametes that made it (re-drawn from its genotype)
-    const cellCount = {}; const r = rng(p.seed * 17 + 1);
-    for (let k = 0; k < shown; k++) { const o = S.off[k], fi = Math.floor(hash(k, 3) * gf.length), cands = []; gf.forEach((a, i) => gm.forEach((b, j) => { if (a[0] + b[0] === o[0] && (!di || a[1] + b[1] === o[1])) cands.push(i + ',' + j); })); const c = cands[Math.floor(hash(k, 5) * cands.length)] || (fi + ',0'); cellCount[c] = (cellCount[c] || 0) + 1; }
-    void r;
-    gf.forEach((a, i) => gm.forEach((b, j) => {
-      const x = x0 + i * cw, y = y0 + j * chh, n1 = a[0] + b[0], n2 = di ? a[1] + b[1] : 0, domA = n1 > 0, domB = n2 > 0;
-      ctx.fillStyle = 'rgba(30,40,60,.85)'; ctx.fillRect(x, y, cw - 2, chh - 2); ctx.strokeStyle = 'rgba(160,180,210,.5)'; ctx.strokeRect(x, y, cw - 2, chh - 2);
-      const gtxt = (n1 === 2 ? G1.up + G1.up : n1 === 1 ? G1.up + G1.lo : G1.lo + G1.lo) + (di ? ' ' + (n2 === 2 ? G2.up + G2.up : n2 === 1 ? G2.up + G2.lo : G2.lo + G2.lo) : '');
-      label(ctx, gtxt, x + cw / 2, y + 12, LIGHT, di ? 10 : 13);
-      const ic = Math.min(cw, chh) * 0.36;
-      if (di) HH().peaSeed(ctx, x + cw / 2, y + chh * 0.55, ic * 0.5, { col: domB ? 'yellow' : 'green', shape: domA ? 'round' : 'wrinkled', seed: i * 4 + j });
-      else traitIcon(ctx, g1, domA, x + cw / 2, y + chh * 0.52, ic);
-      label(ctx, String(cellCount[i + ',' + j] || 0), x + cw - 8, y + chh - 10, GOLD, di ? 9.5 : 11, 'right');
-    }));
-    // the harvest, sorted by what the offspring look like
-    if (!Ly.narrow) {
-      const hx = x0 + cw * gf.length + 40, hw = sw - hx - 10, cls = classCounts(S.off, p, shown), ex = S.exp, names = di ? [G1.dom + ', ' + G2.dom, G1.dom + ', ' + G2.rec, G1.rec + ', ' + G2.dom, G1.rec + ', ' + G2.rec] : [G1.dom, G1.rec];
-      label(ctx, 'the harvest: ' + shown + ' offspring', hx + hw / 2, top + 6, LIGHT, 12);
-      names.forEach((nm, k) => {
-        const y = y0 + k * (di ? 56 : 90), domA = di ? k < 2 : k === 0, domB = di ? k % 2 === 0 : true;
-        if (di) HH().peaSeed(ctx, hx + 14, y + 16, 10, { col: domB ? 'yellow' : 'green', shape: domA ? 'round' : 'wrinkled' }); else traitIcon(ctx, g1, domA, hx + 18, y + 20, 28);
-        label(ctx, nm, hx + 44, y + 8, LIGHT, 11, 'left'); label(ctx, cls[k] + '  (expected ' + f1(ex[k] * shown) + ')', hx + 44, y + 24, GOLD, 11, 'left', 600);
-        const bw_ = Math.max(0, hw - 54) * (shown ? cls[k] / shown : 0); ctx.fillStyle = 'rgba(255,211,138,.5)'; ctx.fillRect(hx + 44, y + 34, bw_, 7); ctx.strokeStyle = '#FFFFFF'; ctx.beginPath(); ctx.moveTo(hx + 44 + Math.max(0, hw - 54) * ex[k], y + 31); ctx.lineTo(hx + 44 + Math.max(0, hw - 54) * ex[k], y + 44); ctx.stroke();
-      });
-    }
-  }
-
-  /* ---------- the notebook ---------- */
-  function notebookCard(S, g, Ly) {
-    const K = kit(), ctx = g.ctx, sl = K.cardSlot(g, S, 'Notebook', Ly.cardW, { x: g.w - Ly.cardW - 12, y: Ly.HD + 6 });
-    if (!sl) return;
-    const rows = notebook(S), h = 34 + rows.length * 19 + 10; K.card(ctx, sl.x, sl.y, sl.w, h);
-    ctx.font = sans(12, 700); ctx.fillStyle = LIGHT; ctx.textAlign = 'left'; ctx.textBaseline = 'top'; ctx.fillText(notebookTitle(S), sl.x + 10, sl.y + 8);
-    rows.forEach((r, i) => { const yy = sl.y + 30 + i * 19; ctx.font = mono(10); ctx.fillStyle = DIM; ctx.textAlign = 'left'; ctx.fillText(K.fitText(ctx, r[0], sl.w * 0.5), sl.x + 10, yy); ctx.font = mono(10, 700); ctx.fillStyle = r[2] || LIGHT; ctx.textAlign = 'right'; ctx.fillText(K.fitText(ctx, String(r[1]), sl.w * 0.5 - 14), sl.x + sl.w - 10, yy); });
-  }
-  const notebookTitle = S => ({ sexual: 'Meiosis, counted', resemble: 'The siblings', asexual: 'The clones', compare: 'The lake, this generation', genes: 'Genome facts', diagrams: S.p.dview === 'pedigree' ? 'Reading the pedigree' : 'The diagram', punnett: 'Observed and expected' })[S.p.setup];
-  function notebook(S) {
-    const p = S.p;
-    if (p.setup === 'sexual') { const share = shareFrom(S.mf.gam[S.pi], 'F1'); return [['chromosome pairs (pea)', '7'], ['kinds of gamete, no crossing over', '2⁷ = 128'], ['kinds of zygote from two parents', '128 × 128 = 16,384'], ['chiasmata this round (pollen cell)', String(S.mf.rec.reduce((s, r) => s + r.xo.length, 0))], ['this pollen nucleus from its grandfather', pct(share), SRC.F1], ['… from its grandmother', pct(1 - share), SRC.F2], ['the zygote from each parent', '50 % + 50 %', GOLD], ['humans: 23 pairs → kinds of gamete', '8,388,608']]; }
-    if (p.setup === 'resemble') { const s = S.sib; return [['children', String(S.kids.length)], ['different-looking children', String(s.distinct), GOLD], ['looking exactly like a parent', String(s.matchParent)], ['traits shared with the mother', f1(s.likeMum) + ' of 7'], ['traits shared with the father', f1(s.likeDad) + ' of 7'], ['sibling pairs alike, observed', pct(s.alike)], ['sibling pairs alike, expected', pct(s.theoryK[7]), GOLD]]; }
-    if (p.setup === 'asexual') { const b = S.bed, cl = b.plants.length - 1, maxm = Math.max(0, ...b.plants.map(q => q.mut)); return [['plants in the bed', String(b.plants.length)], ['runner daughters (clones)', String(cl)], ['genes shared with the mother', 'all of them', '#8FD18B'], ['new mutations per generation', f1(b.lam)], ['most changed letters in one clone', String(maxm)], ['… out of', '480 million'], ['seedlings: genes shared', 'half', '#F4A6B6'], ['seedlings with yellow fruit', b.seedlings.filter(q => q.fruit === 0).length + ' of 6']]; }
-    if (p.setup === 'compare') { const row = S.pop[Math.floor(S.gen)], a = row.lakes; if (a.length === 2) return [['sexual lake', a[0].N + ' snails'], ['clone lake', a[1].N + ' snails'], ['sexual: males', String(a[0].males)], ['infected, sexual', pct(a[0].infSex)], ['infected, clones', pct(a[1].infAs)], ['genotypes, sexual', String(a[0].typesSex)], ['genotypes, clones', String(a[1].typesAs)]]; const k = a[0]; return [['snails', String(k.N)], ['sexual', k.nSex + ' (' + k.males + ' males)'], ['clonal', String(k.nAs), '#FFB27A'], ['clonal share', pct(k.N ? k.nAs / k.N : 0), GOLD], ['clones still alive', k.clones + ' of 8'], ['infected, sexual', pct(k.infSex)], ['infected, clonal', pct(k.infAs)], ['genotypes: sexual / clonal', k.typesSex + ' / ' + k.typesAs]]; }
-    if (p.setup === 'genes') return [['pea chromosome pairs', '7 (2n = 14)'], ['letters in one set', '~4.45 billion'], ['genes', '~45,000'], ['human pairs', '23'], ['human letters', '~3.1 billion'], ['human protein genes', '~20,000'], ['this gene', p.gene + ': ' + GENES[p.gene].trait, GOLD], ['on chromosome pair', String(GENES[p.gene].chr + 1) + ' (Blixt’s numbering)']];
-    if (p.setup === 'diagrams') { if (p.dview === 'pedigree') { const inf = S.ped.infer; const known = inf.poss.filter(q => q.length === 1).length; return [['dogs', '12'], ['chocolate (must be bb)', String(S.ped.dogs.filter(q => q.choc).length)], ['genotype certain', known + ' of 12', GOLD], ['carriers proved (Bb)', String(inf.poss.filter(q => q.length === 1 && q[0] === 1).length)], ['ways the family could be', String(inf.count)]]; } const D = S.dg; return [['trait', D.G.trait], ['cross', D.gt(D.rows[0].a) + ' × ' + D.gt(D.rows[0].b)], ['offspring ' + D.gt(2), pct(D.k1[2])], ['offspring ' + D.gt(1), pct(D.k1[1])], ['offspring ' + D.gt(0), pct(D.k1[0])]].concat(D.k2 ? [['F2 ' + D.G.dom + ' : ' + D.G.rec, '3 : 1', GOLD], ['Mendel’s F2', D.G.mendel[0] + ' : ' + D.G.mendel[1]]] : []); }
-    const shown = Math.min(p.nOff, Math.floor(p.nOff * clamp(S.t / 5, 0, 1)) + 1), cls = classCounts(S.off, p, shown), cs = chiSquare(cls, S.exp);
-    const rows = cls.map((c, k) => [['dominant', 'recessive'][k] || ['both dominant', 'first dominant', 'second dominant', 'both recessive'][k], c + ' (exp ' + f1(S.exp[k] * shown) + ')']);
-    if (p.pmode === 'di') rows.forEach((r, k) => { r[0] = ['round yellow', 'round green', 'wrinkled yellow', 'wrinkled green'][k]; });
-    return rows.concat([['chi-square (' + cs.df + ' df)', f2(cs.chi)], ['p', cs.p < 0.001 ? '< 0.001' : f2(cs.p), cs.p < 0.05 ? '#E8907F' : '#8FD18B']]).concat(p.mendel && p.pf === 1 && p.pm === 1 && (p.pmode !== 'di' || (p.pf2 === 1 && p.pm2 === 1)) ? [['Mendel’s counts', p.pmode === 'di' ? '315 : 108 : 101 : 32' : GENES[p.pgene].mendel.join(' : '), GOLD]] : []);
-  }
-  function headerOf(S) {
-    const p = S.p;
-    if (p.setup === 'sexual') return ['Meiosis halves the chromosomes, at random; fertilisation pairs them again', (p.cross ? 'crossing over on' : 'crossing over off') + ' · showing ' + p.nShow + ' of the pea’s 7 chromosome pairs · round ' + (S.round + 1), 'each colour is a grandparent: every gamete carries a new mixture of them'];
-    if (p.setup === 'resemble') { const s = S.sib; return [S.kids.length + ' siblings: ' + s.distinct + ' different-looking, ' + s.matchParent + ' identical to a parent', PARENTS[p.parents].label, 'every trait each child shows came from one parent or the other — in a new combination']; }
-    if (p.setup === 'asexual') { const b = S.bed; return ['One plant, ' + b.plants.length + ' plants: every runner daughter is a clone', p.runners + ' runners a plant each season · ' + p.gens + ' season' + (p.gens === 1 ? '' : 's') + ' · new mutations about ' + f1(b.lam) + ' letters a generation', 'mitosis copies the chromosomes exactly — the clones share all their genes; seedlings share half'];
-    }
-    if (p.setup === 'compare') { const row = S.pop[Math.floor(S.gen)], a = row.lakes; if (a.length === 2) return ['Two lakes, generation ' + row.g + ': sexual ' + a[0].N + ' snails, clonal ' + a[1].N, 'each female lays ' + B_ + ' young · half of a sexual female’s are sons, so a clone line grows twice as fast', p.env === 'parasites' ? 'parasites build up on the common genotypes' : p.env === 'warming' ? 'the lake warms: the best shell trait moves' : 'nothing changes in this lake']; const k = a[0]; return [k.N ? 'Generation ' + row.g + ': clones are ' + pct(k.nAs / k.N) + ' of the lake' : 'Generation ' + row.g + ': the lake is empty — the clones won, then could not keep up', p.env === 'parasites' ? 'parasites castrate the snails of common genotypes · strength ' + f2(p.vir) : p.env === 'warming' ? 'warming: the best shell trait rises ' + f2(p.warm) + ' a generation' : 'a stable lake: no parasites, no change', 'clones pay no cost of males — sex pays it, and buys new combinations']; }
-    if (p.setup === 'genes') { const G = GENES[p.gene]; return ['A gene is a stretch of DNA: ' + G.up + ' / ' + G.lo + ' decides ' + G.trait, 'genotype ' + (p.al1 + p.al2 === 2 ? G.up + G.up : p.al1 + p.al2 === 1 ? G.up + G.lo : G.lo + G.lo) + ' → ' + (p.al1 + p.al2 ? G.dom : G.rec), GENEFACT[p.gene].refs]; }
-    if (p.setup === 'diagrams') { if (p.dview === 'pedigree') return ['A Labrador family tree: chocolate dogs must be bb', 'a black dog with a chocolate parent or pup must carry b', 'genotypes found by trying every way the family could be']; const D = S.dg; return ['Inheritance diagram: ' + D.G.trait + ' (' + D.G.dom + ' / ' + D.G.rec + ')', 'parents ' + D.gt(D.rows[0].a) + ' × ' + D.gt(D.rows[0].b) + ' → gametes → offspring', D.k2 ? 'F2: 1 ' + D.gt(2) + ' : 2 ' + D.gt(1) + ' : 1 ' + D.gt(0) + ' — three ' + D.G.dom + ' to one ' + D.G.rec : 'each parent passes on one of its two copies']; }
-    const di = p.pmode === 'di', shown = Math.min(p.nOff, Math.floor(p.nOff * clamp(S.t / 5, 0, 1)) + 1);
-    return [di ? 'A dihybrid square: round/wrinkled and yellow/green, 16 boxes, 9 : 3 : 3 : 1' : 'A Punnett square for ' + GENES[p.pgene].trait, 'pollen along the top, eggs down the side · each box one way to combine them, each equally likely', shown + ' offspring so far, of ' + p.nOff];
-  }
-
-  function onPointer(S, x, y, down, type) { if (type === 'pointerdown' && kit() && kit().chipHit(S, x, y)) return true; return false; }
 
   /* ============================================================
-     9. PLOTS, READOUTS, EQUATION
+     READOUTS AND WORDS
      ============================================================ */
-  function keyBand(g, items, note) { const K = kit(); return K ? K.plotKey(g, items, note) : { t: 14, draw() {} }; }
-  const plot1 = {
-    title: S => ({ sexual: 'Kinds of gamete against chromosome pairs (no crossing over)', resemble: 'Children showing the dominant form, gene by gene', asexual: 'Plants in the bed, season by season', compare: S.p.arr === 'apart' ? 'Snails in each lake' : 'The clones’ share of the lake', genes: 'Dominance: how much working protein each genotype makes', diagrams: 'The offspring of this cross', punnett: 'Observed share against expected, as offspring arrive' })[S.p.setup],
-    draw(S, g) {
-      const p = S.p;
-      if (p.setup === 'sexual') {
-        const Kk = keyBand(g, [{ c: '#FFD38A', label: '2ⁿ kinds of gamete' }, { c: '#8FD18B', dot: true, label: 'pea, 7 pairs' }, { c: '#7FB7F2', dot: true, label: 'human, 23 pairs' }]);
-        const P = g.Plot({ xmin: 1, xmax: 24, ymin: 0, ymax: 8, xlabel: 'chromosome pairs n', ylabel: 'kinds (log)', yticks: [0, 2, 4, 6, 8], yfmt: v => '10' + ['⁰', '¹', '²', '³', '⁴', '⁵', '⁶', '⁷', '⁸'][Math.round(v)], pad: { t: Kk.t } }).frame(); Kk.draw(P);
-        const pts = []; for (let n = 1; n <= 24; n++) pts.push([n, n * Math.LN2 / Math.LN10]);
-        P.clip(() => { P.line(pts, '#FFD38A', 2.4); P.dot(7, Math.log10(128), 5, '#8FD18B', '#FFFFFF'); P.dot(23, Math.log10(8388608), 5, '#7FB7F2', '#FFFFFF'); P.tag(7, Math.log10(128), '128', '#8FD18B', 'left', -10); P.tag(23, Math.log10(8388608), '8.4 million', '#7FB7F2', 'right', -10); P.vline(p.nShow, 'rgba(255,255,255,.35)', [2, 3]); });
-        return;
-      }
-      if (p.setup === 'resemble') {
-        const s = S.sib, Kk = keyBand(g, [{ c: '#FFD38A', box: true, label: 'observed' }, { c: '#FFFFFF', label: 'expected' }]);
-        const P = g.Plot({ xmin: 0, xmax: 7, ymin: 0, ymax: 1.05, xlabel: 'gene', ylabel: 'dominant form', xticks: [0.5, 1.5, 2.5, 3.5, 4.5, 5.5, 6.5], xfmt: v => GKEYS[Math.floor(v)] || '', yfmt: v => Math.round(v * 100) + '%', pad: { t: Kk.t } }).frame(); Kk.draw(P);
-        P.clip(() => GKEYS.forEach((k, i) => { P.bar(i + 0.5, s.domShare[i], 0.3, 0, g.alpha(GENES[k].col, 0.7)); P.line([[i + 0.15, s.domTheory[i]], [i + 0.85, s.domTheory[i]]], '#FFFFFF', 2); }));
-        return;
-      }
-      if (p.setup === 'asexual') {
-        const Kk = keyBand(g, [{ c: '#8FD18B', label: '(1 + r)ᵍ with your r' }, { c: '#8FA3C0', label: 'r = 1, 3', dash: [4, 3] }, { c: '#FFFFFF', dot: true, label: 'your bed' }]);
-        const hi = clonesAfter(3, 3) * 1.05, P = g.Plot({ xmin: 0, xmax: 3, ymin: 0, ymax: hi, xlabel: 'seasons', ylabel: 'plants', xticks: [0, 1, 2, 3], pad: { t: Kk.t } }).frame(); Kk.draw(P);
-        const curve = r => { const o = []; for (let k = 0; k <= 30; k++) o.push([k / 10, clonesAfter(r, k / 10)]); return o; };
-        P.clip(() => { [1, 3].forEach(r => P.line(curve(r), '#8FA3C0', 1.5, [4, 3])); P.line(curve(p.runners), '#8FD18B', 2.6); P.dot(p.gens, S.bed.plants.length, 5.5, '#FFFFFF', 'rgba(0,0,0,.5)'); });
-        return;
-      }
-      if (p.setup === 'compare') {
-        const H_ = S.pop, gNow = Math.floor(S.gen);
-        if (p.arr === 'apart') {
-          const Kk = keyBand(g, [{ c: '#9CC8FF', label: 'sexual lake' }, { c: '#FFB27A', label: 'clonal lake' }]);
-          const P = g.Plot({ xmin: 0, xmax: POPG, ymin: 0, ymax: p.K * 1.08, xlabel: 'generation', ylabel: 'snails', pad: { t: Kk.t } }).frame(); Kk.draw(P);
-          P.clip(() => { P.line(H_.slice(0, gNow + 1).map(r => [r.g, r.lakes[0].N]), '#9CC8FF', 2.2); P.line(H_.slice(0, gNow + 1).map(r => [r.g, r.lakes[1].N]), '#FFB27A', 2.2); P.vline(gNow, 'rgba(255,255,255,.35)', [2, 3]); });
-          return;
-        }
-        const Kk = keyBand(g, [{ c: '#FFB27A', label: 'clones, this run' }, { c: '#8FA3C0', label: 'two-fold advantage alone', dash: [4, 3] }]);
-        const P = g.Plot({ xmin: 0, xmax: POPG, ymin: 0, ymax: 1.02, xlabel: 'generation', ylabel: 'clonal share', yfmt: v => Math.round(v * 100) + '%', pad: { t: Kk.t } }).frame(); Kk.draw(P);
-        const th = []; for (let k = 0; k <= 40; k++) th.push([k, shareAfter(p.p0, k)]);
-        P.clip(() => { P.line(th, '#8FA3C0', 1.5, [4, 3]); P.line(H_.slice(0, gNow + 1).map(r => [r.g, r.lakes[0].N ? r.lakes[0].nAs / r.lakes[0].N : 0]), '#FFB27A', 2.4); P.vline(gNow, 'rgba(255,255,255,.35)', [2, 3]); });
-        return;
-      }
-      if (p.setup === 'genes') {
-        const Kk = keyBand(g, [{ c: '#8FD18B', box: true, label: 'working protein made' }, { c: '#FFD38A', label: 'enough for the dominant trait', dash: [4, 3] }]);
-        const G = GENES[p.gene], P = g.Plot({ xmin: 0, xmax: 3, ymin: 0, ymax: 110, xlabel: 'genotype', ylabel: '% of a ' + G.up + G.up + ' plant', xticks: [0.5, 1.5, 2.5], xfmt: v => [G.up + G.up, G.up + G.lo, G.lo + G.lo][Math.floor(v)] || '', pad: { t: Kk.t } }).frame(); Kk.draw(P);
-        P.clip(() => { [100, 50, 0].forEach((v, i) => P.bar(i + 0.5, v, 0.3, 0, (2 - i) === p.al1 + p.al2 ? '#8FD18B' : g.alpha('#8FD18B', 0.4))); P.hline(30, '#FFD38A', [4, 3]); });
-        return;
-      }
-      if (p.setup === 'diagrams') {
-        if (p.dview === 'pedigree') {
-          const inf = S.ped.infer, Kk = keyBand(g, [{ c: '#FFD38A', box: true, label: 'genotype certain' }, { c: '#8FA3C0', box: true, label: 'BB or Bb' }]);
-          const P = g.Plot({ xmin: 0, xmax: 12, ymin: 0, ymax: 1.05, xlabel: 'dog', ylabel: 'certain?', xticks: S.ped.dogs.map((_, i) => i + 0.5), xfmt: v => (S.ped.dogs[Math.floor(v)] || {}).id || '', yfmt: v => v > 0.5 ? 'yes' : 'no', pad: { t: Kk.t } }).frame(); Kk.draw(P);
-          P.clip(() => inf.poss.forEach((q, i) => P.bar(i + 0.5, q.length === 1 ? 1 : 0.5, 0.3, 0, q.length === 1 ? '#FFD38A' : '#8FA3C0')));
-          return;
-        }
-        const D = S.dg, sets = D.k2 ? [['F1', D.k1], ['F2', D.k2]] : [['offspring', D.k1]];
-        const Kk = keyBand(g, [{ c: '#FFD38A', box: true, label: D.gt(2) }, { c: '#C78AE0', box: true, label: D.gt(1) }, { c: '#7FB7F2', box: true, label: D.gt(0) }]);
-        const P = g.Plot({ xmin: 0, xmax: sets.length * 3, ymin: 0, ymax: 1.05, xlabel: 'generation and genotype', ylabel: 'share', xticks: sets.map((_, i) => i * 3 + 1.5), xfmt: v => (sets[Math.floor(v / 3)] || [''])[0], yfmt: v => Math.round(v * 100) + '%', pad: { t: Kk.t } }).frame(); Kk.draw(P);
-        P.clip(() => sets.forEach(([, k], i) => [2, 1, 0].forEach((n, j) => P.bar(i * 3 + j + 0.5, k[n], 0.35, 0, ['#FFD38A', '#C78AE0', '#7FB7F2'][j]))));
-        return;
-      }
-      // punnett: running share of the first class against its expectation, offspring by offspring
-      const ex = S.exp, n = p.nOff, shown = Math.min(n, Math.floor(n * clamp(S.t / 5, 0, 1)) + 1), pts = [], step_ = Math.max(1, Math.floor(n / 200));
-      const last = p.pmode === 'di' ? 3 : 1;
-      let c = 0; for (let k = 0; k < shown; k++) { const o = S.off[k], isLast = p.pmode === 'di' ? (o[0] === 0 && o[1] === 0) : o[0] === 0; if (isLast) c++; if (k % step_ === 0 || k === shown - 1) pts.push([k + 1, c / (k + 1)]); }
-      const Kk = keyBand(g, [{ c: '#FFD38A', label: 'observed share of the recessive class' }, { c: '#FFFFFF', label: 'expected', dash: [4, 3] }]);
-      const P = g.Plot({ xmin: 1, xmax: n, ymin: 0, ymax: Math.min(1, ex[last] * 2.5 + 0.05), xlabel: 'offspring counted', ylabel: 'share', yfmt: v => Math.round(v * 100) + '%', pad: { t: Kk.t } }).frame(); Kk.draw(P);
-      P.clip(() => { P.hline(ex[last], '#FFFFFF', [4, 3]); P.line(pts, '#FFD38A', 2.2); });
-    },
-    hover(S, x) { return [{ label: 'x', value: x.toFixed(1) }]; }
-  };
-  const plot2 = {
-    title: S => ({ sexual: 'How much of a gamete comes from the grandfather? 300 gametes', resemble: 'Chance two siblings look alike, as more genes are counted', asexual: 'How alike each offspring is to its mother', compare: S.p.env === 'parasites' ? 'Infection: sexual and clonal snails' : S.p.env === 'warming' ? 'The shell trait against the moving best' : 'Genotypes in the lake', genes: 'Where Mendel’s seven genes sit', diagrams: S.p.dview === 'pedigree' ? 'Possible genotypes, dog by dog' : 'Mendel’s F2 ratios, all seven traits', punnett: 'Counts against expectation' })[S.p.setup],
-    draw(S, g) {
-      const p = S.p;
-      if (p.setup === 'sexual') {
-        const Kk = keyBand(g, [{ c: '#8FA3C0', box: true, label: 'no crossing over' }, { c: '#FFD38A', box: true, label: 'with crossing over' }]);
-        const bins = 20, hist = S.spread.map(v => { const h = new Array(bins).fill(0); v.forEach(x => h[Math.min(bins - 1, Math.floor(x * bins))]++); return h; }), hi = Math.max(...hist.flat()) * 1.1;
-        const P = g.Plot({ xmin: 0, xmax: 1, ymin: 0, ymax: hi, xlabel: 'share from the grandfather', ylabel: 'gametes', xfmt: v => Math.round(v * 100) + '%', pad: { t: Kk.t } }).frame(); Kk.draw(P);
-        P.clip(() => hist.forEach((h, j) => h.forEach((c, i) => P.bar((i + 0.25 + j * 0.5) / bins, c, 0.2 / bins, 0, j ? '#FFD38A' : '#8FA3C0'))));
-        return;
-      }
-      if (p.setup === 'resemble') {
-        const s = S.sib, Kk = keyBand(g, [{ c: '#FFD38A', label: 'expected (genes sorting independently)' }, { c: '#FFFFFF', dot: true, label: 'your siblings' }]);
-        const P = g.Plot({ xmin: 0, xmax: 7, ymin: 0, ymax: 1.05, xlabel: 'genes counted', ylabel: 'pairs alike', yfmt: v => Math.round(v * 100) + '%', pad: { t: Kk.t } }).frame(); Kk.draw(P);
-        P.clip(() => { P.line(s.theoryK.map((v, k) => [k, v]), '#FFD38A', 2.4); for (let k = 1; k <= 7; k++) P.dot(k, s.alikeK[k], 4, '#FFFFFF', 'rgba(0,0,0,.5)'); });
-        return;
-      }
-      if (p.setup === 'asexual') {
-        const Kk = keyBand(g, [{ c: '#8FD18B', box: true, label: 'runner clones' }, { c: '#F4A6B6', box: true, label: 'seedlings' }]);
-        const items = [['clones', 1, '#8FD18B']].concat(p.sow ? S.bed.seedlings.map((s, k) => ['seedling ' + (k + 1), (s.fruit === 1 ? 0.5 : 0.25) + (s.run === 1 ? 0.5 : 0.25), '#F4A6B6']) : []);
-        const P = g.Plot({ xmin: 0, xmax: items.length, ymin: 0, ymax: 1.08, xlabel: 'offspring', ylabel: 'genes the same', xticks: items.map((_, i) => i + 0.5), xfmt: v => (items[Math.floor(v)] || [''])[0].replace('seedling ', 's'), yfmt: v => Math.round(v * 100) + '%', pad: { t: Kk.t } }).frame(); Kk.draw(P);
-        P.clip(() => items.forEach((it, i) => P.bar(i + 0.5, it[1], 0.3, 0, it[2])));
-        return;
-      }
-      if (p.setup === 'compare') {
-        const H_ = S.pop, gNow = Math.floor(S.gen), a = H_.slice(0, gNow + 1), li = p.arr === 'apart' ? 1 : 0;
-        if (p.env === 'warming') {
-          const Kk = keyBand(g, [{ c: '#FFFFFF', label: 'the best trait', dash: [4, 3] }, { c: '#9CC8FF', label: 'sexual snails' }, { c: '#FFB27A', label: 'clones' }]);
-          const P = g.Plot({ xmin: 0, xmax: POPG, ymin: 0, ymax: 12, xlabel: 'generation', ylabel: 'shell trait z', pad: { t: Kk.t } }).frame(); Kk.draw(P);
-          P.clip(() => { P.line(H_.map(r => [r.g, r.lakes[0].theta]), '#FFFFFF', 1.5, [4, 3]); P.line(a.filter(r => !isNaN(r.lakes[0].zSex)).map(r => [r.g, r.lakes[0].zSex]), '#9CC8FF', 2.2); P.line(a.filter(r => !isNaN(r.lakes[li].zAs)).map(r => [r.g, r.lakes[li].zAs]), '#FFB27A', 2.2); });
-          return;
-        }
-        if (p.env === 'parasites') {
-          const Kk = keyBand(g, [{ c: '#9CC8FF', label: 'sexual infected' }, { c: '#FFB27A', label: 'clonal infected' }]);
-          const P = g.Plot({ xmin: 0, xmax: POPG, ymin: 0, ymax: 1, xlabel: 'generation', ylabel: 'infected', yfmt: v => Math.round(v * 100) + '%', pad: { t: Kk.t } }).frame(); Kk.draw(P);
-          P.clip(() => { P.line(a.map(r => [r.g, r.lakes[0].infSex]), '#9CC8FF', 2); P.line(a.filter(r => r.lakes[li].nAs > 0).map(r => [r.g, r.lakes[li].infAs]), '#FFB27A', 2); });
-          return;
-        }
-        const Kk = keyBand(g, [{ c: '#9CC8FF', label: 'sexual genotypes' }, { c: '#FFB27A', label: 'clonal genotypes' }]);
-        const hi = Math.max(10, ...a.map(r => r.lakes[0].typesSex)) * 1.1, P = g.Plot({ xmin: 0, xmax: POPG, ymin: 0, ymax: hi, xlabel: 'generation', ylabel: 'different genotypes', pad: { t: Kk.t } }).frame(); Kk.draw(P);
-        P.clip(() => { P.line(a.map(r => [r.g, r.lakes[0].typesSex]), '#9CC8FF', 2); P.line(a.map(r => [r.g, r.lakes[li].typesAs]), '#FFB27A', 2); });
-        return;
-      }
-      if (p.setup === 'genes') {
-        const Kk = keyBand(g, GKEYS.map(k => ({ c: GENES[k].col, dot: true, label: k })));
-        const P = g.Plot({ xmin: 0, xmax: 7, ymin: 0, ymax: 1.9, xlabel: 'chromosome pair (Blixt’s numbering)', ylabel: 'map position (M)', xticks: [0.5, 1.5, 2.5, 3.5, 4.5, 5.5, 6.5], xfmt: v => String(Math.floor(v) + 1), pad: { t: Kk.t } }).frame(); Kk.draw(P);
-        P.clip(() => { CHR_LEN.forEach((L_, c) => P.line([[c + 0.5, 0], [c + 0.5, L_]], 'rgba(200,210,230,.6)', 6)); GKEYS.forEach(k => { const G = GENES[k]; P.dot(G.chr + 0.5, G.at * CHR_LEN[G.chr], k === p.gene ? 7 : 5, G.col, '#FFFFFF'); P.tag(G.chr + 0.5, G.at * CHR_LEN[G.chr], k, G.col, 'left', 0); }); });
-        return;
-      }
-      if (p.setup === 'diagrams') {
-        if (p.dview === 'pedigree') {
-          const Kk = keyBand(g, [{ c: '#16161A', box: true, label: 'black' }, { c: '#7A4A2A', box: true, label: 'chocolate' }]);
-          const P = g.Plot({ xmin: 0, xmax: 12, ymin: 0, ymax: 2.6, xlabel: 'dog', ylabel: 'possible', yticks: [0.5, 1.5, 2.5], yfmt: v => ['bb', 'Bb', 'BB'][Math.floor(v)] || '', xticks: S.ped.dogs.map((_, i) => i + 0.5), xfmt: v => (S.ped.dogs[Math.floor(v)] || {}).id || '', pad: { t: Kk.t } }).frame(); Kk.draw(P);
-          P.clip(() => S.ped.infer.poss.forEach((q, i) => q.forEach(gg => P.dot(i + 0.5, gg + 0.5, 6, S.ped.dogs[i].choc ? '#7A4A2A' : '#16161A', '#FFFFFF'))));
-          return;
-        }
-        const Kk = keyBand(g, [{ c: '#FFD38A', dot: true, label: 'Mendel’s ratio, dominant : recessive' }, { c: '#FFFFFF', label: '3 : 1', dash: [4, 3] }]);
-        const P = g.Plot({ xmin: 0, xmax: 7, ymin: 2, ymax: 3.6, xlabel: 'trait', ylabel: 'ratio : 1', xticks: [0.5, 1.5, 2.5, 3.5, 4.5, 5.5, 6.5], xfmt: v => GKEYS[Math.floor(v)] || '', pad: { t: Kk.t } }).frame(); Kk.draw(P);
-        P.clip(() => { P.hline(3, '#FFFFFF', [4, 3]); GKEYS.forEach((k, i) => { const M = GENES[k].mendel; P.dot(i + 0.5, M[0] / M[1], 5, k === p.dgene ? '#FFD38A' : '#C9D4EA', '#FFFFFF'); }); });
-        return;
-      }
-      const shown = Math.min(p.nOff, Math.floor(p.nOff * clamp(S.t / 5, 0, 1)) + 1), cls = classCounts(S.off, p, shown), ex = S.exp.map(e => e * shown), n = cls.length;
-      const Kk = keyBand(g, [{ c: '#FFD38A', box: true, label: 'observed' }, { c: '#FFFFFF', label: 'expected' }].concat(p.mendel ? [{ c: '#8FD18B', dot: true, label: 'Mendel, scaled' }] : []));
-      const M = p.pmode === 'di' ? [315, 108, 101, 32] : GENES[p.pgene].mendel, Mt = M.reduce((a, b) => a + b, 0);
-      const hi = Math.max(1, ...cls, ...ex) * 1.15, P = g.Plot({ xmin: 0, xmax: n, ymin: 0, ymax: hi, xlabel: 'class', ylabel: 'offspring', xticks: cls.map((_, i) => i + 0.5), xfmt: v => (p.pmode === 'di' ? ['RY', 'Ry', 'rY', 'ry'] : ['dom', 'rec'])[Math.floor(v)] || '', pad: { t: Kk.t } }).frame(); Kk.draw(P);
-      P.clip(() => cls.forEach((c, i) => { P.bar(i + 0.5, c, 0.3, 0, 'rgba(255,211,138,.75)'); P.line([[i + 0.15, ex[i]], [i + 0.85, ex[i]]], '#FFFFFF', 2); if (p.mendel && p.pf === 1 && p.pm === 1 && (p.pmode !== 'di' || (p.pf2 === 1 && p.pm2 === 1))) P.dot(i + 0.5, M[i] / Mt * shown, 4.5, '#8FD18B', '#FFFFFF'); }));
-    },
-    hover(S, x) { return [{ label: 'x', value: x.toFixed(1) }]; }
-  };
-
   function readouts(S) {
-    const p = S.p;
-    if (p.setup === 'sexual') { const share = shareFrom(S.mf.gam[S.pi], 'F1'); return [
-      { label: 'Stage', value: phaseName(S.ph).split(':')[0], unit: '' },
-      { label: 'Chromosome pairs (pea)', value: '7', unit: 'shown ' + p.nShow },
-      { label: 'Kinds of gamete (no crossing over)', value: String(gametesKinds(7)), unit: '= 2⁷', flag: 'accent' },
-      { label: 'Kinds of zygote from two parents', value: '16,384', unit: '' },
-      { label: 'Chiasmata this round', value: String(S.mf.rec.reduce((s, r) => s + r.xo.length, 0)), unit: 'in the pollen cell' },
-      { label: 'Pollen nucleus from its grandfather', value: Math.round(share * 100), unit: '%' },
-      { label: 'Zygote', value: '7 + 7', unit: 'chromosomes, one set from each parent' },
-      { label: 'Zygote seed', value: (shows(S.zyg, 'R') ? 'round' : 'wrinkled') + ', ' + (shows(S.zyg, 'I') ? 'yellow' : 'green'), unit: genoStr(S.zyg, 'R') + ' ' + genoStr(S.zyg, 'I') }]; }
-    if (p.setup === 'resemble') { const s = S.sib; return [
-      { label: 'Children', value: String(S.kids.length), unit: '' },
-      { label: 'Different-looking', value: String(s.distinct), unit: 'of ' + S.kids.length, flag: 'accent' },
-      { label: 'Identical to a parent', value: String(s.matchParent), unit: '' },
-      { label: 'Traits shared with the mother', value: f1(s.likeMum), unit: 'of 7' },
-      { label: 'Traits shared with the father', value: f1(s.likeDad), unit: 'of 7' },
-      { label: 'Sibling pairs alike', value: Math.round(s.alike * 100), unit: '% observed' },
-      { label: 'Expected', value: (s.theoryK[7] * 100).toFixed(1), unit: '%', flag: 'accent' }]; }
-    if (p.setup === 'asexual') { const b = S.bed; return [
-      { label: 'Plants', value: String(b.plants.length), unit: '= (1 + ' + p.runners + ')^' + p.gens, flag: 'accent' },
-      { label: 'Clones of the mother', value: String(b.plants.length - 1), unit: '' },
-      { label: 'Genes shared with her', value: '100', unit: '%' },
-      { label: 'New mutations a generation', value: f1(b.lam), unit: 'letters of 480 million' },
-      { label: 'Identical letters', value: b.lam > 0 ? (100 - b.lam / 4.8e6).toFixed(7) : '100', unit: '%' },
-      { label: 'Seedlings: genes shared', value: '50', unit: '% (half from each parent)' },
-      { label: 'Seedlings with yellow fruit', value: String(b.seedlings.filter(q => q.fruit === 0).length), unit: 'of 6' }]; }
-    if (p.setup === 'compare') { const row = S.pop[Math.floor(S.gen)], a = row.lakes, k = a[0]; return [
-      { label: 'Generation', value: String(row.g), unit: 'of ' + POPG },
-      { label: p.arr === 'apart' ? 'Sexual lake' : 'Snails', value: String(k.N), unit: '' },
-      { label: p.arr === 'apart' ? 'Clonal lake' : 'Clonal share', value: p.arr === 'apart' ? String(a[1].N) : Math.round((k.N ? k.nAs / k.N : 0) * 100), unit: p.arr === 'apart' ? '' : '%', flag: 'accent' },
-      { label: 'Males', value: String(k.males), unit: '' },
-      { label: 'Infected, sexual', value: Math.round(k.infSex * 100), unit: '%' },
-      { label: 'Infected, clonal', value: Math.round(a[a.length - 1].infAs * 100), unit: '%' },
-      { label: 'Genotypes, sexual', value: String(k.typesSex), unit: '' },
-      { label: 'Clones alive', value: String(a[a.length - 1].clones), unit: 'of 8' }]; }
-    if (p.setup === 'genes') { const G = GENES[p.gene], n2 = p.al1 + p.al2; return [
-      { label: 'Gene', value: G.up + ' / ' + G.lo, unit: G.trait },
-      { label: 'Genotype', value: n2 === 2 ? G.up + G.up : n2 === 1 ? G.up + G.lo : G.lo + G.lo, unit: '', flag: 'accent' },
-      { label: 'Trait', value: n2 ? G.dom : G.rec, unit: '' },
-      { label: 'Working copies', value: String(n2), unit: 'of 2' },
-      { label: 'Chromosome pair', value: String(G.chr + 1), unit: 'of 7' },
-      { label: 'Pea genome', value: '~4.45', unit: 'billion letters' }]; }
-    if (p.setup === 'diagrams') { if (p.dview === 'pedigree') { const inf = S.ped.infer; return [
-      { label: 'Dogs', value: '12', unit: '' },
-      { label: 'Chocolate', value: String(S.ped.dogs.filter(q => q.choc).length), unit: 'must be bb' },
-      { label: 'Genotypes certain', value: String(inf.poss.filter(q => q.length === 1).length), unit: 'of 12', flag: 'accent' },
-      { label: 'Proved carriers', value: String(inf.poss.filter(q => q.length === 1 && q[0] === 1).length), unit: 'Bb' },
-      { label: 'Ways the family could be', value: String(inf.count), unit: '' }]; } const D = S.dg; return [
-      { label: 'Trait', value: D.G.trait, unit: D.G.dom + ' / ' + D.G.rec },
-      { label: 'Cross', value: D.gt(D.rows[0].a) + ' × ' + D.gt(D.rows[0].b), unit: '' },
-      { label: (D.k2 ? 'F1 ' : '') + D.G.dom, value: Math.round((D.k1[2] + D.k1[1]) * 100), unit: '%', flag: 'accent' },
-      { label: (D.k2 ? 'F1 ' : '') + D.G.rec, value: Math.round(D.k1[0] * 100), unit: '%' }].concat(D.k2 ? [{ label: 'F2 ' + D.G.dom + ' : ' + D.G.rec, value: '3 : 1', unit: '' }, { label: 'Mendel’s F2', value: f2(D.G.mendel[0] / D.G.mendel[1]), unit: ': 1' }] : []); }
-    const shown = Math.min(p.nOff, Math.floor(p.nOff * clamp(S.t / 5, 0, 1)) + 1), cls = classCounts(S.off, p, shown), cs = chiSquare(cls, S.exp);
-    return [
-      { label: 'Offspring counted', value: String(shown), unit: 'of ' + p.nOff },
-      ...cls.map((c, k) => ({ label: p.pmode === 'di' ? ['Round yellow', 'Round green', 'Wrinkled yellow', 'Wrinkled green'][k] : (k ? GENES[p.pgene].rec : GENES[p.pgene].dom), value: String(c), unit: 'expected ' + f1(S.exp[k] * shown) })),
-      { label: 'Chi-square', value: f2(cs.chi), unit: cs.df + ' df' },
-      { label: 'p', value: cs.p < 0.001 ? '< 0.001' : f2(cs.p), unit: cs.p < 0.05 ? 'unlikely by chance' : 'fits the expected ratio', flag: cs.p < 0.05 ? 'warn' : 'ok' }];
+    const p = S.p, held = asking(S), q = (label, value, unit, hint, flag) => held ? { label, value: '?', unit: '', hint: '' } : { label, value, unit, hint, flag };
+    if (p.setup === 'genes') { const Q = M.genes(beadsOf(p, S.now)); return [{ label: 'Day', value: f0(S.now), unit: '' }, { label: 'The two genes', value: [p.b1, p.b2].map(b => b === 'T' ? 'tall' : 'short').join(' and '), unit: '' }, q('Stretch signal made', f0(Q.signal[0]) + ' + ' + f0(Q.signal[1]), '', Q.enough ? 'more than the ' + f0(Q.need) + ' it needs' : 'less than the ' + f0(Q.need) + ' it needs'), q('Height', f2(Q.height), 'm', '', 'accent')]; }
+    if (p.setup === 'sexual') { const c = Math.round(S.cnt), Kd = M.kinds(sexP(p)), W = c > 0 ? grainsOf(p, c) : null, lt = late(S) && S.open < .9; return [{ label: 'Pairs of rods', value: f0(p.n), unit: '' }, { label: 'Grains made', value: num(Math.max(c, S.deals.length)), unit: '' }, q('Different kinds so far', c > 0 && !lt ? num(p.swap ? c : W.different) : '—', '', '', 'accent'), q('Kinds that can be', lt ? '—' : p.swap ? 'far more than ' + num(Kd.grains) : num(Kd.grains), '', lt ? 'after your test' : '2 for each pair', 'accent'), q('Kinds of seed, with an egg of another plant', lt ? '—' : num(Kd.seeds), '', lt ? '' : f0(Kd.grains) + ' × ' + f0(Kd.grains))]; }
+    if (p.setup === 'resemble') { const up = Math.round(S.lifted), P = S.L.pups, m = up > 1 ? M.match(P[0], P[1]) : null; return [{ label: 'Pups lifted', value: up + ' of ' + p.litterN, unit: '' }].concat(['black', 'chocolate', 'yellow'].map(c => q(c[0].toUpperCase() + c.slice(1), String(P.slice(0, up).filter(x => x.colour === c).length), ''))).concat([q('Pups 1 and 2 share', m ? f0(m.mother + m.father) : '—', m ? 'of 16 pieces' : '', 'they each have 8 from the mother, 8 from the father', 'accent')]); }
+    if (p.setup === 'asexual') { const N = M.trunksAt(S.tm), c = M.compareTrunks({ kind: p.wood, slips: p.slips, a: 0, b: 5 }); return [q('Trunks', p.wood === 'one' ? 'about ' + num(N.trunks) : '90 near ones', '', p.wood === 'one' ? 'an estimate, not a count' : ''), q('Seeds it took', S.lf > .5 ? (p.wood === 'one' ? '1' : 'one for each') : '—', '', S.lf > .5 ? '' : 'lift the ground', 'accent'), q('Ground it covers', p.wood === 'one' ? f1(N.hectares) : '—', p.wood === 'one' ? 'hectares' : ''), q('Bars that match, trunks A and B', String(c.same), 'of 48', '', 'accent')]; }
+    if (p.setup === 'compare') { const F = S.F, D = M.onDay(F, S.fd), live = h => D.state.reduce((a, s, i) => a + (F.plants[i].half === h && s !== 'dead' && s !== 'sick' ? 1 : 0), 0), end = S.fd >= S.dd - .3, H = F.harvest; return [{ label: 'Day', value: f0(S.fd), unit: 'of ' + f0(S.dd) }, q('Healthy copies', String(live('copies')), 'of 120', '', 'accent'), q('Healthy mixed plants', String(live('mixed')), 'of 120', '', 'accent'), q('This harvest', end ? f0(H.copies.thisYear) + ' and ' + f0(H.mixed.thisYear) : '—', end ? 'baskets' : '')].concat(p.years > 0 ? [q('All years together', end ? f0(H.copies.all) + ' and ' + f0(H.mixed.all) : '—', end ? 'baskets' : '', f0(p.years) + ' healthy years before')] : []); }
+    if (p.setup === 'diagrams') { const n = S.tags.filter(Boolean).length, X = M.morePups({ family: p.family, n: p.more }); return [{ label: 'Dogs with their genes hung', value: n + ' of 10', unit: '' }, q('Branches that run', String(S.C.branches.filter(b => b.state === 'true').length), 'of 6', '', 'accent'), q('Branches that cannot be', String(S.C.branches.filter(b => b.state === 'false').length), '')].concat(p.more > 0 && !late(S) ? [q('More pups', p.more + ', ' + X.chocolate + ' brown', '')] : []); }
+    const n = Math.round(S.sown), up = S.grown > .9, ex = S.Q.pots.slice(0, n).filter(x => x.yes === S.Q.want).length, X = M.square(crossP(p)); return [q('The square says', X.yes + ' of 4', X.names[0]), { label: 'Pots sown', value: String(n), unit: 'of 100' }, q('Pots with exactly ' + S.Q.want + ' ' + X.names[0], up ? String(ex) : '—', '', p.perPot + (p.perPot > 1 ? ' seeds' : ' seed') + ' in each', 'accent'), q('Big bed', up ? S.B.yes + ' of ' + (S.B.yes + S.B.no) : '—', up ? X.names[0] : '', up ? f0(S.B.yes / Math.max(1, S.B.yes + S.B.no) * 100) + ' %' : '', 'accent')];
   }
-  const { E } = L;
+  const PLAIN = {
+    genes: 'a gene is an instruction for making something. This one makes the stretch signal, and one working copy makes enough.',
+    sexual: 'kinds of grain = 2 × 2 × 2 …, once for each pair of rods.',
+    resemble: 'each pup = half of its mother’s genes + half of its father’s. Which half is a new deal every time.',
+    asexual: 'one parent, copies: a root sends up a new trunk with the very same genes.',
+    compare: 'copies share every strength and every weakness. A mixture has some plants the disease cannot get into.',
+    diagrams: 'a dog has two genes for this. It gets one from each parent, and gives one to each pup.',
+    punnett: 'the square shows what can happen and how often on average. It does not say what the next seed will be.' };
   function equation(S) {
     const p = S.p;
-    if (p.setup === 'sexual') return 'kinds of gamete = 2' + E.sup('n') + ' = 2' + E.sup('7') + ' = <b>128</b> &nbsp; kinds of zygote = 2' + E.sup('n') + ' × 2' + E.sup('n') + ' = 16,384 &nbsp; (humans: 2' + E.sup('23') + ' = 8,388,608 each)';
-    if (p.setup === 'resemble') { const s = S.sib; return E.v('P') + '(two siblings alike) = ' + E.frac('∏', 'genes') + ' [' + E.v('p') + E.sup('2') + ' + (1 − ' + E.v('p') + ')' + E.sup('2') + '] = <b>' + (s.theoryK[7] * 100).toFixed(1) + ' %</b> &nbsp; (one gene, two hybrid parents: ' + E.frac('3', '4') + E.sup('2') + ' + ' + E.frac('1', '4') + E.sup('2') + ' = ' + E.frac('5', '8') + ')'; }
-    if (p.setup === 'asexual') return 'plants = (1 + ' + E.v('r') + ')' + E.sup('g') + ' = (1 + ' + p.runners + ')' + E.sup(String(p.gens)) + ' = <b>' + S.bed.plants.length + '</b> &nbsp; new mutations = μ × 2' + E.v('G') + ' = ' + MUT[p.mut].toExponential(0) + ' × 4.8×10' + E.sup('8') + ' = ' + f1(S.bed.lam);
-    if (p.setup === 'compare') return 'clone share after ' + E.v('g') + ' generations, nothing else acting: ' + E.frac(E.v('p') + E.sub('0') + '·2' + E.sup('g'), E.v('p') + E.sub('0') + '·2' + E.sup('g') + ' + 1 − ' + E.v('p') + E.sub('0')) + ' &nbsp; risk of infection = 1 − e' + E.sup('−30 v f');
-    if (p.setup === 'genes') { const G = GENES[p.gene]; return 'DNA → (copied into a message) → protein → trait: &nbsp; ' + G.up + ' → ' + GENEFACT[p.gene].protein.split(',')[0] + ' → <b>' + G.dom + '</b>'; }
-    if (p.setup === 'diagrams') return p.dview === 'pedigree' ? 'chocolate ⇒ bb &nbsp; black with a chocolate parent or pup ⇒ Bb &nbsp; otherwise BB or Bb' : E.v('Aa') + ' × ' + E.v('Aa') + ' → ' + E.frac('1', '4') + ' AA + ' + E.frac('1', '2') + ' Aa + ' + E.frac('1', '4') + ' aa → <b>3 : 1</b>';
-    const shown = Math.min(p.nOff, Math.floor(p.nOff * clamp(S.t / 5, 0, 1)) + 1), cs = chiSquare(classCounts(S.off, p, shown), S.exp);
-    return 'χ' + E.sup('2') + ' = Σ ' + E.frac('(observed − expected)' + E.sup('2'), 'expected') + ' = ' + f2(cs.chi) + ' &nbsp; (' + cs.df + ' df, p = ' + (cs.p < 0.001 ? '< 0.001' : f2(cs.p)) + ')';
+    if (p.setup === 'genes') { const Q = M.genes(beadsOf(p, S.now)); return 'signal = ' + f0(Q.signal[0]) + ' + ' + f0(Q.signal[1]) + ' = ' + f0(Q.total) + '; needed: ' + f0(Q.need); }
+    if (p.setup === 'sexual') return late(S) && S.open < .9 ? 'kinds = 2 × 2 × …, once for each pair' : p.alike ? 'both rods alike: 1 kind only' : '2<sup>' + p.n + '</sup> = ' + num(Math.pow(2, p.n)) + ' kinds of grain; with the egg ' + num(Math.pow(2, p.n)) + ' × ' + num(Math.pow(2, p.n)) + ' = ' + num(Math.pow(4, p.n));
+    if (p.setup === 'resemble') return 'pup = ½ mother + ½ father';
+    if (p.setup === 'asexual') return 'copy of a strand = the same letters in the same order';
+    if (p.setup === 'compare') return 'plants the disease can open ≈ 120 ÷ kinds of lock = 120 ÷ ' + f0(p.kindsN) + ' = ' + f0(120 / Math.max(1, p.kindsN));
+    if (p.setup === 'diagrams') return 'brown + brown → brown; black + brown → black; black + black → black';
+    const X = M.square(crossP(p)); return 'chance = ' + X.yes + ' ÷ 4 = ' + f0(X.share * 100) + ' %' + (p.perPot === 4 && X.yes === 3 && !late(S) ? '; exactly 3 of 4: 4 × ¾ × ¾ × ¾ × ¼ ≈ 42 %' : '');
   }
   const EQ_NOTE = S => ({
-    sexual: '<b>Meiosis makes cells with one of each chromosome pair; which one is chance.</b> With 7 pairs a pea plant can make 128 kinds of gamete without any crossing over; crossing over makes every gamete practically unique. Fertilisation joins two such cells.',
-    resemble: '<b>Children resemble their parents because every allele they have came from them.</b> They differ from their parents and from each other because each child got a different random half from each parent.',
-    asexual: '<b>A runner is part of the mother.</b> Its cells come from hers by mitosis, which copies every chromosome exactly; the only differences are the rare new mutations — a few letters in hundreds of millions.',
-    compare: '<b>Clones pay no cost of males, so where nothing changes they win fast.</b> Where parasites keep adapting to the commonest genotypes, or the climate keeps moving, sex keeps making new combinations and can win in spite of the cost.',
-    genes: '<b>A gene is a stretch of DNA that holds the instructions for one protein.</b> Different forms of a gene (alleles) differ by a few letters; one working copy often makes enough protein, which is why one allele can be dominant.',
-    diagrams: '<b>An inheritance diagram follows alleles, not traits.</b> Each parent passes one of its two copies; an individual that shows the recessive trait must have two recessive copies; a dominant-looking one may hide a recessive allele.',
-    punnett: '<b>A Punnett square lists the gametes of each parent and every way they can meet.</b> Each box is equally likely, so the boxes give the expected ratios; real counts scatter round them, less and less as the numbers grow.'
-  })[S.p.setup];
+    genes: 'The letters are from two published records of this gene, one from a tall and one from a short pea. In all 1,125 letters only number 685 differs. Mendel measured tall plants of about 2 m and short ones of about 0.4 m. The amounts of signal are estimates.',
+    sexual: 'A real cell makes four grains at a time. Before the pairs part they also swap pieces, which makes the number of kinds far larger than 128: switch it on. The scientists’ name for this deal is meiosis.',
+    resemble: 'Coat colour here follows two real genes of Labradors: one for black or brown, one that can hide both and leaves the dog yellow. The ribbons show 8 pieces from each parent; a real dog has 39 pairs of strands.',
+    asexual: 'Pando has been tested: its trunks are one plant. The 47,000 trunks are an estimate from 1976. Its age is not known. When cells copy their strands a few letters slip, so far-apart trunks are very nearly, not perfectly, alike.',
+    compare: 'In Ireland in 1845 most fields held copies of one kind of potato. One disease took them, and about a million people died in the famine that followed. How much a mixture helps in real fields varies a lot; the speeds here are estimates.',
+    diagrams: 'This uses one gene, black or brown. Real Labradors have a second gene that can make them yellow.',
+    punnett: 'Mendel sowed for years: 787 tall and 277 short, 74 % tall. Seeds in the lab are drawn by chance, one by one.' })[S.p.setup];
 
   /* ============================================================
-     10. REGISTRATION
+     PREDICT FIRST
      ============================================================ */
-  const R_ = true;
-  const gOpt = k => ({ value: k, label: k + ': ' + GENES[k].trait });
-  const nOpt = [{ value: 2, label: 'both dominant' }, { value: 1, label: 'one of each' }, { value: 0, label: 'both recessive' }];
+  const gn = b => b === 'T' ? 'tall' : 'short', near3 = (v, a) => v >= 90 ? 'all' : v >= 58 ? 'q75' : v >= 33 ? 'q40' : v >= 4 ? 'q20' : 'none';
+  const PREDICT = {
+    genes: {
+      ask: S => { const p = S.p; return 'This pea seed has a ' + gn(p.b1) + ' gene from one parent and a ' + gn(p.b2) + ' gene from the other. How tall will the plant become?'; },
+      options: [{ v: 'tall', label: 'Tall, about 2 m' }, { v: 'mid', label: 'Half-way, about 1 m' }, { v: 'short', label: 'Short, about 40 cm' }, { v: 'any', label: 'Sometimes tall, sometimes short' }], about: S => [S.p.b1, S.p.b2].join(), answer: S => M.genes(beadsOf(S.p, 70)).look === 'tall' ? 'tall' : 'short',
+      now: 'Pull the days along the rail to 70 and watch the violet drops.', done: S => S.now >= 68 && !S.drag,
+      why: S => { const p = S.p, h = f2(M.genes(beadsOf(p, 70)).height); return p.b1 !== p.b2 ? 'It grew ' + h + ' m. One working copy already makes enough stretch signal, so the plant is as tall as with two. We say tall is <b>dominant</b>: it shows even with one copy.' : p.b1 === 'T' ? 'It grew ' + h + ' m. Both copies make the signal.' : 'It grew only ' + h + ' m. Neither copy makes enough signal. Short is <b>recessive</b>: it shows only with two copies.'; } },
+    sexual: {
+      ask: S => { const p = S.p; return 'A pea cell has ' + p.n + (p.n > 1 ? ' pairs' : ' pair') + ' of rods.' + (p.alike ? ' In every pair both rods are exactly alike.' : '') + ' A pollen grain gets one rod from each pair. How many different grains can this one plant make?'; },
+      options: S => { const n = S.p.n, a = M.kinds(Object.assign(sexP(S.p), { swap: false })).grains, o = Array.from(new Set([1, n, 2 * n, Math.pow(2, n), a])).sort((x, y) => x - y); return o.map(v => ({ v: String(v), label: num(v) })); }, about: S => [S.p.n, S.p.alike].join(), answer: S => String(M.kinds(Object.assign(sexP(S.p), { swap: false })).grains),
+      now: S => S.deals.length < 3 ? 'Flip some pairs and pull the cell apart. Do it three times.' : 'Now pull the lower ring to let the plant deal a thousand grains.', done: S => S.deals.length >= 3 && S.cnt >= 290 && S.open >= 1,
+      why: S => { const p = S.p; return p.alike ? 'If both rods of a pair are alike, it does not matter which one is dealt. Every grain is the same.' : 'Two choices for each pair: ' + Array(p.n).fill(2).join(' × ') + ' = ' + num(Math.pow(2, p.n)) + '. Joined with an egg of another plant that makes ' + num(Math.pow(4, p.n)) + ' kinds of seed.'; } },
+    resemble: {
+      ask: S => 'The mother is a black Labrador, the father ' + (S.p.father === 'yellow' ? 'a yellow one' : S.p.father === 'none' ? 'a black one too, tested to carry no hidden colour' : 'a black one too') + '. What colours can their pups have?',
+      options: [{ v: 'b', label: 'Only black' }, { v: 'by', label: 'Black and yellow' }, { v: 'bcy', label: 'Black, brown and yellow' }, { v: 'mix', label: 'All one colour in between' }], about: S => [S.p.father, S.p.litterN, S.p.litter].join(), answer: S => ({ 1: 'b', 2: 'by', 3: 'bcy' })[M.canBe('hidden', S.p.father).colours.length],
+      now: 'Lift the blankets, one pup after another.', done: S => S.lifted >= S.p.litterN - .02 && !S.drag,
+      why: S => { const c = M.canBe('hidden', S.p.father), n = Array.from(new Set(S.L.pups.map(q => q.colour))); return (n.length < c.colours.length ? 'This litter does not show every colour, but it could have. ' : '') + ({ hidden: 'Both parents carried hidden genes for brown and for yellow. A pup that gets the hidden one from both sides shows it.', none: 'The mother carries hidden genes, but this father has only genes that show black, and every pup gets one of his.', yellow: 'The mother carried a hidden gene for yellow, and the father gives every pup one more. No pup is a mix of the two shades.' })[S.p.father]; } },
+    asexual: {
+      ask: S => S.p.wood === 'one' ? 'This aspen forest in Utah has about 47,000 trunks. From how many seeds did it grow?' : 'This small wood was sown by people. You lay the gene strips of two of its trunks side by side. How well will they match?',
+      options: S => S.p.wood === 'one' ? [{ v: 'many', label: 'About 47,000' }, { v: 'k', label: 'About 1,000' }, { v: 'ten', label: 'About 10' }, { v: 'one', label: 'One' }] : [{ v: 'all', label: 'Every bar matches' }, { v: 'some', label: 'Some match, many do not' }, { v: 'zero', label: 'No bar matches' }], about: S => [S.p.wood].join(), answer: S => S.p.wood === 'one' ? 'one' : 'some',
+      now: 'Lift the ground off the forest by its gold ring.', done: S => S.lf > .85 && !S.drag,
+      why: S => S.p.wood === 'one' ? 'One seed made one tree, and its roots sent up all the others. It is a single plant. Each root cell copies its whole strand before it splits, so every trunk has the same genes.' : 'Each tree grew from its own seed, and each seed was a new mixture of two parents.' },
+    compare: {
+      ask: S => { const p = S.p; return p.drop === 'none' ? 'A healthy year, with no disease at all. Left are copies of the best plant, right plants from mixed seed. Which half gives the bigger harvest?' : (p.drop === 'both' ? 'One sick leaf falls into each half.' : 'A sick leaf falls only into the ' + (p.drop === 'copies' ? 'copies.' : 'mixed half.')) + ' The disease can get into the plant that was copied. The mixed half has ' + (p.kindsN > 1 ? f0(p.kindsN) + ' kinds of plants' : 'only one kind too, the same one') + (p.spacing > 1.4 ? ', and all plants stand far apart' : '') + '. Which half has more living plants at harvest?'; },
+      options: S => S.p.drop === 'none' ? [{ v: 'copies', label: 'The copies' }, { v: 'mixed', label: 'The mixed half' }, { v: 'same', label: 'Both the same' }] : [{ v: 'copies', label: 'The copies' }, { v: 'mixed', label: 'The mixed half' }, { v: 'same', label: 'About the same' }, { v: 'none', label: 'Nothing lives in either' }], about: S => Object.values(fieldP(S.p)).join(),
+      answer: S => S.p.drop === 'none' ? (S.F.harvest.copies.thisYear > S.F.harvest.mixed.thisYear * 1.03 ? 'copies' : S.F.harvest.mixed.thisYear > S.F.harvest.copies.thisYear * 1.03 ? 'mixed' : 'same') : S.ans.key, now: S => S.p.drop === 'none' ? 'Let the summer go by, to the harvest.' : 'Drop the sick leaf on the field, then let the days go by.', done: S => S.fd >= S.dd - .3 && (S.leaf >= 1 || S.p.drop === 'none') && !S.drag,
+      why: S => { const p = S.p, k = PREDICT.compare.answer(S); return p.drop === 'none' ? 'The best plant was copied, so every copy is as good. Among mixed plants some are weaker. In healthy years copying pays.' : k === 'mixed' ? 'If the disease can get into one copy, it can get into all of them. Among mixed plants many have a lock it cannot open, and they also stand between the sick ones.' : k === 'none' ? 'With one kind only, the mixed half is a field of copies as well.' : k === 'same' ? (p.spacing > 1.4 ? 'With so much space between the plants the disease can hardly jump from one to the next.' : 'Both halves came through about equally.') : 'This time the disease had no way into the copies.'; } },
+    diagrams: {
+      ask: S => { const T = M.FAMILIES[S.p.family].true, b = [6, 7, 8, 9].filter(i => T[i] === 'bb' && (M.FAMILIES[S.p.family].hide || []).indexOf(i) < 0).length; return 'Mother and father are both black. ' + (b ? (b === 1 ? 'One of their pups is' : b + ' of their pups are') + ' brown.' : 'All four pups are black, but the father’s mother was brown.') + ' Which of the two parents carried a hidden gene for brown?'; },
+      options: [{ v: 'm', label: 'Only the mother' }, { v: 'f', label: 'Only the father' }, { v: 'b', label: 'Both of them' }, { v: 'n', label: 'Neither: it is new' }], about: S => S.p.family, answer: S => { const c = M.carriers(S.p.family); return c.father && c.mother ? 'b' : c.father ? 'f' : c.mother ? 'm' : 'n'; },
+      now: S => 'Tap under the parents and the pups to hang their genes' + ((M.FAMILIES[S.p.family].given || []).length ? ' (the mother was tested: hers are hung).' : '.') + ' A line turns green when it can be true.', done: S => familyDone(S),
+      why: S => { const c = M.carriers(S.p.family); return c.father && c.mother ? 'Brown shows only with two brown genes, and a pup gets one from each parent. So each black parent had one to give.' : c.father ? 'His mother was brown and had only brown genes to give, so he has one. The mother was tested and has none, so no pup of these two can be brown.' : 'Only the mother had one to give.'; } },
+    punnett: {
+      ask: S => { const p = S.p, X = M.square(crossP(p)); return 'The square says that ' + (X.yes === 4 ? 'all seeds' : X.yes + ' of 4 seeds') + ' will be ' + X.names[0] + '. You sow 100 pots with ' + p.perPot + (p.perPot > 1 ? ' seeds' : ' seed') + ' each. In how many pots will <b>exactly 3</b> be ' + X.names[0] + '?'; },
+      options: [{ v: 'all', label: 'In all 100' }, { v: 'q75', label: 'In about 75' }, { v: 'q40', label: 'In about 40' }, { v: 'q20', label: 'In about 20' }, { v: 'none', label: 'In none' }], about: S => [S.p.m1, S.p.m2, S.p.f1, S.p.f2, S.p.perPot, S.p.trait].join(), answer: S => near3(M.answerPots(potP(S.p)).expected),
+      now: 'Pull the lower ring to sow the pots, and let them grow.', done: S => S.sown >= 99.5 && S.grown >= 1 && !S.drag,
+      why: S => { const p = S.p, X = M.square(crossP(p)), ex = S.Q.pots.filter(q => q.yes === 3).length, e = M.answerPots(potP(p)).expected; return p.perPot < 3 ? 'A pot with ' + p.perPot + (p.perPot > 1 ? ' seeds' : ' seed') + ' cannot have 3.' : 'In this sowing ' + ex + ', on average ' + f0(e) + '. ' + (X.yes === 4 || X.yes === 0 ? 'Here chance has nothing to decide: every seed comes up the same.' : 'Each seed is its own toss and knows nothing of the others, so small pots jump about. Many seeds together come close to the square: the big bed has ' + f0(S.B.yes / Math.max(1, S.B.yes + S.B.no) * 100) + ' %.'); } }
+  };
+
+  /* ============================================================
+     REGISTRATION
+     ============================================================ */
+  const pct = v => f0(v * 100) + ' %', gene = [{ value: 'T', label: 'tall' }, { value: 't', label: 'short' }];
   L.register({
     id: 'g6e-heredity',
     grade: 6, unit: '6E', topics: ['E5', 'E6'],
     subject: 'biology',
     name: 'The Heredity Lab',
     chapter: 'Regional Climate, Organisms and Heredity',
-    exams: ['NGSS MS-LS3-2', 'NGSS MS-LS3-1', 'CAST'],
-    weight: 'Heredity',
-    is3D: false,
-    autoplay: true,
-    bloom: 0.05,
-    stageHint: 'Every chromosome, seed, sibling and count here is computed: meiosis chromatid by chromatid, fertilisation, mitosis, crosses',
-    lede: 'Mendel’s own organism, the <b>garden pea</b>, with its seven chromosome pairs and his seven genes on them. Watch <b>meiosis</b> chromatid by chromatid — crossing over, random orientation, four gametes, one surviving egg — and <b>fertilisation</b>. Raise a pod of <b>siblings</b> and see why they resemble their parents but not each other; grow <b>strawberry runners</b> that are clones; race <b>sexual and clonal snails</b> in a lake with parasites; zoom from a plant to the <b>DNA</b> of a gene; draw <b>inheritance diagrams</b> and a family tree; and fill <b>Punnett squares</b> with real counts.',
+    exams: ['NGSS MS-LS3-2', 'NGSS MS-LS3-1', 'NGSS MS-LS1-B', 'CAST'],
+    weight: 'Unit anchor',
+    is3D: true, bloom: false, autoplay: true,
+    stageHint: S => ({ genes: 'Gold rings: swap a gene, pull the days', sexual: (S.deals || []).length < 3 ? 'Gold rings: flip a pair, pull the cell apart' : 'Gold ring: let the plant deal', resemble: 'Gold ring: lift the blankets', asexual: 'Gold rings: lift the ground, pull time back', compare: S.leaf < 1 && S.p.drop !== 'none' ? 'Gold ring: drop the leaf' : 'Gold ring: the days', diagrams: 'Tap under a dog to change its genes', punnett: 'Gold rings: sow the pots, tap a tile' })[S.p.setup] + ' · drag to turn',
+    predict: A3() ? A3().calm(PREDICT) : PREDICT,
+    plain: S => PLAIN[S.p.setup],
+    lede: 'Where in a seed does it say <b>tall</b>? Change one letter and find out. Deal the seven pairs of a pea cell and fill a wall of <b>128 pollen grains</b>. Lift eight pups from under their blankets. Raise the ground off a forest of <b>47,000 trunks</b>. Drop one sick leaf on a field. Find who carried a hidden gene, and sow a hundred pots to see what a <b>Punnett square</b> can promise.',
 
     params: preset({}),
     presets: [
-      { name: 'Meiosis: three chromosome pairs', params: preset({}) },
-      { name: 'All seven pea chromosome pairs', params: preset({ nShow: 7 }) },
-      { name: 'Meiosis without crossing over', params: preset({ cross: false }) },
-      { name: 'One pair, slowly', params: preset({ nShow: 1, ppace: 0.5 }) },
-      { name: 'Siblings of two hybrids', params: preset({ setup: 'resemble' }) },
-      { name: 'Two pure varieties: identical children', params: preset({ setup: 'resemble', parents: 'varieties' }) },
-      { name: 'A big family', params: preset({ setup: 'resemble', nKids: 16, seed: 2 }) },
-      { name: 'Garden plants of different make-up', params: preset({ setup: 'resemble', parents: 'mixed' }) },
-      { name: 'Runners: two seasons', params: preset({ setup: 'asexual' }) },
-      { name: 'Runners: three seasons, three runners', params: preset({ setup: 'asexual', runners: 3, gens: 3 }) },
-      { name: 'Clones with a high mutation rate', params: preset({ setup: 'asexual', mut: 'high', gens: 3 }) },
-      { name: 'A stable lake: clones take over', params: preset({ setup: 'compare', env: 'stable' }) },
-      { name: 'Parasites: the Red Queen', params: preset({ setup: 'compare', env: 'parasites' }) },
-      { name: 'A warming lake', params: preset({ setup: 'compare', env: 'warming', warm: 0.12, gpace: 40 }) },
-      { name: 'Two lakes warming: clones fall behind', params: preset({ setup: 'compare', env: 'warming', arr: 'apart', warm: 0.12, gpace: 40 }) },
-      { name: 'Two lakes: the cost of males', params: preset({ setup: 'compare', arr: 'apart', env: 'stable' }) },
-      { name: 'The dwarf gene, le', params: preset({ setup: 'genes', gene: 'Le', al1: 0, al2: 0 }) },
-      { name: 'Wrinkled seeds: an 800-letter insertion', params: preset({ setup: 'genes', gene: 'R', al1: 1, al2: 0 }) },
-      { name: 'White flowers: one letter', params: preset({ setup: 'genes', gene: 'A', al1: 0, al2: 0 }) },
-      { name: 'P, F1, F2: flower colour', params: preset({ setup: 'diagrams' }) },
-      { name: 'A test cross: tall', params: preset({ setup: 'diagrams', dgene: 'Le', dcross: 'test' }) },
-      { name: 'A Labrador family tree', params: preset({ setup: 'diagrams', dview: 'pedigree' }) },
-      { name: 'A carrier and a chocolate dog', params: preset({ setup: 'diagrams', dview: 'pedigree', family: 'carrierChoc', seed: 3 }) },
-      { name: 'Mendel’s 929 plants', params: preset({ setup: 'punnett' }) },
-      { name: 'A dihybrid square: 556 seeds', params: preset({ setup: 'punnett', pmode: 'di', nOff: 556 }) },
-      { name: 'Only eight offspring', params: preset({ setup: 'punnett', nOff: 8, seed: 4 }) },
-      { name: 'A test cross: Aa × aa', params: preset({ setup: 'punnett', pm: 0, nOff: 400 }) }
+      { name: 'Tall and short together', params: preset({}) },
+      { name: 'Two short genes', params: preset({ b1: 't', b2: 't' }) },
+      { name: 'Two tall genes', params: preset({ b1: 'T', b2: 'T' }) },
+      { name: 'All seven pairs', params: preset({ setup: 'sexual' }) },
+      { name: 'One pair only', params: preset({ setup: 'sexual', n: 1 }) },
+      { name: 'Both rods alike', params: preset({ setup: 'sexual', alike: true }) },
+      { name: 'Two blacks with hidden genes', params: preset({ setup: 'resemble' }) },
+      { name: 'A father with nothing hidden', params: preset({ setup: 'resemble', father: 'none' }) },
+      { name: 'Black mother, yellow father', params: preset({ setup: 'resemble', father: 'yellow' }) },
+      { name: 'One plant, 47,000 trunks', params: preset({ setup: 'asexual' }) },
+      { name: 'A wood grown from seeds', params: preset({ setup: 'asexual', wood: 'seeds' }) },
+      { name: 'One sick leaf in each half', params: preset({ setup: 'compare' }) },
+      { name: 'A healthy year', params: preset({ setup: 'compare', drop: 'none', strength: 0 }) },
+      { name: 'Only two kinds in the mixture', params: preset({ setup: 'compare', kindsN: 2 }) },
+      { name: 'Plants set far apart', params: preset({ setup: 'compare', spacing: 2 }) },
+      { name: 'The chocolate surprise', params: preset({ setup: 'diagrams' }) },
+      { name: 'A brown grandmother', params: preset({ setup: 'diagrams', family: 2 }) },
+      { name: 'One carries, one does not', params: preset({ setup: 'diagrams', family: 3 }) },
+      { name: '100 pots of 4', params: preset({ setup: 'punnett' }) },
+      { name: 'One bed of 1,000', params: preset({ setup: 'punnett', bed: 1000 }) },
+      { name: 'One tall-short, one short', params: preset({ setup: 'punnett', f1: 't' }) },
+      { name: 'Two tall genes against two short', params: preset({ setup: 'punnett', m2: 'T', f1: 't' }) }
     ],
 
-    controls: [
-      { group: 'Set-up', items: [
-        { key: 'setup', type: 'select', label: 'Investigation', restructure: true, rebuild: true, options: SETUPS } ] },
-      { group: 'Meiosis', when: is('sexual'), items: [
-        { key: 'nShow', label: 'Chromosome pairs shown', min: 1, max: 7, step: 1, unit: 'of 7', restructure: R_ },
-        { key: 'cross', type: 'toggle', label: 'Crossing over', restructure: R_ },
-        { key: 'ppace', label: 'Speed', min: 0.25, max: 3, step: 0.25, unit: '×', restructure: false } ] },
-      { group: 'The family', when: is('resemble'), items: [
-        { key: 'parents', type: 'select', label: 'Parents', restructure: R_, options: [{ value: 'hybrids', label: 'two hybrids' }, { value: 'varieties', label: 'two pure varieties' }, { value: 'mixed', label: 'two garden plants' }, { value: 'same', label: 'one pure variety, selfed' }] },
-        { key: 'nKids', label: 'Children', min: 2, max: 16, step: 1, unit: '', restructure: R_ } ] },
-      { group: 'The strawberry bed', when: is('asexual'), items: [
-        { key: 'runners', label: 'Runners per plant', min: 1, max: 3, step: 1, unit: 'a season', restructure: R_ },
-        { key: 'gens', label: 'Seasons', min: 0, max: 3, step: 1, unit: '', restructure: R_ },
-        { key: 'mut', type: 'select', label: 'Mutation rate', restructure: R_, options: [{ value: 'none', label: 'none' }, { value: 'real', label: 'real (7 × 10⁻⁹ a letter)' }, { value: 'high', label: 'forty times higher' }] },
-        { key: 'sow', type: 'toggle', label: 'Also sow her seed', restructure: R_ } ] },
-      { group: 'The lake', when: is('compare'), items: [
-        { key: 'env', type: 'select', label: 'The lake', restructure: R_, options: [{ value: 'stable', label: 'stable' }, { value: 'parasites', label: 'parasites' }, { value: 'warming', label: 'warming' }] },
-        { key: 'arr', type: 'select', label: 'Snails', restructure: R_, options: [{ value: 'together', label: 'together, competing' }, { value: 'apart', label: 'in two lakes' }] },
-        { key: 'p0', label: 'Clones at the start', min: 0.02, max: 0.5, step: 0.01, unit: '', restructure: R_, fmt: v => Math.round(v * 100) + ' %', when: S => S.p.arr === 'together' },
-        { key: 'K', label: 'Lake holds', min: 100, max: 800, step: 50, unit: 'snails', restructure: R_ },
-        { key: 'vir', label: 'Parasite strength', min: 0.1, max: 1.5, step: 0.05, unit: '', restructure: R_, when: S => S.p.env === 'parasites' },
-        { key: 'warm', label: 'Warming', min: 0.01, max: 0.15, step: 0.01, unit: 'a generation', restructure: R_, when: S => S.p.env === 'warming' },
-        { key: 'gpace', type: 'select', label: 'Generations pass', restructure: false, options: [{ value: 2, label: '2 a second' }, { value: 10, label: '10 a second' }, { value: 40, label: '40 a second' }] } ] },
-      { group: 'The gene', when: is('genes'), items: [
-        { key: 'gene', type: 'select', label: 'Gene', restructure: R_, options: ['Le', 'R', 'I', 'A'].map(gOpt) },
-        { key: 'al1', type: 'select', label: 'Copy from the mother', restructure: R_, options: [{ value: 1, label: 'working (dominant)' }, { value: 0, label: 'changed (recessive)' }] },
-        { key: 'al2', type: 'select', label: 'Copy from the father', restructure: R_, options: [{ value: 1, label: 'working (dominant)' }, { value: 0, label: 'changed (recessive)' }] } ] },
-      { group: 'The diagram', when: is('diagrams'), items: [
-        { key: 'dview', type: 'select', label: 'Diagram', restructure: R_, options: [{ value: 'generations', label: 'generations of peas' }, { value: 'pedigree', label: 'a family tree (Labradors)' }] },
-        { key: 'dgene', type: 'select', label: 'Trait', restructure: R_, options: GKEYS.map(gOpt), when: S => S.p.dview === 'generations' },
-        { key: 'dcross', type: 'select', label: 'Cross', restructure: R_, options: [{ value: 'pure', label: 'pure × pure, then F1 × F1' }, { value: 'test', label: 'hybrid × recessive (test cross)' }, { value: 'back', label: 'hybrid × pure dominant' }, { value: 'f1', label: 'hybrid × hybrid' }], when: S => S.p.dview === 'generations' },
-        { key: 'family', type: 'select', label: 'Grandparents', restructure: R_, options: [{ value: 'carriers', label: 'two black carriers (Bb × Bb)' }, { value: 'carrierChoc', label: 'a carrier and a chocolate (Bb × bb)' }, { value: 'blackCarrier', label: 'BB × Bb' }], when: S => S.p.dview === 'pedigree' },
-        { key: 'reveal', type: 'toggle', label: 'Reveal the true genotypes', restructure: R_, when: S => S.p.dview === 'pedigree' } ] },
-      { group: 'The cross', when: is('punnett'), items: [
-        { key: 'pmode', type: 'select', label: 'Genes', restructure: R_, options: [{ value: 'mono', label: 'one gene' }, { value: 'di', label: 'two genes: seed shape and colour' }] },
-        { key: 'pgene', type: 'select', label: 'Gene', restructure: R_, options: GKEYS.map(gOpt), when: S => S.p.pmode === 'mono' },
-        { key: 'pf', type: 'select', label: 'Pollen parent', restructure: R_, options: nOpt },
-        { key: 'pm', type: 'select', label: 'Seed parent', restructure: R_, options: nOpt },
-        { key: 'pf2', type: 'select', label: 'Pollen parent, seed colour', restructure: R_, options: nOpt, when: S => S.p.pmode === 'di' },
-        { key: 'pm2', type: 'select', label: 'Seed parent, seed colour', restructure: R_, options: nOpt, when: S => S.p.pmode === 'di' },
-        { key: 'nOff', label: 'Offspring', min: 4, max: 8000, step: 1, unit: '', restructure: R_ },
-        { key: 'mendel', type: 'toggle', label: 'Show Mendel’s counts', restructure: R_ } ] },
-      { group: 'Chance', when: S => is('sexual', 'resemble', 'asexual', 'compare', 'punnett')(S) || (S.p.setup === 'diagrams' && S.p.dview === 'pedigree'), items: [
-        { key: 'seed', label: 'Another throw of the dice', min: 1, max: 9, step: 1, restructure: R_ } ] }
-    ],
+    controls: LIVE([
+      { group: 'Set-up', items: [{ key: 'setup', type: 'select', label: 'Experiment', restructure: true, rebuild: true, options: SETUPS }] },
+      { group: 'The seed', when: is('genes'), items: [{ key: 'b1', type: 'select', label: 'Gene from the mother', restructure: true, options: gene }, { key: 'b2', type: 'select', label: 'Gene from the father', restructure: true, options: gene }, { key: 'day', label: 'Days since sowing', min: 0, max: 70, step: 1, unit: '', restructure: false, fmt: f0 }] },
+      { group: 'The cell', when: is('sexual'), items: [{ key: 'n', label: 'Pairs of rods', min: 1, max: 7, step: 1, unit: '', fmt: f0 }, { key: 'alike', type: 'toggle', label: 'Both rods of a pair alike', restructure: true }, { key: 'swap', type: 'toggle', label: 'Rods swap pieces first', restructure: true }] },
+      { group: 'The plant deals', when: is('sexual'), items: [{ key: 'count', label: 'Grains made', min: 0, max: 1000, step: 1, unit: '', restructure: false, fmt: num }] },
+      { group: 'The litter', when: is('resemble'), items: [
+        { key: 'up', label: 'Pups lifted', min: 0, max: 12, step: 1, unit: '', restructure: false, fmt: f0 }, { key: 'father', type: 'select', label: 'Father', restructure: true, options: [{ value: 'hidden', label: 'black, with hidden genes' }, { value: 'none', label: 'black, nothing hidden' }, { value: 'yellow', label: 'yellow' }] },
+        { key: 'litterN', label: 'Pups in the litter', min: 1, max: 12, step: 1, unit: '', fmt: f0 }, { key: 'litter', label: 'Which litter', min: 1, max: 20, step: 1, unit: '', fmt: v => 'no. ' + f0(v) }, { key: 'ribbons', type: 'toggle', label: 'Show their genes', display: true }] },
+      { group: 'The forest', when: is('asexual'), items: [{ key: 'lift', label: 'Ground lifted', min: 0, max: 1, step: 0.02, unit: '', restructure: false, fmt: pct }, { key: 'time', label: 'Time, from one seed to today', min: 0, max: 1, step: 0.01, unit: '', restructure: false, fmt: v => v > .98 ? 'today' : v < .02 ? 'one seed' : pct(v) }, { key: 'wood', type: 'select', label: 'Forest', restructure: true, options: [{ value: 'one', label: 'Pando, in Utah' }, { value: 'seeds', label: 'a wood from seeds' }] }, { key: 'slips', type: 'select', label: 'Copying slips', display: true, options: [{ value: 'none', label: 'none' }, { value: 'real', label: 'a few, as in life' }, { value: 'many', label: '40 times too many' }] }] },
+      { group: 'The field', when: is('compare'), items: [
+        { key: 'fday', label: 'Days', min: 0, max: 40, step: 0.5, unit: '', restructure: false, fmt: f0 }, { key: 'kindsN', label: 'Kinds of plants in the mixture', min: 1, max: 20, step: 1, unit: '', fmt: f0 }, { key: 'spacing', label: 'Space between plants', min: 0.3, max: 2, step: 0.1, unit: 'm', fmt: f1 }, { key: 'fseed', label: 'Another field', min: 1, max: 20, step: 1, unit: '', fmt: v => 'no. ' + f0(v) }] },
+      { group: 'The disease', when: is('compare'), items: [{ key: 'drop', type: 'select', label: 'Sick leaf falls into', restructure: true, options: [{ value: 'both', label: 'both halves' }, { value: 'copies', label: 'the copies' }, { value: 'mixed', label: 'the mixed half' }, { value: 'none', label: 'no sick leaf' }] }, { key: 'strength', label: 'How easily it spreads', min: 0, max: 1, step: 0.05, unit: '', fmt: pct }, { key: 'years', label: 'Healthy years before', min: 0, max: 10, step: 1, unit: '', fmt: f0 }] },
+      { group: 'The family', when: is('diagrams'), items: [{ key: 'family', type: 'select', label: 'Family', restructure: true, options: [1, 2, 3, 4].map(k => ({ value: k, label: ['The chocolate surprise', 'A brown grandmother', 'One carries, one does not', 'One pup unknown'][k - 1] })) }, { key: 'more', label: 'More pups of these parents', min: 0, max: 20, step: 1, unit: '', restructure: false, fmt: f0 }] },
+      { group: 'The parents', when: is('punnett'), items: ['m1', 'm2', 'f1', 'f2'].map((k, i) => ({ key: k, type: 'select', label: ['Mother, first gene', 'Mother, second gene', 'Father, first gene', 'Father, second gene'][i], restructure: true, options: gene })).concat([{ key: 'trait', type: 'select', label: 'Look at', restructure: true, options: [{ value: 'height', label: 'height' }, { value: 'seed', label: 'shape of the seed' }] }]) },
+      { group: 'Sowing', when: is('punnett'), items: [{ key: 'pots', label: 'Pots sown', min: 0, max: 100, step: 1, unit: '', restructure: false, fmt: f0 }, { key: 'perPot', label: 'Seeds in each pot', min: 1, max: 12, step: 1, unit: '', fmt: f0 }, { key: 'bed', label: 'Seeds in the big bed', min: 4, max: 1000, step: 4, unit: '', fmt: f0 }, { key: 'pseed', label: 'Another bag of seeds', min: 1, max: 30, step: 1, unit: '', fmt: v => 'no. ' + f0(v) }] }
+    ]),
 
-    setup, step, drawStage, onPointer,
-    plots: [plot1, plot2],
-    readouts,
-    equation,
-    eqNote: EQ_NOTE,
+    setup, step, drawStage, onDrag, onPointer,
+    plots: [
+      { title: S => ({ genes: 'Height, day by day', sexual: 'How many kinds have turned up', resemble: 'Colours in this litter', asexual: 'From one seed to a forest', compare: 'Healthy plants, day by day', diagrams: 'More pups', punnett: 'How the pots came out' })[S.p.setup], draw: plot1 },
+      { title: S => ({ genes: 'How much signal is enough', sexual: 'Each pair doubles it', resemble: 'What these parents can give', asexual: 'How well two trunks match', compare: 'The more kinds, the safer', diagrams: 'What these parents can give', punnett: 'More seeds, closer to the square' })[S.p.setup], draw: plot2 }
+    ],
+    readouts, equation, eqNote: EQ_NOTE,
+
     problems: [
-      { source: 'CAST pattern · independent assortment', params: preset({}),
-        q: 'A pea plant has 7 pairs of chromosomes, and each gamete gets one of each pair at random. Without crossing over, how many different kinds of gamete can one plant make?',
-        predict: { label: 'Kinds of gamete', unit: '', tol: 0.001 },
-        measure: S => gametesKinds(7),
-        working: 'Each pair gives two choices: 2 × 2 × 2 × 2 × 2 × 2 × 2 = 2⁷ = <b>128</b>. Two parents make 128 × 128 = 16,384 kinds of offspring — and crossing over multiplies that again. With 23 pairs a human makes 2²³ = 8,388,608 kinds.' },
-      { source: 'CAST pattern · a Punnett square', params: preset({ setup: 'punnett', pgene: 'A', nOff: 929 }),
-        q: 'Mendel crossed two purple-flowered hybrids (Aa × Aa) and grew 929 plants. How many white-flowered plants does the Punnett square predict?',
-        predict: { label: 'White plants expected', unit: '', tol: 0.01 },
-        measure: S => S.exp[1] * S.p.nOff,
-        working: 'One box in four is aa: 929 ÷ 4 = <b>232</b>. Mendel counted 224 white and 705 purple — 3.15 : 1, well within chance of 3 : 1 (χ² = 0.39).' },
-      { source: 'CAST pattern · siblings', params: preset({ setup: 'resemble', parents: 'hybrids' }),
-        q: 'Two parents are hybrids (Aa) for a gene. What is the chance that two of their children look alike for that trait?',
-        predict: { label: 'Chance alike', unit: '', tol: 0.01 },
-        measure: S => pSibAlike(1, 1),
-        working: 'Each child shows the dominant form with chance 3/4 and the recessive with 1/4. Both dominant: 9/16; both recessive: 1/16; together 10/16 = <b>0.625</b>. For all seven of Mendel’s genes at once: 0.625⁷ ≈ 3.7 %.' },
-      { source: 'CAST pattern · asexual reproduction', params: preset({ setup: 'asexual', runners: 3, gens: 3 }),
-        q: 'A strawberry plant sends out 3 runners a season, and every new plant does the same. How many plants are there after 3 seasons?',
-        predict: { label: 'Plants', unit: '', tol: 0.001 },
-        measure: S => S.bed.plants.length,
-        working: 'Each season every plant becomes 1 + 3 = 4: 4 × 4 × 4 = <b>64</b>, every one a clone of the first. From seed, each would carry a new mixture of her genes.' },
-      { source: 'CAST pattern · the cost of males', params: preset({ setup: 'compare', env: 'stable', p0: 0.1 }),
-        q: 'A clone makes twice as many daughters as a sexual female (half of whose young are sons). It starts as 10 % of the lake. With nothing else acting, what share is it after 3 generations?',
-        predict: { label: 'Clonal share', unit: '%', tol: 0.02 },
-        measure: S => shareAfter(S.p.p0, 3) * 100,
-        working: 'Its odds double each generation: 1 : 9 → 8 : 9, so the share is 8 ÷ 17 = <b>47 %</b>. After 6 generations it is 88 % — unless parasites or a changing world make variety worth the cost.' },
-      { source: 'CAST pattern · a dihybrid cross', params: preset({ setup: 'punnett', pmode: 'di', nOff: 556 }),
-        q: 'Mendel crossed plants hybrid for seed shape and seed colour (RrIi × RrIi) and got 556 seeds. How many round yellow seeds does the 4 × 4 square predict?',
-        predict: { label: 'Round yellow', unit: '', tol: 0.01 },
-        measure: S => S.exp[0] * S.p.nOff,
-        working: 'Nine boxes of sixteen are round and yellow: 556 × 9/16 = <b>313</b>. Mendel counted 315 round yellow, 108 round green, 101 wrinkled yellow and 32 wrinkled green — 9 : 3 : 3 : 1.' }
+      { source: 'NGSS MS-LS3-1 · genes', params: preset({ b1: 'T', b2: 'T' }),
+        q: 'Four pea seeds carry these pairs of height genes: tall-tall, tall-short, short-tall, short-short. How many of them grow into tall plants?',
+        predict: { label: 'Tall plants', unit: 'plants', tol: 0.02 }, measure: () => [['T', 'T'], ['T', 't'], ['t', 'T'], ['t', 't']].filter(q => M.genes({ b1: q[0], b2: q[1], day: 70 }).look === 'tall').length,
+        working: 'One tall gene is enough, so tall-tall, tall-short and short-tall all grow tall: <b>3</b>.' },
+      { source: 'NGSS MS-LS3-2 · counting mixtures', params: preset({ setup: 'sexual', n: 4 }),
+        q: 'With 1 pair there are 2 kinds of grain, with 2 pairs 4, with 3 pairs 8. How many with 4 pairs?',
+        predict: { label: 'Kinds', unit: 'kinds', tol: 0.02 }, measure: () => M.kinds({ n: 4 }).grains,
+        working: 'Every new pair doubles the number: 8 × 2 = <b>16</b>.' },
+      { source: 'NGSS MS-LS3-2 · shares', params: preset({ setup: 'resemble' }),
+        q: 'Each ribbon shows 8 pieces from the mother and 8 from the father. What percent of a pup’s genes come from its mother?',
+        predict: { label: 'From the mother', unit: '%', tol: 0.02 }, measure: () => 8 / 16 * 100,
+        working: '8 of 16 is one half, <b>50 %</b>. It is so for every pup, but it is not the same half.' },
+      { source: 'NGSS MS-LS3-2 · reading evidence', params: preset({ setup: 'compare' }),
+        q: 'In another field a disease left 0 of 120 copies and 48 of 120 mixed plants. What percent of the mixed plants lived?',
+        predict: { label: 'Lived', unit: '%', tol: 0.02 }, measure: () => 48 / 120 * 100,
+        working: '48 ÷ 120 = 0.4, so <b>40 %</b>. In a year without the disease the copies would have given more.' },
+      { source: 'NGSS MS-LS3-2 · Punnett square', params: preset({ setup: 'punnett', f1: 't' }),
+        q: 'The mother has one tall and one short gene, the father two short ones. Fill in the square. Out of 40 seeds, about how many will be short?',
+        predict: { label: 'Short', unit: 'seeds', tol: 0.03 }, measure: () => (1 - M.square({ mother: 'Tt', father: 'tt', trait: 'height' }).share) * 40,
+        working: 'Two of the four squares are short-short: one half. Half of 40 is <b>20</b>. A real sowing will come close to it, not hit it exactly.' }
     ],
 
     walkthrough: [
-      { title: '1 · Halving the chromosomes', ask: 'A pea cell has 7 pairs. How many chromosomes will each pollen nucleus get — and which ones?', reveal: 'Seven: one of each pair, and which of the two is chance — the pairs line up facing either way. Meiosis halves the number so that fertilisation can restore it.', params: preset({}) },
-      { title: '2 · Shuffling within a chromosome', ask: 'Turn crossing over off and on. What changes in the gametes’ colours?', reveal: 'Without it every chromosome is wholly from one grandparent; with it, chromosomes are patchworks. Look at the second plot: the share from the grandfather becomes a smooth spread — nearly every gamete is unique.', params: preset({ cross: false }) },
-      { title: '3 · Like but not the same', ask: 'Two hybrid parents have eight children. Will any look exactly like a parent? Like each other?', reveal: 'Few or none: each child gets a different random half from each parent. Every trait they show came from a parent, in a new combination.', params: preset({ setup: 'resemble' }) },
-      { title: '4 · Identical children', ask: 'Now cross two pure-breeding varieties. How different are the children?', reveal: 'Not at all: every child gets the same alleles, so all are identical hybrids — and they look like the dominant parent. Variation needs parents that carry variety.', params: preset({ setup: 'resemble', parents: 'varieties' }) },
-      { title: '5 · Runners are clones', ask: 'Compare the runner daughters with the seedlings. Which are genetically identical to the mother?', reveal: 'The runners: they grow from her cells by mitosis. The seedlings each got half their genes from her and half from a pollen parent — some even have yellow fruit.', params: preset({ setup: 'asexual' }) },
-      { title: '6 · Why have sex?', ask: 'In a stable lake, which wins: clones or sexual snails? Now add parasites.', reveal: 'In a stable lake the clones win within a few generations — they make twice the daughters. With parasites that adapt to the common genotypes, each clone becomes a target, and sex, always making new genotypes, holds on.', params: preset({ setup: 'compare', env: 'stable' }) },
-      { title: '7 · Three to one', ask: 'With only eight offspring, will you see exactly 6 purple and 2 white?', reveal: 'Rarely. The square gives the chances; small samples scatter. Raise the number to Mendel’s 929 and the ratio settles near 3 : 1.', params: preset({ setup: 'punnett', nOff: 8, seed: 4 }) }
+      { title: 'Change one letter', live: true, ask: 'Tap both beads until both genes are short. Look at the marked letter. What changed on the strand, and what changes in the jars?', reveal: 'One single letter, G to A, out of 1,125. The gene with A makes almost none of the stretch signal, so the lower jars stay nearly empty.', params: preset({ b1: 'T', b2: 'T' }) },
+      { title: 'Deal the same grain twice', live: true, ask: 'Pull the cell apart. Without flipping anything, pull it apart again. What do you get? How likely is that if chance does the flipping?', reveal: 'The same grain again. By chance it would happen only once in 128 deals, because every one of the seven pairs would have to fall the same way.', params: preset({ setup: 'sexual' }) },
+      { title: 'Alike, but not the same', live: true, ask: 'Lift all the pups. Find two of the same colour and compare their ribbons. Are their genes the same?', reveal: 'No. Each has half from its mother and half from its father, but not the same halves. Brothers and sisters are different deals from the same two packs.', params: preset({ setup: 'resemble' }) },
+      { title: 'Match two trunks', live: true, ask: 'Lift the ground and look at the light table. How many bars of trunk A and trunk B match? What does that tell you?', reveal: 'All 48. The two trunks have the same genes because they are parts of one plant. Now choose the wood grown from seeds and compare.', params: preset({ setup: 'asexual' }) },
+      { title: 'Hang a wrong tag', live: true, ask: 'Give the brown pup two brown genes, and give the father two black ones. What does the lab say?', reveal: 'The line to that pup turns red: it needs a brown gene from its father, and he has none to give. Give him one black and one brown gene, and it can be true.', params: preset({ setup: 'diagrams' }) }
     ],
 
     quiz: [
-      { q: 'Why do children of the same parents differ from each other?', options: ['Each gets a different random half of each parent’s chromosomes', 'They are born at different times', 'Their parents’ genes change between births', 'Only the environment differs'], answer: 0, why: 'Meiosis sorts each pair at random and crossing over mixes them, so each gamete is different.' },
-      { q: 'A strawberry runner daughter is', options: ['genetically identical to the mother, apart from rare mutations', 'half like the mother', 'a cross of two plants', 'a seedling'], answer: 0, why: 'It grows from the mother’s cells by mitosis.' },
-      { q: 'Aa × aa gives offspring in the ratio', options: ['1 dominant : 1 recessive', '3 : 1', 'all dominant', '1 : 2 : 1'], answer: 0, why: 'Half the gametes of Aa carry A, all of aa carry a.' },
-      { q: 'A gene is', options: ['a stretch of DNA holding the instructions for a protein', 'a whole chromosome', 'a trait such as height', 'a cell'], answer: 0, why: 'The protein it codes for helps make the trait.' },
-      { q: 'An advantage of sexual reproduction is that it', options: ['makes new combinations of genes, useful when conditions change', 'is faster', 'needs only one parent', 'copies the parent exactly'], answer: 0, why: 'Clones are faster; sex makes variety.' },
-      { q: 'Two black Labradors have a chocolate puppy. The parents must both be', options: ['Bb', 'BB', 'bb', 'one BB, one Bb'], answer: 0, why: 'The puppy is bb and got one b from each parent; black parents with a b are Bb.' }
+      { q: 'A pea has one gene for tall and one for short. It grows tall. Where is the short gene?', options: ['still there, hidden, and it can be passed on', 'it was used up', 'it turned into a tall one', 'it was never there'], answer: 0, why: 'One tall gene is enough to make the plant tall. The short one is still in every cell.' },
+      { q: 'Why do brothers and sisters differ from each other?', options: ['each gets a different half from each parent', 'they are born at different times', 'one gets all the mother’s genes', 'genes change with age'], answer: 0, why: 'Every pollen grain and every egg is a new deal.' },
+      { q: 'A strawberry plant sends out a runner, and a new plant grows from it. What are its genes like?', options: ['the same as those of the old plant', 'half the same', 'a mixture of two plants', 'completely new'], answer: 0, why: 'It has one parent and is a copy.' },
+      { q: 'What is the danger of a field where all plants are copies?', options: ['one disease can take them all', 'they give less in good years', 'copies cannot make leaves', 'they need two parents'], answer: 0, why: 'What can get into one can get into all.' },
+      { q: 'Two black dogs have a brown pup. What do you know for sure?', options: ['both parents carry a hidden brown gene', 'only the mother carries one', 'only the father carries one', 'the pup has other parents'], answer: 0, why: 'Brown shows only with two brown genes, and the pup got one from each side.' },
+      { q: 'A Punnett square gives 3 tall to 1 short. You sow four seeds. What will come up?', options: ['often 3 tall, but it can be any number', 'always 3 tall and 1 short', 'always 4 tall', '2 tall and 2 short'], answer: 0, why: 'The square gives the long run. Exactly three of four happens in only about 42 pots of 100.' }
     ],
 
-    notes: '<p><b>Sexual reproduction.</b> Two parents each make gametes by meiosis, which halves the chromosomes: one of each pair, chosen at random, with crossing over mixing each pair first. Fertilisation joins a gamete from each parent.</p>' +
-      '<p><b>Resemblance and variation.</b> Every allele a child has came from a parent, so children resemble their parents; each child gets a different combination, so siblings differ — unless the parents carry no variety at all.</p>' +
-      '<p><b>Asexual reproduction.</b> One parent; new individuals grow from its cells by mitosis (runners, tubers, bulbs, budding, splitting). They are clones — genetically identical apart from rare mutations.</p>' +
-      '<p><b>Comparing.</b> Asexual: fast, no partner, every offspring can reproduce, keeps a combination that works. Sexual: slower and costly, but makes variety, which helps when the environment or the parasites change.</p>' +
-      '<p><b>Genes.</b> A gene is a stretch of DNA on a chromosome, holding the code for a protein. Alleles are its versions. Punnett squares and inheritance diagrams follow the alleles from parents to offspring.</p>' +
-      '<div class="pyq"><em>Misconception to catch</em> “Children get a blend of their parents’ traits.” Alleles are passed on whole: a white-flowered plant can appear from two purple parents, because each carried a hidden white allele.</div>'
+    notes: '<p><b>Genes.</b> A gene is a stretch of a long strand called DNA. It is an instruction for making something. A plant or an animal has two copies of most genes, one from each parent.</p>' +
+      '<p><b>Two parents.</b> Each parent’s cells deal their pairs into halves, a new deal every time. A pollen grain and an egg join to make a full set. That is why young differ from their parents and from each other.</p>' +
+      '<p><b>One parent.</b> Runners, roots and cuttings grow into copies with the same genes. Copying is quick, and good while nothing changes. A mixture is safer when a disease or a new climate comes.</p>' +
+      '<p><b>Dominant and recessive.</b> A dominant version shows even with one copy. A recessive one shows only with two, and can stay hidden for generations. Dominant does not mean stronger or more common.</p>' +
+      '<p><b>Punnett squares</b> list the pairs two parents can give and how often on average. Every seed is still its own toss.</p>' +
+      '<div class="pyq"><em>Misconception to catch</em> “Three of four means exactly three in every four.” Only about 42 pots of 100 come out so. A thousand seeds together come close to 75 %.</div>'
   });
 
   L.models = L.models || {};
-  L.models['g6e-heredity'] = { GENES, GKEYS, CHR_LEN, makeInd, meiosis, fertilise, nDom, shows, shareFrom, pDomChild, pSibAlike, gametesKinds, clonesAfter, bedOf, popRun, shareAfter, pedigreeOf, inferPedigree, crossOf, expected, classCounts, chiSquare, gammaQ, PARENTS, MUT, STRAW_G };
+  L.models['g6e-heredity'] = Object.assign({}, M, { PREDICT, preset, setup, step, familyDone, BASE });
 })(window.InsightLab);

@@ -310,7 +310,7 @@ describe("6E-1 Climate from Weather — the runs and their predictions", () => {
   });
 
   it("tells the lab of every slider and switch: each restarts it, or says that it need not", () => {
-    for (const id of ["g6e-climate", "g6e-circulation", "g6e-generation"]) {
+    for (const id of ["g6e-climate", "g6e-circulation", "g6e-generation", "g6e-nurture", "g6e-heredity"]) {
       const def = defs.find((d) => d.id === id); expect(def, id).toBeDefined();
       const items = def!.controls.flatMap((g) => g.items) as { key: string; type?: string; restructure?: boolean; display?: boolean }[], sliders = items.filter((i) => !i.type || i.type === "toggle");
       expect(sliders.length, id).toBeGreaterThan(5);
@@ -736,149 +736,399 @@ describe("6E-3 Making the Next Generation — the runs and their predictions", (
 });
 
 describe("6E-4 Nature and Nurture Growth Chambers — the models", () => {
-  type Env = { ppfd: number; photo: number; water: number; N: number; T: number };
+  type P = Record<string, number | string | boolean | number[]>;
+  type Day = { day: number; height: number; stand: number; thick: number; green: number; leafArea: number; root: number; store: number; mass: number; gained: number; used: number; lean: number; up: boolean; alive: boolean; fallen: boolean };
+  type Pot = { plants: { days: { mass: number; height: number; green: number; brown: number; alive: boolean }[] }[]; salt: number[]; drinks: number; mean: number; sd: number; expected: number; meanHeight: number };
+  type Pea = { height: number; joints: number; spacing: number; pods: number; thick: number; green: number; lengths: number[] };
+  type Yarrow = { height: number; full: number; survives: boolean; alive: boolean; flowers: boolean; ripeSeed: number; measured: number };
+  type Coat = { length: number; colour: number; word: string; skin: number; parts: Record<string, { skin: number; colour: number; word: string }> };
   const M = engine.InsightLab.models["g6e-nurture"] as unknown as {
-    growPlant: (gk: string, env: Env, vig: number) => { W: number; h: number; fn: number; fw: number }[];
-    fTemp: (T: number) => number; fN: (N: number) => number;
-    welch: (a: unknown, b: unknown) => { t: number; p: number }; chamberRun: (gk: string, env: Env, n: number, noise: number, seed: number) => unknown;
-    anova2: (cells: number[][]) => { G: number; E: number; GE: number; R: number };
-    skinT: (r: string, Tair: number, ice: boolean) => number; darkness: (g: string, T: number) => number;
-    soilAl: (pH: number, sulf: number) => number; sepalAl: (p: Record<string, number>) => number; blueness: (al: number) => number;
+    seedling: (p: P) => { days: Day[]; deadOn: number | null; seedMass: number }; seedlingAt: (p: P, d: number) => Day; whichTaller: (p: P, d: number) => string; whichHeavier: (p: P, d: number) => string;
+    testRun: (p: P) => { pots: Pot[]; best: { pot: number | string; ties: number[] }; tag: string[]; seen: { pot: number; sure: boolean; enough: boolean } }; whichPot: (p: P) => number | string; differs: (p: P) => string[]; fair: (p: P) => string; saltHarm: (ec: number) => number;
+    peaAt: (p: P, d: number) => Pea; catchUp: (a: P, b: P) => string;
+    yarrow: (origin: string, garden: string, o?: P) => Yarrow; plots: (o?: P) => Record<string, Record<string, Yarrow>>; bestIn: (g: string, o?: P) => string; tallestIn: (g: string, o?: P) => string; mystery: (k: string, g: string, t?: number) => { found: number[]; end: number[]; answer: string; tells: boolean };
+    coat: (p: P) => Coat; newHair: (p: P) => string; skin: (part: string, hutch: number) => number; earSkin: (T: number) => number; coolest: (h: number) => [string, number][];
   };
-  const STD: Env = { ppfd: 400, photo: 16, water: 40, N: 200, T: 22 };
-  const W28 = (gk: string, env: Partial<Env> = {}) => M.growPlant(gk, { ...STD, ...env }, 1)[28];
+  const G3 = ["coast", "mid", "top"];
 
-  it("grows a Fast Plant to about a gram and 25–30 cm in 28 days, and less in short supply of any factor", () => {
-    const s = W28("wt");
-    expect(s.W).toBeGreaterThan(0.8); expect(s.W).toBeLessThan(2.5);
-    expect(s.h).toBeGreaterThan(22); expect(s.h).toBeLessThan(32);
-    for (const env of [{ ppfd: 120 }, { water: 6 }, { N: 15 }, { T: 10 }, { T: 33 }]) expect(W28("wt", env).W).toBeLessThan(0.6 * s.W);
-    expect(M.fTemp(24)).toBeCloseTo(1, 6);
-    expect(M.fN(200)).toBeCloseTo(0.8333, 3);
+  // Díaz-Ruiz et al. 1999, 2008: a dark bean stem grows up to 5.2 cm a day; the store is empty by day 18
+  it("stretches the bean in the dark to twice the height, with less dried mass than the seed had", () => {
+    const l = M.seedlingAt({ box: 0 }, 10), d = M.seedlingAt({ box: 1 }, 10), D = M.seedling({ box: 1 }).days;
+    expect(d.height / l.height).toBeGreaterThan(1.7); expect(d.height / l.height).toBeLessThan(2.5);
+    expect(d.mass).toBeLessThan(0.8 * 0.4); expect(l.mass).toBeGreaterThan(0.4);
+    expect(d.green).toBe(0); expect(l.green).toBeGreaterThan(0.6); expect(d.thick).toBeLessThan(0.7 * l.thick); expect(d.root).toBeLessThan(l.root);
+    for (let i = 1; i <= 30; i++) expect(D[i].height - D[i - 1].height).toBeLessThanOrEqual(5.2 + 1e-9);
+    expect(M.seedling({ box: 0 }).days[18].store).toBeLessThan(0.05 * 0.4);
+    expect(M.whichTaller({ box: 1 }, 10)).toBe("dark"); expect(M.whichHeavier({ box: 1 }, 10)).toBe("light");
   });
 
-  it("stretches plants in dim light: less mass but more height for it", () => {
-    const dim = W28("wt", { ppfd: 120 }), std = W28("wt");
-    expect(dim.W).toBeLessThan(std.W / 5);
-    expect(dim.h / dim.W).toBeGreaterThan(5 * std.h / std.W);
+  it("lets the dark bean fall and die within the month, while the half-closed one leans and lives", () => {
+    const D = M.seedling({ box: 1 }), end = D.days[30];
+    expect(D.deadOn).toBeGreaterThan(18); expect(D.deadOn).toBeLessThanOrEqual(30); expect(end.alive).toBe(false); expect(end.fallen).toBe(true);
+    expect(M.whichTaller({ box: 1 }, 30)).toBe("light");
+    const h = M.seedling({ box: 0.5 }).days[30]; expect(h.alive).toBe(true); expect(h.lean).toBeGreaterThan(20);
+    expect(M.seedlingAt({ box: 0 }, 10).lean).toBe(0); expect(M.seedlingAt({ box: 1 }, 10).lean).toBeCloseTo(0, 6);
+    expect(M.whichTaller({ box: 0 }, 10)).toBe("same"); expect(M.whichTaller({ box: 1 }, 0)).toBe("none"); expect(M.whichTaller({ box: 1, air: 2 }, 10)).toBe("none");
   });
 
-  it("crosses the reaction norms: the shade type wins in dim light, the sun type in bright", () => {
-    expect(W28("shade", { ppfd: 100 }).W).toBeGreaterThan(W28("wt", { ppfd: 100 }).W);
-    expect(W28("shade", { ppfd: 100 }).W).toBeGreaterThan(W28("sun", { ppfd: 100 }).W);
-    expect(W28("sun", { ppfd: 900 }).W).toBeGreaterThan(W28("wt", { ppfd: 900 }).W);
-    expect(W28("sun", { ppfd: 900 }).W).toBeGreaterThan(W28("shade", { ppfd: 900 }).W);
-    expect(W28("dwarf").h).toBeLessThan(0.4 * W28("wt").h);
+  it("keeps the dried mass in balance, and kills at both ends of the water slider", () => {
+    for (const seed of ["bean", "corn"]) for (const box of [0, 0.5, 1]) for (const water of [0, 30, 100]) for (const air of [2, 24, 38]) {
+      const S = M.seedling({ seed, box, water, air });
+      S.days.forEach((x, i) => {
+        expect(S.seedMass + x.gained - x.used).toBeCloseTo(x.mass, 9);
+        if (box === 1) expect(x.gained).toBe(0);
+        for (const v of [x.height, x.stand, x.thick, x.leafArea, x.root, x.store, x.mass]) { expect(Number.isFinite(v)).toBe(true); expect(v).toBeGreaterThanOrEqual(0); }
+        expect(x.green).toBeLessThanOrEqual(1); if (i) expect(x.height).toBeGreaterThanOrEqual(S.days[i - 1].height);
+      });
+    }
+    for (const seed of ["bean", "corn"]) { expect(M.seedling({ seed, water: 0 }).days[30].alive).toBe(false); expect(M.seedling({ seed, water: 100 }).days[30].alive).toBe(false); expect(M.seedling({ seed, water: 30 }).days[30].alive).toBe(true); }
   });
 
-  it("gives Student's p correctly: t = 2.571 with 5 degrees of freedom is p = 0.05", () => {
-    const mk = (m: number, sd: number, n: number) => ({ mean: m, sd, final: new Array(n).fill(0) });
-    // equal groups of 6 with sd 1: df ≈ 10, t = 2.228 is p = 0.05
-    const r = M.welch(mk(2.228 * Math.sqrt(2 / 6), 1, 6), mk(0, 1, 6));
-    expect(r.p).toBeCloseTo(0.05, 3);
+  // Maas & Hoffman 1977: bean yield whole to 1.0 dS/m of soil salt, then 19 % less for each dS/m
+  it("feeds four pots 0, 1, 3 and 10 spoons: the third wins, the fourth scorches", () => {
+    expect(M.saltHarm(1)).toBe(1); expect(M.saltHarm(3)).toBeCloseTo(0.62, 6);
+    const p = { food: [0, 1, 3, 10] }, R = M.testRun(p), e = R.pots.map((q) => q.expected);
+    expect(R.best.pot).toBe(2); expect(M.fair(p)).toBe("fair"); expect(R.tag).toEqual(["food"]);
+    expect(e[1]).toBeGreaterThan(1.5 * e[0]); expect(e[3]).toBeLessThan(0.5 * e[2]);
+    expect(R.pots[3].plants[0].days[28].brown).toBeGreaterThan(0.4); expect(R.pots[2].plants[0].days[28].brown).toBe(0); expect(R.pots[3].drinks).toBeLessThan(R.pots[0].drinks);
+    expect(M.whichPot({ food: [10, 3, 1, 0] })).toBe(1); expect(M.whichPot({ food: [0, 0, 0, 12] })).not.toBe(3);
   });
 
-  it("splits a pure genes-plus-environment 2 × 2 with no interaction, and finds one when the effects do not add", () => {
-    const add = M.anova2([[1, 1.1, 0.9], [2, 2.1, 1.9], [3, 3.1, 2.9], [4, 4.1, 3.9]]);
-    expect(add.GE).toBeLessThan(0.01);
-    const inter = M.anova2([[1, 1.1, 0.9], [4, 4.1, 3.9], [2, 2.1, 1.9], [2, 2.1, 1.9]]);
-    expect(inter.GE).toBeGreaterThan(0.2);
+  it("says 'the same' for equal pots, and turns the tag red when two things differ", () => {
+    for (const d of [0, 3, 12]) { expect(M.whichPot({ food: [d, d, d, d] })).toBe("same"); expect(M.testRun({ food: [d, d, d, d], batch: 4 }).pots.every((q) => Math.abs(q.mean / q.expected - 1) < 0.4)).toBe(true); }
+    const spoilt = { food: [0, 1, 3, 10], heater: true };
+    expect(M.differs(spoilt)).toEqual(["food", "warmth"]); expect(M.fair(spoilt)).toBe("not fair");
+    expect(M.fair({ food: 2, heater: true })).toBe("tests warmth"); expect(M.fair({ food: 2, water: [5, 20, 40, 100], what: "water" })).toBe("fair"); expect(M.fair({ food: 2, light: [0, 0.3, 0.6, 1], what: "light" })).toBe("fair"); expect(M.fair({ food: 2 })).toBe("nothing tested");
+    expect(M.whichPot({ food: 2, water: [0, 15, 40, 100] })).toBe(2); expect(M.whichPot({ food: 2, light: [0, 0.3, 0.6, 1] })).toBe(3);
+    expect(M.testRun({ food: [0, 1, 3, 10], plants: 1 }).seen.enough).toBe(false);
+    // the same seeds whatever is poured: a batch can be sown again
+    expect(M.testRun({ food: [1, 1, 1, 1], batch: 7 }).pots[0].mean).toBe(M.testRun({ food: [1, 2, 3, 4], batch: 7 }).pots[0].mean);
   });
 
-  it("darkens the Himalayan rabbit only where the skin is below ~33.5 °C: ears at 27.2 °C black, back at 36.3 °C white", () => {
-    expect(M.skinT("ears", 20, false)).toBeCloseTo(27.22, 2);
-    expect(M.skinT("back", 20, false)).toBeCloseTo(36.34, 2);
-    expect(M.darkness("chch", M.skinT("ears", 20, false))).toBeGreaterThan(0.99);
-    expect(M.darkness("chch", M.skinT("back", 20, false))).toBeLessThan(0.02);
-    expect(M.darkness("chch", M.skinT("patch", 20, true))).toBeGreaterThan(0.99);
-    expect(M.darkness("cc", 10)).toBe(0);
+  it("holds at both ends of every pot control", () => {
+    for (const food of [0, 12]) for (const water of [0, 100]) for (const light of [0, 1]) for (const plants of [1, 6]) for (const heater of [true, false]) {
+      const R = M.testRun({ food, water, light, plants, heater });
+      R.pots.forEach((q) => { expect(q.plants.length).toBe(plants); q.plants.forEach((x) => { expect(x.days.length).toBe(29); const e = x.days[28]; expect(e.mass).toBeGreaterThan(0); expect(e.height).toBeLessThan(80); expect(e.green).toBeGreaterThanOrEqual(0); expect(e.green).toBeLessThanOrEqual(1); expect(e.brown).toBeLessThanOrEqual(1); }); if (!water || !light) expect(q.plants[0].days[28].alive).toBe(false); });
+    }
   });
 
-  it("turns hydrangeas blue below pH ~5.5 and pink above ~6.5, and phosphate keeps them pink", () => {
-    expect(M.soilAl(5, 0)).toBeCloseTo(9.49, 2);
-    expect(M.blueness(M.sepalAl({ pH: 5, sulf: 0, phos: 0 }))).toBeGreaterThan(0.9);
-    expect(M.blueness(M.sepalAl({ pH: 7, sulf: 0, phos: 0 }))).toBeLessThan(0.1);
-    expect(M.blueness(M.sepalAl({ pH: 5, sulf: 0, phos: 2 }))).toBeLessThan(M.blueness(M.sepalAl({ pH: 5, sulf: 0, phos: 0 })));
+  // Mendel 1866: tall 6–7 ft (1.8–2.1 m), short 3/4–1 1/2 ft (0.23–0.46 m). PMC64864: 184 against 63 mm at 12 days
+  it("keeps the short pea short in the best care, with as many joints but short spaces", () => {
+    const tall = M.peaAt({ seed: "tall", care: 1 }, 60), short = M.peaAt({ seed: "short", care: 1 }, 60), ord = M.peaAt({ seed: "short", care: 0.5 }, 60), poor = M.peaAt({ seed: "tall", care: 0 }, 60);
+    expect(tall.height).toBeGreaterThan(180); expect(tall.height).toBeLessThan(215); expect(short.height).toBeGreaterThan(23); expect(short.height).toBeLessThanOrEqual(46);
+    expect(short.joints).toBe(tall.joints); expect(tall.spacing / short.spacing).toBeGreaterThan(3);
+    expect(short.height - ord.height).toBeLessThan(8); expect(short.pods).toBeGreaterThan(1.4 * ord.pods); expect(short.thick).toBeGreaterThan(ord.thick); expect(short.green).toBeGreaterThan(ord.green);
+    expect(poor.height).toBeGreaterThan(2 * short.height);
+    expect(M.catchUp({ seed: "short", care: 1 }, { seed: "tall", care: 0.5 })).toBe("healthier"); expect(M.catchUp({ seed: "short", care: 0.5 }, { seed: "tall", care: 0.5 })).toBe("nochange"); expect(M.catchUp({ seed: "tall" }, { seed: "tall" })).toBe("catches");
+    const a = M.peaAt({ seed: "tall" }, 12).height, b = M.peaAt({ seed: "short" }, 12).height; expect(a / b).toBeGreaterThan(2.5); expect(a / b).toBeLessThan(5);
+  });
+
+  // Brian & Hemming 1955: gibberellin makes dwarf peas grow like tall ones; Radley 1956: tall kinds answer much less
+  it("lengthens the short pea with the stretch signal, and the tall one much less", () => {
+    const h = (seed: string, drops: number) => M.peaAt({ seed, care: 0.5, drops }, 60).height;
+    expect(h("short", 1) / h("short", 0)).toBeGreaterThan(3); expect(h("tall", 1) / h("tall", 0)).toBeLessThan(1.25);
+    for (let d = 0; d < 3; d++) expect(h("short", d + 1)).toBeGreaterThan(h("short", d));
+    expect(M.catchUp({ seed: "short", care: 0.5, drops: 1 }, { seed: "tall", care: 0.5 })).toBe("catches");
+    for (const seed of ["tall", "short"]) for (const care of [0, 1]) for (const drops of [0, 3]) for (const d of [0, 1, 30, 60]) { const x = M.peaAt({ seed, care, drops }, d); expect(x.lengths.reduce((s, v) => s + v, 0) === 0 ? 0 : x.height).toBeGreaterThanOrEqual(0); expect(x.height).toBeLessThan(240); expect(x.joints).toBeLessThanOrEqual(20); }
+    expect(M.peaAt({ seed: "tall" }, 0).height).toBe(0);
+  });
+
+  // Clausen, Keck & Hiesey 1948: heights read off the redrawn figure (±3 cm); lowland plants died at Timberline
+  it("carries the yarrows up the mountain with their measured heights", () => {
+    const cm: Record<string, (number | null)[]> = { coast: [105, 55, 22], mid: [51, 49, 17], top: [null, 27, 29] }, Q = M.plots({ exact: true });
+    for (const g of G3) G3.forEach((a, i) => { const v = cm[g][i]; if (v === null) { expect(Q[g][a].survives).toBe(false); expect(Q[g][a].height).toBe(0); } else expect(Q[g][a].height).toBeCloseTo(v, 6); });
+    expect(G3.map((g) => M.bestIn(g))).toEqual(["coast", "mid", "top"]); expect(M.tallestIn("coast")).toBe("coast"); expect(M.tallestIn("mid")).toBe("same");
+    // one plant's cuttings differ little, seeds of one place differ a lot
+    const sd = (from: string) => { const h = Array.from({ length: 40 }, (_, i) => M.yarrow("mid", "coast", { from, plant: i + 1 }).height), m = h.reduce((a, b) => a + b, 0) / 40; return Math.sqrt(h.reduce((s, x) => s + (x - m) ** 2, 0) / 39) / m; };
+    expect(sd("cuttings")).toBeLessThan(0.07); expect(sd("seeds")).toBeGreaterThan(0.14);
+  });
+
+  it("makes summer matter at the top, and solves both mystery pairs in one garden", () => {
+    expect(M.yarrow("mid", "top", { summer: 0.6 }).survives).toBe(false); expect(M.yarrow("top", "top", { summer: 0.6 }).survives).toBe(true); expect(M.yarrow("mid", "top", { summer: 1.6 }).ripeSeed).toBeGreaterThan(M.yarrow("mid", "top", { summer: 1 }).ripeSeed);
+    for (const summer of [0.6, 1, 1.6]) for (const g of G3) for (const a of G3) for (const from of ["cuttings", "seeds"]) { let h = 0; for (let t = 0; t <= 1.001; t += 0.1) { const y = M.yarrow(a, g, { summer, from, t }); expect(y.height).toBeGreaterThanOrEqual(0); expect(y.height).toBeLessThan(200); if (y.alive) { expect(y.height).toBeGreaterThanOrEqual(h - 1e-9); h = y.height; } } }
+    const A = M.mystery("A", "coast"), B = M.mystery("B", "coast");
+    expect(A.found[1]).toBeLessThan(0.6 * A.found[0]); expect(B.found[1]).toBeLessThan(0.6 * B.found[0]);   // both pairs look alike when found
+    expect(A.end[0]).toBeCloseTo(A.end[1], 6); expect(A.answer).toBe("place"); expect(B.end[1]).toBeLessThan(0.5 * B.end[0]); expect(B.answer).toBe("genes");
+    expect(M.mystery("B", "top").tells).toBe(false);             // at the top both are short: this garden cannot tell
+  });
+
+  // Rabbit ear skin: about 15 °C at 5 °C, and 23, 28.7, 36.2 °C in rooms of 15, 20, 25 °C
+  it("grows black hair under a cool pack on the white back, and white hair under a warm pack on the ear", () => {
+    expect(M.earSkin(5)).toBeCloseTo(15, 6); expect(M.earSkin(20)).toBeCloseTo(28.7, 6); expect(M.earSkin(25)).toBeCloseTo(36.2, 6);
+    const now = M.coat({ place: "none", hutch: 20, weeks: 6 });
+    for (const k of ["ear", "nose", "paw", "tail"]) expect(now.parts[k].word).toBe("black"); expect(now.parts.back.word).toBe("white"); expect(now.word).toBe("white");
+    expect(M.newHair({ place: "back", pack: 15 })).toBe("black"); expect(M.newHair({ place: "back", pack: 40 })).toBe("white"); expect(M.newHair({ place: "ear", pack: 40 })).toBe("white"); expect(M.newHair({ place: "ear", pack: 15 })).toBe("black");
+    expect(M.coat({ place: "back", pack: 15, weeks: 10 }).parts.back.word).toBe("white");   // only the cooled place changes
+    expect(M.coolest(20)[0][0]).toBe("ear"); expect(M.coolest(20)[4][0]).toBe("back");
+  });
+
+  it("does nothing to the all-white and all-black kinds, and shows no hair before it has grown", () => {
+    for (const pack of [5, 40]) for (const hutch of [0, 35]) for (const place of ["back", "ear", "none"]) {
+      expect(M.newHair({ kind: "white", pack, hutch, place })).toBe("white"); expect(M.newHair({ kind: "black", pack, hutch, place })).toBe("black");
+      for (const weeks of [0, 10]) { const c = M.coat({ pack, hutch, place, weeks }); expect(c.colour).toBeGreaterThanOrEqual(0); expect(c.colour).toBeLessThanOrEqual(1); expect(c.skin).toBeGreaterThan(4); expect(c.skin).toBeLessThan(40.5); }
+    }
+    expect(M.newHair({ place: "back", pack: 15, weeks: 0 })).toBe("none"); expect(M.coat({ weeks: 0 }).length).toBe(0);
+    expect(M.coat({ weeks: 3 }).length).toBeLessThan(M.coat({ weeks: 6 }).length); expect(M.coat({ weeks: 10 }).length).toBeLessThanOrEqual(28);
+  });
+});
+
+describe("6E-4 Nature and Nurture Growth Chambers — the runs and their predictions", () => {
+  type S = { p: Record<string, unknown>; now?: number; act?: number; look?: number; [k: string]: unknown };
+  const M = engine.InsightLab.models["g6e-nurture"] as unknown as {
+    preset: (o: object) => Record<string, unknown>; setup: (s: S) => void; step: (s: S, dt: number) => void;
+    PREDICT: Record<string, { answer: (s: S) => string; done: (s: S) => boolean }>;
+  };
+  const run = (o: object) => { const S: S = { p: M.preset(o) }; M.setup(S); return S; };
+  const go = (S: S, secs: number) => { for (let t = 0; t < secs; t += 0.05) M.step(S, 0.05); };
+  const a = (k: string, o: object) => M.PREDICT[k].answer(run(Object.assign({ setup: k }, o)));
+
+  it("answers each prediction from the state, at the start, at the ends and when nothing can happen", () => {
+    expect(a("environment", {})).toBe("dark"); expect(a("environment", { till: 24 })).toBe("light"); expect(a("environment", { box: 0 })).toBe("same"); expect(a("environment", { box: 0.5 })).toBe("light"); expect(a("environment", { air: 2 })).toBe("none"); expect(a("environment", { water: 100 })).toBe("none");
+    expect(a("test", {})).toBe("2"); expect(a("test", { d1: 3, d2: 3, d3: 3, d4: 3 })).toBe("same"); expect(a("test", { d1: 12, d2: 11, d3: 12, d4: 3 })).toBe("3");
+    expect(a("genes", {})).toBe("healthier"); expect(a("genes", { careR: 0.5, drops: 1 })).toBe("catches"); expect(a("genes", { careR: 0 })).toBe("poorer"); expect(a("genes", { seedL: "short", seedR: "tall", careR: 0 })).toBe("taller");
+    expect(a("compare", {})).toBe("top"); expect(a("compare", { pair: "A", garden: "coast" })).toBe("alike"); expect(a("compare", { pair: "B", garden: "coast" })).toBe("differ"); expect(a("compare", { pair: "B", garden: "top" })).toBe("alike");
+    expect(a("coat", {})).toBe("black"); expect(a("coat", { pack: 40 })).toBe("white"); expect(a("coat", { place: "ear", pack: 38 })).toBe("white"); expect(a("coat", { place: "none", hutch: 0 })).toBe("black"); expect(a("coat", { place: "none", hutch: 30 })).toBe("white"); expect(a("coat", { kind: "white" })).toBe("white"); expect(a("coat", { kind: "black", pack: 40 })).toBe("black");
+  });
+
+  it("reaches every result, and shows none before the box, the tray or the pack has been moved", () => {
+    for (const k of ["environment", "test", "genes", "compare", "coat"]) { const S = run({ setup: k }); go(S, 0.5); expect(M.PREDICT[k].done(S), k).toBe(false); go(S, 18); expect(M.PREDICT[k].done(S), k).toBe(true); }
+    const S = run({}); go(S, 6); expect(S.look).toBe(0); expect(M.PREDICT.environment.done(S)).toBe(false);
   });
 });
 
 describe("6E-5 The Heredity Lab — the models", () => {
-  type Hom = { segs: [number, number, string][]; al: Record<string, number> };
-  type Ind = { h: [Hom, Hom][] };
-  type Mei = { rec: { xo: unknown[] }[]; gam: Hom[][] };
+  type O = Record<string, unknown>;
+  type Rod = { pair: number; from: number; parts: [number, number, number][] };
+  type Grain = { index: number; n: number; rods: Rod[] };
+  type Pup = { B: string; E: string; colour: string; nose: string; ribbon: { mother: number[]; father: number[] }; fromMother: number; fromFather: number };
+  type Colours = { black: number; chocolate: number; yellow: number };
+  type Pair = { copies: number; mixed: number };
+  type Crop = { healthyYear: number; thisYear: number; all: number };
+  type Field = { plants: { half: string; x: number; y: number; lock: number; sick: number; dead: number }[]; leaves: unknown[]; days: number; alive: Pair; harvest: { copies: Crop; mixed: Crop } };
+  type Branch = { child: number; state: string; why: string; gap: { from: number; bead: string }[] };
+  type Tag = (string | null)[] | null;
   const M = engine.InsightLab.models["g6e-heredity"] as unknown as {
-    GENES: Record<string, { chr: number; mendel: [number, number] }>; GKEYS: string[]; CHR_LEN: number[];
-    makeInd: (g: Record<string, number>, c1: string, c2: string) => Ind;
-    meiosis: (ind: Ind, r: () => number, cross: boolean) => Mei;
-    fertilise: (egg: Hom[], pollen: Hom[]) => Ind; shows: (ind: Ind, k: string) => boolean;
-    shareFrom: (gam: Hom[], src: string) => number; pSibAlike: (a: number, b: number) => number;
-    bedOf: (p: Record<string, unknown>) => { plants: unknown[]; lam: number };
-    popRun: (p: Record<string, unknown>, G: number) => { lakes: { N: number; nAs: number }[] }[];
-    shareAfter: (p0: number, g: number) => number;
-    pedigreeOf: (p: Record<string, unknown>) => { dogs: { g: number; choc: boolean }[]; infer: { poss: number[][]; count: number } };
-    expected: (p: Record<string, unknown>) => number[];
-    chiSquare: (obs: number[], exp: number[]) => { chi: number; df: number; p: number };
+    LETTERS: { tall: string; short: string; at: number; first: number; letter: number; total: number; word: string[] }; FULL_DAYS: number;
+    genes: (o: O) => { signal: number[]; total: number; enough: boolean; full: number; height: number; look: string; answer: string; letters: string[]; seed: string }; growCurve: (o: O) => number[]; beadOf: (l: string) => string | null;
+    kinds: (o: O) => { grains: number; seeds: number; selfed: number; more: boolean; answer: number | string }; wallPlace: (i: number, n: number) => { col: number; row: number; cols: number; rows: number };
+    grainOf: (i: number, n: number) => Grain; deal: (o: O) => { index: number; other: number; kind: number; otherKind: number; halves: Grain[]; four: Grain[]; swaps: unknown[]; rods: number };
+    grains: (o: O) => { index: number[]; hits: number[]; fresh: boolean[]; different: number; kinds: number; expected: number | null }; join: (e: Grain, g: Grain) => { rods: number; number: number; pairs: { mother: Rod; father: Rod }[] };
+    canBe: (m: string, f: string) => { share: Colours; colours: string[]; answer: string }; litter: (o: O) => { pups: Pup[]; count: Colours }; match: (a: Pup, b: Pup) => { places: number; mother: number; father: number; both: number; share: number }; onlyBlackChance: (m: string, f: string, n: number) => number;
+    trunksAt: (t: number) => { seed: boolean; trunks: number; hectares: number }; wood: (s: number) => Float64Array; forest: (o: O) => { trunks: { x: number; z: number; birth: number; parent: number; plant: number }[]; roots: { a: number; b: number }[]; plants: number; answer: string };
+    BARS: number; compareTrunks: (o: O) => { same: number; places: number; match: boolean; diff: number[] }; copyStrand: (l: string, slip?: number) => { first: string; second: string; other: string; differences: number };
+    field: (o: O) => Field; onDay: (f: Field, d: number) => { state: string[]; count: Record<string, { healthy: number; sick: number; dead: number }> }; answerField: (o: O, runs?: number) => { answer: string; chance: Record<string, number>; meanAlive: Pair };
+    FAMILIES: Record<string, { true: string[] }>; infer: (f: number, t?: Tag[]) => { ways: number; can: string[][] }; check: (f: number, t: Tag[]) => { branches: Branch[]; solved: boolean; wrong: number }; carriers: (f: number) => { answer: string }; morePups: (o: O) => { pups: { pair: string }[]; chocolate: number; chance: number };
+    square: (o: O) => { cells: { pair: string; shows: string }[]; yes: number; share: number; pairs: Record<string, number>; names: string[] }; pots: (o: O) => { pots: { seeds: unknown[]; yes: number; no: number }[]; exact: number[]; hits: number; expected: number; usual: number[]; table: number[] };
+    answerPots: (o: O) => { expected: number; answer: string }; bed: (o: O) => { seeds: unknown[]; quarter: number[]; yes: number; no: number; share: number; expected: number }; TRAIT: Record<string, { mendel: number[] }>;
   };
-  const rng = (seed: number) => { let s = seed >>> 0 || 1; return () => { s ^= s << 13; s ^= s >>> 17; s ^= s << 5; return ((s >>> 0) % 1000003 + 0.5) / 1000003.5; }; };
-  const hyb = () => M.makeInd({ A: 1, I: 1, Fa: 1, Le: 1, V: 1, Gp: 1, R: 1 }, "F1", "F2");
-  const al = (g: Hom[], k: string) => g[M.GENES[k].chr].al[k];
+  const sum = (a: ArrayLike<number>) => { let s = 0; for (let i = 0; i < a.length; i++) s += a[i]; return s; };
+  const mean = (a: number[]) => sum(a) / a.length;
+  const upTo = (n: number) => Array.from({ length: n }, (_, i) => i + 1);
 
-  it("segregates every gene 1 : 1 into the gametes and gives Mendel's 3 : 1 in the F2", () => {
-    const r = rng(7), H = hyb(), N = 12000; let a = 0, dom = 0;
-    for (let i = 0; i < N; i++) { const m = M.meiosis(H, r, true); a += al(m.gam[i % 4], "R"); const z = M.fertilise(M.meiosis(H, r, true).gam[0], m.gam[1]); if (M.shows(z, "A")) dom++; }
-    expect(a / N).toBeCloseTo(0.5, 1);
-    expect(dom / N).toBeGreaterThan(0.73); expect(dom / N).toBeLessThan(0.77);
-   }, 30000);
+  /* ---------- 1 genes ---------- */
+  it("grows a tall-short seed as tall as a tall-tall one (Mendel 1866: 6 to 7 1/2 ft), two short genes under 1 1/2 ft", () => {
+    const h = (b1: string, b2: string) => M.genes({ b1, b2 }).full;
+    expect(h("T", "t")).toBe(h("t", "T")); expect(h("T", "t") / h("T", "T")).toBeGreaterThan(0.97);
+    expect(h("T", "t")).toBeGreaterThan(1.83); expect(h("T", "T")).toBeLessThan(2.14);
+    expect(h("t", "t")).toBeGreaterThan(0.23); expect(h("t", "t")).toBeLessThan(0.46);
+    expect(["TT", "Tt", "tT", "tt"].map((g) => M.genes({ b1: g[0], b2: g[1] }).answer)).toEqual(["Tall", "Tall", "Tall", "Short"]);
+    const g = M.genes({ b1: "T", b2: "t" }); expect(g.signal[0] + g.signal[1]).toBe(g.total); expect(g.enough).toBe(true); expect(M.genes({ b1: "t", b2: "t" }).enough).toBe(false);
+    const c = M.growCurve({ b1: "T", b2: "t" }); expect(c[0]).toBe(0); expect(c[M.FULL_DAYS]).toBeCloseTo(g.full, 9); for (let d = 1; d < c.length; d++) expect(c[d]).toBeGreaterThanOrEqual(c[d - 1]);
+    expect(M.genes({ s1: "R", s2: "r" }).seed).toBe("round"); expect(M.genes({ s1: "r", s2: "r" }).seed).toBe("wrinkled");
+  });
 
-  it("assorts genes on different chromosomes independently and recombines linked ones at Haldane's rate", () => {
-    const r = rng(11), H = hyb(), N = 16000; let aR = 0, leV = 0, xo = 0;
-    for (let i = 0; i < N; i++) { const m = M.meiosis(H, r, true), g = m.gam[i % 4]; if (al(g, "A") === al(g, "R")) aR++; if (al(g, "Le") === al(g, "V")) leV++; xo += m.rec.reduce((s, q) => s + q.xo.length, 0); }
-    expect(aR / N).toBeCloseTo(0.5, 1);                            // A and R: different pairs
-    const rLeV = 1 - leV / N, haldane = 0.5 * (1 - Math.exp(-2 * 0.13 / 0.96));
-    expect(Math.abs(rLeV - haldane)).toBeLessThan(0.015);           // Le and V: 13 cM apart on one pair
-    expect(xo / N).toBeCloseTo(2 * M.CHR_LEN.reduce((s, v) => s + v, 0), 0);
-   }, 30000);
+  it("changes one real letter, number 685 of 1,125, G to A, block 229 of the enzyme (GenBank AF001219, AF010167; Lester 1997, Martin 1997)", () => {
+    const L = M.LETTERS, d = [...L.tall].map((c, i) => (c !== L.short[i] ? i : -1)).filter((i) => i >= 0);
+    expect(d).toEqual([L.at]); expect(L.tall.length).toBe(L.short.length); expect(L.first + L.at).toBe(L.letter); expect(Math.ceil(L.letter / 3)).toBe(229); expect((L.letter - 1) % 3).toBe(0);
+    expect([L.tall.slice(L.at, L.at + 3), L.short.slice(L.at, L.at + 3)]).toEqual(["GCC", "ACC"]);
+    expect([M.beadOf("G"), M.beadOf("A"), M.beadOf("C")]).toEqual(["T", "t", null]);
+  });
 
-  it("halves the chromosomes: each gamete one of each of 7 pairs; without crossing over 2^7 = 128 kinds, all whole", () => {
-    const r = rng(3), H = hyb(), seen = new Set<string>();
-    for (let i = 0; i < 4000; i++) { const g = M.meiosis(H, r, false).gam[0]; expect(g.length).toBe(7); g.forEach(h => expect(h.segs.length).toBe(1)); seen.add(g.map(h => h.segs[0][2]).join("")); }
+  /* ---------- 2 sexual ---------- */
+  it("doubles the wall with each pair, 2 to 128, and makes 16,384 seeds with another plant's eggs", () => {
+    expect(upTo(7).map((n) => M.kinds({ n }).grains)).toEqual([2, 4, 8, 16, 32, 64, 128]);
+    expect(M.kinds({ n: 7 }).seeds).toBe(16384); expect(M.kinds({ n: 7 }).selfed).toBe(2187);
+    expect(M.kinds({ n: 7, alike: true }).grains).toBe(1); expect(M.kinds({ n: 7, alike: true, swap: true }).more).toBe(false); expect(M.kinds({ n: 7, swap: true }).more).toBe(true);
+    for (const n of upTo(7)) { const at = new Set(Array.from({ length: 1 << n }, (_, i) => { const p = M.wallPlace(i, n); expect(p.row).toBeLessThan(p.rows); expect(p.col).toBeLessThan(p.cols); return p.row * 100 + p.col; })); expect(at.size).toBe(1 << n); }
+  });
+
+  it("deals opposite halves that always add up to the full set, for every one of the 128 deals", () => {
+    const seen = new Set<number>();
+    for (let i = 0; i < 128; i++) {
+      const d = M.deal({ n: 7, flips: Array.from({ length: 7 }, (_, k) => i >> k & 1) }); seen.add(d.index);
+      expect(d.index).toBe(i); expect(d.index + d.other).toBe(127); expect(d.halves.map((h) => h.rods.length)).toEqual([7, 7]);
+      for (let k = 0; k < 7; k++) expect(d.halves[0].rods[k].from + d.halves[1].rods[k].from).toBe(1);
+      expect(d.four.map((g) => g.index)).toEqual([i, i, 127 - i, 127 - i]);
+    }
     expect(seen.size).toBe(128);
-    const g = M.meiosis(H, rng(5), true).gam[0], s = M.shareFrom(g, "F1") + M.shareFrom(g, "F2");
-    expect(s).toBeCloseTo(1, 6);
+    const a = M.deal({ n: 5, seed: 3, alike: true }); expect(a.kind).toBe(0); expect(a.otherKind).toBe(0);
   });
 
-  it("gives siblings of hybrids a 5/8 chance of looking alike for one gene, and clones (1 + r)^g plants", () => {
-    expect(M.pSibAlike(1, 1)).toBeCloseTo(0.625, 6);
-    expect(M.pSibAlike(2, 0)).toBe(1);
-    expect(M.bedOf({ seed: 1, gens: 3, runners: 3, mut: "none" }).plants.length).toBe(64);
-    expect(M.bedOf({ seed: 1, gens: 1, runners: 1, mut: "real" }).lam).toBeCloseTo(3.36, 2);
+  it("swaps pieces without losing any: at each spot two of the four grains carry each grandparent, about 16 swaps a cell", () => {
+    let n = 0;
+    for (const seed of upTo(200)) {
+      const d = M.deal({ n: 7, swap: true, seed }); n += d.swaps.length;
+      for (let p = 0; p < 7; p++) for (const x of [0.01, 0.31, 0.62, 0.99]) { let s = 0; for (const g of d.four) { const q = g.rods[p].parts.find((v) => x >= v[0] && x < v[1]); expect(q).toBeDefined(); s += q![2]; } expect(s).toBe(2); }
+      for (const g of d.four) for (const r of g.rods) expect(sum(r.parts.map((q) => q[1] - q[0]))).toBeCloseTo(1, 9);
+    }
+    expect(n / 200).toBeGreaterThan(15); expect(n / 200).toBeLessThan(17.5);
   });
 
-  it("lets clones take over a stable lake, loses them to parasites, and lets a warming lake outrun them", () => {
-    const share = (h: { lakes: { N: number; nAs: number }[] }) => h.lakes[0].N ? h.lakes[0].nAs / h.lakes[0].N : 0;
-    const base = { seed: 1, arr: "together", K: 400, p0: 0.1, vir: 0.6, warm: 0.12 };
-    expect(share(M.popRun({ ...base, env: "stable" }, 30)[30])).toBeGreaterThan(0.95);
-    expect(share(M.popRun({ ...base, env: "parasites" }, 60)[60])).toBeLessThan(0.05);
-    const apart = M.popRun({ ...base, env: "warming", arr: "apart" }, 120)[120];
-    expect(apart.lakes[0].N).toBeGreaterThan(300); expect(apart.lakes[1].N).toBe(0);
-    expect(M.shareAfter(0.1, 3)).toBeCloseTo(8 / 17, 6);
-  }, 30000);
+  it("covers the wall as chance says: 128 random grains find about 81 places, 1,000 find nearly all", () => {
+    const m = mean(upTo(200).map((seed) => M.grains({ n: 7, count: 128, seed }).different));
+    expect(Math.abs(m - 128 * (1 - Math.pow(127 / 128, 128)))).toBeLessThan(1.2);
+    const g = M.grains({ n: 7, count: 1000, seed: 1 }); expect(sum(g.hits)).toBe(1000); expect(g.different).toBeGreaterThan(123); expect(g.fresh.filter(Boolean).length).toBe(g.different);
+    expect(M.grains({ n: 1, count: 1000 }).different).toBe(2); expect(M.grains({ n: 7, count: 1 }).different).toBe(1); expect(M.grains({ n: 7, count: 0 }).different).toBe(0);
+    for (const swap of [false, true]) expect(M.grains({ n: 7, count: 1000, alike: true, swap }).different).toBe(1);
+    expect(M.grains({ n: 7, count: 1000, swap: true }).different).toBeGreaterThan(990);
+    const z = M.join(M.grainOf(127, 7), M.grainOf(5, 7)); expect(z.rods).toBe(14); expect(z.number).toBe(127 * 128 + 5); for (const p of z.pairs) { expect(p.mother.from).toBeGreaterThan(1); expect(p.father.from).toBeLessThan(2); }
+  });
 
-  it("deduces a Labrador family's genotypes: every chocolate bb, every black parent of a chocolate Bb", () => {
-    for (const family of ["carriers", "carrierChoc", "blackCarrier"]) for (const seed of [1, 2, 3, 4]) {
-      const P = M.pedigreeOf({ seed, family });
-      expect(P.infer.count).toBeGreaterThan(0);
-      P.dogs.forEach((d, i) => { expect(P.infer.poss[i]).toContain(d.g); if (d.choc) expect(P.infer.poss[i]).toEqual([0]); });
+  /* ---------- 3 resemble ---------- */
+  it("answers the pups' colours from the parents: all three, only black, black and yellow", () => {
+    const A = M.canBe("hidden", "hidden"); expect([A.share.black, A.share.chocolate, A.share.yellow].map((v) => v * 16)).toEqual([9, 3, 4]);
+    expect(["hidden", "none", "yellow"].map((f) => M.canBe("hidden", f).answer)).toEqual(["Black, chocolate and yellow", "Only black", "Black and yellow"]);
+    expect(M.canBe("yellow", "yellow").answer).toBe("Only yellow");
+    expect(M.onlyBlackChance("hidden", "hidden", 8)).toBeCloseTo(0.01, 3);
+  });
+
+  it("gives every pup half of its places from each parent, litters that follow the chances, and siblings alike by half", () => {
+    const c: Colours = { black: 0, chocolate: 0, yellow: 0 }; let both = 0, share = 0; const N = 400;
+    for (const seed of upTo(N)) {
+      const L = M.litter({ mother: "hidden", father: "hidden", n: 12, seed }); expect(L.pups.length).toBe(12); expect(sum(Object.values(L.count))).toBe(12);
+      for (const k of ["black", "chocolate", "yellow"] as const) c[k] += L.count[k] / N / 12;
+      for (const p of L.pups) { expect(p.ribbon.mother.length).toBe(p.ribbon.father.length); expect(p.fromMother).toBe(p.fromFather); expect(p.colour).toBe(p.E === "ee" ? "yellow" : p.B === "bb" ? "chocolate" : "black"); }
+      const m = M.match(L.pups[0], L.pups[1]); both += m.both / N; share += m.share / N;
+    }
+    expect(Math.abs(c.black - 9 / 16)).toBeLessThan(0.03); expect(Math.abs(c.chocolate - 3 / 16)).toBeLessThan(0.025); expect(Math.abs(c.yellow - 1 / 4)).toBeLessThan(0.025);
+    expect(both).toBeCloseTo(2, 0); expect(share).toBeCloseTo(0.5, 1);
+    for (const seed of upTo(60)) { expect(M.litter({ mother: "hidden", father: "none", n: 12, seed }).count.black).toBe(12); expect(M.litter({ mother: "hidden", father: "yellow", n: 12, seed }).count.chocolate).toBe(0); }
+    expect(M.litter({ n: 1 }).pups.length).toBe(1); const p = M.litter({ n: 2 }).pups[0]; expect(M.match(p, p).both).toBe(8);
+  });
+
+  /* ---------- 4 asexual ---------- */
+  it("grows 47,000 trunks on 43 ha from one seed (Kemperman & Barnes 1976, an estimate; 43.6 ha DeWoody 2008), all on one web", () => {
+    expect(M.trunksAt(0)).toMatchObject({ seed: true, trunks: 0, hectares: 0 }); expect(M.trunksAt(0.001).trunks).toBe(1); expect(M.trunksAt(1)).toMatchObject({ trunks: 47000, hectares: 43 });
+    let last = 0; for (let t = 0; t <= 1.001; t += 0.05) { const n = M.trunksAt(t).trunks; expect(n).toBeGreaterThanOrEqual(last); last = n; }
+    const W = M.wood(1); expect(W.length).toBe(4 * 47000);
+    for (const t of [0.1, 0.5]) { let n = 0; for (let i = 0; i < 47000; i++) if (W[i * 4 + 3] < t) n++; expect(Math.abs(n - M.trunksAt(t).trunks)).toBeLessThanOrEqual(1); }
+    const F = M.forest({ kind: "one", near: 300 }); expect(F.trunks.length).toBe(300); expect(F.roots.length).toBe(299); expect(F.plants).toBe(1); expect(F.answer).toBe("One");
+    for (let i = 1; i < 300; i++) { let k = i, s = 0; while (k > 0 && s++ < 300) { expect(F.trunks[F.trunks[k].parent].birth).toBeLessThanOrEqual(F.trunks[k].birth); k = F.trunks[k].parent; } expect(k).toBe(0); }
+    const S = M.forest({ kind: "seeds", near: 300 }); expect(S.roots.length).toBe(0); expect(S.plants).toBe(300); expect(new Set(S.trunks.map((t) => t.plant)).size).toBe(300);
+    expect(M.forest({ near: 1 }).roots.length).toBe(0);
+  });
+
+  it("matches the strips of any two trunks of one plant, and of no two seed-grown trees", () => {
+    const diff = (kind: string, slips: string) => mean(upTo(100).map((k) => { const c = M.compareTrunks({ kind, slips, a: k * 2, b: 47000 - k }); expect(c.same + c.diff.length).toBe(c.places); return c.diff.length; }));
+    expect(diff("one", "none")).toBe(0); expect(diff("one", "real")).toBeLessThan(0.6);
+    expect(diff("one", "many")).toBeGreaterThan(4); expect(diff("one", "many")).toBeLessThan(12);
+    for (const s of ["none", "real", "many"]) expect(diff("seeds", s)).toBeGreaterThan(30);
+    expect(M.compareTrunks({ kind: "one", slips: "many", a: 7, b: 7 }).match).toBe(true); expect(M.compareTrunks({ kind: "seeds", a: 7, b: 7 }).match).toBe(true);
+  });
+
+  it("copies a strand so that both halves carry the same letters, one slip apart at most", () => {
+    const L = M.LETTERS.tall, c = M.copyStrand(L); expect(c.second).toBe(L); expect(c.differences).toBe(0); expect(c.other).not.toBe(L); expect(M.copyStrand(c.other).other).toBe(L);
+    expect(M.copyStrand(L, 5).differences).toBe(1); expect(M.copyStrand("", 0).differences).toBe(0);
+  });
+
+  /* ---------- 5 compare ---------- */
+  it("keeps count of all 240 plants on every day, and never makes a plant with another lock sick", () => {
+    for (const o of [{}, { kinds: 1 }, { kinds: 20, spacing: 0.3 }, { where: "none" }, { strength: 0.2, spacing: 2 }] as O[]) {
+      const f = M.field(o); expect(f.plants.length).toBe(240); expect(f.plants.filter((p) => p.half === "copies").every((p) => p.lock === 0)).toBe(true);
+      let last = 240; for (let d = 0; d <= f.days + 1; d++) { const c = M.onDay(f, d).count; for (const h of ["copies", "mixed"]) expect(c[h].healthy + c[h].sick + c[h].dead).toBe(120); const n = c.copies.healthy + c.mixed.healthy; expect(n).toBeLessThanOrEqual(last); last = n; }
+      const e = M.onDay(f, f.days).count; expect(e.copies.sick + e.mixed.sick).toBe(0); expect(e.copies.healthy).toBe(f.alive.copies); expect(e.mixed.healthy).toBe(f.alive.mixed);
+      for (const p of f.plants) if (p.sick >= 0) expect(p.lock).toBe(0);
     }
   });
 
-  it("predicts 3 : 1 and 9 : 3 : 3 : 1 and finds Mendel's counts a good fit (chi-square)", () => {
-    expect(M.expected({ pmode: "mono", pf: 1, pm: 1 })).toEqual([0.75, 0.25]);
-    expect(M.expected({ pmode: "mono", pf: 1, pm: 0 })).toEqual([0.5, 0.5]);
-    const di = M.expected({ pmode: "di", pf: 1, pm: 1, pf2: 1, pm2: 1 });
-    expect(di.map(v => v * 16)).toEqual([9, 3, 3, 1]);
-    const c1 = M.chiSquare([705, 224], [0.75, 0.25]); expect(c1.chi).toBeCloseTo(0.39, 2); expect(c1.p).toBeGreaterThan(0.5);
-    const c2 = M.chiSquare([315, 108, 101, 32], di); expect(c2.df).toBe(3); expect(c2.chi).toBeCloseTo(0.47, 2); expect(c2.p).toBeGreaterThan(0.9);
-    expect(M.chiSquare([60, 40], [0.5, 0.5]).p).toBeCloseTo(0.0455, 3);
+  it("loses the copies and keeps the mixture, by the chance over many fields; equal when there is one kind or no disease", () => {
+    expect(M.answerField({ where: "both", kinds: 10 }).answer).toBe("The mixed ones"); expect(M.answerField({ where: "both", kinds: 2 }).answer).toBe("The mixed ones");
+    expect(M.answerField({ where: "both", kinds: 1 }).answer).toBe("None alive in either");
+    for (const o of [{ where: "none" }, { where: "both", strength: 0 }] as O[]) { const a = M.answerField(o); expect(a.answer).toBe("Both the same"); expect(a.meanAlive).toEqual({ copies: 120, mixed: 120 }); }
+    const a = M.answerField({ where: "both", kinds: 10 }); expect(a.meanAlive.copies).toBeLessThan(5); expect(a.meanAlive.mixed).toBeGreaterThan(105); expect(sum(Object.values(a.chance))).toBeCloseTo(1, 9);
+    let last = -1; for (const kinds of [1, 2, 4, 10, 20]) { const m = M.answerField({ where: "both", kinds }).meanAlive.mixed; expect(m).toBeGreaterThan(last); expect(m).toBeGreaterThanOrEqual(120 - 120 / kinds - 1e-9); last = m; }
   });
+
+  it("saves the copies by planting them far apart or by a weak disease, and lets the copies win in healthy years", () => {
+    const alive = (o: O) => M.answerField({ where: "both", kinds: 10, ...o }).meanAlive.copies;
+    expect(alive({ spacing: 0.3 })).toBeLessThan(5); expect(alive({ spacing: 2 })).toBeGreaterThan(105); expect(alive({ spacing: 1.5 })).toBeGreaterThan(alive({ spacing: 1 }));
+    expect(alive({ spacing: 0.7, strength: 0.1 })).toBeGreaterThan(alive({ spacing: 0.7, strength: 1 }) + 30);
+    const H = (o: O) => M.field({ kinds: 10, ...o }).harvest, h = H({ where: "none", years: 10 });
+    expect(h.copies.all).toBeCloseTo(11 * 120, 6); expect(h.copies.all).toBeGreaterThan(1.1 * h.mixed.all);
+    expect(H({ years: 0 }).copies.all).toBeLessThan(0.1 * H({ years: 0 }).mixed.all); expect(H({ years: 10 }).copies.all).toBeGreaterThan(H({ years: 10 }).mixed.all);
+    const one = H({ kinds: 1, where: "none" }); expect(one.copies.all).toBeCloseTo(one.mixed.all, 9);
+  });
+
+  /* ---------- 6 diagrams ---------- */
+  it("runs every branch of the true tags, and works out who carried the hidden gene from the colours", () => {
+    for (const f of [1, 2, 3, 4]) { const t = M.FAMILIES[f].true.map((g) => [...g]), c = M.check(f, t); expect(c.solved, "family " + f).toBe(true); expect(c.wrong).toBe(0); expect(M.infer(f, t).ways).toBe(1); const b = M.check(f, []); expect(b.solved).toBe(false); expect(b.wrong).toBe(0); expect(M.infer(f).ways).toBeGreaterThan(1); }
+    expect([1, 2, 3, 4].map((f) => M.carriers(f).answer)).toEqual(["Both", "Both", "Father only", "Both"]);
+    expect(M.infer(1).can[8]).toEqual(["bb"]); expect(M.infer(4).can[9]).toEqual(["BB", "Bb", "bb"]);
+  });
+
+  it("stops the branch that cannot be true and names the missing gene", () => {
+    const blank = (): Tag[] => new Array(10).fill(null), wrong = (t: Tag[]) => M.check(1, t).branches.filter((b) => b.state === "false");
+    const one = blank(); one[4] = ["B", "B"]; expect(wrong(one).map((b) => b.child)).toEqual([8]); expect(wrong(one)[0].gap).toMatchObject([{ from: 4, bead: "b" }]);
+    const two = blank(); two[4] = ["B", "B"]; two[5] = ["B", "B"]; expect(wrong(two)[0].gap.map((g) => g.from)).toEqual([4, 5]);
+    const col = blank(); col[6] = ["b", "b"]; expect(wrong(col)).toMatchObject([{ child: 6, why: "colour" }]);
+    const half = blank(); half[4] = ["B", null]; expect(wrong(half).length).toBe(0);
+  });
+
+  it("adds pups up to 20 without changing the first ones: one in four chocolate from two carriers, never from one", () => {
+    const n = upTo(300).map((seed) => M.morePups({ family: 1, n: 20, seed }).chocolate); expect(mean(n)).toBeGreaterThan(4.6); expect(mean(n)).toBeLessThan(5.4);
+    for (const seed of upTo(100)) expect(M.morePups({ family: 3, n: 20, seed }).chocolate).toBe(0);
+    expect(M.morePups({ family: 3, n: 20 }).chance).toBe(0); expect(M.morePups({ family: 1, n: 4 }).pups).toEqual(M.morePups({ family: 1, n: 20 }).pups.slice(0, 4)); expect(M.morePups({ family: 1, n: 0 }).pups.length).toBe(0); expect(M.morePups({ family: 1, n: 50 }).pups.length).toBe(20);
+  });
+
+  /* ---------- 7 punnett ---------- */
+  it("fills the square: 3 of 4 tall, half and half, all tall, none; and stands close to Mendel's counts", () => {
+    const y = (a: string, b: string) => M.square({ mother: a, father: b }).yes;
+    expect([y("Tt", "Tt"), y("Tt", "tt"), y("TT", "tt"), y("tt", "tt"), y("TT", "TT")]).toEqual([3, 2, 4, 0, 4]);
+    expect(M.square({ mother: "Tt", father: "Tt" }).pairs).toEqual({ TT: 1, Tt: 2, tt: 1 }); expect(M.square({ mother: "tT", father: "Tt" }).pairs).toEqual({ TT: 1, Tt: 2, tt: 1 });
+    expect(M.square({ mother: "Rr", father: "rr", trait: "seed" })).toMatchObject({ yes: 2, names: ["round", "wrinkled"] });
+    for (const k of ["height", "seed"]) { const [a, b] = M.TRAIT[k].mendel; expect(Math.abs(a / (a + b) - 0.75)).toBeLessThan(0.02); }
+  });
+
+  it("finds exactly three tall in about 42 pots of 100, usually 32 to 52, and judges the answer by the chance", () => {
+    const e = M.pots({ perPot: 4 }); expect(e.expected).toBeCloseTo(42.1875, 6); expect(e.usual).toEqual([32, 52]); expect(M.answerPots({ perPot: 4 }).answer).toBe("About 40");
+    const h = upTo(400).map((seed) => M.pots({ perPot: 4, seed }).hits); expect(Math.abs(mean(h) - 42.19)).toBeLessThan(1); expect(h.filter((v) => v >= 32 && v <= 52).length / 400).toBeGreaterThan(0.92);
+    for (const perPot of [1, 4, 12]) { const p = M.pots({ perPot, seed: 3 }); expect(p.pots.length).toBe(100); expect(sum(p.exact)).toBe(100); expect(sum(p.table)).toBeCloseTo(100, 9); for (const q of p.pots) expect(q.yes + q.no).toBe(perPot); }
+    expect(M.pots({ perPot: 1 }).hits).toBe(0); expect(M.answerPots({ perPot: 2 }).answer).toBe("None"); expect(M.answerPots({ perPot: 3, mother: "TT", father: "tt" }).answer).toBe("All 100"); expect(M.answerPots({ perPot: 4, mother: "TT", father: "tt" }).answer).toBe("None");
+  });
+
+  it("settles the big bed near three in four, closer with more seeds, and gives about 20 short in 40 from Tt x tt", () => {
+    const off = (n: number) => mean(upTo(200).map((seed) => Math.abs(M.bed({ n, seed }).share - 0.75)));
+    expect(off(1000)).toBeLessThan(0.02); expect(off(4)).toBeGreaterThan(5 * off(1000));
+    for (const n of [4, 1000]) { const b = M.bed({ n }); expect(b.yes + b.no).toBe(n); expect(sum(b.quarter)).toBe(n); expect(b.seeds.length).toBe(n); }
+    expect(mean(upTo(300).map((seed) => M.bed({ n: 40, seed, mother: "Tt", father: "tt" }).no))).toBeCloseTo(20, 0);
+    expect(M.bed({ n: 1000, mother: "TT", father: "tt" }).share).toBe(1); expect(M.bed({ n: 1000, mother: "tt", father: "tt" }).yes).toBe(0);
+  });
+});
+
+describe("6E-5 The Heredity Lab — the runs and their predictions", () => {
+  type S = { p: Record<string, unknown>; tags?: (string[] | null)[]; [k: string]: unknown };
+  const M = engine.InsightLab.models["g6e-heredity"] as unknown as {
+    preset: (o: object) => Record<string, unknown>; setup: (s: S) => void; step: (s: S, dt: number) => void; familyDone: (s: S) => boolean;
+    PREDICT: Record<string, { answer: (s: S) => string; done: (s: S) => boolean; options: unknown }>;
+  };
+  const run = (o: object) => { const S: S = { p: M.preset(o) }; M.setup(S); return S; };
+  const go = (S: S, secs: number) => { for (let t = 0; t < secs; t += 0.05) M.step(S, 0.05); };
+  const a = (k: string, o: object) => M.PREDICT[k].answer(run(Object.assign({ setup: k }, o)));
+  const keys = (k: string, o: object) => { const q = M.PREDICT[k].options, s = run(Object.assign({ setup: k }, o)); return ((typeof q === "function" ? (q as (s: S) => { v: string }[])(s) : q) as { v: string }[]).map((e) => e.v); };
+
+  it("answers each prediction from the state, and always offers the right answer", () => {
+    expect(a("genes", {})).toBe("tall"); expect(a("genes", { b1: "t", b2: "T" })).toBe("tall"); expect(a("genes", { b1: "t" })).toBe("short");
+    for (let n = 1; n <= 7; n++) { expect(a("sexual", { n })).toBe(String(2 ** n)); expect(keys("sexual", { n })).toContain(String(2 ** n)); expect(a("sexual", { n, alike: true })).toBe("1"); expect(keys("sexual", { n, alike: true })).toContain("1"); }
+    expect(a("resemble", {})).toBe("bcy"); expect(a("resemble", { father: "none" })).toBe("b"); expect(a("resemble", { father: "yellow" })).toBe("by");
+    expect(a("asexual", {})).toBe("one"); expect(a("asexual", { wood: "seeds" })).toBe("some");
+    expect(a("compare", {})).toBe("mixed"); expect(a("compare", { kindsN: 1 })).toBe("none"); expect(a("compare", { drop: "none", strength: 0 })).toBe("copies"); expect(a("compare", { spacing: 2 })).toBe("same");
+    expect(a("diagrams", {})).toBe("b"); expect(a("diagrams", { family: 2 })).toBe("b"); expect(a("diagrams", { family: 3 })).toBe("f");
+    for (let perPot = 1; perPot <= 12; perPot++) expect(keys("punnett", { perPot })).toContain(a("punnett", { perPot }));
+    expect(a("punnett", {})).toBe("q40"); expect(a("punnett", { perPot: 2 })).toBe("none"); expect(a("punnett", { m2: "T", f1: "t" })).toBe("none"); expect(a("punnett", { m2: "T", f1: "t", perPot: 3 })).toBe("all");
+  }, 60000);
+
+  it("reaches every result as a student would", () => {
+    for (const k of ["genes", "sexual", "resemble", "asexual", "compare", "diagrams", "punnett"]) { const S = run({ setup: k }); go(S, 0.5); expect(M.PREDICT[k].done(S), k).toBe(false); go(S, 14); expect(M.PREDICT[k].done(S), k).toBe(true); }
+    for (const family of [1, 2, 3, 4]) { const S = run({ setup: "diagrams", family }); expect(M.familyDone(S)).toBe(false); go(S, 10); expect(M.familyDone(S), String(family)).toBe(true); }
+  }, 60000);
 });
