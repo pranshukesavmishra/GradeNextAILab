@@ -29,4 +29,20 @@ export const LABS_8C: MsLab[] = [
       { value: "earth", label: "The magnet you stand on: Earth’s field", teaches: ["C3.5"] },
     ],
   },
+  {
+    id: "g8c-gravity-fields", grade: 8, unit: "C", topics: ["C4", "C5"], subject: "physics",
+    name: "Gravity and Fields",
+    setups: [
+      { value: "attractive", label: "Make a world out of rubble", teaches: ["C4.1"] },
+      { value: "massdistance", label: "A tower taller than the Earth", teaches: ["C4.2"] },
+      { value: "unnoticed", label: "The night Cavendish weighed a whisper", teaches: ["C4.3"] },
+      { value: "massweight", label: "The honest shop, on five worlds", teaches: ["C4.4"] },
+      { value: "apply", label: "The thing in the middle: black holes", teaches: ["C4.5"] },
+      { value: "field", label: "Fall through the Earth", teaches: ["C5.1"] },
+      { value: "map", label: "Find it without seeing it: map a field", teaches: ["C5.2"] },
+      { value: "evidence", label: "The haunted compass: mend the test", teaches: ["C5.3"] },
+      { value: "energy", label: "Steal speed from Jupiter", teaches: ["C5.4"] },
+      { value: "unify", label: "Switch off a field", teaches: ["C5.5"] },
+    ],
+  },
 ];
