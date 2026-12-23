@@ -19,5 +19,8 @@
   "7D-5": { "id": "g7d-disruption", "file": "sims-g7d-5.js" },
   "7D-6": { "id": "g7d-biodiversity", "file": "sims-g7d-6.js" },
   "8F-2": { "id": "g8f-fossils", "file": "sims-g8f-2.js" },
-  "8F-1": { "id": "g8f-mutations", "file": "sims-g8f-1.js", "also": ["a3-g8f.js"] }
+  "8F-1": { "id": "g8f-mutations", "file": "sims-g8f-1.js", "also": ["a3-g8f.js"] },
+  "7B-3": { "id": "g7b-heating-curves", "file": "sims-g7b-3.js" },
+  "7B-4": { "id": "g7b-materials-refinery", "file": "sims-g7b-4.js" },
+  "7B-5": { "id": "g7b-pack-design", "file": "sims-g7b-5.js" }
 }
