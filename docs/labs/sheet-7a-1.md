@@ -109,3 +109,12 @@ Every tab opens with nothing done and the clock held; meters that tell the answe
 ## Flags for the builder
 1. **Do not use** two jar pairs that differ only in temperature as a main event: the difference is 1.4 times. 2. The "12 ms" holds only if the bromine itself is thin; say "about a hundredth of a second" (e). 3. Old text says a knock every 60 nm; hard-sphere estimate is nearer 30 (e): scientist to settle, show only "billions a second".
 4. Bromine is poisonous: one line, "never at school without a fume cupboard; here you can". 5. The lab carries no mole, no Avogadro and no formula on the stage. 6. Problem on current and coulombs (old set) goes. 7. If time is short, build `cut`, `review`, `evidence` first: they carry the lab.
+
+## Back to stage 1 after critic round 3 (8 7 7 9 9 8 8): the staging, not the experiments
+What the student does and the science hold. What failed is where things stand. New rules for the stage:
+1. **The hero is the biggest thing in the picture, at every moment.** `cut`: the strip fills half the width while small things stand beside it; the camera draws back when a giant (sand, hair, DNA) arrives, and comes in again after it. From cut 28 only atoms and one water molecule are left, and the last atom is a quarter of the stage high, alone, beside "30".
+2. **Nothing stands in front of an instrument.** The size scale lies along the front edge of the bench, not on the wall. The balance's number stands on its own sloping display.
+3. **Nothing on the stage before it means something.** `atoms`: no block until the gas has been tested; then the camera draws back and the block slides in, full.
+4. **A label never lies on the thing it names.** Names of a block go under it.
+5. **The pull is seen:** the rest of the block fades, the ring goes while the hand holds, a thick tie strains, the needle climbs all the way, snap.
+6. Loose packing looks loose: beads in the tube stand at random.
