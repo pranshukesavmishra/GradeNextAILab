@@ -828,7 +828,7 @@
         scn.paint(JSON.stringify([s.log.ice, s.done && [q.mV, q.mT, q.bV, q.bT]]), (x, W, H) => iceBoard(s, x, W, H, nar));
       };
     }, { focus: [0, 0, 0.18], radius: 0.6, frame: nar ? [[-0.275, -0.22, 0], [0.275, 0.05, 0.45]] : [[-0.32, -0.21, 0], [0.32, 0.05, 0.425]], view: { theta: -Math.PI / 2, phi: 0.24 } });
-    G.draw(g, S, sc, { bg: BG }); if (!sc) return; const set = !S.go, lv = [[MX - MUG.r * 0.5, -MUG.r * 0.87, FLOOR + deepOf(MUG, p.mV, IC.ICE, false)], [BX + BWL.r * 0.5, -BWL.r * 0.87, FLOOR + deepOf(BWL, p.bV, IC.ICE, false)]], kn = [knobAt([MX, CY, 0], CW, p.mT / 112), knobAt([BX, CY, 0], CW, p.bT / 112)];
+    G.draw(g, S, sc, { bg: BG }); if (!sc) return; const set = !S.go, lv = [[MX - MUG.r * 0.5, -MUG.r * 0.87, FLOOR + deepOf(MUG, p.mV, IC.ICE, false)], [BX + BWL.r * 0.87, -BWL.r * 0.5, FLOOR + deepOf(BWL, p.bV, IC.ICE, false)]], kn = [knobAt([MX, CY, 0], CW, p.mT / 112), knobAt([BX, CY, 0], CW, p.bT / 112)];
     if (set) { G.handle(g, S, lv[0], 'lvM', { r: 12 }); G.handle(g, S, lv[1], 'lvB', { r: 12 }); G.handle(g, S, kn[0], 'tpM', { r: 11 }); G.handle(g, S, kn[1], 'tpB', { r: 11 }); }
     const go = release(g, S, [(MX + BX) / 2, -0.008, UP + 0.159], 'tap: lower them both'), gr = r => S.done && !(r === b ? I.b : I.m).end || r.ice < 0.0005 ? 'gone' : ((S.done ? (r === b ? I.b : I.m).end : r.ice) * 1000).toFixed(0) + ' g', T1 = i => { const r = i ? b : a, V = i ? BWL : MUG, vol = i ? p.bV : p.mV; return [i ? BX : MX, 0, S.go ? FLOOR + deepOf(V, vol, r.ice, true) : UP + IC.TALL]; };
     G.labels(g, S, [go, set && { at: lv[0], text: amount(p.mV), side: 'l', r: 14, colour: RUNG }, set && { at: lv[1], text: amount(p.bV), side: 'r', r: 14, colour: RUNG }, dn > 0.9 && { at: T1(0), text: gr(a), sub: S.done ? 'at the end' : 'so far', side: 'l', r: 14 }, dn > 0.9 && { at: T1(1), text: gr(b), sub: S.done ? 'at the end' : 'so far', side: 'r', r: 14 }]);
@@ -900,7 +900,7 @@
     if (id === 'oven' && mv) { const Y = RACE(nar), l = Y.lane[1], x = Y.x0 - 0.098, u = along(S, e, [x - 0.066, l.y - 0.0758, l.z + 0.0459], [x + 0.066, l.y - 0.0758, l.z + 0.0459]); return put('TB', st(-150 + 650 * u, 10, p.gB === 'xe' ? -100 : -150, 500)); }
     if (id === 'graph' || id === 'race') return tap(() => { p.tv = id; camAt(S); });
     if ((id === 'r0' || id === 'r1') && mv && S._gAt) { const T = RX[id === 'r0' ? 0 : 1], u = along(S, e, S._gAt(T, 0), S._gAt(T, 3)); S.log.rul[id === 'r0' ? 0 : 1] = clamp(3 * u, -0.6, 3.1); return; }
-    if ((id === 'lvM' || id === 'lvB') && mv) { const m = id === 'lvM', V = m ? MUG : BWL, x = m ? (nar ? -0.145 : MUG.x) - MUG.r * 0.5 : (nar ? 0.135 : BWL.x) + BWL.r * 0.5, y = -V.r * 0.87, lo = m ? 0.1 : 0.5, hi = m ? 0.25 : 3, u = along(S, e, [x, y, FLOOR + deepOf(V, lo, IC.ICE, false)], [x, y, FLOOR + deepOf(V, hi, IC.ICE, false)]); return put(m ? 'mV' : 'bV', st(lo + (hi - lo) * u, m ? 0.05 : 0.25, lo, hi)); }
+    if ((id === 'lvM' || id === 'lvB') && mv) { const m = id === 'lvM', V = m ? MUG : BWL, x = m ? (nar ? -0.145 : MUG.x) - MUG.r * 0.5 : (nar ? 0.135 : BWL.x) + BWL.r * 0.87, y = -V.r * (m ? 0.87 : 0.5), lo = m ? 0.1 : 0.5, hi = m ? 0.25 : 3, u = along(S, e, [x, y, FLOOR + deepOf(V, lo, IC.ICE, false)], [x, y, FLOOR + deepOf(V, hi, IC.ICE, false)]); return put(m ? 'mV' : 'bV', st(lo + (hi - lo) * u, m ? 0.05 : 0.25, lo, hi)); }
     if ((id === 'tpM' || id === 'tpB') && mv) { const m = id === 'tpM', CW = nar ? 0.262 : 0.225, at = [m ? (nar ? -0.145 : MUG.x) : (nar ? 0.135 : BWL.x), -0.170, 0], u = along(S, e, knobAt(at, CW, 0), knobAt(at, CW, 1)); return put(m ? 'mT' : 'bT', st(u * 112, 5, 5, 95)); }
     if (id === 'carry') { if (waiting()) return; if (e.phase === 'start') { S.grab = true; p.bath = 'air'; wake(); } if (mv) { const z = 0.36, a = bathX('ice', nar), b = bathX('c', nar); S.xn = lerpN(a, b, clamp(along(S, e, [a, 0, z], [b, 0, z]), -0.05, 1.05)); } if (e.phase === 'end') { S.grab = false; let k0 = 'a', d = 1e9; ORDER.forEach(k => { const v = Math.abs(bathX(k, nar) - S.xn); if (v < d) { d = v; k0 = k; } }); p.bath = k0; S.go = true; } return; }
     if (id === 'mark') return tap(() => writeMark(S));
@@ -1042,7 +1042,7 @@
       { name: 'Race: argon against helium, both 20 °C', params: preset({ setup: 'temperature', gB: 'he', TB: 20 }) },
       { name: 'A hot mug against a cool bowl', params: preset({ setup: 'total' }) },
       { name: 'The bowl nearly ice-cold', params: preset({ setup: 'total', bT: 5 }) },
-      { name: 'Same amount of water, two temperatures', params: preset({ setup: 'total', mV: 0.25, mT: 40, bV: 0.5, bT: 40 }) },
+      { name: 'Both at 40 °C, twice as much in the bowl', params: preset({ setup: 'total', mV: 0.25, mT: 40, bV: 0.5, bT: 40 }) },
       { name: 'Make a thermometer', params: preset({ setup: 'thermometer' }) },
       { name: 'A big bulb on a fine tube', params: preset({ setup: 'thermometer', bulb: 1.0 }) }
     ],
