@@ -63,7 +63,7 @@
   A3.conifers = (K, list, o) => {
     o = o || {}; const T = K.T, n = list.length, cone = new T.ConeGeometry(.5, 1, 9, 3); { const P = cone.attributes.position; for (let i = 0; i < P.count; i++) { const k = 1 + .22 * Math.sin(i * 12.9); P.setX(i, P.getX(i) * k); P.setZ(i, P.getZ(i) * k); } cone.computeVertexNormals(); } cone.rotateX(Math.PI / 2);
     const tr = K.swarm(n, new T.CylinderGeometry(.04, .06, 1, 6).rotateX(Math.PI / 2), 'matt', { m: { color: '#5A4330' } }), lv = K.swarm(n * 3, cone, 'matt', { m: { color: '#FFFFFF', roughness: .9 } });
-    list.forEach((q, i) => { const [x, y, z, s] = q; tr.at(i, x, y, z + s * .2, [s, s, s * .5]); for (let k = 0; k < 3; k++) { lv.at(i * 3 + k, x, y, z + s * (.42 + k * .24), [s * (.62 - k * .15), s * (.62 - k * .15), s * (.52 - k * .06)]); lv.tint(i * 3 + k, o.colour || ['#2F5B34', '#3B6B3A', '#28502F'][(i + k) % 3]); } }); tr.done(); lv.done(); return lv;
+    list.forEach((q, i) => { const [x, y, z, s] = q; tr.at(i, x, y, z + s * .2, [s, s, s * .5]); for (let k = 0; k < 3; k++) { lv.at(i * 3 + k, x, y, z + s * (.42 + k * .24), [s * (.62 - k * .15), s * (.62 - k * .15), s * (.52 - k * .06)]); lv.tint(i * 3 + k, o.colour || ['#2F5B34', '#3B6B3A', '#28502F'][(i + k) % 3]); } }); tr.done(); lv.done(); lv.trunks = tr; return lv;
   };
 
   /* a radiosonde under its balloon; .show(diameter) */
@@ -211,7 +211,7 @@
   function veilKit(K) {
     const m0 = K.meter; K.meter = (t, o) => { const m = m0(' ', o), H0 = (o && o.h) || .062, W0 = (o && o.w) || .10, nar = window.innerWidth < 640;
       /* the plate under a meter, larger than the kit's: left empty on a phone when its words would be too small to read */
-      if (!nar || t.length < 11 || o && o.named) { const cg = K.group({ in: m, at: [0, 0, H0 * .5 + .004] }); cg.rotation.x = -((o && o.tilt) || .38); K.screen(W0 * .90, H0 * .20, { in: cg, at: [0, -H0 * .62 * .275 - H0 * .006, -H0 * .375], rot: [Math.PI / 2, 0, 0], px: 640, lit: false, clear: true }).paint(t, (x, W, H) => { x.fillStyle = '#2B3440'; let fs = H * .92; do { x.font = '700 ' + fs + 'px ' + SANS; fs *= .96; } while (x.measureText(t).width > W * .98); x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(t, W / 2, H * .54); }); }
+      if (!nar || t.length < 11 || o && o.named) { const cg = K.group({ in: m, at: [0, 0, H0 * .5 + .004] }); cg.rotation.x = -((o && o.tilt) || .38); K.screen(W0 * .90, H0 * .20, { in: cg, at: [0, -H0 * .62 * .275 - H0 * .006, -H0 * .375], rot: [Math.PI / 2, 0, 0], px: 640, lit: false, clear: true }).paint(t, (x, W, H) => { x.fillStyle = '#2B3440'; let fs = H * ((o && o.fs) || .92); do { x.font = '700 ' + fs + 'px ' + SANS; fs *= .96; } while (x.measureText(t).width > W * .98); x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(t, W / 2, H * .54); }); }
       const show = m.show; let free = !!(o && o.open); m.show = (v, u, c) => VEIL && !free ? show('?', '', '#8FA0C0') : show(v, u, c); return m; };
     K.veiled = () => VEIL;
   }
