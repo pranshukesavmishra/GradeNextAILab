@@ -18,6 +18,7 @@ export const LABS_8F: MsLab[] = [
     name: "The Fossil Record",
     setups: [
       { value: "formation", label: "How a fossil forms", teaches: ["F2.1"] },
+      { value: "order", label: "Dig a cliff, layer by layer", teaches: ["F2.2"] },
     ],
   },
 ];
