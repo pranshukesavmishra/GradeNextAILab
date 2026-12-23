@@ -161,4 +161,16 @@ describe("7A-2 Inside the Atom — the models", () => {
     const a = make({ setup: "early", gun: "on" }); for (let k = 0; k < 40; k++) { step(a, 0.05); a.t += 0.05; } a.p.um = 2; setup(a); expect(a.p.gun).toBe("off");
     const b = make({ setup: "particles", oe: 1, live: 1 }); expect(b.at.e).toBe(2);
   });
+
+  it("predict first: whatever the student chooses to take out or to aim for, the run ends in the declared answer", () => {
+    const { setup, step, predict } = m.defs, N: M = { H: [1, 0], He: [2, 2], Li: [3, 4], C: [6, 6] };
+    const run = (o: M, act: (S: M) => void) => { const S: M = { p: { ...m.BASE(), ...o, pre: 1 }, t: 0, cam: { minDist: 0 } }; setup(S); act(S); const q = predict[S.p.setup]; let t = 0; while (t < 30 && !q.done(S)) { step(S, 0.05); S.t += 0.05; t += 0.05; } expect(t).toBeLessThan(30); expect(q.options(S).map((v: M) => v.v)).toContain(q.answer(S)); return [S, q.answer(S)] as [M, string]; };
+    for (const atom of Object.keys(N)) for (const take of ["e", "p", "n"]) {
+      if (take === "n" && !N[atom][1]) continue;
+      const [S, a] = run({ setup: "particles", atom, take }, S2 => { S2.p[{ e: "oe", p: "op", n: "on" }[take] as string] = N[atom][take === "n" ? 1 : 0]; });
+      const left = S.mass / m.atomOf(N[atom][0], N[atom][1], N[atom][0]).mass_u; expect(a).toBe(left > 0.99 ? "all" : left > 0.4 && left < 0.6 ? "half" : left < 0.01 ? "none" : "?");
+    }
+    for (const shelf of ["heavy", "light"]) for (const [goal, key, want] of [["element", "p", "p"], ["light", "n", "n"], ["charge", "e", "e"]]) { const [, a] = run({ setup: "number", shelf, goal }, S2 => { S2.p[key === "e" ? "de" : (shelf === "heavy" ? "d" : "l") + key] -= 1; }); expect(a).toBe(want); }
+    const [al] = run({ setup: "early", metal: "aluminium", gun: "on" }, () => {}); expect(predict.early.why(al)).toMatch(/^None of/);
+  });
 });
