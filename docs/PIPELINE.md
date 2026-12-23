@@ -20,9 +20,10 @@ stage functions before you draw anything. Nothing ships that looks or plays wors
 
 ## 1. Route — choose one per lab
 
-- **REBUILD** (the 31 built labs still on the old drawing). The model, its tests, the problems and
-  the curriculum codes are proven: keep them. Replace the whole drawing layer with GL3 stages,
-  add drag handles, and fix what §3 stage 1 finds weak in the experiment itself. A lab whose
+- **REBUILD** (the 31 built labs still on the old drawing). The curriculum codes stay. **The model is
+  suspect until audited (stage 2)**: passing tests only proves the numbers someone thought to test.
+  Replace the whole drawing layer with GL3 stages, add drag handles, and fix what stage 1 finds weak
+  in the experiment itself. A lab whose
   experiment is dull is redesigned, not repainted.
 - **NEW** (the labs not built yet). All eight stages.
 - **TOUCH** (a fault in a lab that already passed). Fix, `ship.mjs`, critic on the affected set-ups only.
@@ -50,7 +51,15 @@ one picture that would make someone stop and look. If a set-up has no good answe
 student do?", replace it. For a REBUILD, first play the old lab (`sheet.sh`) and write what is weak.
 
 **2 · Model.** SI units, real constants, solved every step; three or more published numbers
-reproduced in `app/src/curriculum/ms/g<unit>.test.ts`. A REBUILD does not touch passing tests.
+reproduced in `app/src/curriculum/ms/g<unit>.test.ts`. Then **audit it — new or old — and turn each
+line into a test**. (The first critic found a tank that made energy, ice melting by −67 % and a
+"slow" liquid that was not slow, all in a lab with green tests.)
+- **Conservation**: energy, mass, atoms, charge, people — in − out = stored, within 2 %, at the end of a long run.
+- **Both ends of every slider**: nothing negative that cannot be, nothing over 100 %, no impossible temperature.
+- **Order and ratio**: change one variable and check the direction *and the size* of the effect
+  against the real world. A numerical fudge (eddy viscosity, damping) must not swamp the real effect.
+- **Words against numbers**: every preset name, headline, problem and quiz answer is true of what the model does.
+- **Instruments read what is at the instrument**, not an average that is easier to compute.
 
 **3 · Assets.** Build each piece of apparatus as a function in `smartlab/a3-<unit>.js`
 (`window.A3.<name> = (K, o) => group`), at its real size in metres. Look for an existing one first:
@@ -59,7 +68,14 @@ Detail that makes it real: bevels, seams, screws, feet, cables, a printed scale,
 
 **4 · Experiment.** One `G.scene` per set-up, `frame` and `view` set, every number that matters on
 an instrument or a label, at least one gold-ring handle on the primary variable, controls grouped
-by apparatus. The headline states the *finding with its number*, not the title of the topic.
+by apparatus. The headline states *what is happening now, with its number*: never the answer before it
+has happened, never a sentence the meters contradict.
+- **Predict first.** Each set-up has an entry in `def.predict` (GL3_GUIDE §7): the stage asks, the student
+  commits, the run starts, and the end compares the guess with the result.
+- **Slow enough to watch.** The change being taught lasts 8 to 30 s at normal speed, and starts after any pouring or placing.
+- **Show why, not only that**: the particles, the density, the force — whatever makes the effect happen.
+- **Words for the grade.** `def.plain` says the relation in words; symbols go behind "Go deeper". No
+  symbol or term above the grade in a readout, label or headline.
 
 **5 · Self-check.** `node ship.mjs <id>` → SHIP-CLEAN; look at **every tile** of every sheet; the
 orbit shots; then the type-check, tests and app build (§5). Then ask once, seriously: *what would
@@ -99,7 +115,7 @@ every lab touched, and only then asks the founder about release.
 cd smartlab && node ship.mjs <labId>
 ```
 ```bash
-cd app && (npx tsc -b --noEmit & npx vitest run & wait) && npm run build
+cd app && (npx tsc -b --noEmit & npx vitest run & wait) && npm run build && cd ../smartlab && node sitechk.mjs   # the site loads each lab on its own: open them all
 ```
 
 `tsc` and `vitest` must both be green, then the build. After a change to `gl3.js`, `lab-core.js`,

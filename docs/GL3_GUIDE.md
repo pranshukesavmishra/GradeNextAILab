@@ -70,3 +70,24 @@ fall the same way. Three materials in a scene, not one. A camera low enough to s
 Grey untextured primitives · a scene that fills less than half the stage · labels in mid-air · text
 under 11 px · glowing arrows with no meaning · particles that do not obey the model · a cut-out
 "X-ray" instead of `K.cut` · anything cartoon · an empty bench with a graph card over it.
+
+## 7. Predict first, plain words (lab-core, Grades 3–8)
+```js
+predict: { conduction: {                       // one entry per set-up value
+  ask: 'Which rod will melt its wax the furthest?',
+  options: [{ v: 'copper', label: 'Copper' }, { v: 'steel', label: 'Steel' }],
+  answer: S => 'copper',                       // read from the run, so it stays true at any setting
+  done: S => S.ts > 300,                       // when the result can be seen
+  why: S => 'Copper passes energy along 25 times better than steel.' } },
+plain: S => 'energy each second = how well it conducts × thickness × temperature difference ÷ length',
+```
+`now` (optional) says what the student must do before the result can show. Any entry may be a function
+of S. The lab waits, asks above the stage, starts on the student's choice (or "Just run it"), and compares
+the guess with the result when `done`. It asks again on Reset, a new set-up or a "Try this". The
+harness switches it off; look at it with `pageshot.mjs`. `plain` (text, or a function of S) shows the
+relation in words and folds the equation behind "Go deeper".
+
+**Labels that crowd.** Give a set of parallel things (rods, tubes, plants) `col: true` on each label and
+they line up in one column at the right, top to bottom in stage order. A label with no free place becomes a
+number on the stage, named in a line under it, so nothing is lost on a phone. On a 390 px stage
+(`g.w < 560`) leave out any label that repeats a readout: no label may cover a meter.

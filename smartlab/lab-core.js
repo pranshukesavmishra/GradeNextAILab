@@ -650,13 +650,37 @@ window.InsightLab = (function () {
     if (!def.plots && def.drawPlot) {
       def.plots = [{ title: def.plotTitle, legend: def.legend, draw: def.drawPlot, hover: def.hoverPlot }];
     }
-    sims.push(def);
+    const i = sims.findIndex(s => s.id === def.id && s.lazy);      // the site lists labs before it loads them
+    if (i >= 0) sims[i] = def; else sims.push(def);
+    (waiting[def.id] || []).forEach(p => extend(def.id, p)); delete waiting[def.id];
+  }
+
+  /* ---------------- labs loaded when opened ----------------
+     The site's page (built by app/vite.config.ts from catalogue.mjs) names every lab and the files it
+     needs, and loads only the open lab's. The harness page loads everything, so nothing here runs there. */
+  const waiting = {}, loaded = {};
+  function catalogue(list) { list.forEach(d => { if (!sims.some(s => s.id === d.id)) sims.push(d); }); }
+  function fetchLab(def, then) {
+    const main = document.getElementById('main'), need = def.lazy.filter(f => !loaded[f]); let left = need.length, bad = false;
+    main.innerHTML = ''; const box = el('div', 'lab-loading', '<b>' + def.name + '</b><span>Setting up the bench…</span>'); box.setAttribute('role', 'status'); main.appendChild(box);
+    const done = () => {
+      if (R.wanted !== def.id) return;
+      if (bad) { box.innerHTML = '<b>' + def.name + '</b><span>The lab did not load. Check your connection.</span>'; box.appendChild(miniBtn('Try again', () => mount(def.id), 'primary')); return; }
+      then();
+    };
+    if (!left) { done(); return; }
+    need.forEach(f => {
+      const s = document.createElement('script'); s.src = f; s.async = false;   // fetched together, run in order
+      s.onload = () => { loaded[f] = true; if (!--left) done(); };
+      s.onerror = () => { bad = true; s.remove(); if (!--left) done(); };
+      document.body.appendChild(s);
+    });
   }
 
   // Deepen an already-registered simulation without rewriting its module.
   function extend(id, patch) {
     const d = sims.find(s => s.id === id);
-    if (!d) { console.warn('extend: no sim', id); return; }
+    if (!d || d.lazy) { (waiting[id] || (waiting[id] = [])).push(patch); return; }
     if (patch.params) Object.assign(d.params, patch.params);
     if (patch.addControlGroups) d.controls = (d.controls || []).concat(patch.addControlGroups);
     if (patch.addPresets) d.presets = (d.presets || []).concat(patch.addPresets);
@@ -771,7 +795,7 @@ window.InsightLab = (function () {
         const b = miniBtn(p.name, () => {
           Object.assign(S.p, p.params);
           if (def.setup) def.setup(S);
-          buildControls(host); syncUI();
+          askNow(); buildControls(host); syncUI();
         }, 'preset');
         pr.appendChild(b);
         // Grades 3–8: only the ideas that belong to the experiment on the stage
@@ -975,6 +999,7 @@ window.InsightLab = (function () {
     if (st && st.params) {
       Object.assign(S.p, st.params);
       if (def.setup) def.setup(S);
+      hushAsk();
       buildControls(R.nodes.controls);
     }
     renderWalkthrough(); syncUI();
@@ -1068,6 +1093,7 @@ window.InsightLab = (function () {
     if (apply !== false && pr && pr.params) {
       Object.assign(S.p, pr.params);
       if (def.setup) def.setup(S);
+      hushAsk();
       buildControls(R.nodes.controls);
     }
     renderProblems(); syncUI();
@@ -1152,6 +1178,8 @@ window.InsightLab = (function () {
   function mount(id) {
     const def = sims.find(s => s.id === id) || visibleSims()[0];
     cancelAnimationFrame(R.raf);
+    R.wanted = def.id;
+    if (def.lazy) { R.def = null; fetchLab(def, () => mount(def.id)); return; }
     R.def = def;
     // Keep the address naming the open lab, so it can be shared and reloaded.
     // replaceState does not fire hashchange, so this cannot loop back into mount.
@@ -1215,22 +1243,23 @@ window.InsightLab = (function () {
     const sp = el('div', 'panel stagepanel');
     sp.dataset.d3 = def.is3D ? '1' : '0';
     const stageBox = el('div', 'stage');
+    R.ask = null; R.nodes.ask = null;
+    if (def.predict) { const ab = el('div', 'askbar'); ab.setAttribute('aria-live', 'polite'); sp.appendChild(ab); R.nodes.ask = ab; }
     sp.appendChild(stageBox);
+    R.nodes.key = el('div', 'stage-key'); R.nodes.key.hidden = true; sp.appendChild(R.nodes.key); R.keyText = '';
     if (def.stageHint) {
-      const hint = el('div', 'stage-hint', def.stageHint); stageBox.appendChild(hint);
+      const live = typeof def.stageHint === 'function', hint = el('div', 'stage-hint', live ? def.stageHint(R.S) : def.stageHint); stageBox.appendChild(hint);
+      if (live) R.liveTitles.push({ node: hint, fn: def.stageHint });
       // it has done its job once the student takes hold of the stage
       stageBox.addEventListener('pointerdown', () => hint.classList.add('done'), { once: true });
     }
 
     const tp = el('div', 'transport');
-    const playBtn = miniBtn('❚❚ Pause', () => {
-      R.playing = !R.playing;
-      playBtn.innerHTML = R.playing ? '❚❚ Pause' : '▶ Play';
-    }, 'primary');
+    const playBtn = miniBtn('❚❚ Pause', () => setPlaying(!R.playing), 'primary');
     R.nodes.playBtn = playBtn;
     tp.appendChild(playBtn);
     tp.appendChild(miniBtn('↺ Reset', () => {
-      R.S.t = 0; if (def.setup) def.setup(R.S); syncUI();
+      R.S.t = 0; if (def.setup) def.setup(R.S); askNow(); syncUI();
     }));
     if (def.is3D) tp.appendChild(miniBtn('⌖ View', () => { if (R.S.cam) R.S.cam.reset(); }));
     tp.appendChild(miniBtn('⛶ Full', () => {
@@ -1273,11 +1302,16 @@ window.InsightLab = (function () {
     R.nodes.readouts = ro;
     left.appendChild(sp);
 
-    /* equation */
+    /* equation: in words first where the lab gives them, the symbols folded behind */
     if (def.equation) {
-      const ep = panel('Governing relation · live values');
+      const ep = panel(def.plain ? 'The idea in words' : 'Governing relation · live values');
       const eqw = el('div', 'eqwrap');
       const eq = el('div', 'eq');
+      if (def.plain) {
+        const live = typeof def.plain === 'function', pl = el('p', 'plain', live ? def.plain(R.S) : def.plain); ep.body.appendChild(pl);
+        if (live) R.liveTitles.push({ node: pl, fn: def.plain, html: true });
+        const d = document.createElement('details'); d.className = 'deeper'; d.appendChild(el('summary', null, 'Go deeper: the equation')); d.appendChild(eqw); ep.body.appendChild(d);
+      }
       eqw.appendChild(eq);
       if (def.eqNote) {
         // GradeNext: eqNote may be a function of state, so a multi-set-up lab can explain the relation it is showing
@@ -1285,7 +1319,7 @@ window.InsightLab = (function () {
         if (typeof def.eqNote === 'function') (R.liveTitles || (R.liveTitles = [])).push({ node: note, fn: def.eqNote, html: true });
         eqw.appendChild(note);
       }
-      ep.body.appendChild(eqw);
+      if (!def.plain) ep.body.appendChild(eqw);
       R.nodes.eq = eq;
       left.appendChild(ep);
     }
@@ -1388,6 +1422,7 @@ window.InsightLab = (function () {
       }
     });
     if (def.setup) def.setup(R.S);
+    askNow();
     syncUI();
     window.scrollTo(0, 0);
     R.lastT = performance.now();
@@ -1430,6 +1465,48 @@ window.InsightLab = (function () {
     }
   }
 
+  /* ---------------- predict first ----------------
+     def.predict[setup] = { ask, options: [{ v, label }], answer(S) → v, done(S), why(S) }. The lab waits,
+     asks above the stage, starts on the student's choice, and compares the two when the result shows. */
+  function setPlaying(on) {
+    R.playing = on; if (on && R.ask && R.ask.state === 'ask') { R.ask.state = 'skip'; drawAsk(); }
+    if (R.nodes.playBtn) R.nodes.playBtn.innerHTML = on ? '❚❚ Pause' : '▶ Play';
+  }
+  function askNow() {
+    const def = R.def, host = R.nodes.ask, held = R.ask && R.ask.state === 'ask'; if (!host) return;
+    const key = setupOption(def) ? String(R.S.p.setup) : '', P = def.predict[key] || (def.predict.ask ? def.predict : null);
+    R.ask = P && !window.__NO_ASK ? { key, P, state: 'ask', guess: null } : { key, P: null, state: 'off' };
+    if (R.ask.P) showPlaying(false); else if (held) showPlaying(def.autoplay !== false);   // a pause the student chose stays
+    drawAsk();
+  }
+  function showPlaying(on) { R.playing = on; if (R.nodes.playBtn) R.nodes.playBtn.innerHTML = on ? '❚❚ Pause' : '▶ Play'; }
+  function hushAsk() { if (!R.ask) return; R.ask = { key: setupOption(R.def) ? String(R.S.p.setup) : '', P: null, state: 'off' }; showPlaying(true); drawAsk(); }   // a guided step or a problem asks its own question
+  function drawAsk() {
+    const A = R.ask, host = R.nodes.ask, S = R.S; if (!host) return; host.innerHTML = ''; host.dataset.state = A.state; host.hidden = !A.P || A.state === 'skip'; if (host.hidden) return;
+    const val = f => typeof f === 'function' ? f(S) : f, opts = val(A.P.options), name = v => (opts.find(o => o.v === v) || { label: String(v) }).label;
+    if (A.state === 'ask') {
+      host.appendChild(el('p', 'ask-q', '<b>Predict first.</b> ' + val(A.P.ask)));
+      const row = el('div', 'ask-row');
+      opts.forEach(o => row.appendChild(miniBtn(o.label, () => { A.guess = o.v; A.state = 'run'; showPlaying(true); drawAsk(); }, 'ask-opt')));
+      row.appendChild(miniBtn('Just run it', () => setPlaying(true), 'ask-skip')); host.appendChild(row);
+    } else if (A.state === 'run') host.appendChild(el('p', 'ask-q', 'You predicted <b>' + name(A.guess) + '</b>. ' + (val(A.P.now) || 'Watch what happens.')));
+    else {
+      const right = val(A.P.answer), ok = right === A.guess; host.dataset.ok = ok ? '1' : '0';
+      host.appendChild(el('p', 'ask-q', (ok ? '<b>✓ Your prediction held: ' + name(right) + '.</b> ' : '<b>You predicted ' + name(A.guess) + '. The lab shows: ' + name(right) + '.</b> ') + (val(A.P.why) || '')));
+    }
+  }
+  function followAsk() {                                     // each frame: has the set-up changed, has the result shown?
+    const A = R.ask; if (!A) return;
+    if (setupOption(R.def) && String(R.S.p.setup) !== A.key) { askNow(); return; }
+    if (A.state !== 'run' && A.state !== 'told') return;
+    const d = !!A.P.done(R.S); if (d !== (A.state === 'told')) { A.state = d ? 'told' : 'run'; drawAsk(); }
+  }
+  /* labels with no free place on a small stage are numbered there and named here, under it */
+  function drawKey(list) {
+    const n = R.nodes.key; if (!n) return; const html = (list || []).map(k => '<span><i>' + k.n + '</i>' + k.text + (k.sub ? ' <em>' + k.sub + '</em>' : '') + '</span>').join('');
+    if (html !== R.keyText) { R.keyText = html; n.innerHTML = html; n.hidden = !html; }
+  }
+
   /* ---------------- main loop ---------------- */
   function loop(now) {
     R.raf = requestAnimationFrame(loop);
@@ -1438,6 +1515,7 @@ window.InsightLab = (function () {
     let dt = clamp((now - R.lastT) / 1000, 0, 0.05);
     R.lastT = now;
 
+    followAsk();
     if (R.playing && def.step) { def.step(S, dt * R.speed); S.t += dt * R.speed; }
 
     R.stage.resize();
@@ -1469,6 +1547,7 @@ window.InsightLab = (function () {
         handle: (x, y, r, id) => { R.handles.push({ x: x, y: y, r: r, id: id }); },
         dragging: R.drag ? R.drag.id : null,
         pointer: R.stage.pointer || null,
+        missed: [],
         quality: FX.quality
       };
       ctx.clearRect(0, 0, w, h);
@@ -1476,6 +1555,7 @@ window.InsightLab = (function () {
       if (def.ground !== false) drawGround(ctx, w, h);
       if (S.cam) { S.cam.setViewport(w, h); S.cam.update(); }
       def.drawStage(S, g);
+      if (now - (R.keyT || 0) > 400) { R.keyT = now; drawKey(g.missed); }
       // layer 7b — handles advertise themselves, and say when they are held
       {
         const pt2 = R.stage.pointer;
@@ -1573,13 +1653,13 @@ window.InsightLab = (function () {
   /* ---------------- keyboard ---------------- */
   function keys(e) {
     const t = e.target;
+    if (!R.def) return;
     if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return;
     if (e.key === ' ') {
       e.preventDefault();
-      R.playing = !R.playing;
-      if (R.nodes.playBtn) R.nodes.playBtn.innerHTML = R.playing ? '❚❚ Pause' : '▶ Play';
+      setPlaying(!R.playing);
     } else if (e.key === 'r' || e.key === 'R') {
-      R.S.t = 0; if (R.def.setup) R.def.setup(R.S); syncUI();
+      R.S.t = 0; if (R.def.setup) R.def.setup(R.S); askNow(); syncUI();
     } else if (e.key === 'ArrowRight' && R.nodes.wt) { goStep(R.wtIndex + 1); }
     else if (e.key === 'ArrowLeft' && R.nodes.wt) { goStep(R.wtIndex - 1); }
     else if (e.key === 'l' || e.key === 'L') { recordRow(); }
@@ -1603,7 +1683,7 @@ window.InsightLab = (function () {
   }
 
   return {
-    register, extend, boot, rk4, clamp, lerp, TAU, fmt, fixed, sup: supStr, E,
+    register, extend, catalogue, boot, rk4, clamp, lerp, TAU, fmt, fixed, sup: supStr, E,
     Camera, Plot, niceTicks, alpha, mix, theme
   };
 })();
