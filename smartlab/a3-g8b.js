@@ -144,7 +144,7 @@
   A3.split = (S, g, sc, o) => {
     const G = window.GL3, L = window.InsightLab, nar = g.w < NARW, tall = g.w < 520, st = tall && o.stack || o.stack === 'always', wr = Math.round(g.w * (o.frac || (tall ? 0.42 : nar ? 0.40 : 0.36))), hs = Math.round(g.h * (o.low || 0.42)), a = st ? { x: 0, y: 0, w: g.w, h: g.h - hs } : { x: 0, y: 0, w: g.w - wr, h: g.h }, b = st ? { x: 0, y: g.h - hs + 2, w: g.w, h: hs - 2 } : { x: g.w - wr + 2, y: 46, w: wr - 2, h: g.h - 46 };
     // in the thermal view the colour scale lies at the foot of each picture, clear of the caption and the account
-    const KM = window.KITMS, hd = KM && KM.HDR, low = r => { if (KM && o.ir) KM.HDR = r.h - 44; }, back = () => { if (KM && o.ir) KM.HDR = hd; };
+    const KM = window.KITMS, hd = KM && KM.HDR, low = r => { if (KM && o.ir) KM.HDR = o.irNone ? 1e5 : r.h - 44; }, back = () => { if (KM && o.ir) KM.HDR = hd; };
     S.wide = true; low(a); try { G.draw(g, S, sc, { bg: o.bg || '#141A24', rect: a, ir: o.irMain ? o.ir : null }); } finally { back(); } S.wide = false; const held = sc ? (sc.held || []).slice() : [];
     if (!S.cam2 || S.cam2._for !== S.p.setup) { S.cam2 = L.Camera({ theta: o.theta, phi: o.phi, dist: 1, target: [0, 0, 0], fov: 0.5 }); S.cam2._for = S.p.setup; S.cam2.minDist = 0.001; S.cam2.maxDist = 50; }
     const c = S.cam2, B = o.box; if (o.fov) { c.fov = o.fov; c.maxDist = 400; } const k = Math.min(b.w, b.h) / (2 * Math.tan(c.fov / 2)), ex = B[1][0] - B[0][0], ey = B[1][1] - B[0][1], W = o.along ? ey : ex, H = o.flat ? (o.along ? ex : ey) : B[1][2] - B[0][2]; c.theta = o.theta; c.phi = o.phi; c.target = [0, 1, 2].map(i => (B[0][i] + B[1][i]) / 2); c.dist = Math.max(W * k / b.w, H * k / b.h) * (o.flat ? 1.04 : 1.12) + (o.flat ? 0 : (o.along ? ex : ey) / 2);
