@@ -15,14 +15,167 @@
   const h01 = (a, b, c) => { let t = (Math.imul(a | 0, 374761393) + Math.imul(b | 0, 668265263) + Math.imul((c || 0) | 0, 1440662683)) | 0; t = Math.imul(t ^ t >>> 13, 1274126177); t ^= t >>> 16; t = Math.imul(t, 2246822519); return ((t ^ t >>> 13) >>> 0) / 4294967296; };
   const kit = () => window.KITMS, asking = S => !!(typeof window !== 'undefined' && window.A3_7F && window.A3_7F.asking && window.A3_7F.asking(S));
 
+  /* >>> audited model */
+  const HZ = (() => {
+/* 7F-1 Hazards and Their Reach: the model alone. Plain functions on M; no DOM, no Float32Array, no Math.random, no Date.
+   SI inside (m, s, kg, Pa, m/s2) unless a name ends in its unit: Km, Mm, Hours, Kmh, G (parts of g), Cms (cm/s).
+   [S#] = numbered source in sources-7f1.md;  EST = an estimate of ours, never to be shown as measured.
+   The moving pictures live elsewhere: earthquake waves and records in sims-g7f-1.js, the tsunami in swe.js. */
+const M = {};
+const G0 = 9.81, clamp = (v, a, b) => v < a ? a : v > b ? b : v, lerp = (a, b, f) => a + (b - a) * f;
+const smooth = f => { f = clamp(f, 0, 1); return f * f * (3 - 2 * f); };
+M.interp = (tab, x) => { // tab [[x,y],...] rising in x; flat past the ends
+  const n = tab.length; if (x <= tab[0][0]) return tab[0][1]; if (x >= tab[n - 1][0]) return tab[n - 1][1];
+  let a = 0, b = n - 1; while (b - a > 1) { const m = (a + b) >> 1; tab[m][0] <= x ? a = m : b = m; }
+  return lerp(tab[a][1], tab[b][1], (x - tab[a][0]) / (tab[b][0] - tab[a][0])); };
+
+/* ============================== 1. SHAKING ==============================
+   Boore & Atkinson 2008 (peak acceleration and peak speed) with the 2011 small-quake correction [S1][S2]; intensity from
+   peak speed by Worden et al. 2012 (California) [S3]. d = distance to the nearest part of the slipping fault, NOT to the
+   epicentre. Middle values: one real record is often 1.75 times higher or lower (sigma 0.56 in ln). */
+M.SITES = { rock: { vs30: 760, label: 'hard rock' }, soil: { vs30: 270, label: 'stiff soil' }, mud: { vs30: 150, label: 'soft mud' } }; // shear-wave speed of the top 30 m
+M.VP = 6000; M.VS = 3500; M.FOCAL_KM = 8; // m/s in rock; focal depth EST
+const vs30Of = s => typeof s === 'number' ? s : (M.SITES[s] || M.SITES.rock).vs30;
+const BA = { // c1 c2 c3 h e1 e5 e6 e7 Mh | site: blin b1 b2   (fault type unspecified)
+  pga: [-0.66050, 0.11970, -0.01151, 1.35, -0.53804, 0.28805, -0.10164, 0, 6.75, -0.36, -0.64, -0.14],
+  pgv: [-0.87370, 0.10060, -0.00334, 2.54, 5.00121, 0.18322, -0.12736, 0, 8.50, -0.60, -0.50, -0.06] };
+function baRock(k, Mw, d) { const c = BA[k], R = Math.hypot(d, c[3]), m = Mw - c[8], FM = m <= 0 ? c[4] + c[5] * m + c[6] * m * m : c[4] + c[7] * m;
+  return Math.exp(FM + (c[0] + c[1] * (Mw - 4.5)) * Math.log(R) + c[2] * (R - 1)); }
+function baSite(k, vs, p) { const c = BA[k], b1 = c[10], b2 = c[11]; // p = rock PGA (g): soft ground multiplies LESS as shaking grows
+  const bn = vs <= 180 ? b1 : vs <= 300 ? (b1 - b2) * Math.log(vs / 300) / Math.log(180 / 300) + b2 : vs < 760 ? b2 * Math.log(vs / 760) / Math.log(300 / 760) : 0;
+  let f; if (p <= 0.03) f = bn * Math.log(0.6);
+  else if (p <= 0.09) { const dx = Math.log(3), dy = bn * Math.log(0.09 / 0.06), C = (3 * dy - bn * dx) / (dx * dx), D = -(2 * dy - bn * dx) / (dx * dx * dx), L = Math.log(p / 0.03); f = bn * Math.log(0.6) + C * L * L + D * L * L * L; }
+  else f = bn * Math.log(p / 0.1);
+  return Math.exp(c[9] * Math.log(vs / 760) + f); }
+const ab11 = (Mw, d) => Math.pow(10, Math.max(0, 3.888 - 0.674 * Mw) - Math.max(0, 2.933 - 0.510 * Mw) * Math.log10(d + 10));
+/** peak ground acceleration, parts of g. Mw 4-8, dKm 0-300 (published to 200 km; beyond is extrapolated). site: name or Vs30 in m/s */
+M.pgaG = (Mw, dKm, site = 'rock') => { const p = baRock('pga', Mw, dKm); return p * baSite('pga', vs30Of(site), p) * ab11(Mw, dKm); };
+/** peak ground speed, cm/s: the "how hard the ground shakes" pen */
+M.pgvCms = (Mw, dKm, site = 'rock') => baRock('pgv', Mw, dKm) * baSite('pgv', vs30Of(site), baRock('pga', Mw, dKm)) * ab11(Mw, dKm);
+/** how many times harder this ground shakes than hard rock at the same place */
+M.softFactor = (Mw, dKm, site = 'mud') => M.pgvCms(Mw, dKm, site) / M.pgvCms(Mw, dKm, 'rock');
+M.mmiFromPgv = v => { const L = Math.log10(Math.max(v, 1e-6)); return clamp(L <= 0.53 ? 3.78 + 1.47 * L : 2.89 + 3.16 * L, 1, 10); };
+M.mmiFromPga = g => { const L = Math.log10(Math.max(g * 981, 1e-6)); return clamp(L <= 1.57 ? 1.78 + 1.55 * L : -1.60 + 3.70 * L, 1, 10); };
+M.mmi = (Mw, dKm, site = 'rock') => M.mmiFromPgv(M.pgvCms(Mw, dKm, site));
+M.ROMAN = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'];
+/** greatest distance (km) at which intensity >= I, and the area. The fault is a line of length L: area = pi R^2 + 2 R L */
+M.reachKm = (Mw, I, site = 'rock') => { if (M.mmi(Mw, 0, site) < I) return 0; let a = 0, b = 1500; for (let i = 0; i < 44; i++) { const m = (a + b) / 2; M.mmi(Mw, m, site) >= I ? a = m : b = m; } return a; };
+M.faultLengthKm = Mw => Math.pow(10, -2.44 + 0.59 * Mw); // Wells & Coppersmith 1994, all types, underground length [S6]
+M.shakenAreaKm2 = (Mw, I, site = 'rock') => { const R = M.reachKm(Mw, I, site); return R ? Math.PI * R * R + 2 * R * M.faultLengthKm(Mw) : 0; };
+M.energyRatio = dM => Math.pow(10, 1.5 * dM); // 31.6 per whole step [S7]
+/** first arrival times (s) after the slip starts, for the nearest point */
+M.arrivals = dKm => { const R = Math.hypot(dKm, M.FOCAL_KM) * 1000; return { tP: R / M.VP, tS: R / M.VS, gap: R / M.VS - R / M.VP }; };
+/** seconds of strong shaking (5 % to 95 % of the energy): Bommer, Stafford & Alarcon 2009 [S8]; top of the slip 3 km down (EST) */
+M.durationS = (Mw, dKm, site = 'rock') => Math.exp(-2.2393 + 0.9368 * Mw + (1.5686 - 0.1953 * Mw) * Math.log(Math.sqrt(dKm * dKm + 9 + 6.25)) - 0.3478 * Math.log(vs30Of(site)) - 0.0365 * 3);
+
+/* ============================== 2. HILLSIDE ==============================
+   Infinite slope with water; Newmark displacement, Jibson 2007 [S9]; share of slopes that fail, Jibson, Harp & Michael 1998 [S10] */
+M.HILL = { slopeDeg: 33, depth: 3, cohesion: 14000, phiDeg: 34, gamma: 18500 }; // a weak hillside, EST
+/** {slopeDeg, depth m, cohesion Pa, phiDeg, gamma N/m3, wet 0-1 (share of the layer under water)} -> {fs, acG, stable} */
+M.slope = o => { o = Object.assign({}, M.HILL, o); const b = o.slopeDeg * Math.PI / 180, t = Math.tan(o.phiDeg * Math.PI / 180), wet = clamp(o.wet || 0, 0, 1);
+  if (b < 1e-4) return { fs: 99, acG: t, stable: true };
+  const fs = o.cohesion / (o.gamma * o.depth * Math.sin(b) * Math.cos(b)) + t / Math.tan(b) * (1 - wet * 9810 / o.gamma);
+  return { fs, acG: Math.max(0, (fs - 1) * Math.sin(b)), stable: fs > 1 }; };
+/** cm of sliding for a quake Mw with peak acceleration amaxG on a slope that starts to slide at acG */
+M.newmarkCm = (acG, amaxG, Mw) => { if (amaxG <= acG) return 0; const r = clamp(acG / amaxG, 0.02, 1); return Math.pow(10, -2.710 + 0.424 * Mw) * Math.pow(1 - r, 2.335) * Math.pow(r, -1.478); };
+M.failShare = cm => 0.274 * (1 - Math.exp(-0.052 * Math.pow(Math.max(0, cm), 1.663)));
+/** slides = more than 10 cm of computed sliding, or a slope that cannot stand at all */
+M.landslide = o => { const s = M.slope(o), a = M.pgaG(o.Mw, o.dKm, 'rock'), cm = s.stable ? M.newmarkCm(s.acG, a, o.Mw) : 999; return { fs: s.fs, acG: s.acG, amaxG: a, cm, share: M.failShare(cm), slides: cm > 10 }; };
+
+/* ============================== 3. THE VALLEY: FLOOD ==============================
+   A model valley, not a real one. 1 km cells: x 0-40 km down the valley, y -5..5 km across; the river runs along y = 0.
+   x 0-30 is hills (300 km2), x 30-40 a flat plain; the town is x 36-40, y -1..1, and the gauge is at the town bridge, x = 40. */
+const V = M.VALLEY = { nx: 40, ny: 10, dx: 1000, hillX: 30, slopeHill: 20, slopePlain: 0.5, bedSlope: 0.0006, width: 40, bank: 3, plainW: 500, nBed: 0.035, nPlain: 0.06, baseflow: 8, vHill: 3.0, vPlain: 1.6 }; // vHill, vPlain = speed of the flood wave along the river, m/s (EST: bankfull water moves at 1.33 m/s, a flood wave in the channel up to 5/3 of that, slower once it spreads)
+V.isHill = i => i < V.hillX; V.isTown = (i, j) => i >= 36 && (j === 4 || j === 5); // 8 cells
+/** ground height (m) at x (m, 0-40000), y (m, -5000..5000), for the scene and the fire: ridges and side valleys */
+M.valleyHeight = (x, y) => { const X = x / 1000, Y = Math.abs(y) / 1000, up = smooth((32 - X) / 5), bed = (40 - X) * 0.6 + 60 * smooth((20 - X) / 20);
+  const rib = 0.5 + 0.5 * Math.cos(2 * Math.PI * (X + 0.35 * Math.sin(Y * 1.1 + (y > 0 ? 0 : 2))) / 3.4); return bed + up * 900 * smooth((Y - 0.2) / 5.6) * (0.55 + 0.45 * rib) + 6 * Y * (1 - up); };
+/* curve numbers [S11][S12]: forest and brush 60, grass plain 69, town 85, forest after a hot fire 90, grass after fire 74 (+5 rule) */
+M.CN = { forest: 60, burnt: 90, plain: 69, plainBurnt: 74, town: 85, paved: 98 };
+M.cnWet = (cn, soil) => soil === 'wet' ? 23 * cn / (10 + 0.13 * cn) : soil === 'dry' ? 4.2 * cn / (10 - 0.058 * cn) : cn;
+/** mm that run off when Pmm fall on ground of curve number cn (the first 0.2 S never runs) */
+M.runoffMm = (Pmm, cn) => { const S = 25400 / cn - 254, q = Pmm - 0.2 * S; return q <= 0 ? 0 : q * q / (Pmm + 0.8 * S); };
+/** hours from the middle of a burst of rain to the peak at the foot of a slope: NRCS watershed lag [S13] */
+M.lagHours = (lenM, slopePct, cn) => Math.pow(lenM * 3.28084, 0.8) * Math.pow(1000 / cn - 9, 0.7) / (1900 * Math.sqrt(slopePct));
+const UH = [0, .03, .1, .19, .31, .47, .66, .82, .93, .99, 1, .99, .93, .86, .78, .68, .56, .46, .39, .33, .28, .2435, .207, .177, .147, .127, .107, .092, .077, .066, .055, .0475, .04, .0345, .029, .025, .021, .018, .015, .013, .011, .0098, .0086, .0074, .0062, .005, .004, .003, .002, .001, 0]; // NEH 630 table 16-1, t/Tp in tenths [S13]
+/** unit hydrograph as shares that sum to 1, step dtH, peak at TpH */
+M.unitShares = (TpH, dtH) => { const n = Math.max(1, Math.ceil(5 * TpH / dtH)), u = new Float64Array(n); let s = 0; for (let k = 0; k < n; k++) { let q = 0; for (let m = 0; m < 4; m++) { const x = (k + (m + 0.5) / 4) * dtH / TpH * 10, i = x | 0; if (i < 50) q += lerp(UH[i], UH[i + 1], x - i); } u[k] = q; s += q; } if (s <= 0) { u[0] = s = 1; } for (let k = 0; k < n; k++) u[k] /= s; return u; };
+/* river: a 40 m channel with 3 m banks, then 500 m of flat land each side (Manning). A levee keeps the water off that land until it is topped */
+M.riverQ = (h, levee = 0) => { const s = Math.sqrt(V.bedSlope), man = (A, P, n) => A <= 0 ? 0 : A * Math.pow(A / P, 2 / 3) / n * s, over = h - V.bank;
+  return man(V.width * h, V.width + 2 * Math.min(h, V.bank + levee), V.nBed) + (over > levee ? man(2 * V.plainW * over, 2 * V.plainW + 2 * over, V.nPlain) * (levee ? smooth((over - levee) / 0.3) : 1) : 0); };
+M.bankfullQ = () => M.riverQ(V.bank);
+/** rain weight 0-1 at (xKm,yKm) under a round storm {x,y,rKm}: full in the middle, fading over the outer third, zero outside */
+M.stormWeight = (st, x, y) => { const r = Math.hypot(x - st.x, y - st.y) / st.rKm; return r >= 1 ? 0 : smooth((1 - r) / 0.33); };
+/** o={storm:{x,y,rKm=7,mm=60,hours=2}, soil:'normal'|'dry'|'wet', burnt:null|Float64Array(400) shares 0-1 (index j*40+i), builtShare=0 (0-1 of the plain paved), levee=0 (m), plainToRiver=false, hoursTotal=36, dtMin=5}
+    plainToRiver false: rain on the flat plain and the town leaves by ditches that join the river BELOW the town bridge (as behind real levees), so the gauge sees only the hills; ditchM3 keeps the count
+    -> {dtH,n,Q (m3/s),h (m),rainMmH (storm centre),peakQ,peakH,tPeakH (from first rain),tAfterRainH,top (bank or levee, m),rises,flooded,hoursOver,rainM3,runoffM3,outM3 (past the bridge),ditchM3,balance,cellRunoffMm(400)} */
+M.flood = o => { const st = Object.assign({ x: 15, y: 0, rKm: 7, mm: 60, hours: 2 }, o.storm), dtH = (o.dtMin || 5) / 60, n = Math.ceil((o.hoursTotal || 36) / dtH), Q = new Float64Array(n).fill(V.baseflow), h = new Float64Array(n), rain = new Float64Array(n), cell = new Float64Array(400), nr = Math.max(1, Math.round(st.hours / dtH)), lev = o.levee || 0, A = V.dx * V.dx, inc = new Float64Array(nr), uh = {};
+  let P = 0, R = 0, D = 0; for (let k = 0; k < nr; k++) rain[k] = st.mm / (nr * dtH);
+  for (let j = 0; j < V.ny; j++) for (let i = 0; i < V.nx; i++) { const x = i + 0.5, y = j - 4.5, w = M.stormWeight(st, x, y); if (w <= 0) continue;
+    const mm = st.mm * w, b = o.burnt ? o.burnt[j * 40 + i] : 0, hill = V.isHill(i), kind = hill ? [M.CN.forest, M.CN.burnt] : V.isTown(i, j) ? [M.CN.town, M.CN.town] : [lerp(M.CN.plain, M.CN.paved, o.builtShare || 0), M.CN.plainBurnt];
+    P += mm / 1000 * A; const len = Math.max(500, Math.abs(y) * 1000), k0 = Math.round((Math.max(0, V.hillX - x) / V.vHill + Math.min(40 - x, 10) / V.vPlain) / 3.6 / dtH);
+    for (let q = 0; q < 2; q++) { const sh = q ? b : 1 - b; if (sh <= 0) continue; const cn = M.cnWet(kind[q], o.soil), key = len + '|' + cn + hill, u = uh[key] || (uh[key] = M.unitShares(dtH / 2 + M.lagHours(len, hill ? V.slopeHill : V.slopePlain, clamp(cn, 50, 95)), dtH));
+      let last = 0; for (let k = 0; k < nr; k++) { const now = M.runoffMm(mm * (k + 1) / nr, cn); inc[k] = now - last; last = now; } cell[j * 40 + i] += last * sh; R += last * sh / 1000 * A; if (last <= 0) continue; if (!hill && !o.plainToRiver) { D += last * sh / 1000 * A; continue; }
+      const f = sh / 1000 * A / (dtH * 3600); for (let k = 0; k < nr; k++) if (inc[k] > 0) for (let m = 0, e = Math.min(u.length, n - k - k0), z = inc[k] * f; m < e; m++) Q[k + k0 + m] += z * u[m]; } }
+  let pk = 0, over = 0, out = 0; for (let k = 0; k < n; k++) { if (Q[k] > Q[pk] + 1e-9) pk = k; out += (Q[k] - V.baseflow) * dtH * 3600; }
+  const tab = []; for (let a = 0; a <= 200; a++) { const s = a * 0.06; tab.push([Math.max(M.riverQ(s, lev), a ? tab[a - 1][0] + 1e-6 : 0), s]); }
+  const top = V.bank + lev; for (let k = 0; k < n; k++) { h[k] = M.interp(tab, Q[k]); if (h[k] > top) over += dtH; }
+  return { dtH, n, Q, h, rainMmH: rain, peakQ: Q[pk], peakH: h[pk], tPeakH: (pk + 0.5) * dtH, tAfterRainH: (pk + 0.5) * dtH - st.hours, top, rises: h[pk] - M.interp(tab, V.baseflow) > 0.1, flooded: h[pk] > top, hoursOver: over, rainM3: P, runoffM3: R, outM3: out, ditchM3: D, balance: R ? (out + D) / R : 1, cellRunoffMm: cell }; };
+
+/* ============================== 4. WILDFIRE ==============================
+   Rothermel 1972 with Albini's changes; Anderson 1982 fuel models [S14][S15]; ellipse of Anderson 1983 [S16]; fastest-path (Dijkstra) arrival times */
+M.FUELS = { // loads lb/ft2 [1 h, 10 h, 100 h, live wood], surface 1/ft [1 h, live], depth ft, moisture of extinction
+  grass: { w: [0.034, 0, 0, 0], s: [3500, 1500], d: 1.0, mx: 0.12 }, tallGrass: { w: [0.138, 0, 0, 0], s: [1500, 1500], d: 2.5, mx: 0.25 }, // Anderson 1, 3
+  chaparral: { w: [0.230, 0.184, 0.092, 0.230], s: [2000, 1500], d: 6.0, mx: 0.20 }, forest: { w: [0.138, 0.092, 0.230, 0.092], s: [2000, 1500], d: 1.0, mx: 0.25 } }; // Anderson 4, 10
+/** no-wind spread R0 (m/s) and the wind and slope laws of one fuel. mDead, mLive = moisture as a share of dry weight */
+M.fuelBed = (fuel, mDead = 0.08, mLive = 1.0) => { const f = M.FUELS[fuel], w = f.w, s = [f.s[0], 109, 30, f.s[1]], rp = 32, net = 1 - 0.0555, a = w.map((q, i) => q * s[i] / rp), aD = a[0] + a[1] + a[2], aL = a[3], FD = aD / (aD + aL), FL = 1 - FD, fd = a.map((q, i) => i < 3 ? q / aD : aL ? 1 : 0);
+  const sg = FD * (fd[0] * s[0] + fd[1] * s[1] + fd[2] * s[2]) + FL * s[3], rb = (w[0] + w[1] + w[2] + w[3]) / f.d, beta = rb / rp, rr = beta / (3.348 * Math.pow(sg, -0.8189));
+  const wn = net * (fd[0] * w[0] + fd[1] * w[1] + fd[2] * w[2]), hd = w[0] * Math.exp(-138 / s[0]) + w[1] * Math.exp(-138 / s[1]) + w[2] * Math.exp(-138 / s[2]), hl = w[3] * Math.exp(-500 / s[3]), mxL = Math.max(f.mx, hl ? 2.9 * hd / hl * (1 - mDead / f.mx) - 0.226 : 0);
+  const damp = (q, x) => { const r = Math.min(1, q / x); return Math.max(0, 1 - 2.59 * r + 5.11 * r * r - 3.52 * r * r * r); }, p15 = Math.pow(sg, 1.5), gam = p15 / (495 + 0.0594 * p15) * Math.pow(rr * Math.exp(1 - rr), 133 * Math.pow(sg, -0.7913));
+  const IR = gam * 8000 * 0.4174 * (wn * damp(mDead, f.mx) + w[3] * net * damp(mLive, mxL)), xi = Math.exp((0.792 + 0.681 * Math.sqrt(sg)) * (beta + 0.1)) / (192 + 0.2595 * sg); // 0.4174 = 0.174 x 0.01^-0.19
+  let q = 0; for (let i = 0; i < 4; i++) q += (i < 3 ? FD : FL) * fd[i] * Math.exp(-138 / s[i]) * (250 + 1116 * (i < 3 ? mDead : mLive));
+  const B = 0.02526 * Math.pow(sg, 0.54), kw = 7.47 * Math.exp(-0.133 * Math.pow(sg, 0.55)) * Math.pow(rr, -0.715 * Math.exp(-3.59e-4 * sg)), ks = 5.275 * Math.pow(beta, -0.3);
+  return { R0: IR * xi / (rb * q) * 0.00508, phiW: u => u <= 0 ? 0 : kw * Math.pow(u * 196.850, B), phiS: tan => ks * tan * tan, windOf: p => p <= 0 ? 0 : Math.pow(p / kw, 1 / B) / 196.850 }; };
+/** wind at 10 m (km/h) -> wind at the flames (m/s), fuel open to the wind [S16]; forest is partly sheltered: 0.3, EST */
+M.flameWind = (kmh, fuel = 'chaparral') => { const d = M.FUELS[fuel].d; return kmh / 3.6 / 1.15 * (fuel === 'forest' ? 0.3 : 1.83 / Math.log((20 + 0.36 * d) / (0.13 * d))); };
+/** speed of the fire front (m/s). o={fuel, mDead, mLive, wind (m/s at the flames), slopeTan (>0 = uphill with the wind)} */
+M.spreadRate = o => { const b = M.fuelBed(o.fuel, o.mDead, o.mLive), p = Math.max(0, b.phiW(o.wind || 0) + Math.sign(o.slopeTan || 0) * b.phiS(o.slopeTan || 0)); return Math.min(b.R0 * (1 + p), Math.max(b.R0, b.windOf(p))); };
+M.lengthToWidth = U => clamp(0.936 * Math.exp(0.2566 * U) + 0.461 * Math.exp(-0.1548 * U) - 0.397, 1, 8); // U m/s at the flames
+/** o={nx,ny,dx (m), height:(i,j)=>m | Float64Array, fuel:(i,j)=>name|null (null cannot burn) | name, windKmh (at 10 m), windTo (rad, direction it blows TOWARDS; 0 = +x, pi/2 = +y), mDead=0.06, mLive=0.8, ignite:[[i,j],...], breakMask:Uint8Array|null}
+    -> {t: Float64Array of seconds until each cell burns (Infinity = never), nx, ny, dx}. Once per change, not per frame */
+const NB = []; for (let a = -2; a < 3; a++) for (let b = -2; b < 3; b++) if ((a || b) && (a % 2 || b % 2)) NB.push([a, b, Math.atan2(b, a), Math.hypot(a, b)]);
+M.fireArrival = o => { const { nx, ny, dx } = o, n = nx * ny, ht = !o.height ? new Float64Array(n) : typeof o.height === 'function' ? Float64Array.from({ length: n }, (_, k) => o.height(k % nx, (k / nx) | 0)) : o.height, t = new Float64Array(n).fill(Infinity), done = new Uint8Array(n), beds = {};
+  const bedOf = k => { if (o.breakMask && o.breakMask[k]) return null; const f = typeof o.fuel === 'function' ? o.fuel(k % nx, (k / nx) | 0) : o.fuel || 'chaparral'; if (!f) return null; return beds[f] || (beds[f] = Object.assign(M.fuelBed(f, o.mDead === undefined ? 0.06 : o.mDead, o.mLive === undefined ? 0.8 : o.mLive), { U: M.flameWind(o.windKmh || 0, f) })); };
+  const Rm = new Float64Array(n), ec = new Float64Array(n), th = new Float64Array(n), wx = Math.cos(o.windTo || 0), wy = Math.sin(o.windTo || 0);
+  for (let j = 0, k = 0; j < ny; j++) for (let i = 0; i < nx; i++, k++) { const b = bedOf(k); if (!b || b.R0 <= 0) continue; const i0 = Math.max(0, i - 1), i1 = Math.min(nx - 1, i + 1), j0 = Math.max(0, j - 1), j1 = Math.min(ny - 1, j + 1);
+    const gx = (ht[j * nx + i1] - ht[j * nx + i0]) / ((i1 - i0) * dx || 1), gy = (ht[j1 * nx + i] - ht[j0 * nx + i]) / ((j1 - j0) * dx || 1), tan = Math.hypot(gx, gy), pw = b.phiW(b.U), ps = b.phiS(tan), X = pw * wx + (tan ? ps * gx / tan : 0), Y = pw * wy + (tan ? ps * gy / tan : 0), p = Math.hypot(X, Y), U = b.windOf(p), lw = M.lengthToWidth(U);
+    Rm[k] = Math.min(b.R0 * (1 + p), Math.max(b.R0, U)); ec[k] = Math.sqrt(1 - 1 / (lw * lw)); th[k] = Math.atan2(Y, X); }
+  const R = (k, a) => Rm[k] * (1 - ec[k]) / (1 - ec[k] * Math.cos(a - th[k])), hp = []; // ellipse seen from its focus: the backing fire is slow, not zero
+  const push = (T, k) => { let i = hp.length; const e = [T, k]; hp.push(e); while (i) { const p = (i - 1) >> 1; if (hp[p][0] <= T) break; hp[i] = hp[p]; i = p; } hp[i] = e; };
+  const pop = () => { const r = hp[0], e = hp.pop(), m = hp.length; if (m) { let i = 0; for (;;) { let c = 2 * i + 1; if (c >= m) break; if (c + 1 < m && hp[c + 1][0] < hp[c][0]) c++; if (hp[c][0] >= e[0]) break; hp[i] = hp[c]; i = c; } hp[i] = e; } return r; };
+  for (const [i, j] of o.ignite) { const k = j * nx + i; if (Rm[k] > 0) { t[k] = 0; push(0, k); } }
+  while (hp.length) { const [T, k] = pop(); if (done[k]) continue; done[k] = 1; const i = k % nx, j = (k / nx) | 0;
+    for (const [a, b, an, L] of NB) { const p = i + a, q = j + b; if (p < 0 || q < 0 || p >= nx || q >= ny) continue; const m = q * nx + p; if (done[m] || Rm[m] <= 0) continue;
+      if (Math.abs(a) > 1) { if (Rm[k + a / 2] <= 0 || Rm[k + a / 2 + b * nx] <= 0) continue; } else if (Math.abs(b) > 1) { if (Rm[k + b / 2 * nx] <= 0 || Rm[k + b / 2 * nx + a] <= 0) continue; } // no jumping a break
+      else if (a && b && (Rm[k + a] <= 0 || Rm[k + b * nx] <= 0)) continue;
+      const nt = T + L * dx * 0.5 * (1 / R(k, an) + 1 / R(m, an)); if (nt < t[m]) { t[m] = nt; push(nt, m); } } }
+  return { t, nx, ny, dx }; };
+/** burnt area (km2) at time T (s) */
+M.burntKm2 = (F, T) => { let c = 0; for (const q of F.t) if (q <= T) c++; return c * F.dx * F.dx / 1e6; };
+/** the valley's own fire, 250 m cells (160 x 40): {xKm,yKm (spark), windKmh, windTo, mDead, mLive, breakMask, riverStops=false} */
+M.valleyFire = o => { const dx = 250; return M.fireArrival({ nx: 160, ny: 40, dx, height: (i, j) => M.valleyHeight((i + 0.5) * dx, (j + 0.5) * dx - 5000), windKmh: o.windKmh, windTo: o.windTo, mDead: o.mDead, mLive: o.mLive, breakMask: o.breakMask,
+  fuel: (i, j) => V.isTown(i >> 2, j >> 2) || (o.riverStops && (j === 19 || j === 20)) ? null : V.isHill(i >> 2) ? 'chaparral' : 'grass', ignite: [[clamp(Math.floor(o.xKm * 4), 0, 159), clamp(Math.floor((o.yKm + 5) * 4), 0, 39)]] }); };
+/** share of each 1 km flood cell burnt by time T (s): hand it to M.flood({burnt}) */
+M.burntShares = (F, T) => { const b = new Float64Array(400); for (let j = 0; j < 40; j++) for (let i = 0; i < 160; i++) if (F.t[j * 160 + i] <= T) b[(j >> 2) * 40 + (i >> 2)] += 1 / 16; return b; };
+  return M; })();
+  /* <<< audited model */
+
   /* ============================================================
      1 · AN EARTHQUAKE, AND THE GROUND A TOWN STANDS ON
      ============================================================ */
   /* peak ground speed (cm/s) at distance d (km) on hard rock, and the factor soft mud adds */
-  const pgvRock = (M, d) => { const R = Math.hypot(d, 2.54); return Math.exp(5.00121 + (M <= 8.5 ? .63661 * 0 : 0) + (-.12858) * Math.pow(Math.min(M, 8.5) - 8.5, 2) * 1 + .18322 * (M - 8.5) + (-.87370 + .10060 * (M - 4.5)) * Math.log(R / 1) + (-.00334) * (R - 1)) * Math.pow(760 / 760, 1); };
-  const mudGain = pr => clamp(3.4 * Math.pow(Math.max(pr, 1) / 10, -.22), 1.2, 3.8);
+  const pgvRock = (M, d) => HZ.pgvCms(M, d, 'rock'), pgvMud = (M, d) => HZ.pgvCms(M, d, 'mud'), mmiOf = v => HZ.mmiFromPgv(v);
   const RN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'], roman = v => RN[clamp(Math.round(v), 1, 10) - 1];
-  const mmiOf = v => clamp(Math.log10(Math.max(v, .02)) <= .53 ? 3.78 + 1.47 * Math.log10(Math.max(v, .02)) : 2.89 + 3.16 * Math.log10(v), 1, 10);
 
   /* the waves: SH waves in a slice of ground 144 km long and 24 km deep, density · u'' = div(stiffness · grad u),
      solved on a 0.4 km grid. To the right of the fault lies a basin of soft mud. */
@@ -55,7 +208,7 @@
   const surfAt = (A, i, t) => { const s = surface(); let y = 0; for (const [d, w] of A) { const k = (t - d) / s.dt, a = Math.floor(k); if (a >= 0 && a < s.nt - 1) y += w * lerp(s.D[a * s.nx + i], s.D[(a + 1) * s.nx + i], k - a); } return y; };
   const colOf = x => clamp(Math.round((x + GR.X) / GR.dx), 0, gridOf().nx - 1);
   /* published peak ground speed at x km from the fault (minus: the rock side) */
-  const pgvAt = (M, x) => { const r = pgvRock(M, Math.abs(x)); return r * Math.pow(mudGain(r), mudAt(x)); };
+  const pgvAt = (M, x) => { const d = Math.abs(x), r = pgvRock(M, d), m = mudAt(x); return m > 0 ? r * Math.pow(pgvMud(M, d) / r, m) : r; };
   /* how far the solved wave must be scaled, place by place, so that its peak is the published one */
   function scaleOf(M) {
     const k = M.toFixed(1), C = scaleOf.c || (scaleOf.c = {}); if (C[k]) return C[k]; const g = gridOf(), A = slips(M), P = [], st = 6;
@@ -112,19 +265,37 @@
   function crossing(p) { const k = p.from + p.lift, C = crossing.c || (crossing.c = {}); if (C[k]) return C[k]; const s = seaOf(), W = waveNew(p), T = W.far ? 9000 : 3000, r = s.row * SEA.nx, H = []; while (W.t < T) { waveStep(W); H.push([W.t / 60, W.e[r + s.edge], W.e[r + s.harb]]); } const best = c => H.reduce((a, q) => q[c] > a[1] ? [q[0], q[c]] : a, [0, 0]); return (C[k] = { H, edge: best(1), harb: best(2), deep: W.pk[r + cellAt(-180)] }); }
 
   /* ============================================================
+     3 · A STORM ON THE HILLS, AND A FIRE THE SUMMER BEFORE
+     ============================================================ */
+  /* the picture's valley: the audited model's, with the hills on the near side half as high so that one can see over them */
+  const landM = (xk, yk) => { const h = HZ.valleyHeight(xk * 1000, yk * 1000); return yk < 0 ? lerp(h, (40 - xk) * .6 + 60 * sm(0, 1, (20 - xk) / 20), .5) : h; };
+  const FIREH = 9;                                             // the fire burns for 9 hours, then rain and crews put it out
+  function valley(p) {
+    const k = [p.burn, p.sx, p.sy, p.mm, p.hrs, p.wind, p.wdir, p.fx, p.fy].join(), C = valley.c || (valley.c = new Map()); if (C.has(k)) return C.get(k);
+    const fk = [p.wind, p.wdir, p.fx, p.fy].join(); let F = null; if (p.burn) { valley.f = valley.f || {}; F = valley.f[fk] || (valley.f = { [fk]: HZ.fireArrival({ nx: 160, ny: 40, dx: 250, height: (i, j) => landM((i + .5) * .25, (j + .5) * .25 - 5), fuel: (i, j) => i >= 120 ? null : 'chaparral', windKmh: p.wind, windTo: p.wdir * Math.PI / 180, ignite: [[clamp(Math.floor(p.fx / .25), 0, 119), clamp(Math.floor((p.fy + 5) / .25), 0, 39)]] }) })[fk]; }
+    const burnt = F ? HZ.burntShares(F, FIREH * 3600) : null, R = HZ.flood({ storm: { x: p.sx, y: p.sy, mm: p.mm, hours: p.hrs }, burnt }), town = HZ.stormWeight({ x: p.sx, y: p.sy, rKm: 7 }, 39.5, 0) * p.mm;
+    /* the running water, as beads of 3,000 m³ each: where each starts, and when */
+    const B = [], cum = []; let tot = 0, dark = 0; R.cellRunoffMm.forEach((v, i) => { tot += v; cum.push(tot); if (burnt) dark += v * (burnt[i] > .5 ? 1 : 0); }); const n = Math.min(1500, Math.round(tot * 1000 / 3000)); let c = 0; for (let i = 0; i < n; i++) { const want = (i + .5) / n * tot; while (cum[c] < want) c++; const x = c % 40 + h01(i, 1, 41), y = Math.floor(c / 40) - 5 + h01(i, 2, 41); B.push([x, y, p.hrs * (.12 + .88 * h01(i, 3, 41)), .35 + .5 * Math.abs(y) / 5 + .25 * h01(i, 4, 41), burnt && burnt[c] > .5 ? 1 : 0]); }
+    const out = { F, burnt, R, town, beads: B, brown: tot ? dark / tot : 0, area: F ? HZ.burntKm2(F, FIREH * 3600) : 0 }; if (C.size > 30) C.clear(); C.set(k, out); return out;
+  }
+  const levelAt = (R, t) => { const u = clamp(t / R.dtH - .5, 0, R.n - 1.001), i = Math.floor(u); return lerp(R.h[i], R.h[i + 1], u - i); };
+
+  /* ============================================================
      STATE
      ============================================================ */
   const SETUPS = [
     { value: 'geologic', label: 'Earthquake: rock or mud?', teaches: ['F1.1'] },
+    { value: 'weather', label: 'Storm, fire and flood', teaches: ['F1.2'] },
     { value: 'tsunami', label: 'Tsunami: lift the sea floor', teaches: ['F1.3'] }
   ];
-  const BASE = { setup: 'geologic', M: 6.9, xa: 20, xb: 40, under: 'mud', from: 'floor', lift: 3, side: 0, ship: -45 };
+  const BASE = { setup: 'geologic', M: 6.9, xa: 20, xb: 40, under: 'mud', from: 'floor', lift: 3, side: 0, ship: -45, burn: false, sx: 14, sy: 0, mm: 60, hrs: 2, wind: 30, wdir: 25, fx: 8, fy: -2 };
   const preset = o => Object.assign({}, BASE, o);
   function setup(S) {
     const p = S.p; S.ts = 0; S.ta = S.ta || 0;
     if (!S.cam) S.cam = L.Camera({ theta: -1.57, phi: .34, dist: 6, target: [0, 0, 0] });
     if (p.setup === 'geologic') { S.W = fieldNew(); S.A = slips(p.M); S.gain = scaleOf(p.M); S.osc = null; }
     if (p.setup === 'tsunami') { S.W2 = waveNew(p); }
+    if (p.setup === 'weather') { const v = valley(p); if (S.V && S.V !== v && S.stH > 6) S.prev = S.V; S.V = v; S.fireH = 0; S.stH = 0; } else S.V = S.prev = null;
   }
   const T0 = 1.0;                                               // a breath before the fault slips
   const xB = p => p.xb, runEnd = p => { const e = x => arrivals(x).s + slipTime(p.M) + 9; return Math.min(48, Math.max(e(p.xa), e(p.xb))); };
@@ -132,8 +303,10 @@
     const p = S.p; S.ta = (S.ta || 0) + dt; S.ts += dt;
     if (p.setup === 'geologic') { const t = S.ts - T0, g = gridOf(); if (t > 0) while (S.W.t < Math.min(t, 74)) fieldStep(S.W, sourceAt(S.A, S.W.t)); }
     if (p.setup === 'tsunami') { const t = (S.ts - T1) * RATE2(p); while (S.W2.t < t) waveStep(S.W2); }
+    if (p.setup === 'weather') { const f0 = 1, fd = p.burn ? FIREH / .9 : 0; S.fireH = p.burn ? clamp((S.ts - f0) * .9, 0, FIREH) : 0; S.stH = Math.max(0, (S.ts - f0 - fd - (p.burn ? 2.2 : 0)) * .5); }
   }
   const T1 = 1.6, RATE2 = p => p.from === 'japan' ? 150 : 60, seaEnd = p => (p.from === 'japan' ? 75 : 27) * 60, seaDone = S => S.W2.t >= seaEnd(S.p);
+  const stormDone = S => S.stH > 10;
   const quakeT = S => Math.max(0, S.ts - T0), quakeDone = S => quakeT(S) >= runEnd(S.p);
 
   /* ============================================================
@@ -236,13 +409,63 @@
   }
   const rise1 = s => s.p.from === 'japan' ? 1 : clamp((s.ts - T1) / .5, 0, 1);
 
-  function drawStage(S, g) { ({ geologic: drawGeologic, tsunami: drawTsunami })[S.p.setup](S, g); }
+  /* ---------- the valley: a fire one summer, a storm the next winter ---------- */
+  const VU = 10.8, VX = x => (x - 20) / VU, VUY = 6.4, VY = y => (y + 5) / VUY, VZ = 3.4 / 10800, VB = -.28, VT = -.62, VW = 40 / VU, VD = 10 / VUY, meander = x => .32 * Math.sin(x * .52 + .6) * sm(0, 4, x) * (1 - .55 * sm(30, 36, x));
+  const VTOWN = (() => { const T = [], K = ['cottage', 'house2', 'cottage', 'flats', 'house2', 'cottage', 'school', 'house2']; for (let i = 0; i < 7; i++) [-1.72, -1.2, -.72, .72, 1.2, 1.72].forEach((y, j) => { const x = 34.7 + i * .80 + .12 * (h01(i, j, 51) - .5), k = K[(i * 5 + j * 3) % 8]; if (k === 'school' && i % 3) return; T.push([k, x, y + meander(x), (y > 0 ? 0 : Math.PI) + .1 * (h01(i, j, 52) - .5)]); }); return T; })();
+  function drawWeather(S, g) {
+    const p = S.p, G = window.GL3, A = window.A3_7F, B = window.A3_6D, K0 = kit(), nar = g.w < 640, V = S.V, R = V.R, hush = asking(S), done = stormDone(S), h = levelAt(R, S.stH), inFire = p.burn && S.stH <= 0;
+    const sc = G.scene(S, 'valley', K => {
+      const T = K.T, back = B.backdrop(K, {}), hz = (x, y) => { const c = Math.abs(y - meander(x)), z = landM(x, y) * VZ + .006 * B.fbm(x * 1.4, y * 1.4, 3, 5); return z - .010 * (1 - sm(.10, .26, c)); };
+      A.plinth(K, VW, VD, VB, VT); const base = hz(40, 0);
+      const tint = (u, v, z, sl, n) => { const x = u * 40, y = v * 10 - 5, f = B.fbm(x * 1.1, y * 1.1, 4, 4), k = .86 + .26 * n, hill = 1 - sm(28, 31, x); let c = B.mix3([112, 122, 62], [70, 92, 46], sm(.38, .62, f)); c = B.mix3(c, [146, 128, 92], sm(.55, 1.1, sl) * .6); if (hill < 1) { const fx = Math.floor(x / .9), fy = Math.floor(y / .8), q = h01(fx, fy, 6), e = Math.min(x / .9 - fx, 1 - x / .9 + fx, y / .8 - fy, 1 - y / .8 + fy); let d = q < .35 ? [128, 144, 72] : q < .65 ? [168, 154, 92] : [104, 130, 66]; if (e < .05) d = [86, 94, 56]; if (Math.abs(y - meander(x)) < 2.05 && x > 34.2) d = [124, 132, 96]; c = B.mix3(d, c, hill); } if (Math.abs(y - meander(x)) < .20) c = [120, 104, 78]; if (x > 34 && (Math.abs(Math.abs(y - meander(x)) - 1.02) < .045 || Math.abs(Math.abs(y - meander(x)) - 1.5) < .035)) c = [92, 94, 98]; return [c[0] * k, c[1] * k, c[2] * k]; };
+      const st = B.strata({ s: .034, len: VW, wt: () => .10, wet: .35 }), Ld = B.land(K, { w: VW, d: VD, nx: 240, ny: 60, base: VB, h: (u, v) => hz(u * 40, v * 10 - 5), tint, px: 1500, grain: 16, at: [0, VD / 2, 0], cut: { s: st, e: st, w: st } }), zAt = (x, y) => Ld.h(x / 40, (y + 5) / 10);
+      const P = Ld.top.geometry.attributes.position, CT = new Float32Array(P.count * 3).fill(1), cell = new Int32Array(P.count); for (let i = 0; i < P.count; i++) { const x = (P.getX(i) / VW + .5) * 40, y = P.getY(i) / VD * 10; cell[i] = clamp(Math.floor((y + 5) / .25), 0, 39) * 160 + clamp(Math.floor(x / .25), 0, 159); } Ld.top.geometry.setAttribute('color', new T.BufferAttribute(CT, 3)); Ld.top.material.vertexColors = true;
+      const wood = [], wc = []; for (let i = 0; i < 2600; i++) { const x = 30.5 * h01(i, 1, 61), y = -4.9 + 9.8 * h01(i, 2, 61), f = B.fbm(x * .5, y * .5, 3, 33); if (Math.abs(y - meander(x)) < .45 || f < .40) continue; wood.push([VX(x), VY(y), zAt(x, y) - .001, .034, 0]); wc.push(clamp(Math.floor((y + 5) / .25), 0, 39) * 160 + clamp(Math.floor(x / .25), 0, 159)); } const tg = B.trees(K, wood), sw = tg.children[0], grn = wood.map((_, i) => new T.Color().setHSL(.27 + .05 * h01(i, 3, 62), .25, .72 + .22 * h01(i, 5, 62)));
+      const town = A.town(K, VTOWN.map((q, i) => ({ kind: q[0], at: [VX(q[1]), VY(q[2]), zAt(q[1], q[2]) - .001], s: q[0] === 'school' ? .0034 : .0050, turn: q[3], roof: q[0] === 'flats' || q[0] === 'school' ? '#8D9094' : A.ROOFS[i % 5] }))); town.stacks(() => 0);
+      /* the river: a ribbon whose width at each place follows the water passing there */
+      const NR = 160, rv = new Float32Array((NR + 1) * 6), ruv = new Float32Array((NR + 1) * 4), ri = []; for (let i = 0; i <= NR; i++) { ruv.set([0, i / 8, 1, i / 8], i * 4); if (i < NR) ri.push(i * 2, i * 2 + 2, i * 2 + 1, i * 2 + 1, i * 2 + 2, i * 2 + 3); } const rg = new T.BufferGeometry(); rg.setAttribute('position', new T.BufferAttribute(rv, 3)); rg.setAttribute('uv', new T.BufferAttribute(ruv, 2)); rg.setIndex(ri); const rm = B.water(K, { tile: 1, chop: .6, m: { color: '#3B93BE', opacity: .93, side: T.DoubleSide } }), rib = K.mesh(rg, rm, { order: 3, cast: false }); rib.frustumCulled = false; const rz = []; for (let i = 0; i <= NR; i++) { const x = i / NR * 40; rz.push(Math.min(i ? rz[i - 1] : 9, zAt(x, meander(x)) + .004)); }
+      const cl = B.cloud(K, { size: [1.44, 1.60, .34], at: [0, 0, .58], ns: .46, dens: 40, steps: 26, lit: '#C9D0DB', shade: '#3E4859', shape: 'vec2 q = p.xy / (sz.xy * 0.5); float r = 1.0 - dot(q, q); if (r <= 0.0) return 0.0; return min(1.0, r * 1.7) * amt * smoothstep(0.0, 0.04, p.z) * smoothstep(sz.z * (0.45 + 0.55 * r), sz.z * 0.2, p.z);', u: { amt: 1 } });
+      const ro = { r: .0017, len: .075, alpha: .70, colour: '#DCEEFA', at: [0, 0], w: 1.18, d: 1.5, z1: .62, z0: -.02 }, rain = B.rain(K, 2200, ro), bd = K.swarm(1500, .0115, 'gloss', { seg: 8, cast: false, m: { color: '#FFFFFF', roughness: .25, emissive: '#FFFFFF', emissiveIntensity: .12 } }), cA = new T.Color();
+      const fl = K.swarm(700, new T.ConeGeometry(.5, 1, 7).rotateX(Math.PI / 2).translate(0, 0, .45), new T.MeshBasicMaterial({ color: '#FFFFFF', transparent: true, opacity: .9, blending: T.AdditiveBlending, depthWrite: false, toneMapped: false }), { cast: false, order: 5 }), smk = K.puffs(46, { spread: .16, rise: .55, size: .16, life: 3.4, color: '#6E6A66', alpha: .5, grow: 3 }), lamp = K.lamp('#FF7A2A', 0, { at: [0, 0, .3] });
+      const bo = K.group({ at: [.98, -.30, VT + .33], rot: [-.30, 0, 0] }); K.box([1.50, .03, .64], 'wood', { in: bo, at: [0, .018, 0], m: { color: '#5E432E' }, bevel: .008 }); [-.55, .55].forEach(x => K.box([.04, .20, .04], 'wood', { in: bo, at: [x, .12, -.30], m: { color: '#5E432E' } })); const chart = K.screen(1.44, .58, { in: bo, at: [0, -.001, 0], rot: [Math.PI / 2, 0, 0], px: 1440, lit: false, rough: .9 }); K.keep(bo, 1.5, .06, .64);
+      const tb = [['RAIN: HILLS', -.76, '#4E9BD6'], ['RAIN: TOWN', -.20, '#4E9BD6']].map(q => A.glassGauge(K, { at: [q[1], -.28, VT], h: .50, lo: 0, hi: 150, step: 10, big: 50, title: q[0], colour: q[2] }));
+      const rose = K.group({ at: [-1.42, -.30, VT] }); K.cyl(.27, .03, 'wood', { in: rose, m: { color: '#5E432E' } }); K.lathe([[.245, .03], [.262, .03], [.262, .042], [.245, .042]], 'brass', { in: rose }); const rs = K.screen(.49, .49, { in: rose, at: [0, 0, .0315], px: 512, lit: false, clear: true }); rs.paint('r', (x, W, H) => { x.translate(W / 2, H / 2); x.fillStyle = '#F7F1DF'; x.beginPath(); x.arc(0, 0, W * .49, 0, TAU); x.fill(); x.fillStyle = '#2B323B'; for (let i = 0; i < 36; i++) { x.save(); x.rotate(i * TAU / 36); x.fillRect(-2, -W * .48, 4, W * (i % 9 ? .035 : .07)); x.restore(); } x.font = '700 ' + W * .085 + 'px "IBM Plex Sans",sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('to the town', 0, -W * .0 + W * .33); x.fillText('WIND', 0, -W * .33); }); const wa = K.arrow('#D9702E', .016, { in: rose });
+      const brd = A.board(K, .92, .13, ['A model valley, not a real one.', 'Drawn 1.7 times too wide and 3 times too tall.'], { at: [-.45, -.62, VT + .08], rot: [-.5, 0, 0] });
+      return s => {
+        const q = s.p, v = s.V, r = v.R, hu = asking(s), t = s.stH, ft = s.fireH, fire = q.burn && s.ts > 1 && !hu && t <= 0 && ft < FIREH, F = v.F, sec = ft * 3600;
+        /* the ground: black where the fire has been */
+        const bk = q.burn && !hu ? (t > 0 ? 'done' : Math.floor(ft * 6)) + '|' + [q.wind, q.wdir, q.fx, q.fy].join() : 'green'; if (bk !== s._bk) { s._bk = bk; const on = q.burn && !hu; for (let i = 0; i < P.count; i++) { const a = on ? sm(-1500, 1500, sec - F.t[cell[i]]) : 0; CT[i * 3] = 1 - .80 * a; CT[i * 3 + 1] = 1 - .84 * a; CT[i * 3 + 2] = 1 - .76 * a; } Ld.top.geometry.attributes.color.needsUpdate = true; wc.forEach((c, i) => { sw.setColorAt(i, on && F.t[c] < sec ? cA.setRGB(.10, .09, .09) : grn[i]); }); sw.instanceColor.needsUpdate = true; }
+        let nf = 0, mx = 0, my = 0; if (fire) for (let c = 0; c < 6400 && nf < 700; c++) { const a = (sec - F.t[c]) / 3600; if (a < 0 || a > 1.0) continue; const i = c % 160, j = Math.floor(c / 160), x = (i + h01(c, 1, 71)) * .25, y = (j + h01(c, 2, 71)) * .25 - 5, z = zAt(x, y), k = (1 - a) * (.7 + .3 * Math.sin(s.ta * 13 + c * 1.7)); fl.at(nf, VX(x), VY(y), z, [.030, .030, .085 * k]); cA.setHSL(.04 + .06 * k, 1, .35 + .25 * k); fl.setColorAt(nf, cA); nf++; mx += x; my += y; } fl.done(nf); if (nf && fl.instanceColor) fl.instanceColor.needsUpdate = true; smk.visible = nf > 0; if (nf) { const X0 = mx / nf, Y0 = my / nf, a = q.wdir * Math.PI / 180; smk.position.set(VX(X0), VY(Y0), zAt(X0, Y0) + .03); smk.rotation.set(-Math.sin(a) * q.wind * .012, Math.cos(a) * q.wind * .012, 0); smk.step(s.ta); lamp.position.set(VX(X0), VY(Y0), .35); } lamp.intensity = nf ? .35 : 0;
+        /* the storm */
+        const wet = !hu && t > 0 && t < q.hrs, sh = q.burn && t <= 0 ? 0 : 1, die = t > q.hrs ? Math.max(0, 1 - (t - q.hrs) / .9) : 1; cl.visible = sh > 0 && die > .02; cl.position.set(VX(q.sx), VY(q.sy), .56); cl.u.amt = (.25 + .85 * Math.min(1, q.mm / 60)) * die; cl.drift(s.ta * .01, 0, 0); ro.at[0] = VX(q.sx); ro.at[1] = VY(q.sy); rain.step(s.ta, wet ? .25 + .75 * q.mm / 150 : 0, 1.6, 0, (x, y) => { const xk = x * VU + 20, yk = y * VUY - 5; return HZ.stormWeight({ x: q.sx, y: q.sy, rKm: 7 }, xk, yk) < .05 ? 9 : xk < 0 || xk > 40 || yk < -5 || yk > 5 ? -.02 : zAt(xk, yk); });
+        /* every bead is 3,000 cubic metres on its way down: over the ground, then along the river */
+        let n = 0; if (!hu && t > 0) for (const b of v.beads) { const u = t - b[2]; if (u < 0) continue; let x = b[0], y = b[1]; const my0 = meander(x); if (u < b[3]) y = lerp(y, my0, Math.pow(u / b[3], 1.4)); else { let w = u - b[3]; const hill = Math.max(0, 30 - x), t1 = hill / 10.8; if (w < t1) x += w * 10.8; else x = Math.max(30, x) + (w - t1) * 6.5; if (x > 40) continue; y = meander(x) + (h01(n, 5, 72) - .5) * .16; } bd.at(n, VX(x), VY(y), zAt(x, y) + .010, 1); bd.setColorAt(n, cA.set(b[4] ? '#8A5A2E' : '#5FC0F5')); n++; } bd.done(n); if (n && bd.instanceColor) bd.instanceColor.needsUpdate = true;
+        const lv = hu ? .4 : levelAt(r, t), br = hu ? 0 : v.brown * sm(.4, 1.6, t); for (let i = 0; i <= NR; i++) { const x = i / NR * 40, dn = (Math.max(0, 30 - x) / 10.8 + (40 - Math.max(30, x)) / 6.5), hh = hu ? .4 : x < q.sx - 6 ? .4 : levelAt(r, t + dn), up = lerp(.45, 1, x / 40), ov = Math.max(0, hh - 3), w = (.030 + .035 * Math.min(hh, 3) / 3) * up + .26 * Math.min(1.6, ov) * sm(29, 33, x), y = meander(x), z = Math.max(rz[i] + .003 + .0035 * Math.min(hh, 3), ov > 0 ? zAt(x, y + 1.1) + .002 + .008 * ov : -9); rv.set([VX(x), VY(y) + w, z, VX(x), VY(y) - w, z], i * 6); } rg.attributes.position.needsUpdate = true; rg.computeVertexNormals(); rm.color.set('#3B93BE').lerp(cA.set('#8A6238'), br); rm.flow.offset.y = -s.ta * .5;
+        const got = clamp(t / q.hrs, 0, 1); tb[0].set(hu ? 0 : q.mm * got); tb[1].set(hu ? 0 : v.town * got); rose.visible = q.burn; { const a = q.wdir * Math.PI / 180, l = .06 + .17 * q.wind / 80; wa.set([-Math.cos(a) * l * .8, -Math.sin(a) * l * .8, .065], [Math.cos(a) * l, Math.sin(a) * l, .065]); }
+        const TX = 12, HM = 6; chart.paint((hu ? '?' : Math.floor(Math.min(t, TX) * 24)) + '|' + q.burn + q.mm + q.hrs + q.sx + q.sy + q.wind + q.wdir + q.fx + q.fy + (s.prev ? 'p' : ''), (x, W, H) => { x.fillStyle = '#FBF6E6'; x.fillRect(0, 0, W, H); const L0 = W * .075, R0 = W * .985, T1a = H * .10, B0 = H * .86, X = a => L0 + (R0 - L0) * a / TX, Y = a => B0 - (B0 - T1a) * a / HM; x.font = '600 ' + H * .075 + 'px "IBM Plex Sans",sans-serif'; x.textBaseline = 'middle'; x.strokeStyle = 'rgba(120,90,60,.25)'; x.fillStyle = '#5A4634'; x.lineWidth = 2; for (let a = 0; a <= TX; a += 2) { x.beginPath(); x.moveTo(X(a), T1a); x.lineTo(X(a), B0); x.stroke(); x.textAlign = a === TX ? 'right' : 'center'; x.fillText(a + (a === TX ? ' h' : ''), X(a), H * .92); } for (let a = 0; a <= HM; a += 1) { x.beginPath(); x.moveTo(L0, Y(a)); x.lineTo(R0, Y(a)); x.stroke(); x.textAlign = 'right'; if (a % 2 === 0) x.fillText(a + ' m', L0 - 8, Y(a)); }
+          x.strokeStyle = '#B2462A'; x.lineWidth = 4; x.setLineDash([16, 10]); x.beginPath(); x.moveTo(L0, Y(3)); x.lineTo(R0, Y(3)); x.stroke(); x.setLineDash([]); x.fillStyle = '#B2462A'; x.textAlign = 'right'; x.fillText('top of the river bank', R0 - 8, Y(3) - H * .045); x.fillStyle = '#5A4634'; x.textAlign = 'left'; x.font = '700 ' + H * .078 + 'px "IBM Plex Sans",sans-serif'; x.fillText('RIVER AT THE TOWN BRIDGE', L0 + 4, H * .05); if (hu) { x.fillStyle = 'rgba(80,60,40,.35)'; x.font = '700 ' + H * .5 + 'px "IBM Plex Sans",sans-serif'; x.textAlign = 'center'; x.fillText('?', W / 2, H * .5); return; }
+          x.fillStyle = 'rgba(78,155,214,.75)'; const bw = X(q.hrs) - X(0), bh = H * .30 * q.mm / q.hrs / 75; x.fillRect(X(0), T1a, bw * clamp(t / q.hrs, 0, 1), Math.min(H * .34, bh)); x.fillStyle = '#1F5E94'; x.font = '600 ' + H * .070 + 'px "IBM Plex Sans",sans-serif'; if (t > .4) x.fillText('rain on the hills', X(Math.min(q.hrs, t)) + 8, T1a + H * .04); const ln = (Q, to, c, d) => { x.strokeStyle = c; x.lineWidth = d ? 4 : 7; x.lineJoin = 'round'; x.setLineDash(d || []); x.beginPath(); for (let a = 0; a <= to + 1e-6; a += .1) { const Yy = Y(Math.min(HM, levelAt(Q, a))); a ? x.lineTo(X(a), Yy) : x.moveTo(X(a), Yy); } x.stroke(); x.setLineDash([]); }; if (s.prev) { ln(s.prev.R, TX, '#7E8894', [12, 8]); } ln(r, Math.min(t, TX), v.brown > .2 ? '#8A5A2E' : '#1F6FB0'); });
+      };
+    }, { radius: 2.3, focus: [0, .3, 0], frame: [[-1.64, -.44, VT], [1.64, 1.30, .60]], view: { theta: -1.5708, phi: .50 } });
+    G.draw(g, S, sc, { bg: '#8FB2CF' });
+    const lab = [], stormOn = !(p.burn && S.stH <= 0), pk = R.peakH, two = v => v.toFixed(1); if (stormOn && S.stH < p.hrs + .5) lab.push({ at: [VX(p.sx), VY(p.sy), .84], text: 'the storm', sub: p.mm + ' mm of rain in ' + p.hrs + ' h', side: 't' }); if (!hush && !inFire) lab.push({ at: [VX(38.6), VY(1.9), .06], text: 'river at the town: ' + two(h) + ' m', sub: h > 3 ? 'over its bank' : 'bank top: 3 m', side: 't', colour: h > 3 ? '#FFB08A' : '#BFE2FF' }); else lab.push({ at: [VX(38.6), VY(1.9), .06], text: 'the town', sub: V.town < 1 ? 'dry sky' : null, side: 't' }); if (inFire && !hush) lab.push({ at: [VX(p.fx), VY(p.fy), .06], text: 'the lightning strike', side: 'l', colour: '#FFC49A' });
+    G.labels(g, S, lab); if (stormOn) G.handle(g, S, [VX(p.sx), VY(p.sy), .60], 'storm'); if (p.burn) { G.handle(g, S, [VX(p.fx), VY(p.fy), landM(p.fx, p.fy) * VZ + .01], 'spark'); const a = p.wdir * Math.PI / 180, l = .06 + .17 * p.wind / 80; G.handle(g, S, [-1.42 + Math.cos(a) * l, -.30 + Math.sin(a) * l, VT + .065], 'wind', { r: 11 }); }
+    const late = R.tAfterRainH; K0.header(g, hush || S.ts < 1 ? (p.burn ? 'Summer: the hills are dry, and lightning is about to strike' : 'A storm stands over the hills. In the town, 25 km away, the sky is clear') : inFire ? 'The fire runs with the wind and up the slopes: ' + HZ.burntKm2(V.F, S.fireH * 3600).toFixed(0) + ' km² burnt after ' + S.fireH.toFixed(0) + ' hours' : S.stH < p.hrs ? 'It rains on the hills' + (V.town < 1 ? '; in the town, not a drop' : '') + '. The river stands at ' + two(h) + ' m' : S.stH < p.hrs + late && R.rises ? 'The rain has stopped, and the river is still rising: ' + two(h) + ' m' : !R.rises ? 'The ground drank all the rain: the river has hardly moved' : 'The river peaked at ' + two(pk) + ' m, ' + late.toFixed(1) + ' hours after the rain stopped' + (R.flooded ? ': over its bank' : ': inside its bank'),
+      (inFire ? 'about an hour passes each second' : S.stH > 0 ? S.stH.toFixed(1) + ' h since the rain began · half an hour passes each second · ' + (100 * R.runoffM3 / Math.max(1, R.rainM3)).toFixed(0) + ' % of the rain runs off, the rest soaks in' : 'blue beads: running water, 3,000 m³ each') + (p.burn && !inFire && S.stH > 0 ? ' · brown: water off burnt ground' : ''));
+  }
+
+  function drawStage(S, g) { ({ geologic: drawGeologic, weather: drawWeather, tsunami: drawTsunami })[S.p.setup](S, g); }
   function along(S, a, b, e) { const G = window.GL3, p = G.at(S, a), q = G.at(S, b), dx = q.x - p.x, dy = q.y - p.y; return clamp(((e.x - p.x) * dx + (e.y - p.y) * dy) / Math.max(1, dx * dx + dy * dy), 0, 1); }
+  /* a point dragged over a flat map: two directions on the ground are projected, and the finger solved for */
+  function onPlane(S, o, ux, uy, e) { const G = window.GL3, a = G.at(S, o), b = G.at(S, [o[0] + ux, o[1], o[2]]), c = G.at(S, [o[0], o[1] + uy, o[2]]), x1 = b.x - a.x, y1 = b.y - a.y, x2 = c.x - a.x, y2 = c.y - a.y, d = x1 * y2 - x2 * y1 || 1, x = e.x - a.x, y = e.y - a.y; return [(x * y2 - x2 * y) / d, (x1 * y - x * y1) / d]; }
   function onDrag(S, e) {
     const p = S.p, set = (k, v) => { if (p[k] !== v) { p[k] = v; setup(S); } }; if (e.phase === 'start') { S.pull = 0; S.v0 = p.M; S.v1 = [p.lift, p.side]; S.pul2 = 0; return; } if (e.phase !== 'move') return;
     if (e.id === 'xa') set('xa', Math.round(12 + 48 * along(S, [X(-12), .02, .02], [X(-60), .02, .02], e)));
     if (e.id === 'xb') set('xb', Math.round(14 + 46 * along(S, [X(14), .02, .02], [X(60), .02, .02], e)));
     if (e.id === 'M') { S.pull += e.dy; set('M', clamp(Math.round((S.v0 + S.pull * .02) * 10) / 10, 4.5, 8)); }
+    if (e.id === 'storm') { const q = onPlane(S, [VX(20), VY(0), .60], 1 / VU, 1 / VUY, e), x = clamp(Math.round(20 + q[0]), 3, 38), y = clamp(Math.round(q[1]), -4, 4); if (x !== p.sx || y !== p.sy) { p.sx = x; p.sy = y; setup(S); } }
+    if (e.id === 'spark') { const q = onPlane(S, [VX(20), VY(0), landM(p.fx, p.fy) * VZ], 1 / VU, 1 / VUY, e), x = clamp(Math.round(20 + q[0]), 1, 29), y = clamp(Math.round(q[1] * 2) / 2, -4.5, 4.5); if (x !== p.fx || y !== p.fy) { p.fx = x; p.fy = y; setup(S); } }
+    if (e.id === 'wind') { const q = onPlane(S, [-1.42, -.30, VT + .065], .1, .1, e), l = Math.hypot(q[0], q[1]) * .1, w = clamp(Math.round((l - .06) / .17 * 80 / 5) * 5, 0, 80), a = (Math.round(Math.atan2(q[1], q[0]) * 180 / Math.PI / 5) * 5 + 360) % 360; if (w !== p.wind || a !== p.wdir) { p.wind = w; p.wdir = a; setup(S); } }
     if (e.id === 'ship') p.ship = Math.round(-200 + 190 * along(S, [SX(-200), .02, 0], [SX(-10), .02, 0], e));
     if (e.id === 'floor') { S.pull -= e.dy; S.pul2 += e.dx; if (Math.abs(S.pull) >= Math.abs(S.pul2)) { p.side = 0; set('lift', clamp(Math.round((S.v1[1] ? 0 : S.v1[0]) + S.pull * .05), -5, 5)); } else { p.lift = 0; set('side', clamp(Math.round(Math.abs(S.pul2) * .05), 0, 5)); } setup(S); }
   }
@@ -254,15 +477,17 @@
   };
   L.register({
     id: 'g7f-hazards', grade: 7, unit: '7F', topics: ['F1'], subject: 'engineering', chapter: 'Natural Hazards and Engineering Solutions', name: 'Hazards and Their Reach', exams: ['NGSS MS-ESS3-2', 'CAST'], weight: 'Unit anchor', is3D: true, bloom: false, autoplay: true,
-    stageHint: S => ({ geologic: 'Gold rings: slide a town, pull the crack longer', tsunami: 'Gold rings: pull the sea floor up, down or sideways; move the ship' })[S.p.setup] + ' · drag to turn', predict: PREDICT, lede: '', params: preset({}), presets: [{ name: 'Near on rock, far on mud', params: preset({}) }],
+    stageHint: S => ({ geologic: 'Gold rings: slide a town, pull the crack longer', weather: S.p.burn ? 'Gold rings: the storm, the lightning strike, the wind' : 'Gold ring: move the storm', tsunami: 'Gold rings: pull the sea floor up, down or sideways; move the ship' })[S.p.setup] + ' · drag to turn', predict: PREDICT, lede: '', params: preset({}), presets: [{ name: 'Near on rock, far on mud', params: preset({}) }],
     controls: [{ group: 'Set-up', items: [{ key: 'setup', type: 'select', label: 'Hazard', restructure: true, rebuild: true, options: SETUPS }] },
       { group: 'The earthquake', when: is('geologic'), items: [{ key: 'M', label: 'Magnitude', min: 4.5, max: 8, step: .1, unit: '', fmt: v => v.toFixed(1), restructure: true }] },
       { group: 'The towns', when: is('geologic'), items: [{ key: 'xa', label: 'Town A, on rock', min: 12, max: 60, step: 1, unit: 'km', restructure: true }, { key: 'xb', label: 'Town B, on mud', min: 14, max: 60, step: 1, unit: 'km', restructure: true }] },
+      { group: 'The storm', when: is('weather'), items: [{ key: 'sx', label: 'Storm, along the valley', min: 3, max: 38, step: 1, unit: 'km', restructure: true }, { key: 'sy', label: 'Storm, across the valley', min: -4, max: 4, step: 1, unit: 'km', restructure: true }, { key: 'mm', label: 'Rain', min: 0, max: 150, step: 10, unit: 'mm', restructure: true }, { key: 'hrs', label: 'It lasts', min: 1, max: 6, step: 1, unit: 'h', restructure: true }] },
+      { group: 'The summer before', when: is('weather'), items: [{ key: 'burn', type: 'toggle', label: 'A fire burns first', restructure: true }, { key: 'wind', label: 'Wind', min: 0, max: 80, step: 5, unit: 'km/h', restructure: true, when: S => S.p.burn }, { key: 'wdir', label: 'It blows towards', min: 0, max: 355, step: 5, unit: '°', restructure: true, when: S => S.p.burn }, { key: 'fx', label: 'Lightning, along the valley', min: 1, max: 29, step: 1, unit: 'km', restructure: true, when: S => S.p.burn }, { key: 'fy', label: 'Lightning, across the valley', min: -4.5, max: 4.5, step: .5, unit: 'km', restructure: true, when: S => S.p.burn }] },
       { group: 'The sea floor', when: is('tsunami'), items: [{ key: 'from', type: 'select', label: 'The wave comes from', restructure: true, options: [{ value: 'floor', label: 'this sea floor' }, { value: 'japan', label: 'Japan, 2011' }] }, { key: 'lift', label: 'Move it up or down', min: -5, max: 5, step: 1, unit: 'm', restructure: true, when: S => S.p.from !== 'japan' }, { key: 'side', label: 'Slide it sideways', min: 0, max: 5, step: 1, unit: 'm', restructure: true, when: S => S.p.from !== 'japan' }] },
       { group: 'The ship', when: is('tsunami'), items: [{ key: 'ship', label: 'Ship, from the shore', min: -200, max: -10, step: 1, unit: 'km', fmt: v => (-v).toFixed(0) }] }],
     setup, step, drawStage, onDrag, plots: [], readouts: S => [], equation: S => '', eqNote: '', problems: [], walkthrough: [], quiz: [], notes: ''
   });
   L.models = L.models || {};
-  L.models['g7f-hazards'] = { pgvRock, mudGain, pgvAt, mmiOf, record, surface, scaleOf, slips, arrivals, crack, fieldNew, fieldStep, gridOf, GR, RECDT, RECN,
+  L.models['g7f-hazards'] = { HZ, pgvRock, pgvMud, pgvAt, mmiOf, record, surface, scaleOf, slips, arrivals, crack, fieldNew, fieldStep, gridOf, GR, RECDT, RECN,
     SEA, seaOf, waveNew, waveStep, crossing, patch, speedAt, readAt, xOf, japan };
 })(window.InsightLab);
