@@ -684,6 +684,7 @@
     const sa = Math.min(-1.7, up - 0.5, w - 0.5), sb = Math.max(1.7, up + 0.5, w + 0.5), c1 = S.cam2 = S.cam2 || Camera({ fov: 0.62 }), c2 = S.cam; if (S.dSet && Math.abs(c2.dist / S.dSet - 1) > 1e-6) S.zf = clamp((S.zf || 1) * c2.dist / S.dSet, 0.4, 6); if (S.camFor2 !== c2) { S.camFor2 = c2; S.zf = 1; }
     const see = (cam, rr, a, b, z0, z1, k) => { cam.fov = 2 * Math.atan(0.40 * Math.min(rr.w, rr.h) / rr.w); cam.setViewport(rr.w, rr.h); const d = Math.max((b - a) / rr.w, (z1 - z0) / rr.h) * cam._k; cam.target = [(a + b) / 2, PY, (z0 + z1) / 2]; cam.dist = d * k; cam.update(); const ppm = cam._k / cam.dist; return { a: cam.target[0] - rr.w / ppm / 2, big: Math.max(1.35, (nar ? 5 : 8) / (0.07 * ppm)), thick: Math.max(1, 4 / (0.028 * ppm)), h: rr.h, d }; };
     c1.theta = c2.theta; c1.phi = c2.phi; const zf = S.zf || 1, vs = see(c2, r2, X + sa, X + sb, -0.15, 2.62, zf), vp = see(c1, r1, pa, pb, -0.35, 2.75, zf); vs.big = Math.min(vs.big, 2.2); S.view2 = { seat: vs, platform: vp }; S.dSet = c2.dist; c2.home = { theta: HOME.frames[0], phi: HOME.frames[1], dist: vs.d };
+    g.ctx.save(); g.ctx.fillStyle = '#05070C'; g.ctx.fillRect(0, 0, g.w, g.h); g.ctx.restore();
     S.eye = 'platform'; G.draw(g, S, sc, { rect: r1, cam: c1, bg: '#05070C' }); const LB = [], L2 = [], wide = !nar;
     if (S.gh.length > 5) { const h = S.gh[Math.min(S.gh.length - 1, 8)]; LB.push({ at: [h[2], PY, MZ + h[1]], text: wide ? 'its path, seen from the platform' : 'path', colour: AMB, side: 't' }); } if (S.over) LB.push({ at: [S.B.Xl, PY, MZ + B.z], text: 'lands ' + f1(Math.abs(B.Xl)) + ' m along', colour: AMB, side: 'b' });
     if (wide && S.pre <= 0 && !B.done && S.gh.length > 1) LB.push({ at: [B.X + B.vx * 0.10, PY, MZ + B.z + B.vz * 0.10], text: 'velocity', colour: GO, side: 'r' }, { at: [B.X, PY, MZ + B.z - 0.42], text: 'gains 9.8 m/s each second, down', colour: AC, side: 'r' });
@@ -691,7 +692,7 @@
     S.eye = 'seat'; G.draw(g, S, sc, { rect: r2, cam: c2, bg: '#05070C' });
     if (S.pre > 0 || !S.gh.length) L2.push({ at: [X + up, PY, MZ + 0.05 + p.pop * 0.2], text: 'fire at ' + num(p.pop) + ' m/s up' + (p.along ? ', ' + num(Math.abs(p.along)) + ' m/s ' + (p.along > 0 ? 'forward' : 'backward') : ''), colour: '#FFD36B', side: 'r' }); else if (S.gh.length > 5) { const h = S.gh[Math.min(S.gh.length - 1, 5)]; L2.push({ at: [X + h[0], PY, MZ + h[1]], text: wide ? 'its path, seen from the seat' : 'path', colour: BLU, side: 'r' }); }
     if (wide) L2.push({ at: [X, PY - 0.05, MZ - 0.05], text: 'the cup', side: 'b', r: 16 }); G.labels(g, S, L2, { cam: c2, rect: { x: 0, y: r2.y - 58, w: g.w, h: r2.h + 58 }, avoid: [{ x: 0, y: r2.y, w: 170, h: 30 }] }); if (S.pre > 0 || !S.gh.length || S.over) G.handle(g, S, [X + up, PY, MZ + 0.05 + p.pop * 0.2], 'pop', { r: 14, cam: c2 });
-    const x = g.ctx, tag = (t, c, y) => { x.save(); x.font = '700 ' + (nar ? 11 : 13) + 'px "IBM Plex Sans",sans-serif'; const w3 = x.measureText(t).width + 18; x.fillStyle = 'rgba(9,13,23,.88)'; x.fillRect(0, y, w3, 24); x.fillStyle = c; x.fillRect(0, y, 4, 24); x.textBaseline = 'middle'; x.textAlign = 'left'; x.fillText(t, 11, y + 12.5); x.restore(); }; x.save(); x.fillStyle = '#05070C'; x.fillRect(0, r2.y - gap, g.w, gap); x.restore(); tag('SEEN FROM THE PLATFORM', AMB, top); tag('SEEN FROM THE SEAT', BLU, r2.y);
+    const x = g.ctx, tag = (t, c, y) => { x.save(); x.font = '700 ' + (nar ? 11 : 13) + 'px "IBM Plex Sans",sans-serif'; const w3 = x.measureText(t).width + 18; x.fillStyle = 'rgba(9,13,23,.88)'; x.fillRect(0, y, w3, 24); x.fillStyle = c; x.fillRect(0, y, 4, 24); x.textBaseline = 'middle'; x.textAlign = 'left'; x.fillText(t, 11, y + 12.5); x.restore(); }; x.save(); x.fillStyle = '#05070C'; x.fillRect(0, r2.y - gap - 1, g.w, gap + 2.5); x.fillRect(0, top - 2, g.w, 4); x.restore(); tag('SEEN FROM THE PLATFORM', AMB, top); tag('SEEN FROM THE SEAT', BLU, r2.y);
     const dv = p.drv, tr = p.vt === 0 && dv <= 0 ? 'train parked' : 'train ' + num(p.vt) + ' m/s, ' + (dv > 0 ? 'gaining 0.7 m/s each second' : dv < 0 ? 'losing 0.7 m/s each second' : 'steady'), miss = Math.abs(B.xl || 0), o = B.out, dist = miss < 1 ? f0(miss * 100) + ' cm' : f1(miss) + ' m';
     const head = S.pre > 0 ? 'The popper is loaded. The train is ' + (p.vt > 0 ? 'moving at ' + num(p.vt) + ' m/s' : 'standing still') : !B.done ? 'One ball: ' + f1(B.vx - B.vt) + ' m/s along the train, ' + f1(B.vx) + ' m/s along the platform' : o === 'cup' ? (p.vt > 0.5 ? 'In the cup. The platform saw it travel ' + f1(B.Xl) + ' m, and the cup too' : 'In the cup: with the train parked, both views agree') : o === 'ceiling' ? 'It hit the ceiling: too fast for this carriage' : o === 'wall' ? 'It hit the end wall of the carriage' : Math.abs(p.vt + p.along) < 0.3 && p.vt > 0.5 && !dv ? 'From the platform it went straight up and down. From the seat it flew ' + dist + ' back' : 'It came down ' + dist + ' ' + (o === 'behind' ? 'behind' : 'in front of') + ' the cup';
     K0.header(g, head, (nar ? 'ball drawn ' + num(2 * vp.big) + ' times too big, 10 times slower' : 'two reference frames, one flight · ' + tr + ' · 10 times slower than life · ball drawn ' + num(2 * vp.big) + ' times too big above, ' + num(2 * vs.big) + ' below'));
@@ -922,6 +923,8 @@
     { value: 'brake', label: 'Can you stop inside your own headlights?', teaches: ['A2.4'] }
   ];
   const HINT = { rover: S => S.over ? S.p.peel < 60 ? 'Gold ring on A’s tracks: peel them off the sand' : 'Move a flag and drive again' : 'Gold rings: three flags lay A’s road', ribbon: () => 'Gold ring: drive the lift by hand', frames: () => 'Gold ring: aim the popper', pass: () => 'Gold ring: the ghost’s speed', area: () => 'Gold rings: the line’s corners, the deck', drop: S => S.p.place === 'earth' ? 'Gold rings: the pump’s wheel and the light gate' : 'Gold ring: the light gate', brake: S => S.C && S.tap && S.C.b.phase === 'cruise' && S.C.t > 0.2 ? 'Gold ring on B: tap it to brake now' : S.over && S.p.tree > BRAKE.light[S.p.lights] ? 'Reset, and brake for B yourself' : 'Gold rings: the tree and B’s speed' };
+  /* a control that moves in whole steps shows whole numbers */
+  const WHOLE = C => C.map(c => Object.assign({}, c, { items: c.items.map(i => i.step >= 1 && !i.fmt && i.step % 1 === 0 ? Object.assign({}, i, { fmt: v => Math.round(v).toLocaleString('en').replace('-', '−') }) : i) }));
   L.register({
     id: 'g8a-motion-track', grade: 8, unit: '8A', topics: ['A1', 'A2'], subject: 'physics', name: 'The Motion Track', chapter: 'Motion, Forces and Collisions',
     exams: ['NGSS MS-PS2-2', 'CAST'], weight: 'Unit anchor', is3D: true, bloom: false, autoplay: true,
@@ -968,7 +971,7 @@
       { name: 'Black ice', params: preset({ setup: 'brake', road: 'ice', mph: 30 }) },
       { name: 'A tired driver', params: preset({ setup: 'brake', lights: 'high', react: 2, tree: 80 }) }
     ],
-    controls: [
+    controls: WHOLE([
       { group: 'Set-up', items: [{ key: 'setup', type: 'select', label: 'Experiment', restructure: R1, rebuild: true, options: SETUPS }] },
       { group: 'The rovers', when: is('rover'), items: [
         { key: 'rv', label: 'Wheel speed', min: 0, max: 4.2, step: 0.1, unit: 'cm/s', restructure: R1, fmt: v => v.toFixed(1) },
@@ -1002,7 +1005,7 @@
         { key: 'mph', label: 'Speed', min: 30, max: 70, step: 1, unit: 'mph', restructure: R1 }, { key: 'lights', type: 'select', label: 'Headlights of both cars', restructure: R1, options: [{ value: 'low', label: 'low, 30 m' }, { value: 'high', label: 'high, 107 m' }] }] },
       { group: 'Driver, road and tree', when: is('brake'), items: [
         { key: 'react', label: 'Drivers’ reaction time', min: 0.4, max: 2.5, step: 0.01, unit: 's', restructure: R1, fmt: v => v.toFixed(2) }, { key: 'road', type: 'select', label: 'Road', restructure: R1, options: [{ value: 'dry', label: 'dry' }, { value: 'wet', label: 'wet' }, { value: 'ice', label: 'black ice' }] }, { key: 'tree', label: 'Fallen tree, metres ahead', min: 20, max: 150, step: 1, unit: 'm', restructure: R1 }] }
-    ],
+    ]),
     setup, step, drawStage, onDrag, onPointer,
     plots: [
       { title: S => ({ rover: 'Driven, and displaced', ribbon: 'Height against time', frames: 'One ball, two paths', pass: 'The race', area: 'Height against time', drop: 'Speed against time', brake: 'Velocity against time' })[S.p.setup], draw: plot1 },

@@ -665,6 +665,8 @@
   ];
   const HINT = { throw: 'Gold rings: the push, and the air valve', couple: 'Gold rings: the line of light, and the throttle', ram: S => S.over ? 'Gold ring: pull the two apart' : 'Gold rings: the two speeds', crumple: 'Gold rings: length and strength of each front', build: 'Gold rings: tap a block, slide the door', trial: 'Gold rings: how much each aim matters', promise: 'Gold rings: choose a front, change a line of the card' };
   const optsD = S => { const L2 = STACKS.slice(); DSG.forEach(k => { if (S && S.p && S.p['d' + k] && !L2.includes(S.p['d' + k])) L2.push(S.p['d' + k]); }); return L2.map(d => ({ value: d, label: stackSay(d) })); };
+  /* a control that moves in whole steps shows whole numbers */
+  const WHOLE = C => C.map(c => Object.assign({}, c, { items: c.items.map(i => i.step >= 1 && !i.fmt && i.step % 1 === 0 ? Object.assign({}, i, { fmt: big }) : i) }));
   L.register({
     id: 'g8a-collisions', grade: 8, unit: '8A', topics: ['A5', 'A6'], subject: 'physics', name: 'Collisions and the Third Law', chapter: 'Motion, Forces and Collisions',
     exams: ['NGSS MS-PS2-1', 'NGSS MS-ETS1-1', 'NGSS MS-ETS1-2', 'CAST'], weight: 'Unit anchor', is3D: true, bloom: false, autoplay: true,
@@ -701,7 +703,7 @@
       { name: 'A rescue truck', params: preset({ setup: 'promise', pick: 'R', who: 'rescue', say: 40, evid: 40, gave: 'gentle' }) },
       { name: 'No evidence', params: preset({ setup: 'promise', say: 35, evid: 0 }) }
     ],
-    controls: [
+    controls: WHOLE([
       { group: 'Set-up', items: [{ key: 'setup', type: 'select', label: 'Experiment', restructure: R1, rebuild: true, options: SETUPS }] },
       { group: 'The pitching machine', when: is('throw'), items: [{ key: 'tF', label: 'Push on each ball', min: 0, max: 2000, step: 100, unit: 'N', restructure: R1 }, { key: 'taim', label: 'Aim, from straight back to straight down', min: 0, max: 90, step: 15, unit: '°', restructure: R1 }, { key: 'tm', label: 'Each ball', min: 1, max: 10, step: 1, unit: 'kg', restructure: R1 }, { key: 'tn', label: 'Balls', min: 1, max: 10, step: 1, unit: '', restructure: R1 }] },
       { group: 'Cart and chamber', when: is('throw'), items: [{ key: 'tc', label: 'Empty cart', min: 100, max: 400, step: 50, unit: 'kg', restructure: R1 }, { key: 'tair', type: 'toggle', label: 'Air in the chamber', restructure: R1 }] },
@@ -718,7 +720,7 @@
       { group: 'How much each aim matters', when: is('trial'), items: [['wG', 'Gentle on the dummy'], ['wS', 'Short'], ['wC', 'Cheap'], ['wL', 'Light']].map(([key, label]) => ({ key, label, min: 0, max: 3, step: 1, unit: '' })) },
       { group: 'Your choice', when: is('promise'), items: [{ key: 'pick', type: 'select', label: 'Front', restructure: R1, options: DSG.map(k => ({ value: k, label: 'design ' + k })) }, { key: 'who', type: 'select', label: 'For a', restructure: R1, options: Object.keys(WHO).map(k => ({ value: k, label: WHO[k] + ' (front up to ' + BUYER[k].len + ' m, ' + BUYER[k].dial + ' g)' })) }] },
       { group: 'Your card', when: is('promise'), items: [{ key: 'say', label: 'Safe up to', min: 15, max: 50, step: 1, unit: 'mph', restructure: R1 }, { key: 'evid', type: 'select', label: 'Evidence', restructure: R1, options: [{ value: 0, label: 'none' }].concat([20, 25, 30, 35, 40, 45].map(v => ({ value: v, label: 'our crash at ' + v + ' mph' }))) }, { key: 'gave', type: 'select', label: 'What we gave up', restructure: R1, options: Object.keys(GAVE).map(value => ({ value, label: GAVE[value] })) }] }
-    ],
+    ]),
     setup, step, drawStage, onDrag, onPointer,
     plots: [
       { title: S => ({ throw: 'Speed of the cart', couple: 'The train gets going', ram: 'The two pushes', crumple: 'What each dummy feels', build: 'The press', trial: 'What each dummy feels', promise: 'What the dummy feels' })[S.p.setup], draw: plot1 },

@@ -276,13 +276,14 @@ describe.skipIf(!engine.InsightLab.models["g8a-newton-bench"])("8A-2 Newton's La
   type Pods = { t: number; a: { x: number; v: number; t1: number | null }; b: { x: number; v: number; t1: number | null } };
   type Sleds = { t: number; stop: boolean; lanes: { x: number; v: number; F: number; m: number }[] };
   type Lane = { F: number; m: number; a: number; plan: number; runs: number[]; log: string[]; mid: number; good: number | null; fair: number };
+  type Ride = { t: number; x: number; v: number; d: { x: number; v: number; by: string | null }; b: { x: number; v: number } };
   type Row = { F: number; want: number; got: number; guess: number; gap: number; stuck: boolean };
   type Gap = { t: number; stop: boolean; flag: number; real: { x: number; v: number; net: number; back: number }; glass: { x: number } };
   type Rob = { start: boolean; robot: number[]; yours: number[]; worst: number; shape: string; claimOk: boolean; lanes: { over: boolean; F: number; m: number }[] };
   const M = engine.InsightLab.models["g8a-newton-bench"] as unknown as {
     SUM: Record<string, (...a: number[]) => number>; PIANO: Record<string, number>; CARD: string[];
     rinkStart: (p: P) => Stone; rinkStep: (R: Stone, p: P, dt: number) => Stone; rinkEnd: (p: P) => { stops: boolean; x: number; v: number; seams: number[] };
-    pianoPull: (a: number) => number; pianoDraw: (p: P) => { right: boolean; a: number; empty: boolean }; pianoStart: (p: P) => Piano; pianoStep: (K: Piano, p: P, dt: number) => Piano; pianoSnaps: (p: P) => boolean; pianoGentlest: (v: number) => number;
+    rideStart: (p: P) => Ride; rideStep: (R: Ride, p: P, dt: number) => Ride; pianoPull: (a: number) => number; pianoDraw: (p: P) => { right: boolean; a: number; empty: boolean }; pianoStart: (p: P) => Piano; pianoStep: (K: Piano, p: P, dt: number) => Piano; pianoSnaps: (p: P) => boolean; pianoGentlest: (v: number) => number;
     clothStart: (p: P) => Glass; clothStep: (C: Glass, p: P, dt: number) => Glass; clothEnd: (p: P) => Glass; clothSlowest: (p: P) => number;
     podsStart: (p: P) => Pods; podsStep: (S: Pods, p: P, dt: number) => Pods; podsEnd: (p: P) => { a: { t: number; a: number }; b: { t: number; a: number } };
     sledsStart: (p: P, run?: number) => Sleds; sledsStep: (S: Sleds, p: P, dt: number) => Sleds; sledsEnd: (p: P) => Lane[]; sledsFair: (p: P) => boolean; shapeOf: (d: number[]) => string;
@@ -292,7 +293,7 @@ describe.skipIf(!engine.InsightLab.models["g8a-newton-bench"])("8A-2 Newton's La
   };
   const floor = (...t: string[]) => Object.fromEntries(t.map((k, i) => ["t" + (i + 1), k]));
   const rink = { ...floor("ice", "ice", "air", "air", "air", "air"), rv: 2, rm: 20 };
-  const piano = { pv: 2, ps: 2, dw: 4709, dt: 4709, df: 0 };
+  const piano = { pv: 2, ps: 2, dw: 4905, dt: 4905, df: 0 };
   const cloth = { cv: 3, cm: "cotton", cg: "tumbler", cfull: false, ce: 0.4 };
   const pods = { fa: 100, ma: 100, fb: 200, mb: 200 };
   const sleds = { vary: "force", src: "rack", n1: 1, n2: 2, n3: 3, n4: 4, n5: 5, m1: 400, m2: 600, m3: 800, m4: 1200, m5: 1600, stop: 4, rep: 1, door: 0 };
@@ -314,25 +315,25 @@ describe.skipIf(!engine.InsightLab.models["g8a-newton-bench"])("8A-2 Newton's La
     expect(M.rinkStart(rink).F).toBeCloseTo(-0.01 * 20 * 9.81, 9); expect(M.rinkStart({ ...rink, rm: 40 }).F).toBeCloseTo(-3.92, 2);
   });
 
-  it("reads 4,709 N on the rope hanging or rising steadily, 5,189 N at +1 m/s², 4,229 N at −1, and snaps at 7,600", () => {
-    expect(M.pianoPull(0)).toBeCloseTo(4709, 0); expect(M.pianoPull(1)).toBeCloseTo(5189, 0); expect(M.pianoPull(-1)).toBeCloseTo(4229, 0); expect(M.pianoPull(6)).toBeCloseTo(7589, 0);
+  it("reads 4,905 N on the rope hanging or rising steadily, 5,405 N at +1 m/s², 4,405 N at −1, and snaps at 7,900", () => {
+    expect(M.pianoPull(0)).toBeCloseTo(4905, 0); expect(M.pianoPull(1)).toBeCloseTo(5405, 0); expect(M.pianoPull(-1)).toBeCloseTo(4405, 0); expect(M.pianoPull(6)).toBeCloseTo(7905, 0);
     const K = M.pianoStart(piano), seen: Record<string, number> = {};
     for (let i = 0; i < 400; i++) { M.pianoStep(K, piano, 0.05); seen[K.phase] = K.T; }
-    expect(seen.hang).toBeCloseTo(4709, 0); expect(seen.steady).toBeCloseTo(4709, 0); expect(Math.abs(seen.slow - 4229)).toBeLessThan(15); expect(K.z).toBeCloseTo(20, 2); expect(K.g.gap).toBe(0);
+    expect(seen.hang).toBeCloseTo(4905, 0); expect(seen.steady).toBeCloseTo(4905, 0); expect(Math.abs(seen.slow - 4405)).toBeLessThan(15); expect(K.z).toBeCloseTo(20, 2); expect(K.g.gap).toBe(0);
     const s = { ...piano, pv: 3, ps: 0.5 }, S = M.pianoStep(M.pianoStart(s), s, 10);
     expect(S.phase).toBe("mats"); expect(S.T).toBe(0); expect(S.hit).toBeCloseTo(Math.sqrt(2 * 9.81 * 15), 1); expect(M.pianoSnaps(s)).toBe(true); expect(M.pianoSnaps({ ...s, pv: -3 })).toBe(false);
-    const g = M.pianoGentlest(3); expect(M.pianoSnaps({ ...s, ps: g * 1.01 })).toBe(false); expect(M.pianoSnaps({ ...s, ps: g * 0.99 })).toBe(true); expect(g).toBeCloseTo(1.12, 2);
-    for (const pv of [-3, -1, 0, 3]) for (const ps of [1.2, 5]) {
+    const g = M.pianoGentlest(3); expect(M.pianoSnaps({ ...s, ps: g * 1.01 })).toBe(false); expect(M.pianoSnaps({ ...s, ps: g * 0.99 })).toBe(true); expect(g).toBeCloseTo(1.37, 2);
+    for (const pv of [-3, -1, 0, 3]) for (const ps of [1.5, 5]) {
       const p = { ...piano, pv, ps }, a = M.pianoStart(p), b = M.pianoStart(p); for (let i = 0; i < 80; i++) M.pianoStep(a, p, 0.25); for (let i = 0; i < 1250; i++) M.pianoStep(b, p, 0.016);
       expect(Math.abs(a.z - b.z)).toBeLessThan(0.02); expect(clean(a)).toBe(true); expect(a.z).toBeLessThanOrEqual(20.001); expect(a.z).toBeGreaterThanOrEqual(-13.001); expect(a.v).toBe(pv === -1 ? a.v : 0);
     }
   });
 
-  it("obeys the drawing: the right one stays level, a 'force of motion' of 480 N runs away, gaining 1 m/s every second", () => {
+  it("obeys the drawing: the right one stays level, a 'force of motion' of 500 N runs away, gaining 1 m/s every second", () => {
     const at = (o: P, t: number) => { const p = { ...piano, ...o }; return M.pianoStep(M.pianoStart(p), p, t); };
     expect(M.pianoDraw(piano).right).toBe(true); expect(at({}, 8).g.gap).toBeCloseTo(0, 6);
-    expect(at({ df: 480 }, 6).g.gap).toBeCloseTo(0.5 * 1 * 3 ** 2, 1);                // released at 3 s, one metre per second gained each second
-    expect(at({ df: -480 }, 6).g.gap).toBeLessThan(-4); expect(at({ dt: 0 }, 8).g.out).toBe("down"); expect(M.pianoDraw({ ...piano, df: 480 }).right).toBe(false);
+    expect(at({ df: 500 }, 6).g.gap).toBeCloseTo(0.5 * 1 * 3 ** 2, 1);                // released at 3 s, one metre per second gained each second
+    expect(at({ df: -500 }, 6).g.gap).toBeLessThan(-4); expect(at({ dt: 0 }, 8).g.out).toBe("down"); expect(M.pianoDraw({ ...piano, df: 500 }).right).toBe(false);
     expect(at({ dw: 0, dt: 0 }, 8).g.gap).toBeCloseTo(0, 6); expect(M.pianoDraw({ ...piano, dw: 0, dt: 0 })).toMatchObject({ right: false, empty: true });      // no forces at all also keeps a steady speed
   });
 
@@ -405,6 +406,15 @@ describe.skipIf(!engine.InsightLab.models["g8a-newton-bench"])("8A-2 Newton's La
     expect([1, 2, 3, 4].map((claim) => run({ claim }).claimOk)).toEqual([false, true, false, false]);
   });
 
+  it("lets the dummy keep its motion: only the seat, the belt or the dash slows it, and never faster than the van", () => {
+    const van = { sv: 12, sa: 7, belt: false }, go = (o: P, t: number, dt = 0.01) => { const p = { ...van, ...o }, R = M.rideStart(p); for (let i = 0; i < Math.round(t / dt); i++) M.rideStep(R, p, dt); return R; };
+    const a = go({}, 0.9); expect(a.v).toBeCloseTo(12 - 7 * 0.5, 2); expect(a.d.v).toBeCloseTo(12 - 0.3 * 9.81 * 0.5, 1); expect(a.b.v).toBeCloseTo(12, 6); expect(a.d.x).toBeCloseTo((7 - 2.943) * 0.125, 2);
+    const e = go({}, 4); expect(e.d.by).toBe("dash"); expect(e.d.x).toBeCloseTo(0.55, 6); expect(e.d.v).toBe(0); expect(e.x).toBeCloseTo(12 * 0.4 + 144 / 14, 1);
+    expect(go({ belt: true }, 4).d.x).toBeCloseTo(0.05, 6); expect(go({ sa: 2.5 }, 7).d.x).toBeCloseTo(0, 6); expect(go({ sa: 2.5 }, 7).d.by).not.toBe("dash");
+    for (const sv of [5, 15]) for (const sa of [1, 4, 9]) for (const belt of [true, false]) { const x = go({ sv, sa, belt }, 3, 0.05), y = go({ sv, sa, belt }, 3, 0.02); expect(Math.abs(x.x - y.x)).toBeLessThan(0.05); expect(x.d.v).toBeGreaterThanOrEqual(x.v - 1e-9); expect(clean(x)).toBe(true); }
+    expect([{}, { belt: true }, { sa: 2.5 }, { sa: 3 }].map((o) => M.ANSWER({ ...van, ...o }, "van"))).toEqual(["keep", "with", "with", "keep"]);
+  });
+
   it("answers every prediction from the state, not from the preset", () => {
     const ask = (which: string, base: P, table: [P, string][]) => { for (const [o, a] of table) expect(M.ANSWER({ ...base, ...o }, which), which + JSON.stringify(o)).toBe(a); };
     ask("rink", rink, [[{}, "keep"], [{ rv: 0 }, "stop"], [{ t1: "concrete" }, "stop"], [{ t6: "ice" }, "slow"], [floor("ice", "ice", "ice", "ice", "ice", "ice"), "slow"], [{ rm: 40 }, "keep"], [floor("wood", "wood", "wood", "wood", "wood", "wood"), "stop"]]);
@@ -419,7 +429,7 @@ describe.skipIf(!engine.InsightLab.models["g8a-newton-bench"])("8A-2 Newton's La
 
   it("holds the sheet's problems to the numbers", () => {
     expect(M.SUM.stopTime(2, 0.1)).toBeCloseTo(20, 9); expect(M.SUM.stopTime(2, 0)).toBe(Infinity); expect(17 * 60).toBeGreaterThan(1000);     // Voyager 1: about 17 km/s (NASA)
-    expect(M.SUM.weight(480)).toBeCloseTo(4709, 0); expect((5180 - 4700) / 480).toBe(1); expect(0.14 * 3).toBeCloseTo(0.42, 9);
+    expect(M.SUM.weight(500)).toBeCloseTo(4905, 0); expect((5400 - 4900) / 500).toBe(1); expect(0.14 * 3).toBeCloseTo(0.42, 9);
     expect(M.SUM.from(M.SUM.accel(400, 400), 4) / M.SUM.from(M.SUM.accel(200, 400), 4)).toBe(2);
     expect(0.45359237 * 9.80665).toBeCloseTo(4.448, 3);                                       // one pound of force, the 4.45 of Mars Climate Orbiter
   });
