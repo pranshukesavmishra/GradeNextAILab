@@ -851,7 +851,10 @@ window.InsightLab = (function () {
         const b = miniBtn(p.name, () => {
           Object.assign(S.p, p.params);
           if (def.setup) def.setup(S);
-          askNow(); buildControls(host); syncUI();
+          /* an idea that asks the very question the student has just answered is one more way to test it: the guess stands */
+          const A = R.ask, same = A && A.P && A.state === 'run' && (!su || String(S.p.setup) === A.key) && askSig(A.P) === A.sig;
+          if (same) { leaveStep(); showPlaying(true); drawAsk(); } else askNow();
+          buildControls(host); syncUI();
         }, 'preset');
         pr.appendChild(b);
         // Grades 3–8: only the ideas that belong to the experiment on the stage
