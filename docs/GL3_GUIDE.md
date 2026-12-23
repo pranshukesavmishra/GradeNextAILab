@@ -37,7 +37,13 @@ before (`frame` then aims it for any screen shape; the student's own orbit is ne
 - Pale bench (the default) for objects and shadows; `top: 'slate', room: .1–.35` when the subject is
   light, flame or glow. Additive glows vanish on a bright background.
 - Keep the scene 0.1–5 units across, whatever a unit stands for, and state the scale.
-- Drag: project two points of the rail with `G.at` and solve for the parameter (see `onDrag` in 6C-3).
+- Drag: `GL3.along` (above) for a ring on a rail. A paused stage must still obey the hand: step the lab a little in `onDrag`.
+- A button on the stage that stands for a control of the deck: `L.set(S, key, value)`. It does all the control itself
+  does (onChange, setup, the deck laid out again) and says false while that control rests.
+- `off: S => S.running ? 'Wait until the ball has landed' : ''` on a control rests it while it cannot act, with its reason in
+  sight. A control that does nothing and does not say so is a fault.
+- `setup(S)` is also what Reset and "Predict again" call, while `S.p` keeps what the hand last moved. Put back there whatever
+  would let the stage answer the new question already (a year, a place, a plug left in). studentchk AFRESH looks for it.
 - Give the tests nothing new: all randomness seeded, no `Date`, no `Math.random`.
 
 ## 2. Materials — `K.mat(name, overrides)` or the name itself

@@ -877,10 +877,22 @@ window.InsightLab = (function () {
     const row = tabs && tabs.querySelector('.seg'); if (row) requestAnimationFrame(() => { const on = row.querySelector('button[aria-pressed="true"]'); if (on && row.scrollWidth > row.clientWidth + 2) row.scrollLeft = Math.max(0, on.offsetLeft - row.offsetLeft - (row.clientWidth - on.offsetWidth) / 2); });
   }
 
+  /* a button on the stage that stands for a control of the deck: the same change, with all that the control itself does */
+  function setCtl(S, key, value) {
+    if (S !== R.S) { S.p[key] = value; return true; }        // a model on its own, in a test
+    const it = [].concat(...(R.def.controls || []).map(g => g.items)).find(i => i.key === key);
+    if (!it || it.off && it.off(S)) return false;
+    S.p[key] = value; if (it.onChange) it.onChange(S);
+    if ((it.restructure || it.type === 'select' && !(it.display || it.restructure === false)) && R.def.setup) R.def.setup(S);
+    if ((it.rebuild || key === 'setup') && R.nodes.controls) buildControls(R.nodes.controls);
+    syncUI(); return true;
+  }
   function buildControl(it, host) {
     const S = R.S, def = R.def;
     const wrap = el('div', 'ctl');
     wrap.dataset.key = it.key;
+    /* `off: S => 'why'` rests a control while it cannot act (a run is on): greyed, and its reason is written on it */
+    if (it.off) R.ctlSync.push(() => { const w = it.off(S), s = w ? String(w) : ''; if (wrap._off === s) return; wrap._off = s; wrap.classList.toggle('ctl-off', !!w); wrap.title = w && w !== true ? s : ''; wrap.querySelectorAll('button, input').forEach(n => { n.disabled = !!w; }); let y = wrap.querySelector('.ctl-why'); if (y) y.remove(); if (w && w !== true) wrap.appendChild(el('div', 'ctl-why', s)); });
     const apply = restructure => {
       if (it.onChange) it.onChange(S);
       if (it.restructure || restructure) { if (def.setup) def.setup(S); }
@@ -1812,7 +1824,7 @@ window.InsightLab = (function () {
   }
 
   return {
-    register, extend, catalogue, boot, rk4, clamp, lerp, TAU, fmt, fixed, sup: supStr, E,
+    register, set: setCtl, extend, catalogue, boot, rk4, clamp, lerp, TAU, fmt, fixed, sup: supStr, E,
     Camera, Plot, niceTicks, alpha, mix, theme
   };
 })();
