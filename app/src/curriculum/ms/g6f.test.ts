@@ -369,7 +369,7 @@ describe("6F-1, 6F-3, 6F-4 — every prediction answered from its settings, at b
   });
 
   it("6F-3: no warming changes nothing; more warming empties more peaks; the river falls, the chicks starve or not by their cue", () => {
-    expect(one && three("habitat", { warm: 0 })).toBe("same");
+    expect(three("habitat", { warm: 0 })).toBe("same");
     expect(three("habitat", { warm: 0.5 })).toBe("up");
     expect(three("habitat", { warm: 2 })).toBe("low");
     expect(three("habitat", { warm: 5, rate: 0.6 })).toBe("all");
