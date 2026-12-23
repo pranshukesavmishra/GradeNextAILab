@@ -1610,7 +1610,12 @@ window.InsightLab = (function () {
       host.appendChild(el('p', 'ask-q', (ok ? '<b>✓ Your prediction held: ' + name(right) + '.</b> ' : '<b>You predicted ' + A.said + '. The lab shows: ' + name(right) + '.</b> ') + (val(A.P.why) || '')));
     }
     /* the room the choices leave keeps the question in view while the student watches for its answer */
-    if (A.high && A.q && (A.state === 'run' || A.state === 'told')) { const q = el('p', 'ask-q ask-was', A.q); host.insertBefore(q, host.firstChild); if (host.offsetHeight > A.high + 1) q.remove(); }
+    /* the question stays with its answer: whole where it fits the room it had, else on one line that opens at a tap */
+    if (A.q && (A.state === 'run' || A.state === 'told')) {
+      const q = el('p', 'ask-q ask-was', A.q); host.insertBefore(q, host.firstChild);
+      if (!A.high || host.offsetHeight > A.high + 1) { const ends = q.textContent.match(/^(.*[.?!;:])\s+([^.?!]*[A-Za-z][^.?!]*\?)\s*$/), b = el('button', 'ask-q ask-was ask-line', A.q), open = on => { b.classList.toggle('ask-line', !on); b.setAttribute('aria-expanded', String(on)); b.innerHTML = A.q; if (!on && ends && b.scrollWidth > b.clientWidth + 1) b.textContent = '… ' + ends[2]; };
+        q.replaceWith(b); const cut = b.scrollWidth > b.clientWidth + 1; open(false); b.disabled = !cut; if (cut) { b.title = 'Show the whole question'; b.addEventListener('click', () => open(b.classList.contains('ask-line'))); } }
+    }
   }
   function followAsk() {                                     // each frame: has the set-up changed, has the result shown?
     if (R.wtOn && setupOption(R.def) && String(R.S.p.setup) !== R.wtKey) askNow();

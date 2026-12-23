@@ -448,6 +448,9 @@ input[type=range]:hover::-webkit-slider-thumb{transform:scale(1.2);}
 .askbar + .stage{border-radius:0 !important;}
 .ask-q{margin:0;font-family:var(--sans);font-size:14.5px;line-height:1.45;color:var(--text);flex:1 1 280px;}
 .ask-was{flex-basis:100%;color:var(--text-2);}
+button.ask-was{display:block;width:100%;min-width:0;text-align:left;padding:0;border:0;background:none;font:inherit;font-size:13px;line-height:1.45;cursor:pointer;}
+button.ask-was:disabled{cursor:default;color:var(--text-2);opacity:1;}
+.ask-line{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 .ask-was + .ask-q{flex-basis:100%;}
 .ask-row{display:flex;flex-wrap:wrap;gap:7px;}
 .mbtn.ask-opt{font-size:13.5px !important;padding:8px 14px;border-radius:9px;color:var(--text);border:1px solid var(--accent);background:color-mix(in oklab,var(--accent) 16%,var(--ink-800));}
