@@ -110,7 +110,7 @@
     }
     /* the pot in the open against the pot under the box: standing height and dried mass on a day */
     const pair = (p, day) => [seedlingAt(Object.assign({}, p, { box: 0 }), day), seedlingAt(p, day)];
-    function whichTaller(p, day) { const [a, b] = pair(p, day); if (Math.max(a.stand, b.stand) < 1) return 'none'; return near(a.stand, b.stand, 0.08) ? 'same' : a.stand > b.stand ? 'light' : 'dark'; }
+    function whichTaller(p, day) { const [a, b] = pair(p, day); if (!a.up && !b.up) return 'none'; return near(a.stand, b.stand, 0.1) ? 'same' : a.stand > b.stand ? 'light' : 'dark'; }
     function whichHeavier(p, day) { const [a, b] = pair(p, day); if (!a.up && !b.up) return 'none'; return near(a.mass, b.mass, 0.05) ? 'same' : a.mass > b.mass ? 'light' : 'dark'; }
   
     /* ============================================================
@@ -384,7 +384,8 @@
   const HOME = { environment: [-1.55, 0.14], test: [-1.55, 0.16], genes: [-1.55, 0.10], compare: [-1.57, 0.20], coat: [-1.50, 0.12] };
   const hash = (i, j, k) => { let h = Math.imul(i | 0, 374761393) + Math.imul(j | 0, 668265263) + Math.imul((k || 0) | 0, 1440662683) | 0; h = Math.imul(h ^ h >>> 13, 1274126177); return ((h ^ h >>> 16) >>> 0) / 4294967296; };
   /* once the student has predicted, the lab waits for the student's hand */
-  const mine = S => !!A3() && ['run', 'told', 'again'].indexOf(A3().asked(S)) >= 0;          // the student's hand starts it, never the clock
+  const stepAsks = S => { const R = window.__R; return !!(R && R.S === S && R.wtOn && !R.wtShown); }, asking1 = S => !!A3() && A3().asked(S) === 'run';          // a guided step has asked · a guess is made and its test is still to come
+  const mine = S => !!A3() && (['run', 'told', 'again'].indexOf(A3().asked(S)) >= 0 || stepAsks(S));          // the student's hand starts it, never the clock
   /* the last day of each run, and the setting that carries the time */
   const TIME = { environment: ['day', 10], test: ['day', 28], genes: ['day', 60], compare: ['year', 1], coat: ['weeks', 6] };
   const LAST = { environment: 30, test: 28, genes: 60, compare: 1, coat: 10 };
@@ -412,6 +413,7 @@
   /* ---------------- what each set-up reads from the model ---------------- */
   const envP = (p, box) => ({ seed: p.seed, box, water: p.water, air: p.air });
   const beans = S => [M.seedlingAt(envP(S.p, 0), S.now), M.seedlingAt(envP(S.p, S.act < 1 ? 0 : S.p.box), S.now)];
+  const hcm = v => v < 10 ? f1(v) : f0(v);
   const tallerAt = S => M.whichTaller(envP(S.p, S.p.box), S.p.till);
   const testP = p => ({ food: [p.d1, p.d2, p.d3, p.d4], plants: p.plants, water: p.wet, heater: !!p.heater, what: 'food', batch: p.batch });
   const doses = p => [p.d1, p.d2, p.d3, p.d4];
@@ -434,7 +436,8 @@
   const onPointer = () => {};
   /* a ring moves its thing also while the lab is paused */
   /* a rod, a tile or a net is the student's only once the guess is made: until then the gold rings and their words stay away */
-  const askHeld = S => !!A3() && A3().held(S), ring = (g, S, ...a) => { if (!askHeld(S)) window.GL3.handle(g, S, ...a); }, tags = (g, S, list, ...a) => window.GL3.labels(g, S, askHeld(S) ? list.filter(q => !q || q.colour !== '#FFE2A0') : list, ...a);
+  const askHeld = S => !!A3() && A3().held(S), SETS = (S, id) => id.indexOf('dose') === 0 || id === 'drop' || (id === 'box' && S.act >= 1 && S.p.box >= .02 && S.now < S.p.till - .2) || (id === 'care' && S.act >= 1),          // rings that change the question: they wait until its test is done
+    ring = (g, S, at, id, o) => { if (!askHeld(S) && !(asking1(S) && SETS(S, id))) window.GL3.handle(g, S, at, id, o); }, tags = (g, S, list, ...a) => window.GL3.labels(g, S, askHeld(S) ? list.filter(q => !q || q.colour !== '#FFE2A0') : list, ...a);
   function onDrag(S, e) { if (askHeld(S)) return; drag(S, e); const R = window.__R; if (R && R.S === S && !R.playing) for (let i = 0; i < (S.drag ? 1 : 12); i++) step(S, .04); }
   function drag(S, e) {
     const p = S.p, A = A3(), end = e.phase === 'end' || e.phase === 'cancel', al = (a, b, x, y) => A.along(S, e, a, b, x, y); S.drag = !end; S.own = true;
@@ -444,7 +447,7 @@
     if (e.id && e.id.indexOf('dose') === 0) { const i = +e.id[4], x = POTX(i) + DOSX, v = Math.round(al([x, DOSY, DOSZ], [x, DOSY, DOSZ + DOSH], 0, 12)); p['d' + (i + 1)] = v; }
     if (e.id === 'care') { const v = al([LEV[0], LEV[1], LEV[2] - LEV[3] / 2], [LEV[0], LEV[1], LEV[2] + LEV[3] / 2], 0, 1); if (S.act < 1) { S.act = clamp((v - .5) / ((p.careR - .5) || 1), 0, .999); if (end) S.act = S.act > .82 ? 1 : 0; } else p.careR = Math.round(v * 20) / 20; }
     if (e.id === 'drop' && e.phase === 'start') { p.drops = (Math.round(p.drops) + 1) % 4; S.puff = 1; }
-    if (e.id === 'carry') { const G = window.GL3; let best = 0, bd = 1e9; for (let i = 0; i <= 60; i++) { const q = G.at(S, PATH(i / 60)), d = Math.hypot(q.x - e.x, q.y - e.y); if (d < bd) { bd = d; best = i / 60; } } S.act = Math.max(S.act >= 1 ? 1 : 0, best); if (end && best > .93) S.act = 1; if (end && p.pair !== 'none' && best > .3) { p.garden = best > .75 ? 'top' : 'mid'; S.act = 1; } if (end && p.pair !== 'none' && best <= .3) { p.garden = 'coast'; S.act = 1; } }
+    if (e.id === 'carry') { const G = window.GL3; let best = 0, bd = 1e9; for (let i = 0; i <= 60; i++) { const q = G.at(S, PATH(i / 60)), d = Math.hypot(q.x - e.x, q.y - e.y); if (d < bd) { bd = d; best = i / 60; } } S.act = Math.max(S.act >= 1 ? 1 : 0, best); if (end && p.pair !== 'none' && asking1(S)) { S.act = Math.abs(best - { coast: 0, mid: .5, top: 1 }[p.garden]) < .28 ? 1 : 0; return; } if (end && best > .93) S.act = 1; if (end && p.pair !== 'none' && best > .3) { p.garden = best > .75 ? 'top' : 'mid'; S.act = 1; } if (end && p.pair !== 'none' && best <= .3) { p.garden = 'coast'; S.act = 1; } }
     if (e.id === 'pack') { const Q = PACKAT(p), v = al(PACK0, Q, 0, 1); if (S.act < 1) { S.act = Math.min(v, .999); if (end) S.act = v > .72 ? 1 : 0; } else { S.look = 1 - v; if (end) S.look = S.look > .35 ? 1 : 0; } }
   }
   /* ============================================================
@@ -483,7 +486,7 @@
       };
     }, { id: 'beans', focus: [0, 0, .55], radius: 1.7, light: [-.75, -.75, .95], env: .8, frame: [[-1.25, -.70, 0], [1.42, .3, 1.72]], frameN: [[-1.0, -.70, 0], [1.05, .3, 1.7]], view: { theta: -PI / 2 + .02, phi: .13 } });
     G.draw(g, S, sc, {}); const b = p.box * S.act, hid = p.box > .4 && S.look < .5 && S.act >= 1; if (p.box > .01 && !held) { ring(g, S, [BOXX(S.act < 1 ? b : p.box), BOXY, BOXZ], 'box', S.act < 1 ? { r: 13 } : { r: 10 }); if (S.act >= 1) ring(g, S, [BOXX(p.box) + .10 * S.look, LIFT[1] + .56 * S.look, LIFT[2]], 'lift', { r: 13 }); }
-    const T = railHandle(S, g, G, S.now < .3 ? 'pull the days' : 'day ' + f0(S.now)), z0 = .10 + .255, st = i => { const d = B[i]; return !d.up ? 'has not come up' : f0(d.stand) + ' cm ' + (d.fallen ? 'high, it has fallen' : 'tall') + (d.alive ? '' : ', dead'); };
+    const T = railHandle(S, g, G, S.now < .3 ? 'pull the days' : 'day ' + f0(S.now)), z0 = .10 + .255, st = i => { const d = B[i]; return !d.up ? 'has not come up' : hcm(d.stand) + ' cm ' + (d.fallen ? 'high, it has fallen' : 'tall') + (d.alive ? '' : ', dead'); };
     tags(g, S, [held || S.act >= 1 ? T : null, S.act < 1 && !held && p.box > .01 ? { at: [BOXX(b), BOXY, BOXZ], r: 13, text: 'slide the box', sub: p.box > .95 ? 'right over the bean' : f0(p.box * 100) + ' % closed', side: 'l', colour: GOLD } : null,
       { at: [PX[0], 0, z0 + clamp(B[0].stand * CMB, .02, 1.2)], text: held ? 'in the light' : st(0), sub: held || nar || !B[0].up ? null : 'in the light' + (S.now > 4 ? ', leaves open' : ''), side: 't', colour: HOT },
       S.act >= 1 && p.box > .01 ? hid ? { at: [BOXX(p.box) + .10 * S.look, LIFT[1] + .56 * S.look, LIFT[2]], r: 13, text: 'push the box back', side: 't', colour: GOLD } : { at: [PX[1] + .02 + (S.look > .5 ? .02 : 0), -.02, z0 + clamp(B[1].stand * CMB, .02, 1.2) * .55], text: st(1), sub: nar || !B[1].up ? null : p.box > .9 ? 'in the dark: pale, tiny leaves' : 'light from one side', side: 'r', colour: COOL } : null]);
@@ -689,7 +692,7 @@
       ask: S => { const p = S.p; return (p.box > .95 ? 'One ' + p.seed + ' will grow in the light, the other in a dark box.' : p.box < .02 ? 'Both ' + p.seed + 's will grow in the light.' : 'One ' + p.seed + ' will grow in the light, the other in a box that is ' + f0(p.box * 100) + ' % closed, open only to one side.') + airSay(p) + ' Which bean will stand taller after ' + (p.till === 10 ? 'ten' : f0(p.till)) + ' days?'; },
       options: S => [{ v: 'light', label: S.p.box < .02 ? 'The left one' : 'The one in the light' }, { v: 'dark', label: S.p.box < .02 ? 'The right one' : 'The one in the box' }, { v: 'same', label: 'About the same' }, { v: 'none', label: 'Neither comes up' }], about: S => [S.p.box, S.p.water, S.p.air, S.p.seed, S.p.till].join(), answer: tallerAt,
       now: S => S.p.box < .02 ? 'Pull the days along the rail to ' + f0(S.p.till) + '.' : 'Slide the box over the right bean, pull the days to ' + f0(S.p.till) + ', then push the box back.', done: S => S.now >= S.p.till - .2 && !S.drag && (S.p.box < .4 || S.look > .85),
-      why: S => { const p = S.p, a = M.seedlingAt(envP(p, 0), p.till), b = M.seedlingAt(envP(p, p.box), p.till), k = tallerAt(S), t = 'On day ' + f0(p.till) + ' they stand ' + f0(a.stand) + ' cm and ' + f0(b.stand) + ' cm tall. '; return k === 'none' ? (p.water < 5 ? 'A dry seed never wakes.' : p.water > 80 ? 'Seeds in soaked soil get no air and rot.' : 'At ' + f0(p.air) + ' °C the seeds do not wake.') : k === 'dark' ? t + 'In the dark a seedling spends its store on stretching for light. It gets long, not strong: dried, it weighs ' + f2(b.mass) + ' g, the other ' + f2(a.mass) + ' g.' : k === 'light' ? t + (b.fallen || !b.alive ? 'In the dark it shot up, but its leaves made nothing. When the store of the seed was empty it fell over' + (b.alive ? '.' : ' and died.') : p.box > .02 ? 'With light from one side the bean bends over toward it, so it stands lower.' : '') : t + (p.box < .02 ? 'Nothing was different, so nothing came out different.' : 'So little shade hardly matters.'); } },
+      why: S => { const p = S.p, a = M.seedlingAt(envP(p, 0), p.till), b = M.seedlingAt(envP(p, p.box), p.till), k = tallerAt(S), t = 'On day ' + f0(p.till) + ' they stand ' + hcm(a.stand) + ' cm and ' + hcm(b.stand) + ' cm tall. '; return k === 'none' ? (p.water < 5 ? 'A dry seed never wakes.' : p.water > 80 ? 'Seeds in soaked soil get no air and rot.' : 'It is too ' + (p.air < 20 ? 'cold' : p.air > 30 ? 'hot' : 'wet') + ': by day ' + f0(p.till) + ' no shoot has come up.') : k === 'dark' ? t + 'In the dark a seedling spends its store on stretching for light. It gets long, not strong: dried, it weighs ' + f2(b.mass) + ' g, the other ' + f2(a.mass) + ' g.' : k === 'light' ? t + (b.fallen || !b.alive ? 'In the dark it shot up, but its leaves made nothing. When the store of the seed was empty it fell over' + (b.alive ? '.' : ' and died.') : p.box > .02 ? 'With light from one side the bean bends over toward it, so it stands lower.' : '') : t + (p.box < .02 ? 'Nothing was different, so nothing came out different.' : 'So little shade hardly matters.'); } },
     test: {
       ask: S => { const p = S.p, d = doses(p), eq = d.every(x => x === d[0]); return (eq ? 'All four pots get the same: ' + spoon(d[0]) + '.' : 'Four pots get ' + (d[0] ? d[0] : 'no plant food') + ', ' + d[1] + ', ' + d[2] + ' and ' + spoon(d[3]) + (d[0] && d[3] ? ' of plant food.' : '.')) + (p.heater ? ' Pot 4 also stands by a heater.' : '') + ' Which pot will have the biggest plants after 28 days?'; },
       options: S => doses(S.p).map((d, i) => ({ v: String(i), label: 'Pot ' + (i + 1) + ': ' + spoon(d) + (S.p.heater && i === 3 ? ', warm' : '') })).concat([{ v: 'tie', label: 'Two or more, level at the top' }, { v: 'same', label: 'About the same in all' }]), about: S => [doses(S.p), S.p.plants, S.p.wet, S.p.heater, S.p.batch].join(), answer: S => potKey(S.p),
@@ -726,7 +729,7 @@
     exams: ['NGSS MS-LS1-5', 'NGSS MS-LS1-B', 'CAST'],
     weight: 'Unit anchor',
     is3D: true, bloom: false, autoplay: true,
-    stageHint: S => (askHeld(S) ? 'Guess first: then the gold rings are yours' : ({ environment: S.act < 1 ? 'Gold ring: slide the box' : 'Gold rings: the days, and the box', test: 'Gold rings: the days, and each dose', genes: S.act < 1 ? 'Gold ring: set the care' : 'Gold rings: the days, the care, a drop', compare: S.act < 1 ? 'Gold ring: carry the tray' : 'Gold ring: pull the year along', coat: S.act < 1 ? 'Gold ring: lay the pack on' : 'Gold rings: the weeks, and the pack' })[S.p.setup]) + ' · drag to turn',
+    stageHint: S => (askHeld(S) ? 'Guess first: then the gold rings are yours' : ({ environment: S.act < 1 ? 'Gold ring: slide the box' : 'Gold rings: the days, and the box', test: asking1(S) ? 'Gold ring: pull the days along' : 'Gold rings: the days, and each dose', genes: S.act < 1 ? 'Gold ring: set the care' : asking1(S) ? 'Gold ring: pull the days along' : 'Gold rings: the days, the care, a drop', compare: S.act < 1 ? 'Gold ring: carry the tray' : 'Gold ring: pull the year along', coat: S.act < 1 ? 'Gold ring: lay the pack on' : 'Gold rings: the weeks, and the pack' })[S.p.setup]) + ' · drag to turn',
     predict: A3() ? A3().calm(PREDICT) : PREDICT,
     plain: S => PLAIN[S.p.setup],
     lede: 'Is it the genes or the surroundings? Slide a <b>dark box</b> over a bean and push it back ten days later. Find out how much plant food is <b>too much</b>. Give a short pea the best care in the world. Carry pieces of one wild plant <b>from the sea to the snow</b>. And lay a cool pack on a white rabbit to see <b>what colour grows in</b>.',
@@ -765,7 +768,7 @@
         { key: 'seed', type: 'select', label: 'Seed', restructure: true, options: [{ value: 'bean', label: 'bean' }, { value: 'corn', label: 'corn' }] }] },
       { group: 'Spoons of plant food', when: is('test'), items: [1, 2, 3, 4].map(i => ({ key: 'd' + i, label: 'Pot ' + i, min: 0, max: 12, step: 1, unit: '', fmt: f0 })) },
       { group: 'The test', when: is('test'), items: [
-        { key: 'day', label: 'Days since sowing', min: 0, max: 28, step: 1, unit: '', restructure: false, fmt: f0 }, { key: 'heater', type: 'toggle', label: 'Heater by pot 4', restructure: true },
+        { key: 'day', label: 'Days of the test', min: 0, max: 28, step: 1, unit: '', restructure: false, fmt: f0 }, { key: 'heater', type: 'toggle', label: 'Heater by pot 4', restructure: true },
         { key: 'plants', label: 'Plants in each pot', min: 1, max: 6, step: 1, unit: '', fmt: f0 }, { key: 'wet', label: 'Water a day, all pots', min: 0, max: 100, step: 5, unit: 'mL', fmt: f0 }, { key: 'batch', label: 'New bag of seeds', min: 1, max: 20, step: 1, unit: '', fmt: v => 'no. ' + f0(v) }] },
       { group: 'Right pea', when: is('genes'), items: [
         { key: 'careR', label: 'Care', min: 0, max: 1, step: 0.05, unit: '', fmt: pct }, { key: 'drops', label: 'Drops of stretch signal', min: 0, max: 3, step: 1, unit: '', fmt: f0 }, { key: 'seedR', type: 'select', label: 'Seed', restructure: true, options: kinds }] },

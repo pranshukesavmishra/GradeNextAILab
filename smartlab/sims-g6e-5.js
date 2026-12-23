@@ -435,7 +435,8 @@
   const hash = (i, j, k) => { let h = Math.imul(i | 0, 374761393) + Math.imul(j | 0, 668265263) + Math.imul((k || 0) | 0, 1440662683) | 0; h = Math.imul(h ^ h >>> 13, 1274126177); return ((h ^ h >>> 16) >>> 0) / 4294967296; };
   const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
   /* once the student has predicted, the lab waits for the student's hand */
-  const mine = S => !!A3() && ['run', 'told', 'again'].indexOf(A3().asked(S)) >= 0;          // the student's hand starts it, never the clock
+  const stepAsks = S => { const R = window.__R; return !!(R && R.S === S && R.wtOn && !R.wtShown); }, asking1 = S => !!A3() && A3().asked(S) === 'run';          // a guided step has asked · a guess is made and its test is still to come
+  const mine = S => !!A3() && (['run', 'told', 'again'].indexOf(A3().asked(S)) >= 0 || stepAsks(S));          // the student's hand starts it, never the clock
 
   function setup(S) {
     const p = S.p; goHome(S); if (!S.cam || S.camFor !== p.setup) { const h = HOME[p.setup]; S.cam = Camera({ theta: h[0], phi: h[1], dist: 5, target: [0, 0, 0.6], fov: 0.66 }); S.camFor = p.setup; S.cam.minDist = 1; S.cam.maxDist = 16; }
@@ -481,7 +482,8 @@
   const onPointer = () => {};
   /* a ring moves its thing also while the lab is paused */
   /* a rod, a tile or a net is the student's only once the guess is made: until then the gold rings and their words stay away */
-  const askHeld = S => !!A3() && A3().held(S), ring = (g, S, ...a) => { if (!askHeld(S)) window.GL3.handle(g, S, ...a); }, tags = (g, S, list, ...a) => window.GL3.labels(g, S, askHeld(S) ? list.filter(q => !q || q.colour !== '#FFE2A0') : list, ...a);
+  const askHeld = S => !!A3() && A3().held(S), SETS = id => id.indexOf('bead') === 0 || /^[mf][12]$/.test(id),          // rings that change the question: they wait until its test is done
+    ring = (g, S, at, id, o) => { if (!askHeld(S) && !(asking1(S) && SETS(id))) window.GL3.handle(g, S, at, id, o); }, tags = (g, S, list, ...a) => window.GL3.labels(g, S, askHeld(S) ? list.filter(q => !q || q.colour !== '#FFE2A0') : list, ...a);
   function onDrag(S, e) { if (askHeld(S)) return; drag(S, e); const R = window.__R; if (R && R.S === S && !R.playing) for (let i = 0; i < (S.drag ? 1 : 12); i++) step(S, .04); }
   function drag(S, e) {
     const p = S.p, A = A3(), end = e.phase === 'end' || e.phase === 'cancel', st = e.phase === 'start', al = (a, b, x, y) => A.along(S, e, a, b, x, y); S.drag = !end; S.own = true;
@@ -818,7 +820,7 @@
     exams: ['NGSS MS-LS3-2', 'NGSS MS-LS3-1', 'NGSS MS-LS1-B', 'CAST'],
     weight: 'Unit anchor',
     is3D: true, bloom: false, autoplay: true,
-    stageHint: S => (askHeld(S) ? 'Guess first: then the gold rings are yours' : ({ genes: 'Gold rings: swap a gene, pull the days', sexual: (S.deals || []).length < 3 ? 'Gold rings: flip a pair, pull the cell apart' : 'Gold ring: let the plant deal', resemble: 'Gold ring: lift the blankets', asexual: 'Gold rings: lift the ground, pull time back', compare: S.leaf < 1 && S.p.drop !== 'none' ? 'Gold ring: drop the leaf' : 'Gold ring: the days', diagrams: 'Tap under a dog to change its genes', punnett: 'Gold rings: sow the pots, tap a tile' })[S.p.setup]) + ' · drag to turn',
+    stageHint: S => (askHeld(S) ? 'Guess first: then the gold rings are yours' : ({ genes: asking1(S) ? 'Gold ring: pull the days along' : 'Gold rings: swap a gene, pull the days', sexual: (S.deals || []).length < 3 ? 'Gold rings: flip a pair, pull the cell apart' : 'Gold ring: let the plant deal', resemble: 'Gold ring: lift the blankets', asexual: 'Gold rings: lift the ground, pull time back', compare: S.leaf < 1 && S.p.drop !== 'none' ? 'Gold ring: drop the leaf' : 'Gold ring: the days', diagrams: 'Tap under a dog to change its genes', punnett: asking1(S) ? 'Gold ring: sow the pots' : 'Gold rings: sow the pots, tap a tile' })[S.p.setup]) + ' · drag to turn',
     predict: A3() ? A3().calm(PREDICT) : PREDICT,
     plain: S => PLAIN[S.p.setup],
     lede: 'Where in a seed does it say <b>tall</b>? Change one letter and find out. Deal the seven pairs of a pea cell and fill a wall of <b>128 pollen grains</b>. Lift eight pups from under their blankets. Raise the ground off a forest of <b>47,000 trunks</b>. Drop one sick leaf on a field. Find who carried a hidden gene, and sow a hundred pots to see what a <b>Punnett square</b> can promise.',

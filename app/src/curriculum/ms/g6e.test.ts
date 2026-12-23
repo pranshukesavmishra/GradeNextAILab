@@ -552,6 +552,17 @@ describe("6E-2 Circulation of Air and Ocean — the runs and their predictions",
     expect(a("heat", {})).toBe("apart");
   }, 30000);
 
+  it("gives the flame its due: only a very small one adds little beside the ice", () => {
+    const why = (o: object) => { const s = run(Object.assign({ setup: "convection" }, o)); return (M.PREDICT.convection as unknown as { why: (s: S) => string }).why(s); };
+    expect(why({ power: 10 })).toMatch(/So small a flame adds little/); expect(why({})).toMatch(/Two things work together/); expect(why({ power: 400 })).toMatch(/Two things work together/); expect(why({ power: 50 })).toMatch(/Two things work together/);
+  }, 60000);
+
+  it("leaves white ice out of the reason when it is switched off, and offers still air when there is no wind", () => {
+    const s = run({ setup: "heat", plan: "shut", airTo: 1, seaTo: 0, iceAlb: false, sun: 97 }); go(s, 24);
+    expect((M.PREDICT.heat as unknown as { why: (s: S) => string }).why(s)).not.toMatch(/white ice grows|White ice melts/);
+    const w = run({ setup: "cells", dT: 0 }), o = (M.PREDICT.cells as unknown as { options: (s: S) => { v: string; label: string }[] }).options(w); expect(o.find((q) => q.v === M.PREDICT.cells.answer(w))!.label).toBe("Stay still");
+  }, 60000);
+
   it("reaches each result as the student would", () => {
     const c = run({ setup: "cells" }); go(c, 1); expect(M.PREDICT.cells.done(c)).toBe(false); c.p.day = 240; go(c, 14); expect(M.PREDICT.cells.done(c)).toBe(true);
     const t = run({ setup: "coriolis" }); go(t, 8); expect(M.PREDICT.coriolis.done(t)).toBe(true);
