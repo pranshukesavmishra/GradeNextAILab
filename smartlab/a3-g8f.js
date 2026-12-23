@@ -274,14 +274,15 @@
       for (let i = 0; i < n; i++) for (let j = 0; j < 2; j++) A3.pebble(K, [L * (.035 + i * .036), (j - .5) * sp * 1.5, 0], [L * .020, L * .016, L * .013], { in: hand, mat, seed: 3 + i * 2 + j });
     } else { for (let i = 0; i < 2; i++) A3.pebble(K, [L * (.03 + i * .04), (i - .5) * sp, 0], [L * .022, L * .018, L * .014], { in: hand, mat, seed: 7 + i }); }
     if (o.digits) { const n = o.digits, w = sp * 2.4;                                              // digits: three small bones each, fanned
-      for (let i = 0; i < n; i++) { const a = (i / (n - 1) - .5) * .95, y0 = (i / (n - 1) - .5) * w, x0 = L * .20;
+      for (let i = 0; i < n; i++) { const a = (i / (n - 1) - .5) * .95; let y0 = (i / (n - 1) - .5) * w, x0 = L * .20;
         for (let j = 0; j < 3; j++) { const x1 = x0 + L * .055 * (1 - j * .18), y1 = y0 + Math.sin(a) * L * .055 * (1 - j * .18);
           A3.bone(K, [x0, y0, 0], [x1, y1, 0], { in: hand, r: r0 * .30, h: 1.6, f: 1.5, k: .3, mat, side: [0, 0, 1] }); x0 = x1; y0 = y1; } } }
     if (o.rays) { const n = 22, w = sp * 3.0, ray = K.swarm(n, new T.CylinderGeometry(L * .0055, L * .0032, 1, 5).rotateZ(-Math.PI / 2), 'matt', { in: hand, m: { color: '#E6D9BE', roughness: .7 } });
       const q = new T.Quaternion(), zz = new T.Vector3(0, 0, 1), vv = new T.Vector3();
       for (let i = 0; i < n; i++) { const u = i / (n - 1) - .5, len = L * .40 * (1 - .45 * u * u * 4); vv.set(0, 0, 1); q.setFromAxisAngle(vv, u * .80);
         ray.at(i, L * (o.wrist ? .20 : .07) + Math.cos(u * .80) * len * .5, u * w + Math.sin(u * .80) * len * .5, 0, [len, 1, 1], q); } ray.done(n); }
-    g.pose = (sh, el, wr) => { up.rotation.y = -(sh || 0) * Math.PI / 180; fore.rotation.y = -(el || 0) * Math.PI / 180; hand.rotation.y = -(wr || 0) * Math.PI / 180; };
+    /* positive bends the limb down toward the mud; the wrist bends back so the hand can lie flat on it */
+    g.pose = (sh, el, wr) => { up.rotation.y = (sh || 0) * Math.PI / 180 * .5; fore.rotation.y = (el || 0) * Math.PI / 180; hand.rotation.y = -(wr || 0) * Math.PI / 180; };
     g.pose(0, 0, 0); g.tip = hand; return g;
   };
 
@@ -296,12 +297,13 @@
     [[-1, 0], [1, 0], [0, -1], [0, 1]].forEach(([a, b]) => K.box([a ? .005 : w, b ? .005 : d, .018], 'wood', { in: box, at: [a * w / 2, b * d / 2, .007], m: { color: '#5E4A34', roughness: .8 }, bevel: .001 }));
     K.box([w * .22, .008, .010], 'brass', { in: box, at: [0, -d / 2 - .006, .009], bevel: .002 });        // the handle
     const face = K.screen(w * .70, .022, { in: box, at: [0, -d / 2 - .0035, .018], px: 768, lit: false, clear: true });
-    const tok = K.swarm(cap, new T.CylinderGeometry(.0068, .0068, .0026, 14).rotateX(Math.PI / 2), 'matt', { in: box, m: { color: '#FFFFFF', roughness: .75 } });
+    const tr = o.tokenR || .0068, tp = tr * 2.6;
+    const tok = K.swarm(cap, new T.CylinderGeometry(tr, tr, .0030, 14).rotateX(Math.PI / 2), 'matt', { in: box, m: { color: '#FFFFFF', roughness: .75 } });
     g.label = (key, line, sub) => face.paint(key, (x, W, H) => { x.fillStyle = '#E8DCC4'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = '700 ' + H * .50 + 'px ' + SANS; x.fillText(line, W / 2, H * .32); if (sub) { x.font = '600 ' + H * .38 + 'px ' + SANS; x.fillStyle = '#B6A88C'; x.fillText(sub, W / 2, H * .76); } });
     g.open = u => { box.position.y = -u * d * .92; };
-    g.tokens = L => { const n = Math.min(cap, L.length), cols = Math.max(1, Math.floor(w / .018)), rows = Math.max(1, Math.ceil(n / cols));
+    g.tokens = L => { const n = Math.min(cap, L.length), cols = Math.max(1, Math.floor((w - tp) / tp)), rows = Math.max(1, Math.ceil(n / cols));
       for (let i = 0; i < n; i++) { const c = i % cols, r = Math.floor(i / cols);
-        tok.at(i, (c - (cols - 1) / 2) * .018, ((rows - 1) / 2 - r) * .018 * .78, .0036); tok.tint(i, L[i][1] ? '#4C3330' : (L[i][0] || '#D8C89E')); } tok.done(n); };
+        tok.at(i, (c - (cols - 1) / 2) * tp, ((rows - 1) / 2 - r) * tp * .80, .0040); tok.tint(i, L[i][1] ? '#3A2420' : (L[i][0] || '#E8DCBE')); } tok.done(n); };
     g.tokens([]); return g;
   };
 
