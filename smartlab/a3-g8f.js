@@ -85,4 +85,54 @@
     const T = K.T, cap = o.cap || 200, r = o.r || .036, g = K.group(o), b = K.swarm(cap, new T.SphereGeometry(r, 18, 12), 'gloss', { in: g, m: { color: '#FFFFFF', roughness: .28, clearcoat: .7 } }), l = K.swarm(cap, new T.CylinderGeometry(r * .42, r * .42, 1, 8).rotateX(Math.PI / 2), 'gloss', { in: g, m: { color: '#D8DCE6', roughness: .5 } }), q = new T.Quaternion(), z = new T.Vector3(0, 0, 1), v = new T.Vector3();
     g.set = (P, col, k) => { const n = Math.min(cap, P.length); for (let i = 0; i < n; i++) { const p = P[i]; b.at(i, p[0], p[1], p[2], k ? k(i) : 1); b.tint(i, typeof col === 'function' ? col(i) : col[i]); if (i) { const a = P[i - 1]; v.set(p[0] - a[0], p[1] - a[1], p[2] - a[2]); const L = v.length(); q.setFromUnitVectors(z, v.divideScalar(L || 1)); l.at(i - 1, (p[0] + a[0]) / 2, (p[1] + a[1]) / 2, (p[2] + a[2]) / 2, [1, 1, L > r * 9 ? .0001 : L], q); } } b.done(n); l.done(Math.max(0, n - 1)); }; return g;
   };
+
+  /* ---------------- red blood cells ----------------
+     a disc with the true human profile (Evans and Fung 1972: 7.8 µm across, 2.6 µm thick at the rim), bent by stages into a
+     sickle. unit = one cell radius. .set(i, [x,y,z], quat, bend 0…1, colour, scale) ; .done(n) */
+  const NST = 9;
+  function cellGeo(T, m) {
+    const g = new T.SphereGeometry(1, 40, 28), P = g.attributes.position; for (let i = 0; i < P.count; i++) {
+      const x = P.getX(i), y = P.getY(i), z = P.getZ(i), r = Math.min(1, Math.hypot(x, y)), h = .5 * Math.sqrt(Math.max(0, 1 - r * r)) * (.207 + 2.003 * r * r - 1.123 * r * r * r * r) * 1.0, dz = Math.sign(z) * h;
+      const w = .50 * Math.pow(Math.max(0, 1 - Math.pow(Math.abs(x), 2.3)), .8), sx = x * 1.32, sy = (r > 1e-6 ? y / Math.sqrt(Math.max(1e-6, 1 - x * x)) : 0) * w + .62 * x * x - .22 + .05 * Math.sin(x * 9), sz = z * .34 * (1 - .55 * x * x) + .03 * Math.sin(x * 14 + y * 5) * (1 - x * x);
+      P.setXYZ(i, lerp(x, sx, m), lerp(y, sy, m), lerp(dz, sz, m)); } g.computeVertexNormals(); return g;
+  }
+  A3.cells = (K, n, o) => {
+    const T = K.T, g = K.group(o), sw = []; for (let k = 0; k < NST; k++) sw.push(K.swarm(n, cellGeo(T, k / (NST - 1)), 'tissue', { in: g, m: Object.assign({ color: '#FFFFFF', roughness: .40, clearcoat: .35, sheen: .6, sheenColor: new T.Color('#FF8A70') }, o && o.m) })); const c = new Array(NST).fill(0);
+    g.begin = () => c.fill(0); g.set = (p, q, bend, col, k) => { const s = Math.round(clamp(bend, 0, 1) * (NST - 1)), i = c[s]++; sw[s].at(i, p[0], p[1], p[2], k == null ? 1 : k, q); sw[s].tint(i, col); }; g.done = () => sw.forEach((s, k) => s.done(c[k])); g.begin(); g.done(); return g;
+  };
+
+  /* ---------------- microbiology bench (metres) ---------------- */
+  /* a plastic Petri dish with its agar. r: radius, agar: colour. .dots(list of [x, y, radius, colour]) lays colonies on the jelly; .rim(colour) marks its label */
+  A3.petri = (K, o) => {
+    const T = K.T, g = K.group(o), r = o.r || .043, h = r * .33, za = r * .15; K.lathe([[0, 0], [r, 0], [r, h], [r * .972, h], [r * .972, r * .03], [0, r * .03]], 'glass', { in: g, order: 4, m: { color: '#EAF4F6', opacity: .16, userData: { rim: .7 } } });
+    K.lathe([[0, r * .035], [r * .965, r * .035], [r * .965, za * 1.05], [r * .94, za], [0, za]], 'gloss', { in: g, m: { color: o.agar || '#E9D6A4', roughness: .16, clearcoat: 1, transparent: true, opacity: .93 } });
+    const cap = o.cap || 220, col = K.swarm(cap, new T.SphereGeometry(1, 16, 8, 0, TAU, 0, Math.PI / 2).rotateX(Math.PI / 2), 'gloss', { in: g, m: { color: '#FFFFFF', roughness: .32, clearcoat: .8 } }); g.z = za; g.h = h; g.r = r;
+    g.dots = L => { L.forEach((q, i) => { if (i >= cap) return; col.at(i, q[0], q[1], za, [q[2], q[2], q[2] * .42]); col.tint(i, q[3] || '#F6EFD8'); }); col.done(Math.min(cap, L.length)); }; g.dots([]);
+    if (o.tag) { const L = o.tag, s = K.screen(r * 1.5, r * .30, { in: g, at: [0, -r * 1.012, h * .5], rot: [Math.PI / 2, 0, 0], lit: false, clear: true }); s.paint('t', (x, W, H) => { x.fillStyle = '#1C2430'; x.font = '700 ' + H * .72 + 'px ' + SANS; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(L, W / 2, H / 2); }); }
+    return g;
+  };
+  /* the velvet stamp: a cylinder with a cloth stretched over it, pile standing up; o.up = cloth on top */
+  A3.velvet = (K, o) => {
+    const T = K.T, g = K.group(o), r = o.r || .040, h = o.h || .06; K.cyl(r * .93, h, 'wood', { in: g }); K.cyl(r, .004, 'rubber', { in: g, at: [0, 0, h - .001], m: { color: '#5E1E38' } }); K.lathe([[r * .945, h * .50], [r * 1.02, h * .52], [r * 1.0, h + .001], [r * .94, h + .002]], 'matt', { in: g, m: { color: '#5E1E38', side: T.DoubleSide, sheen: 1 } });
+    K.lathe([[r * .95, h * .50], [r * 1.03, h * .50], [r * 1.03, h * .60], [r * .95, h * .60]], 'chrome', { in: g }); const n = 1500, p = K.swarm(n, new T.CylinderGeometry(.00016, .00026, .0022, 4).rotateX(Math.PI / 2), 'matt', { in: g, m: { color: '#FFFFFF', sheen: 1, roughness: 1 } }); for (let i = 0; i < n; i++) { const a = i * 2.39996, d = Math.sqrt((i + .5) / n) * r * .98; p.at(i, Math.cos(a) * d, Math.sin(a) * d, h + .0038); p.tint(i, hash(i, 1) < .5 ? '#7A2A4C' : '#64203E'); } p.done(n); g.top = h + .005; return g;
+  };
+
+  /* ---------------- bones ----------------
+     boneGeo: a real long bone, not a stick: a waisted shaft, a flared head and foot, two knuckles with a groove, closed ends.
+     o: r shaft radius, h/f how much wider the head and foot are across (hy/fy front to back), k knuckle depth, bow curve, flat 0…1 flattens the shaft */
+  const boneGeo = (T, L, o) => {
+    const N = o.n || 40, M = o.m || 22, P = [], U = [], I = [], r = o.r, h = o.h || 1.7, f = o.f || 1.8, hy = o.hy || h * .8, fy = o.fy || f * .72, k = o.k == null ? .5 : o.k, bow = o.bow || 0, fl = o.flat || 0, sd = o.seed || 1, e0 = clamp(r * h * .9 / L, .03, .30), e1 = clamp(r * f * .8 / L, .03, .30), wH = o.wh || .13, wF = o.wf || .11;
+    for (let i = 0; i <= N; i++) { let u = i / N; u = .5 - .5 * Math.cos(u * Math.PI) * (1 - .12 * Math.sin(u * Math.PI)); const cap = u < e0 ? Math.sqrt(Math.max(0, 1 - Math.pow(1 - u / e0, 2))) : u > 1 - e1 ? Math.sqrt(Math.max(0, 1 - Math.pow(1 - (1 - u) / e1, 2))) : 1, gh = Math.exp(-Math.pow(u / (wH + e0), 2)), gf = Math.exp(-Math.pow((1 - u) / (wF + e1), 2)), X = r * (1 + (h - 1) * gh + (f - 1) * gf) * (1 + fl * .5 * (1 - gh - gf)), Y = r * (1 + (hy - 1) * gh + (fy - 1) * gf) * (1 - fl * .45 * (1 - gh - gf));
+      for (let j = 0; j <= M; j++) { const a = j / M * TAU, c = Math.cos(a), q = Math.sin(a), rg = 1 + .05 * Math.sin(a * 3 + sd) * (1 - gh - gf) + .06 * (noise(j % M * .7 + sd * 9, u * 9, sd) - .5); const x = c * X * cap * rg, y = q * Y * cap * rg, kn = k * r * f * .42 * gf * (Math.pow(Math.abs(c), .8) - .55), kh = k * r * h * .25 * gh * (.4 - Math.abs(c)); P.push(x, y + bow * L * Math.sin(u * Math.PI), u * L + kn + kh); U.push(j / M, u * L / (r * 6)); } }
+    for (let i = 0; i < N; i++) for (let j = 0; j < M; j++) { const a = i * (M + 1) + j, b = a + M + 1; I.push(a, a + 1, b, a + 1, b + 1, b); }
+    const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(U, 2)); g.setIndex(I); g.computeVertexNormals(); return g;
+  };
+  A3.boneTex = T => { if (TX.bone) return TX.bone; const c = document.createElement('canvas'); c.width = c.height = 512; const x = c.getContext('2d'), r = rng(77); x.fillStyle = '#F4EBD8'; x.fillRect(0, 0, 512, 512); for (let i = 0; i < 90; i++) { const u = r() * 512, v = r() * 512, k = 20 + r() * 70, G = x.createRadialGradient(u, v, 0, u, v, k), q = r() < .5 ? '196,164,118' : '255,250,238'; G.addColorStop(0, `rgba(${q},.30)`); G.addColorStop(1, `rgba(${q},0)`); x.fillStyle = G; x.fillRect(u - k, v - k, 2 * k, 2 * k); } for (let i = 0; i < 1500; i++) { x.strokeStyle = `rgba(140,108,66,${.05 + r() * .13})`; x.lineWidth = .5 + r(); const u = r() * 512, v = r() * 512, l = 8 + r() * 46; x.beginPath(); x.moveTo(u, v); x.lineTo(u + (r() - .5) * 4, v + l); x.stroke(); } const t = new T.CanvasTexture(c); t.wrapS = t.wrapT = T.RepeatWrapping; t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8; return (TX.bone = t); };
+  A3.boneMat = (K, o) => K.mat('matt', Object.assign({ color: '#FFFFFF', map: A3.boneTex(K.T), bumpMap: A3.boneTex(K.T), bumpScale: .6, roughness: .56, clearcoat: .18, clearcoatRoughness: .5 }, o));
+  /* a long bone from a to b; o as boneGeo, plus side: the direction (vector) its width lies along */
+  A3.bone = (K, a, b, o) => {
+    const T = K.T, A = new T.Vector3(...a), B = new T.Vector3(...b), d = B.clone().sub(A), L = d.length(), z = d.normalize(), s = new T.Vector3(...(o.side || [1, 0, 0])), y = z.clone().cross(s).normalize(), x = y.clone().cross(z).normalize(), m = new T.Mesh(boneGeo(T, L, o), o.mat || A3.boneMat(K, o.m)); m.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(x, y, z)); m.position.copy(A); return K.put(m, { in: o.in });
+  };
+  /* a small block of a bone: wrist, ankle. size [x, y, z] half-widths */
+  A3.pebble = (K, at, size, o) => { o = o || {}; const T = K.T, g = new T.SphereGeometry(1, 20, 14), P = g.attributes.position, sd = o.seed || 1; for (let i = 0; i < P.count; i++) { const v = [P.getX(i), P.getY(i), P.getZ(i)], e = Math.pow(Math.pow(Math.abs(v[0]), 3.4) + Math.pow(Math.abs(v[1]), 3.4) + Math.pow(Math.abs(v[2]), 3.4), -1 / 3.4) * (.92 + .22 * (noise(v[0] * 1.6 + sd * 5, v[1] * 1.6 + v[2] * 1.3 + 7, sd) - .5)); P.setXYZ(i, v[0] * e * size[0], v[1] * e * size[1], v[2] * e * size[2]); } g.computeVertexNormals(); const m = new T.Mesh(g, o.mat || A3.boneMat(K, o.m)); m.position.set(...at); if (o.rot) m.rotation.set(...o.rot); return K.put(m, { in: o.in }); };
 })();
