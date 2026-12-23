@@ -205,6 +205,9 @@ describe("7D-3 Decomposers and Nutrient Cycles — the models", () => {
     expect(Math.abs(r.yearsTo50cm - 86)).toBeLessThan(10);
     expect(M.nitAnswer({ ...with_, salmon: 0 }, 50)).toBe("slower");
     expect(M.nitAnswer({ ...with_, salmon: 0, tree: "alder" }, 50)).toBe("same");
+    /* two twin trees, fish laid by hand: each answer is right for some choice, and an alder never needs the fish */
+    const twin = (o: Any) => M.PREDICT.nitrogen.answer({ p: M.preset({ setup: "nitrogen", ...o }) });
+    expect([twin({}), twin({ fl: 1 }), twin({ fl: 2 }), twin({ fl: 4 }), twin({ fr: 4 }), twin({ fl: 4, fr: 4 }), twin({ fl: 4, tree: "alder" }), twin({ bears: true }), twin({ bears: true, distL: 80 })]).toEqual(["same", "L", "L", "L", "R", "same", "same", "same", "R"]);
     expect(Math.abs(M.nitBooks(M.nitStep(s, { ...with_, salmon: 0.4 }, 60)))).toBeLessThan(1e-6);
   });
   it("Biosphere 2: 21 % to about 14 % oxygen in 16 months (Severinghaus 1994); too hot in 20 minutes without coolers", () => {
@@ -220,7 +223,7 @@ describe("7D-3 Decomposers and Nutrient Cycles — the models", () => {
   });
   it("every prediction has its answer among the options, at the ends of the controls", () => {
     const val = (f: Any, S: Any) => (typeof f === "function" ? f(S) : f);
-    const sets: Any[] = [{}, { corkL: false, water: 0 }, { livL: false, corkR: false, light: 0 }, { livR: true }, { setup: "decomposers" }, { setup: "decomposers", hood: 0, baked: true }, { setup: "decomposers", hood: 2, warm: 30, damp: 0.7, months: 24 }, { setup: "decomposers", months: 1, warm: 1 }, { setup: "carbon" }, { setup: "carbon", wl: -0.05, years: 10 }, { setup: "carbon", wl: 0.3, tules: true, years: 150 }, { setup: "nitrogen" }, { setup: "nitrogen", salmon: 0.3, dist: 100 }, { setup: "nitrogen", tree: "alder", nyears: 10 }, { setup: "together" }, { setup: "together", compost: 0, plants: 0, cloud: 0.8 }, { setup: "together", cooling: false, cloud: 0.8 }];
+    const sets: Any[] = [{}, { corkL: false, water: 0 }, { livL: false, corkR: false, light: 0 }, { livR: true }, { setup: "decomposers" }, { setup: "decomposers", hood: 0, baked: true }, { setup: "decomposers", hood: 2, warm: 30, damp: 0.7, months: 24 }, { setup: "decomposers", months: 1, warm: 1 }, { setup: "carbon" }, { setup: "carbon", wl: -0.05, years: 10 }, { setup: "carbon", wl: 0.3, tules: true, years: 150 }, { setup: "nitrogen" }, { setup: "nitrogen", fl: 4 }, { setup: "nitrogen", bears: true, distR: 100 }, { setup: "nitrogen", tree: "alder", nyears: 10, fr: 3 }, { setup: "together" }, { setup: "together", compost: 0, plants: 0, cloud: 0.8 }, { setup: "together", cooling: false, cloud: 0.8 }];
     sets.forEach((o) => { const S = { p: p(o) }, q = M.PREDICT[S.p.setup], ids = val(q.options, S).map((x: Any) => x.v); expect(ids).toContain(q.answer(S)); expect(val(q.ask, S)).not.toMatch(/undefined|NaN|null/); expect(q.why(S)).not.toMatch(/undefined|NaN|null/); });
   });
 });
