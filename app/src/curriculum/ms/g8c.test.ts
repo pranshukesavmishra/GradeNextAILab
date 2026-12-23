@@ -361,7 +361,7 @@ describe("8C-2 Magnets and Electromagnets — the models", () => {
     });
     it("knows a fair row from an unfair one, and names what else moved", () => {
       const r = (turns: number, current: number, core = "iron", cells = 1): Row => ({ turns, current, core, cells }), R = [r(50, 1), r(100, 1.01), r(100, 1.8), r(200, 1, "straw"), r(50, 2, "iron", 2)];
-      expect(W.fairness(R, "turns").map((q) => q.moved)).toEqual([[], [], ["current"], ["core"], ["current", "cells"]]); expect(W.fairness(R, "turns").map((q) => q.solid)).toEqual([true, true, false, false, false]); expect(W.fairness(R, "current").map((q) => q.solid)).toEqual([true, false, false, false, true]);
+      expect(W.fairness(R, "turns").map((q) => q.moved)).toEqual([[], [], ["current"], ["core"], ["current", "cells"]]); expect(W.fairness(R, "turns").map((q) => q.solid)).toEqual([true, true, false, false, false]); expect(W.fairness(R, "current").map((q) => q.solid)).toEqual([true, true, true, false, true]);
     });
     it("lifts 1,000 kg from about 3,550 turns x amps, safely from 4,200, and lets go the instant it is off", () => {
       expect(W.crane(355, 10).hold / 9.81).toBeCloseTo(1005, -1); expect(W.crane(700, 10).hold / W.crane(350, 10).hold).toBeGreaterThan(3.5); expect(W.crane(1000, 0).hold).toBe(0);
@@ -570,6 +570,21 @@ describe("8C — the labs as a student plays them", () => {
       const seen = (S.seen4 as Record<string, Record<string, number>>)[k], c = order[k], name = [k, c, d, first].join(" "); expect(seen["1"], name).toBe(c > 0 ? -1 : 1); expect(seen["-1"], name).toBe(c < 0 ? -1 : 1);
     }
   }, 60000);
+  it("8C-2: a test with the current held is called fair, and the old row with another current is the odd one", () => {
+    const row = (turns: number, current: number, B: number) => ({ turns, current, core: "iron", cells: 1, B }), R = [row(50, 3.17, 0.0207), row(100, 1, 0.0131), row(150, 1, 0.0196), row(200, 1, 0.0261)];
+    expect(W.fairness(R, "turns").map((q) => q.solid)).toEqual([false, true, true, true]); expect(W.fairness(R, "turns")[0].moved).toEqual(["current"]); expect(W.fairness(R.slice(0, 2), "turns").map((q) => q.solid)).toEqual([true, false]);
+  });
+  it("8C-2: the curve of the nail’s pull crosses its weight where the worked problem says", () => {
+    const lab = labOf("g8c-magnets"), S = start(lab, { ...lab.params, setup: "materials", thing: "nail" }); run(lab, S, 14); const P = S.pullRec as number[][], w = 0.0079 * 9.81, i = P.findIndex((q) => q[1] > w);
+    expect(i).toBeGreaterThan(3); const g = P[i - 1][0] + (P[i][0] - P[i - 1][0]) * (w - P[i - 1][1]) / (P[i][1] - P[i - 1][1]); expect(Math.abs(g - 1.73)).toBeLessThan(0.05); expect((S.mt as { stuck: boolean }).stuck).toBe(true);
+  });
+  it("8C-2: a nail that has let go cools on the bench; a needle’s turn stays within half a turn; with no field it stays put", () => {
+    const lab = labOf("g8c-magnets"), S = start(lab, { ...lab.params, setup: "materials", thing: "nail", heat: 820 }); let hot = 0; for (let i = 0; i < 1500; i++) { lab.step(S, 1 / 30); hot = Math.max(hot, (S.mt as { T: number }).T); } const o = S.mt as { T: number; fell: boolean }; expect(o.fell).toBe(true); expect(hot).toBeLessThan(780); expect(o.T).toBeLessThan(80);
+    for (const amps of [4, -4]) { const Q = start(lab, { ...lab.params, setup: "current", shield: true, amps }); run(lab, Q, 12); expect(Math.abs(Q.cang as number)).toBeCloseTo(90, 0); Q.p.amps = 0; run(lab, Q, 5); expect(Math.abs(Q.cang as number)).toBeCloseTo(90, 0); }
+  });
+  it("8C-2: the boat sails to the bar magnet and stops clear of it", () => {
+    const lab = labOf("g8c-magnets"), S = start(lab, { ...lab.params, setup: "earth", view5: "ground", town: 3, bar5: true }); let t = 0; while (t < 40 && (S.bt as { state: string }).state !== "edge") { run(lab, S, 0.5); t += 0.5; } const b = S.bt as { x: number; y: number }; expect(t).toBeLessThan(20); expect(Math.hypot(b.x, b.y) + 0.037).toBeLessThan((S.bar as number[])[0] - 0.04);
+  });
   it("8C-1: the leap onto the wand is slowed, and still ends stuck", () => {
     const lab = labOf("g8c-electric-force"), S = start(lab, { ...lab.params, setup: "attract", wd: 4 }); let slow = 0; for (let i = 0; i < 300; i++) { lab.step(S, 1 / 30); if (S.slow4) slow++; } expect((S.hg as Hang).stuck).toBe(true); expect(slow).toBeGreaterThan(8); expect(slow).toBeLessThan(90);
   });

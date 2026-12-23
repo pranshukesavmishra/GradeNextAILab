@@ -276,11 +276,14 @@
     }
     s.t += dt; return s;
   }
-  /* the notebook. rows = [{turns, current, core, cells, B}…]; axis = 'turns' | 'current' | 'cells' | 'core'. Compared with the first row:
-     solid = only the thing on the axis differs. (More cells act only by driving more current, so on an axis of cells or current the other of the pair may move) */
+  /* the notebook. rows = [{turns, current, core, cells, B}…]; axis = 'turns' | 'current' | 'cells' | 'core'. Rows that match in everything but the
+     axis make one group g, and a line may join them: solid. A row that stands alone is hollow, and moved = what sets it apart from the newest group (from the first row if there is none yet). (More cells act only by driving more current, so on an axis of cells or current the other of the pair may move) */
   function fairness(rows, axis) {
     const K = ["turns", "current", "core", "cells"], pair = { current: "cells", cells: "current" };
-    return rows.map((r) => { const f = rows[0], moved = K.filter((k) => k !== axis && k !== pair[axis] && (k === "current" ? Math.abs(r[k] - f[k]) > 0.03 * Math.max(Math.abs(f[k]), 0.05) : r[k] !== f[k])); return { solid: moved.length === 0, moved }; });
+    const apart = (r, f) => K.filter((k) => k !== axis && k !== pair[axis] && (k === "current" ? Math.abs(r[k] - f[k]) > 0.03 * Math.max(Math.abs(f[k]), 0.05) : r[k] !== f[k]));
+    const heads = [], g = rows.map((r) => { let i = heads.findIndex((f) => !apart(r, f).length); if (i < 0) i = heads.push(r) - 1; return i; }), size = heads.map((_, i) => g.filter((q) => q === i).length);
+    let ref = 0; size.forEach((n, i) => { if (n > 1) ref = i; });
+    return rows.map((r, i) => { const solid = size[g[i]] > 1 || g[i] === ref; return { solid, moved: solid ? [] : apart(r, heads[ref]), g: g[i] }; });
   }
   /* the crane: a pot magnet 1 m across, 0.51 m2 of pole face, a centimetre of dents and paint at each face. The iron and the crushed car carry no more than about 1.2 T (estimates) */
   const CRANE = { area: 0.51, gap: 0.01, top: 1.2, car: 1000 };
