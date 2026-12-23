@@ -113,6 +113,25 @@ describe("8E-1 The Earth–Moon–Sun Orrery — the models", () => {
     expect(Object.keys(S.hung)).toHaveLength(0);
   });
 
+  it("calls the Sun covered only where there is at least a moment of full dark, down to half a kilometre from the edge", () => {
+    for (const [ecl, a, b, lon] of [["aug26", 40, 40.6, -3], ["apr24", 39, 39.6, -84.5], ["aug27", 26.8, 27.3, 33]] as const) for (let i = 0; i <= 30; i++) {
+      const p = { ...base, ecl, lat: a + (b - a) * i / 30, lon }, v = M.local(p);
+      expect(v.cover >= 1 - 1e-9).toBe(v.full > 0);
+    }
+  });
+
+  it("sends the Moon to a photograph chosen in the deck once the month is built, and wipes nothing", () => {
+    const def = engine.__REG.find(d => d.id === "g8e-orrery") as Any, S: Any = { p: { ...def.params, setup: "phases", photo: "half", place: 90 } };
+    const play = (s: number) => { for (let t = 0; t < s; t += 0.05) def.step(S, 0.05); }, deck = def.controls.flatMap((g: Any) => g.items).find((i: Any) => i.key === "photo");
+    def.setup(S);
+    for (const place of [90, 47, 128, 180, 270]) { S.p.place = place; play(3); }
+    for (const [photo, place] of [["full", 180], ["cres", 47]] as const) {
+      S.p.photo = photo; deck.onChange(S);
+      play(3);
+      expect([Object.keys(S.hung).length, S.p.place]).toEqual([5, place]);
+    }
+  });
+
   it("counts a fall that began before midnight: 1.98 m to -0.32 m at San Francisco on 12 August 2026", () => {
     const D = M.dayOf({ ...base, port: "sanfrancisco", moonOn: true, sunOn: true, date: 12 }), b = M.bigFall(D), v = D.rows.filter((r: Any) => r[0] <= 6).map((r: Any) => r[1]);
     near(b.m, 2.3, 0.05);
